@@ -165,7 +165,7 @@ public:
 
     // --- Entity Lifecycle ---
     [[nodiscard]] EntityId CreateEntity(std::string_view Name = {}, core::Uuid ExplicitUuid = {});
-    bool DestroyEntity(EntityId Entity);
+    [[nodiscard]] bool DestroyEntity(EntityId Entity);
     void Clear();
 
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept;
@@ -280,7 +280,7 @@ public:
     }
 
     template <ReflectableComponent ComponentType>
-    bool Remove(EntityId Entity) {
+    [[nodiscard]] bool Remove(EntityId Entity) {
         RecordTypedWrite<ComponentType>();
         auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr && Pool->Remove(Entity);
@@ -322,7 +322,7 @@ public:
     }
 
     template <typename ResourceType>
-    bool RemoveResource() {
+    [[nodiscard]] bool RemoveResource() {
         return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
     }
 

@@ -101,15 +101,15 @@ namespace {
         std::max(0.01f, std::abs(RawScale.y)),
         std::max(0.01f, std::abs(RawScale.z)),
     };
-    const SurfacePhysicsMaterial* MetalMat = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Metal)].GetPtr();
+    const SurfacePhysicsMaterial* MetalMaterial = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Metal)].GetPtr();
 
     const core::Vec3 HalfExt = glm::max(Tuning.ChassisHalfExtents * AbsScale, core::Vec3{0.10f});
     const f32 MinHalf = std::min({HalfExt.x, HalfExt.y, HalfExt.z});
     const f32 ConvexRadius = std::min(0.05f, MinHalf * 0.35f);
 
-    JPH::BoxShapeSettings BoxSettings(ToJoltVec3(HalfExt), ConvexRadius, MetalMat);
-    auto BoxRes = BoxSettings.Create();
-    JPH::RefConst<JPH::Shape> Shape = BoxRes.Get();
+    JPH::BoxShapeSettings BoxSettings(ToJoltVec3(HalfExt), ConvexRadius, MetalMaterial);
+    auto BoxResult = BoxSettings.Create();
+    JPH::RefConst<JPH::Shape> Shape = BoxResult.Get();
 
     if (glm::dot(Tuning.ChassisShapeLocalOffset, Tuning.ChassisShapeLocalOffset) > 1e-8f) {
         JPH::RotatedTranslatedShapeSettings LocalOffsetSettings(
@@ -117,17 +117,17 @@ namespace {
             JPH::Quat::sIdentity(),
             Shape
         );
-        auto OffsetRes = LocalOffsetSettings.Create();
-        if (OffsetRes.IsValid()) {
-            Shape = OffsetRes.Get();
+        auto OffsetResult = LocalOffsetSettings.Create();
+        if (OffsetResult.IsValid()) {
+            Shape = OffsetResult.Get();
         }
     }
 
     if (glm::dot(Tuning.CenterOfMassOffset, Tuning.CenterOfMassOffset) > 1e-8f) {
         JPH::OffsetCenterOfMassShapeSettings ComSettings(ToJoltVec3(Tuning.CenterOfMassOffset * AbsScale), Shape);
-        auto ComRes = ComSettings.Create();
-        if (ComRes.IsValid()) {
-            Shape = ComRes.Get();
+        auto ComResult = ComSettings.Create();
+        if (ComResult.IsValid()) {
+            Shape = ComResult.Get();
         }
     }
 
@@ -567,9 +567,9 @@ void SyncVehiclesFromWorld(
     std::vector<u64> StaleKeys;
     for (const auto& [Key, _] : Sim.VehiclesByEntity) {
         const world::EntityId Ent = world::EntityId::Unpack64(Key);
-        const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Ent);
+        const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Ent);
         const auto* Veh = TargetWorld.TryGet<VehicleComponent>(Ent);
-        if (!TargetWorld.IsAlive(Ent) || Trans == nullptr || Veh == nullptr || !Veh->Enabled) {
+        if (!TargetWorld.IsAlive(Ent) || Transform == nullptr || Veh == nullptr || !Veh->Enabled) {
             StaleKeys.push_back(Key);
         }
     }
@@ -579,7 +579,7 @@ void SyncVehiclesFromWorld(
     }
 
     TargetWorld.EachDeterministic<world::TransformComponent, VehicleComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const VehicleComponent& Veh) {
+        [&](world::EntityId Entity, const world::TransformComponent& Transform, const VehicleComponent& Veh) {
             if (!Veh.Enabled) {
                 return;
             }
@@ -600,12 +600,12 @@ void SyncVehiclesFromWorld(
                     Sim.BodiesByEntity.erase(OldBodyIt);
                 }
 
-                JPH::RefConst<JPH::Shape> ChassisShape = BuildVehicleChassisShape(Sim, Tuning, Trans.Scale);
+                JPH::RefConst<JPH::Shape> ChassisShape = BuildVehicleChassisShape(Sim, Tuning, Transform.Scale);
 
                 JPH::BodyCreationSettings BodySettings(
                     ChassisShape,
-                    ToJoltRVec3(Trans.Position),
-                    ToJoltQuat(Trans.Rotation),
+                    ToJoltRVec3(Transform.Position),
+                    ToJoltQuat(Transform.Rotation),
                     JPH::EMotionType::Dynamic,
                     ToObjectLayer(PhysicsLayer::VehicleChassis)
                 );
@@ -633,9 +633,9 @@ void SyncVehiclesFromWorld(
                 NewRec->Entity = Entity;
                 NewRec->ChassisBodyId = ChassisId;
                 NewRec->ProfileName = Veh.TuningProfile;
-                NewRec->LastPosition = Trans.Position;
-                NewRec->LastRotation = SafeNormalizeQuat(Trans.Rotation);
-                NewRec->LastScale = Trans.Scale;
+                NewRec->LastPosition = Transform.Position;
+                NewRec->LastRotation = SafeNormalizeQuat(Transform.Rotation);
+                NewRec->LastScale = Transform.Scale;
 
                 // A rebuilt record resumes the drivetrain and wheels from the carried component state (a fresh scene
                 // starts with the defaults: idle RPM, neutral, wheels at rest).
@@ -652,7 +652,7 @@ void SyncVehiclesFromWorld(
                         Sim,
                         *NewRec,
                         Tuning,
-                        Trans.Scale,
+                        Transform.Scale,
                         CarriedRpm,
                         Veh.CurrentGear,
                         CarriedAngles,
@@ -672,9 +672,9 @@ void SyncVehiclesFromWorld(
                         .Layer = PhysicsLayer::VehicleChassis,
                         .Surface = SurfaceType::Metal,
                         .Owner = BodyOwnerKind::VehicleChassis,
-                        .LastPosition = Trans.Position,
-                        .LastRotation = SafeNormalizeQuat(Trans.Rotation),
-                        .LastScale = Trans.Scale,
+                        .LastPosition = Transform.Position,
+                        .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                        .LastScale = Transform.Scale,
                     }
                 );
                 Sim.VehiclesByEntity.emplace(Key, std::move(NewRec));
@@ -683,7 +683,7 @@ void SyncVehiclesFromWorld(
 
             TrackedVehicleRecord& Record = *ExistingVehIt->second;
 
-            const core::Vec3 ScaleDiff = Trans.Scale - Record.LastScale;
+            const core::Vec3 ScaleDiff = Transform.Scale - Record.LastScale;
             const bool ScaleChanged = glm::dot(ScaleDiff, ScaleDiff) > 1e-8f;
 
             // Zero-restart Live Tuning rebuild if profile, tuning revision, or scale changed!
@@ -707,13 +707,13 @@ void SyncVehiclesFromWorld(
                     }
                 }
                 Record.ProfileName = Veh.TuningProfile;
-                Record.LastScale = Trans.Scale;
+                Record.LastScale = Transform.Scale;
                 ConfigureVehicleConstraintOnBody(
                     State,
                     Sim,
                     Record,
                     Tuning,
-                    Trans.Scale,
+                    Transform.Scale,
                     PrevRpm,
                     PrevGear,
                     PrevAngles,
@@ -722,20 +722,20 @@ void SyncVehiclesFromWorld(
             }
 
             // Apply explicit ECS transform teleports (e.g. DevTools gizmo or scene reload).
-            const core::Quat SafeRot = SafeNormalizeQuat(Trans.Rotation);
-            const bool Teleported = (Trans.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
+            const core::Quat SafeRot = SafeNormalizeQuat(Transform.Rotation);
+            const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
                 (std::abs(glm::dot(SafeRot, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
             if (Teleported) {
                 BodyIface.SetPositionAndRotation(
                     Record.ChassisBodyId,
-                    ToJoltRVec3(Trans.Position),
+                    ToJoltRVec3(Transform.Position),
                     ToJoltQuat(SafeRot),
                     JPH::EActivation::Activate
                 );
-                Record.LastPosition = Trans.Position;
+                Record.LastPosition = Transform.Position;
                 Record.LastRotation = SafeRot;
                 if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
-                    BodyIt->second.LastPosition = Trans.Position;
+                    BodyIt->second.LastPosition = Transform.Position;
                     BodyIt->second.LastRotation = SafeRot;
                 }
             }
@@ -890,9 +890,9 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
         const core::Vec3 LinVel = FromJoltVec3(BodyIface.GetLinearVelocity(Record.ChassisBodyId));
         const core::Vec3 AngVel = FromJoltVec3(BodyIface.GetAngularVelocity(Record.ChassisBodyId));
 
-        if (auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-            Trans->Position = NewPos;
-            Trans->Rotation = NewRot;
+        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+            Transform->Position = NewPos;
+            Transform->Rotation = NewRot;
         }
         if (auto* Rb = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
             Rb->LinearVelocity = LinVel;
@@ -962,7 +962,7 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
     // Synchronize visual wheel entities to their parent chassis in deterministic EntityId order.
     TargetWorld.EachDeterministic<world::TransformComponent, VehicleWheelVisualComponent>(
         [&](world::EntityId /*WheelEnt*/,
-            world::TransformComponent& WheelTrans,
+            world::TransformComponent& WheelTransform,
             VehicleWheelVisualComponent& WheelVis) {
             const world::EntityId VehicleEnt = TargetWorld.Resolve(WheelVis.Vehicle);
             if (!VehicleEnt.IsValid() || WheelVis.WheelIndex >= 4u) {
@@ -990,13 +990,13 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
                 UpAxis = UpAxis.Normalized();
             }
 
-            const JPH::Mat44 LocalWheelMat =
+            const JPH::Mat44 LocalWheelMatrix =
                 Rec.Constraint->GetWheelLocalTransform(WheelVis.WheelIndex, RightAxis, UpAxis);
-            const core::Vec3 LocalPos = FromJoltVec3(LocalWheelMat.GetTranslation());
-            const core::Quat LocalRot = FromJoltQuat(LocalWheelMat.GetQuaternion());
+            const core::Vec3 LocalPos = FromJoltVec3(LocalWheelMatrix.GetTranslation());
+            const core::Quat LocalRot = FromJoltQuat(LocalWheelMatrix.GetQuaternion());
 
-            WheelTrans.Position = Rec.LastPosition.Translated(Rec.LastRotation * LocalPos);
-            WheelTrans.Rotation = SafeNormalizeQuat(Rec.LastRotation * LocalRot);
+            WheelTransform.Position = Rec.LastPosition.Translated(Rec.LastRotation * LocalPos);
+            WheelTransform.Rotation = SafeNormalizeQuat(Rec.LastRotation * LocalRot);
         }
     );
 }
@@ -1048,10 +1048,11 @@ void EmitVehicleDebugDraw(
                     continue;
                 }
                 const core::Vec3 HardPointLocal = FromJoltVec3(WheelPtr->GetSettings()->mPosition);
-                const core::Vec3 SuspDirLocal = FromJoltVec3(WheelPtr->GetSettings()->mSuspensionDirection);
+                const core::Vec3 SuspDirectionLocal = FromJoltVec3(WheelPtr->GetSettings()->mSuspensionDirection);
                 const core::WorldPos64 HardPointWorld = Rec.LastPosition.Translated(Rec.LastRotation * HardPointLocal);
-                const core::WorldPos64 HubWorld =
-                    HardPointWorld.Translated((Rec.LastRotation * SuspDirLocal) * WheelPtr->GetSuspensionLength());
+                const core::WorldPos64 HubWorld = HardPointWorld.Translated(
+                    (Rec.LastRotation * SuspDirectionLocal) * WheelPtr->GetSuspensionLength()
+                );
 
                 const bool Grounded = WheelPtr->HasContact();
                 const core::Vec4 SuspColor =

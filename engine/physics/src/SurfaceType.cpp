@@ -309,9 +309,9 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
             return false;
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(Type)];
-        std::string FieldErr;
-        if (!Desc.PatchFromJson(&Candidate, It.value(), FieldErr, core::FieldFlags::LiveTunable)) {
-            OutError = std::format("surface '{}': {}", It.key(), FieldErr);
+        std::string FieldError;
+        if (!Desc.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
+            OutError = std::format("surface '{}': {}", It.key(), FieldError);
             return false;
         }
         Candidate.Friction = std::max(0.0f, Candidate.Friction);

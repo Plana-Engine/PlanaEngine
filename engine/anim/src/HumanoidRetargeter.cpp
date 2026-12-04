@@ -34,12 +34,12 @@ void ComputeModelMatricesScratch(
         }
         ScratchVisit[Idx] = 1u;
         const i32 ParentIdx = Skeleton.Joints[Idx].ParentIndex;
-        const core::Mat4 LocalMat = LocalPoses[Idx].ToMatrix();
+        const core::Mat4 LocalMatrix = LocalPoses[Idx].ToMatrix();
         if (ParentIdx >= 0 && std::cmp_less(ParentIdx, JointCount)) {
             Self(Self, static_cast<usize>(ParentIdx));
-            OutModelMatrices[Idx] = OutModelMatrices[static_cast<usize>(ParentIdx)] * LocalMat;
+            OutModelMatrices[Idx] = OutModelMatrices[static_cast<usize>(ParentIdx)] * LocalMatrix;
         } else {
-            OutModelMatrices[Idx] = LocalMat;
+            OutModelMatrices[Idx] = LocalMatrix;
         }
         ScratchVisit[Idx] = 2u;
     };

@@ -214,23 +214,24 @@ void Runtime::StepTimelines() {
         // Camera.
         if (CameraClip) {
             const world::EntityId CameraEntity = World.Resolve(Timeline.Camera);
-            auto* CamTrans = CameraEntity.IsValid() ? World.TryGet<world::TransformComponent>(CameraEntity) : nullptr;
+            auto* CamTransform =
+                CameraEntity.IsValid() ? World.TryGet<world::TransformComponent>(CameraEntity) : nullptr;
             auto* Cam = CameraEntity.IsValid() ? World.TryGet<world::CameraComponent>(CameraEntity) : nullptr;
             const std::optional<usize> Orbit =
                 anim::FindClipChannel(*CameraClip, asset::AnimationTargetProperty::CameraOrbit);
             std::array<f32, asset::AnimationCameraOrbitArity> Values{};
-            if (CamTrans != nullptr && Cam != nullptr && Orbit &&
+            if (CamTransform != nullptr && Cam != nullptr && Orbit &&
                 anim::SampleClipChannel(*CameraClip, *Orbit, Time, Values)) {
                 const core::Vec3 Target{Values[0], Values[1], Values[2]};
                 const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
                 const core::Vec3 Position = Target + (Orientation * core::Vec3{0.0f, 0.0f, Values[6]});
-                CamTrans->Position = core::WorldPos64{
+                CamTransform->Position = core::WorldPos64{
                     static_cast<f64>(Position.x),
                     static_cast<f64>(Position.y),
                     static_cast<f64>(Position.z),
                 };
                 // Looks back at the target: the camera's +Z forward is the orbit frame's -Z.
-                CamTrans->Rotation =
+                CamTransform->Rotation =
                     glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}));
                 if (std::isfinite(Values[7]) && Values[7] > 0.0f) {
                     Cam->FovYDegrees = core::Degrees{Values[7]};
@@ -265,9 +266,9 @@ void Runtime::StepTimelines() {
                     "DirectionalLight.sun_direction"
                 );
                 Direction && anim::SampleClipChannel(*LightClip, *Direction, Time, Values)) {
-                const core::Vec3 Dir{Values[0], Values[1], Values[2]};
-                if (glm::dot(Dir, Dir) > 1e-8f) {
-                    Sun->SunDirection = glm::normalize(Dir);
+                const core::Vec3 SampledDirection{Values[0], Values[1], Values[2]};
+                if (glm::dot(SampledDirection, SampledDirection) > 1e-8f) {
+                    Sun->SunDirection = glm::normalize(SampledDirection);
                 }
             }
         }

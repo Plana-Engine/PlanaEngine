@@ -37,7 +37,7 @@ public:
     static LogLevel GetMinLevel() noexcept;
 
     static void SetConsoleEnabled(bool Enabled) noexcept;
-    static bool IsConsoleEnabled() noexcept;
+    [[nodiscard]] static bool IsConsoleEnabled() noexcept;
 
     static u64 AddSink(LogSink Sink);
     static void RemoveSink(u64 SinkId);

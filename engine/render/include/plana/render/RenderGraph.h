@@ -98,7 +98,7 @@ public:
 
     void AddPass(std::string Name, const std::function<void(PassBuilder&)>& SetupFn, RgPassExecuteFn ExecuteFn);
 
-    bool Compile();
+    [[nodiscard]] bool Compile();
     void Execute(rhi::CommandList& Cmd, const rhi::Device& RhiDevice) const;
 
     [[nodiscard]] bool IsCompiled() const noexcept {

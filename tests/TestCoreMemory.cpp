@@ -81,8 +81,8 @@ TEST_CASE("PoolAllocator lifecycle, free-list reuse, and exhaustion", "[core][me
         REQUIRE(Pool.GetActiveCount() == 4);
         REQUIRE(Pool.Create(999) == nullptr);
 
-        Pool.Destroy(Items[1]);
-        Pool.Destroy(Items[2]);
+        CHECK(Pool.Destroy(Items[1]));
+        CHECK(Pool.Destroy(Items[2]));
         REQUIRE(TrackedObject::LiveInstances == 2);
         REQUIRE(Pool.GetActiveCount() == 2);
 
@@ -91,9 +91,9 @@ TEST_CASE("PoolAllocator lifecycle, free-list reuse, and exhaustion", "[core][me
         REQUIRE(Reused->Id == 777);
         REQUIRE(TrackedObject::LiveInstances == 3);
 
-        Pool.Destroy(Items[0]);
-        Pool.Destroy(Items[3]);
-        Pool.Destroy(Reused);
+        CHECK(Pool.Destroy(Items[0]));
+        CHECK(Pool.Destroy(Items[3]));
+        CHECK(Pool.Destroy(Reused));
         REQUIRE(TrackedObject::LiveInstances == 0);
         REQUIRE(Pool.GetActiveCount() == 0);
         REQUIRE(Pool.GetPeakCount() == 4);

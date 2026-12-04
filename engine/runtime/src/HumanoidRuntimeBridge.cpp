@@ -71,12 +71,12 @@ bool IsPartMeshCompatibleWithSkeleton(
 
 void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::AnimatorComponent>(
-        [&](world::EntityId Ent, world::TransformComponent& Trans, const anim::AnimatorComponent& /*Animator*/) {
+        [&](world::EntityId Ent, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
             const anim::RootMotionDelta RootDelta = anim::AnimationSystem::ConsumeRootMotionDelta(ActiveWorld, Ent);
             if (!RootDelta.Active) {
                 return;
             }
-            const core::Vec3 WorldDelta = Trans.Rotation * (RootDelta.LocalTranslationDelta * Trans.Scale);
+            const core::Vec3 WorldDelta = Transform.Rotation * (RootDelta.LocalTranslationDelta * Transform.Scale);
             if (auto* Char = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Ent);
                 Char != nullptr && Char->Enabled) {
                 Char->HasPendingRootMotion = true;
@@ -84,11 +84,11 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
                 Char->PendingRootMotionYawDeltaRad += RootDelta.YawDeltaRad;
             } else {
                 if (std::abs(RootDelta.YawDeltaRad) > 1e-6f) {
-                    Trans.Rotation = glm::normalize(
-                        glm::angleAxis(RootDelta.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Trans.Rotation
+                    Transform.Rotation = glm::normalize(
+                        glm::angleAxis(RootDelta.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Transform.Rotation
                     );
                 }
-                Trans.Position = Trans.Position.Translated(WorldDelta);
+                Transform.Position = Transform.Position.Translated(WorldDelta);
             }
         }
     );
@@ -100,7 +100,7 @@ void ActivateRequestedRagdolls(
     const anim::AnimationSystem& Anim
 ) {
     ActiveWorld.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& /*Trans*/, physics::RagdollComponent& Rag) {
+        [&](world::EntityId Ent, const world::TransformComponent& /*Transform*/, physics::RagdollComponent& Rag) {
             if (!Rag.Enabled || Rag.IsPhysicsActive() || !Rag.TriggerRequested) {
                 return;
             }
@@ -134,13 +134,13 @@ void SyncPostPhysicsHumanoidState(
         world::TransformComponent,
         physics::CharacterControllerComponent,
         anim::AnimatorComponent>([&](world::EntityId Ent,
-                                     const world::TransformComponent& Trans,
+                                     const world::TransformComponent& Transform,
                                      const physics::CharacterControllerComponent& Char,
                                      anim::AnimatorComponent& Animator) {
         if (!Char.Enabled) {
             return;
         }
-        const core::Vec3 LocalVel = glm::inverse(Trans.Rotation) * Char.Velocity;
+        const core::Vec3 LocalVel = glm::inverse(Transform.Rotation) * Char.Velocity;
         Animator.LocalMoveVelocity = core::Vec2{LocalVel.x, LocalVel.z};
         Animator.LocomotionSpeedMps = Char.HorizontalSpeedMps;
 
@@ -231,7 +231,7 @@ void SyncPostPhysicsHumanoidState(
     world::DebugDrawBuffer& Dbg = ActiveWorld.GetDebugDraw();
 
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::FootPlacementComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& Trans, anim::FootPlacementComponent& Foot) {
+        [&](world::EntityId Ent, const world::TransformComponent& Transform, anim::FootPlacementComponent& Foot) {
             const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Ent);
             if (Animator == nullptr) {
                 return;
@@ -274,14 +274,14 @@ void SyncPostPhysicsHumanoidState(
                     }
                 }
 
-                const f32 ScaleY = std::max(0.01f, std::abs(Trans.Scale.y));
+                const f32 ScaleY = std::max(0.01f, std::abs(Transform.Scale.y));
                 const f32 UpMargin = std::max(0.10f, Foot.RayUpMarginM);
                 const f32 DownMargin = std::max(0.10f, Foot.RayDownMarginM);
 
                 const auto ProbeFoot =
                     [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
                     const core::WorldPos64 BaseWorld =
-                        Trans.Position.Translated(Trans.Rotation * (FootModelXz * Trans.Scale));
+                        Transform.Position.Translated(Transform.Rotation * (FootModelXz * Transform.Scale));
                     physics::RaycastQuery Ray{};
                     Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
                     Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
@@ -302,19 +302,19 @@ void SyncPostPhysicsHumanoidState(
                         OutModelNormal = core::Vec3{0.0f, 1.0f, 0.0f};
                         return false;
                     }
-                    OutDeltaY = static_cast<f32>(Hit.Position.Y - Trans.Position.Y);
-                    const core::Vec3 LocalNorm = glm::inverse(Trans.Rotation) * Hit.Normal;
-                    const f32 NLen = glm::length(LocalNorm);
-                    OutModelNormal = (NLen > 1e-4f) ? (LocalNorm / NLen) : core::Vec3{0.0f, 1.0f, 0.0f};
+                    OutDeltaY = static_cast<f32>(Hit.Position.Y - Transform.Position.Y);
+                    const core::Vec3 LocalNormal = glm::inverse(Transform.Rotation) * Hit.Normal;
+                    const f32 NLen = glm::length(LocalNormal);
+                    OutModelNormal = (NLen > 1e-4f) ? (LocalNormal / NLen) : core::Vec3{0.0f, 1.0f, 0.0f};
                     return true;
                 };
 
                 f32 LeftDeltaY = 0.0f;
                 f32 RightDeltaY = 0.0f;
-                core::Vec3 LeftNorm{0.0f, 1.0f, 0.0f};
-                core::Vec3 RightNorm{0.0f, 1.0f, 0.0f};
-                const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNorm);
-                const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNorm);
+                core::Vec3 LeftNormal{0.0f, 1.0f, 0.0f};
+                core::Vec3 RightNormal{0.0f, 1.0f, 0.0f};
+                const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNormal);
+                const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
 
                 if (HitL || HitR) {
                     const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
@@ -340,8 +340,8 @@ void SyncPostPhysicsHumanoidState(
                         ((HitR ? RightDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
                         RightFootXz.z,
                     };
-                    Foot.LeftFootNormalModel = LeftNorm;
-                    Foot.RightFootNormalModel = RightNorm;
+                    Foot.LeftFootNormalModel = LeftNormal;
+                    Foot.RightFootNormalModel = RightNormal;
                     Foot.Active = true;
                     Foot.Weight = glm::mix(Foot.Weight, 1.0f - WeightDrop * StrideSpeedFactor, InterpAlpha);
                 } else {
@@ -368,7 +368,9 @@ void EmitHumanoidSkeletonDebugDraw(
 ) {
     world::DebugDrawBuffer& Dbg = ActiveWorld.GetDebugDraw();
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
-        [&](world::EntityId Ent, const world::TransformComponent& Trans, const anim::SkeletalMeshComponent& SkelComp) {
+        [&](world::EntityId Ent,
+            const world::TransformComponent& Transform,
+            const anim::SkeletalMeshComponent& SkelComp) {
             if (!SkelComp.Visible) {
                 return;
             }
@@ -386,14 +388,15 @@ void EmitHumanoidSkeletonDebugDraw(
             }
             for (usize JIdx = 0; JIdx < std::min(ModelMats.size(), SkelPtr->Joints.size()); ++JIdx) {
                 const core::Mat4& JMat = ModelMats[JIdx];
-                const core::Vec3 LocalPos = core::Vec3{JMat[3].x, JMat[3].y, JMat[3].z} * Trans.Scale;
-                const core::WorldPos64 JointWorld = Trans.Position.Translated(Trans.Rotation * LocalPos);
+                const core::Vec3 LocalPos = core::Vec3{JMat[3].x, JMat[3].y, JMat[3].z} * Transform.Scale;
+                const core::WorldPos64 JointWorld = Transform.Position.Translated(Transform.Rotation * LocalPos);
                 Dbg.AddWireSphere(JointWorld, 0.022f, core::Vec4{0.20f, 0.95f, 1.0f, 1.0f}, 6, false, 1);
                 const i32 ParentIdx = SkelPtr->Joints[JIdx].ParentIndex;
                 if (ParentIdx >= 0 && std::cmp_less(ParentIdx, ModelMats.size())) {
                     const core::Mat4& PMat = ModelMats[static_cast<usize>(ParentIdx)];
-                    const core::Vec3 ParentLocalPos = core::Vec3{PMat[3].x, PMat[3].y, PMat[3].z} * Trans.Scale;
-                    const core::WorldPos64 ParentWorld = Trans.Position.Translated(Trans.Rotation * ParentLocalPos);
+                    const core::Vec3 ParentLocalPos = core::Vec3{PMat[3].x, PMat[3].y, PMat[3].z} * Transform.Scale;
+                    const core::WorldPos64 ParentWorld =
+                        Transform.Position.Translated(Transform.Rotation * ParentLocalPos);
                     Dbg.AddLine(ParentWorld, JointWorld, core::Vec4{0.95f, 0.85f, 0.25f, 1.0f}, false, 1);
                 }
             }
@@ -406,8 +409,8 @@ void EmitHumanoidSkeletonDebugDraw(
                     if (SockJoint >= 0 && std::cmp_less(SockJoint, ModelMats.size())) {
                         const core::Mat4& BMat = ModelMats[static_cast<usize>(SockJoint)];
                         const core::Vec4 SockModel = BMat * core::Vec4{Sock.LocalOffset, 1.0f};
-                        const core::WorldPos64 SockWorld = Trans.Position.Translated(
-                            Trans.Rotation * (core::Vec3{SockModel.x, SockModel.y, SockModel.z} * Trans.Scale)
+                        const core::WorldPos64 SockWorld = Transform.Position.Translated(
+                            Transform.Rotation * (core::Vec3{SockModel.x, SockModel.y, SockModel.z} * Transform.Scale)
                         );
                         Dbg.AddWireSphere(SockWorld, 0.04f, core::Vec4{1.0f, 0.30f, 0.85f, 1.0f}, 8, false, 1);
                     }
@@ -419,12 +422,12 @@ void EmitHumanoidSkeletonDebugDraw(
                 FootComp != nullptr && FootComp->Active && FootComp->Weight > 1e-3f) {
                 const auto DrawFootTarget = [&](const core::Vec3& TargetModel, const core::Vec3& NormalModel) {
                     const core::WorldPos64 TargetWorld =
-                        Trans.Position.Translated(Trans.Rotation * (TargetModel * Trans.Scale));
-                    const core::Vec3 WorldNorm = Trans.Rotation * NormalModel;
+                        Transform.Position.Translated(Transform.Rotation * (TargetModel * Transform.Scale));
+                    const core::Vec3 WorldNormal = Transform.Rotation * NormalModel;
                     Dbg.AddWireSphere(TargetWorld, 0.035f, core::Vec4{0.15f, 1.0f, 0.45f, 1.0f}, 8, false, 1);
                     Dbg.AddLine(
                         TargetWorld,
-                        TargetWorld.Translated(WorldNorm * 0.22f),
+                        TargetWorld.Translated(WorldNormal * 0.22f),
                         core::Vec4{0.35f, 1.0f, 0.65f, 1.0f},
                         false,
                         1

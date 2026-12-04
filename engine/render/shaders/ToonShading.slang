@@ -217,16 +217,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
         // missing / faceted hair-card tangents); shifting along N moves the angel ring up or down.
         float3 Strand = float3(0.0, 1.0, 0.0) - N * N.y;
         Strand = (dot(Strand, Strand) > 1e-4) ? normalize(Strand) : normalize(S.B);
-        float3 T1 = normalize(Strand + N * Globals.ToonHairSpecParams.z);
-        float3 T2 = normalize(Strand + N * Globals.ToonHairSpecParams2.z);
+        float3 T1 = normalize(Strand + N * Globals.ToonHairSpecularParams.z);
+        float3 T2 = normalize(Strand + N * Globals.ToonHairSpecularParams2.z);
         float TdotH1 = dot(T1, H);
         float TdotH2 = dot(T2, H);
-        float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecParams.y, 1.0)) *
+        float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecularParams.y, 1.0)) *
                       smoothstep(-1.0, 0.0, TdotH1);
-        float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecParams2.y, 1.0));
+        float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
         float AngelRing = smoothstep(0.20, 0.90, Lobe1);
-        Specular = (float3(1.0, 1.0, 1.0) * (AngelRing * Globals.ToonHairSpecParams.x) +
-                    S.BaseColor * (Lobe2 * Globals.ToonHairSpecParams2.x)) *
+        Specular = (float3(1.0, 1.0, 1.0) * (AngelRing * Globals.ToonHairSpecularParams.x) +
+                    S.BaseColor * (Lobe2 * Globals.ToonHairSpecularParams2.x)) *
                    lerp(0.35, 1.0, RampLit) * saturate(NdotL * 0.5 + 0.5);
     } else if (Role == PartRoleEye) {
         if ((Mat.ToonFlags & ToonFlagEyeParallax) != 0u) {
@@ -244,7 +244,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
                      VisibilitySmithGgxCorrelated(NdotV, ClampedNdotL, S.Roughness) * ClampedNdotL;
         float Band = smoothstep(0.15, 0.45, Lobe);
         Specular = FresnelSchlick(VdotH, F0) *
-                   (Band * (1.0 - S.Roughness) * Globals.ToonSpecParams.x * RampLit * 4.0);
+                   (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0);
 
         float MetalWeight = (Role == PartRoleMetal) ? max(S.Metallic, 0.85) : S.Metallic;
         uint MatCapIndex = (Mat.MatCapBindlessIndex != 0xFFFFFFFFu) ? Mat.MatCapBindlessIndex
@@ -254,7 +254,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Inst, GpuMat
             float3 MatCap =
                 BindlessTextures[NonUniformResourceIndex(MatCapIndex)].SampleLevel(MatCapUv, 0.0).rgb;
             Diffuse = lerp(Diffuse, S.BaseColor * MatCap * 2.0,
-                           saturate(MetalWeight * Globals.ToonSpecParams.y));
+                           saturate(MetalWeight * Globals.ToonSpecularParams.y));
         }
     }
     Specular *= SpecScale;

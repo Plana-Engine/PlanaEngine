@@ -131,7 +131,7 @@ struct PipelineRecipe {
 };
 
 struct ShaderCompileEnv {
-    std::filesystem::path ShaderDir;
+    std::filesystem::path ShaderDirectory;
     std::vector<std::string> SearchPaths;
 };
 

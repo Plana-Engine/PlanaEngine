@@ -84,13 +84,13 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
         const nlohmann::json CurrentVal = Field.ReadJson(RawInstance);
-        std::string WriteErr;
+        std::string WriteError;
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
                 bool Val = CurrentVal.is_boolean() ? CurrentVal.get<bool>() : false;
                 if (ImGui::Checkbox(Field.CppName.c_str(), &Val)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
                 }
                 break;
             }
@@ -99,7 +99,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                 i64 Val = CurrentVal.is_number_integer() ? CurrentVal.get<i64>() : 0;
                 int IntVal = static_cast<int>(Val);
                 if (ImGui::DragInt(Field.CppName.c_str(), &IntVal, 1.0f)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntVal), WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntVal), WriteError);
                 }
                 break;
             }
@@ -107,21 +107,21 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
             case core::FieldKind::UInt64: {
                 u64 Val = CurrentVal.is_number_unsigned() ? CurrentVal.get<u64>() : 0ULL;
                 if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Val)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Float32: {
                 f32 Val = CurrentVal.is_number() ? CurrentVal.get<f32>() : 0.0f;
                 if (ImGui::DragFloat(Field.CppName.c_str(), &Val, 0.02f, 0.0f, 0.0f, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Float64: {
                 f64 Val = CurrentVal.is_number() ? CurrentVal.get<f64>() : 0.0;
                 if (ImGui::InputDouble(Field.CppName.c_str(), &Val, 0.05, 0.5, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, Val, WriteError);
                 }
                 break;
             }
@@ -137,7 +137,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                         Buffer.size(),
                         ImGuiInputTextFlags_EnterReturnsTrue
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data()), WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data()), WriteError);
                 }
                 break;
             }
@@ -148,7 +148,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                     Vec[1] = CurrentVal[1].get<f32>();
                 }
                 if (ImGui::DragFloat2(Field.CppName.c_str(), Vec.data(), 0.05f)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1]}, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1]}, WriteError);
                 }
                 break;
             }
@@ -164,7 +164,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                 const bool Changed = IsColorField ? ImGui::ColorEdit3(Field.CppName.c_str(), Vec.data())
                                                   : ImGui::DragFloat3(Field.CppName.c_str(), Vec.data(), 0.05f);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2]}, WriteErr);
+                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2]}, WriteError);
                 }
                 break;
             }
@@ -180,7 +180,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                 const bool Changed = IsColorField ? ImGui::ColorEdit4(Field.CppName.c_str(), Vec.data())
                                                   : ImGui::DragFloat4(Field.CppName.c_str(), Vec.data(), 0.05f);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2], Vec[3]}, WriteErr);
+                    AnyEdited |=
+                        Field.WriteJson(RawInstance, nlohmann::json{Vec[0], Vec[1], Vec[2], Vec[3]}, WriteError);
                 }
                 break;
             }
@@ -201,7 +202,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                     AnyEdited |= Field.WriteJson(
                         RawInstance,
                         nlohmann::json{Updated.w, Updated.x, Updated.y, Updated.z},
-                        WriteErr
+                        WriteError
                     );
                 }
                 break;
@@ -223,7 +224,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                         "%.3f"
                     )) {
                     AnyEdited |=
-                        Field.WriteJson(RawInstance, nlohmann::json{Coords[0], Coords[1], Coords[2]}, WriteErr);
+                        Field.WriteJson(RawInstance, nlohmann::json{Coords[0], Coords[1], Coords[2]}, WriteError);
                 }
                 break;
             }
@@ -233,7 +234,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDesc, void* RawIn
                     for (const core::EnumEntry& Opt : Field.EnumOptions) {
                         const bool Selected = (Opt.Name == CurrentName);
                         if (ImGui::Selectable(Opt.Name.c_str(), Selected)) {
-                            AnyEdited |= Field.WriteJson(RawInstance, Opt.Name, WriteErr);
+                            AnyEdited |= Field.WriteJson(RawInstance, Opt.Name, WriteError);
                         }
                         if (Selected) {
                             ImGui::SetItemDefaultFocus();
@@ -431,8 +432,8 @@ struct DevToolsSession::ImplState {
             OpenHandoffPopup = true;
             return;
         }
-        std::string Err;
-        (void)LoadSceneAndResetSelection(ScenePath, Err);
+        std::string Error;
+        (void)LoadSceneAndResetSelection(ScenePath, Error);
     }
 
     void DrawSceneHandoffPopup() {
@@ -465,8 +466,8 @@ struct DevToolsSession::ImplState {
             ImGui::TextDisabled("Unsaved scene edits are not carried over.");
             ImGui::Spacing();
             if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
-                std::string Err;
-                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule, Err);
+                std::string Error;
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule, Error);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -494,9 +495,9 @@ struct DevToolsSession::ImplState {
         // included. game:// lists are empty when no game content root is mounted.
         const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
         std::vector<std::string> Scenes;
-        for (const std::string_view Dir :
+        for (const std::string_view Directory :
              {"engine://scenes", "game://scenes", "engine://local/scenes", "game://local/scenes"}) {
-            for (std::string& ScenePath : Vfs.ListFiles(Dir, ".scene.json", true)) {
+            for (std::string& ScenePath : Vfs.ListFiles(Directory, ".scene.json", true)) {
                 Scenes.push_back(std::move(ScenePath));
             }
         }
@@ -607,10 +608,10 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return false;
         }
-        std::string Err;
+        std::string Error;
         bool SceneWritten = false;
-        if (!SaveSceneOrEdits(SceneWritten, Err)) {
-            StatusBanner = std::format("Save failed: {}", Err);
+        if (!SaveSceneOrEdits(SceneWritten, Error)) {
+            StatusBanner = std::format("Save failed: {}", Error);
             return false;
         }
 
@@ -619,26 +620,26 @@ struct DevToolsSession::ImplState {
             if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
                 continue;
             }
-            std::string TuningErr;
+            std::string TuningError;
             bool SavedOk = false;
             if (Entry.Name == "engine") {
-                SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningErr);
+                SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningError);
             } else if (Entry.SaveToFileFn) {
-                SavedOk = Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningErr);
+                SavedOk = Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningError);
             }
             if (SavedOk) {
                 DirtyTuningDomains.erase(Entry.Name);
                 ++SavedTuningCount;
-            } else if (Err.empty()) {
-                Err = std::format("{} ({})", Entry.Name, TuningErr);
+            } else if (Error.empty()) {
+                Error = std::format("{} ({})", Entry.Name, TuningError);
             }
         }
 
         ++SavedOperationsCount;
         const std::string SceneText = SceneWritten ? std::format("Saved '{}'", ScenePathBuffer.data())
                                                    : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
-        if (!Err.empty()) {
-            StatusBanner = std::format("{} (tuning warning: {})", SceneText, Err);
+        if (!Error.empty()) {
+            StatusBanner = std::format("{} (tuning warning: {})", SceneText, Error);
         } else if (SavedTuningCount > 0) {
             StatusBanner = std::format("{} + {} tuning file(s)", SceneText, SavedTuningCount);
         } else {
@@ -1122,15 +1123,15 @@ struct DevToolsSession::ImplState {
                 if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFn)) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
-                        std::string Err;
+                        std::string Error;
                         const bool SavedOk = (Entry.Name == "engine")
-                            ? RuntimePtr->SaveTuning(Entry.ConfigPath, Err)
-                            : Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, Err);
+                            ? RuntimePtr->SaveTuning(Entry.ConfigPath, Error)
+                            : Entry.SaveToFileFn(RuntimePtr->GetVfs(), Entry.ConfigPath, Error);
                         if (SavedOk) {
                             DirtyTuningDomains.erase(Entry.Name);
                             StatusBanner = std::format("Saved {}", Entry.ConfigPath);
                         } else {
-                            StatusBanner = std::format("Save {} failed: {}", Entry.ConfigPath, Err);
+                            StatusBanner = std::format("Save {} failed: {}", Entry.ConfigPath, Error);
                         }
                     }
                 }
@@ -1310,16 +1311,17 @@ struct DevToolsSession::ImplState {
         const bool HasRenderableMesh = (WorldRef.TryGet<world::StaticMeshComponent>(SelectedEntity) != nullptr) ||
             (WorldRef.TryGet<anim::SkeletalMeshComponent>(SelectedEntity) != nullptr);
         if (!HasRenderableMesh) {
-            if (const auto* Trans = WorldRef.TryGet<world::TransformComponent>(SelectedEntity); Trans != nullptr) {
+            if (const auto* Transform = WorldRef.TryGet<world::TransformComponent>(SelectedEntity);
+                Transform != nullptr) {
                 WorldRef.GetDebugDraw().AddWireBox(
-                    Trans->Position,
+                    Transform->Position,
                     core::Vec3{0.35f, 0.35f, 0.35f},
-                    Trans->Rotation,
+                    Transform->Rotation,
                     core::Vec4{1.0f, 0.58f, 0.10f, 0.95f},
                     false,
                     1
                 );
-                WorldRef.GetDebugDraw().AddWorldAxes(Trans->Position, 0.65f, false, 1);
+                WorldRef.GetDebugDraw().AddWorldAxes(Transform->Position, 0.65f, false, 1);
             }
         }
     }
@@ -1602,7 +1604,7 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
                 Config.InitialScenePath = std::string(Val);
             }
         } else if (Arg == "--content-root" && Idx + 1 < Args.size()) {
-            Config.ContentRootDir = std::string(Args[++Idx]);
+            Config.ContentRootDirectory = std::string(Args[++Idx]);
         } else if (Arg == "--frames" && Idx + 1 < Args.size()) {
             const std::string_view Val = Args[++Idx];
             u64 ParsedFrames = 0;
@@ -1654,9 +1656,9 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     }
     EngineRuntime.Shutdown();
     if (Handoff.has_value()) {
-        std::string Err;
-        if (!platform::LaunchDetachedProcess(*Handoff, Err)) {
-            PLANA_LOG_ERROR("DevTools", "Scene handoff failed: {}", Err);
+        std::string Error;
+        if (!platform::LaunchDetachedProcess(*Handoff, Error)) {
+            PLANA_LOG_ERROR("DevTools", "Scene handoff failed: {}", Error);
             return 1;
         }
     }

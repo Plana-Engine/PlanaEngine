@@ -36,12 +36,12 @@ std::string CookedFileName(const core::Uuid& ContentHash) {
 }
 
 CookedFileWrite WriteCookedFile(
-    const std::filesystem::path& OutputDir,
+    const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes,
     bool Force
 ) {
-    const std::filesystem::path PhysicalOut = OutputDir / CookedFileName(ContentHash);
+    const std::filesystem::path PhysicalOut = OutputDirectory / CookedFileName(ContentHash);
     std::error_code Ec;
     if (!Force && std::filesystem::exists(PhysicalOut, Ec) &&
         std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
@@ -50,8 +50,8 @@ CookedFileWrite WriteCookedFile(
     return WriteFileAtomic(PhysicalOut, ContainerBytes) ? CookedFileWrite::Written : CookedFileWrite::Failed;
 }
 
-std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDir) {
-    return OutputDir / "asset_manifest.json";
+std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirectory) {
+    return OutputDirectory / "asset_manifest.json";
 }
 
 nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
@@ -93,7 +93,7 @@ bool WriteManifest(const std::filesystem::path& ManifestFile, const nlohmann::js
 }
 
 CookedFileResult WriteCookedAsset(
-    const std::filesystem::path& OutputDir,
+    const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,
     asset::AssetKind Kind,
     const core::Uuid& ContentHash,
@@ -101,15 +101,16 @@ CookedFileResult WriteCookedAsset(
     bool Force
 ) {
     CookedFileResult Result{};
-    const CookedFileWrite Write = WriteCookedFile(OutputDir, ContentHash, ContainerBytes, Force);
+    const CookedFileWrite Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Force);
     if (Write == CookedFileWrite::Failed) {
-        Result.ErrorMessage = "failed writing cooked file: " + PathToUtf8(OutputDir / CookedFileName(ContentHash));
+        Result.ErrorMessage =
+            "failed writing cooked file: " + PathToUtf8(OutputDirectory / CookedFileName(ContentHash));
         return Result;
     }
     Result.SkippedUpToDate = (Write == CookedFileWrite::SkippedUpToDate);
     Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
 
-    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDir);
+    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
     Result.ManifestPath = PathToUtf8(ManifestFile);
     nlohmann::json Manifest = LoadManifest(ManifestFile);
     Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);

@@ -26,7 +26,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -41,7 +41,7 @@ using namespace plana;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/" + std::string(SceneName) + ".scene.json";
     Cfg.Window.Width = Width;
     Cfg.Window.Height = Height;
@@ -142,10 +142,10 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
         return static_cast<double>(Hits) / static_cast<double>(Count);
     };
 
-    std::string PatchErr;
+    std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("render_debug_view " << View);
-        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", View}}, PatchErr));
+        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", View}}, PatchError));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -171,8 +171,8 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
             for (int Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "vroid_sample_a/mat_" + std::to_string(Slot);
                 nlohmann::json Inspected;
-                std::string InspectErr;
-                if (!Engine.InspectMaterials(Path, Inspected, InspectErr)) {
+                std::string InspectError;
+                if (!Engine.InspectMaterials(Path, Inspected, InspectError)) {
                     break;
                 }
                 if (Inspected["materials"][0]["values"]["role"] == "Hair") {
@@ -182,7 +182,7 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
             REQUIRE_FALSE(HairPaths.empty());
             nlohmann::json PatchResult;
             for (const std::string& Path : HairPaths) {
-                REQUIRE(Engine.PatchMaterial(Path, {{"role", "Cloth"}}, PatchResult, PatchErr));
+                REQUIRE(Engine.PatchMaterial(Path, {{"role", "Cloth"}}, PatchResult, PatchError));
             }
             REQUIRE(Engine.StepFrames(3) == 3ULL);
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -197,7 +197,7 @@ TEST_CASE("Toon debug views show raw Toon terms without exposure or post effects
         }
     }
 
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", "Lit"}}, PatchErr));
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"render_debug_view", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(GraphHasPass(*Ren, "BokehDepthOfFieldPass"));
     CHECK(GraphHasPass(*Ren, "BloomPrefilterPass"));
@@ -256,7 +256,7 @@ TEST_CASE(
 
     // 3. Zero-restart tuning.patch through the registry: outline + rim + see-through off.
     nlohmann::json PatchResult;
-    std::string PatchErr;
+    std::string PatchError;
     const nlohmann::json ToonPatch{
         {"profiles",
          {{"closeup",
@@ -264,11 +264,11 @@ TEST_CASE(
             {"shading_see_through_enabled", false},
             {"shading_rim_strength", 0.0}}}}},
     };
-    REQUIRE(Engine.GetTuningRegistry().PatchDomain("toon", ToonPatch, PatchResult, PatchErr));
+    REQUIRE(Engine.GetTuningRegistry().PatchDomain("toon", ToonPatch, PatchResult, PatchError));
     const nlohmann::json PostPatch{
         {"profiles", {{"character_closeup", {{"dof_enabled", false}, {"bloom_enabled", false}}}}},
     };
-    REQUIRE(Engine.GetTuningRegistry().PatchDomain("postprocess", PostPatch, PatchResult, PatchErr));
+    REQUIRE(Engine.GetTuningRegistry().PatchDomain("postprocess", PostPatch, PatchResult, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     render::Renderer* Ren = Engine.GetRenderer();
@@ -282,7 +282,7 @@ TEST_CASE(
     // 4. Invalid patches are rejected atomically.
     const u64 RevBefore = Engine.GetToonLook().GetRevision();
     const nlohmann::json BadPatch{{"profiles", {{"closeup", {{"shading_outline_width_pixels", -4.0}}}}}};
-    CHECK_FALSE(Engine.GetTuningRegistry().PatchDomain("toon", BadPatch, PatchResult, PatchErr));
+    CHECK_FALSE(Engine.GetTuningRegistry().PatchDomain("toon", BadPatch, PatchResult, PatchError));
     CHECK(Engine.GetToonLook().GetRevision() == RevBefore);
 
     const rhi::ValidationStats Val = Ren->GetDevice().GetValidationStats();
@@ -312,9 +312,9 @@ TEST_CASE(
     REQUIRE(CamEnt.IsValid());
     REQUIRE(HeroEnt.IsValid());
     auto* Cam = WorldRef.TryGet<world::CameraComponent>(CamEnt);
-    auto* CamTrans = WorldRef.TryGet<world::TransformComponent>(CamEnt);
+    auto* CamTransform = WorldRef.TryGet<world::TransformComponent>(CamEnt);
     REQUIRE(Cam != nullptr);
-    REQUIRE(CamTrans != nullptr);
+    REQUIRE(CamTransform != nullptr);
 
     // 1. The shipped close-up scene tracks the heroine: focus sits on her face, not at a fixed value.
     REQUIRE(Cam->FocusMode == world::CameraFocusMode::TrackTarget);
@@ -325,26 +325,26 @@ TEST_CASE(
 
     // 2. Default is an instant snap (free cameras must never lag): move 0.25 m back and forth.
     CHECK(Cam->FocusSmoothingSpeed == Catch::Approx(0.0f));
-    const core::Vec3 Nudge = -glm::normalize(CamTrans->GetForward()) * 0.25f;
-    CamTrans->Position.X += static_cast<f64>(Nudge.x);
-    CamTrans->Position.Y += static_cast<f64>(Nudge.y);
-    CamTrans->Position.Z += static_cast<f64>(Nudge.z);
+    const core::Vec3 Nudge = -glm::normalize(CamTransform->GetForward()) * 0.25f;
+    CamTransform->Position.X += static_cast<f64>(Nudge.x);
+    CamTransform->Position.Y += static_cast<f64>(Nudge.y);
+    CamTransform->Position.Z += static_cast<f64>(Nudge.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(Focus0 + 0.25f).margin(0.01f)
     );
-    CamTrans->Position.X -= static_cast<f64>(Nudge.x);
-    CamTrans->Position.Y -= static_cast<f64>(Nudge.y);
-    CamTrans->Position.Z -= static_cast<f64>(Nudge.z);
+    CamTransform->Position.X -= static_cast<f64>(Nudge.x);
+    CamTransform->Position.Y -= static_cast<f64>(Nudge.y);
+    CamTransform->Position.Z -= static_cast<f64>(Nudge.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     // Opt-in rack focus: pull the camera 1 m straight back, the focus eases, then settles.
     Cam->FocusSmoothingSpeed = 8.0f;
-    const core::Vec3 Back = -glm::normalize(CamTrans->GetForward());
-    CamTrans->Position.X += static_cast<f64>(Back.x);
-    CamTrans->Position.Y += static_cast<f64>(Back.y);
-    CamTrans->Position.Z += static_cast<f64>(Back.z);
+    const core::Vec3 Back = -glm::normalize(CamTransform->GetForward());
+    CamTransform->Position.X += static_cast<f64>(Back.x);
+    CamTransform->Position.Y += static_cast<f64>(Back.y);
+    CamTransform->Position.Z += static_cast<f64>(Back.z);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const f32 FocusMid = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusMid > Focus0 + 0.01f);
@@ -389,11 +389,11 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Cfg));
-    std::string Err;
+    std::string Error;
 
     // 1. A model name lists the materials its meshes use, in the cook.json vocabulary.
     nlohmann::json Listed;
-    REQUIRE(Engine.InspectMaterials("toon_test_kit", Listed, Err));
+    REQUIRE(Engine.InspectMaterials("toon_test_kit", Listed, Error));
     REQUIRE(Listed["materials"].size() >= 7u);
     nlohmann::json Cloth;
     for (const nlohmann::json& Entry : Listed["materials"]) {
@@ -414,7 +414,7 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
         "toon_test_kit/mat_5",
         {{"role", "Hair"}, {"toon_params", nlohmann::json::array({0.5})}},
         Patched,
-        Err
+        Error
     ));
     CHECK(Patched["values"]["role"] == "Hair");
     CHECK(Patched["values"]["toon_params"] == nlohmann::json{0.5, 1.0, 1.0, 1.0});
@@ -429,18 +429,18 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     CHECK(Found->second.PartRole == asset::MaterialPartRole::Hair);
 
     // A second patch builds on the first.
-    REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"outline", false}}, Patched, Err));
+    REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"outline", false}}, Patched, Error));
     CHECK(Patched["values"]["role"] == "Hair");
     CHECK(Patched["values"]["outline"] == false);
 
     // 3. Bad input changes nothing.
     CHECK_FALSE(
-        Engine.PatchMaterial("toon_test_kit/mat_5", {{"base_color", nlohmann::json::array({1.0})}}, Patched, Err)
+        Engine.PatchMaterial("toon_test_kit/mat_5", {{"base_color", nlohmann::json::array({1.0})}}, Patched, Error)
     );
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Tail"}}, Patched, Err));
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}}, Patched, Err));
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/no_such_mat", {{"role", "Hair"}}, Patched, Err));
-    REQUIRE(Engine.InspectMaterials("toon_test_kit/mat_5", Listed, Err));
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Tail"}}, Patched, Error));
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}}, Patched, Error));
+    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/no_such_mat", {{"role", "Hair"}}, Patched, Error));
+    REQUIRE(Engine.InspectMaterials("toon_test_kit/mat_5", Listed, Error));
     CHECK(Listed["materials"][0]["overridden"] == true);
     CHECK(Listed["materials"][0]["values"]["role"] == "Hair");
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
@@ -466,38 +466,38 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     REQUIRE(Engine.Initialize(Cfg));
     asset::AssetManager& Assets = Engine.GetAssetManager();
 
-    const auto LoadMat = [&Assets](std::string_view Path) {
+    const auto LoadMaterial = [&Assets](std::string_view Path) {
         return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
     };
 
     // toon_test_kit material order matches scripts/build_m6_toon_kit.py MATERIALS.
-    const asset::MaterialAssetPtr Face = LoadMat("toon_test_kit/mat_0");
+    const asset::MaterialAssetPtr Face = LoadMaterial("toon_test_kit/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Desc.ShadingModel == asset::ShadingModelId::Toon);
     CHECK(Face->Desc.PartRole == asset::MaterialPartRole::Face);
     CHECK_FALSE(Face->FaceSdfTexturePath.empty());
 
-    const asset::MaterialAssetPtr Hair = LoadMat("toon_test_kit/mat_2");
+    const asset::MaterialAssetPtr Hair = LoadMaterial("toon_test_kit/mat_2");
     REQUIRE(Hair != nullptr);
     CHECK(Hair->Desc.PartRole == asset::MaterialPartRole::Hair);
 
-    const asset::MaterialAssetPtr Eye = LoadMat("toon_test_kit/mat_3");
+    const asset::MaterialAssetPtr Eye = LoadMaterial("toon_test_kit/mat_3");
     REQUIRE(Eye != nullptr);
     CHECK(Eye->Desc.PartRole == asset::MaterialPartRole::Eye);
     CHECK((Eye->Desc.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u);
 
-    const asset::MaterialAssetPtr Brow = LoadMat("toon_test_kit/mat_4");
+    const asset::MaterialAssetPtr Brow = LoadMaterial("toon_test_kit/mat_4");
     REQUIRE(Brow != nullptr);
     CHECK(Brow->Desc.PartRole == asset::MaterialPartRole::Brow);
     CHECK(Brow->Desc.AlphaMode == asset::MaterialAlphaMode::Blend);
 
-    const asset::MaterialAssetPtr Cloth = LoadMat("toon_test_kit/mat_5");
+    const asset::MaterialAssetPtr Cloth = LoadMaterial("toon_test_kit/mat_5");
     REQUIRE(Cloth != nullptr);
     CHECK(Cloth->Desc.PartRole == asset::MaterialPartRole::Cloth);
     CHECK_FALSE(Cloth->RampTexturePath.empty());
     CHECK(Cloth->Desc.OutlineColor[3] == Catch::Approx(1.0f));
 
-    const asset::MaterialAssetPtr Metal = LoadMat("toon_test_kit/mat_6");
+    const asset::MaterialAssetPtr Metal = LoadMaterial("toon_test_kit/mat_6");
     REQUIRE(Metal != nullptr);
     CHECK(Metal->Desc.PartRole == asset::MaterialPartRole::Metal);
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
@@ -516,15 +516,15 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     u32 VroidEye = 0;
     u32 VroidBrow = 0;
     u32 VroidShadeColor = 0;
-    for (u32 MatIdx = 0; MatIdx < 17u; ++MatIdx) {
-        const asset::MaterialAssetPtr Mat = LoadMat("vroid_sample_a/mat_" + std::to_string(MatIdx));
-        REQUIRE(Mat != nullptr);
-        CHECK(Mat->Desc.ShadingModel == asset::ShadingModelId::Toon);
-        VroidHair += (Mat->Desc.PartRole == asset::MaterialPartRole::Hair) ? 1u : 0u;
-        VroidFace += (Mat->Desc.PartRole == asset::MaterialPartRole::Face) ? 1u : 0u;
-        VroidEye += (Mat->Desc.PartRole == asset::MaterialPartRole::Eye) ? 1u : 0u;
-        VroidBrow += (Mat->Desc.PartRole == asset::MaterialPartRole::Brow) ? 1u : 0u;
-        VroidShadeColor += ((Mat->Desc.ToonFlags & asset::MaterialToonFlags::HasShadeColor) != 0u) ? 1u : 0u;
+    for (u32 MaterialIdx = 0; MaterialIdx < 17u; ++MaterialIdx) {
+        const asset::MaterialAssetPtr Material = LoadMaterial("vroid_sample_a/mat_" + std::to_string(MaterialIdx));
+        REQUIRE(Material != nullptr);
+        CHECK(Material->Desc.ShadingModel == asset::ShadingModelId::Toon);
+        VroidHair += (Material->Desc.PartRole == asset::MaterialPartRole::Hair) ? 1u : 0u;
+        VroidFace += (Material->Desc.PartRole == asset::MaterialPartRole::Face) ? 1u : 0u;
+        VroidEye += (Material->Desc.PartRole == asset::MaterialPartRole::Eye) ? 1u : 0u;
+        VroidBrow += (Material->Desc.PartRole == asset::MaterialPartRole::Brow) ? 1u : 0u;
+        VroidShadeColor += ((Material->Desc.ToonFlags & asset::MaterialToonFlags::HasShadeColor) != 0u) ? 1u : 0u;
     }
     CHECK(VroidHair == 4u);
     CHECK(VroidFace == 1u);
@@ -551,12 +551,12 @@ TEST_CASE("M6 cooker part-role inference, octahedral encoding, and welded outlin
     CHECK(cooker::InferMaterialPartRole("Concrete") == MaterialPartRole::None);
 
     // Octahedral round trip stays within unorm16 quantization error for all hemispheres.
-    for (const core::Vec3& Dir :
+    for (const core::Vec3& Direction :
          {core::Vec3{0.0f, 1.0f, 0.0f},
           core::Vec3{0.0f, 0.0f, -1.0f},
           core::Vec3{-0.3f, -0.8f, 0.52f},
           core::Vec3{0.6f, 0.5f, -0.62f}}) {
-        const core::Vec3 Unit = glm::normalize(Dir);
+        const core::Vec3 Unit = glm::normalize(Direction);
         const core::Vec3 Decoded = cooker::DecodeOctahedralNormal(cooker::EncodeOctahedralNormal(Unit));
         CHECK(glm::dot(Unit, Decoded) > 0.9999f);
     }
@@ -600,17 +600,17 @@ TEST_CASE("M6 cooker part-role inference, octahedral encoding, and welded outlin
 
 TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[runtime][tuning][toon][m6]") {
     runtime::ToonLookStore Toon;
-    std::string Err;
+    std::string Error;
     const u64 Rev0 = Toon.GetRevision();
     REQUIRE(Toon.PatchFromJson(
         nlohmann::json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
-        Err
+        Error
     ));
     CHECK(Toon.GetRevision() > Rev0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
     REQUIRE(Toon.PatchFromJson(
         nlohmann::json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
-        Err
+        Error
     ));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
@@ -618,17 +618,17 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Rev1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"ramp_skin_shadow_threshold", 1.5}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_indirect_max_saturation", 1.5}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_self_shadow_skip_m", -0.1}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_light_max", 0.0}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_rim_light_facing", 1.5}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"ramp_skin_shadow_threshold", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_indirect_max_saturation", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_self_shadow_skip_m", -0.1}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_light_max", 0.0}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_rim_light_facing", 1.5}}, Error));
     CHECK_FALSE(Toon.PatchFromJson(
         nlohmann::json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
-        Err
+        Error
     ));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"profiles", {{"x", {{"NotAField", 1}}}}}}, Err));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"schema_version", 1}, {"bogus_key", 1}}, Err));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"profiles", {{"x", {{"NotAField", 1}}}}}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"schema_version", 1}, {"bogus_key", 1}}, Error));
     CHECK(Toon.GetRevision() == Rev1);
     CHECK_FALSE(Toon.HasProfile("x"));
 
@@ -646,7 +646,7 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
 
     // JSON round trip preserves every profile.
     runtime::ToonLookStore Reloaded;
-    REQUIRE(Reloaded.LoadFromJson(Toon.ToJson(), Err));
+    REQUIRE(Reloaded.LoadFromJson(Toon.ToJson(), Error));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
     runtime::PostProcessLookStore Post;
@@ -660,21 +660,21 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
                 {"ao_enabled", true},
                 {"ao_radius_m", 0.5}}}}}
         },
-        Err
+        Error
     ));
     CHECK(Post.GetProfile("cine").DofEnabled);
     CHECK_FALSE(Post.GetProfile("default").DofEnabled);
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_mip_count", 9}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Err));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_radius_m", 0.0}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_mip_count", 9}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_radius_m", 0.0}}, Error));
 
     render::RenderPostProcessSettings Applied{};
     Post.GetProfile("cine").ApplyTo(Applied);
     CHECK(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::CameraComponent, so focus keys are rejected as unknown fields.
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Err));
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Error));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
@@ -685,7 +685,7 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
         "0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2\n";
     u32 LutSize = 0;
     std::vector<u8> Strip;
-    REQUIRE(runtime::ParseCubeLutToStrip(Cube, LutSize, Strip, Err));
+    REQUIRE(runtime::ParseCubeLutToStrip(Cube, LutSize, Strip, Error));
     CHECK(LutSize == 2u);
     REQUIRE(Strip.size() == usize{32});
     // Strip layout: X = B * Size + R, Y = G. Texel (R=1, G=0, B=1) lives at x = 3, y = 0.
@@ -697,10 +697,10 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK(Strip[4u * 4u + 1u] == 255u);
     CHECK(Strip[4u * 4u + 2u] == 0u);
 
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 0\n", LutSize, Strip, Err));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_1D_SIZE 4\n0 0 0\n", LutSize, Strip, Err));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 zero\n", LutSize, Strip, Err));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("0 0 0\n", LutSize, Strip, Err));
+    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 0\n", LutSize, Strip, Error));
+    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_1D_SIZE 4\n0 0 0\n", LutSize, Strip, Error));
+    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 zero\n", LutSize, Strip, Error));
+    CHECK_FALSE(runtime::ParseCubeLutToStrip("0 0 0\n", LutSize, Strip, Error));
 }
 
 TEST_CASE("M6 RHI exposes the combined depth/stencil format and stencil pipeline state", "[rhi][stencil][m6]") {

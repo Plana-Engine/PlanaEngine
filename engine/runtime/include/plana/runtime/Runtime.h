@@ -116,14 +116,14 @@ struct RuntimeConfig {
     u32 AudioDeviceRingFrames = 9600;
 
     // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
-    std::string ContentRootDir;
+    std::string ContentRootDirectory;
     // Explicit 'game://' root; empty finds games/<GameModule->GetProjectName()>/content (VfsConfig::GameProjectName).
-    std::string GameContentRootDir;
+    std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
-    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDir).
-    std::string CaptureDir;
+    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDirectory).
+    std::string CaptureDirectory;
     // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
     bool AllowPhysicalPaths = true;
@@ -136,8 +136,8 @@ struct RuntimeConfig {
     // one changes (on the same poll interval). Unset: on for windowed modes, off for Headless, because each
     // Headless poll reads and hashes every watched shader. Also needs EnableHotReload.
     std::optional<bool> EnableShaderHotReload{};
-    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDir).
-    std::string ShaderSearchDir{};
+    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDirectory).
+    std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
 
@@ -199,7 +199,7 @@ public:
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 
-    bool Initialize(const RuntimeConfig& InConfig);
+    [[nodiscard]] bool Initialize(const RuntimeConfig& InConfig);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -229,12 +229,12 @@ public:
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
-    bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
     // rule `devtools-view-agents-edit`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
     // receives edited entities that are neither in the file nor spawned through the change set.
-    bool SaveScene(
+    [[nodiscard]] bool SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::string& OutError,
         std::vector<core::Uuid>* OutSkipped = nullptr
@@ -244,7 +244,7 @@ public:
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Writes only the given edited fields into the scene file on disk (SceneSerializer::PatchSceneFile).
-    bool PatchScene(
+    [[nodiscard]] bool PatchScene(
         std::string_view LogicalOrPhysicalPath,
         std::span<const world::SceneFieldEdit> Edits,
         std::string& OutError
@@ -253,8 +253,8 @@ public:
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
-    bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     u32 PollHotReload();
     // Rebuilds the renderer's shaders when a watched .slang file changed (separate from the JSON Hot Reload queue).
     // Returns 1 when a reload was applied.
@@ -267,7 +267,7 @@ public:
     [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
 
     // Executes a single frame (returns false if uninitialized or quit was requested).
-    bool StepFrame();
+    [[nodiscard]] bool StepFrame();
 
     // Steps up to `FrameCount` frames deterministically. Returns actual frames executed.
     u64 StepFrames(u64 FrameCount);

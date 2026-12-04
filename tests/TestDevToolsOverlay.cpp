@@ -18,7 +18,7 @@
 
 namespace {
 
-std::filesystem::path GetContentDir() {
+std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -35,7 +35,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
     Cfg.Window.Width = 960;
     Cfg.Window.Height = 540;
@@ -128,17 +128,17 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     // Verify Ctrl+S shortcut saves the active scene JSON atomically into VFS content root
     {
-        const std::filesystem::path TempDir = plana::test::MakeUniqueTempPath("plana_devtools_ctrl_s_test");
-        std::error_code FsErr;
-        std::filesystem::remove_all(TempDir, FsErr);
-        std::filesystem::create_directories(TempDir / "scenes", FsErr);
+        const std::filesystem::path TempDirectory = plana::test::MakeUniqueTempPath("plana_devtools_ctrl_s_test");
+        std::error_code FsError;
+        std::filesystem::remove_all(TempDirectory, FsError);
+        std::filesystem::create_directories(TempDirectory / "scenes", FsError);
 
         plana::runtime::RuntimeConfig SaveCfg{};
         SaveCfg.InstanceName = "plana-devtools-save-test";
         SaveCfg.Mode = plana::runtime::RuntimeMode::Headless;
         SaveCfg.Graphics = plana::runtime::GraphicsMode::Enabled;
         SaveCfg.EnableGpuValidation = true;
-        SaveCfg.ContentRootDir = TempDir.generic_string();
+        SaveCfg.ContentRootDirectory = TempDirectory.generic_string();
         SaveCfg.InitialScenePath.clear();
         SaveCfg.Window.Width = 320;
         SaveCfg.Window.Height = 240;
@@ -155,11 +155,11 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         SaveSession.InjectSaveShortcutInput();
         REQUIRE(SaveEngine.StepFrames(2) == 2);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 1ULL);
-        REQUIRE(std::filesystem::exists(TempDir / "scenes" / "saved_via_ctrl_s.scene.json"));
+        REQUIRE(std::filesystem::exists(TempDirectory / "scenes" / "saved_via_ctrl_s.scene.json"));
 
         SaveSession.Shutdown();
         SaveEngine.Shutdown();
-        std::filesystem::remove_all(TempDir, FsErr);
+        std::filesystem::remove_all(TempDirectory, FsError);
     }
 
     Engine.Shutdown();
@@ -172,7 +172,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     Cfg.Graphics = plana::runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath.clear();
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
@@ -203,12 +203,14 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     const std::string Chosen = "engine://scenes/m3_pbr_showcase.scene.json";
     REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
     REQUIRE(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
-    if (std::filesystem::exists(GetContentDir() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json")) {
+    if (std::filesystem::exists(
+            GetContentDirectory() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json"
+        )) {
         REQUIRE(std::ranges::find(Scenes, "engine://local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
     }
 
-    std::string Err;
-    REQUIRE(Session.LoadScene(Chosen, Err));
+    std::string Error;
+    REQUIRE(Session.LoadScene(Chosen, Error));
     REQUIRE(Session.GetScenePath() == Chosen);
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -221,10 +223,10 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(MeshCount > 0u);
 
     // A failed load keeps the current scene and save path
-    REQUIRE(!Session.LoadScene("engine://scenes/does_not_exist.scene.json", Err));
-    REQUIRE(!Err.empty());
+    REQUIRE(!Session.LoadScene("engine://scenes/does_not_exist.scene.json", Error));
+    REQUIRE(!Error.empty());
     REQUIRE(Session.GetScenePath() == Chosen);
-    REQUIRE(!Session.LoadScene("", Err));
+    REQUIRE(!Session.LoadScene("", Error));
 
     Session.Shutdown();
     Engine.Shutdown();

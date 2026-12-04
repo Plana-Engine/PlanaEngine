@@ -73,11 +73,11 @@ struct AudioCookSummary {
     const AudioCookOptions& Options = {}
 );
 
-// Cooks one source file into OutputCookedPhysicalDir/<content hash>.passet and merges its entry
+// Cooks one source file into OutputCookedPhysicalDirectory/<content hash>.passet and merges its entry
 // ({"cooked_path", "content_hash", "kind": "Audio"}) into asset_manifest.json there.
 [[nodiscard]] AudioCookSummary CookAudioFile(
     std::string_view InputPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
+    std::string_view OutputCookedPhysicalDirectory,
     const AudioCookOptions& Options = {}
 );
 

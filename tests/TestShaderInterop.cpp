@@ -14,7 +14,7 @@
 
 namespace {
 
-std::filesystem::path GetShaderSourceDir() {
+std::filesystem::path GetShaderSourceDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return std::filesystem::path{PLANA_TEST_CONTENT_DIR}.parent_path() / "engine" / "render" / "shaders";
 #else
@@ -43,14 +43,14 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
     namespace interop = plana::render::interop;
     using plana::asset::MaterialPartRole;
 
-    const std::filesystem::path ShaderDir = GetShaderSourceDir();
-    if (!std::filesystem::exists(ShaderDir / "PbrCommon.slang")) {
+    const std::filesystem::path ShaderDirectory = GetShaderSourceDirectory();
+    if (!std::filesystem::exists(ShaderDirectory / "PbrCommon.slang")) {
         SKIP("Slang shader sources are not available next to the test content directory");
     }
 
     std::map<std::string, plana::u32> SlangConstants;
     std::vector<std::pair<std::string, std::string>> Sources;
-    for (const auto& Entry : std::filesystem::directory_iterator(ShaderDir)) {
+    for (const auto& Entry : std::filesystem::directory_iterator(ShaderDirectory)) {
         if (Entry.path().extension() == ".slang") {
             Sources.emplace_back(Entry.path().filename().string(), ReadTextFile(Entry.path()));
             CollectSlangUintConstants(Sources.back().second, SlangConstants);

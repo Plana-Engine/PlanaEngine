@@ -185,10 +185,10 @@ bool AnimGraphStore::LoadFromJsonString(std::string_view JsonText) {
     }
 
     std::unordered_map<std::string, AnimGraphProfile> Staged;
-    std::string Err;
+    std::string Error;
     for (const auto& [Key, Val] : Root["profiles"].items()) {
         AnimGraphProfile Prof{};
-        if (!ParseProfileFromJson(Key, Val, Prof, Err)) {
+        if (!ParseProfileFromJson(Key, Val, Prof, Error)) {
             return false;
         }
         Staged[Key] = std::move(Prof);

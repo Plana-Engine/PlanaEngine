@@ -291,18 +291,18 @@ void ConfigureValidationLayerSearchPath() {
     std::string CurrentLayerPath = GetEnvVar("VK_ADD_LAYER_PATH");
     bool Modified = false;
 
-    for (const std::filesystem::path& Dir : CandidateDirs) {
-        if (Dir.empty()) {
+    for (const std::filesystem::path& Directory : CandidateDirs) {
+        if (Directory.empty()) {
             continue;
         }
-        const std::filesystem::path Manifest = Dir / "VkLayer_khronos_validation.json";
+        const std::filesystem::path Manifest = Directory / "VkLayer_khronos_validation.json";
         if (std::filesystem::exists(Manifest, Ec) && !Ec) {
-            const std::string DirStr = Dir.string();
-            if (CurrentLayerPath.find(DirStr) == std::string::npos) {
+            const std::string DirectoryStr = Directory.string();
+            if (CurrentLayerPath.find(DirectoryStr) == std::string::npos) {
                 if (!CurrentLayerPath.empty()) {
                     CurrentLayerPath.push_back(PathSep);
                 }
-                CurrentLayerPath.append(DirStr);
+                CurrentLayerPath.append(DirectoryStr);
                 Modified = true;
             }
         }
@@ -676,7 +676,7 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
     }
 
     std::vector<u64> Ticks(Frame.NextTimestampQuery, 0);
-    const VkResult Res = vkGetQueryPoolResults(
+    const VkResult Result = vkGetQueryPoolResults(
         State.LogicalDevice,
         Frame.TimestampPool,
         0,
@@ -687,7 +687,7 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
         VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT
     );
     Frame.TimestampsHarvested = true;
-    if (Res != VK_SUCCESS) {
+    if (Result != VK_SUCCESS) {
         return;
     }
 
@@ -3080,7 +3080,7 @@ bool Device::BeginFrame(CommandList& OutCmd) {
 
     Impl->SwapchainImageAcquired = false;
     if (Impl->Swapchain != VK_NULL_HANDLE) {
-        const VkResult AcquireRes = vkAcquireNextImageKHR(
+        const VkResult AcquireResult = vkAcquireNextImageKHR(
             Impl->LogicalDevice,
             Impl->Swapchain,
             UINT64_MAX,
@@ -3088,14 +3088,14 @@ bool Device::BeginFrame(CommandList& OutCmd) {
             VK_NULL_HANDLE,
             &Impl->AcquiredSwapchainImageIndex
         );
-        if (AcquireRes == VK_ERROR_OUT_OF_DATE_KHR) {
+        if (AcquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
             Impl->SwapchainNeedsRecreate = true;
             return false;
         }
-        if (AcquireRes != VK_SUCCESS && AcquireRes != VK_SUBOPTIMAL_KHR) {
+        if (AcquireResult != VK_SUCCESS && AcquireResult != VK_SUBOPTIMAL_KHR) {
             return false;
         }
-        if (AcquireRes == VK_SUBOPTIMAL_KHR) {
+        if (AcquireResult == VK_SUBOPTIMAL_KHR) {
             Impl->SwapchainNeedsRecreate = true;
         }
         Impl->SwapchainImageAcquired = true;
@@ -3276,10 +3276,10 @@ bool Device::EndFrame(CommandList& Cmd) {
         PresentInfo.pSwapchains = &Impl->Swapchain;
         PresentInfo.pImageIndices = &Impl->AcquiredSwapchainImageIndex;
 
-        const VkResult PresentRes = vkQueuePresentKHR(Impl->GraphicsQueue, &PresentInfo);
-        if (PresentRes == VK_ERROR_OUT_OF_DATE_KHR || PresentRes == VK_SUBOPTIMAL_KHR) {
+        const VkResult PresentResult = vkQueuePresentKHR(Impl->GraphicsQueue, &PresentInfo);
+        if (PresentResult == VK_ERROR_OUT_OF_DATE_KHR || PresentResult == VK_SUBOPTIMAL_KHR) {
             Impl->SwapchainNeedsRecreate = true;
-        } else if (PresentRes != VK_SUCCESS) {
+        } else if (PresentResult != VK_SUCCESS) {
             Impl->FrameActive = false;
             return false;
         }

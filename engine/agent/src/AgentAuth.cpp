@@ -41,7 +41,7 @@ std::string TrimWhitespace(const std::string& Text) {
 }  // namespace
 
 std::filesystem::path GetDefaultAgentTokenDirectory() {
-    if (std::string Override = GetEnvVar(AgentTokenDirEnvVar); !Override.empty()) {
+    if (std::string Override = GetEnvVar(AgentTokenDirectoryEnvVar); !Override.empty()) {
         return {Override};
     }
 #if defined(_WIN32)
@@ -49,8 +49,8 @@ std::filesystem::path GetDefaultAgentTokenDirectory() {
         return std::filesystem::path(LocalAppData) / "PlanaEngine" / "agent";
     }
 #else
-    if (std::string RuntimeDir = GetEnvVar("XDG_RUNTIME_DIR"); !RuntimeDir.empty()) {
-        return std::filesystem::path(RuntimeDir) / "plana" / "agent";
+    if (std::string RuntimeDirectory = GetEnvVar("XDG_RUNTIME_DIR"); !RuntimeDirectory.empty()) {
+        return std::filesystem::path(RuntimeDirectory) / "plana" / "agent";
     }
     if (std::string Home = GetEnvVar("HOME"); !Home.empty()) {
         return std::filesystem::path(Home) / ".local" / "state" / "plana" / "agent";
@@ -152,8 +152,8 @@ std::string ResolveClientAgentToken(
     if (std::string FromEnv = TrimWhitespace(GetEnvVar(AgentTokenEnvVar)); !FromEnv.empty()) {
         return FromEnv;
     }
-    const std::filesystem::path Dir = TokenDirectory.empty() ? GetDefaultAgentTokenDirectory() : TokenDirectory;
-    return ReadAgentTokenFile(GetAgentTokenFilePath(Dir, Port));
+    const std::filesystem::path Directory = TokenDirectory.empty() ? GetDefaultAgentTokenDirectory() : TokenDirectory;
+    return ReadAgentTokenFile(GetAgentTokenFilePath(Directory, Port));
 }
 
 bool LooksLikeHttpRequest(std::string_view Buffer) noexcept {

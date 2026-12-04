@@ -65,7 +65,7 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.OutputCookedDir = std::string(Val);
+            Result.Options.OutputCookedDirectory = std::string(Val);
         } else if (Arg == "--prefix") {
             const auto Val = RequireValue(Arg);
             if (!Result.Ok) {
@@ -99,8 +99,8 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
             Result.ErrorMessage = "--input <FILE|DIR> is required";
             return Result;
         }
-        if (Result.Options.OutputCookedDir.empty()) {
-            Result.Options.OutputCookedDir = "content/cooked";
+        if (Result.Options.OutputCookedDirectory.empty()) {
+            Result.Options.OutputCookedDirectory = "content/cooked";
         }
     }
 
@@ -137,7 +137,8 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         AudioCookOptions AudioOpts{};
         AudioOpts.ForceRecook = Parsed.Options.ForceRecook;
         AudioOpts.LogicalKey = Parsed.Options.LogicalPrefix;
-        const AudioCookSummary Audio = CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDir, AudioOpts);
+        const AudioCookSummary Audio =
+            CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDirectory, AudioOpts);
         if (!Audio.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Audio.ErrorMessage << "\n";
             return 1;
@@ -177,7 +178,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         VmdOpts.LogicalKey = Parsed.Options.LogicalPrefix;
         VmdOpts.ModelPrefix = Parsed.Options.ModelPrefix;
         const VmdCookSummary Motion =
-            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDir, VmdOpts);
+            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDirectory, VmdOpts);
         if (!Motion.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Motion.ErrorMessage << "\n";
             return 1;
@@ -269,7 +270,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             Opts.LogicalPrefix += RelNoExt;
         }
 
-        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDir, Opts);
+        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDirectory, Opts);
         if (!Summary.Success) {
             std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage << "\n";
             return 1;

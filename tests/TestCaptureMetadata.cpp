@@ -86,8 +86,8 @@ struct CaptureSceneFixture {
         Cfg.Mode = runtime::RuntimeMode::Headless;
         Cfg.Graphics = runtime::GraphicsMode::Disabled;
         Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-        Cfg.ContentRootDir = (TempRoot / "content").generic_string();
-        Cfg.CaptureDir = (TempRoot / "captures").generic_string();
+        Cfg.ContentRootDirectory = (TempRoot / "content").generic_string();
+        Cfg.CaptureDirectory = (TempRoot / "captures").generic_string();
         Cfg.InitialScenePath = "engine://scenes/capture.scene.json";
         Cfg.FixedTimestepSeconds = 1.0 / 60.0;
         Cfg.DeterministicClock = true;
@@ -98,9 +98,9 @@ struct CaptureSceneFixture {
         core::Uuid Id{};
         REQUIRE(core::Uuid::TryParse(CameraUuidText, Id));
         world::World& WorldRef = Engine.GetWorld();
-        auto* Trans = WorldRef.TryGet<world::TransformComponent>(WorldRef.FindEntityByUuid(Id));
-        REQUIRE(Trans != nullptr);
-        return *Trans;
+        auto* Transform = WorldRef.TryGet<world::TransformComponent>(WorldRef.FindEntityByUuid(Id));
+        REQUIRE(Transform != nullptr);
+        return *Transform;
     }
 };
 

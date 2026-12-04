@@ -38,7 +38,7 @@ public:
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
 
-    bool Initialize(const DeviceConfig& Config);
+    [[nodiscard]] bool Initialize(const DeviceConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -52,26 +52,36 @@ public:
     [[nodiscard]] u32 GetSwapchainWidth() const noexcept;
     [[nodiscard]] u32 GetSwapchainHeight() const noexcept;
     [[nodiscard]] Format GetSwapchainFormat() const noexcept;
-    bool ResizeSwapchain(u32 Width, u32 Height);
+    [[nodiscard]] bool ResizeSwapchain(u32 Width, u32 Height);
 
     [[nodiscard]] BufferHandle CreateBuffer(const BufferDesc& Desc);
     void DestroyBuffer(BufferHandle Handle);
     [[nodiscard]] void* MapBuffer(BufferHandle Handle);
     void UnmapBuffer(BufferHandle Handle);
-    bool UploadBufferData(BufferHandle DstBuffer, const void* Data, usize SizeBytes, usize DstOffsetBytes = 0);
-    bool ReadbackBufferData(BufferHandle SrcBuffer, void* OutData, usize SizeBytes, usize SrcOffsetBytes = 0);
+    [[nodiscard]] bool UploadBufferData(
+        BufferHandle DstBuffer,
+        const void* Data,
+        usize SizeBytes,
+        usize DstOffsetBytes = 0
+    );
+    [[nodiscard]] bool ReadbackBufferData(
+        BufferHandle SrcBuffer,
+        void* OutData,
+        usize SizeBytes,
+        usize SrcOffsetBytes = 0
+    );
     [[nodiscard]] u64 GetBufferDeviceAddress(BufferHandle Handle) const noexcept;
     [[nodiscard]] u64 GetBufferSize(BufferHandle Handle) const noexcept;
 
     [[nodiscard]] TextureHandle CreateTexture(const TextureDesc& Desc);
     void DestroyTexture(TextureHandle Handle);
-    bool UploadTextureData(
+    [[nodiscard]] bool UploadTextureData(
         TextureHandle DstTexture,
         const void* Pixels,
         usize SizeBytes,
         ResourceState FinalState = ResourceState::ShaderRead
     );
-    bool UploadTextureSubresources(
+    [[nodiscard]] bool UploadTextureSubresources(
         TextureHandle DstTexture,
         std::span<const TextureUploadSlice> Slices,
         ResourceState FinalState = ResourceState::ShaderRead
@@ -126,11 +136,11 @@ public:
     [[nodiscard]] u32 GetFreeBindlessBufferSlotCount() const noexcept;
 
     // Synchronous one-shot command buffer execution with fence & timeline semaphore tracking.
-    bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn);
+    [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFn);
 
     // Frame-in-flight command recording and presentation.
-    bool BeginFrame(CommandList& OutCmd);
-    bool EndFrame(CommandList& Cmd);
+    [[nodiscard]] bool BeginFrame(CommandList& OutCmd);
+    [[nodiscard]] bool EndFrame(CommandList& Cmd);
     void CancelFrame() noexcept;
     [[nodiscard]] bool IsFrameActive() const noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;

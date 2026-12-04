@@ -1,4 +1,5 @@
-# Enforces PlanaEngine code style: file naming (.h/.cpp PascalCase) and clang-format compliance.
+# Enforces PlanaEngine code style: file naming (.h/.cpp PascalCase), spelled-out words in identifiers and
+# clang-format compliance.
 # Architecture rules (header isolation, prefixes, inheritance) live in cmake/CheckArchitecture.cmake.
 cmake_minimum_required(VERSION 3.25)
 
@@ -42,6 +43,54 @@ endforeach()
 if(NAMING_ERRORS)
     string(JOIN "\n" ERROR_TEXT ${NAMING_ERRORS})
     message(FATAL_ERROR "File naming style violation(s) detected:\n${ERROR_TEXT}")
+endif()
+
+# AGENTS.md rule `names`: identifiers spell words out where an abbreviation has more than one meaning, so an
+# agent never has to guess (`CharMat` was a physics material, `LocalMat` a matrix). Each entry is
+# "<abbreviation>|<write this instead>". Only PascalCase identifiers are checked (lower-case tokens are third-party
+# names); ImGui names are third-party; "MatCap" is a texture technique, not a matrix.
+set(BANNED_ABBREVIATIONS
+    "Dir|Direction or Directory"
+    "Mat|Matrix or Material"
+    "Res|Result, Resource or Resolution"
+    "Trans|Transform, Translation or Transition"
+    "Norm|Normal or Normalized"
+    "Spec|Specular or Specification"
+    "Err|Error"
+)
+# Older names that still carry an abbreviation; never add a line. GravityDir is also the key "gravity_dir" in cooked
+# avatar files, so it is renamed together with those files.
+set(ABBREVIATION_ALLOWLIST
+    "GravityDir"
+)
+set(ABBREVIATION_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" FILE_IDENTIFIERS "${FILE_TEXT}")
+    list(FILTER FILE_IDENTIFIERS INCLUDE REGEX "^[A-Z]")
+    list(FILTER FILE_IDENTIFIERS EXCLUDE REGEX "^ImGui")
+    list(REMOVE_DUPLICATES FILE_IDENTIFIERS)
+    foreach(ENTRY IN LISTS BANNED_ABBREVIATIONS)
+        string(REPLACE "|" ";" ENTRY_PARTS "${ENTRY}")
+        list(GET ENTRY_PARTS 0 WORD)
+        list(GET ENTRY_PARTS 1 REPLACEMENT)
+        set(HITS ${FILE_IDENTIFIERS})
+        # The word starts the name or follows a lower-case letter/digit, and ends the name or precedes a capital.
+        list(FILTER HITS INCLUDE REGEX "^([A-Za-z0-9_]*[a-z0-9_])?${WORD}([A-Z_][A-Za-z0-9_]*)?$")
+        list(FILTER HITS EXCLUDE REGEX "MatCap")
+        foreach(HIT IN LISTS HITS)
+            if(NOT HIT IN_LIST ABBREVIATION_ALLOWLIST)
+                file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+                list(APPEND ABBREVIATION_ERRORS "  - ${REL_PATH}: ${HIT} (write ${REPLACEMENT} instead of ${WORD})")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()
+if(ABBREVIATION_ERRORS)
+    string(JOIN "\n" ABBREVIATION_TEXT ${ABBREVIATION_ERRORS})
+    message(FATAL_ERROR
+        "Identifiers use an abbreviation with more than one meaning (AGENTS.md rule `names`). Spell the word out:\n"
+        "${ABBREVIATION_TEXT}")
 endif()
 
 if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES AND CLANG_FORMAT_REQUIRED_MAJOR)

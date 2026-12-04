@@ -264,8 +264,8 @@ ImageDiffResult CompareGoldenImage(
             PixelMaxDelta = std::max(PixelMaxDelta, AbsDiff);
             MaxDelta = std::max(MaxDelta, AbsDiff);
 
-            const f64 NormDiff = static_cast<f64>(Diff) / 255.0;
-            SumSquaredError += NormDiff * NormDiff;
+            const f64 NormalizedDiff = static_cast<f64>(Diff) / 255.0;
+            SumSquaredError += NormalizedDiff * NormalizedDiff;
         }
 
         if (PixelMaxDelta > 0) {

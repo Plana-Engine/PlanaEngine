@@ -37,11 +37,11 @@ namespace plana::cooker {
 namespace {
 
 f32 SrgbByteToLinear(u8 Value) noexcept {
-    const f32 Norm = static_cast<f32>(Value) / 255.0f;
-    if (Norm <= 0.04045f) {
-        return Norm / 12.92f;
+    const f32 Normalized = static_cast<f32>(Value) / 255.0f;
+    if (Normalized <= 0.04045f) {
+        return Normalized / 12.92f;
     }
-    return std::pow((Norm + 0.055f) / 1.055f, 2.4f);
+    return std::pow((Normalized + 0.055f) / 1.055f, 2.4f);
 }
 
 u8 LinearToSrgbByte(f32 Value) noexcept {
@@ -170,14 +170,14 @@ std::vector<u8> DownsampleRgba8Mip(
             core::Vec4 Avg = (WeightSum > 0.0f) ? (Accum / WeightSum) : FetchTexel(DstX * 2u, DstY * 2u);
 
             if (IsNormalMap) {
-                core::Vec3 NormVec = core::Vec3{Avg.x, Avg.y, Avg.z} * 2.0f - core::Vec3{1.0f};
-                const f32 LenSq = glm::dot(NormVec, NormVec);
+                core::Vec3 NormalVector = core::Vec3{Avg.x, Avg.y, Avg.z} * 2.0f - core::Vec3{1.0f};
+                const f32 LenSq = glm::dot(NormalVector, NormalVector);
                 if (LenSq > 1e-8f) {
-                    NormVec = NormVec / std::sqrt(LenSq);
+                    NormalVector = NormalVector / std::sqrt(LenSq);
                 } else {
-                    NormVec = core::Vec3{0.0f, 0.0f, 1.0f};
+                    NormalVector = core::Vec3{0.0f, 0.0f, 1.0f};
                 }
-                const core::Vec3 Packed = NormVec * 0.5f + core::Vec3{0.5f};
+                const core::Vec3 Packed = NormalVector * 0.5f + core::Vec3{0.5f};
                 Avg = core::Vec4{Packed.x, Packed.y, Packed.z, Avg.w};
             }
 
@@ -490,10 +490,10 @@ TextureCookResult CookTextureFromBytes(
     bool GenerateMipmaps
 ) {
     DecodedImageRgba Decoded{};
-    std::string Err;
-    if (!DecodeImageBytes(EncodedBytes, Decoded, Err)) {
+    std::string Error;
+    if (!DecodeImageBytes(EncodedBytes, Decoded, Error)) {
         TextureCookResult Failed{};
-        Failed.ErrorMessage = std::move(Err);
+        Failed.ErrorMessage = std::move(Error);
         return Failed;
     }
     return CookDecodedTexture(Decoded, Semantic, SourceHash, GenerateMipmaps);

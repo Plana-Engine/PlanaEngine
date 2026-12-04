@@ -38,28 +38,28 @@ TEST_CASE("Light units: EV100 exposure and lumen conversions", "[world][lights]"
 
 TEST_CASE("Light units: v2 scenes with lights need the migration script", "[world][scene][lights]") {
     world::World SceneWorld;
-    std::string Err;
+    std::string Error;
     const nlohmann::json V2Sun = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d001", "name": "Sun",
          "components": {"DirectionalLight": {"intensity": 3.0}}}]})");
-    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Sun, Err));
-    CHECK(Err.find("no longer supported") != std::string::npos);
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Sun, Error));
+    CHECK(Error.find("no longer supported") != std::string::npos);
 
     const nlohmann::json V2Env = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d002", "name": "Sky",
          "components": {"Environment": {"ibl_intensity": 1.0}}}]})");
-    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Env, Err));
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V2Env, Error));
 
     // Light-free v2 scenes mean the same thing in v3 and keep loading.
     const nlohmann::json V2Crate = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d003", "name": "Crate", "components": {"Transform": {}}}]})");
-    CHECK(world::SceneSerializer::LoadFromJson(SceneWorld, V2Crate, Err));
+    CHECK(world::SceneSerializer::LoadFromJson(SceneWorld, V2Crate, Error));
 
     // The old unitless field names are gone from v3.
     const nlohmann::json V3OldField = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d004", "name": "Lamp",
          "components": {"PointLight": {"intensity": 10.0}}}]})");
-    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V3OldField, Err));
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, V3OldField, Error));
 }
 
 TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[runtime][lights]") {

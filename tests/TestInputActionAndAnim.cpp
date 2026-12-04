@@ -310,18 +310,18 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     AnimSys.Step(World, Assets, Jobs, 0.1f, true);
     const auto IdlePalette = AnimSys.FindSkinningPalette(Player);
     REQUIRE(IdlePalette.size() == 13u);
-    const core::Mat4 IdleThighMat = IdlePalette[7];
+    const core::Mat4 IdleThighMatrix = IdlePalette[7];
 
     Animator.LocomotionSpeedMps = 5.5f;  // Run blend region
     AnimSys.Step(World, Assets, Jobs, 0.25f, true);
     const auto RunPalette = AnimSys.FindSkinningPalette(Player);
     REQUIRE(RunPalette.size() == 13u);
-    const core::Mat4 RunThighMat = RunPalette[7];
+    const core::Mat4 RunThighMatrix = RunPalette[7];
 
     f32 ThighDiff = 0.0f;
     for (int Col = 0; Col < 4; ++Col) {
         for (int Row = 0; Row < 4; ++Row) {
-            ThighDiff += std::abs(RunThighMat[Col][Row] - IdleThighMat[Col][Row]);
+            ThighDiff += std::abs(RunThighMatrix[Col][Row] - IdleThighMatrix[Col][Row]);
         }
     }
     CHECK(ThighDiff > 0.05f);
@@ -353,7 +353,7 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     IkTarget.MidJointIndex = 8;
     IkTarget.EndJointIndex = 9;
     IkTarget.TargetModelPos = DesiredFootPos;
-    IkTarget.PoleVectorModelDir = core::Vec3{0.0f, 0.0f, 1.0f};
+    IkTarget.PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f};
     IkTarget.Weight = 1.0f;
 
     REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
@@ -411,7 +411,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         IkTarget.MidJointIndex = 8;
         IkTarget.EndJointIndex = 9;
         IkTarget.TargetModelPos = DesiredFootPos;
-        IkTarget.PoleVectorModelDir = core::Vec3{0.0f, 0.0f, 1.0f};
+        IkTarget.PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f};
         IkTarget.Weight = 1.0f;
 
         REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
@@ -420,9 +420,9 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         CHECK(glm::length(SolvedFootForward - DesiredFootPos) < 2.0e-3f);
         CHECK(SolvedKneeForward.z > HipPos.z + 0.05f);
 
-        // Now solve with PoleVectorModelDir pointing +X and verify knee swings toward +X while
+        // Now solve with PoleVectorModelDirection pointing +X and verify knee swings toward +X while
         // keeping the end effector locked on DesiredFootPos.
-        IkTarget.PoleVectorModelDir = core::Vec3{1.0f, 0.0f, 0.0f};
+        IkTarget.PoleVectorModelDirection = core::Vec3{1.0f, 0.0f, 0.0f};
         REQUIRE(anim::SolveTwoBoneIk(*SkelData, LocalPoses, ModelMats, SkinMats, IkTarget));
         const core::Vec3 SolvedKneeRight{ModelMats[8][3]};
         const core::Vec3 SolvedFootRight{ModelMats[9][3]};

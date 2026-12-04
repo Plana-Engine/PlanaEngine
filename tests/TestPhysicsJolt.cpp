@@ -38,8 +38,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     // Static asphalt ground slab (top surface at Y = 100.0).
     const plana::world::EntityId Ground = SimWorld.CreateEntity("AsphaltFloor");
     {
-        auto& Trans = SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground);
-        Trans.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y - 0.5, BaseAnchor.Z};
+        auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground);
+        Transform.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y - 0.5, BaseAnchor.Z};
         auto& Col = SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Ground);
         Col.Shape = plana::physics::ColliderShapeKind::Box;
         Col.HalfExtents = plana::core::Vec3{25.0f, 0.5f, 25.0f};
@@ -49,8 +49,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     // Dynamic metal crate dropped from Y = 104.0 (half-height 0.5 -> should settle near Y = 100.5).
     const plana::world::EntityId Crate = SimWorld.CreateEntity("DroppedCrate");
     {
-        auto& Trans = SimWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
-        Trans.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y + 4.0, BaseAnchor.Z};
+        auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
+        Transform.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y + 4.0, BaseAnchor.Z};
         auto& Rb = SimWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Crate);
         Rb.MotionKind = plana::physics::BodyMotionKind::Dynamic;
         Rb.MassKg = 40.0f;
@@ -79,11 +79,11 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     REQUIRE(ObservedImpactContact);
 
-    const auto* CrateTrans = SimWorld.TryGet<plana::world::TransformComponent>(Crate);
-    REQUIRE(CrateTrans != nullptr);
-    CHECK(CrateTrans->Position.X == Catch::Approx(BaseAnchor.X).margin(0.01));
-    CHECK(CrateTrans->Position.Y == Catch::Approx(BaseAnchor.Y + 0.5).margin(0.02));
-    CHECK(CrateTrans->Position.Z == Catch::Approx(BaseAnchor.Z).margin(0.01));
+    const auto* CrateTransform = SimWorld.TryGet<plana::world::TransformComponent>(Crate);
+    REQUIRE(CrateTransform != nullptr);
+    CHECK(CrateTransform->Position.X == Catch::Approx(BaseAnchor.X).margin(0.01));
+    CHECK(CrateTransform->Position.Y == Catch::Approx(BaseAnchor.Y + 0.5).margin(0.02));
+    CHECK(CrateTransform->Position.Z == Catch::Approx(BaseAnchor.Z).margin(0.01));
 
     // Downward raycast from Y = 110 hits top of crate first (Metal) at Y ~= 101.0.
     plana::physics::RaycastQuery RayQ{};
@@ -110,10 +110,10 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     SweepQ.Start = plana::core::WorldPos64{BaseAnchor.X - 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
     SweepQ.End = plana::core::WorldPos64{BaseAnchor.X + 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
     SweepQ.Radius = 0.25f;
-    const plana::physics::SweepHit SweepRes = Phys.SweepSphereClosest(SweepQ);
-    REQUIRE(SweepRes.Hit);
-    CHECK(SweepRes.Entity == Crate);
-    CHECK(SweepRes.Fraction < 0.5);
+    const plana::physics::SweepHit SweepResult = Phys.SweepSphereClosest(SweepQ);
+    REQUIRE(SweepResult.Hit);
+    CHECK(SweepResult.Entity == Crate);
+    CHECK(SweepResult.Fraction < 0.5);
 
     // Emit debug draw lines into DebugDrawBuffer and verify non-empty output.
     plana::physics::PhysicsDebugDrawSettings DebugSettings{};
@@ -123,8 +123,10 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
     // Live patch SurfaceMaterialTable and Inspect JSON telemetry.
-    std::string SurfErr;
-    REQUIRE(Phys.GetSurfaces().PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfErr));
+    std::string SurfError;
+    REQUIRE(
+        Phys.GetSurfaces().PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfError)
+    );
     CHECK(Phys.GetSurfaces().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier == Catch::Approx(1.25f));
 
     const nlohmann::json Inspected = Phys.Inspect();
@@ -159,8 +161,8 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
 
     const auto SpawnBall = [](plana::world::World& TargetWorld) {
         const plana::world::EntityId Ball = TargetWorld.CreateEntity("Ball");
-        auto& Trans = TargetWorld.AddOrReplace<plana::world::TransformComponent>(Ball);
-        Trans.Position = plana::core::WorldPos64{0.0, 10.0, 0.0};
+        auto& Transform = TargetWorld.AddOrReplace<plana::world::TransformComponent>(Ball);
+        Transform.Position = plana::core::WorldPos64{0.0, 10.0, 0.0};
         auto& Rb = TargetWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Ball);
         Rb.MotionKind = plana::physics::BodyMotionKind::Dynamic;
         auto& Col = TargetWorld.AddOrReplace<plana::physics::ColliderComponent>(Ball);
@@ -220,8 +222,8 @@ TEST_CASE(
 
     // Wide asphalt test pad.
     const world::EntityId Track = SimWorld.CreateEntity("AsphaltTrack");
-    auto& TrackTrans = SimWorld.AddOrReplace<world::TransformComponent>(Track);
-    TrackTrans.Position = core::WorldPos64{0.0, -0.5, 0.0};
+    auto& TrackTransform = SimWorld.AddOrReplace<world::TransformComponent>(Track);
+    TrackTransform.Position = core::WorldPos64{0.0, -0.5, 0.0};
     auto& TrackCol = SimWorld.AddOrReplace<physics::ColliderComponent>(Track);
     TrackCol.Shape = physics::ColliderShapeKind::Box;
     TrackCol.HalfExtents = core::Vec3{400.0f, 0.5f, 400.0f};
@@ -229,8 +231,8 @@ TEST_CASE(
 
     // 4-wheel sports coupe + 1 visual front-left wheel entity.
     const world::EntityId Coupe = SimWorld.CreateEntity("SportsCoupe");
-    auto& CoupeTrans = SimWorld.AddOrReplace<world::TransformComponent>(Coupe);
-    CoupeTrans.Position = core::WorldPos64{0.0, 0.70, 0.0};
+    auto& CoupeTransform = SimWorld.AddOrReplace<world::TransformComponent>(Coupe);
+    CoupeTransform.Position = core::WorldPos64{0.0, 0.70, 0.0};
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
     auto& Veh = SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
     Veh.TuningProfile = "sports_coupe";
@@ -378,13 +380,13 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     REQUIRE(glm::length(HorizVel) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizVel), ExpectedFwd) > 0.99f);
 
-    const auto* Trans = SimWorld.TryGet<world::TransformComponent>(Walker);
-    REQUIRE(Trans != nullptr);
-    CHECK(glm::dot(Trans->GetForward(), ExpectedFwd) > 0.99f);
+    const auto* Transform = SimWorld.TryGet<world::TransformComponent>(Walker);
+    REQUIRE(Transform != nullptr);
+    CHECK(glm::dot(Transform->GetForward(), ExpectedFwd) > 0.99f);
 
     // MoveInput.x = +1 walks to the character's right (-X at yaw 0), which is TransformComponent::GetRight().
     const core::Vec3 ExpectedRight{-std::cos(Yaw), 0.0f, std::sin(Yaw)};
-    CHECK(glm::dot(Trans->GetRight(), ExpectedRight) > 0.99f);
+    CHECK(glm::dot(Transform->GetRight(), ExpectedRight) > 0.99f);
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 0.0f};
     StepTicks(90);
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
