@@ -234,6 +234,7 @@ def build_player(player_uuid):
                 "walk_reference_speed_mps": 2.4,
             },
             "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CourseRunner": {"enabled": True},
             "FootPlacement": {
                 "enabled": True,
                 "knee_swivel_angle_deg": 4.0,
@@ -284,11 +285,14 @@ def build_riser_course(new_uuid):
             "tag": "Goal",
             "uuid": new_uuid(),
             "components": {
-                "CourseGoal": {
-                    "enabled": True,
-                    "half_extents_m": [COURSE_WIDTH_M * 0.5, 0.6, GOAL_PLATFORM_DEPTH_M * 0.5],
-                },
-                "Transform": transform((0.0, goal_top_m + 0.5, goal_center_z)),
+                # Trigger volume over the whole goal platform, tall enough to hold the character's capsule.
+                "Collider": dict(
+                    box_collider(),
+                    half_extents=[COURSE_WIDTH_M * 0.5, 1.0, GOAL_PLATFORM_DEPTH_M * 0.5],
+                    is_trigger=True,
+                ),
+                "CourseGoal": {"enabled": True},
+                "Transform": transform((0.0, goal_top_m + 1.0, goal_center_z)),
             },
         }
     )

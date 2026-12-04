@@ -316,7 +316,7 @@ flowchart TB
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
   - 샘플마다 고정 시점 골든 이미지 1장 이상
 - **산출물**: 샘플 게임 프로젝트 2개, 추가한 장르 중립 엔진 기능, 샘플을 만들며 드러난 편집·제작 불편 목록(M9 범위 재계획에 사용)
-- **진행 (2026-12-04)**: Third Person Sample 첫 버전(`games/third_person_sample`): 표준 마네킹(`mpfb2_human/mesh_7`, ARCHITECTURE "표준 휴머노이드"), 0.6m 단 4개를 점프로 올라 목표 발판에 닿는 코스, 계단·경사로·밀 수 있는 상자·아치, 목표 판정 `CourseGoal` 컴포넌트, 에이전트가 `sim.step` 입력만으로 목표에 닿는 테스트. 씬은 `scripts/build_third_person_sample_scene.py`로 만듭니다. 마네킹은 2026-12-04에 표준 휴머노이드로 정했고, 자체 생성 `character_mannequin`은 지우고 `vehicle_sandbox`와 테스트도 표준 마네킹으로 옮겼습니다. 마우스 잠금 시점(지금은 우클릭 드래그)과 골든은 남았습니다.
+- **진행 (2026-12-04)**: Third Person Sample 첫 버전(`games/third_person_sample`): 표준 마네킹(`mpfb2_human/mesh_7`, ARCHITECTURE "표준 휴머노이드"), 0.6m 단 4개를 점프로 올라 목표 발판에 닿는 코스, 계단·경사로·밀 수 있는 상자·아치, 목표 판정(트리거 콜라이더 `CourseGoal` + 캐릭터마다 결과를 가진 `CourseRunner`), 에이전트가 `sim.step` 입력만으로 목표에 닿는 테스트. 씬은 `scripts/build_third_person_sample_scene.py`로 만듭니다. 마네킹은 2026-12-04에 표준 휴머노이드로 정했고, 자체 생성 `character_mannequin`은 지우고 `vehicle_sandbox`와 테스트도 표준 마네킹으로 옮겼습니다. 마우스 잠금 시점(지금은 우클릭 드래그)과 골든은 남았습니다.
 - **완료 기준**: 두 샘플을 실행기에서 처음부터 플레이할 수 있고(1인칭: 이동·조준·발사로 블럭 더미를 무너뜨림, 3인칭: 코스를 걷고 뛰고 점프해 끝까지 도달), 위 자동 테스트와 골든이 CI에서 통과
 
 ---

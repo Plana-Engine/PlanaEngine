@@ -125,6 +125,9 @@
           "player_controlled": true,
           "tuning_profile": "default"
         },
+        "CourseRunner": {
+          "enabled": true
+        },
         "FootPlacement": {
           "enabled": true,
           "knee_swivel_angle_deg": 4.0,
@@ -316,15 +319,28 @@
       "tag": "Goal",
       "uuid": "00000000-0000-4000-8000-000000000a08",
       "components": {
-        "CourseGoal": {
+        "Collider": {
           "enabled": true,
-          "half_extents_m": [1.5, 0.6, 2.0]
+          "friction_override": -1.0,
+          "half_extents": [1.5, 1.0, 2.0],
+          "half_height": 0.5,
+          "is_trigger": true,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "CourseGoal": {
+          "enabled": true
         },
         "Transform": {
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [0.0, 2.9, 12.0],
+          "position": [0.0, 3.4, 12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
