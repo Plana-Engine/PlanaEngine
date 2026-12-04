@@ -30,7 +30,7 @@
 
 ### 빌드 · 실행 명령
 
-빌드, 테스트, 쿠커, Headless/MCP 실행 명령은 [AGENTS.md의 Quick Commands](AGENTS.md#1-quick-commands-configure--build--test) 한 곳에서 관리합니다.
+빌드·테스트·포맷 명령은 [AGENTS.md의 Quick Commands](AGENTS.md#1-quick-commands-configure--build--test)에, 쿠커·Headless/MCP·녹화·룩데브 등 나머지 실행 명령은 [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음)에 있습니다.
 
 ## Documentation
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
