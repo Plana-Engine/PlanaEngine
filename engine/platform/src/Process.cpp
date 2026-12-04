@@ -1,6 +1,7 @@
 #include "plana/platform/Process.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <format>
 
 #if defined(_WIN32)
@@ -226,5 +227,22 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
 }
 
 #endif
+
+std::string ReadEnvironmentVariable(std::string_view Name) {
+    const std::string NameString(Name);
+#if defined(_WIN32)
+    char* Buffer = nullptr;
+    std::size_t Length = 0;
+    if (_dupenv_s(&Buffer, &Length, NameString.c_str()) != 0 || Buffer == nullptr) {
+        return {};
+    }
+    std::string Value(Buffer);
+    std::free(Buffer);
+    return Value;
+#else
+    const char* Value = std::getenv(NameString.c_str());
+    return (Value != nullptr) ? std::string(Value) : std::string{};
+#endif
+}
 
 }  // namespace plana::platform

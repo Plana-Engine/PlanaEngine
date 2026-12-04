@@ -5,13 +5,14 @@
 #include <atomic>
 #include <cctype>
 #include <cstddef>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <mutex>
 #include <system_error>
 #include <thread>
 #include <utility>
+
+#include "plana/platform/Process.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -105,8 +106,8 @@ std::string FindExecutableOnPath(std::string_view Name) {
     constexpr char PathSeparator = ':';
     const std::vector<std::string> Extensions{""};
 #endif
-    const char* PathValue = std::getenv("PATH");
-    const std::string_view PathList = (PathValue != nullptr) ? std::string_view(PathValue) : std::string_view{};
+    const std::string PathValue = ReadEnvironmentVariable("PATH");
+    const std::string_view PathList(PathValue);
     std::size_t Start = 0;
     while (Start <= PathList.size()) {
         std::size_t End = PathList.find(PathSeparator, Start);

@@ -25,6 +25,8 @@ struct ProcessLaunchRequest {
 [[nodiscard]] std::string GetCurrentExecutablePath();
 // Arguments this process was started with, without argv[0] (UTF-8).
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
+// Value of an environment variable, or empty when it is not set (_dupenv_s on Windows, getenv elsewhere).
+[[nodiscard]] std::string ReadEnvironmentVariable(std::string_view Name);
 
 // Starts Request as an independent process in the current working directory and returns without
 // waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this

@@ -1,7 +1,6 @@
 #include "plana/agent/AiChatSession.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -14,6 +13,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/Process.h"
 
 namespace plana::agent {
 
@@ -88,14 +88,14 @@ constexpr std::size_t MaxDetailCharacters = 600;
     // Default install locations that may be missing from PATH in a process started from a shortcut.
     std::vector<std::filesystem::path> Candidates;
 #if defined(_WIN32)
-    if (const char* Profile = std::getenv("USERPROFILE"); Profile != nullptr) {
+    if (const std::string Profile = platform::ReadEnvironmentVariable("USERPROFILE"); !Profile.empty()) {
         Candidates.emplace_back(std::filesystem::path(Profile) / ".local" / "bin" / "claude.exe");
     }
-    if (const char* AppData = std::getenv("APPDATA"); AppData != nullptr) {
+    if (const std::string AppData = platform::ReadEnvironmentVariable("APPDATA"); !AppData.empty()) {
         Candidates.emplace_back(std::filesystem::path(AppData) / "npm" / "claude.cmd");
     }
 #else
-    if (const char* Home = std::getenv("HOME"); Home != nullptr) {
+    if (const std::string Home = platform::ReadEnvironmentVariable("HOME"); !Home.empty()) {
         Candidates.emplace_back(std::filesystem::path(Home) / ".local" / "bin" / "claude");
         Candidates.emplace_back(std::filesystem::path(Home) / ".claude" / "local" / "claude");
     }
