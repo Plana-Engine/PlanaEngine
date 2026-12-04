@@ -90,7 +90,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     const nlohmann::json Settle = Call("sim.step", {{"frames", 30}});
     REQUIRE(Settle.contains("result"));
 
-    constexpr int HopTicks = 600;
+    constexpr int HopTicks = 900;  // 15 s at the 1.6 m/s walk
     const nlohmann::json Hop = Call(
         "sim.step",
         {

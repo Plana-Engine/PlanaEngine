@@ -138,7 +138,8 @@ TEST_CASE(
     // Place player in front of ConcreteStair1 ([-4.8, 0.0, 3.6]) facing +Z and walk up stairs.
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPos64{-4.8, 0.02, 3.6};
     WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
-    for (int Tick = 0; Tick < 90; ++Tick) {
+    // 140 ticks at the 1.6 m/s walk end on the top step (z 6.0 .. 7.6).
+    for (int Tick = 0; Tick < 140; ++Tick) {
         platform::InputFrame WalkFrame{};
         WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
         Engine.GetPlatform().InjectInput(WalkFrame);

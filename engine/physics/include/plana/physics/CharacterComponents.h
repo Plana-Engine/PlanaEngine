@@ -38,8 +38,8 @@ struct CharacterTuningParams {
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
 
-    f32 WalkSpeedMps = 2.6f;
-    f32 SprintSpeedMps = 6.2f;
+    f32 WalkSpeedMps = 1.6f;
+    f32 SprintSpeedMps = 4.0f;
     f32 CrouchSpeedMps = 1.6f;
     f32 GroundAccelerationMps2 = 34.0f;
     f32 GroundDecelerationMps2 = 28.0f;
