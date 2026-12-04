@@ -402,7 +402,8 @@ private:
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     // Window mode: locks the mouse on a click in the view while an active camera rig asks for it (LockMouse) and
-    // unlocks it on Esc or when no rig asks. The locking click is removed from Input so it does not also act.
+    // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
+    // Input so it does not also act.
     void UpdateMouseLock(platform::InputFrame& Input);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
