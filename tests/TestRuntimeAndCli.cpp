@@ -443,7 +443,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.camera_rig",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Animation) == Names{"anim.step"});
+    CHECK(Systems.GetStageOrder(SystemStage::Animation) == Names{"anim.step", "world.particles"});
     CHECK(Systems.GetStageOrder(SystemStage::RenderSync) == Names{"runtime.camera_focus", "runtime.render_extract"});
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
