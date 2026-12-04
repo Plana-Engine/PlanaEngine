@@ -239,7 +239,7 @@ def write_test_pmx(path):
 
 
 def close(a, b, tolerance=1e-5):
-    return all(abs(x - y) <= tolerance for x, y in zip(a, b)) and len(a) == len(b)
+    return all(abs(x - y) <= tolerance for x, y in zip(a, b, strict=False)) and len(a) == len(b)
 
 
 class PmxRoundTripTest(unittest.TestCase):
@@ -646,7 +646,7 @@ class SourceConventionTest(unittest.TestCase):
     (tests/TestSourceConventions.cpp uses the same numbers; AGENTS.md rule `source-conventions`)."""
 
     def test_positions_scale_to_meters_and_mirror_z(self):
-        for got, want in zip(convert_pmx_to_gltf.to_gltf_vec((1.0, 2.0, 3.0)), (0.08, 0.16, -0.24)):
+        for got, want in zip(convert_pmx_to_gltf.to_gltf_vec((1.0, 2.0, 3.0)), (0.08, 0.16, -0.24), strict=True):
             self.assertAlmostEqual(got, want, places=6)
 
     def test_model_front_moves_to_positive_z(self):

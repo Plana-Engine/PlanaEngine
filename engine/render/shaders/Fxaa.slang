@@ -27,18 +27,18 @@ float SampleLuma(float3 Rgb) {
 
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    Sampler2D Src = BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)];
-    float3 RgbM = Src.SampleLevel(Input.Uv, 0.0).rgb;
+    Sampler2D Source = BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)];
+    float3 RgbM = Source.SampleLevel(Input.Uv, 0.0).rgb;
     if (Push.Enabled == 0u) {
         return float4(RgbM, 1.0);
     }
 
-    float2 InvRes = Push.InverseResolution;
+    float2 InverseResolution = Push.InverseResolution;
     float LumaM = SampleLuma(RgbM);
-    float LumaN = SampleLuma(Src.SampleLevel(Input.Uv + float2(0.0, -InvRes.y), 0.0).rgb);
-    float LumaS = SampleLuma(Src.SampleLevel(Input.Uv + float2(0.0, InvRes.y), 0.0).rgb);
-    float LumaW = SampleLuma(Src.SampleLevel(Input.Uv + float2(-InvRes.x, 0.0), 0.0).rgb);
-    float LumaE = SampleLuma(Src.SampleLevel(Input.Uv + float2(InvRes.x, 0.0), 0.0).rgb);
+    float LumaN = SampleLuma(Source.SampleLevel(Input.Uv + float2(0.0, -InverseResolution.y), 0.0).rgb);
+    float LumaS = SampleLuma(Source.SampleLevel(Input.Uv + float2(0.0, InverseResolution.y), 0.0).rgb);
+    float LumaW = SampleLuma(Source.SampleLevel(Input.Uv + float2(-InverseResolution.x, 0.0), 0.0).rgb);
+    float LumaE = SampleLuma(Source.SampleLevel(Input.Uv + float2(InverseResolution.x, 0.0), 0.0).rgb);
 
     float LumaMin = min(LumaM, min(min(LumaN, LumaS), min(LumaW, LumaE)));
     float LumaMax = max(LumaM, max(max(LumaN, LumaS), max(LumaW, LumaE)));
@@ -48,23 +48,26 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(RgbM, 1.0);
     }
 
-    float LumaNW = SampleLuma(Src.SampleLevel(Input.Uv + float2(-InvRes.x, -InvRes.y), 0.0).rgb);
-    float LumaNE = SampleLuma(Src.SampleLevel(Input.Uv + float2(InvRes.x, -InvRes.y), 0.0).rgb);
-    float LumaSW = SampleLuma(Src.SampleLevel(Input.Uv + float2(-InvRes.x, InvRes.y), 0.0).rgb);
-    float LumaSE = SampleLuma(Src.SampleLevel(Input.Uv + float2(InvRes.x, InvRes.y), 0.0).rgb);
+    float LumaNW =
+        SampleLuma(Source.SampleLevel(Input.Uv + float2(-InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+    float LumaNE =
+        SampleLuma(Source.SampleLevel(Input.Uv + float2(InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+    float LumaSW =
+        SampleLuma(Source.SampleLevel(Input.Uv + float2(-InverseResolution.x, InverseResolution.y), 0.0).rgb);
+    float LumaSE = SampleLuma(Source.SampleLevel(Input.Uv + float2(InverseResolution.x, InverseResolution.y), 0.0).rgb);
 
-    float2 Dir;
-    Dir.x = -((LumaNW + LumaNE) - (LumaSW + LumaSE));
-    Dir.y = ((LumaNW + LumaSW) - (LumaNE + LumaSE));
+    float2 Direction;
+    Direction.x = -((LumaNW + LumaNE) - (LumaSW + LumaSE));
+    Direction.y = ((LumaNW + LumaSW) - (LumaNE + LumaSE));
 
-    float DirReduce = max((LumaNW + LumaNE + LumaSW + LumaSE) * (0.25 * 0.125), 1.0 / 128.0);
-    float RcpDirMin = 1.0 / (min(abs(Dir.x), abs(Dir.y)) + DirReduce);
-    Dir = clamp(Dir * RcpDirMin, float2(-8.0, -8.0), float2(8.0, 8.0)) * InvRes;
+    float DirectionReduce = max((LumaNW + LumaNE + LumaSW + LumaSE) * (0.25 * 0.125), 1.0 / 128.0);
+    float RcpDirectionMin = 1.0 / (min(abs(Direction.x), abs(Direction.y)) + DirectionReduce);
+    Direction = clamp(Direction * RcpDirectionMin, float2(-8.0, -8.0), float2(8.0, 8.0)) * InverseResolution;
 
-    float3 RgbA = 0.5 * (Src.SampleLevel(Input.Uv + Dir * (1.0 / 3.0 - 0.5), 0.0).rgb +
-                         Src.SampleLevel(Input.Uv + Dir * (2.0 / 3.0 - 0.5), 0.0).rgb);
-    float3 RgbB = RgbA * 0.5 + 0.25 * (Src.SampleLevel(Input.Uv + Dir * -0.5, 0.0).rgb +
-                                       Src.SampleLevel(Input.Uv + Dir * 0.5, 0.0).rgb);
+    float3 RgbA = 0.5 * (Source.SampleLevel(Input.Uv + Direction * (1.0 / 3.0 - 0.5), 0.0).rgb +
+                         Source.SampleLevel(Input.Uv + Direction * (2.0 / 3.0 - 0.5), 0.0).rgb);
+    float3 RgbB = RgbA * 0.5 + 0.25 * (Source.SampleLevel(Input.Uv + Direction * -0.5, 0.0).rgb +
+                                       Source.SampleLevel(Input.Uv + Direction * 0.5, 0.0).rgb);
     float LumaB = SampleLuma(RgbB);
     float3 FinalRgb = (LumaB < LumaMin || LumaB > LumaMax) ? RgbA : RgbB;
     return float4(FinalRgb, 1.0);
