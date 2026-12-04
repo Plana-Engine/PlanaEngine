@@ -80,38 +80,38 @@ class Gait:
 GAITS = [
     Gait(
         name="WalkFwd", speed_mps=0.9, cycle_frames=74, duty=0.63, min_stance_knee=6.0,
-        bob_m=0.014, highest_phase=0.31, foot_half_width_m=0.065,
+        bob_m=0.014, highest_phase=0.31, foot_half_width_m=0.082,
         stance_pitch=[(0.0, -15.0), (0.16, 0.0), (0.6, 0.0), (0.82, 14.0), (1.0, 48.0)],
         swing_thigh=[(0.32, 10.0), (0.66, 22.0)], swing_knee=[(0.30, 56.0), (0.68, 25.0)],
         swing_pitch=[(0.14, 56.0), (0.5, 12.0), (0.8, -12.0)],
-        pelvis_pitch=2.0, pelvis_yaw=4.0, pelvis_list=3.0, sway_m=0.022, torso_lean=1.0, shoulder_yaw=3.0,
-        arm_center=-2.0, arm_swing=12.0, arm_out=8.0, arm_in_turn=6.0, elbow=20.0, elbow_swing=5.0,
+        pelvis_pitch=2.0, pelvis_yaw=7.0, pelvis_list=3.0, sway_m=0.022, torso_lean=1.0, shoulder_yaw=3.0,
+        arm_center=-2.0, arm_swing=12.0, arm_out=11.0, arm_in_turn=6.0, elbow=20.0, elbow_swing=5.0,
     ),
     Gait(
-        name="WalkFast", speed_mps=1.6, cycle_frames=56, duty=0.59, min_stance_knee=7.0,
-        bob_m=0.023, highest_phase=0.30, foot_half_width_m=0.06,
+        name="WalkFast", speed_mps=1.6, cycle_frames=60, duty=0.59, min_stance_knee=7.0,
+        bob_m=0.026, highest_phase=0.30, foot_half_width_m=0.078,
         stance_pitch=[(0.0, -22.0), (0.14, 0.0), (0.52, 0.0), (0.78, 18.0), (1.0, 58.0)],
         swing_thigh=[(0.30, 12.0), (0.64, 28.0)], swing_knee=[(0.28, 64.0), (0.68, 29.0)],
         swing_pitch=[(0.13, 66.0), (0.5, 12.0), (0.8, -18.0)],
-        pelvis_pitch=3.0, pelvis_yaw=6.0, pelvis_list=4.0, sway_m=0.018, torso_lean=3.0, shoulder_yaw=6.0,
-        arm_center=-3.0, arm_swing=22.0, arm_out=8.0, arm_in_turn=7.0, elbow=28.0, elbow_swing=10.0,
+        pelvis_pitch=3.0, pelvis_yaw=9.0, pelvis_list=4.0, sway_m=0.018, torso_lean=3.0, shoulder_yaw=6.0,
+        arm_center=-3.0, arm_swing=22.0, arm_out=11.0, arm_in_turn=7.0, elbow=28.0, elbow_swing=10.0,
     ),
     Gait(
         name="RunFwd", speed_mps=2.7, cycle_frames=44, duty=0.40, min_stance_knee=16.0,
-        bob_m=0.027, highest_phase=0.45, foot_half_width_m=0.05,
+        bob_m=0.036, highest_phase=0.45, foot_half_width_m=0.058,
         stance_pitch=[(0.0, -8.0), (0.15, 0.0), (0.5, 0.0), (0.75, 20.0), (1.0, 58.0)],
-        swing_thigh=[(0.40, 12.0), (0.72, 34.0)], swing_knee=[(0.38, 86.0), (0.72, 48.0)],
+        swing_thigh=[(0.40, 12.0), (0.72, 34.0)], swing_knee=[(0.38, 86.0), (0.72, 53.0)],
         swing_pitch=[(0.2, 78.0), (0.45, 56.0), (0.75, 10.0)],
-        pelvis_pitch=5.0, pelvis_yaw=6.0, pelvis_list=4.0, sway_m=0.010, torso_lean=6.0, shoulder_yaw=9.0,
+        pelvis_pitch=5.0, pelvis_yaw=9.0, pelvis_list=4.0, sway_m=0.010, torso_lean=6.0, shoulder_yaw=9.0,
         arm_center=-12.0, arm_swing=24.0, arm_out=16.0, arm_in_turn=20.0, elbow=82.0, elbow_swing=8.0,
     ),
     Gait(
         name="RunFast", speed_mps=4.0, cycle_frames=42, duty=0.32, min_stance_knee=16.0,
-        bob_m=0.030, highest_phase=0.41, foot_half_width_m=0.046,
+        bob_m=0.040, highest_phase=0.41, foot_half_width_m=0.052,
         stance_pitch=[(0.0, -6.0), (0.12, 0.0), (0.45, 0.0), (0.75, 26.0), (1.0, 64.0)],
         swing_thigh=[(0.38, 8.0), (0.70, 46.0)], swing_knee=[(0.40, 108.0), (0.70, 72.0)],
         swing_pitch=[(0.2, 94.0), (0.45, 80.0), (0.75, 22.0)],
-        pelvis_pitch=7.0, pelvis_yaw=8.0, pelvis_list=5.0, sway_m=0.008, torso_lean=9.0, shoulder_yaw=13.0,
+        pelvis_pitch=7.0, pelvis_yaw=10.0, pelvis_list=5.0, sway_m=0.008, torso_lean=9.0, shoulder_yaw=13.0,
         arm_center=-14.0, arm_swing=34.0, arm_out=18.0, arm_in_turn=20.0, elbow=90.0, elbow_swing=12.0,
     ),
 ]
@@ -289,7 +289,7 @@ class Walker:
         chest = rotations(
             ("y", gait.shoulder_yaw * math.cos(TAU * phase)),
             ("z", -0.4 * gait.pelvis_list * math.sin(TAU * (phase + 0.07))),
-            ("x", gait.torso_lean + 0.8 * math.cos(2.0 * TAU * (phase - 0.1))),
+            ("x", gait.torso_lean + (0.8 + 0.25 * gait.torso_lean) * math.cos(2.0 * TAU * (phase - 0.1))),
         )
         head = rotations(("y", 0.15 * gait.shoulder_yaw * math.cos(TAU * phase)), ("x", 0.25 * gait.torso_lean))
         world["spine"] = q_slerp(pelvis, chest, 0.4)

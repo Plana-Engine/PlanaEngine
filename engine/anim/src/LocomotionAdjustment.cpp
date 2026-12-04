@@ -25,6 +25,8 @@ constexpr f32 ClipContactReachScale = 2.5f;
 // A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
 constexpr f32 FullSwingSpeedRatio = 3.0f;
 constexpr f32 LiftHalfLifeSec = 0.025f;
+// The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
+constexpr f32 LiftLookaheadSec = 0.05f;
 
 // Settling step after a stop: starts once the character stood still this long, and ends this close to its pose.
 constexpr f32 StandingSpeedMps = 0.1f;
@@ -196,11 +198,17 @@ void UpdateFootLock(
         if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
             const f32 Swing =
                 glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
-            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - SupportModel.y);
+            const f32 SinkMps = std::min(0.0f, SupportModel.y - Foot.PreviousHeightM) / Frame.DeltaSec;
+            const f32 HeightAheadM = std::max(0.0f, SupportModel.y + (SinkMps * LiftLookaheadSec));
+            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportModel.y, HeightAheadM));
         }
         if (Foot.Settling) {
             const f32 ToGoM = glm::length(Foot.ReleaseOffsetM) - SettledDistanceM;
             LiftGoalM = std::min(Settings.SwingClearanceM, SettleLiftPerM * ToGoM);
+        }
+        if (Frame.Grounded) {
+            // A blend between a crouched and an upright pose can push the foot through the floor.
+            LiftGoalM = std::max(LiftGoalM, -SupportModel.y);
         }
         core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
         core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
@@ -208,6 +216,7 @@ void UpdateFootLock(
         Foot.LiftM = std::max(0.0f, Lift.y);
         Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
+        Foot.PreviousHeightM = SupportModel.y;
         Foot.HasPrevious = true;
     }
 
@@ -303,8 +312,10 @@ void ApplyLocomotionLean(
         const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * AccelerationMps2;
         const f32 MaxLeanRad = std::abs(core::ToRadians(Settings.MaxLeanDeg).Value);
         const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
-        const f32 TargetRightRad = Frame.Grounded ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
-        const f32 TargetForwardRad = Frame.Grounded ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        // A captured turn already leans into its own steps.
+        const bool Leans = Frame.Grounded && !Frame.UsesClipContacts;
+        const f32 TargetRightRad = Leans ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        const f32 TargetForwardRad = Leans ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
         core::Vec3 Velocity{State.LeanVelocityPerSec.x, State.LeanVelocityPerSec.y, 0.0f};
         DampSpring(
