@@ -9,8 +9,9 @@
   - Skin weights:  mpfb2/src/mpfb/data/rigs/standard/weights.game_engine.json (CC0)
   - Expressions:   mpfb2/src/mpfb/data/targets/expression/units/caucasian/*.target.gz
                    (eyeBlinkLeft, eyeBlinkRight, Happy, Angry, Sad, jawOpen)
-  - Modular parts: 7 skinned glTF meshes (mesh_0..mesh_4 default scene outfit + mesh_5 crimson
-                   jacket variant + mesh_6 brushed-steel wristband accessory)
+  - Modular parts: 8 skinned glTF meshes (mesh_0..mesh_4 default scene outfit + mesh_5 crimson
+                   jacket variant + mesh_6 brushed-steel wristband accessory + mesh_7 standard mannequin:
+                   the whole unclothed body and eyes in one plain gray material, mat_9)
   - Animations:    13 calibrated humanoid locomotion, layered upper-body, root-motion, & get-up clips
 """
 
@@ -476,7 +477,7 @@ def main() -> None:
     ]
 
     # 5. Assemble clean clothed modular submeshes
-    submeshes = ("skin", "shirt", "pants", "shoes", "hair", "eyes", "teeth", "wristband")
+    submeshes = ("skin", "shirt", "pants", "shoes", "hair", "eyes", "teeth", "wristband", "mannequin")
     submesh_tris: dict[str, list[tuple[int, int, int]]] = {k: [] for k in submeshes}
     vert_remap: dict[tuple[str, int, int], int] = {}
     out_verts: dict[str, list[tuple]] = {k: [] for k in submeshes}
@@ -537,6 +538,13 @@ def main() -> None:
         is_temple = avg_y >= 1.575 and avg_abs_x >= 0.064 and avg_z < 0.080
         if is_crown or is_side_back or is_temple:
             emit_poly("hair", poly, 0.0075)
+
+    # Standard mannequin: every body face (no clothes cut-outs) plus the eyeballs, so no part is missing.
+    for poly in group_faces.get("body", []):
+        emit_poly("mannequin", poly, 0.0)
+    for eye_grp in ("helper-l-eye", "helper-r-eye"):
+        for poly in group_faces.get(eye_grp, []):
+            emit_poly("mannequin", poly, 0.0)
 
     for eye_grp in ("helper-l-eye", "helper-r-eye"):
         e_verts = list(group_vert_sets.get(eye_grp, []))
@@ -677,6 +685,14 @@ def main() -> None:
                 "roughnessFactor": 0.28,
             },
         },
+        {
+            "name": "MpfbMannequin",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [0.62, 0.63, 0.65, 1.0],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.55,
+            },
+        },
     ]
     default_mat_slot = {
         "skin": 0,
@@ -687,6 +703,7 @@ def main() -> None:
         "eyes": 5,
         "teeth": 6,
         "wristband": 8,
+        "mannequin": 9,
     }
 
     def build_gltf_mesh(mesh_name: str, buckets: list[str], include_morphs: bool,
@@ -799,9 +816,10 @@ def main() -> None:
             mesh_obj["weights"] = [0.0 for _ in morph_defs]
         return mesh_obj
 
-    # 7 modular skinned meshes:
+    # 8 modular skinned meshes:
     # - mesh_0..mesh_4 form the default clothed Mpfb2Human prefab in scenes[0]
     # - mesh_5 (crimson jacket) & mesh_6 (steel wristband) are extra modular variants!
+    # - mesh_7 is the standard mannequin (whole body, mat_9), used by samples and tests
     meshes = [
         build_gltf_mesh("MpfbHeadAndBody", ["skin", "eyes", "teeth"], include_morphs=True),
         build_gltf_mesh("MpfbCasualJacket", ["shirt"], include_morphs=False),
@@ -810,6 +828,7 @@ def main() -> None:
         build_gltf_mesh("MpfbHair", ["hair"], include_morphs=False),
         build_gltf_mesh("MpfbCrimsonJacket", ["shirt"], include_morphs=False, material_override=7),
         build_gltf_mesh("MpfbWristband", ["wristband"], include_morphs=False, material_override=8),
+        build_gltf_mesh("MpfbMannequin", ["mannequin"], include_morphs=False),
     ]
 
     children_map: dict[int, list[int]] = {i: [] for i in range(len(ordered_bones))}
@@ -846,6 +865,7 @@ def main() -> None:
     # Extra modular variant nodes (registered for skinning in GltfCooker, omitted from default scene)
     nodes.append({"name": "MpfbCrimsonJacketNode", "mesh": 5, "skin": 0})
     nodes.append({"name": "MpfbWristbandNode", "mesh": 6, "skin": 0})
+    nodes.append({"name": "MpfbMannequinNode", "mesh": 7, "skin": 0})
 
     # 7. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake 13 humanoid clips!
     bone_tpose_rot = [list(q) for q in bone_world_rot]
