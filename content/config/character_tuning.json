@@ -17,11 +17,11 @@
       "max_push_strength_n": 950.0,
       "max_slope_angle_deg": 46.0,
       "max_step_height_m": 0.42,
-      "sprint_speed_mps": 6.2,
+      "sprint_speed_mps": 4.0,
       "standing_capsule_half_height_m": 0.55,
       "stick_to_floor_step_down_m": 0.45,
       "turn_speed_deg_per_sec": 540.0,
-      "walk_speed_mps": 2.6
+      "walk_speed_mps": 1.6
     }
   }
 }

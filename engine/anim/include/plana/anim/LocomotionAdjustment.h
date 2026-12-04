@@ -52,7 +52,7 @@ struct StrideWarpingComponent {
     bool Enabled = true;
     // Clamp of (character speed / clip speed).
     f32 MinStrideRatio = 0.7f;
-    f32 MaxStrideRatio = 1.4f;
+    f32 MaxStrideRatio = 1.5f;
     // Below this character speed the stride is left alone.
     f32 MinSpeedMps = 0.3f;
 

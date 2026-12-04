@@ -2,3 +2,13 @@ mpfb2_human.glb
 License: CC0 1.0 Universal (Public Domain)
 Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)
 Rig: MPFB2 Game-Engine 53-bone humanoid + MPFB2 expression targets + 13 calibrated clips.
+
+Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):
+- Idle: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID (CC BY 4.0)
+- Jump: Quaternius Universal Animation Library (Standard), animation Jump_Start (CC0 1.0)
+- RunFwd: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR (CC BY 4.0)
+- SitDriving: Quaternius Universal Animation Library (Standard), animation Driving_Loop (CC0 1.0)
+- StrafeLeft: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW (CC BY 4.0)
+- StrafeRight: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW (CC BY 4.0)
+- WalkBack: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW (CC BY 4.0)
+- WalkFwd: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW (CC BY 4.0)

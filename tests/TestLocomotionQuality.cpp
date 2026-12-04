@@ -420,7 +420,7 @@ TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurat
     World.AddOrReplace<anim::StrideWarpingComponent>(Entity);
 
     const f32 DeltaSec = 1.0f / 60.0f;
-    const f32 WalkSpeedMps = 2.0f;
+    const f32 WalkSpeedMps = 1.6f;
     TransitionRun Result;
     std::vector<core::Mat4> Before;
     for (int Tick = 0; Tick < 41; ++Tick) {

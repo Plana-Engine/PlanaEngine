@@ -18,7 +18,7 @@ namespace plana::anim {
 
 struct BlendSpaceSample2D {
     std::string ClipPath;
-    core::Vec2 VelocityLocal{0.0f, 0.0f};  // [RightMps (+X), ForwardMps (+Z)]
+    core::Vec2 VelocityLocal{0.0f, 0.0f};  // [LeftMps (+X), ForwardMps (+Z)]
     f32 PlaybackScale = 1.0f;
 };
 
