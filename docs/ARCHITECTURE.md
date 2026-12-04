@@ -137,6 +137,32 @@ flowchart TD
     Platform --> Core
 ```
 
+### 2.1 모듈 의존성 표
+
+허용되는 엔진 모듈 의존성은 CMake 구성 단계에서 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)가 검사합니다.
+
+| Target | Path | Allowed Engine Dependencies | Holds |
+| --- | --- | --- | --- |
+| `plana::core` | `engine/core` | *(none)* | Memory, jobs, `WorldPos64`, `Uuid`, reflection |
+| `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
+| `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
+| `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
+| `plana::render` | `engine/render` | `core`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
+| `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
+| `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
+| `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
+| `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M10 lands)* | `IGameModule` boundary for `games/*` |
+| `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
+| `plana::devtools` | `tools/devtools` | `runtime`, `render`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
+| `plana::games::vehicle_sandbox` | `games/vehicle_sandbox` | `runtime`, `gameplay`, `cli_lib` | Vehicle sample (`VehicleSandboxModule`); executable from `plana_project.json` |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay`, `cli_lib` | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+
+*Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M9–M16 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
+
 ---
 
 ## 3. 모듈별 핵심 설계 (Subsystem Breakdown)
@@ -288,6 +314,52 @@ flowchart TD
 | **프로파일링** | Tracy Profiler (`tracy[on-demand]`, `PLANA_ENABLE_TRACY` 옵션 토글) | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 (`plana::core::Profiler` 헤더 격리) |
 | **포매팅/린트** | `clang-format`, `clang-tidy` | AI 생성 코드의 일관성 및 품질 자동 강제 |
 
+### 4.1 명령어 모음
+
+매일 쓰는 빌드·테스트·포맷 명령은 [AGENTS.md](../AGENTS.md) 1절에 있고, 나머지 실행 명령은 여기 모읍니다.
+
+```powershell
+# Release build + 1080p >= 60 FPS gates (M3 PBR/CSM/IBL, M6 Toon/SpringBone/post-process)
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
+powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
+powershell -ExecutionPolicy Bypass -File scripts/benchmark_m6.ps1
+
+# Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
+.\run_plana.bat -NonInteractive
+powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:vehicle_sandbox
+
+# Real-time window recording with system audio -> build/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
+powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_stage_timeline
+
+# Look-dev before/after: capture every lighting preset x shot, then build a compare page (docs/LOOKDEV.md)
+python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
+python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
+
+# Reproduction info inside any engine PNG (PrtScr in a window, render.capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
+python scripts/capture_info.py build/captures/screenshot_<time>.png
+
+# Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
+powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
+```
+
+쿠커, CLI, MCP, DevTools 직접 실행:
+```powershell
+# Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into .passet + .avatar.json + asset_manifest.json (other content/models/* the same way).
+# A `<model>.cook.json` sidecar assigns Toon part roles + FaceSdf/Ramp/MatCap textures (toon_test_kit; sources from scripts/build_m6_toon_kit.py).
+.\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix pbr_test_kit --json
+
+# Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
+.\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
+.\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
+.\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/m5_humanoid_showcase.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json
+```
+`plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
+Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (M8 stage, `[golden][m8]`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.
+
+선택 사항: `git config core.hooksPath .githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
+
 ---
 
 ## 5. 저장소 디렉터리 구조 (Target Repository Layout)
@@ -328,7 +400,7 @@ PlanaEngine/
 ├── vcpkg-configuration.json # vcpkg 레지스트리 baseline 고정
 ├── run_plana.bat          # Windows 원클릭 대화형 통합 실행기 진입점
 ├── README.md              # 프로젝트 개요 및 빠른 시작 안내
-└── AGENTS.md              # AI 에이전트용 빌드/테스트/아키텍처 규칙
+└── AGENTS.md              # AI 에이전트용 핵심 명령과 규칙 (모든 세션이 읽음)
 ```
 
 ---
