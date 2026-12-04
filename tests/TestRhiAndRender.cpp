@@ -446,5 +446,4 @@ TEST_CASE(
     REQUIRE(WindowValidationStats.WarningCount == 0);
     WindowRuntime.Shutdown();
 #endif
-
 }

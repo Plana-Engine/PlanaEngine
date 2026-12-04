@@ -597,7 +597,6 @@ TEST_CASE(
 
         Engine.Shutdown();
     }
-
 }
 
 TEST_CASE("Meta-contract audit across all registered engine ECS components", "[world][ecs][reflection][guardrails]") {

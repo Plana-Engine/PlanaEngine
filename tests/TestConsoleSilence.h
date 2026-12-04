@@ -8,7 +8,8 @@ namespace plana::test {
 // REQUIRE or SKIP leaves the test early.
 class ScopedConsoleSilence {
 public:
-    ScopedConsoleSilence() : PreviousEnabled(core::Logger::IsConsoleEnabled()) {
+    ScopedConsoleSilence()
+        : PreviousEnabled(core::Logger::IsConsoleEnabled()) {
         core::Logger::SetConsoleEnabled(false);
     }
     ~ScopedConsoleSilence() {

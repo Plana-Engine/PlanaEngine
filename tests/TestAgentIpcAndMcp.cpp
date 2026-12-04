@@ -144,7 +144,6 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     RuntimeB.Shutdown();
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
-
 }
 
 TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema", "[agent][mcp]") {
@@ -1372,7 +1371,6 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
     const auto Second = Run("plana_agent_replay_b");
     CHECK(First.second == Second.second);
     CHECK(First.first == Second.first);
-
 }
 
 TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress", "[agent][ai_chat][undo]") {

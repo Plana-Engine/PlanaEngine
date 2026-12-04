@@ -167,7 +167,8 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
     // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
-    for (agent::AiChatCodeCheckpoint& Checkpoint : agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()))) {
+    for (agent::AiChatCodeCheckpoint& Checkpoint :
+         agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()))) {
         UndoTurns.push_back(UndoTurn{.HasWorldEdits = false, .Code = std::move(Checkpoint)});
     }
     NextCheckpointNumber = 1u + static_cast<u64>(UndoTurns.size());
@@ -343,7 +344,12 @@ void AiChatPanel::BeginUndoTurn() {
     agent::AiChatCodeCheckpoint Checkpoint;
     std::string Error;
     const std::filesystem::path Storage = GetUndoDirectory() / std::format("turn_{}", NextCheckpointNumber++);
-    if (agent::BeginAiChatCodeCheckpoint(platform::PathToUtf8(RepositoryRoot), platform::PathToUtf8(Storage), Checkpoint, Error)) {
+    if (agent::BeginAiChatCodeCheckpoint(
+            platform::PathToUtf8(RepositoryRoot),
+            platform::PathToUtf8(Storage),
+            Checkpoint,
+            Error
+        )) {
         OpenCodeCheckpoint = std::move(Checkpoint);
     } else {
         PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);

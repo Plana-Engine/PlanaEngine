@@ -532,5 +532,4 @@ TEST_CASE(
         CHECK(Report.empty());
         Engine.Shutdown();
     }
-
 }

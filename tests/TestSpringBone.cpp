@@ -1679,7 +1679,6 @@ TEST_CASE(
     REQUIRE(ReloadedSpring != nullptr);
     CHECK(ReloadedSpring->WindScale == Catch::Approx(1.5f));
     CHECK(ReloadedSpring->Enabled);
-
 }
 
 TEST_CASE(

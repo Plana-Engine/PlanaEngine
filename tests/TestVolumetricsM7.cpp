@@ -327,7 +327,6 @@ namespace {
     return (OnGrid / static_cast<double>(OnCount)) / (OffGridSum / static_cast<double>(OffGridCount));
 }
 
-
 }  // namespace
 
 TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render][volumetrics][m8]") {
@@ -525,7 +524,6 @@ TEST_CASE(
     CHECK(CutMaxDiff <= 2u);
     CHECK(LagDiff > 0.002);
     CHECK(LagDiff > CutDiff * 4.0);
-
 }
 
 TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[render][volumetrics][m8]") {

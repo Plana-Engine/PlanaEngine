@@ -239,7 +239,6 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
         Engine.Shutdown();
     }
-
 }
 
 TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
