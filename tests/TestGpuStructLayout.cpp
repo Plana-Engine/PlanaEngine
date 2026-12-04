@@ -31,7 +31,7 @@ struct CppField {
         .SizeBytes = static_cast<plana::u32>(sizeof(Type::Member)) \
     }
 
-std::filesystem::path GetShaderSourceDir() {
+std::filesystem::path GetShaderSourceDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return std::filesystem::path{PLANA_TEST_CONTENT_DIR}.parent_path() / "engine" / "render" / "shaders";
 #else
@@ -82,8 +82,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     using plana::render::GpuMaterialData;
     using plana::render::GpuSceneGlobals;
 
-    const std::filesystem::path ShaderDir = GetShaderSourceDir();
-    if (!std::filesystem::exists(ShaderDir / "PbrCommon.slang")) {
+    const std::filesystem::path ShaderDirectory = GetShaderSourceDirectory();
+    if (!std::filesystem::exists(ShaderDirectory / "PbrCommon.slang")) {
         SKIP("Slang shader sources are not available next to the test content directory");
     }
 
@@ -122,7 +122,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             .SourceCode = ProbeSource,
             .EntryPoint = "LayoutProbeMain",
             .Stage = plana::rhi::ShaderStage::Compute,
-            .SearchPaths = {ShaderDir.string()},
+            .SearchPaths = {ShaderDirectory.string()},
         }
     );
     INFO("Slang diagnostics: " << Compiled.Diagnostics);
@@ -170,10 +170,10 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonRimParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonFaceParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairShadowParams),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecParams),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecParams2),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecularParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairSpecularParams2),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonEyeParams),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ToonSpecParams),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonSpecularParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonOutlineParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonOutlineColorAndBias),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonRampAtlasBindless),

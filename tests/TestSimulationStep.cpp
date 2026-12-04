@@ -17,7 +17,7 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -31,7 +31,7 @@ namespace {
     Cfg.Mode = plana::runtime::RuntimeMode::Headless;
     Cfg.Graphics = plana::runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = plana::render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     // Rigid bodies, character controllers, animation and SpringBone all in one scene.
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
@@ -78,17 +78,18 @@ struct SimFingerprint {
 [[nodiscard]] SimFingerprint Capture(plana::runtime::Runtime& Engine) {
     plana::world::World& TargetWorld = Engine.GetWorld();
     SimFingerprint Out;
-    TargetWorld.EachDeterministic<plana::world::TransformComponent>([&](plana::world::EntityId Entity,
-                                                                        const plana::world::TransformComponent& Trans) {
-        const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".Transform.";
-        Out.Add(Prefix + "Position.X", Trans.Position.X);
-        Out.Add(Prefix + "Position.Y", Trans.Position.Y);
-        Out.Add(Prefix + "Position.Z", Trans.Position.Z);
-        Out.Add(Prefix + "Rotation.W", Trans.Rotation.w);
-        Out.Add(Prefix + "Rotation.X", Trans.Rotation.x);
-        Out.Add(Prefix + "Rotation.Y", Trans.Rotation.y);
-        Out.Add(Prefix + "Rotation.Z", Trans.Rotation.z);
-    });
+    TargetWorld.EachDeterministic<plana::world::TransformComponent>(
+        [&](plana::world::EntityId Entity, const plana::world::TransformComponent& Transform) {
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".Transform.";
+            Out.Add(Prefix + "Position.X", Transform.Position.X);
+            Out.Add(Prefix + "Position.Y", Transform.Position.Y);
+            Out.Add(Prefix + "Position.Z", Transform.Position.Z);
+            Out.Add(Prefix + "Rotation.W", Transform.Rotation.w);
+            Out.Add(Prefix + "Rotation.X", Transform.Rotation.x);
+            Out.Add(Prefix + "Rotation.Y", Transform.Rotation.y);
+            Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
+        }
+    );
     TargetWorld.EachDeterministic<plana::anim::AnimRuntimeComponent>(
         [&](plana::world::EntityId Entity, const plana::anim::AnimRuntimeComponent& AnimState) {
             const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
@@ -102,13 +103,13 @@ struct SimFingerprint {
                 Out.Add(Label + "Z", Rot.z);
             }
             for (plana::usize Joint = 0; Joint < AnimState.ModelSpaceMatrices.size(); ++Joint) {
-                const plana::core::Mat4& Mat = AnimState.ModelSpaceMatrices[Joint];
+                const plana::core::Mat4& Matrix = AnimState.ModelSpaceMatrices[Joint];
                 const std::string Label = Prefix + "ModelSpaceMatrices[" + JointLabel(Avatar, Joint) + "][";
                 for (plana::i32 Col = 0; Col < 4; ++Col) {
                     for (plana::i32 Row = 0; Row < 4; ++Row) {
                         Out.Add(
                             Label + std::to_string(Col) + "][" + std::to_string(Row) + "]",
-                            static_cast<plana::f64>(Mat[Col][Row])
+                            static_cast<plana::f64>(Matrix[Col][Row])
                         );
                     }
                 }

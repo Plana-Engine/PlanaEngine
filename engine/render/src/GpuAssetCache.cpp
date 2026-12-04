@@ -542,8 +542,8 @@ struct GpuAssetCache::ImplState {
             if (FreeMaterialSlots.empty() && MaterialCpuTable.size() >= MaxMaterials) {
                 return DefaultSolidMaterialIdx;
             }
-            CachedGpuMaterial NewMat{};
-            NewMat.CpuHandle = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.RequestMaterialAsync(Key);
+            CachedGpuMaterial NewMaterial{};
+            NewMaterial.CpuHandle = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.RequestMaterialAsync(Key);
 
             GpuMaterialData Placeholder{};
             Placeholder.AlbedoBindlessIndex = DefaultWhiteBindless;
@@ -553,16 +553,16 @@ struct GpuAssetCache::ImplState {
             Placeholder.CustomBindlessIndex = DefaultWhiteBindless;
 
             if (!FreeMaterialSlots.empty()) {
-                NewMat.MaterialSlotIndex = FreeMaterialSlots.back();
+                NewMaterial.MaterialSlotIndex = FreeMaterialSlots.back();
                 FreeMaterialSlots.pop_back();
-                MaterialCpuTable[NewMat.MaterialSlotIndex] = Placeholder;
+                MaterialCpuTable[NewMaterial.MaterialSlotIndex] = Placeholder;
             } else {
-                NewMat.MaterialSlotIndex = static_cast<u32>(MaterialCpuTable.size());
+                NewMaterial.MaterialSlotIndex = static_cast<u32>(MaterialCpuTable.size());
                 MaterialCpuTable.push_back(Placeholder);
             }
             MaterialsDirty = true;
 
-            It = MaterialsByPath.emplace(Key, std::move(NewMat)).first;
+            It = MaterialsByPath.emplace(Key, std::move(NewMaterial)).first;
         } else if (
             !It->second.CpuHandle.IsValid() ||
             Assets.GetMaterialState(It->second.CpuHandle) == asset::AssetLoadState::Unloaded
@@ -573,19 +573,19 @@ struct GpuAssetCache::ImplState {
         }
 
         CachedGpuMaterial& Entry = It->second;
-        const asset::MaterialAssetPtr CpuMat = Assets.GetMaterial(Entry.CpuHandle);
-        if (!CpuMat) {
+        const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry.CpuHandle);
+        if (!CpuMaterial) {
             return Entry.MaterialSlotIndex;
         }
 
-        Entry.AlbedoPath = CpuMat->AlbedoTexturePath;
-        Entry.NormalPath = CpuMat->NormalTexturePath;
-        Entry.OrmPath = CpuMat->OrmTexturePath;
-        Entry.EmissivePath = CpuMat->EmissiveTexturePath;
-        Entry.CustomPath = CpuMat->CustomTexturePath;
-        Entry.RampPath = CpuMat->RampTexturePath;
-        Entry.FaceSdfPath = CpuMat->FaceSdfTexturePath;
-        Entry.MatCapPath = CpuMat->MatCapTexturePath;
+        Entry.AlbedoPath = CpuMaterial->AlbedoTexturePath;
+        Entry.NormalPath = CpuMaterial->NormalTexturePath;
+        Entry.OrmPath = CpuMaterial->OrmTexturePath;
+        Entry.EmissivePath = CpuMaterial->EmissiveTexturePath;
+        Entry.CustomPath = CpuMaterial->CustomTexturePath;
+        Entry.RampPath = CpuMaterial->RampTexturePath;
+        Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
+        Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
 
         const u32 AlbedoIdx = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
         const u32 NormalIdx =
@@ -609,7 +609,7 @@ struct GpuAssetCache::ImplState {
             const auto Found = MaterialOverrides->find(MaterialPath);
             Override = (Found != MaterialOverrides->end()) ? &Found->second : nullptr;
         }
-        const asset::MaterialBinaryDesc& Desc = (Override != nullptr) ? *Override : CpuMat->Desc;
+        const asset::MaterialBinaryDesc& Desc = (Override != nullptr) ? *Override : CpuMaterial->Desc;
 
         GpuMaterialData Updated{};
         Updated.BaseColorFactor = core::Vec4{
@@ -825,20 +825,20 @@ bool GpuAssetCache::Initialize(
     // Seed built-in materials [0 = Solid Default, 1 = Checkerboard Default].
     Impl->MaterialCpuTable.clear();
     Impl->FreeMaterialSlots.clear();
-    GpuMaterialData SolidMat{};
-    SolidMat.PbrFactors = core::Vec4{0.05f, 0.55f, 1.0f, 0.5f};
-    SolidMat.AlbedoBindlessIndex = Impl->DefaultWhiteBindless;
-    SolidMat.NormalBindlessIndex = Impl->DefaultFlatNormalBindless;
-    SolidMat.OrmBindlessIndex = Impl->DefaultOrmBindless;
-    SolidMat.EmissiveBindlessIndex = Impl->DefaultBlackBindless;
-    SolidMat.CustomBindlessIndex = Impl->DefaultWhiteBindless;
+    GpuMaterialData SolidMaterial{};
+    SolidMaterial.PbrFactors = core::Vec4{0.05f, 0.55f, 1.0f, 0.5f};
+    SolidMaterial.AlbedoBindlessIndex = Impl->DefaultWhiteBindless;
+    SolidMaterial.NormalBindlessIndex = Impl->DefaultFlatNormalBindless;
+    SolidMaterial.OrmBindlessIndex = Impl->DefaultOrmBindless;
+    SolidMaterial.EmissiveBindlessIndex = Impl->DefaultBlackBindless;
+    SolidMaterial.CustomBindlessIndex = Impl->DefaultWhiteBindless;
     Impl->DefaultSolidMaterialIdx = 0;
-    Impl->MaterialCpuTable.push_back(SolidMat);
+    Impl->MaterialCpuTable.push_back(SolidMaterial);
 
-    GpuMaterialData CheckerMat = SolidMat;
-    CheckerMat.AlbedoBindlessIndex = Impl->CheckerBindless;
+    GpuMaterialData CheckerMaterial = SolidMaterial;
+    CheckerMaterial.AlbedoBindlessIndex = Impl->CheckerBindless;
     Impl->DefaultCheckerMaterialIdx = 1;
-    Impl->MaterialCpuTable.push_back(CheckerMat);
+    Impl->MaterialCpuTable.push_back(CheckerMaterial);
     Impl->MaterialsDirty = true;
 
     // Upload procedural primitives (DemoCube, Box, Sphere, Plane) into the unified arena.
@@ -846,13 +846,13 @@ bool GpuAssetCache::Initialize(
     std::vector<asset::PbrStaticVertex> ProcVerts(Atlas.Vertices.size());
     for (usize Idx = 0; Idx < Atlas.Vertices.size(); ++Idx) {
         const StaticMeshVertex& Src = Atlas.Vertices[Idx];
-        const core::Vec3 Norm =
+        const core::Vec3 Normal =
             glm::length(Src.Normal) > 1e-5f ? glm::normalize(Src.Normal) : core::Vec3{0.0f, 1.0f, 0.0f};
         const core::Vec3 Axis =
-            (std::abs(Norm.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
-        const core::Vec3 Tan = glm::normalize(glm::cross(Axis, Norm));
+            (std::abs(Normal.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+        const core::Vec3 Tan = glm::normalize(glm::cross(Axis, Normal));
         ProcVerts[Idx].Position = {Src.Position.x, Src.Position.y, Src.Position.z};
-        ProcVerts[Idx].Normal = {Norm.x, Norm.y, Norm.z};
+        ProcVerts[Idx].Normal = {Normal.x, Normal.y, Normal.z};
         ProcVerts[Idx].Tangent = {Tan.x, Tan.y, Tan.z, 1.0f};
         ProcVerts[Idx].Uv0 = {Src.Uv.x, Src.Uv.y};
     }
@@ -1448,15 +1448,15 @@ bool GpuAssetCache::ResolveCookedMesh(
 
     OutSlices = MeshEntry.Submeshes;
     for (GpuSubmeshDrawSlice& Slice : OutSlices) {
-        std::string_view TargetMatPath = MaterialOverridePath;
-        if (TargetMatPath.empty() && Slice.MaterialIndex < MeshEntry.MaterialSlotPaths.size()) {
-            TargetMatPath = MeshEntry.MaterialSlotPaths[Slice.MaterialIndex];
+        std::string_view TargetMaterialPath = MaterialOverridePath;
+        if (TargetMaterialPath.empty() && Slice.MaterialIndex < MeshEntry.MaterialSlotPaths.size()) {
+            TargetMaterialPath = MeshEntry.MaterialSlotPaths[Slice.MaterialIndex];
         }
-        Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMatPath, WaitIfLoading);
+        Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMaterialPath, WaitIfLoading);
         if (Slice.MaterialIndex < Impl->MaterialCpuTable.size()) {
-            const u32 MatFlags = Impl->MaterialCpuTable[Slice.MaterialIndex].MaterialFlags;
-            Slice.DoubleSided = (MatFlags & interop::MaterialFlagDoubleSided) != 0u;
-            Slice.AlphaBlend = (MatFlags & interop::MaterialFlagAlphaBlend) != 0u;
+            const u32 MaterialFlags = Impl->MaterialCpuTable[Slice.MaterialIndex].MaterialFlags;
+            Slice.DoubleSided = (MaterialFlags & interop::MaterialFlagDoubleSided) != 0u;
+            Slice.AlphaBlend = (MaterialFlags & interop::MaterialFlagAlphaBlend) != 0u;
         }
     }
 

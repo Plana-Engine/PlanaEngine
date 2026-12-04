@@ -40,19 +40,19 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
         }
         const std::string Name = Project.value("name", std::string{});
         const std::string Module = Project.value("game_module", std::string{});
-        const std::string ContentDir = Project.value("content_dir", std::string{});
-        if (Name.empty() || Name == ExcludeProject || Module.empty() || ContentDir.empty()) {
+        const std::string ContentDirectory = Project.value("content_dir", std::string{});
+        if (Name.empty() || Name == ExcludeProject || Module.empty() || ContentDirectory.empty()) {
             continue;
         }
         std::error_code Ec;
-        const std::u8string ContentDirU8(ContentDir.begin(), ContentDir.end());
-        const std::filesystem::path ScenesDir = std::filesystem::path(ContentDirU8) / "scenes";
-        if (!std::filesystem::is_directory(ScenesDir, Ec)) {
+        const std::u8string ContentDirectoryU8(ContentDirectory.begin(), ContentDirectory.end());
+        const std::filesystem::path ScenesDirectory = std::filesystem::path(ContentDirectoryU8) / "scenes";
+        if (!std::filesystem::is_directory(ScenesDirectory, Ec)) {
             continue;
         }
         std::vector<std::string> Scenes;
         for (const auto& Entry : std::filesystem::recursive_directory_iterator(
-                 ScenesDir,
+                 ScenesDirectory,
                  std::filesystem::directory_options::skip_permission_denied,
                  Ec
              )) {
@@ -61,7 +61,9 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
             }
             const std::string FileName = platform::PathToUtf8(Entry.path().filename());
             if (Entry.is_regular_file(Ec) && FileName.ends_with(".scene.json")) {
-                Scenes.push_back("game://scenes/" + platform::PathToUtf8(Entry.path().lexically_relative(ScenesDir)));
+                Scenes.push_back(
+                    "game://scenes/" + platform::PathToUtf8(Entry.path().lexically_relative(ScenesDirectory))
+                );
             }
         }
         std::ranges::sort(Scenes);
@@ -74,8 +76,8 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
 
 std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig& Config, std::string_view ScenePath) {
     std::vector<std::string> Args{"--devtools", "--scene", std::string(ScenePath)};
-    if (!Config.ContentRootDir.empty()) {
-        Args.insert(Args.end(), {"--content-root", Config.ContentRootDir});
+    if (!Config.ContentRootDirectory.empty()) {
+        Args.insert(Args.end(), {"--content-root", Config.ContentRootDirectory});
     }
     if (Config.EnableAgentIpc && Config.AgentIpcPort != 0) {
         Args.insert(Args.end(), {"--agent-port", std::to_string(Config.AgentIpcPort)});

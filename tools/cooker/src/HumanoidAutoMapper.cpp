@@ -182,15 +182,16 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
     if (RawGltfJson.contains("materials") && RawGltfJson["materials"].is_array()) {
         const auto& MatsArr = RawGltfJson["materials"];
         Meta.MaterialHints.resize(MatsArr.size());
-        for (usize MatIdx = 0; MatIdx < MatsArr.size(); ++MatIdx) {
-            const auto& MatJson = MatsArr[MatIdx];
-            if (!MatJson.is_object() || !MatJson.contains("extensions") || !MatJson["extensions"].is_object()) {
+        for (usize MaterialIdx = 0; MaterialIdx < MatsArr.size(); ++MaterialIdx) {
+            const auto& MaterialJson = MatsArr[MaterialIdx];
+            if (!MaterialJson.is_object() || !MaterialJson.contains("extensions") ||
+                !MaterialJson["extensions"].is_object()) {
                 continue;
             }
-            const auto& Exts = MatJson["extensions"];
+            const auto& Exts = MaterialJson["extensions"];
             if (Exts.contains("VRMC_materials_mtoon") && Exts["VRMC_materials_mtoon"].is_object()) {
                 const auto& Mtoon = Exts["VRMC_materials_mtoon"];
-                VrmMaterialHint& Hint = Meta.MaterialHints[MatIdx];
+                VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIdx];
                 Hint.IsMToon = true;
                 Hint.CustomParams[0] = core::JsonFloatOr(Mtoon, "shadingShiftFactor", 0.0f);
                 Hint.CustomParams[1] = core::JsonFloatOr(Mtoon, "shadingToonyFactor", 0.9f);
@@ -332,16 +333,16 @@ VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJso
         }
 
         if (Vrm0.contains("materialProperties") && Vrm0["materialProperties"].is_array()) {
-            const auto& MatProps = Vrm0["materialProperties"];
-            const usize Count = std::min(Meta.MaterialHints.size(), MatProps.size());
-            for (usize MatIdx = 0; MatIdx < Count; ++MatIdx) {
-                const auto& Prop = MatProps[MatIdx];
+            const auto& MaterialProperties = Vrm0["materialProperties"];
+            const usize Count = std::min(Meta.MaterialHints.size(), MaterialProperties.size());
+            for (usize MaterialIdx = 0; MaterialIdx < Count; ++MaterialIdx) {
+                const auto& Prop = MaterialProperties[MaterialIdx];
                 if (!Prop.is_object()) {
                     continue;
                 }
                 const std::string Shader = core::JsonStringOr(Prop, "shader");
                 if (Shader.find("MToon") != std::string::npos) {
-                    VrmMaterialHint& Hint = Meta.MaterialHints[MatIdx];
+                    VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIdx];
                     Hint.IsMToon = true;
                     if (Prop.contains("floatProperties") && Prop["floatProperties"].is_object()) {
                         const auto& Flt = Prop["floatProperties"];

@@ -135,10 +135,10 @@ struct GpuSceneGlobals {
     core::Vec4 ToonRimParams{0.0f, 0.06f, 0.35f, 0.0f};
     core::Vec4 ToonFaceParams{0.04f, 0.8f, 0.0f, 0.0f};
     core::Vec4 ToonHairShadowParams{0.0f, 0.0f, 0.12f, 0.0f};
-    core::Vec4 ToonHairSpecParams{0.20f, 220.0f, 0.12f, 0.0f};
-    core::Vec4 ToonHairSpecParams2{0.06f, 40.0f, -0.18f, 0.0f};
+    core::Vec4 ToonHairSpecularParams{0.20f, 220.0f, 0.12f, 0.0f};
+    core::Vec4 ToonHairSpecularParams2{0.06f, 40.0f, -0.18f, 0.0f};
     core::Vec4 ToonEyeParams{0.035f, 1.4f, 180.0f, 0.55f};
-    core::Vec4 ToonSpecParams{0.85f, 0.65f, 0.0f, 0.0f};
+    core::Vec4 ToonSpecularParams{0.85f, 0.65f, 0.0f, 0.0f};
     core::Vec4 ToonOutlineParams{1.6f, 0.004f, 14.0f, 38.0f};
     core::Vec4 ToonOutlineColorAndBias{0.28f, 0.22f, 0.26f, 0.0006f};
     u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
@@ -220,7 +220,7 @@ struct ShadowPushConstants {
 static_assert(sizeof(ShadowPushConstants) == 96, "ShadowPushConstants must be 96 bytes");
 
 struct IblBakePushConstants {
-    core::Vec4 SunDirAndRoughness{0.55f, 0.80f, 0.65f, 0.0f};
+    core::Vec4 SunDirectionAndRoughness{0.55f, 0.80f, 0.65f, 0.0f};
     core::Vec4 ZenithColor{0.10f, 0.27f, 0.68f, 1.0f};
     core::Vec4 HorizonColor{0.58f, 0.74f, 0.94f, 1.0f};
     core::Vec4 GroundColor{0.14f, 0.13f, 0.12f, 1.0f};
@@ -370,7 +370,7 @@ struct ScreenOcclusionPushConstants {
     u32 AoSliceCount = 2;
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
-    core::Vec4 SunDirView{0.0f, 1.0f, 0.0f, 0.0f};
+    core::Vec4 SunDirectionView{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec2 JitterNdc{0.0f, 0.0f};
     core::Vec2 Reserved{0.0f, 0.0f};
 };

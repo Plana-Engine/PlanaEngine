@@ -27,7 +27,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -35,7 +35,7 @@ using namespace plana;
 #endif
 }
 
-[[nodiscard]] std::filesystem::path GetGoldenDir() {
+[[nodiscard]] std::filesystem::path GetGoldenDirectory() {
 #if defined(PLANA_TEST_GOLDEN_DIR)
     return {PLANA_TEST_GOLDEN_DIR};
 #else
@@ -50,7 +50,7 @@ using namespace plana;
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m7_volumetric_beams.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
@@ -283,7 +283,7 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
 }
 
 TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]") {
-    const std::filesystem::path GoldenPath = GetGoldenDir() / "m7_volumetric_beams_320x240.png";
+    const std::filesystem::path GoldenPath = GetGoldenDirectory() / "m7_volumetric_beams_320x240.png";
     if (!std::filesystem::exists(GoldenPath)) {
         SKIP("Golden not captured yet (captured on the reference PC): " << GoldenPath.string());
     }
@@ -477,8 +477,8 @@ namespace {
 // Moves the primary camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPos64& Position, bool Cut) {
     Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId, world::TransformComponent& Trans, world::CameraComponent& Cam) {
-            Trans.Position = Position;
+        [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Cam) {
+            Transform.Position = Position;
             if (Cut) {
                 Cam.MarkCut();
             }
@@ -589,9 +589,9 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     // A plate across the cone 0.9 m under the spot: its shadow shaft covers the beam region below it.
     world::World& World = Engine.GetWorld();
     const world::EntityId Plate = World.CreateEntity("BeamOccluder");
-    auto& PlateTrans = World.AddOrReplace<world::TransformComponent>(Plate);
-    PlateTrans.Position = core::WorldPos64{0.0, 3.6, 0.0};
-    PlateTrans.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
+    auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
+    PlateTransform.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    PlateTransform.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
     auto& PlateMesh = World.AddOrReplace<world::StaticMeshComponent>(Plate);
     PlateMesh.MeshAssetPath = "engine://primitives/box";
     PlateMesh.MaterialOverridePath = "engine://materials/checker";
@@ -660,9 +660,9 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     // A small block in the cone: its shadow shaft has edges across most of the beam region.
     world::World& World = Engine.GetWorld();
     const world::EntityId Block = World.CreateEntity("BeamOccluder");
-    auto& BlockTrans = World.AddOrReplace<world::TransformComponent>(Block);
-    BlockTrans.Position = core::WorldPos64{0.0, 3.6, 0.0};
-    BlockTrans.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
+    auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
+    BlockTransform.Position = core::WorldPos64{0.0, 3.6, 0.0};
+    BlockTransform.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
     auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
     BlockMesh.MeshAssetPath = "engine://primitives/box";
     BlockMesh.MaterialOverridePath = "engine://materials/checker";

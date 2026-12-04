@@ -184,10 +184,10 @@ public struct GpuSceneGlobals {
     public float4 ToonRimParams;           // x=WidthPixels, y=DepthThresholdM, z=ShadowSideScale, w=Enabled
     public float4 ToonFaceParams;          // x=SdfSoftness, y=SphericalNormalBlend
     public float4 ToonHairShadowParams;    // x=OffsetPixels, y=Strength, z=MaxDepthM, w=Enabled
-    public float4 ToonHairSpecParams;      // x=Strength, y=Exponent, z=Shift
-    public float4 ToonHairSpecParams2;     // x=Strength, y=Exponent, z=Shift (secondary lobe)
+    public float4 ToonHairSpecularParams;      // x=Strength, y=Exponent, z=Shift
+    public float4 ToonHairSpecularParams2;     // x=Strength, y=Exponent, z=Shift (secondary lobe)
     public float4 ToonEyeParams;           // x=ParallaxDepth, y=HighlightStrength, z=HighlightExponent, w=SeeThroughOpacity
-    public float4 ToonSpecParams;          // x=SpecularStrength, y=MatCapStrength
+    public float4 ToonSpecularParams;          // x=SpecularStrength, y=MatCapStrength
     public float4 ToonOutlineParams;       // x=WidthPixels, y=MaxWidthM, z=FadeStartM, w=FadeEndM
     public float4 ToonOutlineColorAndBias; // rgb=Dark tint, w=DepthBias
     public uint ToonRampAtlasBindless;

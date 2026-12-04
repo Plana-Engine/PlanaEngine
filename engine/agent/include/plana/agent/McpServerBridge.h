@@ -31,7 +31,7 @@ private:
 
     AgentDispatcher* LocalDispatcher = nullptr;
     AgentIpcClient* RemoteClient = nullptr;
-    std::vector<AgentToolSpec> ToolCatalog;
+    std::vector<AgentToolSpecification> ToolCatalog;
     bool InitializedHandshake = false;
 };
 

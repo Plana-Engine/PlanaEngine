@@ -1,7 +1,7 @@
 import PbrCommon;
 
 struct IblBakePushConstants {
-    float4 SunDirAndRoughness; // xyz = SunDir, w = Roughness
+    float4 SunDirectionAndRoughness; // xyz = SunDir, w = Roughness
     float4 ZenithColor;
     float4 HorizonColor;
     float4 GroundColor;
@@ -139,7 +139,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Dir = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
 
     if (Push.Mode == 0u) {
-        float3 Sky = EvaluateAnalyticalSky(Dir, Push.SunDirAndRoughness.xyz, Push.ZenithColor.rgb,
+        float3 Sky = EvaluateAnalyticalSky(Dir, Push.SunDirectionAndRoughness.xyz, Push.ZenithColor.rgb,
                                            Push.HorizonColor.rgb, Push.GroundColor.rgb);
         return float4(Sky, 1.0);
     }
@@ -160,7 +160,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     // Mode 2: Split-Sum Specular Prefilter
-    float Roughness = clamp(Push.SunDirAndRoughness.w, 0.0, 1.0);
+    float Roughness = clamp(Push.SunDirectionAndRoughness.w, 0.0, 1.0);
     float3 N = Dir;
     float3 V = N;
     float3 Prefiltered = float3(0.0, 0.0, 0.0);

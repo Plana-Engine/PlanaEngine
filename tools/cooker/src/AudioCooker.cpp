@@ -285,7 +285,7 @@ AudioCookResult CookAudioData(
 
 AudioCookSummary CookAudioFile(
     std::string_view InputPhysicalPath,
-    std::string_view OutputCookedPhysicalDir,
+    std::string_view OutputCookedPhysicalDirectory,
     const AudioCookOptions& Options
 ) {
     AudioCookSummary Summary{};
@@ -315,7 +315,7 @@ AudioCookSummary CookAudioFile(
     Summary.TotalFrames = Cooked.TotalFrames;
     Summary.Channels = Audio.Channels;
     const CookedFileResult Written = WriteCookedAsset(
-        Utf8ToPath(OutputCookedPhysicalDir),
+        Utf8ToPath(OutputCookedPhysicalDirectory),
         Summary.LogicalKey,
         asset::AssetKind::Audio,
         Cooked.ContentHash,

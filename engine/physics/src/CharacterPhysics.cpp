@@ -33,14 +33,14 @@ namespace {
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
     const f32 SafeR = std::max(0.08f, Radius);
     const f32 SafeHh = std::max(0.05f, HalfHeight);
-    const SurfacePhysicsMaterial* CharMat = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
+    const SurfacePhysicsMaterial* CharMaterial = Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
 
-    JPH::CapsuleShapeSettings CapSettings(SafeHh, SafeR, CharMat);
-    auto CapRes = CapSettings.Create();
+    JPH::CapsuleShapeSettings CapSettings(SafeHh, SafeR, CharMaterial);
+    auto CapResult = CapSettings.Create();
     JPH::RotatedTranslatedShapeSettings OffsetSettings(
         JPH::Vec3(0.0f, SafeHh + SafeR, 0.0f),
         JPH::Quat::sIdentity(),
-        CapRes.Get()
+        CapResult.Get()
     );
     return OffsetSettings.Create().Get();
 }
@@ -230,9 +230,9 @@ void SyncCharactersFromWorld(
     std::vector<u64> StaleKeys;
     for (const auto& [Key, _] : Sim.CharactersByEntity) {
         const world::EntityId Ent = world::EntityId::Unpack64(Key);
-        const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Ent);
+        const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Ent);
         const auto* Char = TargetWorld.TryGet<CharacterControllerComponent>(Ent);
-        if (!TargetWorld.IsAlive(Ent) || Trans == nullptr || Char == nullptr || !Char->Enabled ||
+        if (!TargetWorld.IsAlive(Ent) || Transform == nullptr || Char == nullptr || !Char->Enabled ||
             Sim.VehiclesByEntity.contains(Key)) {
             StaleKeys.push_back(Key);
         }
@@ -247,7 +247,9 @@ void SyncCharactersFromWorld(
     const MaskedObjectLayerFilter ObjFilter(CharCollideMask);
 
     TargetWorld.EachDeterministic<world::TransformComponent, CharacterControllerComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Trans, const CharacterControllerComponent& Char) {
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const CharacterControllerComponent& Char) {
             if (!Char.Enabled) {
                 return;
             }
@@ -262,7 +264,7 @@ void SyncCharactersFromWorld(
                 return;
             }
             const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Char.TuningProfile);
-            const core::Quat SafeRot = SafeNormalizeQuat(Trans.Rotation);
+            const core::Quat SafeRot = SafeNormalizeQuat(Transform.Rotation);
 
             auto ExistingIt = Sim.CharactersByEntity.find(Key);
             if (ExistingIt == Sim.CharactersByEntity.end()) {
@@ -286,7 +288,7 @@ void SyncCharactersFromWorld(
                     BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
                 Rec->CrouchingShape =
                     BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
-                Rec->LastPosition = Trans.Position;
+                Rec->LastPosition = Transform.Position;
                 Rec->LastRotation = SafeRot;
                 Rec->CachedState = Char.State;
                 Rec->CachedGrounded = Char.IsGrounded;
@@ -314,7 +316,7 @@ void SyncCharactersFromWorld(
 
                 Rec->Character = new JPH::CharacterVirtual(
                     &CharSettings,
-                    ToJoltRVec3(Trans.Position),
+                    ToJoltRVec3(Transform.Position),
                     ToJoltQuat(SafeRot),
                     Key,
                     &Sim.JoltSystem
@@ -341,7 +343,7 @@ void SyncCharactersFromWorld(
                         .Layer = PhysicsLayer::Character,
                         .Surface = SurfaceType::Character,
                         .Owner = BodyOwnerKind::CharacterInner,
-                        .LastPosition = Trans.Position,
+                        .LastPosition = Transform.Position,
                         .LastRotation = SafeRot,
                     };
                 }
@@ -404,12 +406,12 @@ void SyncCharactersFromWorld(
 
             // Detect external ECS teleports when not suspended by external control or ragdoll.
             if (ActiveInPhysics) {
-                const bool Teleported = (Trans.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
+                const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
                     (std::abs(glm::dot(SafeRot, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
                 if (Teleported && Record.Character != nullptr) {
-                    Record.Character->SetPosition(ToJoltRVec3(Trans.Position));
+                    Record.Character->SetPosition(ToJoltRVec3(Transform.Position));
                     Record.Character->SetRotation(ToJoltQuat(SafeRot));
-                    Record.LastPosition = Trans.Position;
+                    Record.LastPosition = Transform.Position;
                     Record.LastRotation = SafeRot;
                 }
             }
@@ -461,9 +463,9 @@ void StepCharacters(
             Char->HorizontalSpeedMps = 0.0f;
             Char->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
-            if (const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Trans->Position;
-                Record.LastRotation = SafeNormalizeQuat(Trans->Rotation);
+            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+                Record.LastPosition = Transform->Position;
+                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
                 Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
                 Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
             }
@@ -502,9 +504,9 @@ void StepCharacters(
             Char->HorizontalSpeedMps = 0.0f;
             Char->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
-            if (const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Trans->Position;
-                Record.LastRotation = SafeNormalizeQuat(Trans->Rotation);
+            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+                Record.LastPosition = Transform->Position;
+                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
                 Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
                 Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
                 Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
@@ -516,9 +518,9 @@ void StepCharacters(
         if (Char->State == CharacterMovementState::ExternalControl) {
             Char->State = CharacterMovementState::Grounded;
             Char->StateTimerSec = 0.0f;
-            if (const auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-                Record.LastPosition = Trans->Position;
-                Record.LastRotation = SafeNormalizeQuat(Trans->Rotation);
+            if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+                Record.LastPosition = Transform->Position;
+                Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
                 Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
                 Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
                 Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
@@ -575,13 +577,13 @@ void StepCharacters(
         const core::Vec3 FwdBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
         const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
         const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Char->MoveInput;
-        core::Vec3 MoveDir = RightBasis * EffectiveMoveInput.x + FwdBasis * EffectiveMoveInput.y;
-        const f32 InputMag = glm::length(MoveDir);
+        core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + FwdBasis * EffectiveMoveInput.y;
+        const f32 InputMag = glm::length(MoveDirection);
         const f32 ClampedMag = std::clamp(InputMag, 0.0f, 1.0f);
         if (InputMag > 1e-4f) {
-            MoveDir /= InputMag;
+            MoveDirection /= InputMag;
         } else {
-            MoveDir = core::Vec3{0.0f, 0.0f, 0.0f};
+            MoveDirection = core::Vec3{0.0f, 0.0f, 0.0f};
         }
 
         f32 TargetSpeed = Tuning.WalkSpeedMps;
@@ -592,7 +594,7 @@ void StepCharacters(
         }
 
         bool UsedRootMotionStep = false;
-        core::Vec3 DesiredHorizVel = MoveDir * (TargetSpeed * ClampedMag);
+        core::Vec3 DesiredHorizVel = MoveDirection * (TargetSpeed * ClampedMag);
         if (Char->HasPendingRootMotion && Dt > 1e-5f) {
             if (std::abs(Char->PendingRootMotionYawDeltaRad) > 1e-6f) {
                 const core::Quat YawDelta =
@@ -674,7 +676,7 @@ void StepCharacters(
 
         // Smooth character facing rotation toward horizontal movement direction.
         if (ClampedMag > 0.05f) {
-            const f32 DesiredYaw = std::atan2(MoveDir.x, MoveDir.z);
+            const f32 DesiredYaw = std::atan2(MoveDirection.x, MoveDirection.z);
             const core::Quat TargetRot = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
             const f32 MaxTurnStep =
                 std::clamp(glm::radians(Tuning.TurnSpeedDegPerSec) * Dt / glm::pi<f32>(), 0.0f, 1.0f);
@@ -735,9 +737,9 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
                 continue;
             }
         }
-        if (auto* Trans = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-            Trans->Position = Record.LastPosition;
-            Trans->Rotation = Record.LastRotation;
+        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+            Transform->Position = Record.LastPosition;
+            Transform->Rotation = Record.LastRotation;
         }
         if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
             BodyIt->second.LastPosition = Record.LastPosition;

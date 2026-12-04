@@ -19,7 +19,7 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -44,7 +44,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
     Cfg.Window.Width = 320;
     Cfg.Window.Height = 240;
@@ -145,13 +145,13 @@ TEST_CASE(
 
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     Ren->SetSelectedEntityId(HeroEnt.Pack64());
-    std::string PatchErr;
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", true}}, PatchErr));
+    std::string PatchError;
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", true}}, PatchError));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
     CHECK(Ren->GetLastFrameStats().DebugLinesSubmitted >= 40u);
     Ren->SetSelectedEntityId(0ULL);
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", false}}, PatchErr));
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", false}}, PatchError));
 
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on Mpfb2Human!
     const world::EntityId CamEnt = WorldRef.FindEntityByName("ShowcaseCamera");
@@ -212,7 +212,7 @@ TEST_CASE(
     Cfg.Graphics = runtime::GraphicsMode::Enabled;
     Cfg.EnableGpuValidation = true;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.Window.Width = 1920;
     Cfg.Window.Height = 1080;
     Cfg.WorkerThreads = 4;
@@ -229,9 +229,9 @@ TEST_CASE(
     // Camera looking toward world -Z (camera turned 180 deg about +Y, since entities face local +Z) and pitched
     // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
     const world::EntityId CamEnt = WorldRef.CreateEntity("CrowdCamera");
-    auto& CamTrans = WorldRef.AddOrReplace<world::TransformComponent>(CamEnt);
-    CamTrans.Position = core::WorldPos64{0.0, 3.2, 6.0};
-    CamTrans.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
+    auto& CamTransform = WorldRef.AddOrReplace<world::TransformComponent>(CamEnt);
+    CamTransform.Position = core::WorldPos64{0.0, 3.2, 6.0};
+    CamTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
     WorldRef.AddOrReplace<world::CameraComponent>(CamEnt).Primary = true;
 
@@ -245,8 +245,8 @@ TEST_CASE(
         for (int C = 0; C < Cols; ++C) {
             const int Index = R * Cols + C;
             const world::EntityId Ent = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
-            auto& Trans = WorldRef.AddOrReplace<world::TransformComponent>(Ent);
-            Trans.Position = core::WorldPos64{
+            auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Ent);
+            Transform.Position = core::WorldPos64{
                 (static_cast<f64>(C) - 3.5) * 1.65,
                 0.0,
                 -static_cast<f64>(R) * 9.5,
@@ -276,9 +276,11 @@ TEST_CASE(
         }
     }
 
-    std::string PatchErr;
-    REQUIRE(Engine.GetTuning()
-                .PatchFromJson(nlohmann::json{{"enable_anim_lod_throttling", true}, {"force_mesh_lod", -1}}, PatchErr));
+    std::string PatchError;
+    REQUIRE(Engine.GetTuning().PatchFromJson(
+        nlohmann::json{{"enable_anim_lod_throttling", true}, {"force_mesh_lod", -1}},
+        PatchError
+    ));
 
     // Warm up streaming + PSOs + IBL bake.
     REQUIRE(Engine.StepFrames(6) == 6ULL);
@@ -298,7 +300,7 @@ TEST_CASE(
     CHECK(Ren->GetLastFrameStats().InstancesSubmitted >= 56u);
 
     // Force all 56 humanoids to LOD0 and verify automatic distance LOD reduced triangle count!
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"force_mesh_lod", 0}}, PatchErr));
+    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"force_mesh_lod", 0}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const u32 ForcedLod0Triangles = Ren->GetLastFrameStats().TrianglesSubmitted;
     CHECK(LodTriangles < ForcedLod0Triangles);

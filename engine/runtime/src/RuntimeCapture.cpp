@@ -33,7 +33,7 @@ world::EntityId Runtime::FindActiveCamera() {
     world::EntityId First{};
     world::EntityId Primary{};
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& /*Trans*/, const world::CameraComponent& Cam) {
+        [&](world::EntityId Entity, const world::TransformComponent& /*Transform*/, const world::CameraComponent& Cam) {
             if (!First.IsValid()) {
                 First = Entity;
             }

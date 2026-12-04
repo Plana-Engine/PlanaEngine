@@ -55,11 +55,11 @@ struct TransformComponent {
         if (DistSq <= 1e-16) {
             return;
         }
-        const core::DVec3 NormDelta = Delta / std::sqrt(DistSq);
+        const core::DVec3 NormalizedDelta = Delta / std::sqrt(DistSq);
         const core::Vec3 Fwd{
-            static_cast<f32>(NormDelta.x),
-            static_cast<f32>(NormDelta.y),
-            static_cast<f32>(NormDelta.z),
+            static_cast<f32>(NormalizedDelta.x),
+            static_cast<f32>(NormalizedDelta.y),
+            static_cast<f32>(NormalizedDelta.z),
         };
         const f32 UpLenSq = glm::dot(WorldUp, WorldUp);
         core::Vec3 SafeUp = (UpLenSq > 1e-8f) ? (WorldUp / std::sqrt(UpLenSq)) : core::Vec3{0.0f, 1.0f, 0.0f};

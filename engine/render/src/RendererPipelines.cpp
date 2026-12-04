@@ -816,7 +816,7 @@ bool PipelineRegistry::CompileShaders(
         const auto Blob = Compiler.Compile(
             rhi::ShaderCompileRequest{
                 .ModuleName = std::string(Recipe.ModuleName),
-                .SourcePath = (Env.ShaderDir / Recipe.FileName).string(),
+                .SourcePath = (Env.ShaderDirectory / Recipe.FileName).string(),
                 .EntryPoint = std::string(Recipe.EntryPoint),
                 .Stage = Recipe.Stage,
                 .SearchPaths = Env.SearchPaths,

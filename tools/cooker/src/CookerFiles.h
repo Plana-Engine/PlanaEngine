@@ -40,16 +40,16 @@ enum class CookedFileWrite : u8 {
     Failed,
 };
 
-// Writes ContainerBytes to OutputDir/CookedFileName(ContentHash).
+// Writes ContainerBytes to OutputDirectory/CookedFileName(ContentHash).
 [[nodiscard]] CookedFileWrite WriteCookedFile(
-    const std::filesystem::path& OutputDir,
+    const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes,
     bool Force
 );
 
-// OutputDir/asset_manifest.json.
-[[nodiscard]] std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDir);
+// OutputDirectory/asset_manifest.json.
+[[nodiscard]] std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirectory);
 
 // The manifest at ManifestFile ({"schema_version", "assets", "models"}), keeping the existing "assets" and "models"
 // entries. An empty manifest when the file is missing or unreadable.
@@ -71,7 +71,7 @@ struct CookedFileResult {
 
 // Single-file cookers (audio, VMD): writes the .passet and merges its entry under LogicalKey into the manifest.
 [[nodiscard]] CookedFileResult WriteCookedAsset(
-    const std::filesystem::path& OutputDir,
+    const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,
     asset::AssetKind Kind,
     const core::Uuid& ContentHash,

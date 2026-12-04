@@ -566,7 +566,7 @@ void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
     }
 
     EachDeterministic<TransformComponent, KinematicMotionComponent>(
-        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Trans, const KinematicMotionComponent& Motion) {
+        [EffectiveDt](EntityId /*Entity*/, TransformComponent& Transform, const KinematicMotionComponent& Motion) {
             if (!Motion.Enabled) {
                 return;
             }
@@ -576,10 +576,10 @@ void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
                 static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDt,
                 static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDt,
             };
-            if (Trans.ParentUuid.IsValid()) {
-                Trans.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDt);
+            if (Transform.ParentUuid.IsValid()) {
+                Transform.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDt);
             } else {
-                Trans.Position = Trans.Position.Translated(WorldDelta);
+                Transform.Position = Transform.Position.Translated(WorldDelta);
             }
 
             const f32 AngSpeed = glm::length(Motion.AngularVelocityRad);
@@ -587,10 +587,10 @@ void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
                 const core::Vec3 Axis = Motion.AngularVelocityRad / AngSpeed;
                 const f32 Angle = AngSpeed * static_cast<f32>(EffectiveDt);
                 const core::Quat DeltaRot = glm::angleAxis(Angle, Axis);
-                if (Trans.ParentUuid.IsValid()) {
-                    Trans.LocalRotation = glm::normalize(DeltaRot * Trans.LocalRotation);
+                if (Transform.ParentUuid.IsValid()) {
+                    Transform.LocalRotation = glm::normalize(DeltaRot * Transform.LocalRotation);
                 } else {
-                    Trans.Rotation = glm::normalize(DeltaRot * Trans.Rotation);
+                    Transform.Rotation = glm::normalize(DeltaRot * Transform.Rotation);
                 }
             }
         }
@@ -599,8 +599,8 @@ void World::StepKinematicMotion(f64 FixedDeltaSeconds, f64 SpeedScale) {
 
 void World::SyncTransforms() {
     PLANA_PROFILE_SCOPE("World::SyncTransforms");
-    auto* TransPool = FindPool<TransformComponent>();
-    if (TransPool == nullptr || TransPool->Size() == 0) {
+    auto* TransformPool = FindPool<TransformComponent>();
+    if (TransformPool == nullptr || TransformPool->Size() == 0) {
         return;
     }
 
@@ -618,13 +618,13 @@ void World::SyncTransforms() {
         }
         VisitState[Entity.Index] = 1u;
 
-        TransformComponent* Child = TransPool->TryGet(Entity);
+        TransformComponent* Child = TransformPool->TryGet(Entity);
         if (Child != nullptr && Child->ParentUuid.IsValid()) {
             const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
             if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < Slots.size() &&
                 VisitState[ParentEntity.Index] != 1u) {
                 Self(Self, ParentEntity, Depth + 1u);
-                if (const TransformComponent* Parent = TransPool->TryGet(ParentEntity); Parent != nullptr) {
+                if (const TransformComponent* Parent = TransformPool->TryGet(ParentEntity); Parent != nullptr) {
                     const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
                     const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
                     Child->Position = Parent->Position.Translated(RotatedOffset);

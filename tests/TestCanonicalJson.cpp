@@ -75,20 +75,21 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[core][json]") {
 TEST_CASE("Committed content JSON files are in canonical form", "[core][json][content]") {
     // scripts/format_json.py --check enforces this in CI; this test also proves the C++ writer and the
     // Python formatter agree byte for byte on real data.
-    const std::filesystem::path ContentDir(PLANA_TEST_CONTENT_DIR);
+    const std::filesystem::path ContentDirectory(PLANA_TEST_CONTENT_DIR);
     std::vector<std::string> NotCanonical;
-    for (const auto& DirEntry : std::filesystem::recursive_directory_iterator(ContentDir)) {
-        if (!DirEntry.is_regular_file() || DirEntry.path().extension() != ".json") {
+    for (const auto& DirectoryEntry : std::filesystem::recursive_directory_iterator(ContentDirectory)) {
+        if (!DirectoryEntry.is_regular_file() || DirectoryEntry.path().extension() != ".json") {
             continue;
         }
-        const std::string Relative = std::filesystem::relative(DirEntry.path(), ContentDir).generic_string();
+        const std::string Relative =
+            std::filesystem::relative(DirectoryEntry.path(), ContentDirectory).generic_string();
         // Skip the git-ignored trees (.gitignore): local-only content, the cooker's output cache (a stale
         // cook from an older writer is not a committed file), and downloaded third-party source data.
         if (Relative.starts_with("local/") || Relative.starts_with("external/") || Relative.starts_with("cooked/") ||
             Relative.starts_with("models/mpfb2_human/source/") || Relative.starts_with("models/sponza/")) {
             continue;
         }
-        const std::string Text = ReadWholeFile(DirEntry.path());
+        const std::string Text = ReadWholeFile(DirectoryEntry.path());
         const nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
         if (Parsed.is_discarded() || plana::core::ToCanonicalJsonText(Parsed) != Text) {
             NotCanonical.push_back(Relative);
@@ -104,14 +105,14 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     const bool PrevConsole = plana::core::Logger::IsConsoleEnabled();
     plana::core::Logger::SetConsoleEnabled(false);
 
-    const std::filesystem::path TempDir = std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
+    const std::filesystem::path TempDirectory = std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
     std::error_code Ec;
-    std::filesystem::remove_all(TempDir, Ec);
-    std::filesystem::create_directories(TempDir / "scenes", Ec);
+    std::filesystem::remove_all(TempDirectory, Ec);
+    std::filesystem::create_directories(TempDirectory / "scenes", Ec);
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsCfg{};
-    VfsCfg.CustomContentRoot = TempDir.generic_string();
+    VfsCfg.CustomContentRoot = TempDirectory.generic_string();
     REQUIRE(Vfs.Initialize(VfsCfg));
 
     plana::world::World LiveWorld(0x5EEDULL);
@@ -189,6 +190,6 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
         )
     );
 
-    std::filesystem::remove_all(TempDir, Ec);
+    std::filesystem::remove_all(TempDirectory, Ec);
     plana::core::Logger::SetConsoleEnabled(PrevConsole);
 }

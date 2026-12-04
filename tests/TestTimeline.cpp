@@ -34,7 +34,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDir() {
+[[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
     return {PLANA_TEST_CONTENT_DIR};
 #else
@@ -48,7 +48,7 @@ using namespace plana;
     Cfg.Mode = runtime::RuntimeMode::Headless;
     Cfg.Graphics = runtime::GraphicsMode::Disabled;
     Cfg.DemoScene = render::DemoSceneKind::WorldScene;
-    Cfg.ContentRootDir = GetContentDir().string();
+    Cfg.ContentRootDirectory = GetContentDirectory().string();
     Cfg.FixedTimestepSeconds = 1.0 / 60.0;
     Cfg.DeterministicClock = true;
     Cfg.EnableHotReload = false;
@@ -136,12 +136,12 @@ struct Stage {
 }
 
 [[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine, const Stage& S) {
-    const auto* Trans = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
-    REQUIRE(Trans != nullptr);
+    const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
+    REQUIRE(Transform != nullptr);
     return core::Vec3{
-        static_cast<f32>(Trans->Position.X),
-        static_cast<f32>(Trans->Position.Y),
-        static_cast<f32>(Trans->Position.Z),
+        static_cast<f32>(Transform->Position.X),
+        static_cast<f32>(Transform->Position.Y),
+        static_cast<f32>(Transform->Position.Z),
     };
 }
 
@@ -209,10 +209,10 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Actual.y == Catch::Approx(Expected.y).margin(1e-5f));
     CHECK(Actual.z == Catch::Approx(Expected.z).margin(1e-5f));
     // The camera looks at the orbit target.
-    const auto* Trans = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
+    const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera);
     const core::Vec3 ToTarget = glm::normalize(core::Vec3{0.0f, 1.0f, 0.0f} - Actual);
-    CHECK(glm::dot(Trans->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
-    CHECK(Trans->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
+    CHECK(glm::dot(Transform->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
+    CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Cam = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
     CHECK(Cam->FovYDegrees.Value == Catch::Approx(35.0f));
     const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun);
@@ -336,7 +336,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     std::filesystem::remove_all(TempContent, Ec);
     std::filesystem::create_directories(TempContent / "cooked");
     const cooker::AudioCookSummary Cooked = cooker::CookAudioFile(
-        (GetContentDir() / "audio" / "m8_stage_tone.wav").string(),
+        (GetContentDirectory() / "audio" / "m8_stage_tone.wav").string(),
         (TempContent / "cooked").string()
     );
     INFO(Cooked.ErrorMessage);
@@ -347,7 +347,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         const Silence Quiet;
         runtime::Runtime Engine;
         runtime::RuntimeConfig Cfg = MakeConfig();
-        Cfg.ContentRootDir = TempContent.generic_string();
+        Cfg.ContentRootDirectory = TempContent.generic_string();
         REQUIRE(Engine.Initialize(Cfg));
         const Stage S = BuildStage(Engine);
         GetTimeline(Engine, S).AudioPath = Cooked.LogicalKey;

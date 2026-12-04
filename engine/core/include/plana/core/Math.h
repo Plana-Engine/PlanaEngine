@@ -111,10 +111,10 @@ struct WorldPos64 {
 
 // Rotation part of an affine matrix: columns divided by their scale, a mirrored basis flipped back to a proper
 // rotation (X axis negated). Identity when any axis has (near) zero scale.
-[[nodiscard]] inline Quat ExtractRotation(const Mat4& Mat) noexcept {
-    const Vec3 Col0{Mat[0]};
-    const Vec3 Col1{Mat[1]};
-    const Vec3 Col2{Mat[2]};
+[[nodiscard]] inline Quat ExtractRotation(const Mat4& Matrix) noexcept {
+    const Vec3 Col0{Matrix[0]};
+    const Vec3 Col1{Matrix[1]};
+    const Vec3 Col2{Matrix[2]};
     const f32 Sx = glm::length(Col0);
     const f32 Sy = glm::length(Col1);
     const f32 Sz = glm::length(Col2);

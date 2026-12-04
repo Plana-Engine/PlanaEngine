@@ -286,9 +286,9 @@ bool ShaderCompiler::Initialize() {
     GlobalDesc.structureSize = sizeof(SlangGlobalSessionDesc);
     GlobalDesc.apiVersion = SLANG_API_VERSION;
 
-    const SlangResult Res = slang::createGlobalSession(&GlobalDesc, Impl->GlobalSession.writeRef());
-    if (SLANG_FAILED(Res) || Impl->GlobalSession == nullptr) {
-        PLANA_LOG_ERROR("ShaderCompiler", "slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Res));
+    const SlangResult Result = slang::createGlobalSession(&GlobalDesc, Impl->GlobalSession.writeRef());
+    if (SLANG_FAILED(Result) || Impl->GlobalSession == nullptr) {
+        PLANA_LOG_ERROR("ShaderCompiler", "slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Result));
         return false;
     }
 
@@ -339,9 +339,9 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
         Stream << File.rdbuf();
         SourceText = Stream.str();
 
-        const std::filesystem::path ParentDir = std::filesystem::path(Request.SourcePath).parent_path();
-        if (!ParentDir.empty()) {
-            OwnedSearchPaths.push_back(ParentDir.string());
+        const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
+        if (!ParentDirectory.empty()) {
+            OwnedSearchPaths.push_back(ParentDirectory.string());
         }
     }
 
@@ -399,14 +399,14 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
-    const SlangResult EpRes = Module->findAndCheckEntryPoint(
+    const SlangResult EpResult = Module->findAndCheckEntryPoint(
         Request.EntryPoint.c_str(),
         ToSlangStage(Request.Stage),
         EntryPoint.writeRef(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(EpRes) || EntryPoint == nullptr) {
+    if (SLANG_FAILED(EpResult) || EntryPoint == nullptr) {
         PLANA_LOG_ERROR(
             "ShaderCompiler",
             "Slang entry point '{}' not found in '{}': {}",
@@ -421,23 +421,23 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     const std::array<slang::IComponentType*, 2> Components = {Module, EntryPoint.get()};
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> Composite;
-    const SlangResult CompRes = Session->createCompositeComponentType(
+    const SlangResult CompResult = Session->createCompositeComponentType(
         Components.data(),
         static_cast<SlangInt>(Components.size()),
         Composite.writeRef(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(CompRes) || Composite == nullptr) {
+    if (SLANG_FAILED(CompResult) || Composite == nullptr) {
         ++Impl->FailedCount;
         return Result;
     }
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> LinkedProgram;
-    const SlangResult LinkRes = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
+    const SlangResult LinkResult = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(LinkRes) || LinkedProgram == nullptr) {
+    if (SLANG_FAILED(LinkResult) || LinkedProgram == nullptr) {
         PLANA_LOG_ERROR("ShaderCompiler", "Slang link failed ({}): {}", Request.ModuleName, Result.Diagnostics);
         ++Impl->FailedCount;
         return Result;
@@ -445,10 +445,10 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IBlob> SpirvBlob;
-    const SlangResult CodeRes =
+    const SlangResult CodeResult =
         LinkedProgram->getEntryPointCode(0, 0, SpirvBlob.writeRef(), DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
-    if (SLANG_FAILED(CodeRes) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
+    if (SLANG_FAILED(CodeResult) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
         (SpirvBlob->getBufferSize() % sizeof(u32)) != 0) {
         PLANA_LOG_ERROR(
             "ShaderCompiler",

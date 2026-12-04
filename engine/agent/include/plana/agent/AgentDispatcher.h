@@ -24,7 +24,7 @@ enum class AgentToolKind : u8 {
 
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
 
-struct AgentToolSpec {
+struct AgentToolSpecification {
     std::string McpName;
     std::string RpcMethod;
     AgentToolKind Kind = AgentToolKind::Control;
@@ -66,8 +66,8 @@ public:
         std::string& OutErrorMessage
     );
 
-    [[nodiscard]] std::vector<AgentToolSpec> BuildToolCatalog() const;
-    [[nodiscard]] static std::vector<AgentToolSpec> BuildDefaultToolCatalog();
+    [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
+    [[nodiscard]] static std::vector<AgentToolSpecification> BuildDefaultToolCatalog();
 
     [[nodiscard]] nlohmann::json Inspect() const;
 
@@ -105,8 +105,8 @@ private:
     );
 
     // sim.step "observe": validated before stepping, built after the frames ran.
-    [[nodiscard]] static bool ValidateObserveSpec(const nlohmann::json& Spec, std::string& OutError);
-    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Spec);
+    [[nodiscard]] static bool ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError);
+    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);
 
     runtime::Runtime& TargetRuntime;
     u64 RequestsHandled = 0;

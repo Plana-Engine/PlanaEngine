@@ -173,9 +173,9 @@ bool TypeDescriptor::PatchFromJson(
 
     const auto ApplyWrites = [&](void* TargetInstance) -> bool {
         for (const ResolvedFieldWrite& Item : Writes) {
-            std::string FieldErr;
-            if (!Item.Field->WriteJson(TargetInstance, *Item.Value, FieldErr)) {
-                OutError = std::format("{}.{}: {}", Name, Item.Key, FieldErr);
+            std::string FieldError;
+            if (!Item.Field->WriteJson(TargetInstance, *Item.Value, FieldError)) {
+                OutError = std::format("{}.{}: {}", Name, Item.Key, FieldError);
                 return false;
             }
         }

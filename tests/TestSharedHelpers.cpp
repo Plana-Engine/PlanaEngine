@@ -41,9 +41,9 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     CHECK(glm::length(core::SafeNormalizeQuat(core::Quat{2.0f, 0.0f, 0.0f, 0.0f})) == Approx(1.0f));
 
     // Scale and a mirrored axis are removed; zero scale gives identity.
-    core::Mat4 Mat = glm::mat4_cast(Turn) * glm::scale(core::Mat4{1.0f}, core::Vec3{-2.0f, 3.0f, 0.5f});
-    Mat[3] = core::Vec4{5.0f, 6.0f, 7.0f, 1.0f};
-    const core::Quat Extracted = core::ExtractRotation(Mat);
+    core::Mat4 Matrix = glm::mat4_cast(Turn) * glm::scale(core::Mat4{1.0f}, core::Vec3{-2.0f, 3.0f, 0.5f});
+    Matrix[3] = core::Vec4{5.0f, 6.0f, 7.0f, 1.0f};
+    const core::Quat Extracted = core::ExtractRotation(Matrix);
     CHECK(glm::length(Extracted) == Approx(1.0f));
     CHECK(glm::determinant(glm::mat3_cast(Extracted)) == Approx(1.0f));
     CHECK(core::ExtractRotation(glm::scale(core::Mat4{1.0f}, core::Vec3{0.0f, 1.0f, 1.0f})) == Identity);
@@ -106,9 +106,9 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
 }
 
 TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform][file]") {
-    const std::filesystem::path Dir = test::MakeUniqueTempPath("plana_file_util");
+    const std::filesystem::path Directory = test::MakeUniqueTempPath("plana_file_util");
     const std::string NameUtf8 = "\xED\x94\x84\xEB\x9D\xBC\xEB\x82\x98.txt";  // "프라나.txt"
-    const std::filesystem::path Target = Dir / "sub" / platform::Utf8ToPath(NameUtf8);
+    const std::filesystem::path Target = Directory / "sub" / platform::Utf8ToPath(NameUtf8);
 
     const std::string First = "first";
     REQUIRE(platform::WriteFileAtomic(Target, std::span(reinterpret_cast<const u8*>(First.data()), First.size())));
@@ -127,7 +127,7 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform
     CHECK(Entries == 1u);  // no temporary file left behind
 
     std::error_code Ec;
-    std::filesystem::remove_all(Dir, Ec);
+    std::filesystem::remove_all(Directory, Ec);
 }
 
 TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[render][toon]") {
@@ -144,9 +144,9 @@ TEST_CASE("Toon look profile and render settings share one set of shading defaul
 
     // The look file keeps flat keys for the shared fields.
     runtime::ToonLookStore Store;
-    std::string Err;
+    std::string Error;
     REQUIRE(
-        Store.PatchFromJson(nlohmann::json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}, Err)
+        Store.PatchFromJson(nlohmann::json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}, Error)
     );
     CHECK(Store.GetProfile("").Shading.AmbientScale == Approx(0.5f));
     CHECK(Store.GetProfile("").RampSkin.ShadowThreshold == Approx(0.4f));

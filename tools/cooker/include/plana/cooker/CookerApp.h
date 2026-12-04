@@ -8,7 +8,7 @@ namespace plana::cooker {
 
 struct CookerCliOptions {
     std::string InputPath;
-    std::string OutputCookedDir;
+    std::string OutputCookedDirectory;
     std::string LogicalPrefix;
     // .vmd input: the converted model (.gltf with extras.mmd) the motion is baked onto, and its cooked prefix.
     std::string ModelPath;

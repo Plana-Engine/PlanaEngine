@@ -42,9 +42,9 @@ bool Runtime::ComputeCameraFocusTargetDistance(
         const auto ModelMats = Self->Anim.FindModelSpaceMatrices(Target);
         const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
         if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMats.size())) {
-            const core::Mat4 EntityMat =
+            const core::Mat4 EntityMatrix =
                 glm::mat4_cast(TargetTransform->Rotation) * glm::scale(core::Mat4{1.0f}, TargetTransform->Scale);
-            const core::Vec3 HeadOffset = core::Vec3{EntityMat * ModelMats[static_cast<usize>(HeadJoint)][3]};
+            const core::Vec3 HeadOffset = core::Vec3{EntityMatrix * ModelMats[static_cast<usize>(HeadJoint)][3]};
             const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
             const f32 FaceLift =
                 Self->ToonLook.GetProfile({}).Shading.FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
@@ -67,10 +67,10 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 
 void Runtime::UpdateCameraFocus(f32 DeltaSeconds) {
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, const world::TransformComponent& Trans, world::CameraComponent& Cam) {
+        [&](world::EntityId /*Entity*/, const world::TransformComponent& Transform, world::CameraComponent& Cam) {
             f32 Desired = std::max(0.05f, Cam.FocusDistanceM);
             if (Cam.FocusMode == world::CameraFocusMode::TrackTarget) {
-                (void)ComputeCameraFocusTargetDistance(Trans, Cam, Desired);
+                (void)ComputeCameraFocusTargetDistance(Transform, Cam, Desired);
             }
             const bool Snap = Cam.FocusMode == world::CameraFocusMode::Manual || Cam.CurrentFocusDistanceM <= 0.0f ||
                 Cam.FocusSmoothingSpeed <= 0.0f || !std::isfinite(Cam.CurrentFocusDistanceM);
@@ -109,7 +109,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     Self->ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/,
             const world::NameComponent& NameComp,
-            world::TransformComponent& Trans,
+            world::TransformComponent& Transform,
             const world::CameraComponent& Cam) {
             if (!Cam.Primary || NameComp.Tag != "FreeCamera") {
                 return;
@@ -119,8 +119,8 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 const f32 YawDelta = Input.LookDelta.x * Params.CameraLookSensitivity;
                 const f32 PitchDelta = -Input.LookDelta.y * Params.CameraLookSensitivity;
 
-                const core::Vec3 CurForward = Trans.GetForward();
-                const core::Vec3 CurRight = Trans.GetRight();
+                const core::Vec3 CurForward = Transform.GetForward();
+                const core::Vec3 CurRight = Transform.GetRight();
                 const f32 CurPitch = std::asin(std::clamp(CurForward.y, -1.0f, 1.0f));
                 const f32 HorizLenSq = CurForward.x * CurForward.x + CurForward.z * CurForward.z;
                 // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
@@ -135,27 +135,28 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
                 const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
                 const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
-                Trans.Rotation = glm::normalize(YawQuat * PitchQuat);
-                if (Trans.ParentUuid.IsValid()) {
-                    Trans.LocalRotation = Trans.Rotation;
+                Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
+                if (Transform.ParentUuid.IsValid()) {
+                    Transform.LocalRotation = Transform.Rotation;
                 }
             }
 
             if (HasMove) {
-                core::Vec3 LocalDir = Trans.GetRight() * Input.MoveAxis.x + Trans.GetForward() * Input.MoveAxis.y;
+                core::Vec3 LocalDirection =
+                    Transform.GetRight() * Input.MoveAxis.x + Transform.GetForward() * Input.MoveAxis.y;
                 if (AscendHeld) {
-                    LocalDir += core::Vec3{0.0f, 1.0f, 0.0f};
+                    LocalDirection += core::Vec3{0.0f, 1.0f, 0.0f};
                 }
                 if (DescendHeld) {
-                    LocalDir -= core::Vec3{0.0f, 1.0f, 0.0f};
+                    LocalDirection -= core::Vec3{0.0f, 1.0f, 0.0f};
                 }
-                if (glm::dot(LocalDir, LocalDir) > 1e-6f) {
-                    LocalDir = glm::normalize(LocalDir);
-                    const core::Vec3 StepDelta = LocalDir * (Speed * static_cast<f32>(DeltaSeconds));
-                    if (Trans.ParentUuid.IsValid()) {
-                        Trans.LocalOffset += StepDelta;
+                if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
+                    LocalDirection = glm::normalize(LocalDirection);
+                    const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSeconds));
+                    if (Transform.ParentUuid.IsValid()) {
+                        Transform.LocalOffset += StepDelta;
                     }
-                    Trans.Position = Trans.Position.Translated(StepDelta);
+                    Transform.Position = Transform.Position.Translated(StepDelta);
                 }
             }
         }

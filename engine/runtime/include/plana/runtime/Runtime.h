@@ -116,14 +116,14 @@ struct RuntimeConfig {
     u32 AudioDeviceRingFrames = 9600;
 
     // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
-    std::string ContentRootDir;
+    std::string ContentRootDirectory;
     // Explicit 'game://' root; empty finds games/<GameModule->GetProjectName()>/content (VfsConfig::GameProjectName).
-    std::string GameContentRootDir;
+    std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
-    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDir).
-    std::string CaptureDir;
+    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDirectory).
+    std::string CaptureDirectory;
     // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
     bool AllowPhysicalPaths = true;
@@ -136,8 +136,8 @@ struct RuntimeConfig {
     // one changes (on the same poll interval). Unset: on for windowed modes, off for Headless, because each
     // Headless poll reads and hashes every watched shader. Also needs EnableHotReload.
     std::optional<bool> EnableShaderHotReload{};
-    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDir).
-    std::string ShaderSearchDir{};
+    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDirectory).
+    std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
 

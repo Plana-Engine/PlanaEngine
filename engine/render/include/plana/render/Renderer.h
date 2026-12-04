@@ -81,7 +81,7 @@ struct RendererConfig {
     bool EnableVSync = true;
     bool EnableReadback = false;
     DemoSceneKind DemoScene = DemoSceneKind::RotatingCube;
-    std::string ShaderSearchDir;
+    std::string ShaderSearchDirectory;
     platform::Platform* TargetPlatform = nullptr;
     asset::AssetManager* Assets = nullptr;
 };
