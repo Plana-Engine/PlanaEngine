@@ -1,7 +1,7 @@
 # 런타임 게임 UI 구현 방식 조사 (Unity · Unreal · Godot · Bevy · RmlUi · Noesis · Gameface · 서브컬처 게임)
 
 > 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
-> ROADMAP M11은 이미 `RmlUi`(MIT)를 `plana::ui` 백엔드로 정해 두었고, 앞선 조사(2026-12-02, "런타임 게임 UI 라이브러리 대안 조사" 스레드)는 상용 대안(Coherent Gameface, NoesisGUI, Ultralight)의 라이선스·출시작·AI 적합성을 비교했습니다. 이 문서는 **라이브러리 선택을 반복하지 않고**, 각 엔진·라이브러리가 UI를 **어떤 구조로** 만드는지 비교해서 M11 `plana::ui`가 RmlUi 위에 무엇을 직접 만들어야 하는지 정리합니다.
+> ROADMAP M14은 이미 `RmlUi`(MIT)를 `plana::ui` 백엔드로 정해 두었고, 앞선 조사(2026-12-02, "런타임 게임 UI 라이브러리 대안 조사" 스레드)는 상용 대안(Coherent Gameface, NoesisGUI, Ultralight)의 라이선스·출시작·AI 적합성을 비교했습니다. 이 문서는 **라이브러리 선택을 반복하지 않고**, 각 엔진·라이브러리가 UI를 **어떤 구조로** 만드는지 비교해서 M14 `plana::ui`가 RmlUi 위에 무엇을 직접 만들어야 하는지 정리합니다.
 
 ## 0. 범위와 출처 표기
 
@@ -9,7 +9,7 @@
 
 **비교 축**: 유지(retained)/즉시(immediate) 모드, 레이아웃 모델, 데이터 바인딩, 애니메이션·트윈, 텍스트·CJK 폰트, 2D-in-3D(월드 공간 UI), 입력·게임패드, ECS 적합성, AI 에이전트 친화성(AI가 고칠 수 있는 선언적 파일, 자동 테스트), 라이선스.
 
-**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP M8(타임라인·오디오 클럭)·M10(틱 스냅샷 리와인드)·M11(`plana::ui`), ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world.query`, `render.capture`, `sim.step` 등).
+**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP M8(타임라인·오디오 클럭)·M13(틱 스냅샷 리와인드)·M14(`plana::ui`), ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world.query`, `render.capture`, `sim.step` 등).
 
 **출처 표기**
 - **[문서]**: 공식 문서·README·공식 블로그·발표 보도 원문을 이번에 읽고 확인한 내용(2026-12-02).
@@ -23,13 +23,13 @@
 
 **RmlUi 선택은 유지해도 됩니다. 다만 RmlUi는 "HTML/CSS 렌더러 + 레이아웃 + 바인딩"까지만 주고, 게임 UI 프레임워크로 필요한 나머지는 `plana::ui`가 직접 만들어야 합니다.** 다른 엔진들을 보면 그 "나머지"가 오히려 게임 UI 품질을 좌우합니다.
 
-M11에 추가로 필요한 것(전부 [추론], 근거는 각 절):
+M14에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 
 1. **화면 스택과 입력 라우팅 계층** (Unreal Common UI의 Activatable Widget 스택, Drecom의 레이어 스택과 같은 역할). 화면마다 입력 모드(Menu/Game/All)와 초기 포커스를 선언하고, 닫히면 이전 포커스로 돌아갑니다. RmlUi에는 이 개념이 없습니다.
-2. **UI 동작은 입력 액션으로만 시뮬레이션에 들어간다**는 규칙. UI 버튼이 게임 상태를 직접 바꾸지 않고 `InputActionMap`과 같은 경로의 액션/명령으로 다음 틱에 들어가야 M10 리와인드·리플레이와 Headless 테스트가 깨지지 않습니다.
+2. **UI 동작은 입력 액션으로만 시뮬레이션에 들어간다**는 규칙. UI 버튼이 게임 상태를 직접 바꾸지 않고 `InputActionMap`과 같은 경로의 액션/명령으로 다음 틱에 들어가야 M13 리와인드·리플레이와 Headless 테스트가 깨지지 않습니다.
 3. **단방향 뷰모델 스냅샷**. `UiSync`가 월드에서 읽은 값을 뷰모델 구조체에 쓰고, 바뀐 필드만 RmlUi `DirtyVariable`로 알립니다. UI 트리를 ECS 엔티티로 만들지 않습니다(Bevy 방식 비채택).
 4. **`UiDrawList` 확장**. 지금 `OverlayDrawList`는 위치·UV·색 + 사각 시저만 담아서 RmlUi의 "기본 렌더링"만 됩니다. 서브컬처 UI에 필요한 그라디언트, 둥근 모서리 마스크, 블러·글로우·드롭섀도, 3D 기울임은 RmlUi의 선택 기능(변환, 클립 마스크, 레이어·필터, 셰이더)을 렌더 백엔드가 구현해야 켜집니다.
-5. **UI 애니메이션 두 갈래**. 상태 전환 모션은 RCSS `@keyframes`/`transition`, 디자이너가 키프레임으로 만든 연출은 Lottie(RmlUi `lottie` 플러그인)로 받습니다. 캐릭터 일러스트 애니메이션(Spine·Live2D)은 M11 범위 밖으로 두고, 3D 캐릭터는 오프스크린 렌더 타깃으로 UI에 넣습니다.
+5. **UI 애니메이션 두 갈래**. 상태 전환 모션은 RCSS `@keyframes`/`transition`, 디자이너가 키프레임으로 만든 연출은 Lottie(RmlUi `lottie` 플러그인)로 받습니다. 캐릭터 일러스트 애니메이션(Spine·Live2D)은 M14 범위 밖으로 두고, 3D 캐릭터는 오프스크린 렌더 타깃으로 UI에 넣습니다.
 6. **CJK 텍스트 대응**. RmlUi 기본 폰트 엔진은 FreeType 비트맵 아틀라스이고, `word-break: normal`은 공백에서만 줄을 바꿉니다. 한국어는 문제없지만 일본어·중국어는 `break-all`이 필요하고 금칙 처리는 없습니다. 큰 제목 확대 연출용 SDF와 HarfBuzz 셰이핑은 나중에 커스텀 폰트 엔진으로 붙일 수 있게 경계만 남깁니다.
 7. **AI 검증 도구**. 에이전트 명령 `ui.query`/`ui.focus`/`ui.activate`/`ui.capture`, 그리고 "모든 `.rml`/`.rcss`를 로드해서 RmlUi 경고가 하나라도 나오면 실패"하는 CI 린트. AI가 RmlUi가 지원하지 않는 CSS를 쓰는 실수를 이걸로 잡습니다.
 8. **UI 시계를 시뮬레이션 시계와 분리**하고 Headless에서는 주입 가능한 고정 시계를 씁니다. 일시정지 메뉴는 시뮬레이션이 멈춰도 움직여야 하고, Golden Image 테스트는 애니메이션 중간 프레임을 결정적으로 찍어야 하기 때문입니다.
@@ -86,9 +86,9 @@ M11에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 - [소스] `bevy_ui` 0.20.1: UI 노드는 `Node` 컴포넌트를 가진 엔티티이고, `Node`는 `ComputedNode`, `BackgroundColor`, `BorderColor`, `FocusPolicy`, `ScrollPosition`, `ZIndex` 등을 required component로 끌고 옵니다. 레이아웃은 `PostUpdate`의 `ui_layout_system`이 매 프레임 바뀐 엔티티만 **Taffy**(MIT, CSS Block·Flexbox·Grid 구현) 트리에 동기화하고 계산 결과를 `ComputedNode`에 다시 씁니다.
 - [문서] 포커스는 별도 크레이트 `bevy_input_focus`(0.20.1)가 `InputFocus` 리소스, 탭·방향 내비게이션, 포커스 이벤트를 주지만 "UI 위젯과의 연동은 제공하지 않는다"고 명시합니다. 위젯은 `bevy_ui_widgets`(헤드리스)와 `bevy_feathers`(에디터용 스타일 위젯)로 따로 늘려 가는 중입니다(0.19~0.20). UI 코드 가독성 때문에 0.19에서 BSN(`bsn!` 매크로)이 들어왔고, `.bsn` 파일 로더는 0.19에 아직 포함되지 않았습니다. 텍스트는 0.19에서 cosmic_text에서 parley로 옮겼고, IME·양방향 텍스트를 지원하는 `EditableText`가 생겼습니다.
 - [문서] 0.19·0.20 릴리스 글에는 UI 애니메이션 기능이 언급되지 않습니다.
-- **Plana 시사점** [추론]: Bevy는 "UI도 ECS"를 택한 대가로 레이아웃 동기화, 포커스, 위젯, 선언 형식(BSN), 텍스트 엔진을 몇 년에 걸쳐 하나씩 직접 만들고 있습니다. Plana는 1인 + AI 팀이고 이미 RmlUi가 이것들을 다 주므로, **UI 트리를 ECS 엔티티로 만들 이유가 없습니다.** 또한 Plana의 M10 리와인드는 월드 스냅샷 기준인데, UI 요소가 엔티티면 메뉴 열림 상태까지 리와인드 대상이 되는 문제가 생깁니다. ECS와의 접점은 "읽기 전용 추출(UiSync) + 액션 반환"으로 좁히는 게 맞습니다(5.2절).
+- **Plana 시사점** [추론]: Bevy는 "UI도 ECS"를 택한 대가로 레이아웃 동기화, 포커스, 위젯, 선언 형식(BSN), 텍스트 엔진을 몇 년에 걸쳐 하나씩 직접 만들고 있습니다. Plana는 1인 + AI 팀이고 이미 RmlUi가 이것들을 다 주므로, **UI 트리를 ECS 엔티티로 만들 이유가 없습니다.** 또한 Plana의 M13 리와인드는 월드 스냅샷 기준인데, UI 요소가 엔티티면 메뉴 열림 상태까지 리와인드 대상이 되는 문제가 생깁니다. ECS와의 접점은 "읽기 전용 추출(UiSync) + 액션 반환"으로 좁히는 게 맞습니다(5.2절).
 
-### 3.5 RmlUi 6.3 (현재 M11 기준선)
+### 3.5 RmlUi 6.3 (현재 M14 기준선)
 
 - [소스] vcpkg 포트 `rmlui` 6.3, MIT. 기본 기능 `freetype`, 선택 기능 `lottie`(rlottie), `svg`(lunasvg), `lua`. 릴리스 6.3(8월 22일)에서 RCSS 사용자 정의 속성·`var()`, DX11/DX12·Wayland 백엔드, `@font-face`, `nav: tree-order`가 추가됐습니다[문서].
 - [문서] 성격: HTML/CSS 유사 파일을 "버텍스, 인덱스, 드로우 명령으로 바꿔 주고, 렌더러는 직접 가져오는" 라이브러리입니다. 백그라운드에서 돌지 않고 `Context::Update()`/`Render()` 호출로만 동작합니다. CSS2 대부분 + Flexbox, 미디어 쿼리, border-radius, 사용자 정의 속성, box-shadow, mask-image, 그라디언트, filter/backdrop-filter를 지원합니다. CSS Grid와 표 지원 여부는 이번에 읽은 문서에 없습니다.
@@ -148,15 +148,15 @@ M11에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 | 데이터 바인딩 | 바뀐 것만 알리는 방식으로 수렴(Unity 버전 해시, Unreal FieldNotify, Gameface 정밀 갱신) | `UiSync`가 뷰모델 구조체를 채우고 이전 프레임과 비교해 바뀐 최상위 변수만 `DirtyVariable` (5.2) |
 | 애니메이션 | 상태 전환은 CSS류 전환, 연출은 키프레임 툴(uGUI Animator, Animate, After Effects) | RCSS 전환·키프레임 + Lottie 연출 + C++ `Animate`는 숫자 카운트업 등 동적 값만 (5.3) |
 | 텍스트·CJK | Unity·Noesis는 폰트 폴백·RTL·가변 폰트, Bevy는 parley로 교체, ImGui는 셰이핑 미지원 | FreeType 아틀라스 + Noto CJK 폴백, 일본어·중국어 `word-break: break-all`, 셰이핑·SDF는 교체 가능한 폰트 엔진 경계로 보류 (5.5) |
-| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M11은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M15 이후 [추론] |
+| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M14은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M18 이후 [추론] |
 | 입력·게임패드 | Common UI 가상 커서·입력 설정 스택, Godot 포커스 이웃·UI 전용 액션 | RmlUi `nav-*` + 화면 스택이 초기 포커스·복원 담당, UI 전용 액션 세트 (5.1) |
 | ECS 적합성 | Bevy만 UI를 ECS로, 나머지는 별도 트리 | UI는 ECS 밖. 접점은 `UiSync`(읽기)와 `UiAction`(쓰기) 두 개 (5.2) |
 | AI 친화성 | Timberborn: 텍스트 형식이 병합 충돌을 없앰. HTML/CSS가 학습 데이터 최다 | `.rml`/`.rcss`/`.json` 전부 텍스트, CI 린트, 에이전트 UI 명령 (5.6) |
-| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M12 고지 목록에서 확인 [미확인] |
+| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M15 고지 목록에서 확인 [미확인] |
 
 ---
 
-## 5. Plana `plana::ui` 설계 제안 (M11 정렬)
+## 5. Plana `plana::ui` 설계 제안 (M14 정렬)
 
 모두 [추론]입니다. ROADMAP은 수정하지 않았고, 반영 여부는 결정이 필요합니다(6절).
 
@@ -178,7 +178,7 @@ World(시뮬레이션 틱) --UiSync(읽기 전용)--> UiViewModel 구조체들 -
 RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 InputActionMap/게임 명령으로 소비
 ```
 
-- **UI는 월드를 직접 바꾸지 않습니다.** `data-event-click="buy(item_id)"`는 C++ 콜백에서 `UiAction`을 큐에 넣을 뿐이고, 게임 모듈(`IGameModule`)이 다음 틱에 처리합니다. 그래야 M10 리와인드·리플레이가 "입력 + 액션 기록"만으로 재현되고, Headless 테스트에서 `ui.activate`로 같은 액션을 넣을 수 있습니다.
+- **UI는 월드를 직접 바꾸지 않습니다.** `data-event-click="buy(item_id)"`는 C++ 콜백에서 `UiAction`을 큐에 넣을 뿐이고, 게임 모듈(`IGameModule`)이 다음 틱에 처리합니다. 그래야 M13 리와인드·리플레이가 "입력 + 액션 기록"만으로 재현되고, Headless 테스트에서 `ui.activate`로 같은 액션을 넣을 수 있습니다.
 - **UI 상태는 스냅샷에 넣지 않습니다.** 메뉴 열림·스크롤 위치는 표현 계층 상태입니다. 리와인드 후 UI는 새 뷰모델로 다시 그려질 뿐입니다. 예외로 세이브가 필요한 UI 설정(볼륨, 키 바인딩)은 게임 서비스 쪽 데이터로 둡니다.
 - **뷰모델은 평평한 C++ 구조체 + Plana 리플렉션**으로 정의하고, 리플렉션으로 RmlUi `Bind`를 자동 생성합니다. RmlUi는 최상위 변수 단위로만 더티 처리가 되므로 큰 배열(인벤토리)은 별도 최상위 변수로 쪼갭니다. 매 프레임 이전 값과 비교해 바뀐 변수만 `DirtyVariable`을 부르면 Unity·Unreal이 도달한 "바뀐 것만 갱신"과 같은 효과가 납니다.
 - 뷰모델 스키마(이름·타입)를 `Inspect()` JSON으로 내보내면 AI가 `.rml`을 쓸 때 어떤 변수가 있는지 알 수 있습니다.
@@ -191,7 +191,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 | 디자이너 키프레임 연출(가챠 결과, 랭크 업, 타이틀 로고) | Lottie(`rmlui[lottie]`) JSON | uGUI Animator·Animate CC 자리. Lottie는 텍스트(JSON)라 AI가 값 수정 가능. Noesis도 Lottie를 지원해 교체 시 재사용 가능성 |
 | 동적 값(숫자 카운트업, HP 바 감소 지연) | C++ `Element::Animate` 또는 뷰모델 보간 | 값이 런타임에 결정되는 경우만 |
 
-- 캐릭터 일러스트 애니메이션(Live2D·Spine)은 M11 범위에서 뺍니다. 둘 다 별도 런타임 라이선스가 있고[미확인: 최신 조건], Plana는 3D 툰 캐릭터 엔진이므로 **3D 캐릭터를 오프스크린 렌더 타깃으로 UI에 넣는 쪽**(ARCHITECTURE의 "미니맵 등 오프스크린 RenderTarget 바인딩")이 엔진 방향과 맞습니다.
+- 캐릭터 일러스트 애니메이션(Live2D·Spine)은 M14 범위에서 뺍니다. 둘 다 별도 런타임 라이선스가 있고[미확인: 최신 조건], Plana는 3D 툰 캐릭터 엔진이므로 **3D 캐릭터를 오프스크린 렌더 타깃으로 UI에 넣는 쪽**(ARCHITECTURE의 "미니맵 등 오프스크린 RenderTarget 바인딩")이 엔진 방향과 맞습니다.
 - 리듬 게임 UI·공연 UI처럼 음악에 맞춰야 하는 모션은 M8 타임라인의 오디오 클럭에서 UI 시간을 받아 오는 선택지를 열어 둡니다(UI 트랙을 타임라인에 추가하는 것은 결정 필요).
 - **UI 시계**: RmlUi는 시스템 인터페이스에서 경과 시간을 받습니다[미확인: 6.3 API 이름]. Plana는 이를 시뮬레이션 시간이 아닌 실시간 UI 시계로 공급해서 일시정지 중에도 메뉴가 움직이게 하고, Headless에서는 테스트가 시간을 직접 지정해 애니메이션 중간 프레임을 결정적으로 캡처합니다.
 
@@ -211,7 +211,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 
 - 따라서 `UiDrawList`는 ImGui용 `OverlayDrawList`를 그대로 공유하지 말고, 위 명령(변환, 클립 마스크 연산, 레이어 Push/Composite/Pop, 필터·셰이더 핸들)을 담는 **별도 명령 스트림**으로 두는 편이 안전합니다. 기존 "raw `Vk*` 비노출" 원칙은 그대로 지킵니다.
 - 기능은 단계적으로 켤 수 있습니다: 1단계 필수 + 변환 + 클립 마스크, 2단계 셰이더(그라디언트), 3단계 레이어·필터(블러). RmlUi는 지원하지 않는 선택 기능을 쓰는 속성을 그리지 못할 뿐이므로 단계 사이에도 동작합니다[추론: 미지원 시 정확한 동작은 확인 필요].
-- 비용: 블러·레이어는 UI 패스에서 추가 RT 왕복이 생깁니다. 60 FPS 조건(M11 완료 조건)에 맞춰 Golden 테스트 씬에 블러 패널을 넣고 `perf.snapshot`으로 측정하는 항목을 두는 것이 좋습니다.
+- 비용: 블러·레이어는 UI 패스에서 추가 RT 왕복이 생깁니다. 60 FPS 조건(M14 완료 조건)에 맞춰 Golden 테스트 씬에 블러 패널을 넣고 `perf.snapshot`으로 측정하는 항목을 두는 것이 좋습니다.
 
 ### 5.5 텍스트·CJK
 
@@ -219,11 +219,11 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 - 외곽선·그림자·글로우는 RmlUi 폰트 효과로 충분합니다. 다만 비트맵 아틀라스라 **크기별로 래스터라이즈**되므로, 큰 제목을 `transform: scale`로 확대하는 연출은 흐려질 수 있습니다. 이 경우 처음부터 큰 크기로 렌더하고 축소하는 RCSS 관례로 우회하고, 필요성이 확인되면 MSDF 폰트 엔진을 RmlUi 폰트 엔진 인터페이스로 교체합니다.
 - 아랍어 등 RTL은 Stage 2 범위 밖으로 봅니다. 필요해지면 HarfBuzz 셰이핑 폰트 엔진이 필요합니다(Noesis·Unity UI Toolkit은 RTL 기본 지원).
 - IME(이름 입력)는 RmlUi 6.3 SDL 백엔드에 추가됐지만 Plana는 자체 SDL3 플랫폼 계층을 쓰고 현재 `InputFrame.h`에는 IME·텍스트 조합 관련 필드가 없으므로[소스], 텍스트 입력·조합 중 문자열 이벤트를 `InputFrame`에 추가하는 작업이 필요합니다.
-- CJK 폰트는 용량이 크므로 M12 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
+- CJK 폰트는 용량이 크므로 M15 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
 
 ### 5.6 AI 에이전트 친화성과 자동 검증
 
-ROADMAP M11은 이미 DOM `Inspect()` 어설션과 HUD Golden Diff, 포커스 이동 테스트를 완료 조건으로 두고 있습니다. 다른 엔진 사례를 보면 다음을 더하면 좋습니다.
+ROADMAP M14은 이미 DOM `Inspect()` 어설션과 HUD Golden Diff, 포커스 이동 테스트를 완료 조건으로 두고 있습니다. 다른 엔진 사례를 보면 다음을 더하면 좋습니다.
 
 - **에이전트 명령** (DevTools 동작마다 에이전트 명령이 있어야 한다는 기존 규칙과 같은 맥락):
   - `ui.query {selector}` → 요소 id·클래스·계산된 박스·텍스트·표시 여부(JSON)
@@ -251,13 +251,13 @@ games/<title>/ui/                                     # 게임별 화면
 
 ## 6. 결정이 필요한 항목
 
-ROADMAP은 수정하지 않았습니다. 아래 항목을 M11에 반영할지 정해 주시면 ROADMAP·ARCHITECTURE를 고치겠습니다.
+ROADMAP은 수정하지 않았습니다. 아래 항목을 M14에 반영할지 정해 주시면 ROADMAP·ARCHITECTURE를 고치겠습니다.
 
-1. M11 핵심 산출물에 **화면 스택·입력 라우팅**(5.1)과 **UiAction 경로 규칙**(5.2) 추가 여부.
-2. `UiDrawList`를 ImGui `OverlayDrawList`와 분리하고 **RmlUi 선택 렌더 기능(변환·클립 마스크·셰이더·레이어/필터)** 을 M11에서 어디까지 구현할지(5.4). 서브컬처 UI 표현력을 목표로 하면 최소 2단계(그라디언트)까지 권장합니다.
+1. M14 핵심 산출물에 **화면 스택·입력 라우팅**(5.1)과 **UiAction 경로 규칙**(5.2) 추가 여부.
+2. `UiDrawList`를 ImGui `OverlayDrawList`와 분리하고 **RmlUi 선택 렌더 기능(변환·클립 마스크·셰이더·레이어/필터)** 을 M14에서 어디까지 구현할지(5.4). 서브컬처 UI 표현력을 목표로 하면 최소 2단계(그라디언트)까지 권장합니다.
 3. vcpkg `rmlui` 기능에 **`lottie`** 추가 여부(5.3). ROADMAP은 지금 `freetype`/`svg`만 적고 있습니다.
-4. 에이전트 UI 명령과 RCSS CI 린트를 M11 완료 조건에 넣을지(5.6).
-5. 앞선 조사의 상용 대안(Gameface 견적, Noesis Indie)과의 관계: 이 문서의 제안은 백엔드 독립 계층이라 어느 쪽을 골라도 유효합니다. 백엔드 결정은 M11 착수 전까지 미뤄도 됩니다.
+4. 에이전트 UI 명령과 RCSS CI 린트를 M14 완료 조건에 넣을지(5.6).
+5. 앞선 조사의 상용 대안(Gameface 견적, Noesis Indie)과의 관계: 이 문서의 제안은 백엔드 독립 계층이라 어느 쪽을 골라도 유효합니다. 백엔드 결정은 M14 착수 전까지 미뤄도 됩니다.
 
 ---
 
