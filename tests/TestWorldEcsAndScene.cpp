@@ -41,7 +41,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     for (plana::u32 Index = 0; Index < 2000; ++Index) {
         const auto Entity = WorldA.CreateEntity("Entity_" + std::to_string(Index));
         auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Entity);
-        Transform.Position = plana::core::WorldPos64{static_cast<double>(Index), 1.0, -2.0};
+        Transform.Position = plana::core::WorldPosition64{static_cast<double>(Index), 1.0, -2.0};
         if ((Index % 2u) == 0u) {
             auto& Motion = WorldA.AddOrReplace<plana::world::KinematicMotionComponent>(Entity);
             Motion.LinearVelocity = plana::core::Vec3{1.0f, 0.0f, 0.0f};
@@ -90,7 +90,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto Parent = SourceWorld.CreateEntity("ConvoyLead");
     const auto ParentUuid = SourceWorld.GetUuid(Parent);
     auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
-    ParentTransform.Position = plana::core::WorldPos64{250000.0, 120.0, -180000.0};
+    ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
     auto& ParentMesh = SourceWorld.AddOrReplace<plana::world::StaticMeshComponent>(Parent);
     ParentMesh.MeshAssetPath = "engine://primitives/box";
     ParentMesh.TintColor = plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
@@ -178,8 +178,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().CreateEntity("FarCamera");
     auto& CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
-    CameraTransform.Position = plana::core::WorldPos64{250000.0, 123.0, -179992.0};
-    CameraTransform.SetLookAt(plana::core::WorldPos64{250000.0, 120.0, -180000.0});
+    CameraTransform.Position = plana::core::WorldPosition64{250000.0, 123.0, -179992.0};
+    CameraTransform.SetLookAt(plana::core::WorldPosition64{250000.0, 120.0, -180000.0});
     EngineRuntime.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
 
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
@@ -224,12 +224,12 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     CHECK(Near(Transform.GetRight(), Vec3{0.0f, 0.0f, 1.0f}));
 
     // SetLookAt points local +Z at the target and keeps the basis right-handed with +Y up.
-    Transform.Position = plana::core::WorldPos64{1.0, 2.0, 3.0};
-    Transform.SetLookAt(plana::core::WorldPos64{1.0, 2.0, -7.0});
+    Transform.Position = plana::core::WorldPosition64{1.0, 2.0, 3.0};
+    Transform.SetLookAt(plana::core::WorldPosition64{1.0, 2.0, -7.0});
     CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
     CHECK(Near(Transform.GetRight(), Vec3{1.0f, 0.0f, 0.0f}));
     CHECK(Near(Transform.GetUp(), Vec3{0.0f, 1.0f, 0.0f}));
-    Transform.SetLookAt(plana::core::WorldPos64{4.0, 6.0, 3.0});
+    Transform.SetLookAt(plana::core::WorldPosition64{4.0, 6.0, 3.0});
     CHECK(Near(Transform.GetForward(), glm::normalize(Vec3{3.0f, 4.0f, 0.0f})));
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
     CHECK(Transform.GetUp().y > 0.0f);
@@ -271,7 +271,7 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
     const auto Child3 = TestWorld.CreateEntity("Child3");
 
     auto& T0 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
-    T0.Position = plana::core::WorldPos64{10.0, 0.0, 0.0};
+    T0.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0};
 
     auto& T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
     T1.ParentUuid = TestWorld.GetUuid(Root);
@@ -341,11 +341,11 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
 
     // 2. Vertical SetLookAt (+Y / -Y parallel to WorldUp) must produce finite unit quaternions.
     auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Reallocated);
-    Transform.Position = plana::core::WorldPos64{0.0, 0.0, 0.0};
-    Transform.SetLookAt(plana::core::WorldPos64{0.0, 10.0, 0.0});
+    Transform.Position = plana::core::WorldPosition64{0.0, 0.0, 0.0};
+    Transform.SetLookAt(plana::core::WorldPosition64{0.0, 10.0, 0.0});
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(1.0f).margin(1e-4f));
-    Transform.SetLookAt(plana::core::WorldPos64{0.0, -10.0, 0.0});
+    Transform.SetLookAt(plana::core::WorldPosition64{0.0, -10.0, 0.0});
     REQUIRE(std::isfinite(Transform.Rotation.w));
     REQUIRE(Transform.GetForward().y == Catch::Approx(-1.0f).margin(1e-4f));
 
@@ -377,7 +377,8 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
 
     // Hot-reload deleting 'trigger_radius' from disk JSON must revert it to default (5.0f) while
     // preserving untouched live Position edits!
-    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position = plana::core::WorldPos64{42.0, 7.0, -3.0};
+    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position =
+        plana::core::WorldPosition64{42.0, 7.0, -3.0};
     nlohmann::json EditedScene = SavedScene;
     EditedScene["entities"][0]["components"]["QuestMarker"].erase("trigger_radius");
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
@@ -444,8 +445,8 @@ TEST_CASE(
         CHECK(TypedPtr->TriggerRadius == Catch::Approx(9.25f));
 
         const plana::usize PoolCountBefore = ClonedWorld.GetRegisteredComponents().size();
-        const auto Ent2 = ClonedWorld.CreateEntity("SecondQuestEntity");
-        ClonedWorld.AddOrReplace<CustomQuestMarkerComponent>(Ent2).QuestStage = 11;
+        const auto Entity2 = ClonedWorld.CreateEntity("SecondQuestEntity");
+        ClonedWorld.AddOrReplace<CustomQuestMarkerComponent>(Entity2).QuestStage = 11;
         CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
         CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
 
@@ -582,9 +583,9 @@ TEST_CASE(
         const auto TargetA = Engine.GetWorld().CreateEntity("TwinTarget");
         const auto TargetB = Engine.GetWorld().CreateEntity("TwinTarget");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
-            plana::core::WorldPos64{-50.0, 0.0, 0.0};
+            plana::core::WorldPosition64{-50.0, 0.0, 0.0};
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetB).Position =
-            plana::core::WorldPos64{50.0, 0.0, 0.0};
+            plana::core::WorldPosition64{50.0, 0.0, 0.0};
 
         const auto CameraEntity = Engine.GetWorld().CreateEntity("RigCamera");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);

@@ -105,9 +105,9 @@ float PhaseHenyeyGreenstein(float CosTheta, float G) {
 float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
     float2 Uv = PixelPosition * Globals.ViewportSizeAndInverse.zw;
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0);
-    float TangentY = Globals.CameraParams.z;
-    float TangentX = TangentY * Globals.CameraParams.w;
-    return float3(Ndc.x * TangentX, Ndc.y * TangentY, -1.0);
+    float HalfFovSlopeY = Globals.CameraParams.z;
+    float HalfFovSlopeX = HalfFovSlopeY * Globals.CameraParams.w;
+    return float3(Ndc.x * HalfFovSlopeX, Ndc.y * HalfFovSlopeY, -1.0);
 }
 
 // Single-tap sun shadow for scattering (cascade by distance, 1 = lit).

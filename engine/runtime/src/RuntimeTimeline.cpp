@@ -224,7 +224,7 @@ void Runtime::StepTimelines() {
                 const core::Vec3 Target{Values[0], Values[1], Values[2]};
                 const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
                 const core::Vec3 Position = Target + (Orientation * core::Vec3{0.0f, 0.0f, Values[6]});
-                CameraTransform->Position = core::WorldPos64{
+                CameraTransform->Position = core::WorldPosition64{
                     static_cast<f64>(Position.x),
                     static_cast<f64>(Position.y),
                     static_cast<f64>(Position.z),

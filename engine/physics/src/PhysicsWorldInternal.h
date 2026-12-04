@@ -25,16 +25,16 @@ namespace plana::physics {
 
 using core::SafeNormalizeQuat;
 
-[[nodiscard]] inline bool IsFiniteWorldPosition(const core::WorldPos64& Position) noexcept {
+[[nodiscard]] inline bool IsFiniteWorldPosition(const core::WorldPosition64& Position) noexcept {
     return std::isfinite(Position.X) && std::isfinite(Position.Y) && std::isfinite(Position.Z);
 }
 
-[[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPos64& Position) noexcept {
+[[nodiscard]] inline JPH::RVec3 ToJoltRVec3(const core::WorldPosition64& Position) noexcept {
     return {Position.X, Position.Y, Position.Z};
 }
 
-[[nodiscard]] inline core::WorldPos64 FromJoltRVec3(JPH::RVec3Arg Vector) noexcept {
-    return core::WorldPos64{
+[[nodiscard]] inline core::WorldPosition64 FromJoltRVec3(JPH::RVec3Arg Vector) noexcept {
+    return core::WorldPosition64{
         static_cast<f64>(Vector.GetX()),
         static_cast<f64>(Vector.GetY()),
         static_cast<f64>(Vector.GetZ()),
@@ -247,7 +247,7 @@ struct TrackedBodyRecord {
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
     u64 ShapeHash = 0;
     u64 SettingsHash = 0;
-    core::WorldPos64 LastPosition{};
+    core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     core::Vec3 LastLinearVelocity{0.0f, 0.0f, 0.0f};
@@ -292,7 +292,7 @@ struct TrackedVehicleRecord {
     JPH::Ref<JPH::VehicleConstraint> Constraint;
     JPH::WheeledVehicleController* Controller = nullptr;
 
-    core::WorldPos64 LastPosition{};
+    core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     bool HandbrakeActive = false;
@@ -336,7 +336,7 @@ struct TrackedCharacterRecord {
     JPH::RefConst<JPH::Shape> StandingShape;
     JPH::RefConst<JPH::Shape> CrouchingShape;
 
-    core::WorldPos64 LastPosition{};
+    core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     // Which capsule the CharacterVirtual currently holds (mirror of CharacterControllerComponent::UsingCrouchShape,
@@ -430,7 +430,7 @@ void EmitVehicleDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
 [[nodiscard]] nlohmann::json InspectVehicles(const JoltSimulationState& Sim);
@@ -455,7 +455,7 @@ void EmitCharacterDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
 [[nodiscard]] nlohmann::json InspectCharacters(
@@ -467,7 +467,7 @@ void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entit
 void TeleportTrackedCharacter(
     JoltSimulationState& Sim,
     world::EntityId Entity,
-    const core::WorldPos64& Position,
+    const core::WorldPosition64& Position,
     const core::Quat& Rotation
 );
 
@@ -491,7 +491,7 @@ void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
 [[nodiscard]] nlohmann::json InspectRagdolls(

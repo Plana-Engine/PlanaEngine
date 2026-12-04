@@ -66,7 +66,7 @@ public:
     [[nodiscard]] SpringBoneTuningStore& GetSpringBoneTuning() noexcept;
     [[nodiscard]] const SpringBoneTuningStore& GetSpringBoneTuning() const noexcept;
 
-    void SetViewerWorldPosition(const core::WorldPos64& ViewerPosition) noexcept;
+    void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
 
     // Evaluates active SkeletalMesh + Animator entities in deterministic EntityId order using

@@ -137,10 +137,10 @@ TEST_CASE("Memory allocators guard arithmetic overflow, double-free, and live de
     TrackedObject::LiveInstances = 0;
     {
         plana::core::PoolAllocator<TrackedObject> ScopedPool(4);
-        TrackedObject* Obj0 = ScopedPool.Create(10);
-        TrackedObject* Obj1 = ScopedPool.Create(20);
-        REQUIRE(Obj0 != nullptr);
-        REQUIRE(Obj1 != nullptr);
+        TrackedObject* Object0 = ScopedPool.Create(10);
+        TrackedObject* Object1 = ScopedPool.Create(20);
+        REQUIRE(Object0 != nullptr);
+        REQUIRE(Object1 != nullptr);
         REQUIRE(TrackedObject::LiveInstances == 2);
 
         ScopedPool.Reset();

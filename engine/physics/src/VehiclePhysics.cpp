@@ -892,7 +892,7 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
         JPH::RVec3 JoltPosition{};
         JPH::Quat JoltRotation{};
         BodyInterface.GetPositionAndRotation(Record.ChassisBodyId, JoltPosition, JoltRotation);
-        const core::WorldPos64 NewPosition = FromJoltRVec3(JoltPosition);
+        const core::WorldPosition64 NewPosition = FromJoltRVec3(JoltPosition);
         const core::Quat NewRotation = FromJoltQuat(JoltRotation);
         const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.ChassisBodyId));
         const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.ChassisBodyId));
@@ -1013,7 +1013,7 @@ void EmitVehicleDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPos64& ViewOrigin,
+    const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 ) {
     if (!Settings.DrawColliders && !Settings.DrawConstraints) {
@@ -1036,7 +1036,7 @@ void EmitVehicleDebugDraw(
         const VehicleTuningParams& Tuning = Record.ActiveTuning;
 
         if (Settings.DrawColliders) {
-            const core::WorldPos64 BoxCenter =
+            const core::WorldPosition64 BoxCenter =
                 Record.LastPosition.Translated(Record.LastRotation * Tuning.ChassisShapeLocalOffset);
             OutDebugDraw.AddWireBox(
                 BoxCenter,
@@ -1057,9 +1057,9 @@ void EmitVehicleDebugDraw(
                 }
                 const core::Vec3 HardPointLocal = FromJoltVec3(WheelPtr->GetSettings()->mPosition);
                 const core::Vec3 SuspensionDirectionLocal = FromJoltVec3(WheelPtr->GetSettings()->mSuspensionDirection);
-                const core::WorldPos64 HardPointWorld =
+                const core::WorldPosition64 HardPointWorld =
                     Record.LastPosition.Translated(Record.LastRotation * HardPointLocal);
-                const core::WorldPos64 HubWorld = HardPointWorld.Translated(
+                const core::WorldPosition64 HubWorld = HardPointWorld.Translated(
                     (Record.LastRotation * SuspensionDirectionLocal) * WheelPtr->GetSuspensionLength()
                 );
 

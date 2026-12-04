@@ -417,7 +417,12 @@ const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Apply head/neck/chest look-at IK"
             )
-            .Field("TargetWorld", &LookAtIkComponent::TargetWorld, core::FieldFlags::Default, "WorldPos64 target point")
+            .Field(
+                "TargetWorld",
+                &LookAtIkComponent::TargetWorld,
+                core::FieldFlags::Default,
+                "WorldPosition64 target point"
+            )
             .Field("Weight", &LookAtIkComponent::Weight, core::FieldFlags::Default, "Look-at IK blend weight [0..1]")
             .Field(
                 "MaxYawDeg",

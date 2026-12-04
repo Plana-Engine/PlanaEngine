@@ -82,7 +82,7 @@ TEST_CASE(
 
     const world::EntityId ModularBody = WorldRef.CreateEntity("ModularTestBody");
     {
-        WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPos64{0.0, 0.0, -2.5};
+        WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
         BodySkeleton.MeshAssetPath.clear();
         BodySkeleton.SkeletonAssetPath = "mpfb2_human/skeleton";
@@ -156,7 +156,7 @@ TEST_CASE(
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on Mpfb2Human!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
-    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position = core::WorldPos64{0.80, 1.82, 0.72};
+    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position = core::WorldPosition64{0.80, 1.82, 0.72};
     // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
     WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
     WorldRef.TryGet<anim::LookAtIkComponent>(MpfbEntity)->Enabled = false;
@@ -230,7 +230,7 @@ TEST_CASE(
     // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
     const world::EntityId CameraEntity = WorldRef.CreateEntity("CrowdCamera");
     auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
-    CameraTransform.Position = core::WorldPos64{0.0, 3.2, 6.0};
+    CameraTransform.Position = core::WorldPosition64{0.0, 3.2, 6.0};
     CameraTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity).Primary = true;
@@ -246,7 +246,7 @@ TEST_CASE(
             const int Index = R * Cols + C;
             const world::EntityId Entity = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
             auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
-            Transform.Position = core::WorldPos64{
+            Transform.Position = core::WorldPosition64{
                 (static_cast<f64>(C) - 3.5) * 1.65,
                 0.0,
                 -static_cast<f64>(R) * 9.5,

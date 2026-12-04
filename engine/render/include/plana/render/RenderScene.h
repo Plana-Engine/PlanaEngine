@@ -49,10 +49,10 @@ struct RenderObject {
     RenderMeshKind MeshKind = RenderMeshKind::DemoCube;
     std::string CookedMeshPath;
     std::string MaterialOverridePath;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
-    core::WorldPos64 PreviousWorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 PreviousWorldPosition{0.0, 0.0, 0.0};
     core::Quat PreviousRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 PreviousScale{1.0f, 1.0f, 1.0f};
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
@@ -77,13 +77,13 @@ struct RenderObject {
     // Optional head / face frame (ToonFace SDF shadows, spherical normal correction, eye & brow
     // see-through). Derived from the object transform when HasFaceFrame == false.
     bool HasFaceFrame = false;
-    core::WorldPos64 FaceCenterWorld{0.0, 0.0, 0.0};
+    core::WorldPosition64 FaceCenterWorld{0.0, 0.0, 0.0};
     core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
     core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
     f32 FaceRadius = 0.13f;
 
     // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
-    [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPos64& CameraOrigin) const noexcept {
+    [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPosition64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePosition = WorldPosition.ToCameraRelative(CameraOrigin);
         const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
         const core::Mat4 RotationMatrix = glm::mat4_cast(Rotation);
@@ -93,7 +93,7 @@ struct RenderObject {
     }
 
     [[nodiscard]] core::Mat4 BuildPreviousCameraRelativeModelMatrix(
-        const core::WorldPos64& PreviousCameraOrigin
+        const core::WorldPosition64& PreviousCameraOrigin
     ) const noexcept {
         if (!HasPreviousTransform) {
             return BuildCameraRelativeModelMatrix(PreviousCameraOrigin);
@@ -134,7 +134,7 @@ enum class RenderLocalLightType : u8 {
 // Point / spot light extracted from PointLightComponent / SpotLightComponent (enabled lights only).
 struct RenderLocalLight {
     RenderLocalLightType Type = RenderLocalLightType::Point;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     // Unit world-space direction the spot light shines toward (entity local +Z).
     core::Vec3 Direction{0.0f, 0.0f, 1.0f};
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
@@ -151,7 +151,7 @@ struct RenderLocalLight {
 // One camera-facing particle sprite (world::ParticleSimulation), drawn with soft round edges after the transparent
 // pass. Lit particles take the sun and sky on their color; EmissiveRadiance (pre-exposed) adds light either way.
 struct RenderParticle {
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     f32 SizeM = 0.1f;
     // Linear RGB and opacity.
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};

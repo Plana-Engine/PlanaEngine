@@ -25,17 +25,17 @@ namespace plana::games::vehicle_sandbox {
 
 namespace {
 
-[[nodiscard]] core::WorldPos64 FindSafeVehicleExitPosition(
+[[nodiscard]] core::WorldPosition64 FindSafeVehicleExitPosition(
     const gameplay::GamePhysics& Physics,
     world::EntityId CharacterEntity,
     world::EntityId VehicleEntity,
-    const core::WorldPos64& VehiclePosition,
+    const core::WorldPosition64& VehiclePosition,
     const core::Quat& VehicleRotation,
     const VehicleGameplayTuningParams& VehicleGameplay,
     const physics::CharacterTuningParams& CharacterTuning
 ) {
     const f32 TotalHalfHeight = CharacterTuning.StandingCapsuleHalfHeightM + CharacterTuning.CapsuleRadiusM;
-    const core::WorldPos64 SweepOrigin =
+    const core::WorldPosition64 SweepOrigin =
         VehiclePosition.Translated(VehicleRotation * core::Vec3{0.0f, TotalHalfHeight + 0.35f, 0.0f});
 
     const std::array<core::Vec3, 3> Candidates = {{
@@ -49,8 +49,8 @@ namespace {
         physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
 
     for (usize Index = 0; Index < Candidates.size(); ++Index) {
-        const core::WorldPos64 FootCandidate = VehiclePosition.Translated(VehicleRotation * Candidates[Index]);
-        const core::WorldPos64 CapsuleCenterCandidate =
+        const core::WorldPosition64 FootCandidate = VehiclePosition.Translated(VehicleRotation * Candidates[Index]);
+        const core::WorldPosition64 CapsuleCenterCandidate =
             FootCandidate.Translated(core::Vec3{0.0f, TotalHalfHeight + 0.05f, 0.0f});
 
         physics::CapsuleSweepQuery Sweep{};
@@ -441,7 +441,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
 
                     const VehicleGameplayTuningParams& VehicleGameTuning =
                         GameplayTuning.GetProfile(ResolveVehicleGameplayProfile(WorldRef, VehicleEntity, *Vehicle));
-                    const core::WorldPos64 SeatWorldPosition = VehicleTransform->Position.Translated(
+                    const core::WorldPosition64 SeatWorldPosition = VehicleTransform->Position.Translated(
                         VehicleTransform->Rotation * VehicleGameTuning.DriverSeatLocalOffset
                     );
                     const core::Quat SeatWorldRotation = core::SafeNormalizeQuat(VehicleTransform->Rotation);
@@ -481,7 +481,7 @@ void VehicleSandboxModule::HandlePrePhysicsStage(
                         if (Character.InteractRequested &&
                             Vehicle->SpeedKmh <= VehicleGameTuning.MaxSafeExitVehicleSpeedKmh) {
                             Character.InteractRequested = false;
-                            const core::WorldPos64 SafeExitPosition = FindSafeVehicleExitPosition(
+                            const core::WorldPosition64 SafeExitPosition = FindSafeVehicleExitPosition(
                                 Physics,
                                 Entity,
                                 VehicleEntity,
@@ -818,7 +818,7 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
             const f32 CharacterRadius = std::max(0.15f, CharacterTuning.CapsuleRadiusM + 0.07f);
             const f32 CharacterHalfH =
                 std::max(0.40f, CharacterTuning.StandingCapsuleHalfHeightM + CharacterTuning.CapsuleRadiusM);
-            const core::WorldPos64 CharacterCenter =
+            const core::WorldPosition64 CharacterCenter =
                 Transform.Position.Translated(core::Vec3{0.0f, CharacterHalfH, 0.0f});
 
             WorldRef.EachDeterministic<world::TransformComponent, physics::VehicleComponent>(
@@ -834,7 +834,7 @@ void VehicleSandboxModule::HandleRagdollImpactStage(
                     }
                     const physics::VehicleTuningParams& VehicleTuning =
                         Physics.GetVehicleTuning().GetProfile(Vehicle.TuningProfile);
-                    const core::WorldPos64 BoxCenter = VehicleTransform.Position.Translated(
+                    const core::WorldPosition64 BoxCenter = VehicleTransform.Position.Translated(
                         VehicleTransform.Rotation * VehicleTuning.ChassisShapeLocalOffset
                     );
                     const core::DVec3 RelativeD = CharacterCenter.OffsetFrom(BoxCenter);

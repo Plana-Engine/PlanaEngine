@@ -68,7 +68,7 @@ void KickUpLandingDust(gameplay::GameModuleContext& Context, const gameplay::Gam
         );
 }
 
-[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPos64& Position) {
+[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPosition64& Position) {
     return nlohmann::json::array({Position.X, Position.Y, Position.Z});
 }
 

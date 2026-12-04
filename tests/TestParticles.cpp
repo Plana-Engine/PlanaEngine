@@ -116,7 +116,7 @@ TEST_CASE("Particles: a placed burst starts at its position and flies along its 
 
     world::ParticleSimulation Simulation;
     gameplay::GameParticles Particles(Simulation);
-    Particles.BurstAt(EmitterRef, core::WorldPos64{10.0, 2.0, -3.0}, core::Vec3{1.0f, 0.0f, 0.0f}, 5);
+    Particles.BurstAt(EmitterRef, core::WorldPosition64{10.0, 2.0, -3.0}, core::Vec3{1.0f, 0.0f, 0.0f}, 5);
     u64 Tick = 0;
     StepTicks(Simulation, SimWorld, Tick, 1);
     std::vector<world::Particle> Spawned = AllParticles(Simulation);

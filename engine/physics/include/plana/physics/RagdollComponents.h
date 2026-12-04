@@ -35,7 +35,7 @@ inline constexpr usize RagdollLimbCount = 11u;
 struct RagdollLimbPose {
     asset::HumanoidBoneId Bone = asset::HumanoidBoneId::Hips;
     i32 SkeletonJointIndex = -1;
-    core::WorldPos64 WorldPosition{0.0, 0.0, 0.0};
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 

@@ -174,10 +174,10 @@ void ComputeCascadedShadowMatrices(
     OutSplits = core::Vec4{Splits[0], Splits[1], Splits[2], Splits[3]};
 
     const core::Vec3 Forward = glm::normalize(Camera.Forward);
-    const f32 TangentHalfY = std::tan(Camera.FovYRadians * 0.5f);
-    const f32 TangentHalfX = TangentHalfY * std::max(0.1f, Camera.AspectRatio);
-    const f32 CornerDiagonalRatio = std::sqrt(1.0f + TangentHalfX * TangentHalfX + TangentHalfY * TangentHalfY);
-    const f32 TangentSquaredSum = TangentHalfX * TangentHalfX + TangentHalfY * TangentHalfY;
+    const f32 HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
+    const f32 HalfFovSlopeX = HalfFovSlopeY * std::max(0.1f, Camera.AspectRatio);
+    const f32 CornerDiagonalRatio = std::sqrt(1.0f + HalfFovSlopeX * HalfFovSlopeX + HalfFovSlopeY * HalfFovSlopeY);
+    const f32 HalfFovSlopeSquaredSum = HalfFovSlopeX * HalfFovSlopeX + HalfFovSlopeY * HalfFovSlopeY;
 
     const core::Vec3 LightUp =
         (std::abs(SafeSunDirection.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
@@ -195,8 +195,8 @@ void ComputeCascadedShadowMatrices(
         // by CornerDiagonalRatio to cover off-axis frustum corners cleanly.
         const f32 SliceNear = std::min(PreviousSplit / CornerDiagonalRatio, CurrentSplit * 0.95f);
         const f32 SliceFar = CurrentSplit;
-        const f32 NearR2 = SliceNear * SliceNear * TangentSquaredSum;
-        const f32 FarR2 = SliceFar * SliceFar * TangentSquaredSum;
+        const f32 NearR2 = SliceNear * SliceNear * HalfFovSlopeSquaredSum;
+        const f32 FarR2 = SliceFar * SliceFar * HalfFovSlopeSquaredSum;
 
         // Rotation- and translation-invariant frustum slice circumsphere in view space.
         const f32 SpanZ = std::max(SliceFar - SliceNear, 1e-3f);
@@ -637,7 +637,7 @@ struct Renderer::ImplState {
     usize OverlayIndexCapacity = 0;
 
     // Temporal Camera History
-    core::WorldPos64 PreviousCameraOrigin{0.0, 1.6, 3.6};
+    core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PreviousUnjitteredViewProj{1.0f};
     bool HasPreviousCamera = false;
     u64 LastCameraCutKey = 0;
@@ -1114,7 +1114,7 @@ struct Renderer::ImplState {
                 .Height = Resolution,
                 .MipLevels = 1,
                 .ArrayLayers = 1,
-                .Dimension = rhi::TextureDimension::Tex2DArray,
+                .Dimension = rhi::TextureDimension::Texture2DArray,
                 .PixelFormat = rhi::Format::D32Float,
                 .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
                 .DebugName = "LocalShadowAtlas",
@@ -1132,16 +1132,16 @@ struct Renderer::ImplState {
 
     // True when light Index's bounding sphere (CpuLightSpheres, view space) can reach the view frustum.
     [[nodiscard]] bool IsLightSphereInFrustum(u32 Index, const CameraData& Camera) const {
-        const f32 TangentY = std::tan(Camera.FovYRadians * 0.5f);
-        const f32 TangentX = TangentY * ((Camera.AspectRatio > 1.0e-4f) ? Camera.AspectRatio : 1.0f);
-        const f32 SecX = std::sqrt(1.0f + (TangentX * TangentX));
-        const f32 SecY = std::sqrt(1.0f + (TangentY * TangentY));
+        const f32 HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
+        const f32 HalfFovSlopeX = HalfFovSlopeY * ((Camera.AspectRatio > 1.0e-4f) ? Camera.AspectRatio : 1.0f);
+        const f32 SecantX = std::sqrt(1.0f + (HalfFovSlopeX * HalfFovSlopeX));
+        const f32 SecantY = std::sqrt(1.0f + (HalfFovSlopeY * HalfFovSlopeY));
         const LightClusterSphere& Sphere = CpuLightSpheres[Index];
         const f32 Depth = -Sphere.ViewCenter.z;
         return !(
             Depth + Sphere.Radius < Camera.NearPlane || Depth - Sphere.Radius > Camera.FarPlane ||
-            std::abs(Sphere.ViewCenter.x) - (TangentX * Depth) > Sphere.Radius * SecX ||
-            std::abs(Sphere.ViewCenter.y) - (TangentY * Depth) > Sphere.Radius * SecY
+            std::abs(Sphere.ViewCenter.x) - (HalfFovSlopeX * Depth) > Sphere.Radius * SecantX ||
+            std::abs(Sphere.ViewCenter.y) - (HalfFovSlopeY * Depth) > Sphere.Radius * SecantY
         );
     }
 
@@ -1451,7 +1451,7 @@ struct Renderer::ImplState {
         }
 
         const LightClusterView ClusterView{
-            .TangentHalfFovY = std::tan(Camera.FovYRadians * 0.5f),
+            .HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f),
             .AspectRatio = Camera.AspectRatio,
             .NearPlane = Camera.NearPlane,
             .FarPlane = Camera.FarPlane,
@@ -1574,7 +1574,7 @@ struct Renderer::ImplState {
                 .Height = ClampedResolution,
                 .MipLevels = 1,
                 .ArrayLayers = 4,
-                .Dimension = rhi::TextureDimension::Tex2DArray,
+                .Dimension = rhi::TextureDimension::Texture2DArray,
                 .PixelFormat = rhi::Format::D32Float,
                 .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
                 .DebugName = "CsmShadowDepthArray",
@@ -2151,7 +2151,7 @@ struct Renderer::ImplState {
     void AppendObjectInstances(
         FrameState& F,
         usize ObjectIndex,
-        const core::WorldPos64& EffectivePreviousCameraOrigin,
+        const core::WorldPosition64& EffectivePreviousCameraOrigin,
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
@@ -2351,7 +2351,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .Width = ImplState::BrdfLutDimension,
             .Height = ImplState::BrdfLutDimension,
             .MipLevels = 1,
-            .Dimension = rhi::TextureDimension::Tex2D,
+            .Dimension = rhi::TextureDimension::Texture2D,
             .PixelFormat = rhi::Format::RG16Float,
             .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
             .DebugName = "IblBrdfLut",
@@ -2716,7 +2716,7 @@ void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec) {
     Scene.SimTick = SimTick;
     Scene.DeltaSec = static_cast<f32>(FixedDeltaSec);
     Scene.UsePbrPipeline = false;
-    Scene.Camera.WorldOrigin = core::WorldPos64{0.0, 1.55, 3.45};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.55, 3.45};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.41f, -1.0f});
     Scene.Camera.Up = core::Vec3{0.0f, 1.0f, 0.0f};
     Scene.Camera.FovYRadians = glm::radians(50.0f);
@@ -2730,7 +2730,7 @@ void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec) {
 
     RenderObject CubeObject{};
     CubeObject.MeshKind = RenderMeshKind::DemoCube;
-    CubeObject.WorldPosition = core::WorldPos64{0.0, 0.0, 0.0};
+    CubeObject.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
     CubeObject.Rotation = glm::angleAxis(YawAngle, core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(PitchAngle, core::Vec3{1.0f, 0.0f, 0.0f});
     CubeObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
@@ -2826,7 +2826,7 @@ u64 Renderer::GetSelectedEntityId() const noexcept {
 void Renderer::ImplState::AppendObjectInstances(
     FrameState& F,
     usize ObjectIndex,
-    const core::WorldPos64& EffectivePreviousCameraOrigin,
+    const core::WorldPosition64& EffectivePreviousCameraOrigin,
     const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
     std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
 ) {
@@ -3208,7 +3208,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         EnsureTonyLut();
     }
 
-    const core::WorldPos64 EffectivePreviousCameraOrigin =
+    const core::WorldPosition64 EffectivePreviousCameraOrigin =
         HasPreviousCamera ? PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin;
     CameraData PreparedCamera = ActiveScene.Camera;
     const u32 PreparedWidth = ViewportCompositionMode ? ViewportWidth : TargetWidth;
@@ -4091,8 +4091,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
         OcclusionPush.NearPlane = Camera.NearPlane;
         OcclusionPush.FarPlane = Camera.FarPlane;
-        OcclusionPush.TangentHalfFovY = std::tan(Camera.FovYRadians * 0.5f);
-        OcclusionPush.TangentHalfFovX = OcclusionPush.TangentHalfFovY * Camera.AspectRatio;
+        OcclusionPush.HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f);
+        OcclusionPush.HalfFovSlopeX = OcclusionPush.HalfFovSlopeY * Camera.AspectRatio;
         OcclusionPush.AoRadiusM = AoConfig.RadiusM;
         OcclusionPush.AoFalloffRange = AoConfig.FalloffRange;
         OcclusionPush.AoPower = AoConfig.Power;

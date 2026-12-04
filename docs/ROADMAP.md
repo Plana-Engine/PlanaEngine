@@ -68,7 +68,7 @@ flowchart TB
 아래는 완료 기록의 요약입니다. 각 기능의 설계와 현재 동작은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절이 기준이고, 자세한 경과는 git 기록에 있습니다.
 
 ### M0: Foundation & AI-First Harness (완료)
-- C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPos64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 `plana --headless`, `AGENTS.md`와 GitHub Actions CI.
+- C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPosition64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 `plana --headless`, `AGENTS.md`와 GitHub Actions CI.
 
 ### M1: Vulkan 1.3 Backend & Automated Visual Verification (완료)
 - 얇은 `plana::rhi` 위 Vulkan 1.3(Dynamic Rendering·Sync2·Bindless·VMA, vcpkg로 SDK 없이 재현), Slang → SPIR-V, Render Graph v1, Headless 오프스크린 렌더 + 골든 이미지 비교(SSIM/RMSE), Validation Layers 에러 0건.

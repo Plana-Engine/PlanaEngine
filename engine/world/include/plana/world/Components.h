@@ -17,10 +17,10 @@ struct NameComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// World-space transform anchored in 64-bit WorldPos64 coordinates to prevent float32 precision
+// World-space transform anchored in 64-bit WorldPosition64 coordinates to prevent float32 precision
 // degradation in multi-kilometer open worlds.
 struct TransformComponent {
-    core::WorldPos64 Position{0.0, 0.0, 0.0};
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
@@ -49,7 +49,10 @@ struct TransformComponent {
         return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{-1.0f, 0.0f, 0.0f};
     }
 
-    void SetLookAt(const core::WorldPos64& Target, const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}) noexcept {
+    void SetLookAt(
+        const core::WorldPosition64& Target,
+        const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}
+    ) noexcept {
         const core::DVec3 Delta = Target.OffsetFrom(Position);
         const f64 DistanceSquared = glm::dot(Delta, Delta);
         if (DistanceSquared <= 1e-16) {

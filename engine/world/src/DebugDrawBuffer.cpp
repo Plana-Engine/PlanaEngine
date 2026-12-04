@@ -8,8 +8,8 @@
 namespace plana::world {
 
 void DebugDrawBuffer::AddLine(
-    const core::WorldPos64& Start,
-    const core::WorldPos64& End,
+    const core::WorldPosition64& Start,
+    const core::WorldPosition64& End,
     const core::Vec4& Color,
     bool DepthTest,
     u32 DurationFrames
@@ -27,7 +27,7 @@ void DebugDrawBuffer::AddLine(
 }
 
 void DebugDrawBuffer::AddWireBox(
-    const core::WorldPos64& Center,
+    const core::WorldPosition64& Center,
     const core::Vec3& HalfExtents,
     const core::Quat& Rotation,
     const core::Vec4& Color,
@@ -45,7 +45,7 @@ void DebugDrawBuffer::AddWireBox(
         {-HalfExtents.x, HalfExtents.y, HalfExtents.z},
     }};
 
-    std::array<core::WorldPos64, 8> WorldCorners{};
+    std::array<core::WorldPosition64, 8> WorldCorners{};
     for (usize Index = 0; Index < 8; ++Index) {
         const core::Vec3 Rotated = Rotation * LocalCorners[Index];
         WorldCorners[Index] = Center.Translated(Rotated);
@@ -72,7 +72,7 @@ void DebugDrawBuffer::AddWireBox(
 }
 
 void DebugDrawBuffer::AddWireSphere(
-    const core::WorldPos64& Center,
+    const core::WorldPosition64& Center,
     f32 Radius,
     const core::Vec4& Color,
     u32 Segments,
@@ -115,7 +115,12 @@ void DebugDrawBuffer::AddWireSphere(
     }
 }
 
-void DebugDrawBuffer::AddWorldAxes(const core::WorldPos64& Origin, f32 AxisLength, bool DepthTest, u32 DurationFrames) {
+void DebugDrawBuffer::AddWorldAxes(
+    const core::WorldPosition64& Origin,
+    f32 AxisLength,
+    bool DepthTest,
+    u32 DurationFrames
+) {
     AddLine(
         Origin,
         Origin.Translated(core::Vec3{AxisLength, 0.0f, 0.0f}),

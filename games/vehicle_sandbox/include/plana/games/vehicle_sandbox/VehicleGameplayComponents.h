@@ -124,7 +124,7 @@ struct VehicleOccupantComponent {
     f32 StateTimerSec = 0.0f;
 
     // Transient interpolation anchors
-    core::WorldPos64 TransitionStartPosition{};
+    core::WorldPosition64 TransitionStartPosition{};
     core::Quat TransitionStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] bool IsInVehicle() const noexcept {

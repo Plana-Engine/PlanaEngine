@@ -100,10 +100,10 @@ TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass wit
     CHECK(Stats.DepthOfFieldRendered);
     CHECK(Stats.ColorGradingApplied);
 
-    const nlohmann::json RenInspect = TargetRenderer->Inspect();
-    REQUIRE(RenInspect.contains("toon"));
-    CHECK(RenInspect["toon"]["prepass_target_valid"].get<bool>());
-    CHECK(RenInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
+    const nlohmann::json RendererInspect = TargetRenderer->Inspect();
+    REQUIRE(RendererInspect.contains("toon"));
+    CHECK(RendererInspect["toon"]["prepass_target_valid"].get<bool>());
+    CHECK(RendererInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
 
     // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();

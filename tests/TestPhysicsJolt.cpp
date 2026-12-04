@@ -33,13 +33,13 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     // Anchor test arena at 50 km open-world coordinates where float32 loses sub-centimeter
     // precision.
-    const plana::core::WorldPos64 BaseAnchor{50000.0, 100.0, -50000.0};
+    const plana::core::WorldPosition64 BaseAnchor{50000.0, 100.0, -50000.0};
 
     // Static asphalt ground slab (top surface at Y = 100.0).
     const plana::world::EntityId Ground = SimWorld.CreateEntity("AsphaltFloor");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground);
-        Transform.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y - 0.5, BaseAnchor.Z};
+        Transform.Position = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y - 0.5, BaseAnchor.Z};
         auto& Column = SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Ground);
         Column.Shape = plana::physics::ColliderShapeKind::Box;
         Column.HalfExtents = plana::core::Vec3{25.0f, 0.5f, 25.0f};
@@ -50,7 +50,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     const plana::world::EntityId Crate = SimWorld.CreateEntity("DroppedCrate");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
-        Transform.Position = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y + 4.0, BaseAnchor.Z};
+        Transform.Position = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y + 4.0, BaseAnchor.Z};
         auto& RigidBody = SimWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Crate);
         RigidBody.MotionKind = plana::physics::BodyMotionKind::Dynamic;
         RigidBody.MassKg = 40.0f;
@@ -87,7 +87,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     // Downward raycast from Y = 110 hits top of crate first (Metal) at Y ~= 101.0.
     plana::physics::RaycastQuery RayQ{};
-    RayQ.Origin = plana::core::WorldPos64{BaseAnchor.X, BaseAnchor.Y + 10.0, BaseAnchor.Z};
+    RayQ.Origin = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y + 10.0, BaseAnchor.Z};
     RayQ.Direction = plana::core::Vec3{0.0f, -1.0f, 0.0f};
     RayQ.MaxDistance = 20.0;
 
@@ -107,8 +107,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     // Sphere sweep toward the crate detects collision prior to full travel.
     plana::physics::SphereSweepQuery SweepQ{};
-    SweepQ.Start = plana::core::WorldPos64{BaseAnchor.X - 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
-    SweepQ.End = plana::core::WorldPos64{BaseAnchor.X + 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
+    SweepQ.Start = plana::core::WorldPosition64{BaseAnchor.X - 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
+    SweepQ.End = plana::core::WorldPosition64{BaseAnchor.X + 3.0, BaseAnchor.Y + 0.5, BaseAnchor.Z};
     SweepQ.Radius = 0.25f;
     const plana::physics::SweepHit SweepResult = Physics.SweepSphereClosest(SweepQ);
     REQUIRE(SweepResult.Hit);
@@ -162,7 +162,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     const auto SpawnBall = [](plana::world::World& TargetWorld) {
         const plana::world::EntityId Ball = TargetWorld.CreateEntity("Ball");
         auto& Transform = TargetWorld.AddOrReplace<plana::world::TransformComponent>(Ball);
-        Transform.Position = plana::core::WorldPos64{0.0, 10.0, 0.0};
+        Transform.Position = plana::core::WorldPosition64{0.0, 10.0, 0.0};
         auto& RigidBody = TargetWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Ball);
         RigidBody.MotionKind = plana::physics::BodyMotionKind::Dynamic;
         auto& Column = TargetWorld.AddOrReplace<plana::physics::ColliderComponent>(Ball);
@@ -223,7 +223,7 @@ TEST_CASE(
     // Wide asphalt test pad.
     const world::EntityId Track = SimWorld.CreateEntity("AsphaltTrack");
     auto& TrackTransform = SimWorld.AddOrReplace<world::TransformComponent>(Track);
-    TrackTransform.Position = core::WorldPos64{0.0, -0.5, 0.0};
+    TrackTransform.Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& TrackCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Track);
     TrackCollider.Shape = physics::ColliderShapeKind::Box;
     TrackCollider.HalfExtents = core::Vec3{400.0f, 0.5f, 400.0f};
@@ -232,7 +232,7 @@ TEST_CASE(
     // 4-wheel sports coupe + 1 visual front-left wheel entity.
     const world::EntityId Coupe = SimWorld.CreateEntity("SportsCoupe");
     auto& CoupeTransform = SimWorld.AddOrReplace<world::TransformComponent>(Coupe);
-    CoupeTransform.Position = core::WorldPos64{0.0, 0.70, 0.0};
+    CoupeTransform.Position = core::WorldPosition64{0.0, 0.70, 0.0};
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
     auto& Vehicle = SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
     Vehicle.TuningProfile = "sports_coupe";
@@ -346,13 +346,13 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     Physics.BindWorldLifecycle(SimWorld);
 
     const world::EntityId Floor = SimWorld.CreateEntity("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
     const world::EntityId Walker = SimWorld.CreateEntity("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -421,18 +421,18 @@ TEST_CASE(
     Physics.BindWorldLifecycle(SimWorld);
 
     const world::EntityId Floor = SimWorld.CreateEntity("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
     FloorCollider.Surface = physics::SurfaceType::Asphalt;
 
     const world::EntityId Walker = SimWorld.CreateEntity("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     const world::EntityId Coupe = SimWorld.CreateEntity("Coupe");
-    SimWorld.AddOrReplace<world::TransformComponent>(Coupe).Position = core::WorldPos64{40.0, 0.70, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Coupe).Position = core::WorldPosition64{40.0, 0.70, 0.0};
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
     SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
 
@@ -504,15 +504,15 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         Physics.BindWorldLifecycle(SimWorld);
 
         const world::EntityId Floor = SimWorld.CreateEntity("Floor");
-        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPos64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
         SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{50.0f, 0.5f, 50.0f};
         const world::EntityId Ledge = SimWorld.CreateEntity("Ledge");
-        SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = core::WorldPos64{0.0, 0.3, 5.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = core::WorldPosition64{0.0, 0.3, 5.0};
         SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = core::Vec3{1.5f, 0.3f, 1.0f};
 
         const f64 TakeOffZ = 2.5 + (0.05 * static_cast<f64>(TakeOffStep));
         const world::EntityId Walker = SimWorld.CreateEntity("Walker");
-        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPos64{0.0, 0.05, 1.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.05, 1.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
         const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
             return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
