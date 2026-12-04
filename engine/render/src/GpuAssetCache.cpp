@@ -322,7 +322,7 @@ struct GpuAssetCache::ImplState {
     u32 DefaultOrmBindless = rhi::Device::InvalidBindlessIndex;
     u32 CheckerBindless = rhi::Device::InvalidBindlessIndex;
 
-    std::array<GpuSubmeshDrawSlice, 4> ProceduralSlices{};
+    std::array<GpuSubmeshDrawSlice, RenderMeshKindCount> ProceduralSlices{};
     u32 DefaultSolidMaterialIdx = 0;
     u32 DefaultCheckerMaterialIdx = 1;
 
@@ -841,7 +841,7 @@ bool GpuAssetCache::Initialize(
     Impl->MaterialCpuTable.push_back(CheckerMat);
     Impl->MaterialsDirty = true;
 
-    // Upload procedural primitives (DemoCube, Box, Sphere, Plane) into the unified arena.
+    // Upload procedural primitives (DemoCube and the built-in primitives) into the unified arena.
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
     std::vector<asset::PbrStaticVertex> ProcVerts(Atlas.Vertices.size());
     for (usize Idx = 0; Idx < Atlas.Vertices.size(); ++Idx) {
@@ -878,8 +878,10 @@ bool GpuAssetCache::Initialize(
         return false;
     }
 
-    constexpr std::array<f32, 4> ProcRadii = {1.45f, 0.9f, 0.6f, 0.75f};
-    for (usize KindIdx = 0; KindIdx < 4u; ++KindIdx) {
+    // Bounding sphere radius per RenderMeshKind, with a little slack:
+    // DemoCube, Box, Sphere, Plane, Capsule, Cylinder, Cone, Ramp.
+    constexpr std::array<f32, RenderMeshKindCount> ProcRadii = {1.45f, 0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
+    for (usize KindIdx = 0; KindIdx < RenderMeshKindCount; ++KindIdx) {
         const MeshSlice& Slice = Atlas.Slices[KindIdx];
         GpuSubmeshDrawSlice ProcSlice{
             .FirstIndex = ProcIdxOff + Slice.FirstIndex,
@@ -1000,7 +1002,7 @@ void GpuAssetCache::SetUploadBudgetBytes(usize BytesPerFrame) noexcept {
 
 GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept {
     const auto Idx = static_cast<usize>(Kind);
-    GpuSubmeshDrawSlice Slice = Impl->ProceduralSlices[Idx < 4u ? Idx : 0u];
+    GpuSubmeshDrawSlice Slice = Impl->ProceduralSlices[Idx < RenderMeshKindCount ? Idx : 0u];
     Slice.MaterialIndex = UseCheckerboard ? Impl->DefaultCheckerMaterialIdx : Impl->DefaultSolidMaterialIdx;
     return Slice;
 }
