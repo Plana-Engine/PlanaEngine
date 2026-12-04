@@ -223,7 +223,7 @@ struct ChildProcess::ImplState {
                 AttributeList,
                 0,
                 PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                InheritedHandles.data(),
+                static_cast<void*>(InheritedHandles.data()),
                 sizeof(HANDLE) * InheritedHandles.size(),
                 nullptr,
                 nullptr
