@@ -338,13 +338,48 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
                 "CastShadows",
                 &PointLightComponent::CastShadows,
                 core::FieldFlags::Default,
-                "Reserved: point light shadows are not rendered yet"
+                "Render six cube face shadow map tiles for this light"
             )
             .Field(
                 "VolumetricScale",
                 &PointLightComponent::VolumetricScale,
                 core::FieldFlags::Default,
                 "Multiplier for volumetric scattering (0 = no beam)"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ReflectionProbeComponent>(
+            "ReflectionProbe",
+            "Axis-aligned box that lights its inside with cubemaps captured at the entity position"
+        )
+            .Field("Enabled", &ReflectionProbeComponent::Enabled, core::FieldFlags::Default, "Probe is used")
+            .Field(
+                "HalfExtentsM",
+                &ReflectionProbeComponent::HalfExtentsM,
+                core::FieldFlags::Default,
+                "Half size of the influence box in meters (world axes; rotation and scale are ignored)"
+            )
+            .Field(
+                "BlendDistanceM",
+                &ReflectionProbeComponent::BlendDistanceM,
+                core::FieldFlags::Default,
+                "Distance inside the box faces over which the probe fades into the sky light or a larger probe"
+            )
+            .Field(
+                "IntensityScale",
+                &ReflectionProbeComponent::IntensityScale,
+                core::FieldFlags::Default,
+                "Multiplier for the captured light (1 = as captured)"
+            )
+            .Field(
+                "RecaptureCounter",
+                &ReflectionProbeComponent::RecaptureCounter,
+                core::FieldFlags::Default,
+                "Change this value to force a recapture"
             )
             .Build();
     return Description;

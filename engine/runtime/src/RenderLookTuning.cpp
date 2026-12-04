@@ -254,6 +254,8 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
             .Field("BloomIntensity", &Self::BloomIntensity)
             .Field("BloomScatter", &Self::BloomScatter)
             .Field("BloomMipCount", &Self::BloomMipCount)
+            .Field("BloomDiffusionStrength", &Self::BloomDiffusionStrength)
+            .Field("BloomDiffusionScatterFraction", &Self::BloomDiffusionScatterFraction)
             .Field("ColorGradingEnabled", &Self::ColorGradingEnabled)
             .Field("ShadowTint", &Self::ShadowTint)
             .Field("MidtoneTint", &Self::MidtoneTint)
@@ -293,8 +295,11 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
     }
     if (!(Params.BloomThreshold >= 0.0f) || !IsUnitRange(Params.BloomSoftKnee) || !(Params.BloomIntensity >= 0.0f) ||
         Params.BloomIntensity > 4.0f || !IsUnitRange(Params.BloomScatter) || Params.BloomMipCount < 1u ||
-        Params.BloomMipCount > 6u) {
-        OutError = "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6])";
+        Params.BloomMipCount > 6u || !IsUnitRange(Params.BloomDiffusionStrength) ||
+        !IsUnitRange(Params.BloomDiffusionScatterFraction)) {
+        OutError =
+            "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6], BloomDiffusionStrength and "
+            "BloomDiffusionScatterFraction within [0, 1])";
         return false;
     }
     if (!IsFiniteVector(Params.ShadowTint) || !IsFiniteVector(Params.MidtoneTint) ||
@@ -334,6 +339,8 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
     Settings.Bloom.Intensity = BloomIntensity;
     Settings.Bloom.Scatter = BloomScatter;
     Settings.Bloom.MipCount = BloomMipCount;
+    Settings.Bloom.DiffusionStrength = BloomDiffusionStrength;
+    Settings.Bloom.DiffusionScatterFraction = BloomDiffusionScatterFraction;
 
     Settings.ColorGrading.Enabled = ColorGradingEnabled;
     Settings.ColorGrading.ShadowTint = ShadowTint;

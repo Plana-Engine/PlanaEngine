@@ -29,6 +29,7 @@
     "local_shadow_atlas_resolution": 2048,
     "local_shadow_max_lights": 8,
     "mesh_lod_bias": 1.0,
+    "occlusion_culling_enabled": true,
     "render_debug_view": "Lit",
     "simulation_speed_scale": 1.0,
     "tone_mapper": "Neutral"

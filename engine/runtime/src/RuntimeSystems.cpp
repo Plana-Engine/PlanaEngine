@@ -340,6 +340,7 @@ bool Runtime::RegisterEngineSystems() {
              "Environment",
              "PointLight",
              "SpotLight",
+             "ReflectionProbe",
              "Ragdoll",
              "AnimationRuntime",
              "FootPlacement"},

@@ -303,15 +303,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
     IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
     float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
-    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
-    float3 IrradianceRef = Irradiance;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        const uint CubeIndex = Globals.IrradianceCubeBindless;
-        Irradiance = BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(FlatN, 0.0).rgb;
-        IrradianceRef =
-            0.5 * (BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, 1.0, 0.0), 0.0).rgb +
-                   BindlessCubemaps[NonUniformResourceIndex(CubeIndex)].SampleLevel(float3(0.0, -1.0, 0.0), 0.0).rgb);
-    }
+    // Inside a reflection probe box the probe's irradiance (and its own up/down average as the reference) replaces
+    // the sky's, so a character indoors takes the room's darker, tinted fill.
+    ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
+    float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, FlatN);
+    float3 IrradianceRef = 0.5 * (SampleBlendedIrradiance(Globals, Probes, float3(0.0, 1.0, 0.0)) +
+                                  SampleBlendedIrradiance(Globals, Probes, float3(0.0, -1.0, 0.0)));
     float3 IrradianceHsv = ToonRgbToHsv(Irradiance);
     float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
     IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);

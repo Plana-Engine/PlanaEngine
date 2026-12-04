@@ -220,14 +220,51 @@ public struct GpuSceneGlobals {
 
     // Toon light limit + rim direction block (16 bytes).
     public float4 ToonLightLimitParams;    // x=LightMax (exposed key+fill, and per local light), y=RimLightFacing
+
+    // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
+    public uint ReflectionProbeBufferBindless;
+    public uint ReflectionProbeCount;
+    public uint ReflectionProbeReserved0;
+    public uint ReflectionProbeReserved1;
+    // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
+    // a reflection probe is captured.
+    public float4 ShadingEyePosition;
+};
+
+// Matches GpuOcclusionCullParams in RendererGpuTypes.h: per-frame inputs of OcclusionCulling.slang.
+public struct GpuOcclusionCullParams {
+    public float4 FrustumPlanes[6];
+    // Unjittered camera-relative view-projection of this frame.
+    public float4x4 ViewProj;
+    public uint InstanceCount;
+    public uint IndirectSliceCapacity;
+    public uint DepthPyramidLevelCount;
+    public uint Reserved0;
+    // Prepass depth size in pixels, and depth pyramid level 0 size in texels.
+    public float2 DepthSize;
+    public uint2 DepthPyramidBaseSize;
+    // x = main single-sided, y = main double-sided, z = late single-sided, w = late double-sided slots.
+    public uint4 Slots;
+    // Float offset of each depth pyramid level in the depth pyramid buffer (16 levels).
+    public uint4 DepthPyramidLevelOffsets[4];
+};
+
+// Matches GpuReflectionProbe in RendererGpuTypes.h (48 bytes): an axis-aligned box probe, smallest boxes first.
+public struct GpuReflectionProbe {
+    public float4 CenterAndBlendDistance;     // xyz = camera-relative box center (= capture point), w = blend (m)
+    public float4 HalfExtentsAndIntensity;    // xyz = box half extents (m), w = brightness relative to the sky IBL
+    public uint PrefilteredCubeBindless;      // GGX prefiltered radiance, ReflectionProbePrefilterMips mips
+    public uint IrradianceCubeBindless;       // cosine-convolved irradiance (E / Pi)
+    public uint Reserved0;
+    public uint Reserved1;
 };
 
 // Matches GpuLocalLight in RendererGpuTypes.h (64 bytes). Positions are camera-relative.
 public struct GpuLocalLight {
     public float4 PositionAndRange;
-    public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot
+    public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot / 2 spot drawn as a beam
     public float4 DirectionAndCosOuter; // xyz = spot direction, w = cos(outer half-angle)
-    // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadow tile (-1 none)
+    // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = first shadow tile (-1 none)
     public float4 SpotParams;
 };
 
@@ -236,6 +273,45 @@ public struct GpuLocalShadow {
     public float4x4 CameraRelativeViewProj;
     public float4 AtlasRect; // xy = tile origin, zw = tile size (atlas UV)
 };
+
+public bool IsPointLocalLight(GpuLocalLight Light) {
+    return Light.RadianceAndType.w < 0.5;
+}
+
+// Shadow atlas tile that covers camera-relative position P, or 0xFFFFFFFF when the light has none this frame. A
+// spot light has one tile; a point light has six cube faces (+X, -X, +Y, -Y, +Z, -Z, render::LocalShadowPointFaceCount)
+// and P picks the face of the dominant axis of the light-to-P vector.
+public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShadowCount) {
+    float FirstTile = Light.SpotParams.w;
+    if (FirstTile < 0.0 || LocalShadowCount == 0u) {
+        return 0xFFFFFFFFu;
+    }
+    uint Tile = uint(FirstTile + 0.5);
+    if (IsPointLocalLight(Light)) {
+        float3 D = P - Light.PositionAndRange.xyz;
+        float3 A = abs(D);
+        uint Face;
+        if (A.x >= A.y && A.x >= A.z) {
+            Face = (D.x >= 0.0) ? 0u : 1u;
+        } else if (A.y >= A.z) {
+            Face = (D.y >= 0.0) ? 2u : 3u;
+        } else {
+            Face = (D.z >= 0.0) ? 4u : 5u;
+        }
+        Tile += Face;
+    }
+    return (Tile < LocalShadowCount) ? Tile : 0xFFFFFFFFu;
+}
+
+// Tangent of a shadow tile's half field of view: the spot cone, or a point light cube face widened by
+// PointShadowGuardTexels (3) on each edge (matches Renderer.cpp BuildLocalShadowViewProj).
+public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
+    if (IsPointLocalLight(Light)) {
+        return 1.0 + 6.0 / max(TileTexels, 8.0);
+    }
+    float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
+    return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
+}
 
 // Decodes the 2x unorm16 octahedral smoothed outline normal stored in GpuExtraVertex.CustomFlags.
 public float3 DecodeOctahedralNormal(uint Packed) {
