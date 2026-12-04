@@ -199,6 +199,16 @@ TEST_CASE(
         Error
     ));
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
+
+    // A crouching character turns on its walking steps.
+    MannequinDriver Crouched;
+    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity).Crouching = true;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        Crouched.Step(1.6f);
+    }
+    for (int Tick = 0; Tick < 30; ++Tick) {
+        REQUIRE_FALSE(Crouched.Step(-1.6f).TurnAround.Active);
+    }
 }
 
 TEST_CASE("Standard mannequin: a state change does not apply the lean twice", "[anim][inertialization][mannequin]") {
