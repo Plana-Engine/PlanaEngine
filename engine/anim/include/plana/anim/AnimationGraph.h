@@ -35,6 +35,10 @@ struct AnimationStateClipDescription {
     bool Looping = false;
     bool ExtractRootMotion = false;
     std::string OnFinishState;
+    // Played instead of ClipPath when the state starts at MovingSpeedMps or faster: the one whose first pose is
+    // closest to the feet shown (so a jump leaves from the foot on the ground). Empty = ClipPath at every speed.
+    std::vector<std::string> MovingClips;
+    f32 MovingSpeedMps = 1.0f;
 };
 
 struct AnimationUpperLayerDescription {

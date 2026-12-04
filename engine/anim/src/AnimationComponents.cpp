@@ -652,6 +652,7 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
             .Field("StateTransitionElapsed", &AnimationRuntimeComponent::StateTransitionElapsed, TelemetryFlags)
             .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
+            .Field("StateMovingClip", &AnimationRuntimeComponent::StateMovingClip, TelemetryFlags)
             .Field("ActiveUpperBodyAction", &AnimationRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
             .Field("RagdollDriven", &AnimationRuntimeComponent::RagdollDriven, TelemetryFlags)
             .Field("PendingInertialization", &AnimationRuntimeComponent::PendingInertialization, TelemetryFlags)

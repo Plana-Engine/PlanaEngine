@@ -337,6 +337,8 @@ struct EvaluationWorkItem {
 
     std::vector<EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
+    std::vector<ResolvedClipRef> MovingStateClips;
+    f32 MovingStateSpeedMps = 0.0f;
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
@@ -806,7 +808,40 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     }
 }
 
-// The walk cycle phase whose feet continue the last pose of a finished turn.
+// On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    if (Item.Animator->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Run.PreviousLocalPoses.size() != JointCount) {
+        return -1;
+    }
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    i32 Best = -1;
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    for (usize Index = 0; Index < Item.MovingStateClips.size(); ++Index) {
+        const ResolvedClipRef& Ref = Item.MovingStateClips[Index];
+        if (!Ref.Clip) {
+            continue;
+        }
+        SampleResolvedClip(*Item.Skeleton, Ref, 0.0f, false, Scratch.PoseA, Scratch, nullptr);
+        SampleResolvedClip(*Item.Skeleton, Ref, StepSec, false, Scratch.PoseB, Scratch, nullptr);
+        const f32 DistanceM =
+            FootPoseDistanceM(Shown, MeasureFootPose(Item, Scratch.PoseB, Scratch.PoseA, StepSec, Scratch));
+        if (DistanceM < BestDistanceM) {
+            BestDistanceM = DistanceM;
+            Best = static_cast<i32>(Index);
+        }
+    }
+    return Best;
+}
+
+// The walk cycle phase whose feet continue the last pose of a finished turn or jump.
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     constexpr i32 PhaseSteps = 24;
     AnimationWorkerScratch& Scratch = WorkerScratch;
@@ -816,6 +851,18 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         if (glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f && Item.GraphSamples2D[Index].Ref.Clip &&
             (Strongest == Item.GraphSamples2D.size() || Run.BlendWeights[Index] > Run.BlendWeights[Strongest])) {
             Strongest = Index;
+        }
+    }
+    if (Run.BlendWeights.empty()) {
+        // Coming from another state: the cycle closest to the current velocity.
+        f32 ClosestMps = std::numeric_limits<f32>::infinity();
+        for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
+            const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
+            const f32 OffMps = glm::length(Sample.VelocityLocal - Item.Animator->LocalMoveVelocity);
+            if (glm::length(Sample.VelocityLocal) > 0.1f && Sample.Ref.Clip && OffMps < ClosestMps) {
+                ClosestMps = OffMps;
+                Strongest = Index;
+            }
         }
     }
     if (Strongest == Item.GraphSamples2D.size()) {
@@ -1972,6 +2019,12 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     ) {
         Run.FrozenTransitionPose = Run.TransitionSourcePose();
         Run.PendingInertialization = !Run.LocalPoses.empty();
+        const bool Landed = Run.ActiveState == LocomotionAnimationState::Jumping &&
+            Animation.LocomotionState == LocomotionAnimationState::Grounded;
+        if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
+            MatchPhaseToShownPose(Item, SafeDeltaSec);
+        }
+        Run.StateMovingClip = ChooseMovingStateClip(Item, SafeDeltaSec);
         Run.ActiveState = Animation.LocomotionState;
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
             ? Animation.CustomStateName
@@ -1982,6 +2035,9 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateTransitionElapsed += DeltaSec;
         Run.StateLocalTimeSec += SafeDeltaSec;
+    }
+    if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
+        Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(Run.StateMovingClip)];
     }
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
         // Physics drives the pose: nothing to fade into; the get-up transition starts from the ragdoll pose.
@@ -2912,6 +2968,17 @@ void AnimationSystem::Step(
                         Item.ActiveStateLooping = StIt->second.Looping;
                         Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                         Item.ActiveStateOnFinish = StIt->second.OnFinishState;
+                        Item.MovingStateSpeedMps = StIt->second.MovingSpeedMps;
+                        for (const std::string& ClipPath : StIt->second.MovingClips) {
+                            Item.MovingStateClips.push_back(Impl->ResolveClipWithRetarget(
+                                Assets,
+                                State.GraphClipLeases[ClipPath],
+                                ClipPath,
+                                *SkeletonPtr,
+                                State.Avatar.get(),
+                                WaitForAssets
+                            ));
+                        }
                     } else if (
                         Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                         !Animator->OverrideClipPath.empty()

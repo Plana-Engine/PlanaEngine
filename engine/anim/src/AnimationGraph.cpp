@@ -111,24 +111,25 @@ nlohmann::json SerializeTurnAround(const TurnAroundDescription& Settings) {
     };
 }
 
+void ReadClipList(const nlohmann::json& Object, const char* Key, std::vector<std::string>& OutClips) {
+    if (!Object.contains(Key) || !Object[Key].is_array()) {
+        return;
+    }
+    for (const auto& Clip : Object[Key]) {
+        if (Clip.is_string() && !Clip.get<std::string>().empty()) {
+            OutClips.push_back(Clip.get<std::string>());
+        }
+    }
+}
+
 bool ParseTurnAround(const nlohmann::json& Object, TurnAroundDescription& Out, std::string& OutError) {
     if (!Object.is_object()) {
         OutError = "turn_around must be an object";
         return false;
     }
     TurnAroundDescription Parsed{};
-    const auto ReadClips = [&Object](const char* Key, std::vector<std::string>& OutClips) {
-        if (!Object.contains(Key) || !Object[Key].is_array()) {
-            return;
-        }
-        for (const auto& Clip : Object[Key]) {
-            if (Clip.is_string() && !Clip.get<std::string>().empty()) {
-                OutClips.push_back(Clip.get<std::string>());
-            }
-        }
-    };
-    ReadClips("clips", Parsed.Clips);
-    ReadClips("run_clips", Parsed.RunClips);
+    ReadClipList(Object, "clips", Parsed.Clips);
+    ReadClipList(Object, "run_clips", Parsed.RunClips);
     Parsed.RunSpeedMps = Object.value("run_speed_mps", Parsed.RunSpeedMps);
     Parsed.DurationSec = Object.value("duration_sec", Parsed.DurationSec);
     Parsed.MinSpeedMps = Object.value("min_speed_mps", Parsed.MinSpeedMps);
@@ -173,6 +174,10 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         };
         if (!Description.OnFinishState.empty()) {
             Entry["on_finish"] = Description.OnFinishState;
+        }
+        if (!Description.MovingClips.empty()) {
+            Entry["moving_clips"] = Description.MovingClips;
+            Entry["moving_speed_mps"] = Description.MovingSpeedMps;
         }
         StatesObject[StateKey] = std::move(Entry);
     }
@@ -282,6 +287,8 @@ bool ParseProfileFromJson(
             Description.Looping = StateValue.value("looping", false);
             Description.ExtractRootMotion = StateValue.value("extract_root_motion", false);
             Description.OnFinishState = StateValue.value("on_finish", std::string{});
+            ReadClipList(StateValue, "moving_clips", Description.MovingClips);
+            Description.MovingSpeedMps = StateValue.value("moving_speed_mps", Description.MovingSpeedMps);
             if (!Description.ClipPath.empty()) {
                 Parsed.StateClips[StateKey] = std::move(Description);
             }
