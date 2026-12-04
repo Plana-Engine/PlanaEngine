@@ -20,6 +20,10 @@ constexpr f32 TeleportSpeedMps = 60.0f;
 // A locked foot stays locked up to this many times ContactSpeedMps, so it does not flicker at the threshold.
 constexpr f32 LockedSpeedTolerance = 1.5f;
 
+// A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
+constexpr f32 FullSwingSpeedRatio = 3.0f;
+constexpr f32 LiftHalfLifeSec = 0.025f;
+
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
 }
@@ -170,15 +174,27 @@ void UpdateFootLock(
         if (!Foot.Locked) {
             DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
         }
+        f32 LiftGoalM = 0.0f;
+        if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
+            const f32 Swing =
+                glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
+            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - SupportModel.y);
+        }
+        core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
+        core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
+        DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftHalfLifeSec, Frame.DeltaSec);
+        Foot.LiftM = std::max(0.0f, Lift.y);
+        Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
         Foot.HasPrevious = true;
     }
 
-    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f) {
+    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f && Foot.LiftM < 1e-4f) {
         return;
     }
     // Moving the ankle by the support point's offset keeps the foot's orientation, so the ball lands on the pin.
-    const core::Vec3 Offset = Foot.Locked ? PlanarOffset(Foot.LockWorld, AnimatedWorld) : Foot.ReleaseOffsetM;
+    core::Vec3 Offset = Foot.Locked ? PlanarOffset(Foot.LockWorld, AnimatedWorld) : Foot.ReleaseOffsetM;
+    Offset.y += Foot.LiftM;
     const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
     SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
@@ -493,6 +509,12 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
                 &FootLockComponent::ReleaseHalfLifeSec,
                 core::FieldFlags::Default,
                 "After release, the gap back to the clip's foot halves every this many seconds"
+            )
+            .Field(
+                "SwingClearanceM",
+                &FootLockComponent::SwingClearanceM,
+                core::FieldFlags::Default,
+                "A foot moving fast over the ground is raised to at least this height"
             )
             .Build();
     return Description;

@@ -279,6 +279,31 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::FootLockComponent Settings{};
+    Settings.SwingClearanceM = 0.16f;  // The test rig's ankles are 10 cm above the origin.
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const auto FootHeightAt = [&](f32 SpeedMps) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        for (int Tick = 0; Tick < 30; ++Tick) {
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const anim::LocomotionFrameInfo Frame{
+                .EntityWorldPosition = core::WorldPosition64{0.0, 0.0, static_cast<f64>(SpeedMps * DeltaSec) * Tick},
+                .DeltaSec = DeltaSec,
+            };
+            anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        }
+        return ModelPosition(Model, 5).y;
+    };
+    CHECK(FootHeightAt(0.0f) == Catch::Approx(0.1f).margin(0.002f));
+    CHECK(FootHeightAt(4.0f) == Catch::Approx(Settings.SwingClearanceM).margin(0.005f));
+}
+
 TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers", "[anim][landing]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LandingAbsorptionComponent Settings{};

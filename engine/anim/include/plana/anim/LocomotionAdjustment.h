@@ -31,6 +31,9 @@ struct FootLockComponent {
     f32 UnlockDistanceM = 0.16f;
     // After release, the distance back to the clip's foot halves every this many seconds.
     f32 ReleaseHalfLifeSec = 0.06f;
+    // A foot that moves fast over the ground (a sharp turn sweeping it around) is raised to at least this height, so
+    // it steps instead of sliding.
+    f32 SwingClearanceM = 0.06f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -90,6 +93,9 @@ struct FootLockFootState {
     // World offset from the clip's foot to the shown foot, fading out after a release.
     core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
     core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};
+    // Height added to a low foot that moves fast, with its spring velocity.
+    f32 LiftM = 0.0f;
+    f32 LiftVelocityMps = 0.0f;
 };
 
 // Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).

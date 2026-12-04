@@ -116,6 +116,7 @@ def build_player(player_uuid):
                 "contact_speed_mps": 0.9,
                 "enabled": True,
                 "release_half_life_sec": 0.06,
+                "swing_clearance_m": 0.06,
                 "unlock_distance_m": 0.16,
             },
             "FootPlacement": {
