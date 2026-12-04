@@ -50,7 +50,9 @@ namespace {
     Scene.Objects.push_back(MakeBox({0.0f, 1.5f, 3.1f}, {6.4f, 3.4f, 0.2f}));
     Scene.Objects.push_back(MakeBox({0.0f, 1.5f, -3.1f}, {6.4f, 3.4f, 0.2f}));
     if (WithProbe) {
-        render::RenderReflectionProbe Probe = MakeProbe(42u, core::Vec3{3.0f, 1.6f, 3.0f});
+        // The box reaches past the walls by the blend distance, so the floor and walls get the probe at full weight
+        // (a surface on the box face itself would get no probe at all).
+        render::RenderReflectionProbe Probe = MakeProbe(42u, core::Vec3{3.5f, 2.0f, 3.5f});
         Probe.WorldPosition = core::WorldPosition64{0.0, 1.5, 0.0};
         Probe.BlendDistanceM = 0.5f;
         Scene.ReflectionProbes.push_back(Probe);
