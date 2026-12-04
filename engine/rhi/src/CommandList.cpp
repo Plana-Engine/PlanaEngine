@@ -535,10 +535,6 @@ void CommandList::CopyBuffer(
     vkCmdCopyBuffer2(Command, &CopyInfo);
 }
 
-void CommandList::CopyBufferToTexture(BufferHandle SourceBuffer, TextureHandle DestinationTexture) {
-    CopyBufferToTextureSubresource(SourceBuffer, 0, DestinationTexture, 0, 0);
-}
-
 void CommandList::CopyBufferToTextureSubresource(
     BufferHandle SourceBuffer,
     u64 SourceOffsetBytes,
@@ -730,7 +726,7 @@ void CommandList::BlitToSwapchain(TextureHandle SourceTexture) {
     PostDependency.pImageMemoryBarriers = &ToPresent;
     vkCmdPipelineBarrier2(Command, &PostDependency);
 
-    State.SwapchainImageInitialized[ImageIndex] = true;
+    State.SwapchainImageReadyToPresent[ImageIndex] = true;
 }
 
 void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {

@@ -389,7 +389,7 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
             .Field("FroxelTileSizePixels", &Self::FroxelTileSizePixels)
             .Field("FroxelSlices", &Self::FroxelSlices)
             .Field("TemporalBlend", &Self::TemporalBlend)
-            .Field("SpotBeamRaymarch", &Self::SpotBeamRaymarch)
+            .Field("SpotBeamsEnabled", &Self::SpotBeamsEnabled)
             .Field("BeamMaxLights", &Self::BeamMaxLights)
             .Field("BeamSteps", &Self::BeamSteps)
             .EnumField(
@@ -452,7 +452,7 @@ void EnvironmentLookParams::ApplyTo(render::RenderVolumetricSettings& Settings) 
     Settings.FroxelTileSizePixels = FroxelTileSizePixels;
     Settings.FroxelSlices = FroxelSlices;
     Settings.TemporalBlend = TemporalBlend;
-    Settings.SpotBeamRaymarch = SpotBeamRaymarch;
+    Settings.SpotBeamsEnabled = SpotBeamsEnabled;
     Settings.BeamMaxLights = BeamMaxLights;
     Settings.BeamSteps = BeamSteps;
     Settings.BeamMethod = BeamMethod;
