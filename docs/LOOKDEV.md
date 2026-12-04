@@ -27,7 +27,7 @@ python scripts/lookdev_compare.py --before build/lookdev/before --after build/lo
 ```
 
 - 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다. 브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 열거나, 폴더째로 아티팩트 페이지에 올립니다(사용자에게 보여 줄 때는 이 방법).
-- 디버그 뷰도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
+- Visualization mode도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
 - 일부만: `--presets night --shots face,feet`
 - 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"profiles":{"default":{...}}}'`). 적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
 - 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다. 전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.

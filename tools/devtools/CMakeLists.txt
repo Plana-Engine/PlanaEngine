@@ -1,6 +1,7 @@
 add_library(plana_devtools_lib STATIC
     src/AiChatPanel.cpp
     src/DevToolsApp.cpp
+    src/ViewMenu.cpp
     src/SceneHandoff.cpp
 )
 add_library(plana::devtools ALIAS plana_devtools_lib)

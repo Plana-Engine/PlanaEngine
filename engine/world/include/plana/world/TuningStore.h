@@ -29,7 +29,9 @@ enum class TuningAntiAliasingMode : u8 {
     Taa = 2,
 };
 
-enum class TuningDebugView : u8 {
+// What the viewport shows instead of the final lit image (DevTools View menu, agent render_capture). Values are the
+// GPU constants render::interop::VisualizationMode* (RenderSync.cpp maps each one); append new modes.
+enum class TuningVisualizationMode : u8 {
     Lit = 0,
     WorldNormal = 1,
     OrmMaterial = 2,
@@ -40,6 +42,18 @@ enum class TuningDebugView : u8 {
     ToonShadow = 6,
     ToonFaceSdf = 7,
     PartRole = 8,
+    Unlit = 9,
+    BaseColor = 10,
+    LightingOnly = 11,
+    DetailLighting = 12,
+    Roughness = 13,
+    Metallic = 14,
+    ShadingModel = 15,
+    Wireframe = 16,
+    MeshLod = 17,
+    SceneDepth = 18,
+    MotionVectors = 19,
+    LightComplexity = 20,
 };
 
 // Data-driven simulation, camera, PBR, and post-processing parameters loaded from declarative JSON
@@ -64,7 +78,7 @@ struct EngineTuningParams {
     f32 ExposureAdaptationSpeed = 3.0f;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
-    TuningDebugView RenderDebugView = TuningDebugView::Lit;
+    TuningVisualizationMode VisualizationMode = TuningVisualizationMode::Lit;
 
     // Physics Debug Visualization Tuning
     bool DrawPhysicsColliders = false;

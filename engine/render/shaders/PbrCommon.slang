@@ -7,16 +7,36 @@ public static const uint ShadingModelLitPbr = 0u;
 public static const uint ShadingModelUnlit = 1u;
 public static const uint ShadingModelToon = 2u;
 
-// GpuSceneGlobals::DebugViewMode (plana::render::interop::DebugView*).
-public static const uint DebugViewLit = 0u;
-public static const uint DebugViewWorldNormal = 1u;
-public static const uint DebugViewOrmMaterial = 2u;
-public static const uint DebugViewCsmCascades = 3u;
-public static const uint DebugViewScreenOcclusion = 4u;
-public static const uint DebugViewToonRamp = 5u;
-public static const uint DebugViewToonShadow = 6u;
-public static const uint DebugViewToonFaceSdf = 7u;
-public static const uint DebugViewPartRole = 8u;
+// GpuSceneGlobals::VisualizationMode (plana::render::interop::VisualizationMode*).
+public static const uint VisualizationModeLit = 0u;
+public static const uint VisualizationModeWorldNormal = 1u;
+public static const uint VisualizationModeOrmMaterial = 2u;
+public static const uint VisualizationModeCsmCascades = 3u;
+public static const uint VisualizationModeScreenOcclusion = 4u;
+public static const uint VisualizationModeToonRamp = 5u;
+public static const uint VisualizationModeToonShadow = 6u;
+public static const uint VisualizationModeToonFaceSdf = 7u;
+public static const uint VisualizationModePartRole = 8u;
+public static const uint VisualizationModeUnlit = 9u;
+public static const uint VisualizationModeBaseColor = 10u;
+public static const uint VisualizationModeLightingOnly = 11u;
+public static const uint VisualizationModeDetailLighting = 12u;
+public static const uint VisualizationModeRoughness = 13u;
+public static const uint VisualizationModeMetallic = 14u;
+public static const uint VisualizationModeShadingModel = 15u;
+public static const uint VisualizationModeWireframe = 16u;
+public static const uint VisualizationModeMeshLod = 17u;
+public static const uint VisualizationModeSceneDepth = 18u;
+public static const uint VisualizationModeMotionVectors = 19u;
+public static const uint VisualizationModeLightComplexity = 20u;
+
+// These data modes draw a black sky so only surfaces carry the shown value.
+public bool VisualizationModeHidesSky(uint Mode) {
+    return Mode == VisualizationModeRoughness || Mode == VisualizationModeMetallic ||
+           Mode == VisualizationModeShadingModel || Mode == VisualizationModeWireframe ||
+           Mode == VisualizationModeMeshLod || Mode == VisualizationModeSceneDepth ||
+           Mode == VisualizationModeMotionVectors || Mode == VisualizationModeLightComplexity;
+}
 
 // Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
 public static const uint PartRoleNone = 0u;
@@ -51,6 +71,9 @@ public static const uint InstanceFlagAlphaBlend = 1024u;
 public static const uint InstanceFlagHairStencil = 2048u;
 public static const uint InstanceFlagOutline = 8192u;
 public static const uint InstanceFlagOutlineNormal = 16384u;
+// Bits 15..16 hold the mesh LOD level the renderer picked (MeshLod visualization mode).
+public static const uint InstanceLodLevelShift = 15u;
+public static const uint InstanceLodLevelMask = 3u;
 
 // GpuMaterialData::MaterialFlags bits.
 public static const uint MaterialFlagAlphaMask = 1u;
@@ -167,7 +190,7 @@ public struct GpuSceneGlobals {
     public uint MaterialBufferBindless;
     public float ShadowNormalBias;
     public float ShadowPcfRadius;
-    public uint DebugViewMode; // DebugView*
+    public uint VisualizationMode; // VisualizationMode*
     public uint SkinVertexBufferBindless;
     public uint BonePaletteBufferBindless;
     public uint MorphDeltaBufferBindless;

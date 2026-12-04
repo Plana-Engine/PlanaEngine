@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Captures every look-dev preset x shot (x debug view) in one headless engine run (docs/LOOKDEV.md).
+"""Captures every look-dev preset x shot (x visualization mode) in one headless engine run (docs/LOOKDEV.md).
 
     python scripts/lookdev_capture.py --label before            # -> build/lookdev/before/*.png + manifest.json
     python scripts/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
@@ -21,8 +21,30 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("full", "face", "feet", "kit")
-# engine TuningDebugView names (engine/world/include/plana/world/TuningStore.h).
-VIEWS = ("Lit", "WorldNormal", "OrmMaterial", "CsmCascades", "ScreenOcclusion")
+# engine TuningVisualizationMode names (engine/world/include/plana/world/TuningStore.h).
+VIEWS = (
+    "Lit",
+    "WorldNormal",
+    "OrmMaterial",
+    "CsmCascades",
+    "ScreenOcclusion",
+    "ToonRamp",
+    "ToonShadow",
+    "ToonFaceSdf",
+    "PartRole",
+    "Unlit",
+    "BaseColor",
+    "LightingOnly",
+    "DetailLighting",
+    "Roughness",
+    "Metallic",
+    "ShadingModel",
+    "Wireframe",
+    "MeshLod",
+    "SceneDepth",
+    "MotionVectors",
+    "LightComplexity",
+)
 
 
 def default_exe():
@@ -106,13 +128,13 @@ def build_commands(args, content_root):
             for other, uuid in cameras.items():
                 rpc("entity.patch", {"uuid": uuid, "components": {"Camera": {"primary": other == shot}}})
             for view in args.views:
-                rpc("tuning.patch", {"domain": "engine", "patch": {"render_debug_view": view}})
+                rpc("tuning.patch", {"domain": "engine", "patch": {"visualization_mode": view}})
                 for _ in range(args.settle - 1):
                     rpc("render.capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
                 rpc("render.capture", {"output_path": f"captures/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
-    rpc("tuning.patch", {"domain": "engine", "patch": {"render_debug_view": "Lit"}})
+    rpc("tuning.patch", {"domain": "engine", "patch": {"visualization_mode": "Lit"}})
     return commands, images
 
 

@@ -162,7 +162,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, MaterialBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ShadowNormalBias),
             PLANA_CPP_FIELD(GpuSceneGlobals, ShadowPcfRadius),
-            PLANA_CPP_FIELD(GpuSceneGlobals, DebugViewMode),
+            PLANA_CPP_FIELD(GpuSceneGlobals, VisualizationMode),
             PLANA_CPP_FIELD(GpuSceneGlobals, SkinVertexBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, BonePaletteBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, MorphDeltaBufferBindless),
