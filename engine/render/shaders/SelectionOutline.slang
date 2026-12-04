@@ -38,8 +38,8 @@ struct MaskVertexOutput {
 
 [shader("vertex")]
 MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_VertexID) {
-    float3 BasePos = Input.Position;
-    float3 LocalPosition = BasePos;
+    float3 BasePosition = Input.Position;
+    float3 LocalPosition = BasePosition;
 
     if (Push.GlobalsBufferBindless != 0xFFFFFFFFu && Push.InstanceBufferBindless != 0xFFFFFFFFu) {
         GpuSceneGlobals Globals =
@@ -59,34 +59,38 @@ MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_Vertex
                     MorphDeltaBuffers[NonUniformResourceIndex(Globals.MorphDeltaBufferBindless)]
                                      [Instance.MorphDeltaBase +
                                       Ch.TargetIndex * Instance.MorphVertexStride + VertexId];
-                BasePos += Delta.DeltaPos * Ch.Weight;
+                BasePosition += Delta.DeltaPosition * Ch.Weight;
             }
-            LocalPosition = BasePos;
+            LocalPosition = BasePosition;
         }
 
         if ((Instance.Flags & InstanceFlagHasSkinning) != 0u && Instance.BoneCount > 0u &&
             Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
             Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
-            GpuSkinVertex SkinVtx =
+            GpuSkinVertex SkinVertex =
                 SkinVertexBuffers[NonUniformResourceIndex(Globals.SkinVertexBufferBindless)]
                                  [Instance.SkinVertexBase + VertexId];
             uint4 JIndex;
             float4 JWeight;
-            UnpackSkinVertex(SkinVtx, JIndex, JWeight);
+            UnpackSkinVertex(SkinVertex, JIndex, JWeight);
 
             uint MaxJoint = Instance.BoneCount - 1u;
             uint4 ClampedJ = min(JIndex, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
             uint BaseOffset = Instance.BonePaletteOffset;
 
-            float4x4 B0 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.x];
-            float4x4 B1 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.y];
-            float4x4 B2 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.z];
-            float4x4 B3 = BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.w];
+            float4x4 B0 =
+                BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.x];
+            float4x4 B1 =
+                BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.y];
+            float4x4 B2 =
+                BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.z];
+            float4x4 B3 =
+                BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][BaseOffset + ClampedJ.w];
 
-            LocalPosition = mul(B0, float4(BasePos, 1.0)).xyz * JWeight.x +
-                       mul(B1, float4(BasePos, 1.0)).xyz * JWeight.y +
-                       mul(B2, float4(BasePos, 1.0)).xyz * JWeight.z +
-                       mul(B3, float4(BasePos, 1.0)).xyz * JWeight.w;
+            LocalPosition = mul(B0, float4(BasePosition, 1.0)).xyz * JWeight.x +
+                       mul(B1, float4(BasePosition, 1.0)).xyz * JWeight.y +
+                       mul(B2, float4(BasePosition, 1.0)).xyz * JWeight.z +
+                       mul(B3, float4(BasePosition, 1.0)).xyz * JWeight.w;
         }
     }
 
@@ -99,15 +103,15 @@ MaskVertexOutput MaskVertexMain(MaskVertexInput Input, uint VertexId : SV_Vertex
 [shader("fragment")]
 float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
     if (Push.MaterialBufferBindless != 0xFFFFFFFFu) {
-        GpuMaterialData Mat =
+        GpuMaterialData Material =
             MaterialBuffers[NonUniformResourceIndex(Push.MaterialBufferBindless)]
                            [Push.MaterialIndex];
-        if ((Mat.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
-            float Alpha = BindlessTextures[NonUniformResourceIndex(Mat.AlbedoBindlessIndex)]
+        if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
+            float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                               .Sample(Input.Uv0)
                               .a *
-                          Mat.BaseColorFactor.a * Push.OutlineColor.a;
-            if (Alpha < Mat.PbrFactors.w) {
+                          Material.BaseColorFactor.a * Push.OutlineColor.a;
+            if (Alpha < Material.PbrFactors.w) {
                 discard;
             }
         }
@@ -150,17 +154,17 @@ float4 OutlineFragmentMain(OutlineVertexOutput Input) : SV_Target0 {
     float MaxInner = 0.0;
     float SumOuter = 0.0;
     [unroll]
-    for (int Idx = 0; Idx < 8; ++Idx) {
-        float2 UvInner = Input.Uv + Directions[Idx] * Push.InverseResolution * 1.15;
-        float2 UvOuter = Input.Uv + Directions[Idx] * Push.InverseResolution * Push.ThicknessPixels;
-        float InnerVal = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
+    for (int Index = 0; Index < 8; ++Index) {
+        float2 UvInner = Input.Uv + Directions[Index] * Push.InverseResolution * 1.15;
+        float2 UvOuter = Input.Uv + Directions[Index] * Push.InverseResolution * Push.ThicknessPixels;
+        float InnerValue = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
                              .SampleLevel(UvInner, 0.0)
                              .r;
-        float OuterVal = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
+        float OuterValue = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
                              .SampleLevel(UvOuter, 0.0)
                              .r;
-        MaxInner = max(MaxInner, InnerVal);
-        SumOuter += OuterVal;
+        MaxInner = max(MaxInner, InnerValue);
+        SumOuter += OuterValue;
     }
 
     float Coverage = saturate(max(MaxInner, SumOuter * 0.25));

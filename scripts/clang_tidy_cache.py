@@ -59,7 +59,7 @@ def record_miss(source: str, reason: str) -> None:
 
 
 def run_tidy(tidy_cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(tidy_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    return subprocess.run(tidy_cmd, capture_output=True, check=False)
 
 
 def forward(stdout: bytes, stderr: bytes) -> None:

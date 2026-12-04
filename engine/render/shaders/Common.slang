@@ -37,9 +37,9 @@ public float3 TransformNormal(float3 LocalNormal, DrawPushConstants Push) {
     return normalize(WorldNormal);
 }
 
-public float3 EvaluateLitSurface(float3 WorldNormal, float3 Albedo, float3 LightDir) {
+public float3 EvaluateLitSurface(float3 WorldNormal, float3 Albedo, float3 LightDirection) {
     float3 N = normalize(WorldNormal);
-    float3 L = normalize(LightDir);
+    float3 L = normalize(LightDirection);
     float NdotL = max(dot(N, L), 0.0);
     float SkyFactor = 0.5 * N.y + 0.5;
     float3 AmbientSky = lerp(float3(0.10, 0.12, 0.18), float3(0.26, 0.30, 0.38), SkyFactor);

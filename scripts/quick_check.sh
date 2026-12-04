@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fast pre-push check for machines that cannot build the engine (cloud sessions: vcpkg source downloads are blocked
 # there, so a full build only runs in CI). Checks the files changed against the base branch:
-#   1. clang-format / canonical JSON (scripts/format.sh --check on those files)
+#   1. clang-format / canonical JSON / ruff (scripts/format.sh --check on those files)
 #   2. clang-tidy with the project config and its custom checks (AGENTS.md naming, `auto`, games/* bans), which
 #      also parses every changed C++ file, so compile errors in plain C++ show up here too
 # Files whose third-party headers are not installed here (Vulkan, SDL3, fastgltf, ...) are reported as SKIP: CI
@@ -12,9 +12,9 @@
 #   scripts/quick_check.sh -- <files...>      # only the given files
 #   scripts/quick_check.sh --setup-only       # install the pinned tools and headers, check nothing
 #
-# First run installs clang-format 22.1.3 and clang-tidy 22.1.8 (same pins as CI) into build/quick_check/venv,
-# the apt headers (glm, nlohmann-json, Catch2, Opus) when sudo works, and Jolt / miniaudio headers into
-# build/quick_check/. Later runs reuse them.
+# First run installs clang-format 22.1.3, clang-tidy 22.1.8 and ruff 0.16.9 (same pins as CI) into
+# build/quick_check/venv, the apt headers (glm, nlohmann-json, Catch2, Opus) when sudo works, and Jolt / miniaudio
+# headers into build/quick_check/. Later runs reuse them.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
@@ -37,16 +37,18 @@ done
 TOOLS_DIR="${REPO_ROOT}/build/quick_check"
 VENV="${TOOLS_DIR}/venv"
 CLANG_FORMAT_VERSION=22.1.3
+RUFF_VERSION=0.16.9
 CLANG_TIDY_VERSION=22.1.8
 mkdir -p "${TOOLS_DIR}/include"
 
 # ---- Tools and headers ------------------------------------------------------------------------------------------
 if ! "${VENV}/bin/clang-format" --version 2>/dev/null | grep -q "version ${CLANG_FORMAT_VERSION}" ||
-    ! "${VENV}/bin/clang-tidy" --version 2>/dev/null | grep -q "version ${CLANG_TIDY_VERSION}"; then
-    echo "quick_check: installing clang-format ${CLANG_FORMAT_VERSION} and clang-tidy ${CLANG_TIDY_VERSION}"
+    ! "${VENV}/bin/clang-tidy" --version 2>/dev/null | grep -q "version ${CLANG_TIDY_VERSION}" ||
+    ! "${VENV}/bin/ruff" --version 2>/dev/null | grep -q "ruff ${RUFF_VERSION}"; then
+    echo "quick_check: installing clang-format ${CLANG_FORMAT_VERSION}, clang-tidy ${CLANG_TIDY_VERSION}, ruff ${RUFF_VERSION}"
     python3 -m venv "${VENV}"
     "${VENV}/bin/python" -m pip install --quiet "clang-format==${CLANG_FORMAT_VERSION}" \
-        "clang-tidy==${CLANG_TIDY_VERSION}"
+        "clang-tidy==${CLANG_TIDY_VERSION}" "ruff==${RUFF_VERSION}"
 fi
 
 APT_HEADERS=(
@@ -109,11 +111,11 @@ for File in "${FILES[@]}"; do
                 engine/* | tools/* | tests/* | games/*) TIDY_FILES+=("${File}") ;;
             esac
             ;;
-        content/*.json | games/*.json) FORMAT_FILES+=("${File}") ;;
+        content/*.json | games/*.json | *.py) FORMAT_FILES+=("${File}") ;;
     esac
 done
 if [ ${#FORMAT_FILES[@]} -eq 0 ]; then
-    echo "quick_check: no changed C++ or JSON data files"
+    echo "quick_check: no changed C++, JSON data or Python files"
     exit 0
 fi
 
@@ -121,8 +123,8 @@ FAILED=0
 
 # ---- 1. Formatting ----------------------------------------------------------------------------------------------
 echo "quick_check: format (${#FORMAT_FILES[@]} files)"
-if ! CLANG_FORMAT="${VENV}/bin/clang-format" scripts/format.sh --check -- "${FORMAT_FILES[@]}"; then
-    echo "quick_check: FAIL format: run scripts/format.sh -- <files> (CLANG_FORMAT=${VENV}/bin/clang-format)"
+if ! CLANG_FORMAT="${VENV}/bin/clang-format" RUFF="${VENV}/bin/ruff" scripts/format.sh --check -- "${FORMAT_FILES[@]}"; then
+    echo "quick_check: FAIL format: run scripts/format.sh -- <files> (CLANG_FORMAT=${VENV}/bin/clang-format RUFF=${VENV}/bin/ruff)"
     FAILED=1
 fi
 

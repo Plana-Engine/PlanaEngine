@@ -1,7 +1,7 @@
 import PbrCommon;
 
 struct IblBakePushConstants {
-    float4 SunDirectionAndRoughness; // xyz = SunDir, w = Roughness
+    float4 SunDirectionAndRoughness; // xyz = SunDirection, w = Roughness
     float4 ZenithColor;
     float4 HorizonColor;
     float4 GroundColor;
@@ -58,8 +58,8 @@ float RadicalInverseVdC(uint Bits) {
     return float(Bits) * 2.3283064365386963e-10;
 }
 
-float2 Hammersley(uint Idx, uint Count) {
-    return float2(float(Idx) / float(max(Count, 1u)), RadicalInverseVdC(Idx));
+float2 Hammersley(uint Index, uint Count) {
+    return float2(float(Index) / float(max(Count, 1u)), RadicalInverseVdC(Index));
 }
 
 float3 ImportanceSampleGgx(float2 Xi, float3 N, float Roughness) {
@@ -80,11 +80,11 @@ float3 ImportanceSampleCosineHemisphere(float2 Xi, float3 N) {
     float CosTheta = sqrt(max(1.0 - Xi.y, 0.0));
     float SinTheta = sqrt(Xi.y);
 
-    float3 LocalDir = float3(cos(Phi) * SinTheta, sin(Phi) * SinTheta, CosTheta);
+    float3 LocalDirection = float3(cos(Phi) * SinTheta, sin(Phi) * SinTheta, CosTheta);
     float3 Up = (abs(N.z) < 0.999) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
     float3 Tangent = normalize(cross(Up, N));
     float3 Bitangent = cross(N, Tangent);
-    return normalize(Tangent * LocalDir.x + Bitangent * LocalDir.y + N * LocalDir.z);
+    return normalize(Tangent * LocalDirection.x + Bitangent * LocalDirection.y + N * LocalDirection.z);
 }
 
 float GeometrySchlickIbl(float NdotV, float Roughness) {
@@ -106,8 +106,8 @@ float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
     float Scale = 0.0;
     float Bias = 0.0;
 
-    for (uint Idx = 0u; Idx < NumSamples; ++Idx) {
-        float2 Xi = Hammersley(Idx, NumSamples);
+    for (uint Index = 0u; Index < NumSamples; ++Index) {
+        float2 Xi = Hammersley(Index, NumSamples);
         float3 H = ImportanceSampleGgx(Xi, N, max(Roughness, 0.02));
         float3 L = normalize(2.0 * dot(V, H) * H - V);
 
@@ -117,10 +117,10 @@ float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
 
         if (NdotL > 0.0) {
             float G = GeometrySmithIbl(N, V, L, Roughness);
-            float GVis = (G * VdotH) / max(NdotH * NdotV, 1e-5);
+            float GVisibility = (G * VdotH) / max(NdotH * NdotV, 1e-5);
             float Fc = pow(1.0 - VdotH, 5.0);
-            Scale += (1.0 - Fc) * GVis;
-            Bias += Fc * GVis;
+            Scale += (1.0 - Fc) * GVisibility;
+            Bias += Fc * GVisibility;
         }
     }
 
@@ -136,38 +136,38 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(Brdf.x, Brdf.y, 0.0, 1.0);
     }
 
-    float3 Dir = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
+    float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
 
     if (Push.Mode == 0u) {
-        float3 Sky = EvaluateAnalyticalSky(Dir, Push.SunDirectionAndRoughness.xyz, Push.ZenithColor.rgb,
+        float3 Sky = EvaluateAnalyticalSky(Direction, Push.SunDirectionAndRoughness.xyz, Push.ZenithColor.rgb,
                                            Push.HorizonColor.rgb, Push.GroundColor.rgb);
         return float4(Sky, 1.0);
     }
 
     if (Push.Mode == 1u) {
-        float3 Acc = float3(0.0, 0.0, 0.0);
-        for (uint Idx = 0u; Idx < Samples; ++Idx) {
-            float2 Xi = Hammersley(Idx, Samples);
-            float3 L = ImportanceSampleCosineHemisphere(Xi, Dir);
+        float3 Accumulated = float3(0.0, 0.0, 0.0);
+        for (uint Index = 0u; Index < Samples; ++Index) {
+            float2 Xi = Hammersley(Index, Samples);
+            float3 L = ImportanceSampleCosineHemisphere(Xi, Direction);
             float3 Radiance = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
                                   .SampleLevel(L, 1.0)
                                   .rgb;
-            Acc += min(Radiance, float3(16.0, 16.0, 16.0));
+            Accumulated += min(Radiance, float3(16.0, 16.0, 16.0));
         }
         // Cosine-weighted hemisphere estimator: E = (1/N) * sum(L_i) (the Pi cancels out when
         // dividing irradiance by Pi for Lambertian diffuse, so store E/Pi directly).
-        return float4(Acc / float(Samples), 1.0);
+        return float4(Accumulated / float(Samples), 1.0);
     }
 
     // Mode 2: Split-Sum Specular Prefilter
     float Roughness = clamp(Push.SunDirectionAndRoughness.w, 0.0, 1.0);
-    float3 N = Dir;
+    float3 N = Direction;
     float3 V = N;
     float3 Prefiltered = float3(0.0, 0.0, 0.0);
     float TotalWeight = 0.0;
 
-    for (uint Idx = 0u; Idx < Samples; ++Idx) {
-        float2 Xi = Hammersley(Idx, Samples);
+    for (uint Index = 0u; Index < Samples; ++Index) {
+        float2 Xi = Hammersley(Index, Samples);
         float3 H = ImportanceSampleGgx(Xi, N, max(Roughness, 0.01));
         float3 L = normalize(2.0 * dot(V, H) * H - V);
         float NdotL = max(dot(N, L), 0.0);

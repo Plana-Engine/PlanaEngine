@@ -301,7 +301,7 @@ def convert(input_path, output_dir, name):
             mesh, matrix, named_materials
         )
         by_material = {}
-        for face_index, face in enumerate(faces):
+        for face_index in range(len(faces)):
             by_material.setdefault(face_materials[face_index], []).append(face_index)
         for material_index in sorted(by_material):
             material = materials[material_index] if material_index < len(materials) else materials[0]
@@ -445,7 +445,11 @@ def convert(input_path, output_dir, name):
         # Stored normals should face the same way as the clockwise (DirectX / MMD) winding.
         print(f"  winding check: {winding_agree}/{winding_total} triangles agree with their stored normal")
     for row in report:
-        print("  mesh %d mat %2d -> %-10s verts=%6d tris=%6d alpha=%-6s tex=%s" % row)
+        mesh, material, gltf_name, verts, tris, alpha, texture = row
+        print(
+            f"  mesh {mesh} mat {material:2d} -> {gltf_name!s:<10} verts={verts:6d} tris={tris:6d} "
+            f"alpha={alpha!s:<6} tex={texture}"
+        )
     return gltf
 
 

@@ -34,8 +34,8 @@ uint ColorToHistogramBin(float3 HdrColor) {
     if (Lum < 0.0005) {
         return 0u;
     }
-    float NormLog = saturate((log2(Lum) - Push.MinLogLum) * Push.InverseLogLumRange);
-    return uint(NormLog * 254.0 + 1.0);
+    float NormalizedLog = saturate((log2(Lum) - Push.MinLogLum) * Push.InverseLogLumRange);
+    return uint(NormalizedLog * 254.0 + 1.0);
 }
 
 [shader("compute")]
@@ -91,24 +91,24 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
 
         float TotalPixels = float(max(Push.Width * Push.Height, 1u));
         float NonBlackPixels = max(TotalPixels - float(SharedBins[0]), 1.0);
-        float WeightedAvgBin = (SharedWeighted[0] / NonBlackPixels) - 1.0;
-        float AvgLogLum =
-            (clamp(WeightedAvgBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
-        float AvgLum = clamp(exp2(AvgLogLum), 0.04, 16.0);
+        float WeightedAverageBin = (SharedWeighted[0] / NonBlackPixels) - 1.0;
+        float AverageLogLuminance =
+            (clamp(WeightedAverageBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
+        float AverageLuminance = clamp(exp2(AverageLogLuminance), 0.04, 16.0);
         // The HDR target is already pre-exposed by the camera's EV100, so this is the auto-exposure adjustment
         // on top of it, clamped to the tuning's [Min, Max] compensation stops.
         float TargetExposure =
-            clamp((0.18 / AvgLum) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
+            clamp((0.18 / AverageLuminance) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
 
-        float PrevExposure =
+        float PreviousExposure =
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
-        if (Push.ForceInstantAdapt != 0u || PrevExposure <= 0.0001) {
+        if (Push.ForceInstantAdapt != 0u || PreviousExposure <= 0.0001) {
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 TargetExposure;
         } else {
             float T = saturate(1.0 - exp(-Push.DeltaSec * Push.AdaptationSpeed));
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
-                lerp(PrevExposure, TargetExposure, T);
+                lerp(PreviousExposure, TargetExposure, T);
         }
     }
 }

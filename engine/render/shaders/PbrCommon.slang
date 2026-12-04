@@ -122,7 +122,7 @@ public struct GpuSkinVertex {
 
 // Matches MorphDeltaVertexBinary in AssetFormat.h (32 bytes).
 public struct GpuMorphDeltaVertex {
-    public float3 DeltaPos;
+    public float3 DeltaPosition;
     public float Pad0;
     public float3 DeltaNormal;
     public float Pad1;
@@ -136,7 +136,7 @@ public struct GpuActiveMorphChannel {
     public uint Reserved;
 };
 
-public struct GpuIndirectDrawCmd {
+public struct GpuIndirectDrawCommand {
     public uint IndexCount;
     public uint InstanceCount;
     public uint FirstIndex;
@@ -186,7 +186,8 @@ public struct GpuSceneGlobals {
     public float4 ToonHairShadowParams;    // x=OffsetPixels, y=Strength, z=MaxDepthM, w=Enabled
     public float4 ToonHairSpecularParams;      // x=Strength, y=Exponent, z=Shift
     public float4 ToonHairSpecularParams2;     // x=Strength, y=Exponent, z=Shift (secondary lobe)
-    public float4 ToonEyeParams;           // x=ParallaxDepth, y=HighlightStrength, z=HighlightExponent, w=SeeThroughOpacity
+    // x=ParallaxDepth, y=HighlightStrength, z=HighlightExponent, w=SeeThroughOpacity
+    public float4 ToonEyeParams;
     public float4 ToonSpecularParams;          // x=SpecularStrength, y=MatCapStrength
     public float4 ToonOutlineParams;       // x=WidthPixels, y=MaxWidthM, z=FadeStartM, w=FadeEndM
     public float4 ToonOutlineColorAndBias; // rgb=Dark tint, w=DepthBias
@@ -226,7 +227,8 @@ public struct GpuLocalLight {
     public float4 PositionAndRange;
     public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot
     public float4 DirectionAndCosOuter; // xyz = spot direction, w = cos(outer half-angle)
-    public float4 SpotParams;           // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadow tile (-1 none)
+    // x = cos inner, y = 1 / (cosInner - cosOuter), z = volumetric, w = shadow tile (-1 none)
+    public float4 SpotParams;
 };
 
 // Matches GpuLocalShadow in RendererGpuTypes.h (80 bytes).
@@ -288,14 +290,14 @@ public float3 FresnelSchlick(float CosTheta, float3 F0) {
 }
 
 public float3 FresnelSchlickRoughness(float CosTheta, float3 F0, float Roughness) {
-    float3 MaxSpec = max(float3(1.0 - Roughness, 1.0 - Roughness, 1.0 - Roughness), F0);
-    return F0 + (MaxSpec - F0) * pow(saturate(1.0 - CosTheta), 5.0);
+    float3 MaxSpecular = max(float3(1.0 - Roughness, 1.0 - Roughness, 1.0 - Roughness), F0);
+    return F0 + (MaxSpecular - F0) * pow(saturate(1.0 - CosTheta), 5.0);
 }
 
-public float3 EvaluateAnalyticalSky(float3 Dir, float3 SunDir, float3 ZenithColor,
+public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, float3 ZenithColor,
                                     float3 HorizonColor, float3 GroundColor) {
-    float3 V = normalize(Dir);
-    float3 L = normalize(SunDir);
+    float3 V = normalize(Direction);
+    float3 L = normalize(SunDirection);
     float UpFactor = saturate(V.y);
     float3 SkyGrad = lerp(HorizonColor, ZenithColor, pow(UpFactor, 0.65));
 

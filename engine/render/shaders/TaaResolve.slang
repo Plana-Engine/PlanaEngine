@@ -37,26 +37,26 @@ float3 YCoCgToRgb(float3 Ycc) {
 
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    float4 CurrRaw =
+    float4 CurrentRaw =
         BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)].SampleLevel(Input.Uv, 0.0);
-    float3 CurrRgb = max(CurrRaw.rgb, float3(0.0, 0.0, 0.0));
-    if (any(isnan(CurrRgb)) || any(isinf(CurrRgb))) {
-        CurrRgb = float3(0.0, 0.0, 0.0);
+    float3 CurrentRgb = max(CurrentRaw.rgb, float3(0.0, 0.0, 0.0));
+    if (any(isnan(CurrentRgb)) || any(isinf(CurrentRgb))) {
+        CurrentRgb = float3(0.0, 0.0, 0.0);
     }
 
     if (Push.ResetHistory != 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
-        return float4(CurrRgb, 1.0);
+        return float4(CurrentRgb, 1.0);
     }
 
     float2 Velocity =
         BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].SampleLevel(Input.Uv, 0.0).xy;
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
-        return float4(CurrRgb, 1.0);
+        return float4(CurrentRgb, 1.0);
     }
 
-    float2 PrevUv = Input.Uv - Velocity;
-    if (PrevUv.x < 0.0 || PrevUv.x > 1.0 || PrevUv.y < 0.0 || PrevUv.y > 1.0) {
-        return float4(CurrRgb, 1.0);
+    float2 PreviousUv = Input.Uv - Velocity;
+    if (PreviousUv.x < 0.0 || PreviousUv.x > 1.0 || PreviousUv.y < 0.0 || PreviousUv.y > 1.0) {
+        return float4(CurrentRgb, 1.0);
     }
 
     float3 M1 = float3(0.0, 0.0, 0.0);
@@ -72,7 +72,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                                       .rgb,
                                   float3(0.0, 0.0, 0.0));
             if (any(isnan(Neighbor)) || any(isinf(Neighbor))) {
-                Neighbor = CurrRgb;
+                Neighbor = CurrentRgb;
             }
             float3 Ycc = RgbToYCoCg(Neighbor);
             float W = 1.0 / (1.0 + max(Ycc.x, 0.0));
@@ -82,26 +82,26 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         }
     }
 
-    float InvWeight = 1.0 / max(WeightSum, 1e-5);
-    float3 Mean = M1 * InvWeight;
-    float3 StdDev = sqrt(max(M2 * InvWeight - Mean * Mean, float3(0.0, 0.0, 0.0)));
+    float InverseWeight = 1.0 / max(WeightSum, 1e-5);
+    float3 Mean = M1 * InverseWeight;
+    float3 StdDev = sqrt(max(M2 * InverseWeight - Mean * Mean, float3(0.0, 0.0, 0.0)));
     float3 BoxMin = Mean - StdDev * 1.25;
     float3 BoxMax = Mean + StdDev * 1.25;
 
     float3 HistoryRgb = max(BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
-                                .SampleLevel(PrevUv, 0.0)
+                                .SampleLevel(PreviousUv, 0.0)
                                 .rgb,
                             float3(0.0, 0.0, 0.0));
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
-        return float4(CurrRgb, 1.0);
+        return float4(CurrentRgb, 1.0);
     }
     float3 ClampedHistory = YCoCgToRgb(clamp(RgbToYCoCg(HistoryRgb), BoxMin, BoxMax));
 
-    float WCurr = 1.0 / (1.0 + max(dot(CurrRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
+    float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
-    float MotionLen = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    float Alpha = clamp(Push.BlendFactor + saturate(MotionLen * 0.05) * 0.25, 0.05, 0.5);
-    float Blend = (Alpha * WCurr) / max((1.0 - Alpha) * WHist + Alpha * WCurr, 1e-5);
-    float3 Resolved = lerp(ClampedHistory, CurrRgb, Blend);
+    float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
+    float Alpha = clamp(Push.BlendFactor + saturate(MotionLength * 0.05) * 0.25, 0.05, 0.5);
+    float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
+    float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, 1.0);
 }

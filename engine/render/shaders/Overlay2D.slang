@@ -36,10 +36,10 @@ OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
 
 [shader("fragment")]
 float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
-    float4 TexColor = float4(1.0, 1.0, 1.0, 1.0);
+    float4 TextureColor = float4(1.0, 1.0, 1.0, 1.0);
     if (Push.BindlessTextureIndex != 0xFFFFFFFFu) {
-        TexColor = BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)]
+        TextureColor = BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)]
                        .SampleLevel(Input.Uv, 0.0);
     }
-    return Input.Color * TexColor;
+    return Input.Color * TextureColor;
 }

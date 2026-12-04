@@ -121,7 +121,7 @@ class XConverterTest(unittest.TestCase):
         accessor = self.gltf["accessors"][accessor_index]
         view = self.gltf["bufferViews"][accessor["bufferView"]]
         size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[accessor["type"]]
-        fmt = "<%d%s" % (accessor["count"] * size, "I" if accessor["componentType"] == 5125 else "f")
+        fmt = f"<{accessor['count'] * size}{'I' if accessor['componentType'] == 5125 else 'f'}"
         values = struct.unpack_from(fmt, self.bin, view["byteOffset"])
         return [values[i : i + size] for i in range(0, len(values), size)] if size > 1 else list(values)
 
@@ -143,8 +143,8 @@ class XConverterTest(unittest.TestCase):
         # Source triangle (0,1,2) after the frame's +10 X translation, scaled by 0.08 and Z negated,
         # written as (a, c, b).
         expected = [(0.8, 0.0, 0.0), (0.88, 0.08, 0.0), (0.8, 0.08, 0.0)]
-        for got, want in zip(triangle, expected):
-            for g, w in zip(got, want):
+        for got, want in zip(triangle, expected, strict=True):
+            for g, w in zip(got, want, strict=True):
                 self.assertAlmostEqual(g, w, places=5)
         normals = self.read(quad["attributes"]["NORMAL"])
         for normal in normals:

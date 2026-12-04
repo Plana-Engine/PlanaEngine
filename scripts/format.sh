@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Formats (or checks) all tracked C++ sources with the repository .clang-format, then the repository
-# JSON data files (content/, games/) with scripts/format_json.py (canonical layout).
+# Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data files
+# (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (ruff.toml: `ruff format`
+# plus `ruff check`).
 #
 #   scripts/format.sh            # rewrite files in place
 #   scripts/format.sh --check    # exit 1 if any file is not formatted (used by CI)
 #   scripts/format.sh [--check] -- <files...>   # only the given files
 #
-# The pinned version is clang-format 22 (CI: 22.1.3). Override the binary with CLANG_FORMAT=...
+# The pinned versions are clang-format 22 (CI: 22.1.3) and ruff 0.16.9. Override the binaries with CLANG_FORMAT=...
+# and RUFF=...
 set -euo pipefail
 
 REQUIRED_MAJOR=22
+RUFF_VERSION=0.16.9
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
@@ -52,6 +55,29 @@ else
         "${PYTHON}" scripts/format_json.py "${JSON_MODE[@]}" -- "${JSON_FILES[@]}" || JSON_STATUS=$?
     fi
 fi
+
+if [ ${#FILES[@]} -eq 0 ]; then
+    mapfile -t PY_FILES < <(git ls-files -- '*.py')
+else
+    mapfile -t PY_FILES < <(printf '%s\n' "${FILES[@]}" | grep -E '\.py$' || true)
+fi
+PY_STATUS=0
+if [ ${#PY_FILES[@]} -ne 0 ]; then
+    RUFF="${RUFF:-ruff}"
+    if ! command -v "${RUFF}" >/dev/null 2>&1; then
+        echo "error: ${RUFF} not found (pip install ruff==${RUFF_VERSION})" >&2
+        exit 2
+    fi
+    if [ "${MODE}" = check ]; then
+        "${RUFF}" format --check "${PY_FILES[@]}" || PY_STATUS=1
+        "${RUFF}" check "${PY_FILES[@]}" || PY_STATUS=1
+        [ "${PY_STATUS}" -ne 0 ] && echo "error: Python is not ruff-clean. Run scripts/format.sh (or scripts/format.ps1); fix what ruff check still reports by hand." >&2
+    else
+        "${RUFF}" format "${PY_FILES[@]}" || PY_STATUS=$?
+        "${RUFF}" check --fix "${PY_FILES[@]}" || PY_STATUS=$?
+    fi
+fi
+[ "${JSON_STATUS}" -eq 0 ] && JSON_STATUS="${PY_STATUS}"
 
 if [ ${#FILES[@]} -eq 0 ]; then
     mapfile -t FILES < <(git ls-files -- '*.h' '*.hpp' '*.inl' '*.cpp' '*.cc')

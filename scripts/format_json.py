@@ -54,7 +54,7 @@ def _shortest_scientific(value: float, as_f32: bool) -> str:
     max_precision = 8 if as_f32 else 16
     text = ""
     for precision in range(max_precision + 1):
-        text = "%.*e" % (precision, value)
+        text = f"{value:.{precision}e}"
         parsed = float(text)
         if as_f32:
             try:

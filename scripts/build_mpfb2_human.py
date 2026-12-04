@@ -29,7 +29,9 @@ REQUIRED_FILES = {
     "base.obj": f"{MPFB_RAW_BASE}/3dobjs/base.obj",
     "rig.game_engine.json": f"{MPFB_RAW_BASE}/rigs/standard/rig.game_engine.json",
     "weights.game_engine.json": f"{MPFB_RAW_BASE}/rigs/standard/weights.game_engine.json",
-    "male_avg.target.gz": f"{MPFB_RAW_BASE}/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target.gz",
+    "male_avg.target.gz": (
+        f"{MPFB_RAW_BASE}/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target.gz"
+    ),
     "cauc_male.target.gz": f"{MPFB_RAW_BASE}/targets/macrodetails/caucasian-male-young.target.gz",
     "asian_male.target.gz": f"{MPFB_RAW_BASE}/targets/macrodetails/asian-male-young.target.gz",
     "blink_l.target.gz": f"{MPFB_RAW_BASE}/targets/expression/units/caucasian/eye-left-closure.target.gz",
@@ -143,10 +145,10 @@ def v_len(a):
 
 
 def v_norm(a):
-    l = v_len(a)
-    if l < 1e-9:
+    length = v_len(a)
+    if length < 1e-9:
         return [0.0, 1.0, 0.0]
-    return [a[0] / l, a[1] / l, a[2] / l]
+    return [a[0] / length, a[1] / length, a[2] / length]
 
 
 def quat_norm(q):
@@ -295,7 +297,7 @@ def main() -> None:
     group_vert_sets: dict[str, set[int]] = {}
     cur_group = "default"
 
-    with open(cache_dir / "base.obj", "r", encoding="utf-8") as f:
+    with open(cache_dir / "base.obj", encoding="utf-8") as f:
         for line in f:
             if line.startswith("v "):
                 p = line.split()

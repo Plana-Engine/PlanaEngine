@@ -56,7 +56,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float CenterDepth = SampleViewDepth(Uv);
     float CenterSize = ComputeCocRadiusPixels(CenterDepth);
 
-    float3 Accum = Center.rgb;
+    float3 Accumulated = Center.rgb;
     float Total = 1.0;
     float Step = max(Push.RadiusStepScale, 0.25);
     float Radius = Step;
@@ -73,11 +73,11 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
             TapSize = clamp(TapSize, 0.0, CenterSize * 2.0);
         }
         float Coverage = smoothstep(Radius - 0.5, Radius + 0.5, TapSize);
-        Accum += lerp(Accum / Total, TapColor, Coverage);
+        Accumulated += lerp(Accumulated / Total, TapColor, Coverage);
         Total += 1.0;
         Radius += Step / Radius;
         Angle += GoldenAngle;
     }
 
-    return float4(Accum / Total, Center.a);
+    return float4(Accumulated / Total, Center.a);
 }

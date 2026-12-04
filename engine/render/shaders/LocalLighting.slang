@@ -6,11 +6,10 @@
 
 // Cluster of a pixel: screen tile from the fragment position, exponential depth slice from the view depth
 // (matches render::ComputeLightClusterIndex).
-uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragCoord, float ViewDepth) {
-    uint TileX = min(uint(max(FragCoord.x * Globals.ViewportSizeAndInverse.z, 0.0) * float(Globals.ClusterTilesX)),
-                     Globals.ClusterTilesX - 1u);
-    uint TileY = min(uint(max(FragCoord.y * Globals.ViewportSizeAndInverse.w, 0.0) * float(Globals.ClusterTilesY)),
-                     Globals.ClusterTilesY - 1u);
+uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
+    float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
+    uint TileX = min(uint(TileUv.x * float(Globals.ClusterTilesX)), Globals.ClusterTilesX - 1u);
+    uint TileY = min(uint(TileUv.y * float(Globals.ClusterTilesY)), Globals.ClusterTilesY - 1u);
     float SliceF = log(max(ViewDepth, 1e-4)) * Globals.ClusterZParams.x + Globals.ClusterZParams.y;
     uint Slice = uint(clamp(SliceF, 0.0, float(Globals.ClusterSlices - 1u)));
     return (Slice * Globals.ClusterTilesY + TileY) * Globals.ClusterTilesX + TileX;
@@ -28,12 +27,12 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     float3 ToLight = Light.PositionAndRange.xyz - P;
     float DistanceSquared = dot(ToLight, ToLight);
     float Range = Light.PositionAndRange.w;
-    float RangeSq = Range * Range;
-    if (DistanceSquared >= RangeSq) {
+    float RangeSquared = Range * Range;
+    if (DistanceSquared >= RangeSquared) {
         return false;
     }
     OutL = ToLight * rsqrt(max(DistanceSquared, 1e-8));
-    float Ratio = DistanceSquared / RangeSq;
+    float Ratio = DistanceSquared / RangeSquared;
     float Window = saturate(1.0 - Ratio * Ratio);
     float Atten = (Window * Window) / max(DistanceSquared, 0.01);
     if (Light.RadianceAndType.w > 0.5) {
@@ -60,9 +59,9 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     float Texel = Globals.LocalShadowAtlasTexel;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
-    float TanOuter = sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
-    float Dist = length(Light.PositionAndRange.xyz - P);
-    float TexelWorld = Dist * (2.0 * TanOuter) / TileTexels;
+    float TangentOuter = sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
+    float Distance = length(Light.PositionAndRange.xyz - P);
+    float TexelWorld = Distance * (2.0 * TangentOuter) / TileTexels;
     float3 Biased = P + GeomN * (TexelWorld * 1.5);
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
@@ -93,9 +92,9 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
 }
 
 // Offset and count of the pixel's cluster in ClusterLightIndexBindless.
-uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragCoord, float3 CameraRelativePosition) {
+uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
-    uint Cluster = ComputeLocalLightCluster(Globals, FragCoord, ViewDepth);
+    uint Cluster = ComputeLocalLightCluster(Globals, FragmentCoordinate, ViewDepth);
     uint OffsetSlot = Cluster * 2u;
     return uint2(ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot],
                  ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot + 1u]);
@@ -106,11 +105,11 @@ uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
 }
 
 // Cook-Torrance GGX from every local light of the pixel's cluster (same BRDF as the sun term).
-float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 GeomN,
+float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
                               float3 V, float3 DiffuseAlbedo, float3 F0, float Roughness) {
     float3 Sum = float3(0.0, 0.0, 0.0);
     float NdotV = max(dot(N, V), 1e-4);
-    uint2 OffsetCount = LoadLocalLightCluster(Globals, FragCoord, P);
+    uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
         float3 L;
@@ -127,23 +126,23 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragCoord, float3 
         float NdotH = saturate(dot(N, H));
         float VdotH = saturate(dot(V, H));
         float D = DistributionGgx(NdotH, Roughness);
-        float Vis = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
+        float Visibility = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
         float3 F = FresnelSchlick(VdotH, F0);
         float3 Kd = 1.0 - F;
-        Sum += (Kd * (DiffuseAlbedo / Pi) + D * Vis * F) * Radiance * NdotL;
+        Sum += (Kd * (DiffuseAlbedo / Pi) + D * Visibility * F) * Radiance * NdotL;
     }
     return Sum;
 }
 
 // Toon fill / color lights: every local light except the Toon key light adds a ramp-banded soft color term plus a
 // back-light rim, so stage colors show on characters while the key light alone shapes the face shadow.
-float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragCoord, float3 P, float3 N, float3 GeomN,
+float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
                                float3 V, float3 BaseColor, uint SkipLightIndex) {
     float3 Sum = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
     float DiffuseScale = Globals.ToonLightParams.x / Pi;
-    uint2 OffsetCount = LoadLocalLightCluster(Globals, FragCoord, P);
+    uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         uint LightIndex = LoadClusterLightIndex(Globals, OffsetCount.x + Item);
         if (LightIndex == SkipLightIndex) {
