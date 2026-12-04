@@ -479,7 +479,6 @@ PlanaEngine/
 - **목적**: 예전에는 필드마다 JSON 키와 C++ 이름을 따로 적어서 씬 컴포넌트는 `snake_case`, 튜닝 파일은 `PascalCase`, 툰 파일은 중첩 멤버를 줄인 이름(`RampSkinDeepThreshold` = `RampSkin.DeepShadowThreshold`)으로 제각각이었고, 패치는 두 철자를 모두 받았습니다. 이제 C++ 이름만 보면 키를 정확히 알 수 있습니다.
 - **규칙**: `TypeBuilder::Field("Member", &Type::Member, ...)`(중첩은 `Field("Outer.Inner", &Type::Outer, &InnerType::Inner, ...)`)만 씁니다. 키는 `core::JsonKeyFromCppName`이 만듭니다: 대문자 앞에 `_`, `.`은 `_`, 전부 소문자(`ChassisMassKg` → `chassis_mass_kg`, `Shading.AmbientScale` → `shading_ambient_scale`). `TypeDescriptor::FindField`와 패치는 이 키만 받습니다.
 - **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
-- **로컬 파일 옮기기(2026-12-04 변경)**: 이 변경으로 튜닝 키가 `PascalCase`에서 `snake_case`로, `Timeline`의 `clip`/`camera_clip`/`audio`가 `clip_path`/`camera_clip_path`/`audio_path`로 바뀌었습니다. 커밋되지 않은 로컬 씬·튜닝 파일(`content/local/` 등)은 `python3 scripts/migrate_json_keys_2026_12.py <파일이나 폴더>`로 옮깁니다.
 
 ### `names`: 이름
 - **목적**: 에이전트와 JSON 파일은 이름만 봅니다. 한 단어가 두 뜻이거나(`CharMat`은 물리 재질, `LocalMat`은 행렬), 단위나 수명이 이름에 없으면 AI가 추측하다 틀립니다. 그래서 이름 규칙은 문서보다 검사에 두고, 검사가 실패할 때 바꿀 이름을 알려 줍니다.
