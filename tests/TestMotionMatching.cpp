@@ -266,7 +266,9 @@ MatchedWalk RunMatchedWalk() {
     MatchedWalk Result;
     f32 SkateSum = 0.0f;
     int SkateSamples = 0;
-    core::Vec3 PreviousLowFoot{0.0f};
+    core::Vec3 PreviousLeft{0.0f};
+    core::Vec3 PreviousRight{0.0f};
+    bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
     for (int Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
@@ -302,14 +304,18 @@ MatchedWalk RunMatchedWalk() {
         REQUIRE(RightFoot >= 0);
         const core::Vec3 Left = Position + Rotation * core::Vec3{Model[static_cast<usize>(LeftFoot)][3]};
         const core::Vec3 Right = Position + Rotation * core::Vec3{Model[static_cast<usize>(RightFoot)][3]};
-        const core::Vec3 LowFoot = (Left.y < Right.y) ? Left : Right;
+        // The lower foot carries the weight; a tick where the other foot becomes the lower one is a step, not a
+        // slide, so only ticks where the same foot stays lower count.
+        const bool LeftLower = Left.y < Right.y;
         const bool Steady = (TimeSec > 1.8f && TimeSec < 2.9f) || (TimeSec > 4.8f && TimeSec < 6.4f);
-        if (Steady && HasPreviousFoot) {
-            SkateSum +=
-                glm::length(core::Vec2{LowFoot.x - PreviousLowFoot.x, LowFoot.z - PreviousLowFoot.z}) / DeltaSec;
+        if (Steady && HasPreviousFoot && LeftLower == PreviousLeftLower) {
+            const core::Vec3 Delta = LeftLower ? Left - PreviousLeft : Right - PreviousRight;
+            SkateSum += glm::length(core::Vec2{Delta.x, Delta.z}) / DeltaSec;
             ++SkateSamples;
         }
-        PreviousLowFoot = LowFoot;
+        PreviousLeft = Left;
+        PreviousRight = Right;
+        PreviousLeftLower = LeftLower;
         HasPreviousFoot = true;
     }
     const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Entity);
