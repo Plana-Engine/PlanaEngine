@@ -286,9 +286,22 @@ void ApplyDevToolsTheme(ImGuiStyle& Style) {
     Colors[ImGuiCol_TabActive] = ImVec4{0.22f, 0.35f, 0.54f, 1.00f};
 }
 
+void MergeGlyphFont(ImGuiIO& Io, const char* FontPath) {
+    Io.Fonts->AddFontDefault();
+    ImFontConfig Merge;
+    Merge.MergeMode = true;
+    // Size 0 follows the default font's size. The default font has no explicit size, and ImGui asserts when a font
+    // with one is merged into it.
+    (void)Io.Fonts->AddFontFromFileTTF(FontPath, 0.0f, &Merge);
+}
+
 // The default ImGui font has Latin glyphs only; merge a system font so Korean chat and scene text render. Only
 // glyphs missing from the default font come from it, so English UI text looks the same.
-void AddKoreanGlyphFont(ImGuiIO& Io) {
+void AddGlyphFont(ImGuiIO& Io, const std::string& FontPath) {
+    if (!FontPath.empty()) {
+        MergeGlyphFont(Io, FontPath.c_str());
+        return;
+    }
 #if defined(_WIN32)
     const std::array<const char*, 1> Candidates{R"(C:\Windows\Fonts\malgun.ttf)"};
 #else
@@ -301,10 +314,7 @@ void AddKoreanGlyphFont(ImGuiIO& Io) {
     std::error_code Error;
     for (const char* Candidate : Candidates) {
         if (std::filesystem::is_regular_file(Candidate, Error)) {
-            Io.Fonts->AddFontDefault();
-            ImFontConfig Merge;
-            Merge.MergeMode = true;
-            (void)Io.Fonts->AddFontFromFileTTF(Candidate, 13.0f, &Merge);
+            MergeGlyphFont(Io, Candidate);
             return;
         }
     }
@@ -1441,7 +1451,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Io.BackendRendererName = "plana_overlay2d_bindless";
 
     ApplyDevToolsTheme(ImGui::GetStyle());
-    AddKoreanGlyphFont(Io);
+    AddGlyphFont(Io, Config.GlyphFontPath);
     Impl->ChatPanel = std::make_unique<AiChatPanel>(TargetRuntime);
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();

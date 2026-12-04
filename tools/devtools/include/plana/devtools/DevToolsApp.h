@@ -26,6 +26,8 @@ struct DevToolsConfig {
     // Game project registry used for scene handoff (cmake/PlanaGameProject.cmake). Empty = `projects.json`
     // next to the running executable.
     std::string ProjectRegistryPath;
+    // Font file that fills glyphs the default UI font lacks. Empty = the system's Korean font, if it has one.
+    std::string GlyphFontPath;
 };
 
 // Instance-owned Dear ImGui DevTools session attached to a plana::runtime::Runtime.

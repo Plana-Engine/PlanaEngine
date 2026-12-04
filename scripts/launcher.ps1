@@ -231,7 +231,8 @@ function Get-GameProjects {
             }
         }
     }
-    return ,$Projects
+    # No unary comma: callers also pipe this, and a wrapped array would reach them as one item.
+    return $Projects
 }
 
 function Get-ProjectExe {
