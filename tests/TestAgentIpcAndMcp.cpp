@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -19,6 +20,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -26,6 +28,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -1399,5 +1402,180 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
     CHECK(First.second == Second.second);
     CHECK(First.first == Second.first);
 
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress", "[agent][ai_chat][undo]") {
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    {
+        AgentSceneFixture Fixture("plana_agent_undo_turn");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::agent::AgentUndoJournal Journal;
+        Dispatcher.SetUndoJournal(&Journal);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
+            nlohmann::json Result;
+            int ErrorCode = 0;
+            std::string Error;
+            INFO(Method << " " << Params.dump() << " -> " << Error);
+            REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+            return Result;
+        };
+        const auto Find = [&LiveWorld](std::string_view Name) {
+            return LiveWorld.FindEntityByName(Name);
+        };
+        const auto PositionOf = [&LiveWorld](plana::world::EntityId Entity) {
+            const auto* Transform = LiveWorld.TryGet<plana::world::TransformComponent>(Entity);
+            REQUIRE(Transform != nullptr);
+            return Transform->Position;
+        };
+        const plana::world::EntityId Post = Find("Post");
+        const plana::world::EntityId Mover = Find("Mover");
+        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetTuning().GetEngineParams().CameraMoveSpeed;
+
+        // A turn that patches, renames, spawns and tunes, while the simulation runs.
+        Journal.BeginTurn(Fixture.Engine);
+        (void)Invoke(
+            "entity.patch",
+            {{"name", "Post"}, {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
+        );
+        (void)Invoke("entity.patch", {{"name", "Post"}, {"set_tag", "edited"}});
+        (void)Invoke("entity.spawn", {{"name", "Extra"}});
+        (void)Invoke("tuning.patch", {{"engine", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
+        (void)Invoke("sim.step", {{"frames", 30}});
+        CHECK(Journal.EndTurn());
+        const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();
+        CHECK(Summary.EntityCount == 2u);
+        CHECK(Summary.TuningDomainCount == 1u);
+        CHECK_FALSE(Summary.SceneReplaced);
+        const double MoverXAfterTurn = PositionOf(Mover).X;
+        REQUIRE(MoverXAfterTurn > 0.1);
+
+        const plana::agent::AgentUndoResult Undone = Journal.UndoLastTurn(Fixture.Engine);
+        CHECK(Undone.Problems.empty());
+        CHECK(Undone.EntitiesRestored == 1u);
+        CHECK(Undone.EntitiesRemoved == 1u);
+        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"engine"});
+        CHECK(PositionOf(Post).X == 0.0);
+        CHECK(PositionOf(Post).Z == 5.0);
+        CHECK(LiveWorld.TryGet<plana::world::NameComponent>(Post)->Tag.empty());
+        CHECK_FALSE(Find("Extra").IsValid());
+        CHECK(Fixture.Engine.GetTuning().GetEngineParams().CameraMoveSpeed == CameraSpeedBefore);
+        CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+        CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
+        CHECK(Journal.GetTurnCount() == 0u);
+
+        // Destroying an entity and removing a component come back too.
+        Journal.BeginTurn(Fixture.Engine);
+        (void)Invoke("entity.patch", {{"name", "Post"}, {"destroy", true}});
+        (void)Invoke("entity.patch", {{"name", "Mover"}, {"remove_components", {"KinematicMotion"}}});
+        CHECK(Journal.EndTurn());
+        REQUIRE_FALSE(Find("Post").IsValid());
+        REQUIRE(LiveWorld.TryGet<plana::world::KinematicMotionComponent>(Mover) == nullptr);
+        CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+        const plana::world::EntityId RestoredPost = Find("Post");
+        REQUIRE(RestoredPost.IsValid());
+        CHECK(LiveWorld.GetUuid(RestoredPost).ToString() == "018f3a10-0000-4000-8000-0000000000c2");
+        CHECK(PositionOf(RestoredPost).Z == 5.0);
+        const auto* Motion = LiveWorld.TryGet<plana::world::KinematicMotionComponent>(Mover);
+        REQUIRE(Motion != nullptr);
+        CHECK(Motion->LinearVelocity.x == 1.0f);
+        CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+
+        // A turn that only looks changes nothing and is not kept.
+        Journal.BeginTurn(Fixture.Engine);
+        (void)Invoke("world.query", nlohmann::json::object());
+        CHECK_FALSE(Journal.EndTurn());
+
+        // Edits before a scene reload cannot come back; undo says so.
+        Journal.BeginTurn(Fixture.Engine);
+        (void)Invoke("entity.patch", {{"name", "Post"}, {"set_tag", "before reload"}});
+        (void)Invoke("scene.reload", nlohmann::json::object());
+        CHECK(Journal.EndTurn());
+        CHECK(Journal.GetLastTurnSummary().SceneReplaced);
+        CHECK_FALSE(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+
+        Dispatcher.SetUndoJournal(nullptr);
+    }
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][log]") {
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    {
+        AgentSceneFixture Fixture("plana_agent_log_read");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+
+        PLANA_LOG_WARN("AgentLogTest", "log read marker {}", 42);
+        REQUIRE(Dispatcher.InvokeMethod("log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error));
+        REQUIRE(Result["lines"].size() == 1u);
+        CHECK(Result["lines"][0]["level"] == "WARN");
+        CHECK(Result["lines"][0]["category"] == "AgentLogTest");
+        CHECK(Result["lines"][0]["message"] == "log read marker 42");
+        CHECK(Result["lines"][0]["source"].get<std::string>().starts_with("TestAgentIpcAndMcp.cpp:"));
+        const std::uint64_t Last = Result["last_sequence"].get<std::uint64_t>();
+
+        // Only lines after the cursor; info lines only when asked for.
+        PLANA_LOG_INFO("AgentLogTest", "log read info marker");
+        REQUIRE(Dispatcher.InvokeMethod("log.read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
+        for (const nlohmann::json& Line : Result["lines"]) {
+            CHECK(Line["message"] != "log read info marker");
+        }
+        REQUIRE(Dispatcher.InvokeMethod(
+            "log.read",
+            {{"after_sequence", Last}, {"min_level", "info"}, {"contains", "log read info marker"}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(Result["lines"].size() == 1u);
+
+        CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
+    }
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE("sim.set_speed slows the simulation and is refused out of range", "[agent][simulation]") {
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+    {
+        AgentSceneFixture Fixture("plana_agent_play_speed");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const plana::world::EntityId Mover = LiveWorld.FindEntityByName("Mover");
+        const auto MoverX = [&LiveWorld, Mover] {
+            return LiveWorld.TryGet<plana::world::TransformComponent>(Mover)->Position.X;
+        };
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+
+        // Mover goes 1 m/s; at half speed 60 deterministic frames move it half a meter.
+        REQUIRE(Dispatcher.InvokeMethod("sim_set_speed", {{"speed", 0.5}}, Result, ErrorCode, Error));
+        CHECK(Result["speed"] == 0.5);
+        CHECK(Result["previous_speed"] == 1.0);
+        CHECK(Fixture.Engine.GetPlaySpeed() == 0.5);
+        REQUIRE(Dispatcher.InvokeMethod("sim.step", {{"frames", 60}}, Result, ErrorCode, Error));
+        CHECK(MoverX() == Catch::Approx(0.5).margin(1.0e-6));
+
+        // The deterministic clock keeps one tick per frame under fast forward.
+        REQUIRE(Dispatcher.InvokeMethod("sim.set_speed", {{"speed", 2.0}}, Result, ErrorCode, Error));
+        REQUIRE(Dispatcher.InvokeMethod("sim.step", {{"frames", 60}}, Result, ErrorCode, Error));
+        CHECK(MoverX() == Catch::Approx(1.5).margin(1.0e-6));
+        CHECK(Fixture.Engine.Inspect()["play_speed"] == 2.0);
+
+        CHECK_FALSE(Dispatcher.InvokeMethod("sim.set_speed", {{"speed", 10.0}}, Result, ErrorCode, Error));
+        CHECK_FALSE(Dispatcher.InvokeMethod("sim.set_speed", nlohmann::json::object(), Result, ErrorCode, Error));
+        CHECK(Fixture.Engine.GetPlaySpeed() == 2.0);
+        Fixture.Engine.SetPlaySpeed(1.0);
+    }
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

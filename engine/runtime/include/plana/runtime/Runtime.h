@@ -20,6 +20,7 @@
 namespace plana::core {
 class JobSystem;
 class LinearAllocator;
+class LogHistory;
 }  // namespace plana::core
 
 namespace plana::platform {
@@ -227,6 +228,17 @@ public:
     // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs tick snapshots (planned).
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
+    // Play speed for watching the game (DevTools F7/F8, agent `sim.set_speed`), clamped to [MinPlaySpeed,
+    // MaxPlaySpeed]. Below 1 every tick advances a shorter time (smooth slow motion); above 1 more ticks run per
+    // frame at the normal step, so physics keeps its usual step size (the headless deterministic clock keeps one tick
+    // per frame and ignores fast forward). Not saved anywhere and independent of the `simulation_speed_scale` tuning
+    // (both multiply). Sound plays only at real-time speed.
+    static constexpr f64 MinPlaySpeed = 0.05;
+    static constexpr f64 MaxPlaySpeed = 4.0;
+    void SetPlaySpeed(f64 Speed) noexcept;
+    [[nodiscard]] f64 GetPlaySpeed() const noexcept;
+    // The newest log lines of this process (agent `log.read`, DevTools AI chat problem count).
+    [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
 
     // Rebuild and restart for the DevTools AI chat: a host that can rebuild and relaunch this process (the chat
     // panel) marks itself available; the agent command `engine.rebuild_restart` then records a request that the
@@ -321,6 +333,11 @@ public:
     );
     // Drops the override of one material, or of every material when MaterialPath is empty; returns how many.
     u32 ResetMaterialOverrides(std::string_view MaterialPath);
+    // Every live override as {material path: values in the rule vocabulary}, and putting such a set back in place of
+    // all current overrides (undo of an AI chat turn). Restore fails on a material that no longer exists, after
+    // restoring the rest.
+    [[nodiscard]] nlohmann::json CaptureMaterialOverrides() const;
+    [[nodiscard]] bool RestoreMaterialOverrides(const nlohmann::json& Overrides, std::string& OutError);
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached

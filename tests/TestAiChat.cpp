@@ -9,10 +9,13 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/platform/ChildProcess.h"
@@ -457,3 +460,129 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     std::filesystem::remove_all(Directory);
 }
 #endif
+
+namespace {
+
+void WriteText(const std::filesystem::path& Path, std::string_view Text) {
+    std::filesystem::create_directories(Path.parent_path());
+    std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
+    Stream << Text;
+}
+
+[[nodiscard]] std::string ReadText(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path, std::ios::binary);
+    std::stringstream Text;
+    Text << Stream.rdbuf();
+    return Text.str();
+}
+
+// Runs git in Directory and waits for it; true when it exits with 0.
+[[nodiscard]] bool Git(const std::filesystem::path& Directory, std::vector<std::string> Arguments) {
+    Arguments.insert(
+        Arguments.begin(),
+        {"-c", "user.name=plana-test", "-c", "user.email=plana-test@example.invalid", "-c", "commit.gpgsign=false"}
+    );
+    plana::platform::ChildProcess Process;
+    std::string Error;
+    if (!Process.Start(
+            plana::platform::ProcessLaunchRequest{
+                .ExecutablePath = plana::platform::FindExecutableOnPath("git"),
+                .Arguments = std::move(Arguments),
+            },
+            Directory.string(),
+            Error
+        )) {
+        return false;
+    }
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (std::chrono::steady_clock::now() < Deadline) {
+        (void)Process.TakeOutputLines();
+        (void)Process.TakeErrorLines();
+        const std::optional<int> ExitCode = Process.GetExitCode();
+        if (ExitCode.has_value()) {
+            return *ExitCode == 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[agent][ai_chat][undo]") {
+    if (plana::platform::FindExecutableOnPath("git").empty()) {
+        SKIP("git is not on PATH");
+    }
+    const std::filesystem::path Root = plana::test::MakeUniqueTemporaryPath("plana_ai_chat_checkpoint");
+    const std::filesystem::path Repository = Root / "repo";
+    const std::filesystem::path Storage = Root / "undo";
+    std::error_code Ignored;
+    std::filesystem::remove_all(Root, Ignored);
+    std::filesystem::create_directories(Repository);
+    REQUIRE(Git(Repository, {"init", "-q"}));
+    WriteText(Repository / "committed.txt", "a");
+    WriteText(Repository / "dirty.txt", "b");
+    WriteText(Repository / "gone.txt", "g");
+    REQUIRE(Git(Repository, {"add", "-A"}));
+    REQUIRE(Git(Repository, {"commit", "-q", "-m", "base"}));
+    WriteText(Repository / "dirty.txt", "b2");  // changed before the reply, not committed
+
+    plana::agent::AiChatCodeCheckpoint Checkpoint;
+    std::string Error;
+    REQUIRE(plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string(), Checkpoint, Error));
+    REQUIRE(Checkpoint.DirtyBefore.size() == 1u);
+
+    // The reply edits, creates and deletes files.
+    WriteText(Repository / "committed.txt", "a2");
+    WriteText(Repository / "dirty.txt", "b3");
+    WriteText(Repository / "new.txt", "n");
+    WriteText(Repository / "src" / "Added.cpp", "int Value = 1;");
+    std::filesystem::remove(Repository / "gone.txt");
+    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint, Error));
+    CHECK_FALSE(Checkpoint.HeadMoved);
+    REQUIRE(Checkpoint.Changed.size() == 5u);
+    const auto OriginOf = [&Checkpoint](std::string_view Path) {
+        const auto Found = std::ranges::find(Checkpoint.Changed, Path, &plana::agent::AiChatChangedFile::Path);
+        REQUIRE(Found != Checkpoint.Changed.end());
+        return Found->Origin;
+    };
+    CHECK(OriginOf("committed.txt") == plana::agent::AiChatFileOrigin::Committed);
+    CHECK(OriginOf("gone.txt") == plana::agent::AiChatFileOrigin::Committed);
+    CHECK(OriginOf("dirty.txt") == plana::agent::AiChatFileOrigin::Saved);
+    CHECK(OriginOf("new.txt") == plana::agent::AiChatFileOrigin::Missing);
+    CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileOrigin::Missing);
+
+    // The list survives a restart.
+    REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}, Error));
+    const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =
+        plana::agent::ReadAiChatCodeCheckpoints(Storage.string());
+    REQUIRE(Loaded.size() == 1u);
+    REQUIRE(Loaded.front().Changed.size() == 5u);
+
+    // A file edited again after the reply is left alone; the rest go back.
+    WriteText(Repository / "new.txt", "n, edited by the person");
+    const plana::agent::AiChatCodeUndoResult Result = plana::agent::UndoAiChatCodeCheckpoint(Loaded.front());
+    CHECK(Result.Problems.empty());
+    CHECK(Result.Skipped == std::vector<std::string>{"new.txt"});
+    CHECK(Result.Restored.size() == 4u);
+    CHECK(Result.NeedsRebuild);
+    CHECK(ReadText(Repository / "committed.txt") == "a");
+    CHECK(ReadText(Repository / "dirty.txt") == "b2");
+    CHECK(ReadText(Repository / "gone.txt") == "g");
+    CHECK_FALSE(std::filesystem::exists(Repository / "src" / "Added.cpp"));
+    CHECK(ReadText(Repository / "new.txt") == "n, edited by the person");
+
+    // A reply that committed is not undone.
+    REQUIRE(plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string(), Checkpoint, Error));
+    WriteText(Repository / "committed.txt", "a3");
+    REQUIRE(Git(Repository, {"commit", "-q", "-am", "second"}));
+    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint, Error));
+    CHECK(Checkpoint.HeadMoved);
+    CHECK_FALSE(plana::agent::UndoAiChatCodeCheckpoint(Checkpoint).Problems.empty());
+    CHECK(ReadText(Repository / "committed.txt") == "a3");
+
+    CHECK(plana::agent::IsRebuildFile("engine/core/src/Log.cpp"));
+    CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
+    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/engine_tuning.json"));
+    std::filesystem::remove_all(Root, Ignored);
+}

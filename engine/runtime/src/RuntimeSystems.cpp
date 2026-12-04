@@ -61,8 +61,10 @@ bool Runtime::RegisterEngineSystems() {
             // other speed (paused, slow motion, fast forward) would under- or overfill the output ring: it plays
             // silence until real time resumes. The clock and timelines advance the same either way.
             if (Self->Audio.IsDeviceRunning()) {
-                const bool RealTime = std::abs(Self->CurrentTick.SimSpeed - 1.0) < 1.0e-6;
-                Self->Audio.SetOutputSuspended(!RealTime, audio::AudioPacerConfig{}.TargetBufferedFrames);
+                Self->Audio.SetOutputSuspended(
+                    !Self->CurrentTick.RealTime,
+                    audio::AudioPacerConfig{}.TargetBufferedFrames
+                );
             }
             u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDeltaSec);
             while (Frames > 0u) {

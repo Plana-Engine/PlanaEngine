@@ -29,6 +29,9 @@ struct TuningDomainEntry {
     std::function<bool(const platform::VirtualFileSystem&, std::string_view, std::string&)> LoadFromFileFunction;
     std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFunction;
     std::function<u64()> GetRevisionFunction;
+    // Whole domain state in its file format; LoadFromJsonFunction takes it back (undo of an AI chat turn). Optional:
+    // a domain without it cannot be undone.
+    std::function<nlohmann::json()> SnapshotFunction;
 
     // Optional reflection editing hook for generic DevTools tuning UI (zero domain hardcoding).
     const core::TypeDescriptor* ProfileTypeDescriptor = nullptr;
@@ -99,6 +102,9 @@ void RegisterProfiledTuningDomain(
         };
     Entry.GetRevisionFunction = [&Store]() {
         return Store.GetRevision();
+    };
+    Entry.SnapshotFunction = [&Store]() {
+        return Store.ToJson();
     };
     Entry.ProfileTypeDescriptor = &ParamsType::DescribeType();
     Entry.ListProfileNamesFunction = [&Store]() {
