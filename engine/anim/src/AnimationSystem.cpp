@@ -841,8 +841,9 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     return Best;
 }
 
-// The walk cycle phase whose feet continue the last pose of a finished turn or jump.
-void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+// The walk cycle phase whose feet continue the last pose of a finished turn or jump. With Standing, only where the
+// feet are counts: the character starts to walk with one foot planted and the other passing it.
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing = false) {
     constexpr i32 PhaseSteps = 24;
     AnimationWorkerScratch& Scratch = WorkerScratch;
     AnimationRuntimeComponent& Run = *Item.Carried;
@@ -853,8 +854,8 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Strongest = Index;
         }
     }
-    if (Run.BlendWeights.empty()) {
-        // Coming from another state: the cycle closest to the current velocity.
+    if (Run.BlendWeights.empty() || Standing) {
+        // Coming from another state or from standing: the cycle closest to the current velocity.
         f32 ClosestMps = std::numeric_limits<f32>::infinity();
         for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
             const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
@@ -870,7 +871,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
     const FootPoseFeature Shown =
         MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
-    const ResolvedClipRef& Ref = Item.GraphSamples2D[Strongest].Ref;
+    const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (i32 Step = 0; Step < PhaseSteps; ++Step) {
         const f32 Phase = static_cast<f32>(Step) / static_cast<f32>(PhaseSteps);
@@ -885,12 +886,37 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch,
             nullptr
         );
-        const f32 DistanceM =
-            FootPoseDistanceM(Shown, MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch));
+        FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
+        if (Standing) {
+            Candidate.VelocitiesMps = Shown.VelocitiesMps;
+        }
+        const f32 DistanceM = FootPoseDistanceM(Shown, Candidate);
         if (DistanceM < BestDistanceM) {
             BestDistanceM = DistanceM;
             Item.Animator->NormalizedPhase = Phase;
         }
+    }
+}
+
+// Walking off from standing starts the walk cycle at the step the standing feet can take.
+void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
+    constexpr f32 StartSpeedMps = 0.05f;
+    constexpr f32 StandingWeight = 0.01f;
+    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    if (SafeDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
+        Run.BlendWeights.size() != Item.GraphSamples2D.size() || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Run.PreviousLocalPoses.size() != JointCount) {
+        return;
+    }
+    f32 MovingWeight = 0.0f;
+    for (usize Index = 0; Index < Run.BlendWeights.size(); ++Index) {
+        MovingWeight += glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f ? Run.BlendWeights[Index] : 0.0f;
+    }
+    if (MovingWeight < StandingWeight) {
+        MatchPhaseToShownPose(Item, SafeDeltaSec, true);
     }
 }
 
@@ -1046,6 +1072,7 @@ void SampleAnimationGraphPose(
         if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
             QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
         }
+        MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
         EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
         SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;

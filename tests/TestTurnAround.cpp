@@ -245,4 +245,25 @@ TEST_CASE("Standard mannequin: a running jump leaves from the foot on the ground
     CHECK(Standing.Step(0.0f).StateMovingClip == -1);
 }
 
+TEST_CASE(
+    "Standard mannequin: walking off always starts with the step the standing feet can take",
+    "[anim][mannequin]"
+) {
+    const QuietLog Quiet;
+    std::vector<f32> FirstPhases;
+    for (const f32 StalePhase : {0.0f, 0.25f, 0.5f, 0.75f}) {
+        MannequinDriver Driver;
+        for (int Tick = 0; Tick < 10; ++Tick) {
+            Driver.Step(0.0f);
+        }
+        auto* Animator = Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity);
+        Animator->NormalizedPhase = StalePhase;
+        Driver.Step(1.6f);
+        FirstPhases.push_back(Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->NormalizedPhase);
+    }
+    for (const f32 Phase : FirstPhases) {
+        CHECK(Phase == Catch::Approx(FirstPhases.front()).margin(0.01));
+    }
+}
+
 #endif
