@@ -35,6 +35,9 @@ struct FootLockComponent {
     // A foot that moves fast over the ground (a sharp turn sweeping it around) is raised to at least this height, so
     // it steps instead of sliding.
     f32 SwingClearanceM = 0.06f;
+    // A character that has come to rest with a foot farther than this from its standing pose steps it back, one foot
+    // at a time. 0 leaves the feet where they stopped.
+    f32 SettleStepDistanceM = 0.05f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -91,12 +94,15 @@ struct FootLockFootState {
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
     core::WorldPosition64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
+    f32 PreviousHeightM = 0.0f;
     // World offset from the clip's foot to the shown foot, fading out after a release.
     core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
     core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};
     // Height added to a low foot that moves fast, with its spring velocity.
     f32 LiftM = 0.0f;
     f32 LiftVelocityMps = 0.0f;
+    // Stepping back to the standing pose after a stop.
+    bool Settling = false;
 };
 
 // Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).
@@ -112,6 +118,8 @@ struct LocomotionAdjustmentState {
     core::Vec2 LeanRad{0.0f, 0.0f};
     core::Vec2 LeanVelocityPerSec{0.0f, 0.0f};
     f32 StrideRatio = 1.0f;
+    // How long the character has been standing still on the ground.
+    f32 StandingSec = 0.0f;
     // Landing absorption: speed of the fall still in progress, and the hips drop (negative) with its spring velocity.
     bool Airborne = false;
     f32 FallSpeedMps = 0.0f;

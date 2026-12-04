@@ -25,6 +25,15 @@ constexpr f32 ClipContactReachScale = 2.5f;
 // A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows with a short spring.
 constexpr f32 FullSwingSpeedRatio = 3.0f;
 constexpr f32 LiftHalfLifeSec = 0.025f;
+// The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
+constexpr f32 LiftLookaheadSec = 0.05f;
+
+// Settling step after a stop: starts once the character stood still this long, and ends this close to its pose.
+constexpr f32 StandingSpeedMps = 0.1f;
+constexpr f32 SettleDelaySec = 0.15f;
+constexpr f32 SettleHalfLifeSec = 0.09f;
+constexpr f32 SettledDistanceM = 0.01f;
+constexpr f32 SettleLiftPerM = 0.5f;
 
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
@@ -174,20 +183,32 @@ void UpdateFootLock(
                     Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
                 Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
             }
-        } else if (Contact) {
+        } else if (Contact && !Foot.Settling) {
             Foot.Locked = true;
             Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
             Foot.ReleaseOffsetM = core::Vec3{0.0f};
             Foot.ReleaseVelocityMps = core::Vec3{0.0f};
         }
         if (!Foot.Locked) {
-            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
+            const f32 HalfLifeSec = Foot.Settling ? SettleHalfLifeSec : Settings.ReleaseHalfLifeSec;
+            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, HalfLifeSec, Frame.DeltaSec);
+            Foot.Settling = Foot.Settling && glm::length(Foot.ReleaseOffsetM) > SettledDistanceM;
         }
         f32 LiftGoalM = 0.0f;
         if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
             const f32 Swing =
                 glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
-            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - SupportModel.y);
+            const f32 SinkMps = std::min(0.0f, SupportModel.y - Foot.PreviousHeightM) / Frame.DeltaSec;
+            const f32 HeightAheadM = std::max(0.0f, SupportModel.y + (SinkMps * LiftLookaheadSec));
+            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportModel.y, HeightAheadM));
+        }
+        if (Foot.Settling) {
+            const f32 ToGoM = glm::length(Foot.ReleaseOffsetM) - SettledDistanceM;
+            LiftGoalM = std::min(Settings.SwingClearanceM, SettleLiftPerM * ToGoM);
+        }
+        if (Frame.Grounded) {
+            // A blend between a crouched and an upright pose can push the foot through the floor.
+            LiftGoalM = std::max(LiftGoalM, -SupportModel.y);
         }
         core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
         core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
@@ -195,6 +216,7 @@ void UpdateFootLock(
         Foot.LiftM = std::max(0.0f, Lift.y);
         Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
+        Foot.PreviousHeightM = SupportModel.y;
         Foot.HasPrevious = true;
     }
 
@@ -206,6 +228,41 @@ void UpdateFootLock(
     Offset.y += Foot.LiftM;
     const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
     SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
+}
+
+// Standing still with both feet planted: lifts the foot that is farther from its standing pose, so that a wide stance
+// left by a stop closes in steps.
+void StartSettlingStep(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State
+) {
+    if (!(Frame.DeltaSec > 0.0f)) {
+        return;
+    }
+    const bool Standing = Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
+        glm::length(State.PreviousVelocityMps) < StandingSpeedMps;
+    State.StandingSec = Standing ? State.StandingSec + Frame.DeltaSec : 0.0f;
+    if (!Standing) {
+        State.LeftFoot.Settling = false;
+        State.RightFoot.Settling = false;
+    }
+    if (State.StandingSec < SettleDelaySec || !State.LeftFoot.Locked || !State.RightFoot.Locked ||
+        !(Settings.SettleStepDistanceM > 0.0f)) {
+        return;
+    }
+    const core::Vec3 LeftOffset = PlanarOffset(State.LeftFoot.LockWorld, State.LeftFoot.PreviousAnimatedWorld);
+    const core::Vec3 RightOffset = PlanarOffset(State.RightFoot.LockWorld, State.RightFoot.PreviousAnimatedWorld);
+    const bool StepLeft = glm::length(LeftOffset) >= glm::length(RightOffset);
+    const core::Vec3& Offset = StepLeft ? LeftOffset : RightOffset;
+    if (glm::length(Offset) <= Settings.SettleStepDistanceM) {
+        return;
+    }
+    FootLockFootState& Foot = StepLeft ? State.LeftFoot : State.RightFoot;
+    Foot.Settling = true;
+    Foot.Locked = false;
+    Foot.ReleaseOffsetM = Offset;
+    Foot.ReleaseVelocityMps = core::Vec3{0.0f};
 }
 
 }  // namespace
@@ -255,8 +312,10 @@ void ApplyLocomotionLean(
         const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * AccelerationMps2;
         const f32 MaxLeanRad = std::abs(core::ToRadians(Settings.MaxLeanDeg).Value);
         const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
-        const f32 TargetRightRad = Frame.Grounded ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
-        const f32 TargetForwardRad = Frame.Grounded ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        // A captured turn already leans into its own steps.
+        const bool Leans = Frame.Grounded && !Frame.UsesClipContacts;
+        const f32 TargetRightRad = Leans ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        const f32 TargetForwardRad = Leans ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
         core::Vec3 Velocity{State.LeanVelocityPerSec.x, State.LeanVelocityPerSec.y, 0.0f};
         DampSpring(
@@ -457,6 +516,7 @@ void ApplyFootLock(
         .Foot = Joints.RightFoot,
         .Toes = Joints.RightToes
     };
+    StartSettlingStep(Settings, Frame, State);
     if (HasLeg(Left, Count)) {
         UpdateFootLock(
             Skeleton,
@@ -526,6 +586,12 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
                 &FootLockComponent::SwingClearanceM,
                 core::FieldFlags::Default,
                 "A foot moving fast over the ground is raised to at least this height"
+            )
+            .Field(
+                "SettleStepDistanceM",
+                &FootLockComponent::SettleStepDistanceM,
+                core::FieldFlags::Default,
+                "After a stop, a foot farther than this from the standing pose steps back to it (0 = stays)"
             )
             .Build();
     return Description;
