@@ -72,6 +72,7 @@
         "Jumping": {
           "clip": "mpfb2_human/anim_Jump",
           "extract_root_motion": false,
+          "fall_start_sec": 0.5,
           "looping": false,
           "moving_clips": ["mpfb2_human/anim_JumpRun", "mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0

@@ -49,13 +49,31 @@ namespace {
 }
 
 // Walking down stairs leaves the ground for a few ticks at every edge. That still looks like walking, for as long as
-// the character may still jump.
-bool LooksGrounded(const physics::CharacterControllerComponent& Character) {
-    return Character.IsGrounded || Character.CoyoteTimerSec > 0.0f;
+// the character may still jump and the next step is below: walking off a ledge is a fall at once.
+bool LooksGrounded(
+    const physics::PhysicsWorld& Physics,
+    world::EntityId Entity,
+    const world::TransformComponent& Transform,
+    const physics::CharacterControllerComponent& Character
+) {
+    if (Character.IsGrounded || Character.CoyoteTimerSec <= 0.0f) {
+        return Character.IsGrounded;
+    }
+    constexpr f32 StepBelowM = 0.45f;
+    constexpr f32 UpMarginM = 0.10f;
+    physics::RaycastQuery Ray{};
+    Ray.Origin = Transform.Position.Translated(core::Vec3{0.0f, UpMarginM, 0.0f});
+    Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+    Ray.MaxDistance = static_cast<f64>(UpMarginM + StepBelowM);
+    Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
+        physics::LayerBit(physics::PhysicsLayer::DynamicProp) |
+        physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+    Ray.IgnoreEntity1 = Entity;
+    return Physics.RaycastClosest(Ray).Hit;
 }
 
 // Sync CharacterController state & local planar velocity into AnimatorComponent.
-void SyncCharacterAnimators(world::World& ActiveWorld) {
+void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWorld& Physics) {
     ActiveWorld
         .EachDeterministic<world::TransformComponent, physics::CharacterControllerComponent, anim::AnimatorComponent>(
             [&](world::EntityId Entity,
@@ -95,7 +113,7 @@ void SyncCharacterAnimators(world::World& ActiveWorld) {
                     Character.State == physics::CharacterMovementState::ExternalControl
                 ) {
                     // External gameplay owns Animator state while CharacterVirtual is suspended.
-                } else if (!LooksGrounded(Character)) {
+                } else if (!LooksGrounded(Physics, Entity, Transform, Character)) {
                     Animator.LocomotionState = anim::LocomotionAnimationState::Jumping;
                 } else if (Animator.LocomotionState != anim::LocomotionAnimationState::CustomState) {
                     Animator.LocomotionState = anim::LocomotionAnimationState::Grounded;
@@ -209,8 +227,9 @@ void SolveFootPlacement(
                  Character->State == physics::CharacterMovementState::ExternalControl);
             const f32 MaxIkSpeed = std::max(0.5f, Foot.MaxSpeedMps);
             const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
-                ((Character != nullptr) ? (LooksGrounded(*Character) && !ExternallyControlled)
-                                        : (Animator->LocomotionState == anim::LocomotionAnimationState::Grounded)) &&
+                ((Character != nullptr)
+                     ? (LooksGrounded(Physics, Entity, Transform, *Character) && !ExternallyControlled)
+                     : (Animator->LocomotionState == anim::LocomotionAnimationState::Grounded)) &&
                 Animator->LocomotionSpeedMps < MaxIkSpeed;
 
             if (GroundedEligible) {
@@ -416,7 +435,7 @@ void SyncPostPhysicsHumanoidState(
     bool DrawHumanoidDebug
 ) {
     PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
-    SyncCharacterAnimators(ActiveWorld);
+    SyncCharacterAnimators(ActiveWorld, Physics);
     SyncRagdollPoses(ActiveWorld, Physics, Animation, Assets, WaitForAssets);
     SolveFootPlacement(ActiveWorld, Physics, Animation, StepDeltaSec, DrawHumanoidDebug);
 }

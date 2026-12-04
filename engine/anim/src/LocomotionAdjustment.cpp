@@ -450,7 +450,9 @@ void ApplyLandingAbsorption(
                 1.0f
             );
             const f32 KickMps = std::min(State.FallSpeedMps * Settings.FallSpeedFraction, MaxKickMps);
-            State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running);
+            const f32 Hard =
+                std::clamp(2.0f * State.FallSpeedMps / std::max(0.1f, Settings.HardLandingSpeedMps) - 1.0f, 0.0f, 1.0f);
+            State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running * (1.0f - Hard));
             State.FallSpeedMps = 0.0f;
         }
         core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
@@ -774,6 +776,12 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
                 &LandingAbsorptionComponent::RunningScale,
                 core::FieldFlags::Default,
                 "Scale of the drop when landing at RunningSpeedMps or faster"
+            )
+            .Field(
+                "HardLandingSpeedMps",
+                &LandingAbsorptionComponent::HardLandingSpeedMps,
+                core::FieldFlags::Default,
+                "Hard landing speed"
             )
             .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
             .Field(

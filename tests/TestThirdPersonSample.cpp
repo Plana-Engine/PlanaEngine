@@ -1,10 +1,16 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -163,6 +169,88 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
     REQUIRE(Engine.StepFrames(5) == 5);
     CHECK(PlayerRunner->Finished);
     CHECK(PlayerRunner->FinishedSimTick == FinishedTick);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "Third Person Sample: stairs are walked smoothly and a ledge is a fall at once",
+    "[game_project][third_person_sample][anim]"
+) {
+    using namespace plana;
+
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    agent::AgentDispatcher Dispatcher(Engine);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
+    REQUIRE(Player.IsValid());
+
+    const auto Step = [&Dispatcher](int Frames, f32 Forward) {
+        const nlohmann::json Result = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "sim.step"},
+            {"params",
+             {{"frames", Frames},
+              {"inputs", nlohmann::json::array({{{"move_axis", {0.0f, Forward}}, {"repeat", Frames}}})}}},
+        });
+        REQUIRE(Result.contains("result"));
+    };
+    const auto PlacePlayer = [&](const core::WorldPosition64& Position) {
+        const core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
+        auto* Transform = World.TryGet<world::TransformComponent>(Player);
+        REQUIRE(Transform != nullptr);
+        Transform->Position = Position;
+        Engine.GetPhysics().TeleportCharacter(Player, Position, Upright);
+        Step(60, 0.0f);
+    };
+    const auto PlayerState = [&] {
+        return World.TryGet<anim::AnimatorComponent>(Player)->LocomotionState;
+    };
+    const auto PlayerPosition = [&] {
+        return World.TryGet<world::TransformComponent>(Player)->Position;
+    };
+
+    // Down the stairs: every tick looks like walking, and the hips never jerk from tread to tread.
+    PlacePlayer(core::WorldPosition64{7.0, 1.2, 8.0});
+    const f64 TopM = PlayerPosition().Y;
+    REQUIRE(TopM > 1.0);
+    std::vector<f64> HipsM;
+    int AirborneTicks = 0;
+    for (int Tick = 0; Tick < 330; ++Tick) {
+        Step(1, -1.0f);
+        AirborneTicks += PlayerState() == anim::LocomotionAnimationState::Grounded ? 0 : 1;
+        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
+        REQUIRE(Avatar != nullptr);
+        const i32 Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
+        const auto Model = Engine.GetAnimation().FindModelSpaceMatrices(Player);
+        HipsM.push_back(PlayerPosition().Y + static_cast<f64>(Model[static_cast<usize>(Hips)][3].y));
+    }
+    CHECK(PlayerPosition().Y < 0.05);
+    CHECK(AirborneTicks == 0);
+    f64 LargestMps2 = 0.0;
+    for (usize Index = 2; Index < HipsM.size(); ++Index) {
+        LargestMps2 =
+            std::max(LargestMps2, std::abs(HipsM[Index] - 2.0 * HipsM[Index - 1] + HipsM[Index - 2]) * 3600.0);
+    }
+    CHECK(LargestMps2 < 100.0);
+
+    // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
+    PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
+    int Tick = 0;
+    for (; Tick < 180 && PlayerState() != anim::LocomotionAnimationState::Jumping; ++Tick) {
+        Step(1, 1.0f);
+    }
+    REQUIRE(Tick < 180);
+    CHECK(PlayerPosition().Y > 2.1);
+    Step(1, 1.0f);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

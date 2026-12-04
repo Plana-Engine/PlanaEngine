@@ -78,8 +78,10 @@ struct LandingAbsorptionComponent {
     // At this planar speed or faster the drop shrinks to RunningScale, so a running landing keeps its flow.
     f32 RunningSpeedMps = 4.0f;
     f32 RunningScale = 0.5f;
+    // From half this fall speed on, running shrinks the drop less; at this speed it no longer does.
+    f32 HardLandingSpeedMps = 9.0f;
     // Largest hips drop.
-    f32 MaxDropM = 0.26f;
+    f32 MaxDropM = 0.32f;
     // The drop halves every this many seconds once it has peaked.
     f32 RecoverHalfLifeSec = 0.13f;
     // Forward bend of the spine per metre of drop.

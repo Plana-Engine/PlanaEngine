@@ -39,6 +39,8 @@ struct AnimationStateClipDescription {
     // closest to the feet shown (so a jump leaves from the foot on the ground). Empty = ClipPath at every speed.
     std::vector<std::string> MovingClips;
     f32 MovingSpeedMps = 1.0f;
+    // Where the clips start when the character is already falling (walked off a ledge) instead of taking off.
+    f32 FallStartSec = 0.0f;
 };
 
 struct AnimationUpperLayerDescription {
