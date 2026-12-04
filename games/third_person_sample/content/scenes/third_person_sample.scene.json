@@ -129,6 +129,13 @@
         "CourseRunner": {
           "enabled": true
         },
+        "FootLock": {
+          "contact_height_m": 0.13,
+          "contact_speed_mps": 0.45,
+          "enabled": true,
+          "release_half_life_sec": 0.06,
+          "unlock_distance_m": 0.16
+        },
         "FootPlacement": {
           "enabled": true,
           "knee_swivel_angle_deg": 4.0,
@@ -137,6 +144,13 @@
           "ray_down_margin_m": 0.65,
           "ray_up_margin_m": 0.52,
           "sole_height_m": 0.06
+        },
+        "LocomotionLean": {
+          "enabled": true,
+          "lean_deg_per_mps2": 1.6,
+          "lean_half_life_sec": 0.12,
+          "max_lean_deg": 9.0,
+          "spine_fraction": 0.6
         },
         "SkeletalMesh": {
           "avatar_asset_path": "mpfb2_human/avatar",
@@ -148,6 +162,12 @@
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
+        },
+        "StrideWarping": {
+          "enabled": true,
+          "max_stride_ratio": 1.4,
+          "min_speed_mps": 0.3,
+          "min_stride_ratio": 0.7
         },
         "Transform": {
           "local_offset": [0.0, 0.0, 0.0],

@@ -1,0 +1,480 @@
+#include <algorithm>
+#include <array>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <vector>
+
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationTypes.h"
+#include "plana/anim/Inertialization.h"
+#include "plana/anim/LocomotionAdjustment.h"
+#include "plana/anim/TwoBoneIk.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+// Locomotion quality building blocks: springs and pose inertialization. These are pure functions, so the tests
+// need no assets, GPU or Runtime.
+
+namespace {
+
+using namespace plana;
+
+f32 RotationAngleBetween(const core::Quat& A, const core::Quat& B) {
+    return glm::length(anim::QuatToScaledAngleAxis(A * glm::inverse(B)));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Critically damped spring decays monotonically and independently of the step size",
+    "[anim][inertialization]"
+) {
+    const f32 HalfLifeSec = 0.1f;
+    core::Vec3 Offset{1.0f, 0.0f, 0.0f};
+    core::Vec3 Velocity{0.0f};
+    f32 Previous = Offset.x;
+    for (int Step = 0; Step < 60; ++Step) {
+        anim::DecaySpring(Offset, Velocity, HalfLifeSec, 1.0f / 60.0f);
+        CHECK(Offset.x <= Previous + 1e-6f);
+        CHECK(Offset.x >= -1e-6f);
+        Previous = Offset.x;
+    }
+    // One second is ten half-lives: practically gone.
+    CHECK(std::abs(Offset.x) < 1e-3f);
+
+    // The implicit spring is exact: one 0.5 s step equals thirty 1/60 s steps.
+    core::Vec3 Coarse{1.0f, 0.0f, 0.0f};
+    core::Vec3 CoarseVelocity{0.0f, 0.0f, 2.0f};
+    core::Vec3 Fine = Coarse;
+    core::Vec3 FineVelocity = CoarseVelocity;
+    anim::DecaySpring(Coarse, CoarseVelocity, HalfLifeSec, 0.5f);
+    for (int Step = 0; Step < 30; ++Step) {
+        anim::DecaySpring(Fine, FineVelocity, HalfLifeSec, 0.5f / 30.0f);
+    }
+    CHECK(Coarse.x == Catch::Approx(Fine.x).margin(1e-5f));
+    CHECK(Coarse.z == Catch::Approx(Fine.z).margin(1e-5f));
+
+    // A zero or negative step changes nothing.
+    core::Vec3 Held{0.3f, 0.2f, 0.1f};
+    core::Vec3 HeldVelocity{1.0f, 1.0f, 1.0f};
+    anim::DecaySpring(Held, HeldVelocity, HalfLifeSec, 0.0f);
+    CHECK(Held.x == 0.3f);
+    CHECK(HeldVelocity.y == 1.0f);
+
+    core::Vec3 Value{0.0f};
+    core::Vec3 ValueVelocity{0.0f};
+    for (int Step = 0; Step < 120; ++Step) {
+        anim::DampSpring(Value, ValueVelocity, core::Vec3{2.0f, -1.0f, 0.5f}, HalfLifeSec, 1.0f / 60.0f);
+    }
+    CHECK(Value.x == Catch::Approx(2.0f).margin(1e-3f));
+    CHECK(Value.y == Catch::Approx(-1.0f).margin(1e-3f));
+}
+
+TEST_CASE("Scaled angle-axis round-trips quaternions the shortest way", "[anim][inertialization]") {
+    const std::array<core::Quat, 4> Rotations = {
+        core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        glm::angleAxis(0.3f, glm::normalize(core::Vec3{1.0f, 2.0f, 3.0f})),
+        glm::angleAxis(3.0f, core::Vec3{0.0f, 1.0f, 0.0f}),
+        glm::angleAxis(1e-6f, core::Vec3{0.0f, 0.0f, 1.0f}),
+    };
+    for (const core::Quat& Rotation : Rotations) {
+        const core::Vec3 Axis = anim::QuatToScaledAngleAxis(Rotation);
+        CHECK(glm::length(Axis) <= glm::pi<f32>() + 1e-4f);
+        const core::Quat Back = anim::ScaledAngleAxisToQuat(Axis);
+        CHECK(RotationAngleBetween(Back, Rotation) < 1e-4f);
+        // -q is the same rotation and maps to the same vector.
+        const core::Vec3 Negated = anim::QuatToScaledAngleAxis(-Rotation);
+        CHECK(glm::length(Negated - Axis) < 1e-4f);
+    }
+    const core::Vec3 Angle = anim::QuatToScaledAngleAxis(glm::angleAxis(0.5f, core::Vec3{0.0f, 0.0f, 1.0f}));
+    CHECK(Angle.z == Catch::Approx(0.5f).margin(1e-5f));
+}
+
+TEST_CASE("Pose inertialization starts at the shown pose and settles on the destination", "[anim][inertialization]") {
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 HalfLifeSec = 0.05f;
+
+    std::vector<anim::JointLocalTransform> Previous(2);
+    std::vector<anim::JointLocalTransform> Current(2);
+    std::vector<anim::JointLocalTransform> Destination(2);
+    Previous[0].Rotation = glm::angleAxis(0.38f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Current[0].Rotation = glm::angleAxis(0.40f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Destination[0].Rotation = glm::angleAxis(-0.6f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Previous[1].Translation = core::Vec3{0.0f, 0.99f, 0.0f};
+    Current[1].Translation = core::Vec3{0.0f, 1.0f, 0.0f};
+    Destination[1].Translation = core::Vec3{0.0f, 0.8f, 0.1f};
+
+    anim::PoseInertializationState State;
+    anim::BeginPoseInertialization(Current, Previous, Destination, DeltaSec, State);
+    REQUIRE(State.Active);
+
+    // Before any time passes, destination + offset is exactly the pose that was shown.
+    std::vector<anim::JointLocalTransform> Shown = Destination;
+    anim::ApplyPoseInertialization(State, Shown);
+    CHECK(RotationAngleBetween(Shown[0].Rotation, Current[0].Rotation) < 1e-5f);
+    CHECK(glm::length(Shown[1].Translation - Current[1].Translation) < 1e-6f);
+
+    // The first tick keeps moving the way the old pose was moving (no velocity pop), then the offset fades.
+    anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec);
+    Shown = Destination;
+    anim::ApplyPoseInertialization(State, Shown);
+    CHECK(Shown[1].Translation.y > Current[1].Translation.y - 0.05f);
+    CHECK(RotationAngleBetween(Shown[0].Rotation, Current[0].Rotation) < 0.15f);
+
+    for (int Step = 0; Step < 60 && State.Active; ++Step) {
+        anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec);
+    }
+    CHECK_FALSE(State.Active);
+    Shown = Destination;
+    anim::ApplyPoseInertialization(State, Shown);
+    CHECK(RotationAngleBetween(Shown[0].Rotation, Destination[0].Rotation) < 1e-6f);
+
+    // A second transition while one is fading starts from what is on screen.
+    anim::BeginPoseInertialization(Current, Previous, Destination, DeltaSec, State);
+    anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec * 3.0f);
+    std::vector<anim::JointLocalTransform> MidFade = Destination;
+    anim::ApplyPoseInertialization(State, MidFade);
+    anim::BeginPoseInertialization(MidFade, {}, Previous, DeltaSec, State);
+    std::vector<anim::JointLocalTransform> Restarted = Previous;
+    anim::ApplyPoseInertialization(State, Restarted);
+    CHECK(RotationAngleBetween(Restarted[0].Rotation, MidFade[0].Rotation) < 1e-5f);
+
+    // Mismatched sizes never apply.
+    anim::PoseInertializationState Mismatched;
+    anim::BeginPoseInertialization(Current, Previous, std::vector<anim::JointLocalTransform>(3), DeltaSec, Mismatched);
+    CHECK_FALSE(Mismatched.Active);
+}
+
+namespace {
+
+// Hips, spine, chest and two legs (ankles 10 cm above the origin, knees bent forward).
+asset::SkeletonAssetData MakeLegSkeleton() {
+    asset::SkeletonAssetData Skeleton;
+    const auto AddJoint = [&Skeleton](const char* Name, i32 Parent, core::Vec3 Translation) {
+        asset::SkeletonJointDescription Joint;
+        Joint.Name = Name;
+        Joint.ParentIndex = Parent;
+        Joint.BindTranslation = Translation;
+        Skeleton.Joints.push_back(Joint);
+    };
+    AddJoint("Hips", -1, core::Vec3{0.0f, 0.95f, 0.0f});
+    AddJoint("Spine", 0, core::Vec3{0.0f, 0.12f, 0.0f});
+    AddJoint("Chest", 1, core::Vec3{0.0f, 0.2f, 0.0f});
+    AddJoint("LeftThigh", 0, core::Vec3{0.1f, -0.05f, 0.0f});
+    AddJoint("LeftCalf", 3, core::Vec3{0.0f, -0.4f, 0.08f});
+    AddJoint("LeftFoot", 4, core::Vec3{0.0f, -0.4f, -0.08f});
+    AddJoint("RightThigh", 0, core::Vec3{-0.1f, -0.05f, 0.0f});
+    AddJoint("RightCalf", 6, core::Vec3{0.0f, -0.4f, 0.08f});
+    AddJoint("RightFoot", 7, core::Vec3{0.0f, -0.4f, -0.08f});
+    return Skeleton;
+}
+
+anim::LocomotionJointIndices LegJoints() {
+    return anim::LocomotionJointIndices{
+        .Hips = 0,
+        .Spine = 1,
+        .Chest = 2,
+        .LeftThigh = 3,
+        .LeftCalf = 4,
+        .LeftFoot = 5,
+        .RightThigh = 6,
+        .RightCalf = 7,
+        .RightFoot = 8,
+    };
+}
+
+std::vector<anim::JointLocalTransform> BindPose(const asset::SkeletonAssetData& Skeleton) {
+    std::vector<anim::JointLocalTransform> Pose(Skeleton.Joints.size());
+    for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+        Pose[Index].Translation = Skeleton.Joints[Index].BindTranslation;
+        Pose[Index].Rotation = Skeleton.Joints[Index].BindRotation;
+    }
+    return Pose;
+}
+
+core::Vec3 ModelPosition(const std::vector<core::Mat4>& Matrices, usize Joint) {
+    return core::Vec3{Matrices[Joint][3]};
+}
+
+}  // namespace
+
+TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-off", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionJointIndices Joints = LegJoints();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // The character walks forward at 1 m/s while the clip pushes the body back at 0.9 m/s: the planted feet slide
+    // forward at 0.1 m/s in the world.
+    f64 LockedFootZ = 0.0;
+    for (int Tick = 0; Tick < 20; ++Tick) {
+        const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = 0.15f - 0.9f * TimeSec;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{
+            .EntityWorldPosition = core::WorldPos64{0.0, 0.0, static_cast<f64>(1.0f * TimeSec)},
+            .DeltaSec = DeltaSec,
+        };
+        anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
+        const f64 FootWorldZ = Frame.EntityWorldPosition.Z + static_cast<f64>(ModelPosition(Model, 5).z);
+        if (Tick == 1) {
+            REQUIRE(State.LeftFoot.Locked);
+            LockedFootZ = FootWorldZ;
+        } else if (Tick > 1) {
+            CHECK(State.LeftFoot.Locked);
+            CHECK(std::abs(FootWorldZ - LockedFootZ) < 2e-3);
+        }
+    }
+
+    // Lift-off: the clip raises the body 0.2 m, so the ankle leaves the contact height and the lock releases. The
+    // foot starts where it was pinned and converges on the clip's foot.
+    const f32 LiftTimeSec = 20.0f * DeltaSec;
+    f32 GapAfterRelease = 0.0f;
+    for (int Tick = 0; Tick < 40; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.y += 0.2f;
+        Pose[0].Translation.z = 0.15f - 0.9f * LiftTimeSec;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const core::Vec3 ClipFoot = ModelPosition(Model, 5);
+        const anim::LocomotionFrameInfo Frame{
+            .EntityWorldPosition = core::WorldPos64{0.0, 0.0, static_cast<f64>(LiftTimeSec)},
+            .DeltaSec = DeltaSec,
+        };
+        anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
+        CHECK_FALSE(State.LeftFoot.Locked);
+        const f32 Gap = glm::length(ModelPosition(Model, 5) - ClipFoot);
+        if (Tick == 0) {
+            GapAfterRelease = Gap;
+            CHECK(Gap > 0.01f);
+        }
+    }
+    std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+    Pose[0].Translation.y += 0.2f;
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    CHECK(glm::length(State.LeftFoot.ReleaseOffsetM) < GapAfterRelease * 0.01f);
+
+    // Airborne (not grounded) feet never lock.
+    anim::LocomotionAdjustmentState Airborne;
+    for (int Tick = 0; Tick < 5; ++Tick) {
+        std::vector<anim::JointLocalTransform> StillPose = BindPose(Skeleton);
+        anim::ComputeModelAndSkinningMatrices(Skeleton, StillPose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .Grounded = false};
+        anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, Airborne, StillPose, Model, Skinning, Visit);
+    }
+    CHECK_FALSE(Airborne.LeftFoot.Locked);
+}
+
+TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit", "[anim][lean]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionLeanComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // Accelerate at 20 m/s^2 toward the character's right (-X): far past the lean limit.
+    std::vector<anim::JointLocalTransform> Pose;
+    for (int Tick = 0; Tick < 90; ++Tick) {
+        const f64 TimeSec = static_cast<f64>(Tick) * static_cast<f64>(DeltaSec);
+        const anim::LocomotionFrameInfo Frame{
+            .EntityWorldPosition = core::WorldPos64{-0.5 * 20.0 * TimeSec * TimeSec, 0.0, 0.0},
+            .DeltaSec = DeltaSec,
+        };
+        core::Vec3 Velocity{0.0f};
+        core::Vec3 Acceleration{0.0f};
+        anim::TrackLocomotionVelocity(Frame, State, Velocity, Acceleration);
+        Pose = BindPose(Skeleton);
+        anim::ApplyLocomotionLean(Skeleton, LegJoints(), Settings, Frame, Acceleration, State, Pose);
+    }
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    const core::Vec3 ChestUp = glm::normalize(core::Vec3{Model[2][1]});
+    CHECK(ChestUp.x < -0.05f);
+    const f32 LeanDeg = glm::degrees(std::acos(std::clamp(ChestUp.y, -1.0f, 1.0f)));
+    CHECK(LeanDeg <= Settings.MaxLeanDeg.Value + 0.1f);
+    CHECK(LeanDeg > Settings.MaxLeanDeg.Value * 0.8f);
+    // Legs are untouched by the lean.
+    CHECK(glm::length(ModelPosition(Model, 5) - core::Vec3{0.1f, 0.1f, 0.0f}) < 1e-4f);
+
+    // A teleport resets instead of producing a huge acceleration.
+    core::Vec3 Velocity{0.0f};
+    core::Vec3 Acceleration{0.0f};
+    const anim::LocomotionFrameInfo Teleport{
+        .EntityWorldPosition = core::WorldPos64{500.0, 0.0, 0.0},
+        .DeltaSec = DeltaSec
+    };
+    anim::TrackLocomotionVelocity(Teleport, State, Velocity, Acceleration);
+    CHECK(glm::length(Acceleration) == 0.0f);
+    CHECK(glm::length(Velocity) == 0.0f);
+}
+
+TEST_CASE("Stride warping lengthens the stride along the travel direction", "[anim][stride]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::StrideWarpingComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+
+    // Left foot 15 cm ahead of the hips, right foot 15 cm behind.
+    std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+    Pose[3].Rotation = glm::angleAxis(-0.18f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Pose[6].Rotation = glm::angleAxis(0.18f, core::Vec3{1.0f, 0.0f, 0.0f});
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    const core::Vec3 Hips = ModelPosition(Model, 0);
+    const core::Vec3 LeftBefore = ModelPosition(Model, 5);
+    const core::Vec3 RightBefore = ModelPosition(Model, 8);
+    REQUIRE(LeftBefore.z > Hips.z + 0.05f);
+    REQUIRE(RightBefore.z < Hips.z - 0.05f);
+
+    // Moving at 2.4 m/s on a 2 m/s clip: stride x1.2.
+    const anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f / 60.0f};
+    anim::ApplyStrideWarping(
+        Skeleton,
+        LegJoints(),
+        Settings,
+        Frame,
+        core::Vec3{0.0f, 0.0f, 2.4f},
+        2.0f,
+        State,
+        Pose,
+        Model,
+        Skinning,
+        Visit
+    );
+    CHECK(State.StrideRatio == Catch::Approx(1.2f));
+    const core::Vec3 LeftAfter = ModelPosition(Model, 5);
+    const core::Vec3 RightAfter = ModelPosition(Model, 8);
+    CHECK(LeftAfter.z - Hips.z == Catch::Approx((LeftBefore.z - Hips.z) * 1.2f).margin(5e-3f));
+    CHECK(RightAfter.z - Hips.z == Catch::Approx((RightBefore.z - Hips.z) * 1.2f).margin(5e-3f));
+    CHECK(LeftAfter.x == Catch::Approx(LeftBefore.x).margin(5e-3f));
+
+    // Far faster than the clip: clamped.
+    anim::ApplyStrideWarping(
+        Skeleton,
+        LegJoints(),
+        Settings,
+        Frame,
+        core::Vec3{0.0f, 0.0f, 10.0f},
+        2.0f,
+        State,
+        Pose,
+        Model,
+        Skinning,
+        Visit
+    );
+    CHECK(State.StrideRatio == Catch::Approx(Settings.MaxStrideRatio));
+}
+
+#if defined(PLANA_TEST_CONTENT_DIR)
+
+namespace {
+
+struct TransitionRun {
+    f32 MaxJointJumpM = 0.0f;
+    std::vector<core::Mat4> FinalModel;
+    bool AnyFootLocked = false;
+};
+
+// Walks the standard mannequin forward for 40 ticks (its transform moving at the clip's speed), then switches to
+// Jumping and returns the largest joint jump between the last walking tick and the transition tick.
+TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurationSec) {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationSystem Animation;
+    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+
+    world::World World;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    Mesh.MeshAssetPath = "mpfb2_human/mesh_7";
+    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    Animator.TransitionMode = Mode;
+    Animator.StateBlendDuration = BlendDurationSec;
+    World.AddOrReplace<anim::FootLockComponent>(Entity);
+    World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
+    World.AddOrReplace<anim::StrideWarpingComponent>(Entity);
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 WalkSpeedMps = 2.0f;
+    TransitionRun Result;
+    std::vector<core::Mat4> Before;
+    for (int Tick = 0; Tick < 41; ++Tick) {
+        auto* Transform = World.TryGet<world::TransformComponent>(Entity);
+        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
+        Transform->Position =
+            core::WorldPos64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
+        Driver->LocalMoveVelocity = core::Vec2{0.0f, WalkSpeedMps};
+        Driver->LocomotionSpeedMps = WalkSpeedMps;
+        if (Tick == 40) {
+            Driver->LocomotionState = anim::LocomotionAnimationState::Jumping;
+            const auto Model = Animation.FindModelSpaceMatrices(Entity);
+            Before.assign(Model.begin(), Model.end());
+        }
+        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Entity);
+        Result.AnyFootLocked =
+            Result.AnyFootLocked || Run->Locomotion.LeftFoot.Locked || Run->Locomotion.RightFoot.Locked;
+    }
+    const auto After = Animation.FindModelSpaceMatrices(Entity);
+    REQUIRE_FALSE(Before.empty());
+    REQUIRE(After.size() == Before.size());
+    for (usize Joint = 0; Joint < After.size(); ++Joint) {
+        Result.MaxJointJumpM =
+            std::max(Result.MaxJointJumpM, glm::length(core::Vec3{After[Joint][3]} - core::Vec3{Before[Joint][3]}));
+    }
+    Result.FinalModel.assign(After.begin(), After.end());
+    return Result;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard mannequin: inertialized state change does not pop; foot lock engages while walking",
+    "[anim][inertialization][footlock][mannequin]"
+) {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    const TransitionRun Snap = RunWalkThenJump(anim::AnimationTransitionMode::Crossfade, 0.0f);
+    const TransitionRun Inertialized = RunWalkThenJump(anim::AnimationTransitionMode::Inertialization, 0.18f);
+    const TransitionRun InertializedAgain = RunWalkThenJump(anim::AnimationTransitionMode::Inertialization, 0.18f);
+
+    // Without a blend the jump clip's first pose replaces the walk pose in one tick.
+    REQUIRE(Snap.MaxJointJumpM > 0.02f);
+    CHECK(Inertialized.MaxJointJumpM < Snap.MaxJointJumpM * 0.5f);
+    CHECK(Inertialized.AnyFootLocked);
+
+    // Same inputs, same pose.
+    REQUIRE(Inertialized.FinalModel.size() == InertializedAgain.FinalModel.size());
+    for (usize Joint = 0; Joint < Inertialized.FinalModel.size(); ++Joint) {
+        CHECK(Inertialized.FinalModel[Joint] == InertializedAgain.FinalModel[Joint]);
+    }
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+#endif
