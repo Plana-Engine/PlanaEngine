@@ -1,7 +1,8 @@
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
     uint ExposureBufferBindless;
-    uint ToneMapOperator; // 0 = ACES, 1 = AgX, 2 = Neutral, 3 = GT (Uchimura), 4 = AgX Punchy, 5 = GT7, 6 = Tony McMapface
+    // 0 = ACES, 1 = AgX, 2 = Neutral, 3 = GT (Uchimura), 4 = AgX Punchy, 5 = GT7, 6 = Tony McMapface
+    uint ToneMapOperator;
     uint UseExposureBuffer;
     float ManualExposureScale;
     float BloomIntensity;
@@ -40,19 +41,19 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 
 // ACES Fitted (Stephen Hill RRT + ODT fit)
 float3 ToneMapAces(float3 Color) {
-    const float3x3 AcesInputMat = float3x3(
+    const float3x3 AcesInputMatrix = float3x3(
         0.59719, 0.35458, 0.04823,
         0.07600, 0.90834, 0.01566,
         0.02840, 0.13383, 0.83777);
-    const float3x3 AcesOutputMat = float3x3(
+    const float3x3 AcesOutputMatrix = float3x3(
          1.60475, -0.53108, -0.07367,
         -0.10208,  1.10813, -0.00605,
         -0.00327, -0.07276,  1.07602);
 
-    float3 V = mul(AcesInputMat, Color);
+    float3 V = mul(AcesInputMatrix, Color);
     float3 A = V * (V + 0.0245786) - 0.000090537;
     float3 B = V * (0.983729 * V + 0.4329510) + 0.238081;
-    return saturate(mul(AcesOutputMat, A / B));
+    return saturate(mul(AcesOutputMatrix, A / B));
 }
 
 // AgX Minimal Approximation (Troy Sobotka / Benjamin Wrensch)
@@ -64,20 +65,20 @@ float3 AgxDefaultContrastApprox(float3 X) {
 }
 
 // Applies the AgX "Punchy" look (Sobotka's minimal look values) in AgX log space before the outset.
-float3 AgxPunchyLook(float3 Val) {
+float3 AgxPunchyLook(float3 Value) {
     const float Power = 1.35;
     const float Saturation = 1.4;
-    Val = pow(max(Val, float3(0.0, 0.0, 0.0)), float3(Power, Power, Power));
-    float Luma = dot(Val, float3(0.2126, 0.7152, 0.0722));
-    return Luma + Saturation * (Val - Luma);
+    Value = pow(max(Value, float3(0.0, 0.0, 0.0)), float3(Power, Power, Power));
+    float Luma = dot(Value, float3(0.2126, 0.7152, 0.0722));
+    return Luma + Saturation * (Value - Luma);
 }
 
 float3 ToneMapAgx(float3 Color, bool Punchy) {
-    const float3x3 AgxInsetMat = float3x3(
+    const float3x3 AgxInsetMatrix = float3x3(
         0.842479062253094,  0.0784335999999992, 0.0792237451477643,
         0.0423282422610123, 0.878468636469772,  0.0791661274605434,
         0.0423756549057051, 0.0784336,          0.879142973793104);
-    const float3x3 AgxOutsetMat = float3x3(
+    const float3x3 AgxOutsetMatrix = float3x3(
          1.19687900512017,   -0.0980208811401368, -0.0990297440797205,
         -0.0528968517574562,  1.15190312990417,   -0.0989611768448433,
         -0.0529716355144438, -0.0980434501171241,  1.15107367264116);
@@ -85,15 +86,15 @@ float3 ToneMapAgx(float3 Color, bool Punchy) {
     const float MinEv = -12.47393;
     const float MaxEv = 4.026069;
 
-    float3 Val = mul(AgxInsetMat, max(Color, float3(1e-6, 1e-6, 1e-6)));
-    Val = clamp(log2(Val), MinEv, MaxEv);
-    Val = (Val - MinEv) / (MaxEv - MinEv);
-    Val = AgxDefaultContrastApprox(Val);
+    float3 Value = mul(AgxInsetMatrix, max(Color, float3(1e-6, 1e-6, 1e-6)));
+    Value = clamp(log2(Value), MinEv, MaxEv);
+    Value = (Value - MinEv) / (MaxEv - MinEv);
+    Value = AgxDefaultContrastApprox(Value);
     if (Punchy) {
-        Val = AgxPunchyLook(Val);
+        Value = AgxPunchyLook(Value);
     }
-    Val = mul(AgxOutsetMat, Val);
-    return saturate(pow(max(Val, float3(0.0, 0.0, 0.0)), 2.2));
+    Value = mul(AgxOutsetMatrix, Value);
+    return saturate(pow(max(Value, float3(0.0, 0.0, 0.0)), 2.2));
 }
 
 // Khronos PBR Neutral Tone Mapper
@@ -246,11 +247,11 @@ float3 ToneMapGt7(float3 Color) {
 
 // Samples an unwrapped 3D LUT strip (Size slices of Size x Size along +X) at a [0,1]^3 coordinate,
 // aligned to texel centers, with manual interpolation between the two blue slices.
-float3 SampleLutStrip(uint LutBindless, float Size, float3 Coord) {
-    float3 Scaled = saturate(Coord) * (Size - 1.0);
+float3 SampleLutStrip(uint LutBindless, float Size, float3 Coordinate) {
+    float3 Scaled = saturate(Coordinate) * (Size - 1.0);
     float Slice0 = floor(Scaled.b);
     float Slice1 = min(Slice0 + 1.0, Size - 1.0);
-    float SliceFrac = Scaled.b - Slice0;
+    float SliceFraction = Scaled.b - Slice0;
     float U = (Scaled.r + 0.5) / Size;
     float V = (Scaled.g + 0.5) / Size;
     float3 A = BindlessTextures[NonUniformResourceIndex(LutBindless)]
@@ -259,12 +260,12 @@ float3 SampleLutStrip(uint LutBindless, float Size, float3 Coord) {
     float3 B = BindlessTextures[NonUniformResourceIndex(LutBindless)]
                    .SampleLevel(float2((Slice1 + U) / Size, V), 0.0)
                    .rgb;
-    return lerp(A, B, SliceFrac);
+    return lerp(A, B, SliceFraction);
 }
 
 // Tony McMapface (https://github.com/h3r2tic/tony-mc-mapface, Copyright (c) 2023 Tomasz Stachowiak, used under
 // the MIT license; TonyMcMapface.dds is its unmodified LUT): 48^3 LUT indexed by x / (x + 1),
-// output is linear Rec.709.
+// output is linear BT.709.
 static const float TonyLutSize = 48.0;
 
 float3 ToneMapTonyMcMapface(float3 Color) {
@@ -296,11 +297,11 @@ float3 ApplyLutStrip(float3 SrgbColor) {
 
 float3 LinearToSrgb(float3 LinearCol) {
     float3 Clamped = saturate(LinearCol);
-    float3 Lo = Clamped * 12.92;
-    float3 Hi = 1.055 * pow(Clamped, 1.0 / 2.4) - 0.055;
-    return float3((Clamped.r <= 0.0031308) ? Lo.r : Hi.r,
-                  (Clamped.g <= 0.0031308) ? Lo.g : Hi.g,
-                  (Clamped.b <= 0.0031308) ? Lo.b : Hi.b);
+    float3 Low = Clamped * 12.92;
+    float3 High = 1.055 * pow(Clamped, 1.0 / 2.4) - 0.055;
+    return float3((Clamped.r <= 0.0031308) ? Low.r : High.r,
+                  (Clamped.g <= 0.0031308) ? Low.g : High.g,
+                  (Clamped.b <= 0.0031308) ? Low.b : High.b);
 }
 
 [shader("fragment")]

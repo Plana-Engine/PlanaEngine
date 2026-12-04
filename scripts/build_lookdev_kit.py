@@ -88,7 +88,7 @@ class MeshBuilder:
 
     def quad(self, corners, normal):
         """corners counter-clockwise seen from the side `normal` points to."""
-        base = [self.vertex(p, normal, uv) for p, uv in zip(corners, ((0, 1), (1, 1), (1, 0), (0, 0)))]
+        base = [self.vertex(p, normal, uv) for p, uv in zip(corners, ((0, 1), (1, 1), (1, 0), (0, 0)), strict=True)]
         self.indices.extend((base[0], base[1], base[2], base[0], base[2], base[3]))
 
 

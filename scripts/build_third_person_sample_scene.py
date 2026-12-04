@@ -2,8 +2,8 @@
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
 The player, the standard mannequin (mpfb2_human/mesh_7: the CC0 body in one plain gray material), starts at the
-origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal platform; to the left are
-stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
+origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of 0.6 m risers up to the goal
+platform; to the left are stairs and a ramp, to the right pushable crates and a low arch that pulls the camera in.
 
 Usage: python scripts/build_third_person_sample_scene.py
 """
