@@ -3,7 +3,7 @@
   "schema_version": 1,
   "profiles": {
     "default": {
-      "blend_velocity_half_life_sec": 0.08,
+      "blend_weight_half_life_sec": 0.06,
       "locomotion_blend_space_2d": [
         {
           "clip": "mpfb2_human/anim_Idle",
@@ -104,7 +104,7 @@
       }
     },
     "motion_matching": {
-      "blend_velocity_half_life_sec": 0.08,
+      "blend_weight_half_life_sec": 0.06,
       "locomotion_blend_space_2d": [
         {
           "clip": "mpfb2_human/anim_Idle",

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include "plana/anim/Inertialization.h"
@@ -14,6 +15,9 @@ namespace {
 
 // A position jump faster than this between two ticks is a teleport, not motion.
 constexpr f32 TeleportSpeedMps = 60.0f;
+
+// A locked foot stays locked up to this many times ContactSpeedMps, so it does not flicker at the threshold.
+constexpr f32 LockedSpeedTolerance = 1.5f;
 
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
@@ -74,10 +78,17 @@ core::Vec3 WorldToModel(const LocomotionFrameInfo& Frame, const core::WorldPosit
     return Local * SafeInverseScale(Frame.EntityWorldScale);
 }
 
+// World offset from From to To on the ground plane.
+core::Vec3 PlanarOffset(const core::WorldPosition64& To, const core::WorldPosition64& From) noexcept {
+    const core::DVec3 Offset = To.OffsetFrom(From);
+    return core::Vec3{static_cast<f32>(Offset.x), 0.0f, static_cast<f32>(Offset.z)};
+}
+
 struct LegJoints {
     i32 Thigh = -1;
     i32 Calf = -1;
     i32 Foot = -1;
+    i32 Toes = -1;
 };
 
 // Moves the foot to TargetModel, keeping its model-space orientation; the knee points forward (+Z).
@@ -128,23 +139,25 @@ void UpdateFootLock(
     std::vector<core::Mat4>& SkinningMatrices,
     std::vector<u8>& VisitState
 ) {
-    const core::Vec3 AnimatedModel = JointModelPosition(ModelMatrices, Leg.Foot);
-    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, AnimatedModel);
+    const bool HasBall = IsValidJoint(Leg.Toes, ModelMatrices.size());
+    const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
+    const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
+    const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
+    const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, SupportModel);
 
     if (Frame.DeltaSec > 0.0f) {
-        f32 SpeedMps = Settings.ContactSpeedMps + 1.0f;
+        f32 SpeedMps = std::numeric_limits<f32>::max();
         if (Foot.HasPrevious) {
-            const core::DVec3 Moved = AnimatedWorld.OffsetFrom(Foot.PreviousAnimatedWorld);
-            SpeedMps = static_cast<f32>(std::sqrt((Moved.x * Moved.x) + (Moved.z * Moved.z))) / Frame.DeltaSec;
+            SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
         }
-        const bool Contact =
-            Frame.Grounded && AnimatedModel.y <= Settings.ContactHeightM && SpeedMps <= Settings.ContactSpeedMps;
+        const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
+        const bool Contact = Frame.Grounded && SupportModel.y <= ContactHeightM && SpeedMps <= MaxSpeedMps;
 
         if (Foot.Locked) {
-            const f32 Drift = static_cast<f32>(glm::length(AnimatedWorld.OffsetFrom(Foot.LockWorld)));
-            if (!Contact || Drift > Settings.UnlockDistanceM) {
+            const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
+            if (!Contact || glm::length(Offset) > Settings.UnlockDistanceM) {
                 Foot.Locked = false;
-                Foot.ReleaseOffsetM = core::Vec3{Foot.LockWorld.OffsetFrom(AnimatedWorld)};
+                Foot.ReleaseOffsetM = Offset;
                 Foot.ReleaseVelocityMps = core::Vec3{0.0f};
             }
         } else if (Contact) {
@@ -163,9 +176,10 @@ void UpdateFootLock(
     if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f) {
         return;
     }
-    const core::WorldPosition64 ShownWorld =
-        Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
-    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, ShownWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
+    // Moving the ankle by the support point's offset keeps the foot's orientation, so the ball lands on the pin.
+    const core::Vec3 Offset = Foot.Locked ? PlanarOffset(Foot.LockWorld, AnimatedWorld) : Foot.ReleaseOffsetM;
+    const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
+    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
 
 }  // namespace
@@ -318,8 +332,18 @@ void ApplyFootLock(
     std::vector<u8>& ScratchVisitState
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
-    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
-    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    const LegJoints Left{
+        .Thigh = Joints.LeftThigh,
+        .Calf = Joints.LeftCalf,
+        .Foot = Joints.LeftFoot,
+        .Toes = Joints.LeftToes
+    };
+    const LegJoints Right{
+        .Thigh = Joints.RightThigh,
+        .Calf = Joints.RightCalf,
+        .Foot = Joints.RightFoot,
+        .Toes = Joints.RightToes
+    };
     if (HasLeg(Left, Count)) {
         UpdateFootLock(
             Skeleton,
@@ -353,10 +377,16 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
         core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
             .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::Default, "Lock planted feet")
             .Field(
+                "BallContactHeightM",
+                &FootLockComponent::BallContactHeightM,
+                core::FieldFlags::Default,
+                "A foot counts as planted while its ball (toe joint) is at most this high above the character origin"
+            )
+            .Field(
                 "ContactHeightM",
                 &FootLockComponent::ContactHeightM,
                 core::FieldFlags::Default,
-                "A foot counts as planted while its ankle is at most this high above the character origin"
+                "The same limit for the ankle, on rigs without toe joints"
             )
             .Field(
                 "ContactSpeedMps",

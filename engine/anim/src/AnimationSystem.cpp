@@ -229,9 +229,11 @@ struct CachedHumanoidJoints {
     i32 LeftThigh = -1;
     i32 LeftCalf = -1;
     i32 LeftFoot = -1;
+    i32 LeftToes = -1;
     i32 RightThigh = -1;
     i32 RightCalf = -1;
     i32 RightFoot = -1;
+    i32 RightToes = -1;
     i32 LeftUpperArm = -1;
     i32 LeftLowerArm = -1;
     i32 LeftHand = -1;
@@ -680,6 +682,22 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
 }
 
+// Eases the 2D blend weights toward their new values through two lags in a row, so a change of speed or direction
+// starts and ends softly however close together the blend space's clips are.
+void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimationRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
+    if (HalfLifeSec <= 1e-4f || Run.BlendWeights.size() != InOutWeights.size()) {
+        Run.BlendWeights = InOutWeights;
+        Run.BlendWeightsLeading = InOutWeights;
+        return;
+    }
+    const f32 Follow = 1.0f - std::exp2(-std::max(0.0f, DeltaSec) / HalfLifeSec);
+    for (usize Index = 0; Index < InOutWeights.size(); ++Index) {
+        Run.BlendWeightsLeading[Index] += (InOutWeights[Index] - Run.BlendWeightsLeading[Index]) * Follow;
+        Run.BlendWeights[Index] += (Run.BlendWeightsLeading[Index] - Run.BlendWeights[Index]) * Follow;
+    }
+    InOutWeights = Run.BlendWeights;
+}
+
 // AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
@@ -701,6 +719,7 @@ void SampleAnimationGraphPose(
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
         Run.MotionMatching.Active = false;
+        Run.BlendWeights.clear();
     } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);
         return;
@@ -710,17 +729,8 @@ void SampleAnimationGraphPose(
         if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
             QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
         }
-        const f32 HalfLifeSec = Item.GraphProfile->BlendVelocityHalfLifeSec;
-        if (Run.HasBlendVelocity && HalfLifeSec > 1e-4f) {
-            const f32 Follow = 1.0f - std::exp2(-std::max(0.0f, SafeDeltaSec) / HalfLifeSec);
-            Run.BlendVelocityMps += (QueryVelocity - Run.BlendVelocityMps) * Follow;
-        } else {
-            Run.BlendVelocityMps = QueryVelocity;
-        }
-        Run.HasBlendVelocity = true;
-        const core::Vec2 BlendVelocity = Run.BlendVelocityMps;
-
-        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, BlendVelocity, Scratch.BlendWeights);
+        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
+        SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
         for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
@@ -1173,9 +1183,11 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
         .LeftThigh = Joints.LeftThigh,
         .LeftCalf = Joints.LeftCalf,
         .LeftFoot = Joints.LeftFoot,
+        .LeftToes = Joints.LeftToes,
         .RightThigh = Joints.RightThigh,
         .RightCalf = Joints.RightCalf,
         .RightFoot = Joints.RightFoot,
+        .RightToes = Joints.RightToes,
     };
 }
 
@@ -1236,7 +1248,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
     );
 }
 
-// Foot locking: after foot placement IK, so a pinned foot keeps the ground height it was planted at.
+// Foot locking: after foot placement IK, so a pinned foot keeps this tick's ground height.
 void ApplyFootLockStep(EvaluationWorkItem& Item) {
     AnimationRuntimeComponent& Run = *Item.Carried;
     if (Item.FootLock == nullptr || !Item.FootLock->Enabled) {
@@ -1904,9 +1916,11 @@ void CacheHumanoidJointIndices(
         Out.LeftThigh = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperLeg);
         Out.LeftCalf = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerLeg);
         Out.LeftFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
+        Out.LeftToes = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftToes);
         Out.RightThigh = Avatar->FindJointIndex(asset::HumanoidBoneId::RightUpperLeg);
         Out.RightCalf = Avatar->FindJointIndex(asset::HumanoidBoneId::RightLowerLeg);
         Out.RightFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
+        Out.RightToes = Avatar->FindJointIndex(asset::HumanoidBoneId::RightToes);
 
         Out.LeftUpperArm = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperArm);
         Out.LeftLowerArm = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);

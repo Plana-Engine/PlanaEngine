@@ -71,9 +71,9 @@ struct MotionMatchingDescription {
 struct AnimationGraphProfile {
     std::string Name = "default";
     std::vector<BlendSpaceSample2D> LocomotionSamples2D;
-    // The blend space follows the character's velocity with this half-life, so a sudden speed or direction change
-    // moves the weights over a few ticks instead of swapping the pose in one. 0 = follow at once.
-    f32 BlendVelocityHalfLifeSec = 0.08f;
+    // The blend space's clip weights ease toward their new values with this half-life (two lags in a row), so a
+    // sudden speed or direction change never swaps the pose within a tick or two. 0 = follow at once.
+    f32 BlendWeightHalfLifeSec = 0.06f;
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
     std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
     std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;

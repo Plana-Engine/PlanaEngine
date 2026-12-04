@@ -570,7 +570,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationSystem Animation;
     REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
-    const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendVelocityHalfLifeSec;
+    const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);
 
     world::World World;
@@ -590,17 +590,28 @@ TEST_CASE(
         Driver->LocalMoveVelocity = core::Vec2{0.0f, SpeedMps};
         Driver->LocomotionSpeedMps = SpeedMps;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
-        return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendVelocityMps.y;
+        return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendWeights;
     };
-    // The first pose blends for the current speed at once; a change then eases in with the profile's half-life.
-    CHECK(StepAt(1.6f) == Catch::Approx(1.6f));
-    const f32 Follow = 1.0f - std::exp2(-DeltaSec / HalfLifeSec);
-    CHECK(StepAt(4.0f) == Catch::Approx(1.6f + 2.4f * Follow));
-    f32 Settled = 0.0f;
+    // The first pose blends for the current speed at once; a change then eases every weight in over several ticks.
+    std::vector<f32> Previous = StepAt(1.6f);
+    REQUIRE_FALSE(Previous.empty());
+    const std::vector<f32> Walk = Previous;
+    f32 LargestChange = 0.0f;
     for (int Tick = 0; Tick < 60; ++Tick) {
-        Settled = StepAt(4.0f);
+        const std::vector<f32> Weights = StepAt(4.0f);
+        REQUIRE(Weights.size() == Previous.size());
+        f32 Sum = 0.0f;
+        for (usize Index = 0; Index < Weights.size(); ++Index) {
+            LargestChange = std::max(LargestChange, std::abs(Weights[Index] - Previous[Index]));
+            Sum += Weights[Index];
+        }
+        CHECK(Sum == Catch::Approx(1.0f).margin(0.001f));
+        Previous = Weights;
     }
-    CHECK(Settled == Catch::Approx(4.0f).margin(0.02f));
+    CHECK(LargestChange > 0.01f);
+    CHECK(LargestChange < 0.15f);
+    CHECK(*std::ranges::max_element(Previous) > 0.99f);
+    CHECK(std::ranges::max_element(Previous) - Previous.begin() != std::ranges::max_element(Walk) - Walk.begin());
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 

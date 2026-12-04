@@ -16,14 +16,17 @@ namespace plana::anim {
 // AnimationRuntimeComponent::Locomotion. anim.step applies them after the base pose and before foot placement IK:
 // lean, then stride warping; foot locking runs after foot placement IK.
 
-// Pins a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far), then
-// springs it back onto the clip. Removes foot sliding left by blending, speed mismatch and turning.
+// Pins the ball of a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far),
+// then springs it back onto the clip. The heel still rises and the foot pivots on its ball. Removes foot sliding left
+// by blending, speed mismatch and turning.
 struct FootLockComponent {
     bool Enabled = true;
-    // A foot is planted while its ankle is at most this high above the character origin...
+    // A foot is planted while its ball (toe joint) is at most this high above the character origin...
+    f32 BallContactHeightM = 0.05f;
+    // ...or, on rigs without toe joints, its ankle is at most this high...
     f32 ContactHeightM = 0.13f;
-    // ...and the clip moves it (in the world) slower than this.
-    f32 ContactSpeedMps = 0.45f;
+    // ...and the clip moves that point (in the world) slower than this.
+    f32 ContactSpeedMps = 0.9f;
     // A planted foot is released when the clip has moved this far away from the pinned spot.
     f32 UnlockDistanceM = 0.16f;
     // After release, the distance back to the clip's foot halves every this many seconds.
@@ -93,9 +96,11 @@ struct LocomotionJointIndices {
     i32 LeftThigh = -1;
     i32 LeftCalf = -1;
     i32 LeftFoot = -1;
+    i32 LeftToes = -1;
     i32 RightThigh = -1;
     i32 RightCalf = -1;
     i32 RightFoot = -1;
+    i32 RightToes = -1;
 };
 
 // Where the character is this tick (entity transform) and how far the clock moved.

@@ -132,7 +132,7 @@
         },
         "FootLock": {
           "contact_height_m": 0.13,
-          "contact_speed_mps": 0.45,
+          "contact_speed_mps": 0.9,
           "enabled": true,
           "release_half_life_sec": 0.06,
           "unlock_distance_m": 0.16
