@@ -12,7 +12,7 @@
 ## Quick Start (Configure → Build → Test)
 
 - **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
-  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 및 별도 실시간 로그 창 오픈
+  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 오픈
 
 ### 3D 뷰포트 / 샌드박스 조작법
 
