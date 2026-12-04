@@ -46,11 +46,15 @@ const char* FrameStageToString(FrameStage Stage) noexcept {
     }
 }
 
+void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
+    physics::PhysicsWorld::RegisterComponents(TargetWorld);
+    anim::AnimationSystem::RegisterComponents(TargetWorld);
+    CameraRigSystem::RegisterComponents(TargetWorld);
+}
+
 Runtime::Runtime()
     : Self(std::make_unique<Impl>()) {
-    physics::PhysicsWorld::RegisterComponents(Self->ActiveWorld);
-    anim::AnimationSystem::RegisterComponents(Self->ActiveWorld);
-    CameraRigSystem::RegisterComponents(Self->ActiveWorld);
+    RegisterEngineComponents(Self->ActiveWorld);
     Self->Physics.BindWorldLifecycle(Self->ActiveWorld);
     Self->Animation.BindWorldLifecycle(Self->ActiveWorld);
 }
@@ -437,15 +441,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Self->Animation.ResetState();
     Self->Particles.Clear();
-    Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
-    Self->Animation.GetSpringBoneTuning().ResetDefaults();
-    Self->Physics.GetRagdollTuning().ResetDefaults();
-    Self->InputActions.ResetDefaults();
-    Self->CameraRig.GetTuning().ResetDefaults();
-    Self->ToonLook.ResetDefaults();
-    Self->PostProcessLook.ResetDefaults();
-    Self->EnvironmentLook.ResetDefaults();
     RegisterCoreTuningDomains();
+    for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
+        Entry.ResetToDefaultsFunction();
+    }
 
     auto LoadRegisteredDomainsFrom = [&](usize StartIndex) {
         const auto Entries = Self->TuningRegistry.GetEntries();

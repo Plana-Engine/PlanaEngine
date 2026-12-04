@@ -2853,9 +2853,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
 
 std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {
     world::World DefaultWorld;
-    physics::PhysicsWorld::RegisterComponents(DefaultWorld);
-    anim::AnimationSystem::RegisterComponents(DefaultWorld);
-    runtime::CameraRigSystem::RegisterComponents(DefaultWorld);
+    runtime::Runtime::RegisterEngineComponents(DefaultWorld);
     return BuildToolCatalogForWorld(DefaultWorld);
 }
 
