@@ -4,6 +4,8 @@ add_library(plana_anim STATIC
     src/AnimationSystem.cpp
     src/ClipChannels.cpp
     src/HumanoidRetargeter.cpp
+    src/Inertialization.cpp
+    src/LocomotionAdjustment.cpp
     src/MmdRigSolver.cpp
     src/SpringBoneSolver.cpp
     src/TwoBoneIk.cpp

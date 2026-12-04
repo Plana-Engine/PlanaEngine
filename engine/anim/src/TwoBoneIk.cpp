@@ -40,9 +40,8 @@ namespace {
     const core::Vec3 U = FromDirection / std::sqrt(FromLengthSquared);
     const core::Vec3 V = ToDirection / std::sqrt(ToLengthSquared);
     const f32 CosTheta = glm::dot(U, V);
-    if (CosTheta >= 0.99999f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
+    // The half-way form below stays exact for tiny angles (no dead zone: a 0.25 degree swing still moves a 0.8 m
+    // leg's foot by 3.5 mm, which a pinned foot would show as sliding); only opposite vectors need a picked axis.
     if (CosTheta <= -0.99999f) {
         core::Vec3 Orthogonal = glm::cross(core::Vec3{1.0f, 0.0f, 0.0f}, U);
         if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {

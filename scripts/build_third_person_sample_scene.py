@@ -107,6 +107,13 @@ def build_player(player_uuid):
             },
             "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
             "CourseRunner": {"enabled": True},
+            "FootLock": {
+                "contact_height_m": 0.13,
+                "contact_speed_mps": 0.45,
+                "enabled": True,
+                "release_half_life_sec": 0.06,
+                "unlock_distance_m": 0.16,
+            },
             "FootPlacement": {
                 "enabled": True,
                 "knee_swivel_angle_deg": 4.0,
@@ -115,6 +122,13 @@ def build_player(player_uuid):
                 "ray_down_margin_m": 0.65,
                 "ray_up_margin_m": 0.52,
                 "sole_height_m": 0.06,
+            },
+            "LocomotionLean": {
+                "enabled": True,
+                "lean_deg_per_mps2": 1.6,
+                "lean_half_life_sec": 0.12,
+                "max_lean_deg": 9.0,
+                "spine_fraction": 0.6,
             },
             # The standard mannequin (docs/ARCHITECTURE.md "Standard humanoid"): mpfb2_human's whole body in plain gray.
             "SkeletalMesh": {
@@ -128,6 +142,7 @@ def build_player(player_uuid):
                 "uv_scale": [1.0, 1.0],
                 "visible": True,
             },
+            "StrideWarping": {"enabled": True, "max_stride_ratio": 1.4, "min_speed_mps": 0.3, "min_stride_ratio": 0.7},
             "Transform": transform((0.0, 0.0, 0.0)),
         },
     }

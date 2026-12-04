@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "plana/anim/ClipChannels.h"
+#include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -215,6 +216,8 @@ struct CachedHumanoidJoints {
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     i32 Hips = -1;
+    i32 Spine = -1;
+    i32 Chest = -1;
     i32 UpperChest = -1;
     i32 Neck = -1;
     i32 Head = -1;
@@ -297,6 +300,11 @@ struct EvaluationWorkItem {
     SkeletalMeshComponent* SkeletonMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
     FootPlacementComponent* FootComponent = nullptr;
+    const FootLockComponent* FootLock = nullptr;
+    const LocomotionLeanComponent* Lean = nullptr;
+    const StrideWarpingComponent* StrideWarping = nullptr;
+    // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
+    f32 ClipSpeedMps = 0.0f;
     LookAtIkComponent* LookAtComponent = nullptr;
     HandIkComponent* HandComponent = nullptr;
     ExpressionComponent* Expression = nullptr;
@@ -529,6 +537,12 @@ void SampleAnimationGraphPose(
             State.LastBlendClips2D.push_back(SampleDescription.ClipPath);
         }
 
+        core::Vec2 BlendedClipVelocity{0.0f, 0.0f};
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            BlendedClipVelocity += Scratch.BlendWeights[SIndex] * Item.GraphSamples2D[SIndex].VelocityLocal;
+        }
+        Item.ClipSpeedMps = glm::length(BlendedClipVelocity);
+
         // Phase-synchronized cycle duration across active 2D blend space clips.
         f32 WeightedDuration = 0.0f;
         f32 MovingWeightSum = 0.0f;
@@ -714,6 +728,7 @@ void SampleLocomotionBlendPose(
     } else {
         const f32 Speed =
             std::isfinite(Animation.LocomotionSpeedMps) ? std::max(0.0f, Animation.LocomotionSpeedMps) : 0.0f;
+        Item.ClipSpeedMps = (Item.WalkClip.Clip || Item.RunClip.Clip) ? std::min(Speed, RunRef) : 0.0f;
         if (Speed <= 0.05f || (!Item.WalkClip.Clip && !Item.RunClip.Clip)) {
             SampleResolvedClip(
                 Skeleton,
@@ -960,6 +975,98 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 // Pelvis height compensation in model space (accounting for parent rot/scale), forward kinematics, then foot
 // placement IK (outward knee pole swivel + ankle ground normal alignment, keeping authored swing-foot lift).
+LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) noexcept {
+    return LocomotionJointIndices{
+        .Hips = Joints.Hips,
+        .Spine = Joints.Spine,
+        .Chest = (Joints.Chest >= 0) ? Joints.Chest : Joints.UpperChest,
+        .LeftThigh = Joints.LeftThigh,
+        .LeftCalf = Joints.LeftCalf,
+        .LeftFoot = Joints.LeftFoot,
+        .RightThigh = Joints.RightThigh,
+        .RightCalf = Joints.RightCalf,
+        .RightFoot = Joints.RightFoot,
+    };
+}
+
+LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept {
+    const AnimatorComponent& Animation = *Item.Animator;
+    const bool Advancing = Animation.Playing && std::isfinite(Item.EffectiveDeltaSec) && Item.EffectiveDeltaSec > 0.0f;
+    return LocomotionFrameInfo{
+        .EntityWorldPosition = Item.EntityWorldPosition,
+        .EntityWorldRotation = Item.EntityWorldRotation,
+        .EntityWorldScale = Item.EntityWorldScale,
+        .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
+        .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
+            Animation.LocomotionState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
+    };
+}
+
+// Lean (local pose only): runs before the model matrices of foot placement are built.
+void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMps) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
+    core::Vec3 AccelerationMps2{0.0f};
+    TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
+    if (Item.Lean != nullptr && Item.Lean->Enabled) {
+        ApplyLocomotionLean(
+            *Item.Skeleton,
+            ToLocomotionJoints(Item.State->Joints),
+            *Item.Lean,
+            Frame,
+            AccelerationMps2,
+            Run.Locomotion,
+            Run.LocalPoses
+        );
+    } else {
+        Run.Locomotion.LeanRad = core::Vec2{0.0f, 0.0f};
+        Run.Locomotion.LeanVelocityPerSec = core::Vec2{0.0f, 0.0f};
+    }
+}
+
+// Stride warping: needs this tick's model matrices, runs before foot placement IK.
+void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    if (Item.StrideWarping == nullptr || !Item.StrideWarping->Enabled) {
+        Run.Locomotion.StrideRatio = 1.0f;
+        return;
+    }
+    ApplyStrideWarping(
+        *Item.Skeleton,
+        ToLocomotionJoints(Item.State->Joints),
+        *Item.StrideWarping,
+        MakeLocomotionFrame(Item),
+        VelocityMps,
+        Item.ClipSpeedMps,
+        Run.Locomotion,
+        Run.LocalPoses,
+        Run.ModelSpaceMatrices,
+        Item.State->SkinningMatrices,
+        WorkerScratch.VisitState
+    );
+}
+
+// Foot locking: after foot placement IK, so a pinned foot keeps the ground height it was planted at.
+void ApplyFootLockStep(EvaluationWorkItem& Item) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    if (Item.FootLock == nullptr || !Item.FootLock->Enabled) {
+        Run.Locomotion.LeftFoot = FootLockFootState{};
+        Run.Locomotion.RightFoot = FootLockFootState{};
+        return;
+    }
+    ApplyFootLock(
+        *Item.Skeleton,
+        ToLocomotionJoints(Item.State->Joints),
+        *Item.FootLock,
+        MakeLocomotionFrame(Item),
+        Run.Locomotion,
+        Run.LocalPoses,
+        Run.ModelSpaceMatrices,
+        Item.State->SkinningMatrices,
+        WorkerScratch.VisitState
+    );
+}
+
 void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch;
     EntityAnimationRuntimeState& State = *Item.State;
@@ -968,6 +1075,9 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
 
     // Foot placement targets come from FootPlacementComponent telemetry, written by the runtime ground probe
     // (which also fades them out when the component is disabled, so they are applied regardless of Enabled).
+    core::Vec3 VelocityMps{0.0f};
+    ApplyLocomotionLeanStep(Item, VelocityMps);
+
     const FootPlacementComponent* Foot = Item.FootComponent;
     f32 AppliedPelvisOffset = 0.0f;
     if (Foot != nullptr && std::isfinite(Foot->PelvisHeightOffsetM) && std::abs(Foot->PelvisHeightOffsetM) > 1e-4f) {
@@ -993,6 +1103,7 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
         State.SkinningMatrices,
         Scratch.VisitState
     );
+    ApplyStrideWarpingStep(Item, VelocityMps);
 
     // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
     // preserving authored clip swing-foot lift above sole height during locomotion).
@@ -1058,6 +1169,7 @@ void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
             );
         }
     }
+    ApplyFootLockStep(Item);
 }
 
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
@@ -1153,6 +1265,41 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
 }
 
 // Samples the base pose for the active state, then root motion, state crossfade, upper-body layer, MMD rig and IK.
+// Blends a LocomotionState change: Inertialization fades the offset from the pose last shown (FrozenTransitionPose)
+// to the new state's pose; Crossfade blends from FrozenTransitionPose over StateBlendDuration.
+void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const AnimatorComponent& Animation = *Item.Animator;
+
+    if (Animation.TransitionMode == AnimationTransitionMode::Inertialization) {
+        if (Run.PendingInertialization) {
+            BeginPoseInertialization(
+                Run.FrozenTransitionPose,
+                Run.PreviousLocalPoses,
+                Run.LocalPoses,
+                SafeDeltaSec,
+                Run.Inertialization
+            );
+            Run.PreviousLocalPoses = Run.FrozenTransitionPose;
+            Run.PendingInertialization = false;
+        }
+        StepPoseInertialization(Run.Inertialization, std::max(0.0f, Animation.TransitionHalfLifeSec), SafeDeltaSec);
+        ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
+        return;
+    }
+
+    Run.PendingInertialization = false;
+    Run.Inertialization.Active = false;
+    const f32 BlendDuration = std::max(0.0f, Animation.StateBlendDuration);
+    if (!Run.FrozenTransitionPose.empty() && Run.FrozenTransitionPose.size() == Run.LocalPoses.size() &&
+        BlendDuration > 1e-4f && Run.StateTransitionElapsed < BlendDuration) {
+        const f32 CrossAlpha = std::clamp(Run.StateTransitionElapsed / BlendDuration, 0.0f, 1.0f);
+        BlendLocalPoses(Run.FrozenTransitionPose, Run.LocalPoses, CrossAlpha, Scratch.PoseD);
+        Run.LocalPoses.swap(Scratch.PoseD);
+    }
+}
+
 void EvaluateAnimatedPose(
     EvaluationWorkItem& Item,
     f32 SafeDeltaSec,
@@ -1263,14 +1410,7 @@ void EvaluateAnimatedPose(
         }
     }
 
-    // Crossfade from FrozenTransitionPose when inside transition window.
-    const f32 BlendDuration = std::max(0.0f, Animation.StateBlendDuration);
-    if (!Run.FrozenTransitionPose.empty() && Run.FrozenTransitionPose.size() == Run.LocalPoses.size() &&
-        BlendDuration > 1e-4f && Run.StateTransitionElapsed < BlendDuration) {
-        const f32 CrossAlpha = std::clamp(Run.StateTransitionElapsed / BlendDuration, 0.0f, 1.0f);
-        BlendLocalPoses(Run.FrozenTransitionPose, Run.LocalPoses, CrossAlpha, Scratch.PoseD);
-        Run.LocalPoses.swap(Scratch.PoseD);
-    }
+    BlendStateTransition(Item, SafeDeltaSec);
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
@@ -1336,6 +1476,7 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
          Animation.CustomStateName != Run.ActiveCustomStateName)
     ) {
         Run.FrozenTransitionPose = Run.LocalPoses;
+        Run.PendingInertialization = !Run.LocalPoses.empty();
         Run.ActiveState = Animation.LocomotionState;
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
             ? Animation.CustomStateName
@@ -1346,6 +1487,17 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateTransitionElapsed += DeltaSec;
         Run.StateLocalTimeSec += SafeDeltaSec;
+    }
+    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
+        // Physics drives the pose: nothing to fade into; the get-up transition starts from the ragdoll pose.
+        Run.PendingInertialization = false;
+        Run.Inertialization.Active = false;
+        ResetLocomotionAdjustment(Run.Locomotion);
+    }
+    // History for the source velocity of the next transition (kept as is on the transition tick itself, where
+    // BlendStateTransition still needs the pose before FrozenTransitionPose).
+    if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
+        Run.PreviousLocalPoses = Run.LocalPoses;
     }
 
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
@@ -1540,6 +1692,8 @@ void CacheHumanoidJointIndices(
             Out.HipsTPoseModelRotation =
                 Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].TPoseModelRotation;
         }
+        Out.Spine = Avatar->FindJointIndex(asset::HumanoidBoneId::Spine);
+        Out.Chest = Avatar->FindJointIndex(asset::HumanoidBoneId::Chest);
         Out.UpperChest = Avatar->FindJointIndex(asset::HumanoidBoneId::UpperChest);
         if (Out.UpperChest < 0) {
             Out.UpperChest = Avatar->FindJointIndex(asset::HumanoidBoneId::Chest);
@@ -1771,6 +1925,9 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkeletalMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<FootPlacementComponent>();
+    TargetWorld.RegisterComponent<FootLockComponent>();
+    TargetWorld.RegisterComponent<LocomotionLeanComponent>();
+    TargetWorld.RegisterComponent<StrideWarpingComponent>();
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
@@ -2086,6 +2243,9 @@ void AnimationSystem::Step(
         Item.Animator = Animator;
         Item.ExternalDrive = ExternalDrive;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+        Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
+        Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
+        Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
         Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
@@ -2681,6 +2841,20 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
+        Out["transition_mode"] = (Animator != nullptr && Animator->TransitionMode == AnimationTransitionMode::Crossfade)
+            ? "Crossfade"
+            : "Inertialization";
+        Out["inertialization_active"] = Run->Inertialization.Active;
+        Out["locomotion"] = {
+            {"left_foot_locked", Run->Locomotion.LeftFoot.Locked},
+            {"right_foot_locked", Run->Locomotion.RightFoot.Locked},
+            {"lean_rad", {Run->Locomotion.LeanRad.x, Run->Locomotion.LeanRad.y}},
+            {"stride_ratio", Run->Locomotion.StrideRatio},
+            {"velocity_mps",
+             {Run->Locomotion.PreviousVelocityMps.x,
+              Run->Locomotion.PreviousVelocityMps.y,
+              Run->Locomotion.PreviousVelocityMps.z}},
+        };
         Out["mmd_rig"] = {
             {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},
             {"ik_chains_disabled", EffectiveState->MmdStats.IkChainsDisabled},

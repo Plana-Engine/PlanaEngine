@@ -84,8 +84,11 @@ namespace {
 
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
+    static const std::array<core::EnumEntry, 2> TransitionOptions = {{
+        {.Name = "Inertialization", .Value = static_cast<i64>(AnimationTransitionMode::Inertialization)},
+        {.Name = "Crossfade", .Value = static_cast<i64>(AnimationTransitionMode::Crossfade)},
+    }};
     static const std::array<core::EnumEntry, 3> ModeOptions = {{
         {.Name = "SingleClip", .Value = static_cast<i64>(AnimationPlaybackMode::SingleClip)},
         {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimationPlaybackMode::LocomotionBlend)},
@@ -202,7 +205,20 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "StateBlendDuration",
                 &AnimatorComponent::StateBlendDuration,
                 core::FieldFlags::Default,
-                "Crossfade duration in seconds when LocomotionState changes"
+                "Crossfade duration in seconds when LocomotionState changes (TransitionMode Crossfade)"
+            )
+            .EnumField(
+                "TransitionMode",
+                &AnimatorComponent::TransitionMode,
+                TransitionOptions,
+                core::FieldFlags::Default,
+                "How a LocomotionState change blends: Inertialization (offset fade) or Crossfade (frozen snapshot)"
+            )
+            .Field(
+                "TransitionHalfLifeSec",
+                &AnimatorComponent::TransitionHalfLifeSec,
+                core::FieldFlags::Default,
+                "Inertialization: seconds for the offset to the old pose to halve"
             )
             .Field(
                 "UpperBodyAction",
@@ -627,6 +643,7 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
             .Field("ActiveUpperBodyAction", &AnimationRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
             .Field("RagdollDriven", &AnimationRuntimeComponent::RagdollDriven, TelemetryFlags)
+            .Field("PendingInertialization", &AnimationRuntimeComponent::PendingInertialization, TelemetryFlags)
             .Field("AccumulatedThrottleSec", &AnimationRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
     return Description;

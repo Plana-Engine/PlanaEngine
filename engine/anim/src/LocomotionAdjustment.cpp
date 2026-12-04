@@ -1,0 +1,450 @@
+#include "plana/anim/LocomotionAdjustment.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+#include "plana/anim/Inertialization.h"
+#include "plana/anim/TwoBoneIk.h"
+
+namespace plana::anim {
+
+namespace {
+
+// A position jump faster than this between two ticks is a teleport, not motion.
+constexpr f32 TeleportSpeedMps = 60.0f;
+
+bool IsValidJoint(i32 Index, usize Count) noexcept {
+    return Index >= 0 && std::cmp_less(Index, Count);
+}
+
+core::Quat ParentModelRotation(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 JointIndex,
+    const std::vector<JointLocalTransform>& Pose
+) noexcept {
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
+    i32 Parent = Skeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex;
+    usize Hops = 0;
+    while (IsValidJoint(Parent, Count) && Hops < Count) {
+        Rotation = Pose[static_cast<usize>(Parent)].Rotation * Rotation;
+        Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
+        ++Hops;
+    }
+    return core::SafeNormalizeQuat(Rotation);
+}
+
+// Applies a model-space rotation about the joint's own pivot to its local rotation.
+void RotateJointInModelSpace(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 JointIndex,
+    const core::Quat& ModelDelta,
+    std::vector<JointLocalTransform>& Pose
+) noexcept {
+    if (!IsValidJoint(JointIndex, std::min(Skeleton.Joints.size(), Pose.size()))) {
+        return;
+    }
+    const core::Quat Parent = ParentModelRotation(Skeleton, JointIndex, Pose);
+    JointLocalTransform& Local = Pose[static_cast<usize>(JointIndex)];
+    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(Parent) * ModelDelta * Parent * Local.Rotation);
+}
+
+core::Vec3 JointModelPosition(const std::vector<core::Mat4>& ModelMatrices, i32 JointIndex) noexcept {
+    const core::Mat4& Matrix = ModelMatrices[static_cast<usize>(JointIndex)];
+    return core::Vec3{Matrix[3].x, Matrix[3].y, Matrix[3].z};
+}
+
+core::Vec3 SafeInverseScale(const core::Vec3& Scale) noexcept {
+    return core::Vec3{
+        (std::abs(Scale.x) > 1e-5f) ? (1.0f / Scale.x) : 1.0f,
+        (std::abs(Scale.y) > 1e-5f) ? (1.0f / Scale.y) : 1.0f,
+        (std::abs(Scale.z) > 1e-5f) ? (1.0f / Scale.z) : 1.0f,
+    };
+}
+
+core::WorldPos64 ModelToWorld(const LocomotionFrameInfo& Frame, const core::Vec3& ModelPosition) noexcept {
+    return Frame.EntityWorldPosition.Translated(Frame.EntityWorldRotation * (ModelPosition * Frame.EntityWorldScale));
+}
+
+core::Vec3 WorldToModel(const LocomotionFrameInfo& Frame, const core::WorldPos64& WorldPosition) noexcept {
+    const core::DVec3 Offset = WorldPosition.OffsetFrom(Frame.EntityWorldPosition);
+    const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * core::Vec3{Offset};
+    return Local * SafeInverseScale(Frame.EntityWorldScale);
+}
+
+struct LegJoints {
+    i32 Thigh = -1;
+    i32 Calf = -1;
+    i32 Foot = -1;
+};
+
+// Moves the foot to TargetModel, keeping its model-space orientation; the knee points forward (+Z).
+void SolveLegTo(
+    const asset::SkeletonAssetData& Skeleton,
+    const LegJoints& Leg,
+    const core::Vec3& TargetModel,
+    std::vector<JointLocalTransform>& Pose,
+    std::vector<core::Mat4>& ModelMatrices,
+    std::vector<core::Mat4>& SkinningMatrices,
+    std::vector<u8>& VisitState
+) {
+    const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
+    // A false return only means a limb joint is missing; the pose is then kept as is.
+    (void)SolveTwoBoneIk(
+        Skeleton,
+        Pose,
+        ModelMatrices,
+        SkinningMatrices,
+        TwoBoneIkTarget{
+            .Enabled = true,
+            .RootJointIndex = Leg.Thigh,
+            .MidJointIndex = Leg.Calf,
+            .EndJointIndex = Leg.Foot,
+            .TargetModelPosition = TargetModel,
+            .PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f},
+            .Weight = 1.0f,
+            .OverrideEndModelRotation = true,
+            .TargetEndModelRotation = FootModelRotation,
+            .EndRotationWeight = 1.0f,
+        },
+        &VisitState
+    );
+}
+
+bool HasLeg(const LegJoints& Leg, usize Count) noexcept {
+    return IsValidJoint(Leg.Thigh, Count) && IsValidJoint(Leg.Calf, Count) && IsValidJoint(Leg.Foot, Count);
+}
+
+void UpdateFootLock(
+    const asset::SkeletonAssetData& Skeleton,
+    const LegJoints& Leg,
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    FootLockFootState& Foot,
+    std::vector<JointLocalTransform>& Pose,
+    std::vector<core::Mat4>& ModelMatrices,
+    std::vector<core::Mat4>& SkinningMatrices,
+    std::vector<u8>& VisitState
+) {
+    const core::Vec3 AnimatedModel = JointModelPosition(ModelMatrices, Leg.Foot);
+    const core::WorldPos64 AnimatedWorld = ModelToWorld(Frame, AnimatedModel);
+
+    if (Frame.DeltaSec > 0.0f) {
+        f32 SpeedMps = Settings.ContactSpeedMps + 1.0f;
+        if (Foot.HasPrevious) {
+            const core::DVec3 Moved = AnimatedWorld.OffsetFrom(Foot.PreviousAnimatedWorld);
+            SpeedMps = static_cast<f32>(std::sqrt((Moved.x * Moved.x) + (Moved.z * Moved.z))) / Frame.DeltaSec;
+        }
+        const bool Contact =
+            Frame.Grounded && AnimatedModel.y <= Settings.ContactHeightM && SpeedMps <= Settings.ContactSpeedMps;
+
+        if (Foot.Locked) {
+            const f32 Drift = static_cast<f32>(glm::length(AnimatedWorld.OffsetFrom(Foot.LockWorld)));
+            if (!Contact || Drift > Settings.UnlockDistanceM) {
+                Foot.Locked = false;
+                Foot.ReleaseOffsetM = core::Vec3{Foot.LockWorld.OffsetFrom(AnimatedWorld)};
+                Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+            }
+        } else if (Contact) {
+            Foot.Locked = true;
+            Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+            Foot.ReleaseOffsetM = core::Vec3{0.0f};
+            Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+        }
+        if (!Foot.Locked) {
+            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
+        }
+        Foot.PreviousAnimatedWorld = AnimatedWorld;
+        Foot.HasPrevious = true;
+    }
+
+    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f) {
+        return;
+    }
+    const core::WorldPos64 ShownWorld = Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, ShownWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
+}
+
+}  // namespace
+
+void TrackLocomotionVelocity(
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    core::Vec3& OutVelocityMps,
+    core::Vec3& OutAccelerationMps2
+) {
+    OutAccelerationMps2 = core::Vec3{0.0f};
+    if (!(Frame.DeltaSec > 0.0f)) {
+        OutVelocityMps = State.PreviousVelocityMps;
+        return;
+    }
+    OutVelocityMps = core::Vec3{0.0f};
+    if (State.HasPreviousEntity) {
+        OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.PreviousEntityWorld)} / Frame.DeltaSec;
+        if (!std::isfinite(OutVelocityMps.x) || glm::length(OutVelocityMps) > TeleportSpeedMps) {
+            ResetLocomotionAdjustment(State);
+            OutVelocityMps = core::Vec3{0.0f};
+        } else if (State.HasPreviousVelocity) {
+            OutAccelerationMps2 = (OutVelocityMps - State.PreviousVelocityMps) / Frame.DeltaSec;
+        }
+        State.PreviousVelocityMps = OutVelocityMps;
+        State.HasPreviousVelocity = State.HasPreviousEntity;
+    }
+    State.PreviousEntityWorld = Frame.EntityWorldPosition;
+    State.HasPreviousEntity = true;
+}
+
+void ApplyLocomotionLean(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const LocomotionLeanComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& AccelerationMps2,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+) {
+    const usize Count = std::min(Skeleton.Joints.size(), InOutLocalPoses.size());
+    if (!IsValidJoint(Joints.Spine, Count)) {
+        return;
+    }
+    if (Frame.DeltaSec > 0.0f) {
+        // Character frame: +Z forward, -X right (AGENTS.md rule `axis-convention`).
+        const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * AccelerationMps2;
+        const f32 MaxLeanRad = std::abs(core::ToRadians(Settings.MaxLeanDeg).Value);
+        const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
+        const f32 TargetRightRad = Frame.Grounded ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        const f32 TargetForwardRad = Frame.Grounded ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
+        core::Vec3 Velocity{State.LeanVelocityPerSec.x, State.LeanVelocityPerSec.y, 0.0f};
+        DampSpring(
+            Lean,
+            Velocity,
+            core::Vec3{TargetRightRad, TargetForwardRad, 0.0f},
+            Settings.LeanHalfLifeSec,
+            Frame.DeltaSec
+        );
+        State.LeanRad = core::Vec2{Lean.x, Lean.y};
+        State.LeanVelocityPerSec = core::Vec2{Velocity.x, Velocity.y};
+    }
+    if (std::abs(State.LeanRad.x) < 1e-5f && std::abs(State.LeanRad.y) < 1e-5f) {
+        return;
+    }
+    // Rotating about +Z by a positive angle tips +Y toward -X (the character's right); about +X toward +Z.
+    const core::Quat Lean = glm::angleAxis(State.LeanRad.x, core::Vec3{0.0f, 0.0f, 1.0f}) *
+        glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
+    const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
+    const bool HasChest = IsValidJoint(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
+    const f32 SpineShare = HasChest ? std::clamp(Settings.SpineFraction, 0.0f, 1.0f) : 1.0f;
+    RotateJointInModelSpace(Skeleton, Joints.Spine, core::SlerpShortest(Identity, Lean, SpineShare), InOutLocalPoses);
+    if (HasChest) {
+        RotateJointInModelSpace(
+            Skeleton,
+            Joints.Chest,
+            core::SlerpShortest(Identity, Lean, 1.0f - SpineShare),
+            InOutLocalPoses
+        );
+    }
+}
+
+void ApplyStrideWarping(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const StrideWarpingComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
+    f32 ClipSpeedMps,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    State.StrideRatio = 1.0f;
+    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    if (!Frame.Grounded || !IsValidJoint(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
+        return;
+    }
+    const core::Vec3 LocalVelocity =
+        (glm::inverse(Frame.EntityWorldRotation) * VelocityMps) * SafeInverseScale(Frame.EntityWorldScale);
+    const core::Vec2 Planar{LocalVelocity.x, LocalVelocity.z};
+    const f32 SpeedMps = glm::length(Planar);
+    if (SpeedMps < Settings.MinSpeedMps) {
+        return;
+    }
+    const f32 MinRatio = std::max(0.1f, std::min(Settings.MinStrideRatio, Settings.MaxStrideRatio));
+    const f32 MaxRatio = std::max(MinRatio, Settings.MaxStrideRatio);
+    const f32 Ratio = std::clamp(SpeedMps / ClipSpeedMps, MinRatio, MaxRatio);
+    State.StrideRatio = Ratio;
+    if (std::abs(Ratio - 1.0f) < 0.01f) {
+        return;
+    }
+    const core::Vec3 Direction{Planar.x / SpeedMps, 0.0f, Planar.y / SpeedMps};
+    const core::Vec3 Hips = JointModelPosition(InOutModelMatrices, Joints.Hips);
+    const std::array<LegJoints, 2> Legs = {{
+        {.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot},
+        {.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot},
+    }};
+    for (const LegJoints& Leg : Legs) {
+        if (!HasLeg(Leg, Count)) {
+            continue;
+        }
+        const core::Vec3 Foot = JointModelPosition(InOutModelMatrices, Leg.Foot);
+        const f32 Along = glm::dot(Foot - Hips, Direction);
+        const core::Vec3 Target = Foot + Direction * (Along * (Ratio - 1.0f));
+        SolveLegTo(
+            Skeleton,
+            Leg,
+            Target,
+            InOutLocalPoses,
+            InOutModelMatrices,
+            InOutSkinningMatrices,
+            ScratchVisitState
+        );
+    }
+}
+
+void ApplyFootLock(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+) {
+    const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
+    const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
+    if (HasLeg(Left, Count)) {
+        UpdateFootLock(
+            Skeleton,
+            Left,
+            Settings,
+            Frame,
+            State.LeftFoot,
+            InOutLocalPoses,
+            InOutModelMatrices,
+            InOutSkinningMatrices,
+            ScratchVisitState
+        );
+    }
+    if (HasLeg(Right, Count)) {
+        UpdateFootLock(
+            Skeleton,
+            Right,
+            Settings,
+            Frame,
+            State.RightFoot,
+            InOutLocalPoses,
+            InOutModelMatrices,
+            InOutSkinningMatrices,
+            ScratchVisitState
+        );
+    }
+}
+
+const core::TypeDescriptor& FootLockComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
+            .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::Default, "Lock planted feet")
+            .Field(
+                "ContactHeightM",
+                &FootLockComponent::ContactHeightM,
+                core::FieldFlags::Default,
+                "A foot counts as planted while its ankle is at most this high above the character origin"
+            )
+            .Field(
+                "ContactSpeedMps",
+                &FootLockComponent::ContactSpeedMps,
+                core::FieldFlags::Default,
+                "...and the clip moves it slower than this in the world"
+            )
+            .Field(
+                "UnlockDistanceM",
+                &FootLockComponent::UnlockDistanceM,
+                core::FieldFlags::Default,
+                "Release a pinned foot once the clip's foot is this far from the pin"
+            )
+            .Field(
+                "ReleaseHalfLifeSec",
+                &FootLockComponent::ReleaseHalfLifeSec,
+                core::FieldFlags::Default,
+                "After release, the gap back to the clip's foot halves every this many seconds"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LocomotionLeanComponent>(
+            "LocomotionLean",
+            "Tilts the spine into the character's horizontal acceleration"
+        )
+            .Field("Enabled", &LocomotionLeanComponent::Enabled, core::FieldFlags::Default, "Lean into acceleration")
+            .Field(
+                "LeanDegPerMps2",
+                &LocomotionLeanComponent::LeanDegPerMps2,
+                core::FieldFlags::Default,
+                "Lean angle per m/s^2 of horizontal acceleration"
+            )
+            .Field(
+                "MaxLeanDeg",
+                &LocomotionLeanComponent::MaxLeanDeg,
+                core::FieldFlags::Default,
+                "Largest lean in any direction"
+            )
+            .Field(
+                "LeanHalfLifeSec",
+                &LocomotionLeanComponent::LeanHalfLifeSec,
+                core::FieldFlags::Default,
+                "Half-life of the spring that follows the target lean"
+            )
+            .Field(
+                "SpineFraction",
+                &LocomotionLeanComponent::SpineFraction,
+                core::FieldFlags::Default,
+                "Share of the lean on the lower spine; the chest takes the rest"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<StrideWarpingComponent>(
+            "StrideWarping",
+            "Scales the stride along the travel direction to the character's real speed"
+        )
+            .Field("Enabled", &StrideWarpingComponent::Enabled, core::FieldFlags::Default, "Warp the stride")
+            .Field(
+                "MinStrideRatio",
+                &StrideWarpingComponent::MinStrideRatio,
+                core::FieldFlags::Default,
+                "Smallest stride scale (character speed / clip speed)"
+            )
+            .Field(
+                "MaxStrideRatio",
+                &StrideWarpingComponent::MaxStrideRatio,
+                core::FieldFlags::Default,
+                "Largest stride scale (character speed / clip speed)"
+            )
+            .Field(
+                "MinSpeedMps",
+                &StrideWarpingComponent::MinSpeedMps,
+                core::FieldFlags::Default,
+                "Below this character speed the stride is left alone"
+            )
+            .Build();
+    return Description;
+}
+
+void ResetLocomotionAdjustment(LocomotionAdjustmentState& State) {
+    State = LocomotionAdjustmentState{};
+}
+
+}  // namespace plana::anim

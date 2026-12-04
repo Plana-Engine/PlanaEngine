@@ -1,0 +1,164 @@
+#pragma once
+
+#include <vector>
+
+#include "plana/anim/AnimationTypes.h"
+#include "plana/asset/AssetTypes.h"
+#include "plana/core/Angle.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
+
+namespace plana::anim {
+
+// Pose adjustments that make clip-based locomotion follow the character's real motion. Each feature is its own
+// opt-in component on a SkeletalMesh entity (settings only); what a later tick reads back lives in
+// AnimationRuntimeComponent::Locomotion. anim.step applies them after the base pose and before foot placement IK:
+// lean, then stride warping; foot locking runs after foot placement IK.
+
+// Pins a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far), then
+// springs it back onto the clip. Removes foot sliding left by blending, speed mismatch and turning.
+struct FootLockComponent {
+    bool Enabled = true;
+    // A foot is planted while its ankle is at most this high above the character origin...
+    f32 ContactHeightM = 0.13f;
+    // ...and the clip moves it (in the world) slower than this.
+    f32 ContactSpeedMps = 0.45f;
+    // A planted foot is released when the clip has moved this far away from the pinned spot.
+    f32 UnlockDistanceM = 0.16f;
+    // After release, the distance back to the clip's foot halves every this many seconds.
+    f32 ReleaseHalfLifeSec = 0.06f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Tilts the spine into the character's acceleration (turns and speed changes), like a runner leaning into a curve.
+struct LocomotionLeanComponent {
+    bool Enabled = true;
+    // Lean per m/s^2 of horizontal acceleration, clamped to MaxLeanDeg.
+    f32 LeanDegPerMps2 = 1.6f;
+    core::Degrees MaxLeanDeg{9.0f};
+    // The lean follows the acceleration with a spring of this half-life (filters frame-to-frame noise).
+    f32 LeanHalfLifeSec = 0.12f;
+    // Share of the lean taken by the lower spine; the chest takes the rest.
+    f32 SpineFraction = 0.6f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Lengthens or shortens the stride along the direction of travel when the character moves faster or slower than
+// the clips it plays, so feet keep pace with the ground instead of sliding.
+struct StrideWarpingComponent {
+    bool Enabled = true;
+    // Clamp of (character speed / clip speed).
+    f32 MinStrideRatio = 0.7f;
+    f32 MaxStrideRatio = 1.4f;
+    // Below this character speed the stride is left alone.
+    f32 MinSpeedMps = 0.3f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One foot's lock state, carried between ticks.
+struct FootLockFootState {
+    bool Locked = false;
+    bool HasPrevious = false;
+    core::WorldPos64 LockWorld{0.0, 0.0, 0.0};
+    core::WorldPos64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
+    // World offset from the clip's foot to the shown foot, fading out after a release.
+    core::Vec3 ReleaseOffsetM{0.0f, 0.0f, 0.0f};
+    core::Vec3 ReleaseVelocityMps{0.0f, 0.0f, 0.0f};
+};
+
+// Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).
+struct LocomotionAdjustmentState {
+    FootLockFootState LeftFoot;
+    FootLockFootState RightFoot;
+    bool HasPreviousEntity = false;
+    core::WorldPos64 PreviousEntityWorld{0.0, 0.0, 0.0};
+    bool HasPreviousVelocity = false;
+    core::Vec3 PreviousVelocityMps{0.0f, 0.0f, 0.0f};
+    // Lean about the character's forward axis (x, positive = toward its right) and right axis (y, positive =
+    // forward), radians, and their spring velocities.
+    core::Vec2 LeanRad{0.0f, 0.0f};
+    core::Vec2 LeanVelocityPerSec{0.0f, 0.0f};
+    f32 StrideRatio = 1.0f;
+};
+
+// Joint indices the adjustments touch (-1 = missing; the feature then skips that part).
+struct LocomotionJointIndices {
+    i32 Hips = -1;
+    i32 Spine = -1;
+    i32 Chest = -1;
+    i32 LeftThigh = -1;
+    i32 LeftCalf = -1;
+    i32 LeftFoot = -1;
+    i32 RightThigh = -1;
+    i32 RightCalf = -1;
+    i32 RightFoot = -1;
+};
+
+// Where the character is this tick (entity transform) and how far the clock moved.
+struct LocomotionFrameInfo {
+    core::WorldPos64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
+    f32 DeltaSec = 0.0f;
+    // False while airborne, ragdolled or in a custom state: foot locks release.
+    bool Grounded = true;
+};
+
+// Measures the entity's world velocity from its position history (call once per evaluated tick, first).
+void TrackLocomotionVelocity(
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    core::Vec3& OutVelocityMps,
+    core::Vec3& OutAccelerationMps2
+);
+
+// Rotates Spine / Chest local rotations by the springed lean of this tick's acceleration. Pose only (call before
+// model matrices are rebuilt).
+void ApplyLocomotionLean(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const LocomotionLeanComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& AccelerationMps2,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+);
+
+// Scales each foot's offset from the hips along the travel direction by clamp(CharacterSpeed / ClipSpeed) and
+// solves the legs to the new spots. Needs current model matrices; updates them.
+void ApplyStrideWarping(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const StrideWarpingComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const core::Vec3& VelocityMps,
+    f32 ClipSpeedMps,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+);
+
+// Detects planted feet, pins them in the world and springs released feet back. Needs current model matrices;
+// updates them.
+void ApplyFootLock(
+    const asset::SkeletonAssetData& Skeleton,
+    const LocomotionJointIndices& Joints,
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    LocomotionAdjustmentState& State,
+    std::vector<JointLocalTransform>& InOutLocalPoses,
+    std::vector<core::Mat4>& InOutModelMatrices,
+    std::vector<core::Mat4>& InOutSkinningMatrices,
+    std::vector<u8>& ScratchVisitState
+);
+
+// Drops foot locks and lean (teleports, ragdoll, scene reload): the next tick starts from the clip.
+void ResetLocomotionAdjustment(LocomotionAdjustmentState& State);
+
+}  // namespace plana::anim

@@ -5,6 +5,8 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationTypes.h"
+#include "plana/anim/Inertialization.h"
+#include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -29,6 +31,14 @@ struct AnimationRuntimeComponent {
     // frozen when the active state last changed.
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<JointLocalTransform> FrozenTransitionPose;
+    // The pose shown one advancing tick before LocalPoses (the velocity of a transition's source pose), the
+    // offsets an Inertialization transition is still fading out, and whether a transition waits for its
+    // destination pose (taken on the tick the state changed, after the new state is sampled).
+    std::vector<JointLocalTransform> PreviousLocalPoses;
+    PoseInertializationState Inertialization;
+    bool PendingInertialization = false;
+    // Foot locks, lean spring and velocity history of the locomotion adjustments (LocomotionAdjustment.h).
+    LocomotionAdjustmentState Locomotion;
     bool RagdollDriven = false;
     // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
     // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.
