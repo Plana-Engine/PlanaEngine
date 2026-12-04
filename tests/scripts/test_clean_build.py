@@ -41,7 +41,9 @@ def write(path, text="x", age_sec=0):
 
 class CleanBuildTest(unittest.TestCase):
     def test_lists_leftovers_without_deleting(self):
-        with tempfile.TemporaryDirectory() as repo:
+        with tempfile.TemporaryDirectory() as temporary:
+            # Long path form: on Windows the temp folder can come as an 8.3 short name, git prints long names.
+            repo = os.path.realpath(temporary)
             git(repo, "init", "-q", "-b", "main")
             write(os.path.join(repo, ".gitignore"), "build/\n")
             git(repo, "add", ".")
