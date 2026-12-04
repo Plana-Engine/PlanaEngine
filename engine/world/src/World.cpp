@@ -37,7 +37,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();
-    RegisterComponent<ParticleEmitterComponent>();
+    RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ReflectionProbeComponent>();
 }
 

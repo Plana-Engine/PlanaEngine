@@ -36,7 +36,7 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
     Config.EnableGpuValidation = true;
     Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 

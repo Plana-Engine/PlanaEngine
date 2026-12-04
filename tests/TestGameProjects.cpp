@@ -406,7 +406,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         const plana::test::ScopedConsoleSilence ConsoleSilence;
         runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-devtools-handoff");
         Config.Graphics = runtime::GraphicsMode::Enabled;
-        Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
+        Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         runtime::Runtime Engine;
         if (!Engine.Initialize(Config)) {
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
@@ -434,7 +434,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
 
         std::string Error;
         // Engine-only scenes run here: no handoff.
-        CHECK_FALSE(Session.RequestSceneHandoff("engine://scenes/m3_pbr_showcase.scene.json", Error));
+        CHECK_FALSE(Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json", Error));
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
         // The vehicle sandbox's own scenes are listed for handoff; this engine-only process cannot read them.

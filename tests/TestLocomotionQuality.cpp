@@ -474,7 +474,7 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
         core::Vec3 Acceleration{0.0f};
         anim::TrackLocomotionVelocity(Frame, State, Velocity, Acceleration);
         Pose = BindPose(Skeleton);
-        anim::ApplyLocomotionLean(Skeleton, LegJoints(), Settings, Frame, Acceleration, State, Pose);
+        anim::ApplyLocomotionLean(Skeleton, LegJoints(), Settings, Frame, Velocity, Acceleration, State, Pose);
     }
     anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
     const core::Vec3 ChestUp = glm::normalize(core::Vec3{Model[2][1]});
@@ -497,6 +497,34 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
     CHECK(glm::length(Velocity) == 0.0f);
 }
 
+TEST_CASE("Lean tips the chest toward the hill it climbs, not on the way down", "[anim][lean]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionLeanComponent Settings{};
+    const auto ForwardLeanDeg = [&](f32 RiseMps) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<anim::JointLocalTransform> Pose;
+        for (int Tick = 0; Tick < 120; ++Tick) {
+            Pose = BindPose(Skeleton);
+            anim::ApplyLocomotionLean(
+                Skeleton,
+                LegJoints(),
+                Settings,
+                anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+                core::Vec3{0.0f, RiseMps, 4.0f},
+                core::Vec3{0.0f},
+                State,
+                Pose
+            );
+        }
+        return glm::degrees(State.LeanRad.y);
+    };
+    // 4 m/s forward and as much up as a 20 degree slope needs.
+    const f32 RiseMps = 4.0f * std::tan(glm::radians(20.0f));
+    CHECK(ForwardLeanDeg(RiseMps) == Catch::Approx(20.0f * Settings.UphillFraction).margin(0.2f));
+    CHECK(ForwardLeanDeg(0.0f) == Catch::Approx(0.0f).margin(0.01f));
+    CHECK(ForwardLeanDeg(-RiseMps) == Catch::Approx(0.0f).margin(0.01f));
+}
+
 TEST_CASE("Stride warping lengthens the stride along the travel direction", "[anim][stride]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::StrideWarpingComponent Settings{};
@@ -517,7 +545,7 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
     REQUIRE(RightBefore.z < Hips.z - 0.05f);
 
     // Moving at 2.4 m/s on a 2 m/s clip: stride x1.2.
-    const anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f / 60.0f};
+    const anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f};
     anim::ApplyStrideWarping(
         Skeleton,
         LegJoints(),
@@ -531,7 +559,7 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
         Skinning,
         Visit
     );
-    CHECK(State.StrideRatio == Catch::Approx(1.2f));
+    CHECK(State.StrideRatio == Catch::Approx(1.2f).margin(0.002f));
     const core::Vec3 LeftAfter = ModelPosition(Model, 5);
     const core::Vec3 RightAfter = ModelPosition(Model, 8);
     CHECK(LeftAfter.z - Hips.z == Catch::Approx((LeftBefore.z - Hips.z) * 1.2f).margin(5e-3f));
@@ -552,7 +580,24 @@ TEST_CASE("Stride warping lengthens the stride along the travel direction", "[an
         Skinning,
         Visit
     );
-    CHECK(State.StrideRatio == Catch::Approx(Settings.MaxStrideRatio));
+    CHECK(State.StrideRatio == Catch::Approx(Settings.MaxStrideRatio).margin(0.002f));
+
+    // A stair stops the capsule for one tick: the stride only starts to shorten.
+    anim::ApplyStrideWarping(
+        Skeleton,
+        LegJoints(),
+        Settings,
+        anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+        core::Vec3{0.0f, 0.0f, 0.1f},
+        core::Vec2{0.0f, 2.0f},
+        State,
+        Pose,
+        Model,
+        Skinning,
+        Visit
+    );
+    CHECK(State.StrideRatio > 1.3f);
+    CHECK(State.StrideRatio < Settings.MaxStrideRatio);
 }
 
 TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[anim][crouch]") {
@@ -588,6 +633,11 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
     };
     Run(true, 60);
     CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y - Settings.HipsDropM).margin(0.01));
+    // On stairs the hips are lower already.
+    State.PelvisOffsetM = -0.1f;
+    Run(true, 1);
+    CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y - Settings.HipsDropM + 0.1f).margin(0.01));
+    State.PelvisOffsetM = 0.0f;
     Run(false, 60);
     CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y).margin(0.01));
 }

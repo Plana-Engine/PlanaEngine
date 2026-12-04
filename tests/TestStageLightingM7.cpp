@@ -14,8 +14,8 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M7 Exit Gate: the stage lighting showcase (scripts/build_m7_stage_scene.py) with 100+ local lights, spot shadow
-// atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
+// M7 Exit Gate: the night stage (m8_stage_timeline, scripts/build_m8_stage_scene.py) with 100+ local lights, spot
+// shadow atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
 // m7_volumetric_beams), the Toon heroine and Bloom + DoF.
 
 namespace {
@@ -38,7 +38,7 @@ using namespace plana;
     Config.EnableGpuValidation = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m7_stage_showcase.scene.json";
+    Config.InitialScenePath = "engine://scenes/m8_stage_timeline.scene.json";
     Config.Window.Width = Width;
     Config.Window.Height = Height;
     return Config;
@@ -136,7 +136,7 @@ TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[re
     const rhi::DeviceProperties& Props = TargetRenderer->GetDevice().GetProperties();
     if (Props.IsSoftwareRasterizer) {
         Engine.Shutdown();
-        SKIP("1080p stage budget is measured on hardware GPUs only (scripts/benchmark_m7.ps1)");
+        SKIP("1080p stage budget is measured on hardware GPUs only (scripts/benchmark_m8.ps1)");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     f64 TotalGpuMs = 0.0;
