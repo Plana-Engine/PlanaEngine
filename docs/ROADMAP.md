@@ -16,19 +16,19 @@ flowchart TB
         direction LR
         M4["M4<br/>Physics & Vehicles"] --> M5["M5<br/>Humanoid & Animation"] --> M6["M6<br/>Toon & SpringBone"]
     end
-    subgraph Stage1["Stage 1 트랙"]
+    subgraph Stage1["무대 연출: 조명·음악·모션"]
         direction LR
         M7["M7<br/>Engine Prep & Stage Lighting"] --> M8["M8<br/>Music & Motion Timeline"] --> S1(["Stage 1<br/>MMD 공연"])
     end
-    subgraph Stage2["Stage 2 트랙"]
+    subgraph Stage2["게임플레이 기반: 플레이하며 개발·애니메이션·파티클"]
         direction LR
         M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Basic Particles"] --> S2(["Stage 2<br/>샘플 게임 2종"])
     end
-    subgraph Stage3["Stage 3 트랙"]
+    subgraph Stage3["게임 제작: 편집 도구·적 AI·UI·배포"]
         direction LR
         M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
     end
-    subgraph Stage4["Stage 4 트랙"]
+    subgraph Stage4["오픈월드: 시간대·스트리밍·군중"]
         direction LR
         M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
@@ -46,8 +46,8 @@ flowchart TB
 
 - **주 작업 방식은 플레이하며 개발하기**: 앞으로 프라나 엔진의 주 작업 방식은 게임을 플레이하다가 DevTools에서 `Enter`를 눌러 AI와 대화하며 그 자리에서 게임을 고치는 것입니다. 이 방식을 M9에서 먼저 만들고, 이후 마일스톤의 편집·재시작 기능(M12 통일 편집 모델, M13 Fast Restart)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 
-- **Stage는 트랙의 결과물이 모이는 곳**: 각 트랙은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 트랙의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
-- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 트랙 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
+- **Stage는 앞선 마일스톤의 결과물이 모이는 곳**: 위 그림의 각 묶음은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 묶음의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
+- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조·씬 스키마와 사용자가 정한 방향만 **(확정)**이고, 나머지는 모두 후보(착수 시 재검토)입니다.
 
 ---
@@ -99,7 +99,7 @@ flowchart TB
 ### Stage 1: MMD 공연 (완료, 로컬 전용)
 - 로컬 전용 PMX 모델 2종으로 낮(2분 40초)·밤(3분 35초) 공연을 음악·모션·카메라가 동기된 채 끝까지 재생했습니다. 모델·모션·음원과 파생물은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
 - 과정에서 화면 공간 AO(GTAO)와 태양 접촉 그림자를 넣었고, SpringBone 떨림·치마 관통을 줄였습니다.
-- **이후 트랙 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M12), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
+- **이후 마일스톤 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M12), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
 
 ---
 
