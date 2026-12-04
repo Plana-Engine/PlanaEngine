@@ -8,7 +8,7 @@ Leftovers are:
   - build folders (a CMakeCache.txt inside) not touched for --build-days days (default 14), including folders of
     presets that no longer exist
   - files and folders in the capture outputs (captures/, lookdev/, video/) older than --output-days days (default 7)
-Never touched: mocap_downloads/ (source motion files scripts read again), quick_check/ (cloud check tools) and
+Never touched: quick_check/ (cloud check tools) and
 anything else under build/, which is listed as "not managed" so it stays visible.
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUTPUT_FOLDERS = ("captures", "lookdev", "video")
-KEEP_FOLDERS = ("mocap_downloads", "quick_check")
+KEEP_FOLDERS = ("quick_check",)
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 

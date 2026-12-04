@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
 worktrees, idle build folders and old capture outputs are listed as leftovers; worktrees in use or with uncommitted
-changes, recent outputs, mocap_downloads and unknown files are kept. Listing never deletes anything.
+changes, recent outputs, quick_check and unknown files are kept. Listing never deletes anything.
 Standard library and git only."""
 
 import contextlib
@@ -64,7 +64,7 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(build, "windows-debug", "CMakeCache.txt"))
             write(os.path.join(build, "captures", "old.png"), age_sec=OLD_SEC)
             write(os.path.join(build, "captures", "new.png"))
-            write(os.path.join(build, "mocap_downloads", "take.bvh"), age_sec=OLD_SEC)
+            write(os.path.join(build, "quick_check", "tool.txt"), age_sec=OLD_SEC)
             write(os.path.join(build, "notes.txt"), age_sec=OLD_SEC)
 
             original_root = clean_build.REPO_ROOT
@@ -74,7 +74,7 @@ class CleanBuildTest(unittest.TestCase):
                 names = sorted(os.path.relpath(item["path"], build) for item in leftovers)
                 self.assertEqual(names, sorted(["wt_merged", "old-preset", os.path.join("captures", "old.png")]))
                 kept_names = {os.path.relpath(item["path"], build) for item in kept}
-                for name in ("wt_active", "wt_dirty", "windows-debug", "mocap_downloads", "notes.txt"):
+                for name in ("wt_active", "wt_dirty", "windows-debug", "quick_check", "notes.txt"):
                     self.assertIn(name, kept_names)
 
                 with contextlib.redirect_stdout(io.StringIO()) as warning:
