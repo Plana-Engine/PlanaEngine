@@ -22,7 +22,7 @@ import retarget_humanoid_clips as retarget  # noqa: E402
 
 MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
 
-# name, parent, offset (cm), has position channels
+# name, parent, offset (cm)
 SKELETON = [
     ("Hips", None, (0.0, 90.0, 0.0)),
     ("Chest", "Hips", (0.0, 10.0, 0.0)),

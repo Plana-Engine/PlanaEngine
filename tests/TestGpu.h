@@ -18,6 +18,18 @@ namespace plana::test {
 // the captured frame as the new golden (on the reference PC) instead of skipping.
 [[nodiscard]] bool IsGoldenCaptureRequested();
 
+// Directory of the committed golden PNGs (tests/golden).
+[[nodiscard]] std::filesystem::path GetGoldenDirectory();
+
+// For a golden test, call after capturing the frame. Returns false when GoldenPath exists: compare against it.
+// When the golden is missing and `PLANA_CAPTURE_GOLDENS` is set, saves Captured as the new golden and returns true
+// (nothing to compare). When the golden is missing otherwise, fails the test: a missing golden never passes.
+[[nodiscard]] bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured);
+
+// Mean absolute difference per color channel (alpha ignored) of two captures, in 0..1. Fails the test when the
+// images are empty or differ in size, so a broken capture never reads as "no difference".
+[[nodiscard]] double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::ImageRgba8& Right);
+
 // When `PLANA_TEST_IMAGE_DIR` names a directory, saves Image there as <FileStem>.png (creating the directory) so a
 // reviewer can look at a visual test's frames; CI uploads that directory as the `test-images` artifact. Returns the
 // path written, or empty when the variable is unset or the save failed. Never affects the test result.

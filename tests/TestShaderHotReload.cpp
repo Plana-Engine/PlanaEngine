@@ -7,6 +7,7 @@
 #include <sstream>
 #include <string>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -50,8 +51,7 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
 }  // namespace
 
 TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[runtime][render][m7]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();
     REQUIRE(std::filesystem::exists(SourceDirectory / "Triangle.slang"));
@@ -77,7 +77,6 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config) || !Engine.IsGraphicsActive()) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
@@ -137,6 +136,5 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(ValidationStats.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
     std::filesystem::remove_all(ShaderDirectory);
 }

@@ -342,21 +342,6 @@ TEST_CASE(
 
 namespace {
 
-// Mean absolute per-channel difference of two same-sized images (0..1).
-[[nodiscard]] double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::ImageRgba8& Right) {
-    if (Left.Pixels.size() != Right.Pixels.size() || Left.Pixels.empty()) {
-        return 0.0;
-    }
-    double Sum = 0.0;
-    for (usize Index = 0; Index < Left.Pixels.size(); ++Index) {
-        if (Index % 4u == 3u) {
-            continue;
-        }
-        Sum += std::abs(static_cast<double>(Left.Pixels[Index]) - static_cast<double>(Right.Pixels[Index]));
-    }
-    return Sum / (255.0 * static_cast<double>(Left.Pixels.size()) * 0.75);
-}
-
 struct CaptureStep {
     // Frames to step before this capture, with the inputs of those frames.
     int Frames = 0;
@@ -399,10 +384,10 @@ void SaveAndCompare(
 ) {
     OutLargestDifference = 0.0;
     for (usize Index = 0; Index < Script.size(); ++Index) {
-        (void)test::SaveTestImage(std::format("particles_{}_after", Script[Index].Name), Frames[Index].first);
-        (void)test::SaveTestImage(std::format("particles_{}_before", Script[Index].Name), Frames[Index].second);
-        const double Difference = MeanAbsoluteDifference(Frames[Index].first, Frames[Index].second);
-        INFO(Script[Index].Name << " mean difference " << Difference);
+        (void)test::SaveTestImage(std::format("particles_{}_with", Script[Index].Name), Frames[Index].first);
+        (void)test::SaveTestImage(std::format("particles_{}_without", Script[Index].Name), Frames[Index].second);
+        const double Difference = test::MeanAbsoluteDifference(Frames[Index].first, Frames[Index].second);
+        UNSCOPED_INFO(Script[Index].Name << " mean difference " << Difference);
         OutLargestDifference = std::max(OutLargestDifference, Difference);
     }
 }
@@ -428,8 +413,8 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[particles][
     double ShotDifference = 0.0;
     SaveAndCompare(ShotScript, *ShotFrames, ShotDifference);
     // Nothing is emitted before the shot; the flash and debris change the picture afterwards.
-    CHECK(MeanAbsoluteDifference((*ShotFrames)[0].first, (*ShotFrames)[0].second) < 1e-3);
-    CHECK(MeanAbsoluteDifference((*ShotFrames)[1].first, (*ShotFrames)[1].second) > 1e-4);
+    CHECK(test::MeanAbsoluteDifference((*ShotFrames)[0].first, (*ShotFrames)[0].second) < 1e-3);
+    CHECK(test::MeanAbsoluteDifference((*ShotFrames)[1].first, (*ShotFrames)[1].second) > 1e-4);
     CHECK(ShotDifference > 1e-4);
 
     // Third person: the goal sparkles.

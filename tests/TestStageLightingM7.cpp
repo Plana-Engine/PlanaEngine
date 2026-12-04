@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -60,12 +61,10 @@ using namespace plana;
 }  // namespace
 
 TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel haze", "[render][stage][m7]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(320, 240))) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage showcase test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -121,18 +120,15 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][perf][m7]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeConfig(1920, 1080);
     Config.EnableGpuValidation = false;
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage perf test");
     }
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -140,7 +136,6 @@ TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[re
     const rhi::DeviceProperties& Props = TargetRenderer->GetDevice().GetProperties();
     if (Props.IsSoftwareRasterizer) {
         Engine.Shutdown();
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         SKIP("1080p stage budget is measured on hardware GPUs only (scripts/benchmark_m7.ps1)");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
@@ -158,5 +153,4 @@ TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[re
 #endif
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

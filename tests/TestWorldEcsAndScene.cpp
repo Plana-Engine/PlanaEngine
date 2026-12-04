@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
@@ -74,8 +75,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
 }
 
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_m2_hotreload_test");
     std::error_code Ec;
@@ -202,7 +202,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     EngineRuntime.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y", "[world][convention]") {
@@ -419,8 +418,7 @@ TEST_CASE(
     "auto-FlushCommands, and EntityRef camera targets",
     "[world][ecs][agent][guardrails]"
 ) {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     // 1. CloneRegisteredComponentsTo must populate PoolsByType so typed C++ TryGet/AddOrReplace
     //    never split from JSON FindPoolByName pools.
@@ -600,12 +598,10 @@ TEST_CASE(
         Engine.Shutdown();
     }
 
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Meta-contract audit across all registered engine ECS components", "[world][ecs][reflection][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -712,7 +708,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     CHECK(plana::world::SceneSerializer::SaveToJson(ReloadedWorld).dump(2) == FullScene.dump(2));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -760,8 +755,7 @@ TEST_CASE(
     "Static audit of all declarative scene and config JSON files (engine and game content roots)",
     "[world][scene][tuning][guardrails]"
 ) {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
 #if defined(PLANA_TEST_CONTENT_DIR)
     const std::filesystem::path ContentRoot{PLANA_TEST_CONTENT_DIR};
@@ -925,7 +919,6 @@ TEST_CASE(
     CHECK(CheckedConfigs >= 8u);
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache", "[world][ecs]") {

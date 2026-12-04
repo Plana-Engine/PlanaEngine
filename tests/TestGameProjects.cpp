@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
@@ -183,8 +184,7 @@ TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a 
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[runtime][game_project]") {
     using namespace plana;
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::filesystem::path ScenePath = WriteSceneRequiringVehicleSandbox();
 
     SECTION("engine-only runner flags the vehicle sandbox scene") {
@@ -215,7 +215,6 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
 
     std::error_code Ec;
     std::filesystem::remove(ScenePath, Ec);
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Game project descriptors are complete and consistent with their content", "[guardrails][game_project]") {
@@ -404,14 +403,12 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
     }
 
     SECTION("engine-only DevTools hands a vehicle scene off and asks the runtime to quit") {
-        const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-        core::Logger::SetConsoleEnabled(false);
+        const plana::test::ScopedConsoleSilence ConsoleSilence;
         runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-devtools-handoff");
         Config.Graphics = runtime::GraphicsMode::Enabled;
         Config.InitialScenePath = "engine://scenes/m3_pbr_showcase.scene.json";
         runtime::Runtime Engine;
         if (!Engine.Initialize(Config)) {
-            core::Logger::SetConsoleEnabled(PreviousConsole);
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools handoff test");
         }
 
@@ -464,7 +461,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
         Session.Shutdown();
         Engine.Shutdown();
         std::filesystem::remove_all(TemporaryDirectory);
-        core::Logger::SetConsoleEnabled(PreviousConsole);
     }
 }
 #endif
@@ -474,8 +470,7 @@ TEST_CASE(
     "[runtime][ecs][scheduler][guardrails]"
 ) {
     using namespace plana;
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     // Scene path and the project whose game module runs it (engine scenes: empty, run with the vehicle sandbox).
     std::vector<std::pair<std::string, std::string>> ScenePaths;
@@ -538,5 +533,4 @@ TEST_CASE(
         Engine.Shutdown();
     }
 
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

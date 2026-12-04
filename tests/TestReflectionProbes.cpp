@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -134,8 +135,7 @@ TEST_CASE("Reflection probe capture keys change with position, recapture counter
 }
 
 TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[render][probes]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -146,7 +146,6 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     Config.EnableReadback = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
     }
 
@@ -185,5 +184,4 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

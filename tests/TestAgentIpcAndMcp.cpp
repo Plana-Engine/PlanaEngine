@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentAuth.h"
@@ -32,14 +33,6 @@
 #include "plana/world/World.h"
 
 namespace {
-
-std::filesystem::path GetM2GoldenDirectory() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
 
 nlohmann::json CallMcpTool(
     plana::agent::McpServerBridge& Bridge,
@@ -65,8 +58,7 @@ nlohmann::json CallMcpTool(
 }  // namespace
 
 TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig ports", "[agent][ipc][multiinstance]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime RuntimeA;
     plana::runtime::RuntimeConfig ConfigA{};
@@ -153,12 +145,10 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
 
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema", "[agent][mcp]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
@@ -240,7 +230,6 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(HdrOutput.str().find("Content-Length:") != std::string::npos);
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -248,8 +237,7 @@ TEST_CASE(
     "verified PNG via MCP",
     "[agent][mcp][render][golden][e2e]"
 ) {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
@@ -267,7 +255,6 @@ TEST_CASE(
     Config.CaptureDirectory = CaptureDirectory.string();
 
     if (!EngineRuntime.Initialize(Config)) {
-        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
     }
     EngineRuntime.ClearWorldScene("m2_e2e_empty");
@@ -446,7 +433,7 @@ TEST_CASE(
                       .value("isError", true));
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
-    const std::filesystem::path M2GoldenPath = GetM2GoldenDirectory() / "m2_agent_scene_320x240.png";
+    const std::filesystem::path M2GoldenPath = plana::test::GetGoldenDirectory() / "m2_agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
         Mcp,
@@ -465,10 +452,8 @@ TEST_CASE(
     const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
-    // Bootstrap M2 Golden Image if missing, then run in-band MCP golden verification!
-    if (!std::filesystem::exists(M2GoldenPath)) {
-        REQUIRE(plana::render::SavePng(M2GoldenPath, ImageAfter));
-    }
+    // Golden check through the MCP render_capture tool (golden_path), the way an agent verifies a frame.
+    (void)plana::test::CaptureGoldenIfMissing(M2GoldenPath, ImageAfter);
 
     const auto GoldenVerify = CallMcpTool(
         Mcp,
@@ -526,12 +511,10 @@ TEST_CASE(
 
     std::error_code Ec;
     std::filesystem::remove_all(CaptureDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog", "[agent][mcp]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
@@ -646,12 +629,10 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     REQUIRE(EntityJson["components"]["Transform"]["position"][0].get<double>() == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[agent][ipc][security][m7]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -737,12 +718,10 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security][m7]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_agent_vfs_paths");
     const std::filesystem::path Outside = plana::test::MakeUniqueTemporaryPath("plana_agent_vfs_outside");
@@ -809,12 +788,10 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     Engine.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::remove_all(Outside, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[agent][scene][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_agent_scene_edits");
     std::error_code Ec;
@@ -940,12 +917,10 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
 
     Engine.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[agent][scene][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1027,12 +1002,10 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     ));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId", "[agent][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1068,7 +1041,6 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     CHECK(Invoke("entity.patch", {{"uuid", SecondUuid}, {"set_tag", "second"}}, Error));
 
     Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 namespace {
@@ -1146,8 +1118,7 @@ struct AgentSceneFixture {
 }  // namespace
 
 TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[agent][scene][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_changed_fields");
         REQUIRE(Fixture.Start());
@@ -1222,12 +1193,10 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         CHECK((*Post)["components"]["Transform"]["position"] == nlohmann::json{0.0, 0.0, 5.0});
         CHECK((*Post)["components"]["KinematicMotion"] == nlohmann::json{{"enabled", false}});
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][scene][guardrails]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_tool_kinds");
         REQUIRE(Fixture.Start());
@@ -1272,12 +1241,10 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_scene_reload");
         REQUIRE(Fixture.Start());
@@ -1320,12 +1287,10 @@ TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(TryInvoke("scene.clear", nlohmann::json::object(), Result));
         CHECK_FALSE(TryInvoke("scene.reload", nlohmann::json::object(), Result));
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("engine.rebuild_restart only works when the DevTools AI chat can carry it out", "[agent][ai_chat]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_rebuild_restart");
         REQUIRE(Fixture.Start());
@@ -1354,12 +1319,10 @@ TEST_CASE("engine.rebuild_restart only works when the DevTools AI chat can carry
             return Tool.McpName == "engine_rebuild_restart" && Tool.Kind == plana::agent::AgentToolKind::Control;
         }));
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("The same agent command sequence reproduces the same world", "[agent][determinism]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const auto Run = [](const char* TemporaryName) {
         AgentSceneFixture Fixture(TemporaryName);
@@ -1402,12 +1365,10 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
     CHECK(First.second == Second.second);
     CHECK(First.first == Second.first);
 
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress", "[agent][ai_chat][undo]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_undo_turn");
         REQUIRE(Fixture.Start());
@@ -1499,12 +1460,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         Dispatcher.SetUndoJournal(nullptr);
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][log]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_log_read");
         REQUIRE(Fixture.Start());
@@ -1539,12 +1498,10 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
 
         CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("sim.set_speed slows the simulation and is refused out of range", "[agent][simulation]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_play_speed");
         REQUIRE(Fixture.Start());
@@ -1577,5 +1534,4 @@ TEST_CASE("sim.set_speed slows the simulation and is refused out of range", "[ag
         CHECK(Fixture.Engine.GetPlaySpeed() == 2.0);
         Fixture.Engine.SetPlaySpeed(1.0);
     }
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

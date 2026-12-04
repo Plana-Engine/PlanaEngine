@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
@@ -18,18 +19,6 @@
 #include "plana/rhi/Device.h"
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
-
-namespace {
-
-std::filesystem::path GetGoldenDirectory() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
-
-}  // namespace
 
 TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes Sync2 barriers", "[render][graph]") {
     using plana::render::RenderGraph;
@@ -173,8 +162,7 @@ TEST_CASE("Mesh LOD uses the distance to a submesh's bounds, not its centre", "[
 }
 
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize());
@@ -231,7 +219,6 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE_FALSE(Invalid.Diagnostics.empty());
 
     Compiler.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[render][golden]") {
@@ -297,8 +284,7 @@ TEST_CASE(
     "Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
     "[rhi][render][golden]"
 ) {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::render::Renderer OffscreenRenderer;
     plana::render::RendererConfig Config{};
@@ -310,7 +296,6 @@ TEST_CASE(
     Config.DemoScene = plana::render::DemoSceneKind::Triangle;
 
     if (!OffscreenRenderer.Initialize(Config)) {
-        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
     }
 
@@ -337,11 +322,9 @@ TEST_CASE(
     plana::render::ImageRgba8 TriangleImage{};
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(TriangleImage));
 
-    const std::filesystem::path GoldenDirectory = GetGoldenDirectory();
+    const std::filesystem::path GoldenDirectory = plana::test::GetGoldenDirectory();
     const std::filesystem::path TriangleGoldenPath = GoldenDirectory / "triangle_320x240.png";
-    if (!std::filesystem::exists(TriangleGoldenPath)) {
-        REQUIRE(plana::render::SavePng(TriangleGoldenPath, TriangleImage));
-    }
+    (void)plana::test::CaptureGoldenIfMissing(TriangleGoldenPath, TriangleImage);
 
     plana::render::ImageRgba8 ExpectedTriangle{};
     REQUIRE(plana::render::LoadPng(TriangleGoldenPath, ExpectedTriangle));
@@ -358,9 +341,7 @@ TEST_CASE(
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(CubeImage));
 
     const std::filesystem::path CubeGoldenPath = GoldenDirectory / "rotating_cube_tick10_320x240.png";
-    if (!std::filesystem::exists(CubeGoldenPath)) {
-        REQUIRE(plana::render::SavePng(CubeGoldenPath, CubeImage));
-    }
+    (void)plana::test::CaptureGoldenIfMissing(CubeGoldenPath, CubeImage);
 
     plana::render::ImageRgba8 ExpectedCube{};
     REQUIRE(plana::render::LoadPng(CubeGoldenPath, ExpectedCube));
@@ -466,5 +447,4 @@ TEST_CASE(
     WindowRuntime.Shutdown();
 #endif
 
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

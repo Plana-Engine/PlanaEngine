@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -69,8 +70,7 @@ namespace {
 TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steering Hand IK", "[physics][ik][m5]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Config{};
@@ -251,7 +251,6 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     );
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -260,8 +259,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-ragdoll-axes";
@@ -416,7 +414,6 @@ TEST_CASE(
     VerifyElbowLimitsAndProneSupine(Bravo, 4.0);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -425,8 +422,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Config{};
@@ -603,7 +599,6 @@ TEST_CASE(
     );
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -613,8 +608,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::vector<platform::InputFrame> Script = BuildM5Deterministic1000FrameScript();
     REQUIRE(Script.size() == 1000u);
@@ -761,5 +755,4 @@ TEST_CASE(
 
     EngineA.Shutdown();
     EngineB.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

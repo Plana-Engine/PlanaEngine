@@ -94,6 +94,45 @@ bool IsGoldenCaptureRequested() {
     return !Value.empty() && Value != "0";
 }
 
+std::filesystem::path GetGoldenDirectory() {
+#if defined(PLANA_TEST_GOLDEN_DIR)
+    return {PLANA_TEST_GOLDEN_DIR};
+#else
+    return std::filesystem::current_path() / "tests" / "golden";
+#endif
+}
+
+bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured) {
+    if (std::filesystem::exists(GoldenPath)) {
+        return false;
+    }
+    if (!IsGoldenCaptureRequested()) {
+        FAIL(
+            "Golden image missing: " << GoldenPath.string()
+                                     << " (capture it on the reference PC with PLANA_CAPTURE_GOLDENS=1 and commit it)"
+        );
+    }
+    REQUIRE(render::SavePng(GoldenPath, Captured));
+    return true;
+}
+
+double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::ImageRgba8& Right) {
+    REQUIRE_FALSE(Left.Pixels.empty());
+    REQUIRE(Left.Width == Right.Width);
+    REQUIRE(Left.Height == Right.Height);
+    REQUIRE(Left.Pixels.size() == Right.Pixels.size());
+    u64 Sum = 0;
+    u64 ChannelCount = 0;
+    for (usize Index = 0; Index < Left.Pixels.size(); ++Index) {
+        if ((Index % 4u) == 3u) {
+            continue;
+        }
+        Sum += static_cast<u64>(std::abs(static_cast<i32>(Left.Pixels[Index]) - static_cast<i32>(Right.Pixels[Index])));
+        ++ChannelCount;
+    }
+    return static_cast<double>(Sum) / (255.0 * static_cast<double>(ChannelCount));
+}
+
 std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image) {
     const std::string Directory = ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR");
     if (Directory.empty() || !Image.IsValid()) {

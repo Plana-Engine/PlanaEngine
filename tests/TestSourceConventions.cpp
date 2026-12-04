@@ -76,7 +76,7 @@ TEST_CASE(
     CHECK(FrontPosition.z == Approx(3.6f));
     CHECK(FrontPosition.y == Approx(0.8f));
 
-    // A negative X view angle tilts the view down, so the camera rises above the target (PR #175).
+    // A negative X view angle tilts the view down, so the camera rises above the target.
     const conventions::EngineCameraOrbit Down =
         conventions::MmdCameraToEngine({0.0f, 10.0f, 0.0f}, {-0.5f, 0.0f, 0.0f}, -45.0f);
     const core::Vec3 DownPosition = EngineCameraPosition(Down);

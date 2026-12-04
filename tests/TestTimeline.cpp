@@ -24,6 +24,7 @@
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/cooker/AudioCooker.h"
 #endif
@@ -150,20 +151,6 @@ struct Stage {
         (glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * core::Vec3{0.0f, 0.0f, 3.0f});
 }
 
-struct Silence {
-    bool Previous = core::Logger::IsConsoleEnabled();
-    Silence() {
-        core::Logger::SetConsoleEnabled(false);
-    }
-    ~Silence() {
-        core::Logger::SetConsoleEnabled(Previous);
-    }
-    Silence(const Silence&) = delete;
-    Silence& operator=(const Silence&) = delete;
-    Silence(Silence&&) = delete;
-    Silence& operator=(Silence&&) = delete;
-};
-
 }  // namespace
 
 TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeline][m8]") {
@@ -187,7 +174,7 @@ TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeli
 }
 
 TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][timeline][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -249,7 +236,7 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
 }
 
 TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][timeline][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     struct Result {
         f32 Time = 0.0f;
         core::Vec3 CameraPosition{0.0f};
@@ -295,7 +282,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
 }
 
 TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline][audio][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -344,7 +331,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     REQUIRE(Cooked.LogicalKey == "music/m8_stage_tone");
 
     {
-        const Silence Quiet;
+        const test::ScopedConsoleSilence Quiet;
         runtime::Runtime Engine;
         runtime::RuntimeConfig Config = MakeConfig();
         Config.ContentRootDirectory = TemporaryContent.generic_string();
@@ -365,7 +352,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
 #endif
 
 TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -392,7 +379,7 @@ TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
 }
 
 TEST_CASE("Timeline music with a negative offset starts that much later", "[runtime][timeline][audio][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -428,7 +415,7 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
 }
 
 TEST_CASE("Timeline drives its performer without overwriting the authored settings", "[runtime][timeline][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -467,7 +454,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
 }
 
 TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runtime][timeline][anim]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
@@ -536,7 +523,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
 }
 
 TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
