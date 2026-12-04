@@ -441,7 +441,7 @@ void ApplyStrideWarping(
     const StrideWarpingComponent& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
-    f32 ClipSpeedMps,
+    const core::Vec2& ClipVelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -450,6 +450,7 @@ void ApplyStrideWarping(
 ) {
     State.StrideRatio = 1.0f;
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
+    const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
     if (!Frame.Grounded || !IsValidJoint(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
         return;
     }
@@ -464,10 +465,11 @@ void ApplyStrideWarping(
     const f32 MaxRatio = std::max(MinRatio, Settings.MaxStrideRatio);
     const f32 Ratio = std::clamp(SpeedMps / ClipSpeedMps, MinRatio, MaxRatio);
     State.StrideRatio = Ratio;
-    if (std::abs(Ratio - 1.0f) < 0.01f) {
+    const core::Vec3 Direction{Planar.x / SpeedMps, 0.0f, Planar.y / SpeedMps};
+    const core::Vec3 ClipDirection{ClipVelocityMps.x / ClipSpeedMps, 0.0f, ClipVelocityMps.y / ClipSpeedMps};
+    if (std::abs(Ratio - 1.0f) < 0.01f && glm::dot(Direction, ClipDirection) > 0.9999f) {
         return;
     }
-    const core::Vec3 Direction{Planar.x / SpeedMps, 0.0f, Planar.y / SpeedMps};
     const core::Vec3 Hips = JointModelPosition(InOutModelMatrices, Joints.Hips);
     const std::array<LegJoints, 2> Legs = {{
         {.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot},
@@ -478,8 +480,8 @@ void ApplyStrideWarping(
             continue;
         }
         const core::Vec3 Foot = JointModelPosition(InOutModelMatrices, Leg.Foot);
-        const f32 Along = glm::dot(Foot - Hips, Direction);
-        const core::Vec3 Target = Foot + Direction * (Along * (Ratio - 1.0f));
+        const f32 Along = glm::dot(Foot - Hips, ClipDirection);
+        const core::Vec3 Target = Foot + (Direction * Ratio - ClipDirection) * Along;
         SolveLegTo(
             Skeleton,
             Leg,

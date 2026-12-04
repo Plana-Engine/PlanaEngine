@@ -313,6 +313,7 @@ struct EvaluationWorkItem {
     const LandingAbsorptionComponent* Landing = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
+    core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
     LookAtIkComponent* LookAtComponent = nullptr;
     HandIkComponent* HandComponent = nullptr;
     ExpressionComponent* Expression = nullptr;
@@ -841,10 +842,21 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     return Best;
 }
 
+// Velocity the blend space is asked for. A character with somewhere to go turns to face it, so it takes forward steps;
+// stride warping points them along the actual travel until the turn is done.
+core::Vec2 BlendSpaceVelocity(const AnimatorComponent& Animation) {
+    const core::Vec2& VelocityMps = Animation.LocalMoveVelocity;
+    if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
+        return {0.0f, Animation.LocomotionSpeedMps};
+    }
+    return glm::length(Animation.LocalMoveIntent) > 0.05f ? core::Vec2{0.0f, glm::length(VelocityMps)} : VelocityMps;
+}
+
 // The walk cycle phase whose feet continue the last pose of a finished turn or jump. With Standing, only where the
 // feet are counts: the character starts to walk with one foot planted and the other passing it.
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing = false) {
     constexpr i32 PhaseSteps = 24;
+    constexpr f32 TurningStartRad = 0.35f;
     AnimationWorkerScratch& Scratch = WorkerScratch;
     AnimationRuntimeComponent& Run = *Item.Carried;
     usize Strongest = Item.GraphSamples2D.size();
@@ -856,10 +868,11 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
     }
     if (Run.BlendWeights.empty() || Standing) {
         // Coming from another state or from standing: the cycle closest to the current velocity.
+        const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Animator);
         f32 ClosestMps = std::numeric_limits<f32>::infinity();
         for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
             const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
-            const f32 OffMps = glm::length(Sample.VelocityLocal - Item.Animator->LocalMoveVelocity);
+            const f32 OffMps = glm::length(Sample.VelocityLocal - VelocityMps);
             if (glm::length(Sample.VelocityLocal) > 0.1f && Sample.Ref.Clip && OffMps < ClosestMps) {
                 ClosestMps = OffMps;
                 Strongest = Index;
@@ -888,6 +901,13 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         );
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
         if (Standing) {
+            const core::Vec2& Intent = Item.Animator->LocalMoveIntent;
+            const usize Outer = Intent.x > 0.0f ? 0u : 1u;
+            // A start that turns steps out with the foot on that side, so the legs do not cross.
+            if (std::abs(RemainingTurnRad(Intent)) > TurningStartRad &&
+                Candidate.VelocitiesMps[Outer].z <= Candidate.VelocitiesMps[1u - Outer].z) {
+                continue;
+            }
             Candidate.VelocitiesMps = Shown.VelocitiesMps;
         }
         const f32 DistanceM = FootPoseDistanceM(Shown, Candidate);
@@ -901,7 +921,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
 // Walking off from standing starts the walk cycle at the step the standing feet can take.
 void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
     constexpr f32 StartSpeedMps = 0.05f;
-    constexpr f32 StandingWeight = 0.01f;
+    constexpr f32 StandingWeight = 0.001f;
     const AnimationRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
@@ -1068,10 +1088,7 @@ void SampleAnimationGraphPose(
         return;
     }
     if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
-        core::Vec2 QueryVelocity = Animation.LocalMoveVelocity;
-        if (glm::dot(QueryVelocity, QueryVelocity) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
-            QueryVelocity = core::Vec2{0.0f, Animation.LocomotionSpeedMps};
-        }
+        const core::Vec2 QueryVelocity = BlendSpaceVelocity(Animation);
         MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
         EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
         SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
@@ -1086,6 +1103,9 @@ void SampleAnimationGraphPose(
             BlendedClipVelocity += Scratch.BlendWeights[SIndex] * Item.GraphSamples2D[SIndex].VelocityLocal;
         }
         Item.ClipSpeedMps = glm::length(BlendedClipVelocity);
+        if (Item.ClipSpeedMps > 0.1f) {
+            Item.ClipDirection = BlendedClipVelocity / Item.ClipSpeedMps;
+        }
 
         // Phase-synchronized cycle duration across active 2D blend space clips.
         f32 WeightedDuration = 0.0f;
@@ -1580,13 +1600,19 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         Run.Locomotion.StrideRatio = 1.0f;
         return;
     }
+    core::Vec2 ClipDirection = Item.ClipDirection;
+    if (ClipDirection == core::Vec2{0.0f, 0.0f}) {
+        const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
+        const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
+        ClipDirection = SpeedMps > 1e-4f ? core::Vec2{Travel.x, Travel.z} / SpeedMps : core::Vec2{0.0f, 1.0f};
+    }
     ApplyStrideWarping(
         *Item.Skeleton,
         ToLocomotionJoints(Item.State->Joints),
         *Item.StrideWarping,
         MakeLocomotionFrame(Item),
         VelocityMps,
-        Item.ClipSpeedMps,
+        ClipDirection * Item.ClipSpeedMps,
         Run.Locomotion,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
