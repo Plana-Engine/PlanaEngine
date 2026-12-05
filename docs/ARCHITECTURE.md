@@ -246,6 +246,7 @@ flowchart TD
   - 새 상태 추가: 그래프 프로필 `states`에 이름을 넣고 `Animator.LocomotionState = CustomState`, `CustomStateName`으로 재생합니다. 코드 수정은 필요 없습니다.
   - 기울이기·앉기·착지·보폭·발 고정 수치: 각 컴포넌트 필드(`LocomotionAdjustment.h`), 계산은 `engine/anim/src/LocomotionAdjustment.cpp`.
   - 전환 부드러움: `Animator.TransitionHalfLifeSec`(0이면 즉시), 계산은 `engine/anim/src/Inertialization.cpp`.
+  - 모션 매칭 피처 가중치: 위 그래프 프로필. 마지막 탐색에서 재생 중이던 클립과 가장 나은 다른 프레임의 비용을 피처 묶음별(발 위치, 발 속도, 엉덩이 속도, 궤적 위치, 궤적 방향, 걸음새 불일치)로 나눈 값이 `inspect`(`target: "anim"`)의 `motion_matching.last_search`와 DevTools Inspector의 "Motion matching search"에 나옵니다. 어느 피처가 점프를 정했는지 보고 가중치를 고칩니다.
   - 발소리 등 이벤트: 프로필 `locomotion_notifies`. 블렌드 공간은 걸음 위상(`phase`)에서, 모션 매칭은 `foot`(`left`/`right`)으로 표시한 발이 디딜 때 보냅니다. 게임은 `AnimationSystem::DrainNotifyEvents`로 받습니다.
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 공간 음향·사운드 큐·립싱크 M14]`:
   - **오디오 클럭 (M8)**: `AudioEngine`(`engine/audio`)은 `noDevice` `ma_engine`으로 만들고 리소스 매니저(`MA_NO_RESOURCE_MANAGER`)와 디코딩 스레드 없이 호출자 스레드에서만 믹싱합니다. `plana::runtime`의 `audio.update` 시스템(Input 단계 첫 번째)이 매 틱 `EffectiveSimDeltaSec × 48000` 프레임(60Hz면 정확히 800)을 믹싱하고 `world::AudioClock` 리소스(`engine/world/include/plana/world/AudioClock.h`)를 같은 프레임 수만큼 진행시키므로, 클럭과 만들어진 소리가 구조적으로 어긋나지 않습니다. 일시정지 틱은 0프레임, F10 스텝은 한 틱만큼입니다. `PLANA_HEADLESS_ONLY` 빌드는 장치 백엔드를 컴파일하지 않습니다(`MA_NO_DEVICE_IO`).

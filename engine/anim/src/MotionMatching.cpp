@@ -559,6 +559,42 @@ f32 MotionFrameCost(
     return Cost;
 }
 
+MotionCostBreakdown MotionFrameCostBreakdown(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex,
+    const MotionGaitQuery& Gait
+) noexcept {
+    if (FrameIndex >= Database.Frames.size() || Query.size() != MotionFeatureCount) {
+        const f32 Infinite = std::numeric_limits<f32>::infinity();
+        return MotionCostBreakdown{
+            .FootPosition = Infinite,
+            .FootVelocity = Infinite,
+            .HipsVelocity = Infinite,
+            .TrajectoryPosition = Infinite,
+            .TrajectoryDirection = Infinite,
+            .GaitMismatch = Infinite,
+        };
+    }
+    const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
+    const auto GroupCost = [&](usize Begin, usize End) {
+        f32 Cost = 0.0f;
+        for (usize Column = Begin; Column < End; ++Column) {
+            const f32 Delta = Query[Column] - Row[Column];
+            Cost += Delta * Delta;
+        }
+        return Cost;
+    };
+    return MotionCostBreakdown{
+        .FootPosition = GroupCost(MotionFeatureFootPositionOffset, MotionFeatureFootVelocityOffset),
+        .FootVelocity = GroupCost(MotionFeatureFootVelocityOffset, MotionFeatureHipsVelocityOffset),
+        .HipsVelocity = GroupCost(MotionFeatureHipsVelocityOffset, MotionFeatureTrajectoryPositionOffset),
+        .TrajectoryPosition = GroupCost(MotionFeatureTrajectoryPositionOffset, MotionFeatureTrajectoryDirectionOffset),
+        .TrajectoryDirection = GroupCost(MotionFeatureTrajectoryDirectionOffset, MotionFeatureCount),
+        .GaitMismatch = GaitCost(Database, FrameIndex, Gait),
+    };
+}
+
 MotionSearchResult SearchMotionDatabase(
     const MotionDatabase& Database,
     std::span<const f32> Query,

@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
+#include <string>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -1151,8 +1152,59 @@ struct DevToolsSession::ImplState {
                 }
                 ImGui::PopID();
             }
+            DrawMotionMatchingCosts(WorldRef);
         }
         ImGui::End();
+    }
+
+    // Last motion matching search of the selected entity: cost parts of the clip that kept playing and of the best
+    // other frame, so the feature that decided a jump (or kept the clip) is visible while tuning weights.
+    void DrawMotionMatchingCosts(const world::World& WorldRef) {
+        const nlohmann::json Inspect = RuntimePtr->GetAnimation().InspectEntity(WorldRef, SelectedEntity);
+        const nlohmann::json Motion = Inspect.value("motion_matching", nlohmann::json::object());
+        if (!Motion.value("active", false) || !Motion.contains("last_search")) {
+            return;
+        }
+        if (!ImGui::CollapsingHeader("Motion matching search", ImGuiTreeNodeFlags_DefaultOpen)) {
+            return;
+        }
+        ImGui::Text(
+            "Jumps %u, database frames %u",
+            Motion.value("jump_count", 0u),
+            Motion.value("database_frames", 0u)
+        );
+        const nlohmann::json& Search = Motion["last_search"];
+        f32 LargestTotal = 1e-6f;
+        for (const char* Which : {"current", "best"}) {
+            if (Search.contains(Which) && Search[Which].is_object()) {
+                LargestTotal = std::max(LargestTotal, Search[Which].value("total", 0.0f));
+            }
+        }
+        constexpr std::array<std::pair<const char*, const char*>, 6> Parts{{
+            {"foot_position", "Foot position"},
+            {"foot_velocity", "Foot velocity"},
+            {"hips_velocity", "Hips velocity"},
+            {"trajectory_position", "Trajectory position"},
+            {"trajectory_direction", "Trajectory direction"},
+            {"gait_mismatch", "Gait mismatch"},
+        }};
+        for (const auto& [Which, Label] : std::array<std::pair<const char*, const char*>, 2>{
+                 {{"current", "Playing clip"}, {"best", "Best other frame"}}
+             }) {
+            if (!Search.contains(Which) || !Search[Which].is_object()) {
+                ImGui::TextDisabled("%s: none", Label);
+                continue;
+            }
+            const nlohmann::json& Costs = Search[Which];
+            ImGui::Text("%s: %.3f", Label, Costs.value("total", 0.0f));
+            ImGui::PushID(Which);
+            for (const auto& [Key, PartLabel] : Parts) {
+                const f32 Value = Costs.value(Key, 0.0f);
+                const std::string Overlay = std::format("{} {:.3f}", PartLabel, Value);
+                ImGui::ProgressBar(std::clamp(Value / LargestTotal, 0.0f, 1.0f), ImVec2{-1.0f, 0.0f}, Overlay.c_str());
+            }
+            ImGui::PopID();
+        }
     }
 
     void DrawTuningWindow() {
