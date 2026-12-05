@@ -194,25 +194,28 @@ void ParticleSimulation::Step(World& TargetWorld) {
 
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<core::Uuid> Bursts = std::exchange(PendingBursts, {});
-    TargetWorld.EachDeterministic<TransformComponent, ParticleEffectComponent>(
-        [&](EntityId Entity, const TransformComponent& Transform, ParticleEffectComponent& Component) {
-            const core::Uuid Id = TargetWorld.GetUuid(Entity);
-            ParticleEffectInstance& Instance = EntityInstances[Id];
-            if (Instance.EffectPath != Component.EffectPath) {
-                Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
-            }
-            Instance.Detached = false;
-            Instance.DetachedAgeSec = 0.0f;
-            Instance.Enabled = Component.Enabled;
-            Instance.Origin = Transform.Position;
-            Instance.Axis = Transform.GetForward();
-            RefreshInstance(Instance);
-            if (Component.Enabled && Instance.Source != nullptr) {
-                Instance.PendingBursts += static_cast<u32>(std::ranges::count(Bursts, Id));
-            }
-            Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
+    TargetWorld.EachDeterministic<TransformComponent, ParticleEffectComponent>([&](EntityId Entity,
+                                                                                   const TransformComponent& Transform,
+                                                                                   ParticleEffectComponent& Component) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        ParticleEffectInstance& Instance = EntityInstances[Id];
+        if (Instance.EffectPath != Component.EffectPath) {
+            Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
         }
-    );
+        Instance.Detached = false;
+        Instance.DetachedAgeSec = 0.0f;
+        Instance.Enabled = Component.Enabled;
+        Instance.Origin = Transform.Position;
+        Instance.Axis = Transform.GetForward();
+        RefreshInstance(Instance);
+        if (Component.Enabled && Instance.Source != nullptr) {
+            // count_if, not count: MSVC's vectorized count rejects 16-byte values.
+            Instance.PendingBursts += static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const core::Uuid& Burst) {
+                return Burst == Id;
+            }));
+        }
+        Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
+    });
 
     // Effects played this tick: one burst of every emitter on the next frame, continuous emission from then on.
     for (ParticlePlayRequest& Request : std::exchange(PendingPlays, {})) {
