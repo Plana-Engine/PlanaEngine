@@ -415,68 +415,6 @@ struct Renderer::ImplState {
     u32 RequestedViewportHeight = 0;
     bool ViewportCompositionMode = false;
 
-    // Final output & readback
-    rhi::TextureHandle SceneColor{};
-    rhi::TextureHandle SceneDepth{};
-    rhi::BufferHandle ReadbackBuffer{};
-    u32 SceneColorBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState SceneColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState SceneDepthState = rhi::ResourceState::Undefined;
-
-    // Viewport-sized HDR / TAA / LDR targets
-    rhi::TextureHandle ViewportColor{};
-    rhi::TextureHandle ViewportDepth{};
-    rhi::TextureHandle HdrSceneColor{};
-    rhi::TextureHandle VelocityTexture{};
-    rhi::TextureHandle LdrPostTemporary{};
-    rhi::TextureHandle SelectionMaskTexture{};
-    // Particle coverage this frame (Particles.slang output 1), read by the TAA resolve.
-    rhi::TextureHandle ParticleReactiveTexture{};
-    std::array<rhi::TextureHandle, 2> TaaHistory{};
-    std::array<rhi::ResourceState, 2> TaaHistoryStates{
-        rhi::ResourceState::Undefined,
-        rhi::ResourceState::Undefined,
-    };
-    rhi::ResourceState ViewportColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ViewportDepthState = rhi::ResourceState::Undefined;
-    rhi::ResourceState HdrColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState VelocityState = rhi::ResourceState::Undefined;
-    rhi::ResourceState LdrTemporaryState = rhi::ResourceState::Undefined;
-    rhi::ResourceState SelectionMaskState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ParticleReactiveState = rhi::ResourceState::Undefined;
-    rhi::ResourceState ShadowArrayState = rhi::ResourceState::Undefined;
-    u32 ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
-    u32 VelocityBindless = rhi::Device::InvalidBindlessIndex;
-    u32 LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
-    u32 SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
-    std::array<u32, 2> TaaHistoryBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    bool TaaHistoryValid = false;
-
-    // Depth/stencil prepass (Toon rim / bangs shadow / eye see-through), Bokeh DoF, bloom chain
-    rhi::TextureHandle PrepassDepth{};
-    rhi::TextureHandle DofColor{};
-    rhi::TextureHandle MotionBlurColor{};
-    rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
-    rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
-    rhi::ResourceState MotionBlurColorState = rhi::ResourceState::Undefined;
-    // Screen-space AO + sun contact shadows (ScreenOcclusion.slang): raw noisy result and the denoised one the
-    // forward pass samples.
-    std::array<rhi::TextureHandle, 2> ScreenOcclusion{};
-    std::array<rhi::ResourceState, 2> ScreenOcclusionStates{};
-    std::array<u32, 2> ScreenOcclusionBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-    u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
-    u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
     // One Dual-Kawase mip chain at half resolution and below. The bloom chain is created with the viewport targets;
     // the diffusion chain (unthresholded glow) is created the first frame a profile turns diffusion on.
     struct BloomChainTargets {
@@ -494,8 +432,6 @@ struct Renderer::ImplState {
         std::array<core::Vec2, MaxBloomMips> MipSize{};
         u32 MipCount = 0;
     };
-    BloomChainTargets BloomChain{};
-    BloomChainTargets DiffusionChain{};
 
     // Render graph handles of one bloom chain for the current frame; Result is invalid when the chain did not run.
     struct BloomChainFrame {
@@ -514,42 +450,6 @@ struct Renderer::ImplState {
         f32 Scatter = 0.0f;
         u32 MipCount = 0;
     };
-
-    // Scene-wide Toon look textures (ramp LUT atlas, procedural MatCap) and color-grading LUT
-    rhi::TextureHandle ToonRampAtlasTexture{};
-    rhi::TextureHandle ToonMatCapTexture{};
-    rhi::TextureHandle ColorLutTexture{};
-    u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
-    u64 UploadedToonRampRevision = 0;
-    u64 UploadedLutRevision = 0;
-    u32 UploadedLutSize = 0;
-    // Tony McMapface display-transform LUT (RGBA16F strip), loaded once from the shader directory.
-    rhi::TextureHandle TonyLutTexture{};
-    u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
-    bool TonyLutAttempted = false;
-
-    // CSM Shadow Array
-    u32 ShadowMapResolution = 1024;
-    rhi::TextureHandle ShadowArrayTexture{};
-    u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
-
-    // Split-Sum IBL Environment Textures
-    rhi::TextureHandle SkyCubeTexture{};
-    rhi::TextureHandle IrradianceCubeTexture{};
-    rhi::TextureHandle PrefilteredCubeTexture{};
-    rhi::TextureHandle BrdfLutTexture{};
-    u32 SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
-    bool BrdfLutBaked = false;
-    bool IblDirty = true;
-    core::Vec3 BakedSunDirection{0.0f, 1.0f, 0.0f};
-    core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
-    core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
-    core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
 
     // Reflection probes (ReflectionProbePlan.h, ReflectionProbes.slang). At most one probe is captured per frame:
     // six faces rendered into the scratch targets (static geometry + sky, lit like the main view), copied into
@@ -628,63 +528,7 @@ struct Renderer::ImplState {
     u32 CheckerBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 PaletteBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
-    // Debug Line pipelines & buffers
-    std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
-    usize DebugLineVertexCapacity = InitialMaxDebugLineVertices;
-
-    // PBR / Compute / PostProcess / Overlay shaders & pipelines
-
-    // Character passes
-
-    // Cinematic post-processing
-
     u64 SelectedEntityId = 0;
-
-    // GPU Per-Frame Ring & Persistent Buffers
-    std::array<rhi::BufferHandle, FrameRingSlots> GlobalsBuffers{};
-    std::array<u32, FrameRingSlots> GlobalsBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> InstanceBuffers{};
-    std::array<u32, FrameRingSlots> InstanceBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> IndirectBuffers{};
-    std::array<u32, FrameRingSlots> IndirectBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> DrawCountBuffers{};
-    std::array<u32, FrameRingSlots> DrawCountBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> BonePaletteBuffers{};
-    std::array<u32, FrameRingSlots> BonePaletteBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> ActiveMorphBuffers{};
-    std::array<u32, FrameRingSlots> ActiveMorphBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    usize InstanceCapacity = 0;
-    usize BonePaletteCapacity = 0;
-    usize ActiveMorphCapacity = 0;
-
-    // Clustered local lights (LightClusters.h): per-frame light list, cluster grid and light index buffers.
-    LightClusterGrid ClusterGrid{};
-    LightClusterResult ClusterScratch{};
-    std::vector<GpuLocalLight> CpuLocalLights;
-    std::vector<LightClusterSphere> CpuLightSpheres;
-    RingStorageBuffer<FrameRingSlots> LocalLightRing;
-    RingStorageBuffer<FrameRingSlots> ClusterGridRing;
-    RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
-    LightClusterStats LastClusterStats{};
-    u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
 
     // Two-phase depth pyramid occlusion culling (OcclusionCulling.slang): per-instance visibility from the last late
     // phase, the depth pyramid of this frame's prepass depth (one float buffer), per-frame params and readable
@@ -710,38 +554,14 @@ struct Renderer::ImplState {
     };
     OcclusionCullState Occlusion{};
 
-    // Local light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, six per shadowed point light,
-    // rendered every frame.
+    // One tile of the local light shadow atlas (LocalShadowAtlas.h): one depth tile per shadowed spot, six per
+    // shadowed point light, rendered every frame.
     struct LocalShadowView {
         core::Mat4 ViewProj{1.0f};
         u32 X = 0;
         u32 Y = 0;
         u32 Size = 0;
     };
-    rhi::TextureHandle LocalShadowAtlasTexture{};
-    u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    u32 LocalShadowAtlasResolution = 0;
-    rhi::ResourceState LocalShadowAtlasState = rhi::ResourceState::Undefined;
-    RingStorageBuffer<FrameRingSlots> LocalShadowRing;
-    std::vector<LocalShadowCandidate> ShadowCandidates;
-    std::vector<LocalShadowTile> ShadowTiles;
-    std::vector<GpuLocalShadow> CpuLocalShadows;
-    std::vector<LocalShadowView> LocalShadowViews;
-
-    // Volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring.
-    std::array<rhi::BufferHandle, 2> FogScatter{};
-    std::array<u32, 2> FogScatterBindless{rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
-    std::array<rhi::ResourceState, 2> FogScatterStates{rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
-    rhi::BufferHandle FogIntegrated{};
-    u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
-    // StableFroxels: raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
-    rhi::BufferHandle FogRaw{};
-    u32 FogRawBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState FogRawState = rhi::ResourceState::Undefined;
-    usize FogVolumeCells = 0;
-    RingStorageBuffer<FrameRingSlots> FogParamsRing;
-    GpuFogParams CpuFogParams{};
 
     // GPU particles (ParticleSimulate.slang, Particles.slang): MaxParticles persistent slots per emitter key, this
     // frame's emitters, the sprite draw list with its sort pairs, and the live counts read back from the GPU.
@@ -788,63 +608,271 @@ struct Renderer::ImplState {
         std::vector<u32> RunSlotCounts;
     };
     ParticleGpuState Particles{};
-    std::vector<LocalShadowCandidate> BeamCandidates;
-    u32 FogCurrentIndex = 0;
-    bool FogActive = false;
-    bool FogHistoryValid = false;
-    // StableFroxels: in-scatter weight of the sun and each local light last frame (FogLightChange).
-    std::vector<f32> FogLightSignature;
-    core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
 
-    rhi::BufferHandle LuminanceHistogramBuffer{};
-    rhi::BufferHandle ExposureStateBuffer{};
-    u32 HistogramBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ExposureBindless = rhi::Device::InvalidBindlessIndex;
-    bool ExposureInitialized = false;
+    // Scene and viewport render targets: final output + readback, HDR / TAA / velocity / LDR, depth prepass, DoF,
+    // motion blur, screen occlusion, bloom chains.
+    struct RenderTargetState {
+        // Final output & readback
+        rhi::TextureHandle SceneColor{};
+        rhi::TextureHandle SceneDepth{};
+        rhi::BufferHandle ReadbackBuffer{};
+        u32 SceneColorBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState SceneColorState = rhi::ResourceState::Undefined;
+        rhi::ResourceState SceneDepthState = rhi::ResourceState::Undefined;
+        // Viewport-sized HDR / TAA / LDR targets
+        rhi::TextureHandle ViewportColor{};
+        rhi::TextureHandle ViewportDepth{};
+        rhi::TextureHandle HdrSceneColor{};
+        rhi::TextureHandle VelocityTexture{};
+        rhi::TextureHandle LdrPostTemporary{};
+        rhi::TextureHandle SelectionMaskTexture{};
+        // Particle coverage this frame (Particles.slang output 1), read by the TAA resolve.
+        rhi::TextureHandle ParticleReactiveTexture{};
+        std::array<rhi::TextureHandle, 2> TaaHistory{};
+        std::array<rhi::ResourceState, 2> TaaHistoryStates{
+            rhi::ResourceState::Undefined,
+            rhi::ResourceState::Undefined,
+        };
+        rhi::ResourceState ViewportColorState = rhi::ResourceState::Undefined;
+        rhi::ResourceState ViewportDepthState = rhi::ResourceState::Undefined;
+        rhi::ResourceState HdrColorState = rhi::ResourceState::Undefined;
+        rhi::ResourceState VelocityState = rhi::ResourceState::Undefined;
+        rhi::ResourceState LdrTemporaryState = rhi::ResourceState::Undefined;
+        rhi::ResourceState SelectionMaskState = rhi::ResourceState::Undefined;
+        rhi::ResourceState ParticleReactiveState = rhi::ResourceState::Undefined;
+        u32 ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
+        u32 HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
+        u32 VelocityBindless = rhi::Device::InvalidBindlessIndex;
+        u32 LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
+        u32 SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
+        std::array<u32, 2> TaaHistoryBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        bool TaaHistoryValid = false;
+        // Depth/stencil prepass (Toon rim / bangs shadow / eye see-through), Bokeh DoF, motion blur
+        rhi::TextureHandle PrepassDepth{};
+        rhi::TextureHandle DofColor{};
+        rhi::TextureHandle MotionBlurColor{};
+        rhi::ResourceState PrepassDepthState = rhi::ResourceState::Undefined;
+        rhi::ResourceState DofColorState = rhi::ResourceState::Undefined;
+        rhi::ResourceState MotionBlurColorState = rhi::ResourceState::Undefined;
+        // Screen-space AO + sun contact shadows (ScreenOcclusion.slang): raw noisy result and the denoised one the
+        // forward pass samples.
+        std::array<rhi::TextureHandle, 2> ScreenOcclusion{};
+        std::array<rhi::ResourceState, 2> ScreenOcclusionStates{};
+        std::array<u32, 2> ScreenOcclusionBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+        u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
+        u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
+        u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
+        BloomChainTargets BloomChain{};
+        BloomChainTargets DiffusionChain{};
+    };
+    RenderTargetState Targets{};
 
-    std::array<rhi::BufferHandle, FrameRingSlots> OverlayVertexBuffers{};
-    std::array<rhi::BufferHandle, FrameRingSlots> OverlayIndexBuffers{};
-    usize OverlayVertexCapacity = 0;
-    usize OverlayIndexCapacity = 0;
+    // Scene-wide Toon look textures (ramp LUT atlas, procedural MatCap), color-grading LUT and the Tony McMapface LUT.
+    struct LookTextureState {
+        rhi::TextureHandle ToonRampAtlasTexture{};
+        rhi::TextureHandle ToonMatCapTexture{};
+        rhi::TextureHandle ColorLutTexture{};
+        u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
+        u64 UploadedToonRampRevision = 0;
+        u64 UploadedLutRevision = 0;
+        u32 UploadedLutSize = 0;
+        // Tony McMapface display-transform LUT (RGBA16F strip), loaded once from the shader directory.
+        rhi::TextureHandle TonyLutTexture{};
+        u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+        bool TonyLutAttempted = false;
+    };
+    LookTextureState LookTextures{};
 
-    // Temporal Camera History
-    core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
-    core::Mat4 PreviousUnjitteredViewProj{1.0f};
-    bool HasPreviousCamera = false;
-    u64 LastCameraCutKey = 0;
-    // RenderedFrames at the last camera cut: jitter and noise sequences count from here, so a cut restarts them.
-    u64 TemporalSequenceStart = 0;
-    u64 CameraCuts = 0;
+    // Split-sum IBL environment textures baked from the sky.
+    struct IblState {
+        rhi::TextureHandle SkyCubeTexture{};
+        rhi::TextureHandle IrradianceCubeTexture{};
+        rhi::TextureHandle PrefilteredCubeTexture{};
+        rhi::TextureHandle BrdfLutTexture{};
+        u32 SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
+        u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
+        u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
+        u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
+        bool BrdfLutBaked = false;
+        bool IblDirty = true;
+        core::Vec3 BakedSunDirection{0.0f, 1.0f, 0.0f};
+        core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
+        core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
+        core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
+    };
+    IblState Ibl{};
+
+    // Sun CSM shadow array and the local light shadow atlas (LocalShadowAtlas.h).
+    struct ShadowState {
+        u32 ShadowMapResolution = 1024;
+        rhi::TextureHandle ShadowArrayTexture{};
+        u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState ShadowArrayState = rhi::ResourceState::Undefined;
+        std::array<f32, 4> LastCascadeSplits{12.0f, 28.0f, 55.0f, 85.0f};
+        rhi::TextureHandle LocalShadowAtlasTexture{};
+        u32 LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+        u32 LocalShadowAtlasResolution = 0;
+        rhi::ResourceState LocalShadowAtlasState = rhi::ResourceState::Undefined;
+        RingStorageBuffer<FrameRingSlots> LocalShadowRing;
+        std::vector<LocalShadowCandidate> ShadowCandidates;
+        std::vector<LocalShadowTile> ShadowTiles;
+        std::vector<GpuLocalShadow> CpuLocalShadows;
+        std::vector<LocalShadowView> LocalShadowViews;
+    };
+    ShadowState Shadows{};
+
+    // Per-frame ring buffers of the scene draw: globals, instances, indirect draws, bone palettes, morph weights.
+    struct FrameBufferState {
+        std::array<rhi::BufferHandle, FrameRingSlots> GlobalsBuffers{};
+        std::array<u32, FrameRingSlots> GlobalsBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        std::array<rhi::BufferHandle, FrameRingSlots> InstanceBuffers{};
+        std::array<u32, FrameRingSlots> InstanceBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        std::array<rhi::BufferHandle, FrameRingSlots> IndirectBuffers{};
+        std::array<u32, FrameRingSlots> IndirectBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        std::array<rhi::BufferHandle, FrameRingSlots> DrawCountBuffers{};
+        std::array<u32, FrameRingSlots> DrawCountBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        std::array<rhi::BufferHandle, FrameRingSlots> BonePaletteBuffers{};
+        std::array<u32, FrameRingSlots> BonePaletteBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        std::array<rhi::BufferHandle, FrameRingSlots> ActiveMorphBuffers{};
+        std::array<u32, FrameRingSlots> ActiveMorphBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        usize InstanceCapacity = 0;
+        usize BonePaletteCapacity = 0;
+        usize ActiveMorphCapacity = 0;
+    };
+    FrameBufferState FrameBuffers{};
+
+    // Clustered local lights (LightClusters.h): per-frame light list, cluster grid and light index buffers.
+    struct LightClusterState {
+        LightClusterGrid ClusterGrid{};
+        LightClusterResult ClusterScratch{};
+        std::vector<GpuLocalLight> CpuLocalLights;
+        std::vector<LightClusterSphere> CpuLightSpheres;
+        RingStorageBuffer<FrameRingSlots> LocalLightRing;
+        RingStorageBuffer<FrameRingSlots> ClusterGridRing;
+        RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+        LightClusterStats LastClusterStats{};
+        u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
+    };
+    LightClusterState LightClusters{};
+
+    // Volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring, spot beams.
+    struct VolumetricFogState {
+        std::array<rhi::BufferHandle, 2> FogScatter{};
+        std::array<u32, 2> FogScatterBindless{rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
+        std::array<rhi::ResourceState, 2> FogScatterStates{
+            rhi::ResourceState::Undefined,
+            rhi::ResourceState::Undefined
+        };
+        rhi::BufferHandle FogIntegrated{};
+        u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
+        // StableFroxels: raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
+        rhi::BufferHandle FogRaw{};
+        u32 FogRawBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState FogRawState = rhi::ResourceState::Undefined;
+        usize FogVolumeCells = 0;
+        RingStorageBuffer<FrameRingSlots> FogParamsRing;
+        GpuFogParams CpuFogParams{};
+        std::vector<LocalShadowCandidate> BeamCandidates;
+        u32 FogCurrentIndex = 0;
+        bool FogActive = false;
+        bool FogHistoryValid = false;
+        // StableFroxels: in-scatter weight of the sun and each local light last frame (FogLightChange).
+        std::vector<f32> FogLightSignature;
+        core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
+        std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
+    };
+    VolumetricFogState VolumetricFog{};
+
+    // Auto exposure: luminance histogram and the adapted exposure.
+    struct AutoExposureState {
+        rhi::BufferHandle LuminanceHistogramBuffer{};
+        rhi::BufferHandle ExposureStateBuffer{};
+        u32 HistogramBindless = rhi::Device::InvalidBindlessIndex;
+        u32 ExposureBindless = rhi::Device::InvalidBindlessIndex;
+        bool ExposureInitialized = false;
+    };
+    AutoExposureState AutoExposure{};
+
+    // Debug lines and the 2D overlay: per-frame vertex/index rings and this frame's draw list.
+    struct OverlayState {
+        std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
+        usize DebugLineVertexCapacity = InitialMaxDebugLineVertices;
+        std::array<rhi::BufferHandle, FrameRingSlots> OverlayVertexBuffers{};
+        std::array<rhi::BufferHandle, FrameRingSlots> OverlayIndexBuffers{};
+        usize OverlayVertexCapacity = 0;
+        usize OverlayIndexCapacity = 0;
+        OverlayDrawList PendingOverlay{};
+        std::vector<OverlayDrawCommand> ActiveOverlayCommands;
+        u32 ActiveOverlayDisplayW = 0;
+        u32 ActiveOverlayDisplayH = 0;
+    };
+    OverlayState Overlay{};
+
+    // Temporal camera history and camera cuts.
+    struct CameraHistoryState {
+        core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
+        core::Mat4 PreviousUnjitteredViewProj{1.0f};
+        bool HasPreviousCamera = false;
+        u64 LastCameraCutKey = 0;
+        // RenderedFrames at the last camera cut: jitter and noise sequences count from here, so a cut restarts them.
+        u64 TemporalSequenceStart = 0;
+        u64 CameraCuts = 0;
+    };
+    CameraHistoryState CameraHistory{};
 
     [[nodiscard]] u64 TemporalFrame() const noexcept {
-        return RenderedFrames - TemporalSequenceStart;
+        return RenderedFrames - CameraHistory.TemporalSequenceStart;
     }
 
     // Drops every history that would blend the old view into the new one (RenderScene::CameraCutKey).
     void ApplyCameraCutIfNeeded() {
         const u64 Key = ActiveScene.CameraCutKey;
-        if (Key == LastCameraCutKey) {
+        if (Key == CameraHistory.LastCameraCutKey) {
             return;
         }
-        LastCameraCutKey = Key;
+        CameraHistory.LastCameraCutKey = Key;
         if (RenderedFrames > 0) {
-            ++CameraCuts;
+            ++CameraHistory.CameraCuts;
         }
-        HasPreviousCamera = false;
-        TaaHistoryValid = false;
-        FogHistoryValid = false;
-        ExposureInitialized = false;
-        TemporalSequenceStart = RenderedFrames;
+        CameraHistory.HasPreviousCamera = false;
+        Targets.TaaHistoryValid = false;
+        VolumetricFog.FogHistoryValid = false;
+        AutoExposure.ExposureInitialized = false;
+        CameraHistory.TemporalSequenceStart = RenderedFrames;
     }
 
-    OverlayDrawList PendingOverlay{};
-    std::vector<OverlayDrawCommand> ActiveOverlayCommands;
-    u32 ActiveOverlayDisplayW = 0;
-    u32 ActiveOverlayDisplayH = 0;
     RenderScene ActiveScene{};
     RenderFrameStats LastStats{};
-    std::array<f32, 4> LastCascadeSplits{12.0f, 28.0f, 55.0f, 85.0f};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
     bool Initialized = false;
@@ -921,7 +949,7 @@ struct Renderer::ImplState {
         const f32 HalfFovSlopeX = HalfFovSlopeY * ((Camera.AspectRatio > 1.0e-4f) ? Camera.AspectRatio : 1.0f);
         const f32 SecantX = std::sqrt(1.0f + (HalfFovSlopeX * HalfFovSlopeX));
         const f32 SecantY = std::sqrt(1.0f + (HalfFovSlopeY * HalfFovSlopeY));
-        const LightClusterSphere& Sphere = CpuLightSpheres[Index];
+        const LightClusterSphere& Sphere = LightClusters.CpuLightSpheres[Index];
         const f32 Depth = -Sphere.ViewCenter.z;
         return !(
             Depth + Sphere.Radius < Camera.NearPlane || Depth - Sphere.Radius > Camera.FarPlane ||
