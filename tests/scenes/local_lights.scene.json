@@ -5,7 +5,7 @@
     {
       "name": "MainCamera",
       "tag": "Camera",
-      "uuid": "018f3a70-0000-4000-8000-000000000001",
+      "uuid": "0f1ebe9f-4519-5f14-b2bf-a99ab4cfc9a7",
       "components": {
         "Camera": {
           "exposure_ev100": 5.0,
@@ -25,7 +25,7 @@
     {
       "name": "NightSky",
       "tag": "Lighting",
-      "uuid": "018f3a70-0000-4000-8000-000000000002",
+      "uuid": "e81a924a-e0bb-5e83-b1a4-51f9f3b34884",
       "components": {
         "DirectionalLight": {
           "color": [0.55, 0.62, 0.85],
@@ -47,7 +47,7 @@
     {
       "name": "StageFloor",
       "tag": "Environment",
-      "uuid": "018f3a70-0000-4000-8000-000000000003",
+      "uuid": "f9a27a26-a3de-5b0d-88e2-2dbd79d5e61a",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -70,7 +70,7 @@
     {
       "name": "BackWall",
       "tag": "Environment",
-      "uuid": "018f3a70-0000-4000-8000-000000000004",
+      "uuid": "56f6b805-e2b4-5b48-9be5-f5a427db8bb3",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -93,7 +93,7 @@
     {
       "name": "LeftBox",
       "tag": "Prop",
-      "uuid": "018f3a70-0000-4000-8000-000000000005",
+      "uuid": "3f31b637-4510-5b40-8787-1922ba056f84",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -116,7 +116,7 @@
     {
       "name": "RightSphere",
       "tag": "Prop",
-      "uuid": "018f3a70-0000-4000-8000-000000000006",
+      "uuid": "331b6202-31f9-5a3b-b55d-cea309ee5f23",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -139,7 +139,7 @@
     {
       "name": "RedPoint",
       "tag": "Lighting",
-      "uuid": "018f3a70-0000-4000-8000-000000000007",
+      "uuid": "5a9d8cbe-610e-5d57-b5be-3283ef3e00e9",
       "components": {
         "PointLight": {
           "cast_shadows": false,
@@ -160,7 +160,7 @@
     {
       "name": "BluePoint",
       "tag": "Lighting",
-      "uuid": "018f3a70-0000-4000-8000-000000000008",
+      "uuid": "f2e37e18-fcbf-50e5-98a2-3a8088fe251c",
       "components": {
         "PointLight": {
           "cast_shadows": false,
@@ -181,7 +181,7 @@
     {
       "name": "TopSpot",
       "tag": "Lighting",
-      "uuid": "018f3a70-0000-4000-8000-000000000009",
+      "uuid": "63273ec2-7a37-5c15-a601-ebe1aa306e80",
       "components": {
         "SpotLight": {
           "cast_shadows": false,
@@ -205,7 +205,7 @@
     {
       "name": "WallSpot",
       "tag": "Lighting",
-      "uuid": "018f3a70-0000-4000-8000-000000000010",
+      "uuid": "9b8300cb-eeef-5043-b81e-5c1dc3fb5568",
       "components": {
         "SpotLight": {
           "cast_shadows": false,

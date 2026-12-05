@@ -22,7 +22,7 @@ struct CrashProbeResult {
     std::vector<std::filesystem::path> ReportFiles;
 };
 
-// Runs tests/CrashProbe.cpp in Mode with its reports going to Directory and waits up to 60 s for it to die.
+// Runs tests/support/CrashProbe.cpp in Mode with its reports going to Directory and waits up to 60 s for it to die.
 CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std::string& Mode) {
     plana::platform::ChildProcess Probe;
     std::string Error;

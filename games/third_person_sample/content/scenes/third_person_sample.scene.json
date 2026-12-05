@@ -6,7 +6,7 @@
     {
       "name": "PlayerCamera",
       "tag": "PlayerCamera",
-      "uuid": "00000000-0000-4000-8000-000000000a01",
+      "uuid": "112e8913-b0e8-58f2-a2e4-43d20b02f905",
       "components": {
         "Camera": {
           "exposure_ev100": 14.5,
@@ -20,7 +20,7 @@
           "lock_mouse": true,
           "orbit_pitch_deg": 15.0,
           "orbit_yaw_deg": 0.0,
-          "target": "00000000-0000-4000-8000-000000000a00",
+          "target": "4519d8fb-3943-5830-aed9-3a59072f0f97",
           "tuning_profile": "default"
         },
         "Transform": {
@@ -34,7 +34,7 @@
     {
       "name": "SunAndSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000000a02",
+      "uuid": "bf27d1f6-1fc1-5ed5-ab2b-92b2f83d3513",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.94, 0.84],
@@ -57,7 +57,7 @@
     {
       "name": "Ground",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a03",
+      "uuid": "312e1915-1347-5d3d-9cf4-9f6bd6bc596a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -94,7 +94,7 @@
     {
       "name": "PlayerMannequin",
       "tag": "Player",
-      "uuid": "00000000-0000-4000-8000-000000000a00",
+      "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
@@ -190,7 +190,7 @@
     {
       "name": "Riser1",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a04",
+      "uuid": "510b65e2-fd12-54cf-9746-016d02066b8c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -227,7 +227,7 @@
     {
       "name": "Riser2",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a05",
+      "uuid": "3fb891a4-e4ee-5ed7-9e3f-abada8ee5ecb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -264,7 +264,7 @@
     {
       "name": "Riser3",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a06",
+      "uuid": "5f3c20e5-d3b6-54d3-a85a-aaaa557cfc33",
       "components": {
         "Collider": {
           "enabled": true,
@@ -301,7 +301,7 @@
     {
       "name": "GoalPlatform",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a07",
+      "uuid": "922bab87-8e15-5bdb-9936-f5bfeb5b29ea",
       "components": {
         "Collider": {
           "enabled": true,
@@ -338,7 +338,7 @@
     {
       "name": "CourseGoal",
       "tag": "Goal",
-      "uuid": "00000000-0000-4000-8000-000000000a08",
+      "uuid": "db954042-300b-54cd-82fb-ee2b29e8e03e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -368,7 +368,7 @@
     {
       "name": "GoalMarker",
       "tag": "Goal",
-      "uuid": "00000000-0000-4000-8000-000000000a09",
+      "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -391,7 +391,7 @@
     {
       "name": "Stair1",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0a",
+      "uuid": "98baa2b9-ab40-5a44-869d-cd8db1d2e889",
       "components": {
         "Collider": {
           "enabled": true,
@@ -428,7 +428,7 @@
     {
       "name": "Stair2",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0b",
+      "uuid": "0d538ff5-cd53-557e-b2c7-272926c8ccc8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -465,7 +465,7 @@
     {
       "name": "Stair3",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0c",
+      "uuid": "014df51a-f329-5537-8971-21aa62f8139a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -502,7 +502,7 @@
     {
       "name": "Stair4",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0d",
+      "uuid": "b6983f87-7b79-5cbd-90df-e5aa9d51620b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -539,7 +539,7 @@
     {
       "name": "Stair5",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0e",
+      "uuid": "6c9ad494-6a5d-5010-ab63-5a6e9a1cc6be",
       "components": {
         "Collider": {
           "enabled": true,
@@ -576,7 +576,7 @@
     {
       "name": "Stair6",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a0f",
+      "uuid": "601a64b4-25ea-53b8-9930-d9f68d0fed3c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -613,7 +613,7 @@
     {
       "name": "StairLanding",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a10",
+      "uuid": "f55c73df-a3a9-57c1-89b8-eb6e21b7c20e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -650,7 +650,7 @@
     {
       "name": "Ramp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a11",
+      "uuid": "b1f7eccd-e622-5e5f-92e6-f16f23655fc1",
       "components": {
         "Collider": {
           "enabled": true,
@@ -687,7 +687,7 @@
     {
       "name": "Crate1",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000a12",
+      "uuid": "e6184f76-8dc0-5cd7-aa52-6a715b9c05d3",
       "components": {
         "Collider": {
           "enabled": true,
@@ -740,7 +740,7 @@
     {
       "name": "Crate2",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000a13",
+      "uuid": "f8d323ff-872b-5ba9-bad0-2d14d0372edf",
       "components": {
         "Collider": {
           "enabled": true,
@@ -793,7 +793,7 @@
     {
       "name": "Crate3",
       "tag": "DynamicProp",
-      "uuid": "00000000-0000-4000-8000-000000000a14",
+      "uuid": "9d4adb54-5723-5a39-8952-24ebefd914ae",
       "components": {
         "Collider": {
           "enabled": true,
@@ -846,7 +846,7 @@
     {
       "name": "ArchLeftPillar",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a15",
+      "uuid": "eec674fa-f893-54c8-9f49-1d10ac9e7ca6",
       "components": {
         "Collider": {
           "enabled": true,
@@ -883,7 +883,7 @@
     {
       "name": "ArchRightPillar",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a16",
+      "uuid": "4e26c0a0-0f1c-5d26-8037-6aa2b5b18626",
       "components": {
         "Collider": {
           "enabled": true,
@@ -920,7 +920,7 @@
     {
       "name": "ArchBeam",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a17",
+      "uuid": "e30f3afe-0150-58f9-a2f7-8e080bf38dc9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -957,7 +957,7 @@
     {
       "name": "BackWall",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a18",
+      "uuid": "5cf92b75-52fe-5de0-b995-013c2571a604",
       "components": {
         "Collider": {
           "enabled": true,
@@ -994,7 +994,7 @@
     {
       "name": "Slope10Deg",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1a",
+      "uuid": "eeed77c0-9709-5c92-9720-e56ecba7b2d7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1031,7 +1031,7 @@
     {
       "name": "Slope20Deg",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1b",
+      "uuid": "a90cc277-156c-556f-b4f8-4c95ae1c5057",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1068,7 +1068,7 @@
     {
       "name": "Slope30Deg",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1c",
+      "uuid": "72f97296-81f9-588a-bb96-c8f179fc2307",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1105,7 +1105,7 @@
     {
       "name": "SlopePlatform",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1d",
+      "uuid": "116ec219-826a-5eee-b2b5-4f083c209bb5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1142,7 +1142,7 @@
     {
       "name": "Ledge30Cm",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1e",
+      "uuid": "251d1cd1-d91c-5e36-878b-c9fe156eeb2e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1179,7 +1179,7 @@
     {
       "name": "Ledge45Cm",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a1f",
+      "uuid": "a2c91789-39ca-5dbd-82d6-c5af3781cf3c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1216,7 +1216,7 @@
     {
       "name": "Ledge60Cm",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a20",
+      "uuid": "c032a173-1f3e-5a50-b9db-2fe154424947",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1253,7 +1253,7 @@
     {
       "name": "Drop1MRamp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a21",
+      "uuid": "8a622d5e-015a-5ddd-b810-64c728bf31c9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1290,7 +1290,7 @@
     {
       "name": "Drop1MPlatform",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a22",
+      "uuid": "33d4e94b-31f3-555e-bd8e-59eb69713e00",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1327,7 +1327,7 @@
     {
       "name": "Drop2MRamp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a23",
+      "uuid": "64892873-a32e-5e38-9c53-d9dff6af9f39",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1364,7 +1364,7 @@
     {
       "name": "Drop2MPlatform",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a24",
+      "uuid": "fd3f2d5f-7c45-562a-9e4f-14e2bb545e76",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1401,7 +1401,7 @@
     {
       "name": "Drop3MRamp",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a25",
+      "uuid": "0efaefd3-dc40-5e57-a624-d25dffb855e7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1438,7 +1438,7 @@
     {
       "name": "Drop3MPlatform",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a26",
+      "uuid": "8985e435-880d-5996-acfa-d11f6a6b6bdb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1475,7 +1475,7 @@
     {
       "name": "Steep50DegSlope",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a27",
+      "uuid": "71fa3949-20ee-530a-bb4b-d29348955216",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1512,7 +1512,7 @@
     {
       "name": "SteepSlopeBlock",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a28",
+      "uuid": "79b92088-5e09-5558-bb83-8afec071034c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1549,7 +1549,7 @@
     {
       "name": "UnevenSlab1",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a29",
+      "uuid": "c6d76509-2db2-5c27-87bb-a1233bbb7200",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1586,7 +1586,7 @@
     {
       "name": "UnevenSlab2",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2a",
+      "uuid": "508f4cb7-ccc7-5f64-830b-9c4f79bbfd97",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1623,7 +1623,7 @@
     {
       "name": "UnevenSlab3",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2b",
+      "uuid": "05ae7e1b-bc91-50ec-a45f-de8f04fa4bd0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1660,7 +1660,7 @@
     {
       "name": "UnevenSlab4",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2c",
+      "uuid": "99830fbb-b736-5d0a-bd45-234c876f52a7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1697,7 +1697,7 @@
     {
       "name": "UnevenSlab5",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2d",
+      "uuid": "fe5a16fe-f3e0-5817-a044-1f798dee0877",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1734,7 +1734,7 @@
     {
       "name": "UnevenSlab6",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2e",
+      "uuid": "f0006807-f562-5dd2-ad45-a3669470e661",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1771,7 +1771,7 @@
     {
       "name": "UnevenSlab7",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a2f",
+      "uuid": "f978fac9-2a65-5955-be47-930eb5dfbe4e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1808,7 +1808,7 @@
     {
       "name": "UnevenSlab8",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a30",
+      "uuid": "a9e3d3d2-5922-5a07-9693-4b58aeb37a4d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1845,7 +1845,7 @@
     {
       "name": "UnevenSlab9",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a31",
+      "uuid": "195ca9e6-c437-536f-ad77-1f05d405a9bf",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1882,7 +1882,7 @@
     {
       "name": "UnevenSlab10",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a32",
+      "uuid": "926b57fe-1623-59eb-89b8-a92357078abf",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1919,7 +1919,7 @@
     {
       "name": "UnevenSlab11",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a33",
+      "uuid": "b09978ba-f896-5125-b29e-47c69bfb9af0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1956,7 +1956,7 @@
     {
       "name": "UnevenSlab12",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a34",
+      "uuid": "d00156e1-9b28-5dbe-b18e-71a58a69f9dd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -1993,7 +1993,7 @@
     {
       "name": "UnevenSlab13",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a35",
+      "uuid": "100c789e-0bd9-56ab-9f3c-b5da35be41b5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2030,7 +2030,7 @@
     {
       "name": "UnevenSlab14",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a36",
+      "uuid": "da7f1d8c-0fd3-50f4-8ba9-a443805e3bbd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2067,7 +2067,7 @@
     {
       "name": "UnevenSlab15",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a37",
+      "uuid": "6d75c08d-78bf-5d19-8bdb-7901fd012a25",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2104,7 +2104,7 @@
     {
       "name": "UnevenSlab16",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a38",
+      "uuid": "180f02de-77eb-5554-8a77-4742744f01b0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2141,7 +2141,7 @@
     {
       "name": "UnevenSlab17",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a39",
+      "uuid": "aebd470c-e1ee-5a80-b7a6-7e1b075a9673",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2178,7 +2178,7 @@
     {
       "name": "UnevenSlab18",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3a",
+      "uuid": "a220667b-728a-55d2-ac61-a36225e3ef05",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2215,7 +2215,7 @@
     {
       "name": "UnevenSlab19",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3b",
+      "uuid": "5dd29fc9-338b-5805-9a26-f7949e116ccf",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2252,7 +2252,7 @@
     {
       "name": "UnevenSlab20",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3c",
+      "uuid": "ab87caa8-9556-55cc-b6b2-cdd1ee6b0197",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2289,7 +2289,7 @@
     {
       "name": "UnevenSlab21",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3d",
+      "uuid": "52d1b711-8653-5332-927a-95f1eb63002d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2326,7 +2326,7 @@
     {
       "name": "UnevenSlab22",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3e",
+      "uuid": "81fe45f8-cc34-57d8-99e1-1b130760ab22",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2363,7 +2363,7 @@
     {
       "name": "UnevenSlab23",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a3f",
+      "uuid": "3df95d0f-8b6c-57d3-b966-c2805df9e766",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2400,7 +2400,7 @@
     {
       "name": "UnevenSlab24",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a40",
+      "uuid": "8c5c6068-baa5-559b-aa54-7f62b50c8d74",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2437,7 +2437,7 @@
     {
       "name": "UnevenSlab25",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a41",
+      "uuid": "0c027e84-9a64-54dc-b4b8-daa71ee316e2",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2474,7 +2474,7 @@
     {
       "name": "UnevenSlab26",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a42",
+      "uuid": "209bf481-1766-568c-b219-c5dedee653f0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2511,7 +2511,7 @@
     {
       "name": "UnevenSlab27",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a43",
+      "uuid": "da080a17-967f-5195-9517-69e45847b203",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2548,7 +2548,7 @@
     {
       "name": "UnevenSlab28",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a44",
+      "uuid": "bd08ebf4-5be0-5a5a-86d8-407ee78ac435",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2585,7 +2585,7 @@
     {
       "name": "UnevenSlab29",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a45",
+      "uuid": "11288643-fbf8-50fd-8322-d0f39925cc81",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2622,7 +2622,7 @@
     {
       "name": "UnevenSlab30",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a46",
+      "uuid": "f1afa013-28ec-55a5-9acb-013370984e43",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2659,7 +2659,7 @@
     {
       "name": "UnevenSlab31",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a47",
+      "uuid": "efedf4f3-b106-55c2-a1d3-68bac122a7d0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2696,7 +2696,7 @@
     {
       "name": "UnevenSlab32",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a48",
+      "uuid": "3436ddd1-0470-5760-a757-48de83bb88db",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2733,7 +2733,7 @@
     {
       "name": "UnevenSlab33",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a49",
+      "uuid": "2c008fe1-8a17-5493-9807-631a1baf0018",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2770,7 +2770,7 @@
     {
       "name": "UnevenSlab34",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4a",
+      "uuid": "2a52df30-8a34-5482-a988-07cfdc8feaa4",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2807,7 +2807,7 @@
     {
       "name": "UnevenSlab35",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4b",
+      "uuid": "88cee9c9-3a5d-50a0-abb2-20dcad515eec",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2844,7 +2844,7 @@
     {
       "name": "UnevenSlab36",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4c",
+      "uuid": "9c94397d-9df7-539c-b801-990e900ca826",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2881,7 +2881,7 @@
     {
       "name": "UnevenSlab37",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4d",
+      "uuid": "12effae7-2684-510f-a922-c2a4b6c35591",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2918,7 +2918,7 @@
     {
       "name": "UnevenSlab38",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4e",
+      "uuid": "672026f9-7229-51fa-a5db-ab14530d21f1",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2955,7 +2955,7 @@
     {
       "name": "UnevenSlab39",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a4f",
+      "uuid": "c12286ce-5399-5c9d-85a9-3bd2d8aa48ef",
       "components": {
         "Collider": {
           "enabled": true,
@@ -2992,7 +2992,7 @@
     {
       "name": "UnevenSlab40",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a50",
+      "uuid": "58fc9bac-dbf8-5d23-8abd-27da6a668511",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3029,7 +3029,7 @@
     {
       "name": "UnevenSlab41",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a51",
+      "uuid": "b575a32b-b1d5-5d79-b017-bfac003933f7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3066,7 +3066,7 @@
     {
       "name": "UnevenSlab42",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a52",
+      "uuid": "6d9ca2e6-ce9d-5784-b965-994d0b966d1c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3103,7 +3103,7 @@
     {
       "name": "UnevenSlab43",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a53",
+      "uuid": "b487ed98-6e3b-587a-9ab7-9c041df45d63",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3140,7 +3140,7 @@
     {
       "name": "UnevenSlab44",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a54",
+      "uuid": "51d7ca7a-ab03-537e-8639-d51ba88ff89d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3177,7 +3177,7 @@
     {
       "name": "UnevenSlab45",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a55",
+      "uuid": "007aa86e-613a-5189-abe9-32800b8c74fa",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3214,7 +3214,7 @@
     {
       "name": "UnevenSlab46",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a56",
+      "uuid": "e52107f8-711f-52ed-9be5-b4e4a668c6e5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3251,7 +3251,7 @@
     {
       "name": "UnevenSlab47",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a57",
+      "uuid": "c416b6cd-3b8d-5daa-bb1c-c7de4e641f51",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3288,7 +3288,7 @@
     {
       "name": "UnevenSlab48",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a58",
+      "uuid": "59a09f4a-ed1d-5f12-9d84-1fb95389c903",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3325,7 +3325,7 @@
     {
       "name": "UnevenSlab49",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a59",
+      "uuid": "ef391753-54c1-5d9d-8e7f-37dea9f0f7b9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3362,7 +3362,7 @@
     {
       "name": "UnevenSlab50",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5a",
+      "uuid": "2882c591-0cd2-5370-b334-fe26856adc51",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3399,7 +3399,7 @@
     {
       "name": "UnevenSlab51",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5b",
+      "uuid": "b610668c-3ee9-5c28-939c-3db019e118ae",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3436,7 +3436,7 @@
     {
       "name": "UnevenSlab52",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5c",
+      "uuid": "cf537cb9-e56b-5e89-8413-2b5ce0a1493d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3473,7 +3473,7 @@
     {
       "name": "UnevenSlab53",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5d",
+      "uuid": "c22e86b0-53b0-526c-a286-625ef9a3909b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3510,7 +3510,7 @@
     {
       "name": "UnevenSlab54",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5e",
+      "uuid": "3dad5241-46ee-50f5-ace1-370891b1caa6",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3547,7 +3547,7 @@
     {
       "name": "UnevenSlab55",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a5f",
+      "uuid": "39559807-0ac8-5377-86cb-fc6e6f293cb7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3584,7 +3584,7 @@
     {
       "name": "UnevenSlab56",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a60",
+      "uuid": "2032be59-5c97-5817-a4c7-b91aa728a2fd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3621,7 +3621,7 @@
     {
       "name": "UnevenSlab57",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a61",
+      "uuid": "572d6a12-b63b-5838-bd3b-4151d62b9f2c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3658,7 +3658,7 @@
     {
       "name": "UnevenSlab58",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a62",
+      "uuid": "7e66a285-796b-5d39-b82d-86228cd49823",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3695,7 +3695,7 @@
     {
       "name": "UnevenSlab59",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a63",
+      "uuid": "5b453664-f4be-551d-84e3-7e3d6b84db00",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3732,7 +3732,7 @@
     {
       "name": "UnevenSlab60",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a64",
+      "uuid": "4b760307-2541-53ca-875f-23fa571fd76d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3769,7 +3769,7 @@
     {
       "name": "UnevenSlab61",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a65",
+      "uuid": "4e91aa9b-7948-5a6e-934c-9a1069f17345",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3806,7 +3806,7 @@
     {
       "name": "UnevenSlab62",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a66",
+      "uuid": "31ee8674-8aa7-5ff0-8f83-58f40678ee65",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3843,7 +3843,7 @@
     {
       "name": "UnevenSlab63",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a67",
+      "uuid": "c8ce956a-6f48-529a-a07d-866bd1ce0352",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3880,7 +3880,7 @@
     {
       "name": "UnevenSlab64",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a68",
+      "uuid": "507f4beb-ad7a-58b8-a3a2-45d53f3a4e8e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3917,7 +3917,7 @@
     {
       "name": "UnevenSlab65",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a69",
+      "uuid": "0d1ec157-5939-57d0-a19b-be7cfec44ee9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3954,7 +3954,7 @@
     {
       "name": "UnevenSlab66",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6a",
+      "uuid": "8d39f60a-bac6-5a66-af82-3dd13fd749f8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -3991,7 +3991,7 @@
     {
       "name": "UnevenSlab67",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6b",
+      "uuid": "0916cd45-6ac0-50d4-8212-3bab4e5b6595",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4028,7 +4028,7 @@
     {
       "name": "UnevenSlab68",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6c",
+      "uuid": "e453bd11-c853-5d96-a09f-772a52cd86dd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4065,7 +4065,7 @@
     {
       "name": "UnevenSlab69",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6d",
+      "uuid": "46516979-eae3-524a-b348-ddc27fb048af",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4102,7 +4102,7 @@
     {
       "name": "UnevenSlab70",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6e",
+      "uuid": "50e0f0f0-6531-54fb-8a60-3a4873d501ad",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4139,7 +4139,7 @@
     {
       "name": "UnevenSlab71",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a6f",
+      "uuid": "ed08afdf-1dbe-59b3-becd-68544835a904",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4176,7 +4176,7 @@
     {
       "name": "UnevenSlab72",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a70",
+      "uuid": "e40f93f5-b410-5657-ab3e-c9e818a2b62b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4213,7 +4213,7 @@
     {
       "name": "UnevenSlab73",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a71",
+      "uuid": "dd8696a1-2fc4-551b-b3df-9bcb1ad5c260",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4250,7 +4250,7 @@
     {
       "name": "UnevenSlab74",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a72",
+      "uuid": "ef1194b3-271d-5c05-9de9-15c99e84affe",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4287,7 +4287,7 @@
     {
       "name": "UnevenSlab75",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a73",
+      "uuid": "e740d2b4-3eb0-5d7a-8967-8a57e5dec1ab",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4324,7 +4324,7 @@
     {
       "name": "UnevenSlab76",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a74",
+      "uuid": "06230006-550e-5af7-a4db-fed5f3f494a7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4361,7 +4361,7 @@
     {
       "name": "UnevenSlab77",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a75",
+      "uuid": "9865bbae-ee8a-5d70-a276-8bfa3c5cdd15",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4398,7 +4398,7 @@
     {
       "name": "UnevenSlab78",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a76",
+      "uuid": "12b1617b-ed04-518a-87a9-e7858c8a6673",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4435,7 +4435,7 @@
     {
       "name": "UnevenSlab79",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a77",
+      "uuid": "6562f2e0-8061-5de6-949f-69e3b0f40863",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4472,7 +4472,7 @@
     {
       "name": "UnevenSlab80",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a78",
+      "uuid": "15fb446f-3166-5149-a589-32c09c76c3c5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4509,7 +4509,7 @@
     {
       "name": "UnevenSlab81",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a79",
+      "uuid": "b7b59129-f2f2-53f8-8361-e9e0f132196a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4546,7 +4546,7 @@
     {
       "name": "UnevenSlab82",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7a",
+      "uuid": "61458de7-18be-51d9-8349-4eb046610894",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4583,7 +4583,7 @@
     {
       "name": "UnevenSlab83",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7b",
+      "uuid": "780d9b51-c688-53ed-a5fc-0e2451326a84",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4620,7 +4620,7 @@
     {
       "name": "UnevenSlab84",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7c",
+      "uuid": "1eb3e612-1210-59d1-86a0-e7b1ea419ad3",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4657,7 +4657,7 @@
     {
       "name": "UnevenSlab85",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7d",
+      "uuid": "76dbbf9c-1f9d-5a17-99f4-5922dd3fe4a7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4694,7 +4694,7 @@
     {
       "name": "UnevenSlab86",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7e",
+      "uuid": "67f4a85e-4996-51d8-bb42-d07585c56f70",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4731,7 +4731,7 @@
     {
       "name": "UnevenSlab87",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a7f",
+      "uuid": "6f283a9f-17ec-5702-9dc5-6af96ce5897f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4768,7 +4768,7 @@
     {
       "name": "UnevenSlab88",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a80",
+      "uuid": "40ffb177-5818-5df5-a9b8-37f4351f576a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4805,7 +4805,7 @@
     {
       "name": "UnevenSlab89",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a81",
+      "uuid": "9052e74c-c02f-56f9-a64b-da12da635efe",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4842,7 +4842,7 @@
     {
       "name": "UnevenSlab90",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a82",
+      "uuid": "61de2911-866d-53a0-aa42-7a67da8f6c6b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4879,7 +4879,7 @@
     {
       "name": "Pebble1",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a83",
+      "uuid": "37530d90-841d-5ac6-ae97-0327cd37177f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4916,7 +4916,7 @@
     {
       "name": "Pebble2",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a84",
+      "uuid": "a8931e1b-d027-5c01-b016-d367fbed7777",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4953,7 +4953,7 @@
     {
       "name": "Pebble3",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a85",
+      "uuid": "b4491a09-c9a2-5926-9e97-e4f6039a384f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -4990,7 +4990,7 @@
     {
       "name": "Pebble4",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a86",
+      "uuid": "bd3638bd-7977-5184-82e6-8b4664cc285c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5027,7 +5027,7 @@
     {
       "name": "Pebble5",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a87",
+      "uuid": "72c5064d-e61a-5b74-b46e-10db23932d28",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5064,7 +5064,7 @@
     {
       "name": "Pebble6",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a88",
+      "uuid": "f87ed7c4-ca2c-51fc-b69c-8f5e3fc7d727",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5101,7 +5101,7 @@
     {
       "name": "Pebble7",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a89",
+      "uuid": "7c8d621e-b0c5-5e6e-b66c-b71fc4a89a26",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5138,7 +5138,7 @@
     {
       "name": "Pebble8",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8a",
+      "uuid": "60040f4f-e46f-5d0a-84e3-afb0916aa583",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5175,7 +5175,7 @@
     {
       "name": "Pebble9",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8b",
+      "uuid": "637790b1-2a3e-53f3-8522-605a66bec0be",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5212,7 +5212,7 @@
     {
       "name": "Pebble10",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8c",
+      "uuid": "de852076-d7a9-580a-bfec-f22daa33050f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5249,7 +5249,7 @@
     {
       "name": "Pebble11",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8d",
+      "uuid": "fd525515-ca2e-552f-8497-f7452dadce62",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5286,7 +5286,7 @@
     {
       "name": "Pebble12",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8e",
+      "uuid": "13ced744-a47a-5042-91f8-2fdf9c3d8fe7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5323,7 +5323,7 @@
     {
       "name": "Pebble13",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a8f",
+      "uuid": "06479bec-1a3e-5189-bca3-7132b653e3f0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5360,7 +5360,7 @@
     {
       "name": "Pebble14",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a90",
+      "uuid": "ecba5812-8278-58bc-9ca5-db33548c5c0a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5397,7 +5397,7 @@
     {
       "name": "Pebble15",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a91",
+      "uuid": "fb73c95a-59b8-560b-91eb-b698640f5fd9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5434,7 +5434,7 @@
     {
       "name": "Pebble16",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a92",
+      "uuid": "a0644ec8-000d-58cb-a7ca-fd638c75964c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5471,7 +5471,7 @@
     {
       "name": "Pebble17",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a93",
+      "uuid": "14339e9c-132a-597e-a535-803159fe85b6",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5508,7 +5508,7 @@
     {
       "name": "Pebble18",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a94",
+      "uuid": "5fcb14db-4efc-5920-99ec-4967ebe94d2a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5545,7 +5545,7 @@
     {
       "name": "Pebble19",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a95",
+      "uuid": "86691cf5-24d7-501b-aa2e-bada27036b1a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5582,7 +5582,7 @@
     {
       "name": "Pebble20",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a96",
+      "uuid": "7bc72e44-a2e2-534a-9e8b-0b1be3b00e33",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5619,7 +5619,7 @@
     {
       "name": "Pebble21",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a97",
+      "uuid": "aa61f235-59ef-52d2-acc5-3b9fc700ce66",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5656,7 +5656,7 @@
     {
       "name": "Pebble22",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a98",
+      "uuid": "0e6bb707-a33c-5579-84b8-3cc3ae9a6887",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5693,7 +5693,7 @@
     {
       "name": "Pebble23",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a99",
+      "uuid": "59cd3335-01b1-5355-b9f7-1598b99c14b0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5730,7 +5730,7 @@
     {
       "name": "Pebble24",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9a",
+      "uuid": "c09dbdd6-5011-5a40-acfb-d9bd1f6071b8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5767,7 +5767,7 @@
     {
       "name": "Pebble25",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9b",
+      "uuid": "522ddb15-6e58-516b-bf16-a77fc89ca090",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5804,7 +5804,7 @@
     {
       "name": "Pebble26",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9c",
+      "uuid": "64c49610-bcb4-5f2a-ada8-66c48709d515",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5841,7 +5841,7 @@
     {
       "name": "Pebble27",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9d",
+      "uuid": "e4778581-e66d-5120-aea6-8c49bfeb79bb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5878,7 +5878,7 @@
     {
       "name": "Pebble28",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9e",
+      "uuid": "6515ab65-b07e-5a64-9d81-4a6412259499",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5915,7 +5915,7 @@
     {
       "name": "Pebble29",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000a9f",
+      "uuid": "a69c42cc-b6f8-5ef8-b35a-3d1c22bad37d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5952,7 +5952,7 @@
     {
       "name": "Pebble30",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa0",
+      "uuid": "c2d07b77-d672-58cf-8a63-9dc7ebf65658",
       "components": {
         "Collider": {
           "enabled": true,
@@ -5989,7 +5989,7 @@
     {
       "name": "Pebble31",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa1",
+      "uuid": "b4ad995d-aa74-53d7-993d-2af00ac8c3a5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6026,7 +6026,7 @@
     {
       "name": "Pebble32",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa2",
+      "uuid": "53015bce-f95c-56e3-a130-37504549fbd6",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6063,7 +6063,7 @@
     {
       "name": "Pebble33",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa3",
+      "uuid": "0e192238-6c08-55c6-b766-fd43e230dc93",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6100,7 +6100,7 @@
     {
       "name": "Pebble34",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa4",
+      "uuid": "46a3098d-55f7-541d-8f8b-2a9394dccf6d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6137,7 +6137,7 @@
     {
       "name": "Pebble35",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa5",
+      "uuid": "309cc95c-be71-5e55-9d68-bde6e67e41db",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6174,7 +6174,7 @@
     {
       "name": "Pebble36",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa6",
+      "uuid": "e0cc0ec2-3171-51cd-a556-47995478ab99",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6211,7 +6211,7 @@
     {
       "name": "Pebble37",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa7",
+      "uuid": "af666730-370d-5a70-bccf-550e8b337257",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6248,7 +6248,7 @@
     {
       "name": "Pebble38",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa8",
+      "uuid": "f5d3b86e-77a7-594c-90bb-1008f908d92f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6285,7 +6285,7 @@
     {
       "name": "Pebble39",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aa9",
+      "uuid": "3350bb78-5702-59b2-a706-1c3c8b939833",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6322,7 +6322,7 @@
     {
       "name": "Pebble40",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aaa",
+      "uuid": "71bbdb0d-ebc8-50dc-b397-ba034326bf52",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6359,7 +6359,7 @@
     {
       "name": "Pebble41",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aab",
+      "uuid": "3190e751-7142-5afb-92f5-86d6b6251ca3",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6396,7 +6396,7 @@
     {
       "name": "Pebble42",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aac",
+      "uuid": "8c62f27a-b05d-5a37-b32c-6a4a5175a61a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6433,7 +6433,7 @@
     {
       "name": "Pebble43",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aad",
+      "uuid": "b452f1b7-288f-5dfd-953b-8a74b88b7e99",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6470,7 +6470,7 @@
     {
       "name": "Pebble44",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aae",
+      "uuid": "e97b4f18-ac78-5046-9abe-522cd32cdfbd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6507,7 +6507,7 @@
     {
       "name": "Pebble45",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aaf",
+      "uuid": "744b8bee-8c45-55ef-9895-cda00860c8dc",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6544,7 +6544,7 @@
     {
       "name": "Pebble46",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab0",
+      "uuid": "5ea78223-bee5-56cf-b06a-a4fa988355b0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6581,7 +6581,7 @@
     {
       "name": "Pebble47",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab1",
+      "uuid": "9d17591b-83d2-5d1d-9173-2e5dad050a3e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6618,7 +6618,7 @@
     {
       "name": "Pebble48",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab2",
+      "uuid": "8abbbb83-77c5-574f-b39a-ee5d3ae52940",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6655,7 +6655,7 @@
     {
       "name": "Pebble49",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab3",
+      "uuid": "7fc2c7df-368f-5d0c-aafd-0cd193876067",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6692,7 +6692,7 @@
     {
       "name": "Pebble50",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab4",
+      "uuid": "c3347579-089b-55b0-bca4-c7ae13f94b85",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6729,7 +6729,7 @@
     {
       "name": "Pebble51",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab5",
+      "uuid": "f014bc76-589b-59f8-acf3-57806ce6fcbb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6766,7 +6766,7 @@
     {
       "name": "Pebble52",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab6",
+      "uuid": "cab3ae43-5f30-5872-9835-a4ef471cfa66",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6803,7 +6803,7 @@
     {
       "name": "Pebble53",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab7",
+      "uuid": "114204ab-5a23-5d88-aa57-0a482fafaf85",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6840,7 +6840,7 @@
     {
       "name": "Pebble54",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab8",
+      "uuid": "970d76db-c9d0-54da-8247-b17b3bf07ae1",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6877,7 +6877,7 @@
     {
       "name": "Pebble55",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ab9",
+      "uuid": "46107af4-c476-5855-9123-e7b9e8cdf8a7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6914,7 +6914,7 @@
     {
       "name": "Pebble56",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aba",
+      "uuid": "c721db5b-37e9-5a5e-b48a-95513b9240ac",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6951,7 +6951,7 @@
     {
       "name": "Pebble57",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000abb",
+      "uuid": "49afa8e8-5508-5284-a7bf-c35019ad3135",
       "components": {
         "Collider": {
           "enabled": true,
@@ -6988,7 +6988,7 @@
     {
       "name": "Pebble58",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000abc",
+      "uuid": "4442de05-236b-5926-a51e-fc5d8273673f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7025,7 +7025,7 @@
     {
       "name": "Pebble59",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000abd",
+      "uuid": "d3f78a14-1145-504c-88e0-ef45e600857e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7062,7 +7062,7 @@
     {
       "name": "Pebble60",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000abe",
+      "uuid": "8dceadd0-660d-58a6-b9c4-c176c503d2ec",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7099,7 +7099,7 @@
     {
       "name": "Pebble61",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000abf",
+      "uuid": "b8dc1cc5-7031-5b33-a828-7cb578854a48",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7136,7 +7136,7 @@
     {
       "name": "Pebble62",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac0",
+      "uuid": "fb5b0a78-6049-531e-a872-dd78ca3d1a2a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7173,7 +7173,7 @@
     {
       "name": "Pebble63",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac1",
+      "uuid": "b6b19219-cf40-57de-a5df-8cf6009e2c0b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7210,7 +7210,7 @@
     {
       "name": "Pebble64",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac2",
+      "uuid": "c628aa08-816e-5e03-bf56-3c372eba2773",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7247,7 +7247,7 @@
     {
       "name": "Pebble65",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac3",
+      "uuid": "12b44bfb-3c2e-5a88-8ae8-05acbc04b44e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7284,7 +7284,7 @@
     {
       "name": "Pebble66",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac4",
+      "uuid": "a5cf75cf-a761-5cdd-9753-945152cad1c8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7321,7 +7321,7 @@
     {
       "name": "Pebble67",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac5",
+      "uuid": "6a197bcf-e534-525f-bc7b-66dfc4d689bf",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7358,7 +7358,7 @@
     {
       "name": "Pebble68",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac6",
+      "uuid": "6fa08741-3470-5bd4-9972-c1279c4489fb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7395,7 +7395,7 @@
     {
       "name": "Pebble69",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac7",
+      "uuid": "4c7f46dd-7f8d-5bcd-8336-6774669556a8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7432,7 +7432,7 @@
     {
       "name": "Pebble70",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac8",
+      "uuid": "0292db7f-12e5-5354-891c-a7c78a2b3d95",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7469,7 +7469,7 @@
     {
       "name": "Pebble71",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ac9",
+      "uuid": "f34e73a1-722c-5580-8287-d30af83a99ac",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7506,7 +7506,7 @@
     {
       "name": "Pebble72",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aca",
+      "uuid": "df63a7de-561f-525a-b9aa-a9578c8a9c41",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7543,7 +7543,7 @@
     {
       "name": "Pebble73",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000acb",
+      "uuid": "285c72f8-b83b-55cb-bb03-d53aed117929",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7580,7 +7580,7 @@
     {
       "name": "Pebble74",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000acc",
+      "uuid": "93ea2774-55af-5bf4-999c-0a8e447c7847",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7617,7 +7617,7 @@
     {
       "name": "Pebble75",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000acd",
+      "uuid": "9fa50909-f6db-53f9-8206-3148af4cfc80",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7654,7 +7654,7 @@
     {
       "name": "Pebble76",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ace",
+      "uuid": "46fbbc9a-5402-5256-a510-2b14960a0df5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7691,7 +7691,7 @@
     {
       "name": "Pebble77",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000acf",
+      "uuid": "b297a079-aa29-5aee-8257-e6d9cde5c1d8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7728,7 +7728,7 @@
     {
       "name": "Pebble78",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad0",
+      "uuid": "9b832e2b-8018-547b-99c4-44c0b4c92cab",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7765,7 +7765,7 @@
     {
       "name": "Pebble79",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad1",
+      "uuid": "0fcfbb8b-d6b3-5d6e-8c85-61576f151060",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7802,7 +7802,7 @@
     {
       "name": "Pebble80",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad2",
+      "uuid": "f6f955f8-9b39-576d-bfb8-96f32bcad565",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7839,7 +7839,7 @@
     {
       "name": "Pebble81",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad3",
+      "uuid": "d2f1633c-b514-54e2-9008-8186a3387c00",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7876,7 +7876,7 @@
     {
       "name": "Pebble82",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad4",
+      "uuid": "1fd21ebc-3a48-5172-8732-e219cfafc63b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7913,7 +7913,7 @@
     {
       "name": "Pebble83",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad5",
+      "uuid": "7a9c41f6-e41f-5841-8ed3-74c8065ba404",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7950,7 +7950,7 @@
     {
       "name": "Pebble84",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad6",
+      "uuid": "724616c1-e6b9-5b5a-ab83-3c7bf4a4f858",
       "components": {
         "Collider": {
           "enabled": true,
@@ -7987,7 +7987,7 @@
     {
       "name": "Pebble85",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad7",
+      "uuid": "9a0ea17d-bc8a-5eee-85f9-77ea0973f1c2",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8024,7 +8024,7 @@
     {
       "name": "Pebble86",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad8",
+      "uuid": "9dea697b-6a91-5cb6-ad4e-ecfdc5cb7cc0",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8061,7 +8061,7 @@
     {
       "name": "Pebble87",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ad9",
+      "uuid": "6aa05579-d4f3-5fab-a5c2-64b572bf4094",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8098,7 +8098,7 @@
     {
       "name": "Pebble88",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ada",
+      "uuid": "4891f480-f176-5f55-a0c0-64a0bb136dfd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8135,7 +8135,7 @@
     {
       "name": "Pebble89",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000adb",
+      "uuid": "a9e590c4-f2f2-583a-bef3-4946c3dff2d7",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8172,7 +8172,7 @@
     {
       "name": "Pebble90",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000adc",
+      "uuid": "800c66f2-3ec1-5b4b-aa13-243bca05f7fb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8209,7 +8209,7 @@
     {
       "name": "Pebble91",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000add",
+      "uuid": "8e99c68c-ef72-507f-adfc-71e618b9e794",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8246,7 +8246,7 @@
     {
       "name": "Pebble92",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ade",
+      "uuid": "921016d0-e295-5718-b426-1539bfe35f1f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8283,7 +8283,7 @@
     {
       "name": "Pebble93",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000adf",
+      "uuid": "bbba4d6c-6a0c-5bc4-b638-0b03351aa89a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8320,7 +8320,7 @@
     {
       "name": "Pebble94",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae0",
+      "uuid": "b6f19a1e-8101-5bdb-a5f6-81f77df72737",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8357,7 +8357,7 @@
     {
       "name": "Pebble95",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae1",
+      "uuid": "a846dd3b-24ae-58d0-830c-5128eaadea0d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8394,7 +8394,7 @@
     {
       "name": "Pebble96",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae2",
+      "uuid": "3d4e31d0-2062-5490-be41-1177908447f2",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8431,7 +8431,7 @@
     {
       "name": "Pebble97",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae3",
+      "uuid": "61ef2413-359d-50e1-ada6-c7d82c8fadeb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8468,7 +8468,7 @@
     {
       "name": "Pebble98",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae4",
+      "uuid": "619ee334-19e7-5bce-a0a4-b5112f858d5e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8505,7 +8505,7 @@
     {
       "name": "Pebble99",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae5",
+      "uuid": "fb631556-7e53-5b82-af1a-6740dca0ce4b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8542,7 +8542,7 @@
     {
       "name": "Pebble100",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae6",
+      "uuid": "96b4cc84-01ac-5808-8125-548cfbfcd192",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8579,7 +8579,7 @@
     {
       "name": "Pebble101",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae7",
+      "uuid": "abcbaee3-53f2-507a-ad27-069539a81a10",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8616,7 +8616,7 @@
     {
       "name": "Pebble102",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae8",
+      "uuid": "d27e918d-d43f-5df1-a2ad-7d3a03de489b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8653,7 +8653,7 @@
     {
       "name": "Pebble103",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000ae9",
+      "uuid": "fcb5a5eb-b929-566a-b5c9-d95b9357208e",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8690,7 +8690,7 @@
     {
       "name": "Pebble104",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aea",
+      "uuid": "6269ecd3-12d6-5fc0-9aff-0aa26c724278",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8727,7 +8727,7 @@
     {
       "name": "Pebble105",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aeb",
+      "uuid": "7a19c2c8-1378-5854-a07e-8ab17c31da3a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8764,7 +8764,7 @@
     {
       "name": "Pebble106",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aec",
+      "uuid": "f5376478-9bf4-5364-8671-6f349383bd18",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8801,7 +8801,7 @@
     {
       "name": "Pebble107",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aed",
+      "uuid": "1c8c4724-fb7a-505c-9106-ad7b2147a57a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8838,7 +8838,7 @@
     {
       "name": "Pebble108",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aee",
+      "uuid": "b05718ce-2533-57c3-bf68-ae3f3e467989",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8875,7 +8875,7 @@
     {
       "name": "Pebble109",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aef",
+      "uuid": "26fb6fd1-4093-564e-8c13-122cab270f2c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8912,7 +8912,7 @@
     {
       "name": "Pebble110",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af0",
+      "uuid": "4537dd3d-502b-5ad8-815d-bc3b615cf73f",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8949,7 +8949,7 @@
     {
       "name": "Pebble111",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af1",
+      "uuid": "1daa3e37-bf49-5c7c-a817-e11c0708808b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -8986,7 +8986,7 @@
     {
       "name": "Pebble112",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af2",
+      "uuid": "3bbcf05f-065e-511c-839f-7ef457717e77",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9023,7 +9023,7 @@
     {
       "name": "Pebble113",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af3",
+      "uuid": "d365eab3-4581-50bd-8e39-2e48ce52e5ff",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9060,7 +9060,7 @@
     {
       "name": "Pebble114",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af4",
+      "uuid": "ff77ed39-2c9f-53ce-b02a-3c6b068a8437",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9097,7 +9097,7 @@
     {
       "name": "Pebble115",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af5",
+      "uuid": "10ab626c-7d88-53a2-88a5-fc90f91f3b8d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9134,7 +9134,7 @@
     {
       "name": "Pebble116",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af6",
+      "uuid": "e3e726a3-04a5-5626-bec3-b32b95b1c071",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9171,7 +9171,7 @@
     {
       "name": "Pebble117",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af7",
+      "uuid": "e95c1f3e-5d8d-5ad4-91e8-f3bbe9e8fb3b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9208,7 +9208,7 @@
     {
       "name": "Pebble118",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af8",
+      "uuid": "566dd4f7-702d-5145-a917-a9f17dad08dd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9245,7 +9245,7 @@
     {
       "name": "Pebble119",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000af9",
+      "uuid": "e38d701d-3221-5048-b0fc-f2e0b75c4b56",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9282,7 +9282,7 @@
     {
       "name": "Pebble120",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000afa",
+      "uuid": "10843793-ff09-5fff-89a5-33da9e7c1f2b",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9319,7 +9319,7 @@
     {
       "name": "Pebble121",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000afb",
+      "uuid": "369afec4-0669-5583-84f7-59ac159a4ca9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9356,7 +9356,7 @@
     {
       "name": "Pebble122",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000afc",
+      "uuid": "d2956464-9e3c-52ba-a13f-0651cc0521a5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9393,7 +9393,7 @@
     {
       "name": "Pebble123",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000afd",
+      "uuid": "65678ad6-7f38-5751-8dba-c7c0b591e09a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9430,7 +9430,7 @@
     {
       "name": "Pebble124",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000afe",
+      "uuid": "f14f1ea1-20e5-589a-89ff-01bb1da5a20a",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9467,7 +9467,7 @@
     {
       "name": "Pebble125",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000aff",
+      "uuid": "a64a9a58-a041-52ea-9b4c-1e87c023b2a8",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9504,7 +9504,7 @@
     {
       "name": "Pebble126",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b00",
+      "uuid": "7b14e558-16b0-53e1-8853-c97dd9ffdf24",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9541,7 +9541,7 @@
     {
       "name": "Pebble127",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b01",
+      "uuid": "84e2438d-537c-5f5a-ad17-38ec864a1a1d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9578,7 +9578,7 @@
     {
       "name": "Pebble128",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b02",
+      "uuid": "10868457-374e-5456-b024-8c927a34cbd5",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9615,7 +9615,7 @@
     {
       "name": "Pebble129",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b03",
+      "uuid": "33718cdf-f00d-521a-b195-f43b1017f10d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9652,7 +9652,7 @@
     {
       "name": "Pebble130",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b04",
+      "uuid": "2f29f590-044d-517f-bd27-3d258cb4d514",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9689,7 +9689,7 @@
     {
       "name": "Pebble131",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b05",
+      "uuid": "6f3fb815-c876-51d0-b5ac-1d04fd1d03fd",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9726,7 +9726,7 @@
     {
       "name": "Pebble132",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b06",
+      "uuid": "5ef34710-aa2d-5ff9-b35b-e4294f275a8c",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9763,7 +9763,7 @@
     {
       "name": "Pebble133",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b07",
+      "uuid": "d90b4d96-9469-57b5-ad56-11490766d662",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9800,7 +9800,7 @@
     {
       "name": "Pebble134",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b08",
+      "uuid": "b8851660-a25c-5225-b060-a815149c5579",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9837,7 +9837,7 @@
     {
       "name": "Pebble135",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b09",
+      "uuid": "00ddf2dc-6a07-5aa3-9612-821d63b6d04d",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9874,7 +9874,7 @@
     {
       "name": "Pebble136",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b0a",
+      "uuid": "df17d9e9-06a3-5b2c-8ab3-da5ba852e155",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9911,7 +9911,7 @@
     {
       "name": "Pebble137",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b0b",
+      "uuid": "079b5ade-7e1b-5c2b-bda9-1748f51edbcb",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9948,7 +9948,7 @@
     {
       "name": "Pebble138",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b0c",
+      "uuid": "8eed1591-b00f-50f7-aab9-31ac63545ccc",
       "components": {
         "Collider": {
           "enabled": true,
@@ -9985,7 +9985,7 @@
     {
       "name": "Pebble139",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b0d",
+      "uuid": "c9a1e2ee-0713-55cf-bc24-72b1dbae8d11",
       "components": {
         "Collider": {
           "enabled": true,
@@ -10022,7 +10022,7 @@
     {
       "name": "Pebble140",
       "tag": "Course",
-      "uuid": "00000000-0000-4000-8000-000000000b0e",
+      "uuid": "29e789e2-5399-554c-ae50-2cb8d8297186",
       "components": {
         "Collider": {
           "enabled": true,

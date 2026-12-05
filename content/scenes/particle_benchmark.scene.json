@@ -5,7 +5,7 @@
     {
       "name": "MainCamera",
       "tag": "",
-      "uuid": "018f3a10-0000-4000-8000-000000000001",
+      "uuid": "70de775f-043a-5d08-9aeb-6ea4244b8195",
       "components": {
         "Camera": {
           "exposure_ev100": 14.5,
@@ -26,7 +26,7 @@
     {
       "name": "SunLight",
       "tag": "Lighting",
-      "uuid": "018f3a10-0000-4000-8000-000000000002",
+      "uuid": "e7b3671d-e021-5c41-8bce-518ed386d27a",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
@@ -38,7 +38,7 @@
     {
       "name": "GroundPlane",
       "tag": "Environment",
-      "uuid": "018f3a10-0000-4000-8000-000000000003",
+      "uuid": "68bc88a0-7c24-5667-bd71-fd619b8d9afb",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -61,7 +61,7 @@
     {
       "name": "Fountain1",
       "tag": "Effect",
-      "uuid": "018f3a10-0000-4000-8000-0000000000b1",
+      "uuid": "61137871-e422-51ef-8c2d-4459cbfcd19f",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
@@ -78,7 +78,7 @@
     {
       "name": "Fountain2",
       "tag": "Effect",
-      "uuid": "018f3a10-0000-4000-8000-0000000000b2",
+      "uuid": "fd60bc1b-d46e-5186-b3a0-119b55d77e3e",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
@@ -95,7 +95,7 @@
     {
       "name": "Fountain3",
       "tag": "Effect",
-      "uuid": "018f3a10-0000-4000-8000-0000000000b3",
+      "uuid": "37b4541d-2f88-5c81-abf7-c53e2f707e56",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
@@ -112,7 +112,7 @@
     {
       "name": "Fountain4",
       "tag": "Effect",
-      "uuid": "018f3a10-0000-4000-8000-0000000000b4",
+      "uuid": "e11a74ec-d3e7-584f-9b35-5c9225589526",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",

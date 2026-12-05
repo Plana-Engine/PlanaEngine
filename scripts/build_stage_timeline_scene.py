@@ -26,8 +26,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
-from format_json import write_canonical  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -448,7 +447,7 @@ def main():
     )
     write_bytes(os.path.join(CONTENT, "audio", "stage_timeline_tone.wav"), build_tone())
     path = os.path.join(ROOT, "tests", "scenes", "stage_timeline.scene.json")  # Test-only scene.
-    write_canonical(path, build_scene())
+    write_scene(path, build_scene())
     print(f"Wrote {os.path.relpath(path, ROOT)}")
 
 

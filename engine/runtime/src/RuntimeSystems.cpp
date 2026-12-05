@@ -28,7 +28,7 @@ bool Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     // Builds with asserts verify every system's declared Reads/Writes against the components it
-    // actually touches. Violations: Inspect() systems.*.undeclared_access; tests/TestGameProjects.cpp
+    // actually touches. Violations: Inspect() systems.*.undeclared_access; tests/games/TestGameProjects.cpp
     // runs every shipped scene with the check on.
     Self->Systems.SetAccessCheckEnabled(true);
 #endif
