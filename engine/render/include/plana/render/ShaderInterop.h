@@ -17,7 +17,7 @@ inline constexpr u32 InstanceFlagUv1 = 8u;
 inline constexpr u32 InstanceVertexFlagsShift = 1u;
 inline constexpr u32 InstanceVertexFlagsMask = 7u;
 // When set, bits 5..6 hold the shading model that replaces the material's own. Two bits hold at most four
-// models (asset::ShadingModelId); Renderer.cpp static_asserts that every model fits the mask.
+// models (asset::ShadingModelId); RendererState.h static_asserts that every model fits the mask.
 inline constexpr u32 InstanceFlagOverrideShading = 16u;
 inline constexpr u32 InstanceOverrideModelShift = 5u;
 inline constexpr u32 InstanceOverrideModelMask = 3u;
