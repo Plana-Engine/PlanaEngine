@@ -1,31 +1,20 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/JsonRead.h"
 
 namespace plana::cooker {
 
 namespace {
 
-std::string LowerAlnum(std::string_view String) {
-    std::string Out;
-    Out.reserve(String.size());
-    for (const char Ch : String) {
-        if (std::isalnum(static_cast<unsigned char>(Ch)) != 0) {
-            Out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
-        }
-    }
-    return Out;
-}
-
 asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphName) {
-    const std::string Clean = LowerAlnum(MorphName);
+    const std::string Clean = core::ToLowerAsciiLettersAndDigits(MorphName);
     const asset::ExpressionPresetId Direct = asset::ParseExpressionPresetId(Clean);
     if (Direct != asset::ExpressionPresetId::Invalid) {
         return Direct;
