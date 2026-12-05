@@ -362,10 +362,6 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
 
 const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
     using Self = EnvironmentLookParams;
-    static const std::array<core::EnumEntry, 2> BeamMethodOptions = {{
-        {.Name = "Raymarch", .Value = static_cast<i64>(render::SpotBeamMethod::Raymarch)},
-        {.Name = "Analytic", .Value = static_cast<i64>(render::SpotBeamMethod::Analytic)},
-    }};
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "EnvironmentLookParams",
@@ -391,7 +387,6 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
             .EnumField(
                 "BeamMethod",
                 &Self::BeamMethod,
-                BeamMethodOptions,
                 core::FieldFlags::Default,
                 "How beams are drawn: Analytic (default) or Raymarch (quality reference)"
             )

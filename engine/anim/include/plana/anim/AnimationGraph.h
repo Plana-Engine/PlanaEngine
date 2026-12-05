@@ -119,9 +119,17 @@ class AnimationGraphStore {
 public:
     AnimationGraphStore();
 
-    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
+    // Unknown keys, wrong types and out-of-range values fail the whole load (OutError names the path); the store
+    // keeps its previous profiles then.
+    [[nodiscard]] bool LoadFromFile(
+        const platform::VirtualFileSystem& Vfs,
+        std::string_view LogicalPath,
+        std::string& OutError
+    );
+    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText, std::string& OutError);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+    // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
+    [[nodiscard]] nlohmann::json ToJson() const;
 
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 

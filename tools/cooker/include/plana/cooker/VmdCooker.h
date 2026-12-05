@@ -24,11 +24,11 @@
 namespace plana::cooker {
 
 struct VmdCookOptions {
-    // Manifest key of the clip ("motions/<vmd stem>" when empty).
+    // Manifest key of the clip ("engine://motions/<vmd stem>" when empty); must name its content root.
     std::string LogicalKey;
-    // Cooked key prefix of the target model, resolved like the glTF cooker's --prefix (CookVmdFile: "models/<gltf
-    // stem>" when empty; BakeVmdMotion has no file name and uses "model"). Morph channels target "<prefix>/mesh_0",
-    // the converter's single mesh.
+    // Cooked key prefix of the target model, resolved like the glTF cooker's --prefix (CookVmdFile:
+    // "engine://models/<gltf stem>" when empty; BakeVmdMotion has no file name and uses "model"). Morph channels target
+    // "<prefix>/mesh_0", the converter's single mesh.
     std::string ModelPrefix;
     f32 SampleRateHz = 60.0f;
     // Largest error a dropped sample may leave: meters, radians, morph weight.

@@ -53,56 +53,16 @@ void AddSimulationAndCameraFields(core::TypeBuilder<EngineTuningParams>& Builder
 
 // Rendering & post-processing fields.
 void AddRenderFields(core::TypeBuilder<EngineTuningParams>& Builder) {
-    static const std::array<core::EnumEntry, 7> ToneMapOptions = {{
-        {.Name = "Aces", .Value = static_cast<i64>(TuningToneMapOperator::Aces)},
-        {.Name = "Agx", .Value = static_cast<i64>(TuningToneMapOperator::Agx)},
-        {.Name = "Neutral", .Value = static_cast<i64>(TuningToneMapOperator::Neutral)},
-        {.Name = "Gt", .Value = static_cast<i64>(TuningToneMapOperator::Gt)},
-        {.Name = "AgxPunchy", .Value = static_cast<i64>(TuningToneMapOperator::AgxPunchy)},
-        {.Name = "Gt7", .Value = static_cast<i64>(TuningToneMapOperator::Gt7)},
-        {.Name = "TonyMcMapface", .Value = static_cast<i64>(TuningToneMapOperator::TonyMcMapface)},
-    }};
-    static const std::array<core::EnumEntry, 3> AaOptions = {{
-        {.Name = "None", .Value = static_cast<i64>(TuningAntiAliasingMode::None)},
-        {.Name = "Fxaa", .Value = static_cast<i64>(TuningAntiAliasingMode::Fxaa)},
-        {.Name = "Taa", .Value = static_cast<i64>(TuningAntiAliasingMode::Taa)},
-    }};
-    static const std::array<core::EnumEntry, 21> VisualizationModeOptions = {{
-        {.Name = "Lit", .Value = static_cast<i64>(TuningVisualizationMode::Lit)},
-        {.Name = "WorldNormal", .Value = static_cast<i64>(TuningVisualizationMode::WorldNormal)},
-        {.Name = "OrmMaterial", .Value = static_cast<i64>(TuningVisualizationMode::OrmMaterial)},
-        {.Name = "CsmCascades", .Value = static_cast<i64>(TuningVisualizationMode::CsmCascades)},
-        {.Name = "ScreenOcclusion", .Value = static_cast<i64>(TuningVisualizationMode::ScreenOcclusion)},
-        {.Name = "ToonRamp", .Value = static_cast<i64>(TuningVisualizationMode::ToonRamp)},
-        {.Name = "ToonShadow", .Value = static_cast<i64>(TuningVisualizationMode::ToonShadow)},
-        {.Name = "ToonFaceSdf", .Value = static_cast<i64>(TuningVisualizationMode::ToonFaceSdf)},
-        {.Name = "PartRole", .Value = static_cast<i64>(TuningVisualizationMode::PartRole)},
-        {.Name = "Unlit", .Value = static_cast<i64>(TuningVisualizationMode::Unlit)},
-        {.Name = "BaseColor", .Value = static_cast<i64>(TuningVisualizationMode::BaseColor)},
-        {.Name = "LightingOnly", .Value = static_cast<i64>(TuningVisualizationMode::LightingOnly)},
-        {.Name = "DetailLighting", .Value = static_cast<i64>(TuningVisualizationMode::DetailLighting)},
-        {.Name = "Roughness", .Value = static_cast<i64>(TuningVisualizationMode::Roughness)},
-        {.Name = "Metallic", .Value = static_cast<i64>(TuningVisualizationMode::Metallic)},
-        {.Name = "ShadingModel", .Value = static_cast<i64>(TuningVisualizationMode::ShadingModel)},
-        {.Name = "Wireframe", .Value = static_cast<i64>(TuningVisualizationMode::Wireframe)},
-        {.Name = "MeshLod", .Value = static_cast<i64>(TuningVisualizationMode::MeshLod)},
-        {.Name = "SceneDepth", .Value = static_cast<i64>(TuningVisualizationMode::SceneDepth)},
-        {.Name = "MotionVectors", .Value = static_cast<i64>(TuningVisualizationMode::MotionVectors)},
-        {.Name = "LightComplexity", .Value = static_cast<i64>(TuningVisualizationMode::LightComplexity)},
-    }};
-
     Builder
         .EnumField(
             "ToneMapper",
             &EngineTuningParams::ToneMapper,
-            ToneMapOptions,
             core::FieldFlags::Default,
             "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
         )
         .EnumField(
             "AntiAliasing",
             &EngineTuningParams::AntiAliasing,
-            AaOptions,
             core::FieldFlags::Default,
             "Post-process anti-aliasing mode (None, Fxaa, Taa)"
         )
@@ -152,7 +112,6 @@ void AddRenderFields(core::TypeBuilder<EngineTuningParams>& Builder) {
         .EnumField(
             "VisualizationMode",
             &EngineTuningParams::VisualizationMode,
-            VisualizationModeOptions,
             core::FieldFlags::Default,
             "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
             "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal maps. "

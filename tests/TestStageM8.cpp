@@ -88,7 +88,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
 // A 4-minute camera clip: 24 ten-second orbit shots with a hard cut between each.
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {
     asset::AnimationAssetData Clip{};
-    Clip.LogicalPath = "test_m8/long_stage";
+    Clip.LogicalPath = "engine://test_m8/long_stage";
     Clip.ClipName = "long_stage";
     Clip.DurationSec = 240.0f;
     std::vector<f32> Times;
@@ -185,8 +185,8 @@ TEST_CASE(
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
-    (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_m8/long_stage", MakeLongClip());
-    GetTimeline(Engine).ClipPath = "test_m8/long_stage";
+    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_m8/long_stage", MakeLongClip());
+    GetTimeline(Engine).ClipPath = "engine://test_m8/long_stage";
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
 
     // 14,401 ticks: the first anchors at time 0, then 14,400 ticks are exactly 240 s of audio clock.

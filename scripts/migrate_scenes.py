@@ -8,11 +8,15 @@ in another way, adds its step here in the same commit and never deletes it.
 
     python scripts/migrate_scenes.py content/local/scenes
     python scripts/migrate_scenes.py path/to/file.scene.json
+    python scripts/migrate_scenes.py path/to/build_my_scenes.py   (asset fields written as literals in a generator)
+
+A generator that builds asset keys some other way (variables, f-strings) is not rewritten: check it by hand.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import time
@@ -69,8 +73,49 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
+# Scene fields that hold an asset key or a content path (snake_case of the reflected *Path fields).
+ASSET_FIELDS = {
+    "audio_path",
+    "avatar_asset_path",
+    "camera_clip_path",
+    "clip_asset_path",
+    "clip_path",
+    "effect_path",
+    "external_clip_path",
+    "impact_effect_path",
+    "lut_path",
+    "material_override_path",
+    "mesh_asset_path",
+    "override_clip_path",
+    "skeleton_asset_path",
+}
+
+
+UUID_PATTERN = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+FIELD_NAMES = "|".join(sorted(ASSET_FIELDS))
+GENERATOR_FIELD_PATTERN = re.compile(rf"""(["'](?:{FIELD_NAMES})["']\s*:\s*)(["'])([^"'\n]*)\2""")
+
+
+def prefixed_asset_key(value: str) -> str:
+    """Old asset key -> the key with its content root: "vroid_sample_a/avatar" -> "engine://models/vroid_sample_a/avatar",
+    "motions/x" and "music/x" -> "engine://motions/x" and "engine://music/x". Keys with a root stay as they are."""
+    if not value or "://" in value or UUID_PATTERN.fullmatch(value):
+        return value  # A content-hash key has no name to keep; the scene smoke test reports it.
+    key = value.replace("\\", "/").lstrip("/")
+    first = key.split("/", 1)[0]
+    return f"engine://{key}" if first in ("models", "motions", "music") else f"engine://models/{key}"
+
+
+def prefix_asset_keys(scene: dict) -> None:
+    for entity in scene.get("entities", []):
+        for fields in entity.get("components", {}).values():
+            for key in ASSET_FIELDS & fields.keys():
+                if isinstance(fields[key], str):
+                    fields[key] = prefixed_asset_key(fields[key])
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [rename_fields, rename_values]
+STEPS = [rename_fields, rename_values, prefix_asset_keys]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:
@@ -90,6 +135,25 @@ def migrate(path: Path, backup_dir: Path) -> bool:
     return True
 
 
+def migrate_generator(path: Path, backup_dir: Path) -> bool:
+    """A scene generator script (.py): rewrites the asset fields written as literals ("mesh_asset_path": "x")."""
+    with path.open(encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    updated = GENERATOR_FIELD_PATTERN.sub(
+        lambda match: match.group(1) + match.group(2) + prefixed_asset_key(match.group(3)) + match.group(2), text
+    )
+    if updated == text:
+        return False
+    absolute = path.resolve()
+    relative = absolute.relative_to(ROOT) if absolute.is_relative_to(ROOT) else Path(absolute.name)
+    backup = backup_dir / relative
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, backup)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
+    return True
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
@@ -100,7 +164,7 @@ def main(argv: list[str]) -> int:
         root = Path(arg)
         for path in sorted(root.rglob("*.scene.json")) if root.is_dir() else [root]:
             try:
-                if migrate(path, backup_dir):
+                if (migrate_generator if path.suffix == ".py" else migrate)(path, backup_dir):
                     print(f"migrated {path}")
                     changed += 1
             except (OSError, ValueError) as error:

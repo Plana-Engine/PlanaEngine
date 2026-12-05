@@ -887,7 +887,7 @@ TEST_CASE(
                 CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName.ends_with(".animgraph.json")) {
                 plana::anim::AnimationGraphStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
             }

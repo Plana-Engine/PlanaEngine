@@ -261,7 +261,7 @@ TEST_CASE("Particles: a sprite takes a texture, a flipbook, rotation and a veloc
         }),
         nlohmann::json::array(),
         {{"type", "Sprite"},
-         {"texture", "particles/textures/smoke_puff_4x4"},
+         {"texture", "engine://particles/textures/smoke_puff_4x4"},
          {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
          {"velocity_stretch_sec", 0.02}}
     );
@@ -271,7 +271,7 @@ TEST_CASE("Particles: a sprite takes a texture, a flipbook, rotation and a veloc
     const world::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.RotationDeg.Max == Catch::Approx(360.0f));
     CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(-90.0f));
-    CHECK(Emitter.TexturePath == "particles/textures/smoke_puff_4x4");
+    CHECK(Emitter.TexturePath == "engine://particles/textures/smoke_puff_4x4");
     CHECK(Emitter.FlipbookColumns == 4u);
     CHECK(Emitter.FlipbookRows == 4u);
     CHECK(Emitter.FlipbookFramesPerSec == Catch::Approx(12.0f));
@@ -568,7 +568,13 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
                 continue;
             }
             INFO(Emitter.TexturePath);
-            CHECK(std::filesystem::exists(GetContentDirectory() / (Emitter.TexturePath + ".png")));
+            constexpr std::string_view EngineRoot = "engine://";
+            REQUIRE(Emitter.TexturePath.starts_with(EngineRoot));
+            CHECK(
+                std::filesystem::exists(
+                    GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
+                )
+            );
         }
     }
 }
@@ -917,7 +923,7 @@ TEST_CASE(
 
     // A texture that cannot be loaded draws the round dot.
     render::RenderParticleEmitter Missing = TestSprite(2u);
-    Missing.TexturePath = "particles/textures/does_not_exist";
+    Missing.TexturePath = "engine://particles/textures/does_not_exist";
     Missing.FlipbookColumns = 2u;
     Missing.FlipbookRows = 2u;
     const render::ImageRgba8 Round = RenderSprites(TargetRenderer, {TestSprite(2u)});

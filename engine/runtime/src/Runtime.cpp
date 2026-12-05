@@ -16,6 +16,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/SceneSerializer.h"
@@ -744,12 +745,9 @@ bool Runtime::StepFrame() {
     }
 
     if (!Self->InBoundaryHook && !Self->BoundaryHooks.empty()) {
-        struct ScopedBoundaryFlag {
-            bool& Flag;
-            ~ScopedBoundaryFlag() {
-                Flag = false;
-            }
-        } Guard{.Flag = Self->InBoundaryHook};
+        const core::ScopeExit ClearBoundaryFlag([this] {
+            Self->InBoundaryHook = false;
+        });
         Self->InBoundaryHook = true;
         const std::vector<Impl::BoundaryHookEntry> HooksCopy = Self->BoundaryHooks;
         for (const Impl::BoundaryHookEntry& Entry : HooksCopy) {

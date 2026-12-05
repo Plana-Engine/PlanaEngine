@@ -271,7 +271,7 @@
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "lookdev_kit",
+          "mesh_asset_path": "engine://models/lookdev_kit",
           "shading_override": "FromMaterial",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
@@ -295,7 +295,7 @@
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
-          "clip_asset_path": "mpfb2_human/anim_Idle",
+          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
           "current_time_sec": 0.0,
           "enable_root_motion": false,
           "looping": true,
@@ -308,12 +308,12 @@
           "blink": 0.0
         },
         "SkeletalMesh": {
-          "avatar_asset_path": "vroid_sample_a/avatar",
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
           "cast_shadows": true,
           "master_pose": "00000000-0000-0000-0000-000000000000",
           "material_override_path": "",
-          "mesh_asset_path": "vroid_sample_a",
-          "skeleton_asset_path": "vroid_sample_a/skeleton",
+          "mesh_asset_path": "engine://models/vroid_sample_a",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true

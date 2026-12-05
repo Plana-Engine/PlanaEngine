@@ -9,9 +9,21 @@
 
 namespace plana::cooker {
 
+bool HasContentRoot(std::string_view Key) noexcept {
+    return ((Key.starts_with("engine://") && Key.size() > 9u) || (Key.starts_with("game://") && Key.size() > 7u)) &&
+        Key.find('\\') == std::string_view::npos;
+}
+
+std::string MissingContentRootError(std::string_view Key) {
+    return std::format(
+        "asset key '{}' must name its content root, e.g. 'engine://models/<name>' or 'game://models/<name>'",
+        Key
+    );
+}
+
 std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath) {
-    std::string Prefix = Requested.empty() ? ("models/" + PathToUtf8(ModelPath.stem())) : std::string(Requested);
-    std::ranges::replace(Prefix, '\\', '/');
+    std::string Prefix =
+        Requested.empty() ? ("engine://models/" + PathToUtf8(ModelPath.stem())) : std::string(Requested);
     while (!Prefix.empty() && Prefix.back() == '/') {
         Prefix.pop_back();
     }
@@ -47,7 +59,7 @@ std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirector
 
 nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
     nlohmann::json Manifest{
-        {"schema_version", 1},
+        {"schema_version", asset::AssetManifestSchemaVersion},
         {"assets", nlohmann::json::object()},
         {"models", nlohmann::json::object()},
     };
@@ -60,7 +72,8 @@ nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
         return Manifest;
     }
     const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
-    if (Parsed.is_object()) {
+    // A manifest of another version (keys without engine:// / game://) is dropped: its assets are cooked again.
+    if (Parsed.is_object() && Parsed.value("schema_version", 0u) == asset::AssetManifestSchemaVersion) {
         for (const char* Key : {"assets", "models"}) {
             if (Parsed.contains(Key) && Parsed[Key].is_object()) {
                 Manifest[Key] = Parsed[Key];
