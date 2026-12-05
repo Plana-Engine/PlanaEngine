@@ -93,6 +93,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
             .Field("MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
             .Field("StickToFloorStepDownM", &CharacterTuningParams::StickToFloorStepDownM)
+            .Field("PerchRadiusM", &CharacterTuningParams::PerchRadiusM)
             .Field("TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
             .Build();
     return Descriptor;
@@ -138,7 +139,7 @@ bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {
     if (P.CapsuleRadiusM < 0.08f || P.StandingCapsuleHalfHeightM < 0.10f || P.CrouchCapsuleHalfHeightM < 0.05f ||
         P.CrouchCapsuleHalfHeightM > P.StandingCapsuleHalfHeightM || P.CharacterMassKg < 5.0f ||
         P.WalkSpeedMps < 0.1f || P.SprintSpeedMps < P.WalkSpeedMps || P.MaxStepHeightM < 0.0f ||
-        P.StickToFloorStepDownM < 0.0f) {
+        P.StickToFloorStepDownM < 0.0f || P.PerchRadiusM < 0.0f || P.PerchRadiusM > P.CapsuleRadiusM) {
         OutError = "character_tuning constraints violated";
         return false;
     }
@@ -153,6 +154,46 @@ namespace {
     constexpr f32 MaxSeparationSpeedMps = 0.1f;  // Rounding noise, the same tolerance as Jolt's character sample.
     return Character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround &&
         Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
+}
+
+[[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
+    return core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f})).Value;
+}
+
+// True when the character stands only on a ledge edge under the rim of its round capsule bottom, with its axis more
+// than PerchRadiusM past the edge and no ground under the axis. Jolt counts such a contact as ground (the ledge top is
+// flat), so the character would hang in the air beside the ledge; it is treated as not standing and slides off.
+// Unreal does the same with its perch radius. Steering onto the ledge keeps it standing, so the capsule can still ride
+// up onto a low ledge.
+[[nodiscard]] bool IsPerchedOnEdge(
+    const JoltSimulationState& Sim,
+    const JPH::CharacterVirtual& Character,
+    const CharacterTuningParams& Tuning,
+    const core::Vec3& MoveDirection,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter
+) {
+    if (Character.GetGroundState() != JPH::CharacterBase::EGroundState::OnGround) {
+        return false;
+    }
+    const JPH::Vec3 ToContact = JPH::Vec3(Character.GetGroundPosition() - Character.GetPosition());
+    const core::Vec3 HorizontalToContact{ToContact.GetX(), 0.0f, ToContact.GetZ()};
+    if (glm::length(HorizontalToContact) <= Tuning.PerchRadiusM ||
+        glm::dot(MoveDirection, HorizontalToContact) > 0.0f) {
+        return false;
+    }
+    // Ground under the axis counts when it is within the gap the round bottom leaves over the steepest walkable slope
+    // (0.145 m for a 0.35 m radius on 45 degrees), plus a margin.
+    constexpr f32 GapMarginM = 0.05f;
+    const f32 RadiusM = Tuning.CapsuleRadiusM;
+    const f32 MaxGroundGapM = RadiusM * (1.0f / std::cos(MaxSlopeAngleRad(Tuning)) - 1.0f) + GapMarginM;
+    const JPH::RRayCast Ray(
+        Character.GetPosition() + JPH::Vec3(0.0f, RadiusM, 0.0f),
+        JPH::Vec3(0.0f, -(RadiusM + MaxGroundGapM), 0.0f)
+    );
+    JPH::RayCastResult Hit{};
+    return !Sim.JoltSystem.GetNarrowPhaseQuery()
+                .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
 }
 
 void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Record, bool ActiveInWorld) {
@@ -318,9 +359,7 @@ void SyncCharactersFromWorld(
                 CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
                 CharacterSettings.mMass = std::max(5.0f, Tuning.CharacterMassKg);
                 CharacterSettings.mMaxStrength = std::max(10.0f, Tuning.MaxPushStrengthN);
-                CharacterSettings.mMaxSlopeAngle =
-                    core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f}))
-                        .Value;
+                CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
                 CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
                 CharacterSettings.mEnhancedInternalEdgeRemoval = true;
 
@@ -543,8 +582,23 @@ void StepCharacters(
         const QueryBodyExclusionFilter
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
 
+        // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
+        const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
+        const core::Vec3 ForwardBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
+        const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
+        const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
+        core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
+        const f32 InputMagnitude = glm::length(MoveDirection);
+        const f32 ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
+        if (InputMagnitude > 1e-4f) {
+            MoveDirection /= InputMagnitude;
+        } else {
+            MoveDirection = core::Vec3{0.0f, 0.0f, 0.0f};
+        }
+
         Record.Character->UpdateGroundVelocity();
-        const bool OnSupportedGround = IsStandingOnGround(*Record.Character);
+        const bool OnSupportedGround = IsStandingOnGround(*Record.Character) &&
+            !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
 
         SurfaceType GroundSurf = SurfaceType::Default;
         if (OnSupportedGround) {
@@ -579,20 +633,6 @@ void StepCharacters(
                 Character->UsingCrouchShape = WantsCrouch;
                 SyncCharacterPresence(Sim, Record, true);
             }
-        }
-
-        // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
-        const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
-        const core::Vec3 ForwardBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
-        const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
-        const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
-        core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
-        const f32 InputMagnitude = glm::length(MoveDirection);
-        const f32 ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
-        if (InputMagnitude > 1e-4f) {
-            MoveDirection /= InputMagnitude;
-        } else {
-            MoveDirection = core::Vec3{0.0f, 0.0f, 0.0f};
         }
 
         f32 TargetSpeed = Tuning.WalkSpeedMps;
@@ -716,7 +756,8 @@ void StepCharacters(
 
         Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
 
-        const bool PostGrounded = IsStandingOnGround(*Record.Character);
+        const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
+            !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
         const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
         Character->Velocity = SolvedVelocity;
         Character->HorizontalSpeedMps =
