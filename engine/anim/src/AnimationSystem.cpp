@@ -1098,6 +1098,8 @@ nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
         {"hips_velocity", Breakdown.HipsVelocity},
         {"trajectory_position", Breakdown.TrajectoryPosition},
         {"trajectory_direction", Breakdown.TrajectoryDirection},
+        {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
+        {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
         {"gait_mismatch", Breakdown.GaitMismatch},
     };
 }

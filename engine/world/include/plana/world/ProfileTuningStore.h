@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "plana/core/Types.h"
 
@@ -32,6 +34,23 @@ struct ProfileTuningPolicy {
     // `tuning-single-source`).
     std::string_view DefaultProfile = "default";
 };
+
+// A profile tuning file split into its parts: the default profile name (empty when the file names none) and each
+// profile's field object, in file order.
+struct ProfileTuningFile {
+    std::string DefaultProfile;
+    std::vector<std::pair<std::string, const nlohmann::json*>> Profiles;
+};
+
+// Reads the file format (`schema_version` / `default_profile` / `profiles`) of one profiled domain; any other key, a
+// foreign schema version or a non-object profile fails with OutError. The field objects point into RootJson.
+[[nodiscard]] bool ReadProfileTuningFile(
+    const nlohmann::json& RootJson,
+    const ProfileTuningPolicy& Policy,
+    std::string_view Label,
+    ProfileTuningFile& OutFile,
+    std::string& OutError
+);
 
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
 // with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
@@ -73,11 +92,16 @@ public:
     }
 
     [[nodiscard]] nlohmann::json ToJson() const;
-    // Replaces every profile. On failure the store is left untouched.
+    // Replaces every profile from the file format (`schema_version` / `default_profile` / `profiles`). On failure
+    // the store is left untouched.
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    // Accepts either the full envelope (`schema_version` / `default_profile` / `profiles`) or a bare
-    // field patch applied to the default profile. On failure the store is left untouched.
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+    // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
+    // only fields of the profile struct. On failure the store is left untouched.
+    [[nodiscard]] bool PatchFromJson(
+        const nlohmann::json& FieldPatch,
+        std::string& OutError,
+        std::string_view ProfileName = {}
+    );
 
     [[nodiscard]] bool LoadFromFile(
         const platform::VirtualFileSystem& Vfs,

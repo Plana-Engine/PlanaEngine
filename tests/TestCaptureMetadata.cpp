@@ -55,7 +55,7 @@ struct CaptureSceneFixture {
         std::filesystem::remove_all(TemporaryRoot, Ec);
         std::filesystem::create_directories(TemporaryRoot / "content" / "scenes", Ec);
         const nlohmann::json SceneJson = {
-            {"schema_version", 3},
+            {"schema_version", 4},
             {"scene_name", "capture"},
             {"entities",
              {
@@ -169,7 +169,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
-            {{"engine", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
+            {{"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
         );
         (void)Fixture.Engine.StepFrames(3);
 
@@ -199,7 +199,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         (void)Invoke(
             Dispatcher,
             "tuning.patch",
-            {{"engine", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
+            {{"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
         const nlohmann::json Restored = Invoke(Dispatcher, "capture.restore", {{"path", "captures/restore_test.png"}});

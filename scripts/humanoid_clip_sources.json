@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -198,6 +198,210 @@
       "raise_torso_deg": 22.0,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR",
       "window_sec": [7.35, 8.6]
+    },
+    {
+      "file": "o3de_mm/bvh/Acceleration1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Acceleration1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1"
+    },
+    {
+      "file": "o3de_mm/bvh/Circles1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Circles1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1"
+    },
+    {
+      "file": "o3de_mm/bvh/FreeRoaming1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_FreeRoaming1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1"
+    },
+    {
+      "file": "o3de_mm/bvh/FreeRoaming2.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_FreeRoaming2",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2"
+    },
+    {
+      "file": "o3de_mm/bvh/Jog1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Jog1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1"
+    },
+    {
+      "file": "o3de_mm/bvh/JogPivotTurn1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_JogPivotTurn1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1"
+    },
+    {
+      "file": "o3de_mm/bvh/MixedLocomotion1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_MixedLocomotion1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1"
+    },
+    {
+      "file": "o3de_mm/bvh/Run1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Run1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1"
+    },
+    {
+      "file": "o3de_mm/bvh/RunPivotTurn1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_RunPivotTurn1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1"
+    },
+    {
+      "file": "o3de_mm/bvh/Snake1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Snake1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1"
+    },
+    {
+      "file": "o3de_mm/bvh/TurnOnSpot1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_TurnOnSpot1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
+    },
+    {
+      "file": "o3de_mm/bvh/Walk1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Walk1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1"
+    },
+    {
+      "file": "o3de_mm/bvh/Walk2.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_Walk2",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2"
+    },
+    {
+      "file": "o3de_mm/bvh/WalkPivotTurn1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_WalkPivotTurn1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1"
+    },
+    {
+      "file": "o3de_mm/bvh/WalkStopTurn1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_WalkStopTurn1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1"
+    },
+    {
+      "file": "o3de_mm/bvh/WalkStopTurnPivot1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_WalkStopTurnPivot1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1"
+    },
+    {
+      "file": "o3de_mm/bvh/WalkTurns1.bvh",
+      "find_loop": false,
+      "fps": 30,
+      "hips_offset_m": -0.015,
+      "in_place": false,
+      "license": "Apache-2.0 OR MIT",
+      "loop": false,
+      "mirror": true,
+      "name": "MM_O3DE_WalkTurns1",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1"
     }
   ]
 }

@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 128,
+      "name": "shards",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.2, 1.7]
+          }
+        },
+        {
+          "radius_m": 0.1,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 45.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [3.0, 5.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.07, 0.13]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.72, 0.74, 0.78, 1.0],
+              [0.55, 0.57, 0.6, 1.0]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 360.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-900.0, 900.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "texture": "engine://particles/textures/metal_shard",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 28,
+        "burst_interval_sec": 1.8
+      },
+      "update": [
+        {
+          "mps2": [0.0, -9.81, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 0.3,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1, 1, 1, 1]
+              ],
+              [
+                0.85,
+                [1, 1, 1, 1]
+              ],
+              [
+                1.0,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 64,
+      "name": "glints",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.5, 0.9]
+          }
+        },
+        {
+          "radius_m": 0.1,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 45.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [3.0, 5.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.08, 0.14]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-360.0, 360.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 2500.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/sparkle_star",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 14,
+        "burst_interval_sec": 1.8
+      },
+      "update": [
+        {
+          "mps2": [0.0, -9.81, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 0.3,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 1.0, 1.0, 1.0]
+              ],
+              [
+                1.0,
+                [0.7, 0.8, 1.0, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 8,
+      "name": "clang",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.12, 0.12]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.9, 0.9]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 3000.0,
+        "lighting": "Unlit",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "burst_interval_sec": 1.8
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [0.85, 0.9, 1.0, 0.8]
+              ],
+              [
+                1.0,
+                [0.85, 0.9, 1.0, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

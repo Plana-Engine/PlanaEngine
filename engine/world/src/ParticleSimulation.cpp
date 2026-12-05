@@ -30,14 +30,26 @@ void AddSpawn(ParticleEmitterState& State, u32 Count) {
     State.SpawnedTotal += Count;
 }
 
-// Continuous emission of every emitter over FrameDeltaSec (played effects only inside each emitter's duration).
+// Continuous emission and repeated bursts of every emitter over FrameDeltaSec (played effects only inside each
+// emitter's duration).
 void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
         ParticleEmitterState& State = Instance.States[Index];
         const bool Emitting =
             Instance.Enabled && !Instance.Detached && (Instance.OnEntity || (Instance.AgeSec < Emitter.DurationSec));
-        if (!Emitting || !(Emitter.SpawnRatePerSec > 0.0f)) {
+        if (!Emitting) {
+            State.SpawnCarry = 0.0f;
+            State.NextBurstInSec = 0.0f;
+            continue;
+        }
+        if (Emitter.BurstIntervalSec > 0.0f) {
+            for (; State.NextBurstInSec <= 0.0f; State.NextBurstInSec += Emitter.BurstIntervalSec) {
+                AddSpawn(State, Emitter.BurstCount);
+            }
+            State.NextBurstInSec -= FrameDeltaSec;
+        }
+        if (!(Emitter.SpawnRatePerSec > 0.0f)) {
             State.SpawnCarry = 0.0f;
             continue;
         }
@@ -48,10 +60,12 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     }
 }
 
+// Requested bursts (Play, Burst); each one also restarts the emitter's burst interval.
 void EmitBursts(ParticleEffectInstance& Instance) {
     for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
         for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
             AddSpawn(Instance.States[Index], Instance.Emitters[Index].BurstCount);
+            Instance.States[Index].NextBurstInSec = Instance.Emitters[Index].BurstIntervalSec;
         }
     }
 }
@@ -65,14 +79,15 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     return Longest;
 }
 
-// A played effect has ended once its last continuous emission plus the longest lifetime has passed.
+// A played effect has ended once its last emission over time plus the longest lifetime has passed.
 [[nodiscard]] bool HasPlayedEffectEnded(const ParticleEffectInstance& Instance) noexcept {
     if (Instance.PendingBursts > 0u) {
         return false;
     }
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        const f32 LastSpawnSec = (Emitter.SpawnRatePerSec > 0.0f) ? Emitter.DurationSec : 0.0f;
+        const bool EmitsOverTime = (Emitter.SpawnRatePerSec > 0.0f) || (Emitter.BurstIntervalSec > 0.0f);
+        const f32 LastSpawnSec = EmitsOverTime ? Emitter.DurationSec : 0.0f;
         const f32 LongestLifetimeSec = std::max(Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max);
         EndSec = std::max(EndSec, LastSpawnSec + LongestLifetimeSec);
     }

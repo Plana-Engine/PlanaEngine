@@ -1969,32 +1969,13 @@ bool AgentDispatcher::HandleTuningPatch(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    std::string Domain = "engine";
-    if (Params.contains("domain") && !Params["domain"].is_null()) {
-        if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
-            return false;
-        }
-    }
-
-    // Either {"domain": ..., "patch": {fields}} or the fields at the top level next to the optional "domain".
-    nlohmann::json Payload = Params;
-    Payload.erase("domain");
-    if (Payload.contains("patch")) {
-        if (!Payload["patch"].is_object()) {
-            OutError = "tuning.patch 'patch' must be a JSON object";
-            return false;
-        }
-        if (Payload.size() != 1u) {
-            OutError = "tuning.patch takes either 'patch' or top-level fields, not both";
-            return false;
-        }
-        Payload = nlohmann::json(Payload["patch"]);
-    }
-
+    // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing or non-object 'patch'.
+    const std::string Domain = Params.value("domain", std::string("engine"));
+    const std::string ProfileName = Params.value("profile", std::string());
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Payload, OutResult, OutError);
+    return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Params["patch"], ProfileName, OutResult, OutError);
 }
 
 bool AgentDispatcher::HandleMaterial(
@@ -2615,20 +2596,21 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "tuning_patch",
             .RpcMethod = "tuning.patch",
             .Kind = AgentToolKind::Control,
-            .Description = "Patch any registered engine or game tuning domain without restart. Live only: nothing "
-                           "writes it back, so "
-                           "edit the tuning JSON file (hot reloaded) to keep a change",
+            .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
+                           "fields only (tuning_get shows them), profile names a non-default profile. Live only: "
+                           "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
-                     {"domain", {{"type", "string"}}},
-                     {"patch", {{"type", "object"}}},
-                     {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
-                     {"custom", {{"type", "object"}}},
+                     {"domain", {{"type", "string"}, {"description", "Tuning domain (default engine)"}}},
+                     {"patch",
+                      {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
+                     {"profile",
+                      {{"type", "string"}, {"description", "Profile to patch; leave out for the default profile"}}},
                  }},
-                // Field keys may also sit next to "domain"; the domain's reflected type refuses unknown fields.
-                {"additionalProperties", true},
+                {"required", {"patch"}},
+                {"additionalProperties", false},
             },
         }
     );
