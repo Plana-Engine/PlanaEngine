@@ -1,11 +1,8 @@
 #pragma once
 
 #include <nlohmann/json_fwd.hpp>
-#include <span>
 #include <string>
 #include <string_view>
-
-#include "plana/core/Uuid.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -14,14 +11,6 @@ class VirtualFileSystem;
 namespace plana::world {
 
 class World;
-
-// One reflected field the user changed on a live entity (DevTools Inspector). The saved value is read
-// from the world at save time.
-struct SceneFieldEdit {
-    core::Uuid EntityUuid{};
-    std::string Component;
-    std::string Field;
-};
 
 class SceneSerializer {
 public:
@@ -44,27 +33,6 @@ public:
         const nlohmann::json& RootJson,
         std::string& OutError,
         const nlohmann::json* PreviousJson = nullptr
-    );
-
-    [[nodiscard]] static bool SaveSceneFile(
-        const World& SourceWorld,
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-
-    // Patch-Back: rewrites only the edited fields inside the scene file that is already on disk and
-    // keeps everything else (entity order, untouched entities and fields, values other people changed)
-    // exactly as stored, so a DevTools save produces a minimal, mergeable diff. Live values the user did
-    // not edit (simulated motion, runtime-spawned entities) never reach the file. An edited entity that
-    // is missing from the file is appended whole. Fails (and writes nothing) when the file is missing or
-    // not a valid scene; callers fall back to SaveSceneFile.
-    [[nodiscard]] static bool PatchSceneFile(
-        const World& SourceWorld,
-        platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::span<const SceneFieldEdit> Edits,
-        std::string& OutError
     );
 
     [[nodiscard]] static bool LoadSceneFile(

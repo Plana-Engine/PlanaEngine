@@ -11,6 +11,7 @@
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -113,7 +114,7 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
     CHECK(NotCanonical.empty());
 }
 
-TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on disk", "[world][scene][json]") {
+TEST_CASE("Scene saves write only edited fields and keep other changes on disk", "[world][scene][json]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryDirectory =
@@ -134,9 +135,11 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     const auto Lamp = LiveWorld.CreateEntity("Lamp");
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
-    std::string Error;
     const std::string Path = "engine://scenes/patch_back.scene.json";
-    REQUIRE(plana::world::SceneSerializer::SaveSceneFile(LiveWorld, Vfs, Path, Error));
+    REQUIRE(Vfs.WriteTextAtomic(
+        Path,
+        plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::SaveToJson(LiveWorld))
+    ));
 
     std::string SavedText;
     REQUIRE(Vfs.ReadText(Path, SavedText));
@@ -152,19 +155,22 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     }
     REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(OnDisk)));
 
-    // In this session the user scaled the Crate in the Inspector; the simulation also moved it (not an edit).
+    // In this session the user scaled the Crate in the Inspector (recorded right away, as DevTools does); the
+    // simulation then moved it, which is not an edit.
     auto* CrateTransform = LiveWorld.TryGet<plana::world::TransformComponent>(Crate);
     REQUIRE(CrateTransform != nullptr);
     CrateTransform->Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
+    plana::world::SceneEditSet Edits;
+    const std::vector<std::string> ScaleField{"scale"};
+    Edits.RecordFields(LiveWorld, Crate, "Transform", ScaleField);
     CrateTransform->Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
-    const std::vector<plana::world::SceneFieldEdit> Edits{
-        plana::world::SceneFieldEdit{
-            .EntityUuid = LiveWorld.GetUuid(Crate),
-            .Component = "Transform",
-            .Field = "scale",
-        },
-    };
-    REQUIRE(plana::world::SceneSerializer::PatchSceneFile(LiveWorld, Vfs, Path, Edits, Error));
+
+    // Saving applies the recorded change to the file as it is on disk now (Runtime::SaveScene does the same).
+    nlohmann::json ToSave = OnDisk;
+    std::vector<plana::core::Uuid> Skipped;
+    Edits.ApplyTo(ToSave, Skipped);
+    CHECK(Skipped.empty());
+    REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(ToSave)));
 
     std::string PatchedText;
     REQUIRE(Vfs.ReadText(Path, PatchedText));
@@ -190,17 +196,6 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
         ChangedLines += BeforeLine != AfterLine ? 1 : 0;
     }
     CHECK(ChangedLines == 1);
-
-    // A missing file is reported, not silently created.
-    CHECK_FALSE(
-        plana::world::SceneSerializer::PatchSceneFile(
-            LiveWorld,
-            Vfs,
-            "engine://scenes/missing.scene.json",
-            Edits,
-            Error
-        )
-    );
 
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }

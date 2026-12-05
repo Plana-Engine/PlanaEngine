@@ -345,9 +345,6 @@ struct DevToolsSession::ImplState {
     bool PendingInjectedSaveKeyRelease = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
-    std::vector<world::SceneFieldEdit> PendingSceneEdits;
-    std::unordered_set<std::string> PendingSceneEditKeys;
-    std::string PendingEditsScenePath;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
     std::vector<std::string> LoadableScenes;
     // Scenes of other registered game projects (opened through handoff), refreshed with LoadableScenes.
@@ -576,10 +573,11 @@ struct DevToolsSession::ImplState {
         return true;
     }
 
-    // Remembers which reflected fields the user changed so Save writes only those (Patch-Back), not the
-    // whole live world.
-    void RecordSceneFieldEdits(
-        const core::Uuid& EntityUuid,
+    // Records the reflected fields the user just changed, with their values right now, in the same change set the
+    // agent's edits go to (Runtime::GetSceneEdits), so Save writes only authored values, never values the simulation
+    // moves later (AGENTS.md rule `devtools-view-agents-edit`).
+    void RecordInspectorEdit(
+        world::EntityId Entity,
         const std::string& ComponentName,
         const nlohmann::json& Before,
         const nlohmann::json& After
@@ -587,54 +585,36 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr || !After.is_object()) {
             return;
         }
-        const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
-        if (PendingEditsScenePath != LoadedPath) {
-            PendingSceneEdits.clear();
-            PendingSceneEditKeys.clear();
-            PendingEditsScenePath = LoadedPath;
+        world::World& WorldRef = RuntimePtr->GetWorld();
+        if (ComponentName == "Name") {
+            RuntimePtr->GetSceneEdits().RecordNameAndTag(WorldRef, Entity);
+            return;
         }
+        std::vector<std::string> ChangedFields;
         for (const auto& [FieldName, Value] : After.items()) {
-            if (Before.is_object() && Before.contains(FieldName) && Before[FieldName] == Value) {
-                continue;
+            if (!Before.is_object() || !Before.contains(FieldName) || Before[FieldName] != Value) {
+                ChangedFields.push_back(FieldName);
             }
-            const std::string Key = std::format("{}/{}/{}", EntityUuid.ToString(), ComponentName, FieldName);
-            if (PendingSceneEditKeys.insert(Key).second) {
-                PendingSceneEdits.push_back(
-                    world::SceneFieldEdit{
-                        .EntityUuid = EntityUuid,
-                        .Component = ComponentName,
-                        .Field = FieldName,
-                    }
-                );
-            }
+        }
+        if (!ChangedFields.empty()) {
+            RuntimePtr->GetSceneEdits().RecordFields(WorldRef, Entity, ComponentName, ChangedFields);
         }
     }
 
-    // Saves only authored changes, never values the simulation moved (AGENTS.md rule `devtools-view-agents-edit`):
-    // Runtime::SaveScene writes the loaded scene file with the agent's recorded changes (a copy of it for Save As to
-    // another path), then the fields edited in the Inspector are patched in. Nothing is written when the loaded file
-    // has no changes.
+    // Writes the loaded scene file with the recorded changes (a copy of it for Save As to another path). Nothing is
+    // written when the loaded file has no changes.
     bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutError) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
-        const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
-        const bool SameFile = !Path.empty() && Path == LoadedPath && RuntimePtr->GetVfs().Exists(Path);
-        const bool HasAgentEdits = !RuntimePtr->GetSceneEdits().IsEmpty();
-        const bool HasInspectorEdits = PendingEditsScenePath == LoadedPath && !PendingSceneEdits.empty();
-        if (!SameFile || HasAgentEdits) {
-            if (!RuntimePtr->SaveScene(Path, OutError)) {
-                return false;
-            }
-            OutSceneWritten = true;
+        const bool SameFile =
+            !Path.empty() && Path == RuntimePtr->GetLoadedScenePath() && RuntimePtr->GetVfs().Exists(Path);
+        if (SameFile && RuntimePtr->GetSceneEdits().IsEmpty()) {
+            return true;
         }
-        if (HasInspectorEdits) {
-            if (!RuntimePtr->PatchScene(Path, PendingSceneEdits, OutError)) {
-                return false;
-            }
-            OutSceneWritten = true;
+        if (!RuntimePtr->SaveScene(Path, OutError)) {
+            return false;
         }
-        PendingSceneEdits.clear();
-        PendingSceneEditKeys.clear();
+        OutSceneWritten = true;
         return true;
     }
 
@@ -1161,7 +1141,7 @@ struct DevToolsSession::ImplState {
                         if (DrawReflectedStructFields(*ComponentDescription, RawComponent) && HasBefore) {
                             nlohmann::json After;
                             if (Pool->SerializeEntityJson(SelectedEntity, After)) {
-                                RecordSceneFieldEdits(EntityUuid, ComponentDescription->Name, Before, After);
+                                RecordInspectorEdit(SelectedEntity, ComponentDescription->Name, Before, After);
                             }
                         }
                     }
@@ -1480,9 +1460,6 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->SavedOperationsCount = 0;
     Impl->PendingInjectedSaveKeyRelease = false;
     Impl->DirtyTuningDomains.clear();
-    Impl->PendingSceneEdits.clear();
-    Impl->PendingSceneEditKeys.clear();
-    Impl->PendingEditsScenePath.clear();
     Impl->DockLayoutBuilt = false;
 
     const std::string DefaultPath = TargetRuntime.GetConfig().InitialScenePath.empty()
