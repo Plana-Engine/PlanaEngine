@@ -184,7 +184,6 @@ def build_scene(
                     "clip_asset_path": "mpfb2_human/anim_Idle",
                     "current_time_sec": 0.0,
                     "enable_root_motion": False,
-                    "idle_clip_path": "mpfb2_human/anim_Idle",
                     "looping": True,
                     "mode": "SingleClip",
                     "playback_speed": 1.0,

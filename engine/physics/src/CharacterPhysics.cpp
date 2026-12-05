@@ -191,7 +191,7 @@ void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Rec
 
 }  // namespace
 
-void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity, world::World* /*OptionalWorld*/) {
+void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
     if (!Entity.IsValid()) {
         return;
     }
@@ -222,7 +222,7 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     }
     std::ranges::sort(Keys);
     for (const u64 Key : Keys) {
-        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key), nullptr);
+        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key));
     }
     Sim.NextCharacterId = 1u;
 }
@@ -249,7 +249,7 @@ void SyncCharactersFromWorld(
     }
     std::ranges::sort(StaleKeys);
     for (const u64 Key : StaleKeys) {
-        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key), &TargetWorld);
+        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key));
     }
 
     const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp) |

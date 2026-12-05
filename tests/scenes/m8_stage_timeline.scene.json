@@ -90,7 +90,6 @@
           "clip_asset_path": "mpfb2_human/anim_Idle",
           "current_time_sec": 0.0,
           "enable_root_motion": false,
-          "idle_clip_path": "mpfb2_human/anim_Idle",
           "looping": true,
           "mode": "SingleClip",
           "playback_speed": 1.0,

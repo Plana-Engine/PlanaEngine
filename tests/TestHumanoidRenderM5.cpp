@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/core/Log.h"
@@ -35,8 +36,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-render-test";
@@ -51,7 +51,6 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 render test");
     }
 
@@ -194,7 +193,6 @@ TEST_CASE(
     REQUIRE(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -203,8 +201,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-crowd-lod";
@@ -219,7 +216,6 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
     }
     Engine.ClearWorldScene("empty");
@@ -317,5 +313,4 @@ TEST_CASE(
     REQUIRE(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

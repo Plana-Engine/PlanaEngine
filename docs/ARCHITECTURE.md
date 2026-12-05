@@ -54,8 +54,8 @@ flowchart TD
 
     subgraph Gameplay["Gameplay Framework, AI & Networking"]
         Game["plana::gameplay<br/>(IGameModule / Events / State)"]
-        AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
-        Net["plana::net<br/>(Replication / Prediction / AOI)"]
+        AI["plana::ai (planned)<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
+        Net["plana::net (planned)<br/>(Replication / Prediction / AOI)"]
     end
 
     subgraph Subsystems["Engine Subsystems"]
@@ -63,7 +63,7 @@ flowchart TD
         Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
-        UI["plana::ui<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
+        UI["plana::ui (planned)<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
     end
 
     subgraph Data["World Data & Runtime Assets"]
@@ -79,68 +79,54 @@ flowchart TD
 
     Games --> Runtime
     Games --> Game
-    Games --> CLI
+    Games -.->|"executable entry"| CLI
     CLI --> Runtime
     CLI --> Agent
     CLI -.->|"optional (!PLANA_HEADLESS_ONLY)"| DevTools
     DevTools --> Runtime
-    DevTools --> Render
     DevTools --> Agent
     Agent --> Runtime
     Cooker --> Asset
-    Cooker --> Platform
-    Cooker --> Core
 
     Runtime --> Game
-    Runtime --> AI
-    Runtime --> Net
+    Runtime -.->|planned| AI
+    Runtime -.->|planned| Net
+    Runtime -.->|planned| UI
     Runtime --> Render
     Runtime --> Physics
     Runtime --> Anim
     Runtime --> Audio
-    Runtime --> UI
-    Runtime --> World
-    Runtime --> Asset
-    Runtime --> Platform
 
-    Game --> World
-    Game --> AI
     Game --> Physics
-    Game --> Platform
-    AI --> World
-    AI --> Physics
-    Net --> World
-    Net --> Platform
-    Net --> Core
+    Game --> Anim
+    Game -.->|planned| AI
+    AI -.-> Physics
+    Net -.-> World
 
     Render --> RHI
     Render --> Asset
     Physics --> World
     Physics --> Asset
-    Physics --> Core
     Anim --> World
     Anim --> Asset
-    Anim --> Core
     Audio --> Asset
-    Audio --> Platform
-    Audio --> Core
-    UI --> Asset
-    UI --> Platform
-    UI --> Core
+    UI -.-> Asset
 
-    World --> Core
     World --> Platform
     Asset --> Platform
-    Asset --> Core
-
     RHI --> Platform
-    RHI --> Core
     Platform --> Core
 ```
 
+도식은 층 사이의 주요 간선만 그립니다(`core`는 모든 모듈이 쓰므로 생략, 점선은 계획된 모듈이나 실행 파일 진입점). 타깃마다의 정확한 의존성은 2.1 표가 기준입니다.
+
 ### 2.1 모듈 의존성 표
 
-허용되는 엔진 모듈 의존성은 CMake 구성 단계에서 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)가 검사합니다.
+엔진 모듈 의존성은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)의 목록 하나가 정하고, 세 겹으로 지킵니다.
+
+- **컴파일러**: 모듈은 기본으로 `PRIVATE` 링크하고, 공개 헤더가 include하는 모듈만 `PUBLIC`으로 링크합니다. 링크하지 않은 모듈의 헤더는 include 경로에 없어 쓰면 빌드가 실패합니다.
+- **CMake 구성 단계**: 엔진·도구 타깃은 목록에 있는 (이미 존재하는) 모듈을 정확히 링크해야 합니다. 목록에 없는 링크도, 쓰지 않는 허용도 실패입니다.
+- **이 표**: 아래 표의 의존성 칸은 같은 목록과 구성 단계에서 대조합니다. `(planned)`는 아직 없는 모듈입니다.
 
 | Target | Path | Allowed Engine Dependencies | Holds |
 | --- | --- | --- | --- |
@@ -148,19 +134,19 @@ flowchart TD
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
-| `plana::render` | `engine/render` | `core`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
+| `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
-| `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
-| `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M13 lands)* | `IGameModule` boundary for `games/*` |
-| `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
-| `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
+| `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
+| `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*` |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
-| `plana::devtools` | `tools/devtools` | `runtime`, `render`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay`, `cli_lib` | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay`, `cli_lib` | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
+| `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M12–M19 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
@@ -195,7 +181,7 @@ flowchart TD
     - **로컬 광원 그림자 아틀라스 규약**: `CastShadows`가 켜진 스포트·점광원 중 절두체 안에 있는 것을 (범위 / 거리) 우선순위로 골라 `local_shadow_max_lights`개까지 하나의 깊이 아틀라스(`local_shadow_atlas_resolution`)에 타일로 배치합니다(`plana/render/LocalShadowAtlas.h`, 우선순위로 타일 크기를 정하고 Z-order로 결정적으로 채움). 타일마다 GPU 컬링 슬롯 하나와 뷰포트 하나를 쓰며, 셰이더는 법선 오프셋 3x3 PCF로 샘플합니다. 점광원은 큐브 6면을 타일 6개(같은 우선순위 스포트의 절반 변 길이)로 받고, 각 면은 가장자리 PCF가 자기 타일 안에 머물도록 90도보다 3텍셀씩 넓게 찍습니다. 셰이더는 광원→표면 벡터의 가장 큰 축으로 면을 고릅니다(+X, -X, +Y, -Y, +Z, -Z 순서, `LocalShadowPointFaceCount`). 아틀라스는 프레임당 타일 `interop::LocalShadowViewCount`(32)개까지이며 한 광원의 타일이 다 들어가지 않으면 그 광원은 건너뜁니다. 타일이 없는 광원은 그림자 없이 비춥니다.
     - **반사·라이트 프로브 규약**: `world::ReflectionProbeComponent`(엔티티 위치 = 캡처 지점, 월드 축 정렬 박스 `HalfExtentsM`, 경계 페이드 `BlendDistanceM`, 밝기 `IntensityScale`)가 박스 안의 하늘 IBL(확산 조도·GGX 반사)을 대신합니다. 렌더러는 박스 부피가 작은 순으로 최대 `MaxReflectionProbes`(8)개를 쓰고 픽셀마다 앞의 두 개까지 섞으며, 남은 비중은 하늘 IBL이 받습니다(`ReflectionProbes.slang`, 반사는 박스 투영). 캡처는 프레임당 최대 1개로, 프레임 그래프 안에서 정적 지오메트리(스키닝 인스턴스 제외)와 하늘을 6면(128²)으로 그려 하늘 IBL과 같은 필터(조도 32², 프리필터 64² 5밉)로 프로브 전용 큐브에 굽습니다. 캡처 면은 프로브를 쓰지 않으므로(1회 반사) 프로브끼리 서로 비추지 않습니다. 다시 굽는 조건은 캡처 키(`plana/render/ReflectionProbePlan.h`: 위치, `RecaptureCounter`, 장면 내용 리비전) 변화이며, 내용 리비전은 에셋 업로드·하늘·태양·IBL 세기·오브젝트/로컬 광원 개수가 바뀔 때 오르고 3프레임 조용해진 뒤(계속 바뀌면 30프레임마다) 캡처합니다. 정적 오브젝트나 광원을 옮긴 뒤에는 `RecaptureCounter`를 올려 다시 굽습니다. 페이드는 박스 안쪽으로 일어나므로, 방 프로브 박스는 벽·바닥 면보다 `BlendDistanceM`만큼 크게 잡아야 벽과 바닥이 프로브를 온전히 받습니다.
     - **오클루전 컬링 규약**: 메인 뷰는 GPU 절두체 컬링 뒤에 2단계 Hi-Z 오클루전 컬링(`OcclusionCulling.slang`)을 거칩니다. 이른 단계는 지난 프레임에 보였던 인스턴스(인스턴스별 가시성 워드)만 깊이 프리패스에 그리고, 그 깊이를 최대값 밉 체인(Hi-Z, 프리패스 절반 해상도부터 1x1까지, 저장 버퍼 하나)으로 줄인 뒤, 늦은 단계가 절두체 안의 모든 인스턴스를 Hi-Z와 비교해 새로 보이게 된 것만 늦은 슬롯(`IndirectViewMainLate*`)으로 프리패스와 포워드 패스에 더 그리고 다음 프레임 가시성을 씁니다. 그래서 가려졌다 드러난 물체도 그 프레임에 바로 나오며, 판정은 경계 구의 화면 상자를 1픽셀 넓히고(TAA 지터) 카메라 뒤로 걸친 구는 늘 보이게 두는 보수적인 방식이라 켜고 끈 화면이 같습니다(`TestOcclusionCulling.cpp`). `occlusion_culling_enabled`(엔진 튜닝, 기본 켜짐)와 GPU 컬링이 모두 켜져 있어야 돌고, 돌 때는 Toon·AO가 없어도 깊이 프리패스를 그립니다(셰이딩에 프리패스 깊이를 넘기는 조건은 그대로). 그림자·프로브 캡처·외곽선·머리카락 스텐실 슬롯은 절두체 컬링만 합니다.
-    - **M7 볼류메트릭 안개 규약**: 안개는 `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`)의 프로필이 원본이고, 씬은 `EnvironmentComponent::FogProfile`로 고릅니다(이후 대기·시간대 설정도 같은 도메인을 확장). 렌더러는 화면 타일 × 지수 깊이 슬라이스 프록셀에 균일 + 높이 안개 밀도와 태양(캐스케이드 그림자)·클러스터 로컬 광원(스포트 아틀라스 그림자) 산란을 주입하고, 이전 프레임 값을 재투영해 섞은 뒤 앞에서 뒤로 적분해 TAA 전에 HDR 색에 `(산란, 투과율)`로 합성합니다. `SpotBeamRaymarch`를 켠 프로필은 `VolumetricScale`이 있는 스포트 중 우선순위 상위를 픽셀별 빔으로 그리고(방식은 `BeamMethod`, 기본값은 닫힌 식 `Analytic`; 프록셀은 그 광원을 건너뜀), 나머지는 프록셀에 남깁니다. 그림자를 켠 스포트의 빔은 캐릭터에 가려진 만큼 어두운 줄기가 생깁니다. 무대는 `stage_show`, 트인 밤거리는 안개가 옅은 `street_night_beams`를 고릅니다. 안개가 꺼진 프로필은 볼류메트릭 패스를 전혀 실행하지 않습니다.
+    - **M7 볼류메트릭 안개 규약**: 안개는 `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`)의 프로필이 원본이고, 씬은 `EnvironmentComponent::FogProfile`로 고릅니다(이후 대기·시간대 설정도 같은 도메인을 확장). 렌더러는 화면 타일 × 지수 깊이 슬라이스 프록셀에 균일 + 높이 안개 밀도와 태양(캐스케이드 그림자)·클러스터 로컬 광원(스포트 아틀라스 그림자) 산란을 주입하고, 이전 프레임 값을 재투영해 섞은 뒤 앞에서 뒤로 적분해 TAA 전에 HDR 색에 `(산란, 투과율)`로 합성합니다. `SpotBeamsEnabled`를 켠 프로필은 `VolumetricScale`이 있는 스포트 중 우선순위 상위를 픽셀별 빔으로 그리고(방식은 `BeamMethod`, 기본값은 닫힌 식 `Analytic`; 프록셀은 그 광원을 건너뜀), 나머지는 프록셀에 남깁니다. 그림자를 켠 스포트의 빔은 캐릭터에 가려진 만큼 어두운 줄기가 생깁니다. 무대는 `stage_show`, 트인 밤거리는 안개가 옅은 `street_night_beams`를 고릅니다. 안개가 꺼진 프로필은 볼류메트릭 패스를 전혀 실행하지 않습니다.
     - **M8 카메라 컷 규약**: 시점이 이동이 아니라 점프할 때(타임라인 카메라 컷, 텔레포트)는 `CameraComponent::MarkCut()`이 `CutSerial`을 올리고 초점 스무딩을 스냅시킵니다. `RenderSync`는 (활성 카메라 엔티티, `CutSerial`)로 `RenderScene::CameraCutKey`를 만들고, 렌더러는 키가 바뀐 프레임에서 TAA·프록셀 안개 이력·자동 노출 적응을 버리고 이전 카메라 = 현재 카메라로 속도를 계산하며 지터·노이즈 수열을 처음부터 다시 셉니다(활성 카메라가 바뀌어도 같은 처리). 그래서 컷 다음 프레임은 그 전에 어떤 시점을 보고 있었는지와 무관합니다.
     - **M6 Depth/Stencil Prepass 구현 규약**: `DepthStencilPrepass`는 포워드 패스의 깊이 버퍼와 분리된 전용 `D32FloatS8Uint` 타깃에 동일한 지터 ViewProj로 기록합니다(포워드 패스는 자체 깊이를 유지하므로 프리패스/포워드 간 깊이 불변성(invariance)에 의존하지 않고, Toon 인스턴스가 없는 프레임은 프리패스를 건너뜁니다). 깊이는 Toon 셰이더가 Bindless로 샘플링(림라이트·앞머리 그림자)하고, 스텐실은 머리카락 인스턴스를 동일 깊이로 재드로우해 표시한 뒤 `ToonSeeThroughPass`가 `Equal` 테스트로 소비합니다. 프리패스 타깃이 어태치먼트로 바인딩된 패스는 `PassFlagNoSceneDepth`로 샘플링을 끕니다. 화면 공간 AO(`post_process`의 `AoEnabled`) 또는 태양 접촉 그림자(`DirectionalLight.contact_shadow_length_m` > 0)가 켜지면 Toon 인스턴스가 없어도 프리패스를 돌리고, `ScreenOcclusion.slang`이 그 깊이만으로(노멀은 깊이에서 복원) AO(r)·접촉 그림자(g)를 RG16F 타깃에 쓴 뒤 포워드 패스가 픽셀 위치로 읽습니다. 반투명·투과 드로우는 뒤쪽 불투명 표면의 값이므로 `PassFlagNoScreenOcclusion`으로 읽지 않습니다. M16에서 Thin Normal/Roughness 타깃을 추가하면서 포워드 Early-Z 공유로 확장합니다.
     - **M6 채택 기법 & 폴백 규약**:
@@ -237,7 +223,7 @@ flowchart TD
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
 - **물리 (`plana::physics`)** `[완료 M4~M5]`: **Jolt Physics 5.7+**를 `.cpp` 내부로 완전 PIMPL 격리하여 통합하되 스레드 과잉 생성(Oversubscription)을 막기 위해 `JPH::JobSystemWithBarrier`를 `plana::core::JobSystem` 어댑터로 단일화합니다. `WorldPosition64` 및 멀티플레이 전용 서버(전역 동시 시뮬레이션)와의 일관성을 위해 **`JPH_DOUBLE_PRECISION`**을 기본 채택하고, 노면 `SurfaceType` 재질 테이블(`physics_surfaces.json`), 순수 4륜 서스펜션/구동계/타이어 마찰 물리 제약(`JPH::VehicleConstraint` + `vehicle_tuning.json`), 순수 3인칭 보행 캐릭터 컨트롤러(`JPH::CharacterVirtual` + `ExternalControl` 외부 제어 훅 + `character_tuning.json`), 그리고 11-림브 휴머노이드 물리 래그돌(`JPH::Ragdoll` + `JPH::GroupFilterTable` + `PhysicsLayer::{Ragdoll, Hitbox}` + `humanoid_ragdoll.ragdoll.json` 요청 기반 전환·안착·기상 복귀)을 선언적 `Tuning` JSON + `Hot Reload` 계층으로 제공합니다. 차량 승하차 상태 머신, 고속 충돌 시 래그돌 전환 판정(게임 시스템이 `RagdollComponent::TriggerRequested`를 세우면 엔진 `runtime.ragdoll_activation`이 전환만 수행), 좌석/하차 오프셋, 아케이드 주행 어시스트, 보행↔운전 입력/카메라 전환, 스티어링 휠 Hand IK 연결 같은 장르 특화 게임플레이 규칙은 엔진 코어에 두지 않고 `IGameModule`을 구현하는 게임(`games/*`)에 둡니다. 엔진은 차량 입력(`VehicleComponent`의 throttle/brake/steer)과 `HandIkComponent` 목표만 받습니다.
-- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU/RHI 및 Physics 비의존 CPU 전용 계층으로서 VRM 1.0 호환 55본 표준 휴머노이드 아바타(`.avatar.json`) 기반 이종 스켈레톤 리타게팅(`HumanoidRetargeter`), 2D BlendSpace 로코모션 및 선언적 `.animgraph.json` 그래프(`AnimationGraphStore`, 임의 상태명 재생용 `CustomState` + `OverrideClipPath`), 상·하체 Bone Mask 및 Additive 레이어 블렌딩, Root Motion 추출, 결정적 애니메이션 이벤트 훅(`AnimationNotifyEvent`), 본 소켓 부착(`SocketAttachmentComponent`), 해석적 Foot Placement / Look-At / 범용 양손 IK 솔버(기능별 컴포넌트 `FootPlacementComponent`·`LookAtIkComponent`·`HandIkComponent`), 상태 전환 관성화(`Animator.TransitionMode` 기본 `Inertialization`: 새 상태를 바로 재생하고 직전 자세와의 관절별 차이를 임계 감쇠 스프링으로 없앰, `Inertialization.h`)와 로코모션 보정(기능별 컴포넌트 `FootLockComponent` 접지한 발의 발볼을 월드에 고정하고, 멈춘 뒤 벌어진 발은 한 발씩 모음·`LocomotionLeanComponent` 가속도와 오르막 쪽으로 상체 기울이기·`StrideWarpingComponent` 실제 속도에 맞춘 보폭·`LandingAbsorptionComponent` 떨어진 속도만큼 무릎으로 받는 착지·`CrouchPoseComponent` 어떤 걸음 위에서도 되는 앉기, 이어지는 틱이 읽는 상태는 `AnimationRuntime.Locomotion`, `LocomotionAdjustment.h`), 뒤로 돌기(프로필의 `turn_around`: 움직이다 반대 방향을 입력하면 짧게 줄인 모션 캡처 회전을 블렌드 공간 위에 재생, 캡슐 회전·속도는 그대로 두고 몸만 클립의 회전을 따라가며 클립에서 디딘 발을 고정, `TurnAround.h`), 모션 매칭(`.animgraph.json` 프로필의 `motion_matching`: 지면 상태에서 블렌드 공간 대신, 발·골반 속도와 1초 앞 궤적 특징으로 클립 프레임을 전수 탐색해 관성화로 이어 재생, 클립은 실제 이동을 담고 캡슐이 이동을 맡음, `variants`로 같은 클립을 빠르게·보폭 넓게 재생한 변형도 탐색, `MotionMatching.h`), 표정·모프 가중치 평가(`ExpressionComponent` + `MorphWeights`), 그리고 머리카락·의상·장신구 흔들림을 위한 결정적 **SpringBone 2차 물리 솔버**(M6: VRM `VRMC_springBone` 체인, 관성 클램프, 바람 외력, 구/캡슐 콜라이더 관통 해소, `.springbone.json` `Tuning` + `Hot Reload`, M8: MMD 조인트 한계에서 온 관절별 최대 흔들림 각도 원뿔, 애니메이션 자세로 일정 비율씩 끌어당기는 관절별 `PosePull`(KawaiiPhysics Stiffness 방식), 옆 가닥과 흔들림을 나눠 다리가 치마를 한 장으로 밀어내게 하는 `SideJointNames`(변환기 `--link-strands`), 기준 본(체인의 가장 가까운 비시뮬레이션 조상) 움직임 중 일부만 관성으로 넘기는 `anchor_inertia_scale`, 바인드 자세 겹침을 허용하는 콜라이더, 콜라이더에만 밀리는 고정 막대 체인, 먼저 풀린 체인의 자세를 따르는 콜라이더(외투-치마), 관통·각도 제한·각속도 품질 통계)를 워커별 제로 할당 스크래치 버퍼와 `JobSystem::ParallelFor`로 병렬 수행합니다. `RenderSync` 단계에서는 본 행렬 팔레트(파츠별 `SkeletalMesh` 엔티티가 `MasterPose`로 본체 팔레트를 Zero-Copy 공유하는 모듈형 캐릭터 포함)와 스파스 활성 모프 채널만 `RenderScene`으로 추출해 PBR/Toon·단일 타깃 반투명 패스(`HdrTransparentPbrPass`)·4-CSM 그림자·TAA 속도(`PreviousWeight`)·외곽선 패스에서 일관된 4-Weight GPU 스키닝 + Morph Target 평가 및 거리별 메시/애니메이션 LOD 스케일링을 수행합니다.
+- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU/RHI 및 Physics 비의존 CPU 전용 계층으로서 VRM 1.0 호환 55본 표준 휴머노이드 아바타(`.avatar.json`) 기반 이종 스켈레톤 리타게팅(`HumanoidRetargeter`), 2D BlendSpace 로코모션 및 선언적 `.animgraph.json` 그래프(`AnimationGraphStore`, 임의 상태명 재생용 `CustomState` + `OverrideClipPath`), 상·하체 Bone Mask 및 Additive 레이어 블렌딩, Root Motion 추출, 결정적 애니메이션 이벤트 훅(`AnimationNotifyEvent`), 본 소켓 부착(`SocketAttachmentComponent`), 해석적 Foot Placement / Look-At / 범용 양손 IK 솔버(기능별 컴포넌트 `FootPlacementComponent`·`LookAtIkComponent`·`HandIkComponent`), 상태 전환 관성화(`Animator.TransitionHalfLifeSec`, 0이면 즉시 전환: 새 상태를 바로 재생하고 직전 자세와의 관절별 차이를 임계 감쇠 스프링으로 없앰, `Inertialization.h`)와 로코모션 보정(기능별 컴포넌트 `FootLockComponent` 접지한 발의 발볼을 월드에 고정하고, 멈춘 뒤 벌어진 발은 한 발씩 모음·`LocomotionLeanComponent` 가속도와 오르막 쪽으로 상체 기울이기·`StrideWarpingComponent` 실제 속도에 맞춘 보폭·`LandingAbsorptionComponent` 떨어진 속도만큼 무릎으로 받는 착지·`CrouchPoseComponent` 어떤 걸음 위에서도 되는 앉기, 이어지는 틱이 읽는 상태는 `AnimationRuntime.Locomotion`, `LocomotionAdjustment.h`), 뒤로 돌기(프로필의 `turn_around`: 움직이다 반대 방향을 입력하면 짧게 줄인 모션 캡처 회전을 블렌드 공간 위에 재생, 캡슐 회전·속도는 그대로 두고 몸만 클립의 회전을 따라가며 클립에서 디딘 발을 고정, `TurnAround.h`), 모션 매칭(`.animgraph.json` 프로필의 `motion_matching`: 지면 상태에서 블렌드 공간 대신, 발·골반 속도와 1초 앞 궤적 특징으로 클립 프레임을 전수 탐색해 관성화로 이어 재생, 클립은 실제 이동을 담고 캡슐이 이동을 맡음, `variants`로 같은 클립을 빠르게·보폭 넓게 재생한 변형도 탐색, `MotionMatching.h`), 표정·모프 가중치 평가(`ExpressionComponent` + `MorphWeights`), 그리고 머리카락·의상·장신구 흔들림을 위한 결정적 **SpringBone 2차 물리 솔버**(M6: VRM `VRMC_springBone` 체인, 관성 클램프, 바람 외력, 구/캡슐 콜라이더 관통 해소, `.springbone.json` `Tuning` + `Hot Reload`, M8: MMD 조인트 한계에서 온 관절별 최대 흔들림 각도 원뿔, 애니메이션 자세로 일정 비율씩 끌어당기는 관절별 `PosePull`(KawaiiPhysics Stiffness 방식), 옆 가닥과 흔들림을 나눠 다리가 치마를 한 장으로 밀어내게 하는 `SideJointNames`(변환기 `--link-strands`), 기준 본(체인의 가장 가까운 비시뮬레이션 조상) 움직임 중 일부만 관성으로 넘기는 `anchor_inertia_scale`, 바인드 자세 겹침을 허용하는 콜라이더, 콜라이더에만 밀리는 고정 막대 체인, 먼저 풀린 체인의 자세를 따르는 콜라이더(외투-치마), 관통·각도 제한·각속도 품질 통계)를 워커별 제로 할당 스크래치 버퍼와 `JobSystem::ParallelFor`로 병렬 수행합니다. `RenderSync` 단계에서는 본 행렬 팔레트(파츠별 `SkeletalMesh` 엔티티가 `MasterPose`로 본체 팔레트를 Zero-Copy 공유하는 모듈형 캐릭터 포함)와 스파스 활성 모프 채널만 `RenderScene`으로 추출해 PBR/Toon·단일 타깃 반투명 패스(`HdrTransparentPbrPass`)·4-CSM 그림자·TAA 속도(`PreviousWeight`)·외곽선 패스에서 일관된 4-Weight GPU 스키닝 + Morph Target 평가 및 거리별 메시/애니메이션 LOD 스케일링을 수행합니다.
 - **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 모델 하나가 아니라 뼈 규격입니다. 검사는 `[standard-humanoid]` 테스트(`tests/TestHumanoidAndVrmCooker.cpp`)가 합니다.
   - 뼈: VRM 1.0 휴머노이드 55본과 이름·부모·필수 15본이 같습니다(`HumanoidBoneId`). 쿠커가 VRM 0.x/1.0, PMX 변환 모델, Mixamo·UE·MPFB2·Rigify glTF의 뼈 이름을 이 규격으로 매핑해 `.avatar.json`에 씁니다. 치마·머리카락 같은 규격 밖 뼈는 각 모델의 SpringBone 설정이 맡습니다.
   - 좌표: 오른손 좌표계, `+Y` 위, `+Z` 정면, 발바닥 `Y = 0`, T-포즈 기준. 뼈의 로컬 축은 모델마다 달라도 됩니다. 리타깃이 T-포즈 기준 회전 차이와 골반 높이 비율로 옮깁니다.

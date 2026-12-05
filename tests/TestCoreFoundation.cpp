@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -48,8 +49,7 @@ TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral 
 }
 
 TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core][log][assert]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::core::Logger::SetMinLevel(plana::core::LogLevel::Debug);
 
     std::mutex LogMutex;
@@ -78,7 +78,6 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
     REQUIRE(CaughtExpression == "2 + 2 == 5");
 
     plana::core::ResetAssertionHandler();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
@@ -146,10 +145,8 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
 
     // Lines logged through the Logger reach the history, with the source file of warnings.
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     PLANA_LOG_WARN("Test", "log history marker {}", 7);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
     const plana::core::LogHistoryReadResult Logged = History.Read(5, LogLevel::Warn, 10);
     REQUIRE(Logged.Entries.size() == 1u);
     CHECK(Logged.Entries.front().Message == "log history marker 7");

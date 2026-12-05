@@ -123,6 +123,7 @@ struct RenderPostProcessSettings {
     // Stops on top of the camera's EV100 pre-exposure (positive = brighter). Manual mode applies it directly;
     // auto mode adds it to the metered target and clamps the result to [Min, Max] stops.
     f32 ExposureCompensationEv = 0.0f;
+    // log2(0.15): auto exposure never darkens below 0.15x the camera exposure.
     f32 AutoExposureMinCompensationEv = -2.737f;
     f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 AdaptationSpeed = 3.0f;
@@ -156,7 +157,8 @@ inline constexpr u32 ToonRampRowCount = 8;
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
     // Sky fill added on top of the ramp. Other toon shaders keep it small (UTS / lilToon default 0) because the ramp
-    // shadow tint already sets the shaded side; 0.75 washed the shaded half of a sunny face up to the lit half.
+    // shadow tint already sets the shaded side; much higher values wash the shaded half of a sunny face up to the lit
+    // half.
     f32 AmbientScale = 0.45f;
     // Cap on a toon character's exposed light, hue kept (like UTS "Limit Light Intensity" / lilToon's light max of
     // 1): the key light plus sky fill together, and each other local light on its own. Keeps lit skin below tone-map
@@ -244,11 +246,8 @@ struct RenderLocalLightSettings {
     u32 ShadowAtlasResolution = 2048;
 };
 
-// Volumetric fog and light scattering ("environment" tuning domain, picked by
-// world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
-// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. A 2026-12 comparison of four
-// methods kept Analytic (the default) plus Raymarch as the quality reference; RaymarchHalf (upsample noise) and Mesh
-// (costlier and noisier than Analytic) were removed.
+// How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. Analytic is the default;
+// Raymarch is its quality reference.
 enum class SpotBeamMethod : u8 {
     // Full-resolution ray march of each beam cone with the shadow atlas. Reference for Analytic.
     Raymarch = 0,
@@ -257,6 +256,8 @@ enum class SpotBeamMethod : u8 {
     Analytic = 1,
 };
 
+// Volumetric fog and light scattering ("environment" tuning domain, picked by
+// world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
 struct RenderVolumetricSettings {
     bool Enabled = false;
     // Uniform extinction per meter plus an exponential height layer: HeightDensity * exp(-(y - HeightBaseY) *
@@ -279,15 +280,16 @@ struct RenderVolumetricSettings {
     u32 FroxelSlices = 64;
     // Weight of the reprojected previous frame (0 = no temporal reuse).
     f32 TemporalBlend = 0.85f;
-    // Spot lights with VolumetricScale > 0 drawn as beams (BeamMethod) instead of froxel in-scatter, up to
-    // BeamMaxLights by priority; the rest stay in the froxels. BeamSteps is the full-resolution march step count.
-    bool SpotBeamRaymarch = false;
+    // true: spot lights with VolumetricScale > 0 are drawn as beams (BeamMethod) instead of froxel in-scatter, up
+    // to BeamMaxLights by priority; the rest stay in the froxels. BeamSteps is the Raymarch step count.
+    bool SpotBeamsEnabled = false;
     u32 BeamMaxLights = 8;
     u32 BeamSteps = 24;
     SpotBeamMethod BeamMethod = SpotBeamMethod::Analytic;
     // true: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
     // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
-    // false: the older path (centered XY, unclamped history, single tap), kept for comparisons.
+    // false: centered XY samples, unclamped history and a single tap (the baseline the stable path is tested
+    // against).
     bool StableFroxels = true;
 };
 

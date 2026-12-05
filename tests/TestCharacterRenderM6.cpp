@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -65,12 +66,10 @@ using namespace plana;
 
 TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass with VVL=0", "[render][toon][m6]") {
     // Lighting / shading pixels are guarded by the look-dev goldens (TestLookDevScenes.cpp); this checks the passes.
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 pass test");
     }
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -111,19 +110,16 @@ TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass wit
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "Toon visualization modes show raw Toon terms without exposure or post effects",
     "[render][toon][visualization]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon visualization mode test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -210,19 +206,16 @@ TEST_CASE(
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "M6 Toon look profiles drive RenderScene extraction, disable cleanly, and hot-patch through the tuning registry",
     "[render][toon][tuning][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 tuning test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -293,15 +286,13 @@ TEST_CASE(
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "M6 camera lens: TrackTarget focus follows the humanoid face with a smoothed focus pull",
     "[runtime][camera][focus][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
@@ -381,12 +372,10 @@ TEST_CASE(
     );
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("material.get / material.patch / material.reset override cooked looks live", "[runtime][toon][material]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
@@ -456,12 +445,10 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     CHECK(Scene.MaterialOverrides->contains("toon_test_kit/mat_5"));
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline normals", "[asset][cooker][toon][m6]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
@@ -537,7 +524,6 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     CHECK(VroidShadeColor > 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M6 cooker part-role inference, octahedral encoding, and welded outline normals", "[cooker][toon][m6]") {
@@ -751,14 +737,12 @@ TEST_CASE(
     "M6 Exit Gate: 1080p character close-up with DoF + Bloom + grading holds the 60 FPS GPU budget",
     "[render][toon][perf][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 1920, 1080);
     Config.EnableGpuValidation = false;
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 perf test");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
@@ -786,5 +770,4 @@ TEST_CASE(
 #endif
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

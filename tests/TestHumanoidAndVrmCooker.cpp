@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -449,8 +450,7 @@ TEST_CASE(
     STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
     STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -763,7 +763,6 @@ TEST_CASE(
 
     Assets.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 // The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): the one mannequin samples and tests show, the

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetFormat.h"
@@ -39,14 +40,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
 #endif
 }
 
-[[nodiscard]] std::filesystem::path GetGoldenDirectory() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(bool Graphics) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m8-stage";
@@ -63,20 +56,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
     Config.Window.Height = 240;
     return Config;
 }
-
-struct Silence {
-    bool Previous = core::Logger::IsConsoleEnabled();
-    Silence() {
-        core::Logger::SetConsoleEnabled(false);
-    }
-    ~Silence() {
-        core::Logger::SetConsoleEnabled(Previous);
-    }
-    Silence(const Silence&) = delete;
-    Silence& operator=(const Silence&) = delete;
-    Silence(Silence&&) = delete;
-    Silence& operator=(Silence&&) = delete;
-};
 
 [[nodiscard]] world::EntityId FindNamed(runtime::Runtime& Engine, const char* Name) {
     const world::EntityId Entity = Engine.GetWorld().FindEntityByName(Name);
@@ -156,7 +135,7 @@ struct Silence {
 }  // namespace
 
 TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone", "[runtime][timeline][stage][m8]") {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -204,7 +183,7 @@ TEST_CASE(
     "M8 stage timeline runs 4 minutes on the audio clock without drift (no render)",
     "[runtime][timeline][stage][m8]"
 ) {
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
     (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_m8/long_stage", MakeLongClip());
@@ -247,15 +226,7 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
         {.Golden = "m8_stage_t10_cut_320x240.png", .TimeSec = 10.0 + (2.0 / 60.0)},
         {.Golden = "m8_stage_t35_320x240.png", .TimeSec = 35.0},
     }};
-    const bool Capture = test::IsGoldenCaptureRequested();
-    bool AnyGolden = Capture;
-    for (const Shot& Item : Shots) {
-        AnyGolden = AnyGolden || std::filesystem::exists(GetGoldenDirectory() / Item.Golden);
-    }
-    if (!AnyGolden) {
-        SKIP("Goldens not captured yet (set PLANA_CAPTURE_GOLDENS=1 on the reference PC): m8_stage_t*_320x240.png");
-    }
-    const Silence Quiet;
+    const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(true))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 stage goldens");
@@ -263,11 +234,7 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
-        const std::filesystem::path GoldenPath = GetGoldenDirectory() / Item.Golden;
-        const bool Exists = std::filesystem::exists(GoldenPath);
-        if (!Exists && !Capture) {
-            continue;
-        }
+        const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
         // Seek 7 ticks early and play into the time, so TAA / fog history has 7 frames after the seek's cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
         Timeline.SeekRequestSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0));
@@ -276,8 +243,7 @@ TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render
         CHECK(GetTimeline(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-        if (!Exists) {
-            REQUIRE(render::SavePng(GoldenPath.string(), Captured));
+        if (test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
             continue;
         }
         render::ImageRgba8 Expected{};

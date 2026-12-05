@@ -246,7 +246,7 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Error.find("Vehicle:throttle") != std::string::npos);
 }
 
-TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK", "[anim][asset][m4]") {
+TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset][m4]") {
     using namespace plana;
 
     core::JobSystem Jobs;
@@ -299,9 +299,10 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     REQUIRE(CalfIndex >= 0);
     REQUIRE(FootIndex >= 0);
 
-    // Verify AnimationSystem 1D locomotion blend & SitDriving state transition.
+    // Verify the AnimationSystem blend space (idle -> run) & SitDriving state transition.
     world::World World;
     anim::AnimationSystem AnimationSystem;
+    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
@@ -309,11 +310,6 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
     SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
-    Animator.ClipAssetPath = "mpfb2_human/anim_Idle";
-    Animator.IdleClipPath = "mpfb2_human/anim_Idle";
-    Animator.WalkClipPath = "mpfb2_human/anim_WalkFwd";
-    Animator.RunClipPath = "mpfb2_human/anim_RunFwd";
-    Animator.JumpClipPath = "mpfb2_human/anim_Jump";
     Animator.LocomotionSpeedMps = 0.0f;
 
     AnimationSystem.Step(World, Assets, Jobs, 0.1f, true);
@@ -335,7 +331,7 @@ TEST_CASE("Skeletal asset loading, 1D locomotion blend, crossfade, and 2-bone IK
     }
     CHECK(ThighDiff > 0.05f);
 
-    // Crossfade into CustomState ("SitDriving" via OverrideClipPath) and step past blend duration.
+    // Transition into CustomState ("SitDriving" via OverrideClipPath) and step until the transition has faded.
     Animator.OverrideClipPath = "mpfb2_human/anim_SitDriving";
     Animator.LocomotionState = anim::LocomotionAnimationState::CustomState;
     for (int StepIndex = 0; StepIndex < 15; ++StepIndex) {
@@ -470,6 +466,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationSystem AnimationSystem;
+    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
@@ -477,11 +474,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
     NpcMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
-    NpcAnimation.IdleClipPath = "mpfb2_human/anim_Idle";
     NpcAnimation.OverrideClipPath = "mpfb2_human/anim_SitDriving";
     NpcAnimation.LocomotionState = anim::LocomotionAnimationState::CustomState;
 
-    // Step 0 should snap initial state directly to SitDriving (not crossfade from Grounded) and
+    // Step 0 should start directly in SitDriving (no transition from Grounded) and
     // retain asset handles inside AnimationSystem.
     AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() == 0u);

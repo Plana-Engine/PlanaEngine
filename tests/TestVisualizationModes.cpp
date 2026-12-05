@@ -8,6 +8,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -38,20 +39,6 @@ using namespace plana;
     const core::FieldDescriptor* Field = world::EngineTuningParams::DescribeType().FindField("visualization_mode");
     REQUIRE(Field != nullptr);
     return *Field;
-}
-
-// Mean absolute difference per channel (0..255) between two same-sized captures.
-[[nodiscard]] double MeanAbsoluteDifference(const render::ImageRgba8& Lhs, const render::ImageRgba8& Rhs) {
-    REQUIRE(Lhs.Pixels.size() == Rhs.Pixels.size());
-    double Sum = 0.0;
-    for (usize Index = 0; Index < Lhs.Pixels.size(); Index += 4u) {
-        for (usize Channel = 0; Channel < 3u; ++Channel) {
-            Sum +=
-                std::abs(static_cast<int>(Lhs.Pixels[Index + Channel]) - static_cast<int>(Rhs.Pixels[Index + Channel]));
-        }
-    }
-    const usize ChannelCount = (Lhs.Pixels.size() / 4u) * 3u;
-    return Sum / static_cast<double>(ChannelCount);
 }
 
 // Share of pixels whose color passes Pick(R, G, B).
@@ -98,8 +85,7 @@ TEST_CASE(
     "Visualization modes render distinct images and render_capture switches one for a capture",
     "[render][visualization][agent]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path CaptureRoot = test::MakeUniqueTemporaryPath("plana_visualization_modes");
     runtime::RuntimeConfig Config{};
@@ -116,7 +102,6 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping visualization mode test");
     }
     REQUIRE(Engine.StepFrames(3) == 3ULL);
@@ -138,9 +123,10 @@ TEST_CASE(
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
         REQUIRE(Captured.IsValid());
-        const double Difference = MeanAbsoluteDifference(Lit, Captured);
+        const double Difference = test::MeanAbsoluteDifference(Lit, Captured);
         INFO("mean difference from Lit " << Difference);
-        CHECK(Difference > 1.0);
+        // At least one 8-bit step per channel on average.
+        CHECK(Difference > 1.0 / 255.0);
 
         if (Option.Name == "LightComplexity") {
             // The stage has overlapping point / spot lights: colored heat-map pixels, black sky.
@@ -200,5 +186,4 @@ TEST_CASE(
     Engine.Shutdown();
     std::error_code Ec;
     std::filesystem::remove_all(CaptureRoot, Ec);
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -716,8 +717,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
 
 TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset]") {
     using plana::asset::AssetManager;
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
     plana::platform::VirtualFileSystem Vfs;
@@ -796,5 +796,4 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
@@ -157,8 +158,7 @@ constexpr plana::u32 SteppedTicks = 60;
 
 TEST_CASE("RequestSimulationStep only queues ticks while paused", "[runtime][sim_step]") {
     using namespace plana;
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
@@ -178,13 +178,11 @@ TEST_CASE("RequestSimulationStep only queues ticks while paused", "[runtime][sim
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][sim_step][determinism]") {
     using namespace plana;
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     SimFingerprint Continuous;
     {
@@ -241,14 +239,11 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
         Engine.Shutdown();
     }
-
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
     using namespace plana;
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     SimFingerprint Continuous;
     {
@@ -278,5 +273,4 @@ TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runt
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

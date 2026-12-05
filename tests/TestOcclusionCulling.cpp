@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -61,8 +62,7 @@ constexpr u32 HiddenBoxCount = 30u;
 }  // namespace
 
 TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing the image", "[render][occlusion]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -73,7 +73,6 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     Config.EnableReadback = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping occlusion culling test");
     }
 
@@ -108,5 +107,4 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

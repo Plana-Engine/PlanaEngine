@@ -462,7 +462,8 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
     };
     struct QuantizedKeyHash {
         usize operator()(const QuantizedKey& Key) const noexcept {
-            u64 Hash = 1469598103934665603ULL;
+            // FNV-1a style mix over the three quantized coordinates (offset basis and prime of 64-bit FNV).
+            u64 Hash = 14695981039346656037ULL;
             for (const i64 Part : {Key.X, Key.Y, Key.Z}) {
                 Hash ^= static_cast<u64>(Part);
                 Hash *= 1099511628211ULL;
