@@ -1306,9 +1306,9 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     return false;
                 }
                 for (const auto& KeyName : InObject["keys"]) {
-                    const std::optional<platform::KeyCode> Key = KeyName.is_string()
-                        ? core::EnumFromName<platform::KeyCode>(KeyName.get_ref<const std::string&>())
-                        : std::nullopt;
+                    // The tool schema already refuses non-string entries.
+                    const std::optional<platform::KeyCode> Key =
+                        core::EnumFromName<platform::KeyCode>(KeyName.get_ref<const std::string&>());
                     if (!Key) {
                         OutError = "unknown KeyCode name in 'inputs.keys'";
                         return false;
