@@ -114,7 +114,7 @@ void EmitMotionMatchingFootsteps(
 // Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
 // the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
@@ -293,7 +293,7 @@ FootPoseFeature MeasureFootPose(
 void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     constexpr f32 EntryWindowSec = 0.3f;
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
     const FootPoseFeature Shown =
@@ -358,7 +358,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
         Run.PreviousLocalPoses.size() != JointCount) {
         return -1;
     }
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     const FootPoseFeature Shown =
         MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
     i32 Best = -1;
@@ -399,7 +399,7 @@ core::Vec2 BlendSpaceVelocity(const AnimatorComponent& Animation) {
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
     constexpr f32 TurningStartRad = 0.35f;
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     usize Strongest = Item.GraphSamples2D.size();
     for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
@@ -581,7 +581,7 @@ std::array<bool, 2> FindClipContacts(
 
 // Replaces the blend space pose while a turn-around plays.
 void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     const TurnAroundState& Turn = Item.Carried->TurnAround;
     if (!Turn.Active) {
         if (Turn.OwnsTransition) {
@@ -626,7 +626,7 @@ void SampleAnimationGraphPose(
     bool& RootLooping,
     bool& CheckStateOnFinish
 ) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
