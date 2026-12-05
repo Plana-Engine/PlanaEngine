@@ -473,6 +473,7 @@ PlanaEngine/
 - **PC 세션 git 정리**: `.claude/settings.json`이 안전한 git 명령(`git fetch --prune`, `git pull --ff-only`, `git worktree list/prune/remove`, `git branch -d`, `claude/*` 브랜치 삭제·push)을 미리 허용합니다. 사용자에게 명령을 대신 실행해 달라고 하지 않도록 `git -C <경로>` 대신 저장소 루트에서 이 형태 그대로 실행합니다.
 - **build/와 scratch/**: `build/`에는 빌드만 둡니다(프리셋 빌드 폴더, 워크트리, `quick_check/`). 캡처·lookdev·영상·로그·임시 파일 같은 출력은 저장소 루트의 `scratch/`(gitignore)에 쓰고, 이 폴더는 언제든 통째로 지워도 됩니다.
 - **잔여물 정리**: `python scripts/clean_build.py`가 지울 후보를 크기와 함께 보여 주기만 하고 아무것도 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지웁니다(워크트리는 `git worktree remove <경로>`). 후보는 main에 병합됐거나 원격 브랜치가 사라졌거나 detached인 `build/` 아래 워크트리(커밋 안 된 변경이 있으면 남김), 14일(`--build-days`) 넘게 안 쓴 빌드 폴더(`CMakeCache.txt`가 있는 폴더), 7일(`--output-days`)이 지난 `scratch/` 출력(최상위 파일과 각 폴더 바로 아래 항목)입니다. `quick_check/`는 지우지 않고, 그 밖의 항목은 "not managed"로 목록에만 남깁니다. 런처 머리말과 `scripts/quick_check.sh` 끝에서 `--warn`이 끝난 워크트리나 5 GB 넘는 잔여물을 한 줄로 알리고, 런처 메뉴 [5] build 정리 목록이 같은 목록을 보여 줍니다.
+- **빈 폴더 지우기**: `python scripts/clean_build.py --remove-empty-dirs`가 저장소 안의 빈 폴더를 깊은 곳부터 바로 지우고 지운 경로를 출력합니다. 빈 폴더는 담긴 것이 없고 git이 추적하지 않아서 목록 확인 없이 지웁니다. `.git`, git이 무시하는 폴더(`build/`, `scratch/`, `downloads/`, `content/local/` 등), 안에 `.git`이 있는 다른 저장소는 들어가지 않습니다. 그 안의 빈 폴더는 도구가 일부러 만든 자리라 지워도 다시 생기기 때문입니다. 런처 메뉴 [5]가 목록을 보여 준 뒤 이것을 실행합니다.
 
 ### `vulkan-in-rhi`: Vulkan은 `engine/rhi/src` 안에만
 - **목적**: 지금은 PC Vulkan 단일 백엔드지만(3.2), 나중에 DX12·Metal·콘솔 백엔드를 붙일 때 `engine/rhi/src/` 옆에 새 구현을 추가하는 일로 끝나게 합니다. Vulkan 호출이 렌더러·런타임·툴로 퍼지면 그 파일을 모두 고쳐야 합니다.
