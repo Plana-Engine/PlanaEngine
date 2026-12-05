@@ -30,6 +30,7 @@
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/devtools/SceneHandoff.h"
@@ -1259,7 +1260,7 @@ struct DevToolsSession::ImplState {
                         ImGui::Text(
                             "Character #%u : State=%s | HorizontalSpeed=%.2f m/s | Grounded=%s",
                             CharacterEntity.Index,
-                            physics::CharacterMovementStateToString(Character.State),
+                            core::EnumName(Character.State).data(),
                             Character.HorizontalSpeedMps,
                             Character.IsGrounded ? "Yes" : "No"
                         );

@@ -758,23 +758,4 @@ void ApplyUpperBodyLayerBlend(
     }
 }
 
-const char* LocomotionAnimationStateToKey(LocomotionAnimationState State) noexcept {
-    switch (State) {
-        case LocomotionAnimationState::Grounded:
-            return "Grounded";
-        case LocomotionAnimationState::Jumping:
-            return "Jumping";
-        case LocomotionAnimationState::CustomState:
-            return "CustomState";
-        case LocomotionAnimationState::Ragdoll:
-            return "Ragdoll";
-        case LocomotionAnimationState::GetUpFront:
-            return "GetUpFront";
-        case LocomotionAnimationState::GetUpBack:
-            return "GetUpBack";
-        default:
-            return "Grounded";
-    }
-}
-
 }  // namespace plana::anim

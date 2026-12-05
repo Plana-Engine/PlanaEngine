@@ -44,28 +44,6 @@ core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept {
     return core::Uuid{High, Low};
 }
 
-const char* AssetKindToString(AssetKind Kind) noexcept {
-    switch (Kind) {
-        case AssetKind::Mesh:
-            return "Mesh";
-        case AssetKind::Texture:
-            return "Texture";
-        case AssetKind::Material:
-            return "Material";
-        case AssetKind::Environment:
-            return "Environment";
-        case AssetKind::Skeleton:
-            return "Skeleton";
-        case AssetKind::Animation:
-            return "Animation";
-        case AssetKind::Audio:
-            return "Audio";
-        case AssetKind::Unknown:
-        default:
-            return "Unknown";
-    }
-}
-
 u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept {
     switch (PixelFormat) {
         case CookedPixelFormat::RGBA8Unorm:
@@ -76,9 +54,17 @@ u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept {
             return 8;
         case CookedPixelFormat::RGBA32Float:
             return 16;
-        default:
-            return 0;
+        case CookedPixelFormat::Undefined:
+        case CookedPixelFormat::BC1Unorm:
+        case CookedPixelFormat::BC1Srgb:
+        case CookedPixelFormat::BC3Unorm:
+        case CookedPixelFormat::BC3Srgb:
+        case CookedPixelFormat::BC5Unorm:
+        case CookedPixelFormat::BC7Unorm:
+        case CookedPixelFormat::BC7Srgb:
+            break;
     }
+    return 0;
 }
 
 bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinaryDescription& OutDescription) noexcept {

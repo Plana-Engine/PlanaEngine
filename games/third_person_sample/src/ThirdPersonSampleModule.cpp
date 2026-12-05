@@ -5,6 +5,7 @@
 #include <span>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
@@ -116,7 +117,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
                 {"name", NameOf(Entity)},
                 {"player_controlled", Character.PlayerControlled},
                 {"position", PositionToJson(Transform.Position)},
-                {"movement_state", physics::CharacterMovementStateToString(Character.State)},
+                {"movement_state", core::EnumName(Character.State)},
                 {"grounded", Character.IsGrounded},
                 {"finished", Runner.Finished},
                 {"finished_sim_tick", Runner.Finished ? nlohmann::json(Runner.FinishedSimTick) : nlohmann::json()},

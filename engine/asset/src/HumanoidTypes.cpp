@@ -246,9 +246,55 @@ bool IsUpperBodyHumanoidBone(HumanoidBoneId Bone) noexcept {
         case HumanoidBoneId::Count:
         case HumanoidBoneId::Invalid:
             return false;
-        default:
+        case HumanoidBoneId::Spine:
+        case HumanoidBoneId::Chest:
+        case HumanoidBoneId::UpperChest:
+        case HumanoidBoneId::Neck:
+        case HumanoidBoneId::Head:
+        case HumanoidBoneId::LeftEye:
+        case HumanoidBoneId::RightEye:
+        case HumanoidBoneId::Jaw:
+        case HumanoidBoneId::LeftShoulder:
+        case HumanoidBoneId::LeftUpperArm:
+        case HumanoidBoneId::LeftLowerArm:
+        case HumanoidBoneId::LeftHand:
+        case HumanoidBoneId::RightShoulder:
+        case HumanoidBoneId::RightUpperArm:
+        case HumanoidBoneId::RightLowerArm:
+        case HumanoidBoneId::RightHand:
+        case HumanoidBoneId::LeftThumbMetacarpal:
+        case HumanoidBoneId::LeftThumbProximal:
+        case HumanoidBoneId::LeftThumbDistal:
+        case HumanoidBoneId::LeftIndexProximal:
+        case HumanoidBoneId::LeftIndexIntermediate:
+        case HumanoidBoneId::LeftIndexDistal:
+        case HumanoidBoneId::LeftMiddleProximal:
+        case HumanoidBoneId::LeftMiddleIntermediate:
+        case HumanoidBoneId::LeftMiddleDistal:
+        case HumanoidBoneId::LeftRingProximal:
+        case HumanoidBoneId::LeftRingIntermediate:
+        case HumanoidBoneId::LeftRingDistal:
+        case HumanoidBoneId::LeftLittleProximal:
+        case HumanoidBoneId::LeftLittleIntermediate:
+        case HumanoidBoneId::LeftLittleDistal:
+        case HumanoidBoneId::RightThumbMetacarpal:
+        case HumanoidBoneId::RightThumbProximal:
+        case HumanoidBoneId::RightThumbDistal:
+        case HumanoidBoneId::RightIndexProximal:
+        case HumanoidBoneId::RightIndexIntermediate:
+        case HumanoidBoneId::RightIndexDistal:
+        case HumanoidBoneId::RightMiddleProximal:
+        case HumanoidBoneId::RightMiddleIntermediate:
+        case HumanoidBoneId::RightMiddleDistal:
+        case HumanoidBoneId::RightRingProximal:
+        case HumanoidBoneId::RightRingIntermediate:
+        case HumanoidBoneId::RightRingDistal:
+        case HumanoidBoneId::RightLittleProximal:
+        case HumanoidBoneId::RightLittleIntermediate:
+        case HumanoidBoneId::RightLittleDistal:
             return true;
     }
+    return false;
 }
 
 const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept {
@@ -289,9 +335,11 @@ const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept {
             return "lookLeft";
         case ExpressionPresetId::LookRight:
             return "lookRight";
-        default:
-            return "invalid";
+        case ExpressionPresetId::Count:
+        case ExpressionPresetId::Invalid:
+            break;
     }
+    return "invalid";
 }
 
 ExpressionPresetId ParseExpressionPresetId(std::string_view Name) noexcept {

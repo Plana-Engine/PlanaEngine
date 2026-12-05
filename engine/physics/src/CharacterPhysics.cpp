@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -34,27 +35,6 @@ namespace {
 }
 
 }  // namespace
-
-const char* CharacterMovementStateToString(CharacterMovementState State) noexcept {
-    switch (State) {
-        case CharacterMovementState::Grounded:
-            return "Grounded";
-        case CharacterMovementState::Jumping:
-            return "Jumping";
-        case CharacterMovementState::Falling:
-            return "Falling";
-        case CharacterMovementState::Crouching:
-            return "Crouching";
-        case CharacterMovementState::ExternalControl:
-            return "ExternalControl";
-        case CharacterMovementState::Ragdoll:
-            return "Ragdoll";
-        case CharacterMovementState::RecoveringFromRagdoll:
-            return "RecoveringFromRagdoll";
-        default:
-            return "Unknown";
-    }
-}
 
 const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -893,11 +873,11 @@ nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::Wo
 
     for (const u64 Key : SortedKeys) {
         const TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
-        const char* StateString = CharacterMovementStateToString(Record.CachedState);
+        std::string_view StateString = core::EnumName(Record.CachedState);
         bool Grounded = Record.CachedGrounded;
         if (OptionalWorld != nullptr) {
             if (const auto* Character = OptionalWorld->TryGet<CharacterControllerComponent>(Record.Entity)) {
-                StateString = CharacterMovementStateToString(Character->State);
+                StateString = core::EnumName(Character->State);
                 Grounded = Character->IsGrounded;
             }
         }

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -304,21 +305,6 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
 }
 
 }  // namespace
-
-const char* RagdollStateToString(RagdollState State) noexcept {
-    switch (State) {
-        case RagdollState::Inactive:
-            return "Inactive";
-        case RagdollState::ActivePhysics:
-            return "ActivePhysics";
-        case RagdollState::RecoveringFront:
-            return "RecoveringFront";
-        case RagdollState::RecoveringBack:
-            return "RecoveringBack";
-        default:
-            return "Unknown";
-    }
-}
 
 const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -1151,12 +1137,12 @@ nlohmann::json InspectRagdolls(const JoltSimulationState& Sim, const world::Worl
 
     for (const u64 Key : SortedKeys) {
         const TrackedRagdollRecord& Record = *Sim.RagdollsByEntity.at(Key);
-        const char* StateString = "ActivePhysics";
+        std::string_view StateString = "ActivePhysics";
         f32 ActiveSec = 0.0f;
         f32 SettledSec = 0.0f;
         if (OptionalWorld != nullptr) {
             if (const auto* Component = OptionalWorld->TryGet<RagdollComponent>(Record.Entity)) {
-                StateString = RagdollStateToString(Component->State);
+                StateString = core::EnumName(Component->State);
                 ActiveSec = Component->ActiveTimerSec;
                 SettledSec = Component->SettledTimerSec;
             }

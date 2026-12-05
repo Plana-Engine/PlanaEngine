@@ -17,6 +17,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/cli/CliApp.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -114,7 +115,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
           platform::KeyCode::PageUp,
           platform::KeyCode::Numpad7,
           platform::KeyCode::PageDown}) {
-        INFO("Unbound key: " << platform::KeyCodeToString(Key));
+        INFO("Unbound key: " << plana::core::EnumName(Key));
         CHECK(StepWithKeys(true, {Key}) == Catch::Approx(0.0));
     }
 
@@ -122,9 +123,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::Space, platform::KeyCode::LeftControl}) == Catch::Approx(0.0));
 
     // Numpad keys round-trip through the agent-facing key-name parser.
-    platform::KeyCode Parsed = platform::KeyCode::Count;
-    REQUIRE(platform::TryParseKeyCode("Numpad7", Parsed));
-    CHECK(Parsed == platform::KeyCode::Numpad7);
+    CHECK(plana::core::EnumFromName<platform::KeyCode>("Numpad7") == platform::KeyCode::Numpad7);
+    CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     std::string PatchError;
@@ -209,7 +209,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(StageMs.is_object());
     REQUIRE(StageMs.size() == AllStages.size());
     for (FrameStage Stage : AllStages) {
-        const char* StageName = plana::runtime::FrameStageToString(Stage);
+        const std::string StageName(plana::core::EnumName(Stage));
         REQUIRE(StageMs.contains(StageName));
         const nlohmann::json& Entry = StageMs[StageName];
         REQUIRE(Entry["avg_ms"].get<double>() >= 0.0);

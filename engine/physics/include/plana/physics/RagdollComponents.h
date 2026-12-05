@@ -28,8 +28,6 @@ enum class RagdollState : u8 {
     RecoveringBack = 3,
 };
 
-[[nodiscard]] const char* RagdollStateToString(RagdollState State) noexcept;
-
 inline constexpr usize RagdollLimbCount = 11u;
 
 struct RagdollLimbPose {
