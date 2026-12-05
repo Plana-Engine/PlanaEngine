@@ -240,6 +240,72 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
+  # Mutation testing of the changed lines (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the
+  # engine/tools/games lines a pull request changes (rendering and DevTools left out) and fails when the tests that
+  # cover those files notice fewer than 60% of them. Pull requests only; a change without such lines ends after the
+  # plan step. The Clang build has no cache entry of its own, to keep the shared cache small.
+  mutation:
+    name: Mutation (changed lines)
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # The merge commit's first parent (HEAD^1) is the base the changed lines are found against.
+          fetch-depth: 2
+
+      - name: Find changed C++ lines to mutate
+        id: plan
+        run: python3 scripts/ci/mutation_changed_lines.py plan HEAD^1
+
+      - name: Read runner image version
+        id: runner-image
+        if: steps.plan.outputs.mutate == 'true'
+        shell: bash
+        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Clang 19, Mull and build tools
+        if: steps.plan.outputs.mutate == 'true'
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
+          sudo apt-get install -y --no-install-recommends clang-19 mull-19 ninja-build pkg-config curl zip unzip tar \
+            libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+          mull-runner --version
+          ls -l /usr/lib/mull-ir-frontend-19
+
+      - name: Set up Python
+        if: steps.plan.outputs.mutate == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Third-party ports build with the default compiler like in the other Linux jobs, so their archives are reused.
+      - name: Restore vcpkg binary archives
+        if: steps.plan.outputs.mutate == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          restore-keys: |
+            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
+            vcpkg-linux-
+
+      - name: Locate vcpkg
+        if: steps.plan.outputs.mutate == 'true'
+        shell: bash
+        run: |
+          if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
+            echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build with Mull and run mutants
+        if: steps.plan.outputs.mutate == 'true'
+        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation HEAD^1
+
   linux-headless:
     name: Linux (${{ matrix.preset }})
     needs: changes
