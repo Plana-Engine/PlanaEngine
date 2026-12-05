@@ -10,7 +10,7 @@
 
 #include "plana/audio/AudioEngine.h"
 
-// M8 A1: plana::audio offline engine. Everything here runs without a sound card: the engine only produces frames
+// Plana::audio offline engine. Everything here runs without a sound card: the engine only produces frames
 // when ReadFrames pulls them.
 
 namespace {
@@ -95,7 +95,7 @@ constexpr u64 TickFrames64 = TickFrames;
 
 }  // namespace
 
-TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock", "[audio][m8]") {
+TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock", "[audio]") {
     audio::AudioEngine Engine;
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
@@ -141,7 +141,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK_FALSE(Engine.IsInitialized());
 }
 
-TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio][m8]") {
+TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
     constexpr u64 Target = (TickFrames64 * 12u) + 123u;
 
@@ -170,7 +170,7 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     CHECK(MaxAbsoluteDiff(FromStart, Expected) <= 1.0e-6f);
 }
 
-TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame", "[audio][m8]") {
+TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame", "[audio]") {
     audio::AudioEngine Engine;
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
@@ -199,7 +199,7 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     CHECK(MaxAbsoluteDiff(Again, std::span(Signal).first(Again.size())) <= 1.0e-6f);
 }
 
-TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[audio][m8]") {
+TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[audio]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 6u);
     const std::vector<u8> Wav = EncodeWav16(Signal);
 

@@ -17,7 +17,7 @@
 #include "plana/cooker/MmdRigCooker.h"
 #endif
 
-// M8 M3: MMD append bones and CCD IK on a procedural leg (no MMD assets).
+// MMD append bones and CCD IK on a procedural leg (no MMD assets).
 
 namespace {
 
@@ -105,7 +105,7 @@ constexpr u32 RootFollower = 6;
 
 }  // namespace
 
-TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[anim][ik][m8]") {
+TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[anim][ik]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     // Raise and push the foot forward: reachable only with a bent knee.
@@ -152,7 +152,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     }
 }
 
-TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[anim][ik][m8]") {
+TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[anim][ik]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     Poses[LegIk].Translation = {0.05f, 0.3f, 0.12f};
@@ -200,7 +200,7 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
     }
 }
 
-TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset][m8]") {
+TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     const std::string Text = asset::SerializeMmdRigJson(Skeleton.MmdRig);
     asset::MmdRigData Parsed{};
@@ -238,7 +238,7 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset][m8]") {
 
 #if defined(PLANA_HAS_COOKER)
 
-TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker][m8]") {
+TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]") {
     // glTF nodes 10..13 are skeleton joints 0..3; node 20 has no joint.
     const std::unordered_map<usize, u32> NodeToJoint{{10, 0u}, {11, 1u}, {12, 2u}, {13, 3u}};
     const nlohmann::json Gltf = nlohmann::json::parse(R"({

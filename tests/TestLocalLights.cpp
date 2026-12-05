@@ -15,7 +15,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M7 W5: point / spot lights through clustered forward shading on the m7_local_lights scene.
+// Point / spot lights through clustered forward shading on the local_lights scene.
 
 namespace {
 
@@ -31,12 +31,12 @@ using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m7-local-lights";
+    Config.InstanceName = "plana-local-lights";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_local_lights.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;
@@ -68,12 +68,12 @@ void SetLocalLightsEnabled(world::World& SimWorld, bool Enabled) {
 
 }  // namespace
 
-TEST_CASE("M7 local lights: clustered point / spot lights light the scene", "[render][lights][m7]") {
+TEST_CASE("Local lights: clustered point / spot lights light the scene", "[render][lights]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 local light test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
     // Fixed exposure, so the lit / unlit captures compare radiance instead of the auto-exposure response.
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
