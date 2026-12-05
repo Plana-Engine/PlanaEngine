@@ -1,6 +1,6 @@
 # 언리얼 엔진 vs PlanaEngine ECS 구조 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 언리얼 쪽은 UE5 공개 문서 기준이고, UE6는 Epic 1차 출처로 확인된 내용만 "확인", 나머지는 "미확인"으로 표시합니다.
 
 ## 1. 세 모델 한눈에 보기
@@ -61,7 +61,7 @@
 
 ## 4. UE6(Scene Graph)와 Plana 비교
 
-> 갱신: 2026-12-03. UE6는 아직 출시 전이므로, 엔티티·컴포넌트 모델은 Epic이 "UE6 게임플레이의 기반"이라고 밝힌 Scene Graph의 현재 UEFN 공식 문서(Beta)를 기준으로 합니다. UE6에서 세부가 바뀔 수 있습니다.
+> UE6는 아직 출시 전이므로, 엔티티·컴포넌트 모델은 Epic이 "UE6 게임플레이의 기반"이라고 밝힌 Scene Graph의 현재 UEFN 공식 문서(Beta)를 기준으로 합니다. UE6에서 세부가 바뀔 수 있습니다.
 
 ### 4.1 Epic 공식 출처로 확인된 것
 - **방향**: "UE6 will include an entirely new gameplay framework known collectively as Scene Graph, built from scratch on Verse." ([The Road to UE6](https://www.unrealengine.com/news/the-road-to-ue-6))
@@ -74,7 +74,7 @@
 
 ### 4.2 확인되지 않은 것(추정·제3자 주장)
 - **"UE6는 ECS다"**: 읽은 Epic 문서 어디에도 Scene Graph를 ECS라고 부르거나, Archetype·Chunk 같은 데이터 지향 저장 방식을 언급한 곳이 없습니다. 일부 매체의 해석입니다.
-- **Mass Entity와의 관계**: Epic 문서에 언급이 없습니다. 제3자 글(Keywords Studios, 2026-11-30)이 Mass를 "현재의 대규모 ECS"로 Scene Graph와 나란히 다룰 뿐, 둘의 관계는 공식 미확인입니다.
+- **Mass Entity와의 관계**: Epic 문서에 언급이 없습니다. 제3자 글(Keywords Studios)이 Mass를 "현재의 대규모 ECS"로 Scene Graph와 나란히 다룰 뿐, 둘의 관계는 공식 미확인입니다.
 - **C++의 역할**: "C++는 하위 계층에 남는다"는 보도가 있지만, 11월 Epic 글에는 C++ 언급이 없습니다. 6월 글의 "Verse가 C++를 트랜잭션화한다"는 문장만 확인됩니다.
 - **저장·직렬화 방식, 멀티스레드 시점**: 공식 정보가 없습니다.
 

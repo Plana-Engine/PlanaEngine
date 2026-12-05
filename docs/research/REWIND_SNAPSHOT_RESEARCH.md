@@ -1,6 +1,6 @@
 # M13 리와인드용 상태 스냅샷 조사
 
-작성일: 2026-12-02 · 대상: [ROADMAP.md](../ROADMAP.md) M13 "틱 스냅샷 & 리와인드"와 Fast Restart, M19 클라이언트 예측 보정
+기준: PlanaEngine `main` da21f89 · 대상: [ROADMAP.md](../ROADMAP.md) M13 "틱 스냅샷 & 리와인드"와 Fast Restart, M19 클라이언트 예측 보정
 
 이 문서는 조사 결과입니다. ROADMAP과 관련된 항목은 7장에 모았습니다.
 
