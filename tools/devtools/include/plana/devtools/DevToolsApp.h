@@ -21,8 +21,15 @@ struct DevToolsConfig {
     bool ShowInspector = true;
     bool ShowTuning = true;
     bool ShowDiagnostics = true;
-    // AI chat (Enter opens it): a local Claude Code CLI connected to this engine's MCP bridge.
+    // AI chat window: a local AI coding agent (Claude Code, Codex, Gemini CLI...) connected to this engine's MCP
+    // bridge. Shown from the start, docked next to Diagnostics.
     bool ShowAiChat = true;
+    // Start the AI agent as soon as DevTools opens. The plana executable turns it on; tests leave it off so they never
+    // launch a real agent.
+    bool ConnectAiChatAtStart = false;
+    // Folder for agents.json, the saved conversation, undo copies and restart files. Empty =
+    // `<executable directory>/ai_chat`.
+    std::string AiChatStateDirectory;
     // Game project registry used for scene handoff (cmake/PlanaGameProject.cmake). Empty = `projects.json`
     // next to the running executable.
     std::string ProjectRegistryPath;
@@ -77,6 +84,8 @@ public:
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
+    // The AI chat's agent is running and its conversation is open.
+    [[nodiscard]] bool IsAiChatConnected() const noexcept;
 
 private:
     struct ImplState;

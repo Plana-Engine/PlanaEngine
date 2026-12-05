@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
@@ -67,22 +68,18 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return {};
 }
 
-[[nodiscard]] std::filesystem::path GetChatStateDirectory() {
-    return GetExecutableDirectory() / "ai_chat";
-}
-
-[[nodiscard]] std::filesystem::path GetRestartPlanPath() {
-    return GetChatStateDirectory() / "restart_plan.json";
+[[nodiscard]] std::filesystem::path GetRestartPlanPath(const std::filesystem::path& StateDirectory) {
+    return StateDirectory / "restart_plan.json";
 }
 
 // Saved file copies and the list of replies whose file changes can be undone (kept across restarts).
-[[nodiscard]] std::filesystem::path GetUndoDirectory() {
-    return GetChatStateDirectory() / "undo";
+[[nodiscard]] std::filesystem::path GetUndoDirectory(const std::filesystem::path& StateDirectory) {
+    return StateDirectory / "undo";
 }
 
 // A note for the AI kept across a rebuild and restart (an undo that rebuilt the engine).
-[[nodiscard]] std::filesystem::path GetPendingNoticePath() {
-    return GetUndoDirectory() / "pending_notice.txt";
+[[nodiscard]] std::filesystem::path GetPendingNoticePath(const std::filesystem::path& StateDirectory) {
+    return GetUndoDirectory(StateDirectory) / "pending_notice.txt";
 }
 
 // The chosen agent and its conversation, kept so the next DevTools run continues it.
@@ -91,8 +88,8 @@ struct SavedChat {
     std::string SessionId;
 };
 
-[[nodiscard]] SavedChat ReadSavedChat() {
-    std::ifstream Stream(GetChatStateDirectory() / "session.json");
+[[nodiscard]] SavedChat ReadSavedChat(const std::filesystem::path& StateDirectory) {
+    std::ifstream Stream(StateDirectory / "session.json");
     if (!Stream.is_open()) {
         return {};
     }
@@ -105,11 +102,10 @@ struct SavedChat {
     return SavedChat{.AgentId = Root.value("agent", ""), .SessionId = Root.value("session_id", "")};
 }
 
-void WriteSavedChat(const SavedChat& Chat) {
-    const std::filesystem::path Directory = GetChatStateDirectory();
+void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat& Chat) {
     std::error_code Error;
-    std::filesystem::create_directories(Directory, Error);
-    std::ofstream Stream(Directory / "session.json", std::ios::binary | std::ios::trunc);
+    std::filesystem::create_directories(StateDirectory, Error);
+    std::ofstream Stream(StateDirectory / "session.json", std::ios::binary | std::ios::trunc);
     Stream << core::ToCanonicalJsonText(nlohmann::json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
 }
 
@@ -160,15 +156,21 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
     );
 }
 
-AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
-    : RuntimePtr(&TargetRuntime) {
+std::filesystem::path GetDefaultAiChatStateDirectory() {
+    return GetExecutableDirectory() / "ai_chat";
+}
+
+AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart)
+    : RuntimePtr(&TargetRuntime)
+    , StateDirectory(std::move(ChatStateDirectory))
+    , AutoConnect(ConnectAtStart) {
     RuntimePtr->SetRebuildRestartAvailable(true);
-    PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath().string());
+    PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
     // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
     for (agent::AiChatCodeCheckpoint& Checkpoint :
-         agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()))) {
+         agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)))) {
         UndoTurns.push_back(UndoTurn{.HasWorldEdits = false, .Code = std::move(Checkpoint)});
     }
     NextCheckpointNumber = 1u + static_cast<u64>(UndoTurns.size());
@@ -183,14 +185,14 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime)
                 std::max<u64>(NextCheckpointNumber, std::strtoull(Name.c_str() + 5, nullptr, 10) + 1u);
         }
     }
-    std::ifstream NoticeStream(GetPendingNoticePath());
+    std::ifstream NoticeStream(GetPendingNoticePath(StateDirectory));
     if (NoticeStream.is_open()) {
         std::stringstream Text;
         Text << NoticeStream.rdbuf();
         PendingNotice = Text.str();
         NoticeStream.close();
         std::error_code Error;
-        std::filesystem::remove(GetPendingNoticePath(), Error);
+        std::filesystem::remove(GetPendingNoticePath(StateDirectory), Error);
     }
 }
 
@@ -198,8 +200,8 @@ AiChatPanel::~AiChatPanel() {
     Shutdown();
 }
 
-void AiChatPanel::RequestInputFocus() noexcept {
-    FocusInput = true;
+bool AiChatPanel::IsConnected() const noexcept {
+    return Chat.IsRunning() && !Chat.GetSessionId().empty();
 }
 
 void AiChatPanel::Shutdown() {
@@ -219,11 +221,11 @@ void AiChatPanel::LoadAgents() {
     }
     AgentsLoaded = true;
     std::string Error;
-    Agents = agent::LoadAiChatAgents((GetChatStateDirectory() / "agents.json").string(), Error);
+    Agents = agent::LoadAiChatAgents((StateDirectory / "agents.json").string(), Error);
     if (!Error.empty()) {
         Chat.AddNote(agent::AiChatEntryKind::Error, Error);
     }
-    const SavedChat Saved = ReadSavedChat();
+    const SavedChat Saved = ReadSavedChat(StateDirectory);
     SavedSessionId = Saved.SessionId;
     const auto Found = std::ranges::find(Agents, Saved.AgentId, &agent::AiChatAgentConfig::Id);
     SelectedAgent = (Found != Agents.end()) ? static_cast<std::size_t>(Found - Agents.begin()) : 0u;
@@ -343,7 +345,8 @@ void AiChatPanel::BeginUndoTurn() {
     }
     agent::AiChatCodeCheckpoint Checkpoint;
     std::string Error;
-    const std::filesystem::path Storage = GetUndoDirectory() / std::format("turn_{}", NextCheckpointNumber++);
+    const std::filesystem::path Storage =
+        GetUndoDirectory(StateDirectory) / std::format("turn_{}", NextCheckpointNumber++);
     if (agent::BeginAiChatCodeCheckpoint(
             platform::PathToUtf8(RepositoryRoot),
             platform::PathToUtf8(Storage),
@@ -396,7 +399,11 @@ void AiChatPanel::SaveCodeCheckpoints() {
         }
     }
     std::string Error;
-    if (!agent::WriteAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory()), Checkpoints, Error)) {
+    if (!agent::WriteAiChatCodeCheckpoints(
+            platform::PathToUtf8(GetUndoDirectory(StateDirectory)),
+            Checkpoints,
+            Error
+        )) {
         PLANA_LOG_WARN("DevTools", "AI chat: {}", Error);
     }
 }
@@ -490,8 +497,8 @@ void AiChatPanel::UndoLastReply() {
     if (NeedsRebuild) {
         // The running executable still has the AI's C++; rebuild so the game matches the restored files.
         std::error_code FileError;
-        std::filesystem::create_directories(GetUndoDirectory(), FileError);
-        std::ofstream NoticeStream(GetPendingNoticePath(), std::ios::binary | std::ios::trunc);
+        std::filesystem::create_directories(GetUndoDirectory(StateDirectory), FileError);
+        std::ofstream NoticeStream(GetPendingNoticePath(StateDirectory), std::ios::binary | std::ios::trunc);
         NoticeStream << PendingNotice;
         NoticeStream.close();
         Chat.AddNote(agent::AiChatEntryKind::Status, "C++ files were restored: rebuilding and restarting");
@@ -505,7 +512,7 @@ void AiChatPanel::ForgetUndoTurns() {
     TurnOpen = false;
     OpenCodeCheckpoint.reset();
     std::error_code FileError;
-    std::filesystem::remove_all(GetUndoDirectory(), FileError);
+    std::filesystem::remove_all(GetUndoDirectory(StateDirectory), FileError);
 }
 
 void AiChatPanel::StartNewChat() {
@@ -515,10 +522,11 @@ void AiChatPanel::StartNewChat() {
     ForgetUndoTurns();
     SavedSessionId.clear();
     if (!Agents.empty()) {
-        WriteSavedChat({.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
+        WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
     }
     DrawnEntryCount = 0;
     DrawnLastEntrySize = 0;
+    AutoConnectDone = false;  // the window stays connected: the new chat starts right away
 }
 
 void AiChatPanel::SelectAgent(std::size_t Index) {
@@ -527,17 +535,13 @@ void AiChatPanel::SelectAgent(std::size_t Index) {
     }
     SelectedAgent = Index;
     StartNewChat();
-    Chat.AddNote(
-        agent::AiChatEntryKind::Status,
-        std::format("Next message goes to {}", Agents[SelectedAgent].DisplayName)
-    );
 }
 
 void AiChatPanel::SaveSessionIdIfChanged() {
     const std::string& Current = Chat.GetSessionId();
     if (!Current.empty() && Current != SavedSessionId && !Agents.empty()) {
         SavedSessionId = Current;
-        WriteSavedChat({.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId});
+        WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId});
     }
 }
 
@@ -564,8 +568,8 @@ void AiChatPanel::StartRebuildRestart() {
     Plan.ScenePath = RuntimePtr->GetLoadedScenePath();
     Plan.Arguments = agent::ReplaceSceneArgument(platform::GetCurrentProcessArguments(), Plan.ScenePath);
     Plan.WorkingDirectory = std::filesystem::current_path().string();
-    Plan.LogPath = (GetChatStateDirectory() / "rebuild.log").string();
-    Plan.ResultPath = (GetChatStateDirectory() / "restart_result.json").string();
+    Plan.LogPath = (StateDirectory / "rebuild.log").string();
+    Plan.ResultPath = (StateDirectory / "restart_result.json").string();
     if (RepositoryRoot.empty() || Plan.BuildDirectory.empty() || ExecutablePath.empty()) {
         Chat.AddNote(
             agent::AiChatEntryKind::Error,
@@ -575,7 +579,7 @@ void AiChatPanel::StartRebuildRestart() {
     }
 
     std::string Error;
-    const std::string PlanPath = GetRestartPlanPath().string();
+    const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
     const platform::ProcessLaunchRequest Script =
         agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
     if (!agent::WriteAiChatRestartPlan(PlanPath, Plan, Error) || !platform::LaunchDetachedProcess(Script, Error)) {
@@ -735,7 +739,14 @@ void AiChatPanel::DrawToolbar() {
     } else if (Chat.IsRunning()) {
         ImGui::TextDisabled("%s", Chat.GetAgentTitle().c_str());
     } else {
-        ImGui::TextDisabled("Press Enter anywhere to talk to the AI.");
+        ImGui::TextColored(QuestionColor, "Not connected");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Connect")) {
+            (void)StartChat();
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Starts the selected AI agent. The reason it stopped or could not start is shown below.");
+        }
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("New Chat")) {
@@ -778,6 +789,18 @@ void AiChatPanel::DrawUndoAndLogStatus() {
     }
 }
 
+void AiChatPanel::ConnectIfWanted() {
+    if (!AutoConnect || AutoConnectDone) {
+        return;
+    }
+    // Once per chat: an agent that is missing, not signed in or exits stays stopped until "Connect" or a message,
+    // so a broken setup does not restart the agent every frame. The game keeps running either way.
+    AutoConnectDone = true;
+    if (!Chat.IsRunning()) {
+        (void)StartChat();
+    }
+}
+
 void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
@@ -785,6 +808,7 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
     // Before the rebuild check: a reply that ends with a rebuild request is recorded before the engine quits.
     UpdateTurnRecording();
     UpdateRebuildRestart();
+    ConnectIfWanted();
     if (FocusInput) {
         Visible = true;
         ImGui::SetNextWindowFocus();

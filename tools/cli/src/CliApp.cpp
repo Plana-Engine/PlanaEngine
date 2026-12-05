@@ -652,7 +652,11 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
     if (Parsed.Options.LaunchDevTools) {
         ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
-        if (!ActiveDevTools->Initialize(EngineRuntime)) {
+        devtools::DevToolsConfig ToolsConfig{};
+        // A person is at the window: the AI chat connects right away. Headless runs (captures, scripts) do not start
+        // an agent.
+        ToolsConfig.ConnectAiChatAtStart = Parsed.Options.Mode == runtime::RuntimeMode::Window;
+        if (!ActiveDevTools->Initialize(EngineRuntime, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;

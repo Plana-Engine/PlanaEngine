@@ -36,6 +36,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/OverlayTypes.h"
 #include "plana/render/Renderer.h"
@@ -989,7 +990,7 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Inspector", nullptr, &Config.ShowInspector);
             ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
-            ImGui::MenuItem("AI Chat", "Enter", &Config.ShowAiChat);
+            ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
             ImGui::EndMenu();
         }
 
@@ -1026,15 +1027,17 @@ struct DevToolsSession::ImplState {
         ImGuiID MainId = DockspaceId;
         ImGuiID LeftId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Left, 0.19f, nullptr, &MainId);
         ImGuiID RightId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Right, 0.27f, nullptr, &MainId);
-        ImGuiID BottomId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Down, 0.26f, nullptr, &MainId);
+        ImGuiID BottomId = ImGui::DockBuilderSplitNode(MainId, ImGuiDir_Down, 0.30f, nullptr, &MainId);
         ImGuiID RightBottomId = ImGui::DockBuilderSplitNode(RightId, ImGuiDir_Down, 0.46f, nullptr, &RightId);
+        // The AI chat has its own area next to Diagnostics so it is in view from the start, not behind a tab.
+        ImGuiID ChatId = ImGui::DockBuilderSplitNode(BottomId, ImGuiDir_Right, 0.60f, nullptr, &BottomId);
 
         ImGui::DockBuilderDockWindow("Scene Hierarchy", LeftId);
         ImGui::DockBuilderDockWindow("3D Viewport", MainId);
         ImGui::DockBuilderDockWindow("Inspector", RightId);
         ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
         ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
-        ImGui::DockBuilderDockWindow("AI Chat", BottomId);
+        ImGui::DockBuilderDockWindow("AI Chat", ChatId);
         ImGui::DockBuilderFinish(DockspaceId);
     }
 
@@ -1315,12 +1318,6 @@ struct DevToolsSession::ImplState {
         if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
             ChangePlaySpeed(true);
         }
-        // Enter outside a text field opens the AI chat with the cursor in its input line.
-        if (!Io.WantTextInput &&
-            (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
-            ChatPanel != nullptr) {
-            ChatPanel->RequestInputFocus();
-        }
         if (PendingInjectedSaveKeyRelease) {
             Io.AddKeyEvent(ImGuiKey_S, false);
             Io.AddKeyEvent(ImGuiMod_Ctrl, false);
@@ -1481,7 +1478,12 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 
     ApplyDevToolsTheme(ImGui::GetStyle());
     AddGlyphFont(Io, Config.GlyphFontPath);
-    Impl->ChatPanel = std::make_unique<AiChatPanel>(TargetRuntime);
+    Impl->ChatPanel = std::make_unique<AiChatPanel>(
+        TargetRuntime,
+        Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
+                                            : platform::Utf8ToPath(Config.AiChatStateDirectory),
+        Config.ConnectAiChatAtStart
+    );
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
@@ -1671,6 +1673,10 @@ void DevToolsSession::InjectSaveShortcutInput() noexcept {
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
+}
+
+bool DevToolsSession::IsAiChatConnected() const noexcept {
+    return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
 
 u64 DevToolsSession::GetSavedOperationsCount() const noexcept {

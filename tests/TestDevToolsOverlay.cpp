@@ -1,7 +1,11 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <string>
+#include <thread>
 #include <vector>
 
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -17,6 +21,11 @@
 #include "plana/world/TuningStore.h"
 
 namespace {
+
+// tests/CMakeLists.txt passes the built fake agent's path; the fallback only serves tools that parse this file alone.
+#if !defined(PLANA_TEST_FAKE_ACP_AGENT_PATH)
+#define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
+#endif
 
 std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -260,6 +269,112 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
 
     Session.Shutdown();
     Engine.Shutdown();
+}
+
+namespace {
+
+// A chat state folder whose agents.json replaces the first built-in agent (the one DevTools starts) with Command,
+// so these tests never launch a real AI agent.
+std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std::vector<std::string>& Command) {
+    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath(Stem);
+    std::filesystem::remove_all(Directory);
+    std::filesystem::create_directories(Directory);
+    const nlohmann::json Agents = {
+        {"agents",
+         nlohmann::json::array(
+             {{{"id", "claude"},
+               {"display_name", "Test Agent"},
+               {"commands", nlohmann::json::array({Command})},
+               {"setup_hint", "Install the test agent."}}}
+         )},
+    };
+    std::ofstream(Directory / "agents.json") << Agents.dump();
+    return Directory;
+}
+
+plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceName) {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = std::string(InstanceName);
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 1280;
+    Config.Window.Height = 720;
+    return Config;
+}
+
+}  // namespace
+
+TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtools][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-connect-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_devtools_ai_chat_connect", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+
+    {
+        plana::devtools::DevToolsConfig ToolsConfig{};
+        ToolsConfig.ConnectAiChatAtStart = true;
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+
+        // No message is typed: the window starts the agent and opens a conversation by itself.
+        bool Connected = false;
+        for (int Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            Connected = Session.IsAiChatConnected();
+            if (!Connected) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
+        REQUIRE(Connected);
+        // The conversation id is kept so the next DevTools run continues it.
+        REQUIRE(Engine.StepFrames(1) == 1);
+        CHECK(std::filesystem::is_regular_file(StateDirectory / "session.json"));
+
+        plana::render::ImageRgba8 Capture{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+        (void)plana::test::SaveTestImage("devtools_ai_chat_connected", Capture);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE(
+    "plana::devtools AI chat with a missing agent shows the setup hint and the game keeps running",
+    "[devtools][ai_chat]"
+) {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-missing-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_devtools_ai_chat_missing", {"plana_no_such_agent_command"});
+
+    {
+        plana::devtools::DevToolsConfig ToolsConfig{};
+        ToolsConfig.ConnectAiChatAtStart = true;
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+
+        const plana::u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        REQUIRE(Engine.StepFrames(5) == 5);
+        CHECK_FALSE(Session.IsAiChatConnected());
+        CHECK(Engine.GetStats().SimTicksExecuted > TicksBefore);
+
+        plana::render::ImageRgba8 Capture{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+        (void)plana::test::SaveTestImage("devtools_ai_chat_missing_agent", Capture);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
 }
 
 #else
