@@ -177,6 +177,8 @@ struct MotionMatchingState {
     core::Vec2 PreviousVelocityMps{0.0f, 0.0f};
     f32 PreviousYawRad = 0.0f;
     f32 YawRateRadPerSec = 0.0f;
+    // Foot carrying the weight (0 left, 1 right, -1 not measured yet): a change is a footstep.
+    i32 LowerFoot = -1;
     // Telemetry: cost of the last search and how many jumps it made.
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;

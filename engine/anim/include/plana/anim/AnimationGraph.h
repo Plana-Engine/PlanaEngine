@@ -24,10 +24,19 @@ struct BlendSpaceSample2D {
     f32 PlaybackScale = 1.0f;
 };
 
+// Which foot a footstep notify belongs to. Motion matching has no cycle phase, so it fires the notifies of a foot when
+// that foot touches down; the blend space fires every notify at its phase.
+enum class AnimationNotifyFoot : u8 {
+    None = 0,
+    Left = 1,
+    Right = 2,
+};
+
 struct AnimationNotifyTriggerDescription {
     std::string EventName;
     f32 NormalizedPhase = 0.0f;
     f32 MinSpeedMps = 0.25f;
+    AnimationNotifyFoot Foot = AnimationNotifyFoot::None;
 };
 
 struct AnimationStateClipDescription {

@@ -18,10 +18,6 @@ core::Quat ShortestWay(const core::Quat& Rotation) noexcept {
     return (Rotation.w < 0.0f) ? -Rotation : Rotation;
 }
 
-bool IsFiniteVector(const core::Vec3& Value) noexcept {
-    return std::isfinite(Value.x) && std::isfinite(Value.y) && std::isfinite(Value.z);
-}
-
 }  // namespace
 
 f32 HalfLifeToDamping(f32 HalfLifeSec) noexcept {
@@ -105,8 +101,9 @@ void BeginPoseInertialization(
             State.RotationVelocities[Joint] = core::Vec3{0.0f};
             State.TranslationVelocities[Joint] = core::Vec3{0.0f};
         }
-        if (!IsFiniteVector(State.RotationOffsets[Joint]) || !IsFiniteVector(State.RotationVelocities[Joint]) ||
-            !IsFiniteVector(State.TranslationOffsets[Joint]) || !IsFiniteVector(State.TranslationVelocities[Joint])) {
+        if (!core::IsFiniteVec3(State.RotationOffsets[Joint]) || !core::IsFiniteVec3(State.RotationVelocities[Joint]) ||
+            !core::IsFiniteVec3(State.TranslationOffsets[Joint]) ||
+            !core::IsFiniteVec3(State.TranslationVelocities[Joint])) {
             State.RotationOffsets[Joint] = core::Vec3{0.0f};
             State.RotationVelocities[Joint] = core::Vec3{0.0f};
             State.TranslationOffsets[Joint] = core::Vec3{0.0f};

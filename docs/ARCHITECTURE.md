@@ -231,6 +231,21 @@ flowchart TD
   - 기본 클립: `anim_Idle`, `anim_WalkFwd`, `anim_RunFwd`, `anim_Jump`(그 밖에 빠른 걷기·전력 달리기·좌우 이동·뒤로 걷기·달리며 점프·운전 자세·손 흔들기·피격·구르기·기상, 뒤로 돌기 `TurnAround*`, 모션 매칭용 `MM_*`). 앞으로 걷기·빠른 걷기·달리기·전력 달리기는 `scripts/author_gait_clips.py`가 보행 수치(속도·보폭·관절 각도)로 만들고, 대기·뒤로 걷기·좌우 이동은 100STYLE Neutral, 뒤로 돌기는 Rushed·Angry 모션 캡처(CC BY 4.0), 점프(제자리 `Jump`, 달리며 뛰는 `JumpRun`)는 `scripts/author_jump_clips.py`의 핵심 자세, 운전 자세는 Quaternius Universal Animation Library(CC0)이고 나머지는 절차적 자세입니다. `scripts/retarget_humanoid_clips.py`가 원본(BVH·glTF, `downloads/`, gitignore된 저장소 루트 폴더)을 표준 애니메이션 뼈대의 휴머노이드 회전으로 옮겨 `content/models/mpfb2_human/clips/`에 쓰고(출처 목록 `scripts/humanoid_clip_sources.json`), 빌더가 같은 이름의 절차적 클립 대신 굽습니다. 걷기 루프는 왼발이 진행 방향으로 가장 나간 순간에서 시작해 블렌드 공간의 공통 위상이 맞습니다. 블렌드 가중치는 실제 속도를 프로필의 `blend_weight_half_life_sec`만큼 늦게 따라가 급가속에서도 자세가 튀지 않습니다. 출처 표기는 `content/models/mpfb2_human/LICENSE.txt`.
   - 이동 속도: 기본 걷기 1.6 m/s, 질주 4.0 m/s입니다(`character_tuning.json`). 앞으로 가는 클립은 0.9·1.6·2.7·4.0 m/s로 만들어 기본 속도에서는 배속 없이 그대로 재생되고, 사이 속도는 블렌드와 보폭 워핑(최대 1.5배)이 메웁니다.
   - 충돌 캡슐: `content/config/character_tuning.json`의 기본 프로필(반지름 0.35 m, 서 있을 때 반높이 0.55 m, 전체 1.8 m). 마네킹 키 이상, 머리 위 여유 0.15 m 이하로 유지합니다.
+- **캐릭터 자세 계산 순서** `[완료]`: 캐릭터 하나의 자세는 매 틱 아래 순서로 만들어집니다. 파일별 담당은 `engine/anim/src/AnimationEvaluation.h` 머리말에 있습니다(샘플링 `PoseSampling.cpp`, 기본 자세 `LocomotionPose.cpp`, 보정·IK `PoseAdjustment.cpp`, 순서 `PoseEvaluation.cpp`).
+  1. 시계와 상태 전환 감지(`EvaluateAnimatorPose`): `LocomotionState`가 바뀌면 보이던 자세를 저장하고, 착지면 걸음 위상을 맞추고, 시작 클립을 고릅니다. 뒤로 돌기 시작·종료도 여기서 판단합니다(`UpdateTurnAround`).
+  2. 기본 자세(`EvaluateAnimatedPose`): `SingleClip`이면 클립 하나, `AnimationGraph`면 프로필대로 모션 매칭(`SampleMotionMatchingPose`) 또는 블렌드 공간과 상태 클립(`SampleAnimationGraphPose`), 그 위에 뒤로 돌기 클립(`ApplyTurnAroundPose`).
+  3. 루트 모션 추출(`ExtractRootMotion`), 반복하지 않는 상태 클립이 끝나면 `on_finish` 상태로 전환.
+  4. 상태 전환 관성화(`BlendStateTransition`, `Animator.TransitionHalfLifeSec`).
+  5. 상체 레이어(`ApplyUpperBodyLayer`), MMD 부여 본·IK(`SolveMmdRig`, PMX 모델만).
+  6. 이동 보정(`ApplyLocomotionAdjustments`): 상체 기울이기 → 지면 추적 → 골반 높이 → 앉기 → 착지 흡수 → 보폭 맞추기 → 발 IK → 발 고정. 각 단계는 `LocomotionAdjustment.h`의 기능별 컴포넌트가 켜져 있을 때만 돕니다.
+  7. 시선 IK와 손 IK(`ApplyLookAtAndHandIk`).
+  8. SpringBone 흔들림(`StepItemSpringBones`), 모프·표정(`EvaluateMorphsAndExpressions`).
+- **애니메이션에서 X를 바꾸려면** `[완료]`:
+  - 이동 속도·캡슐: `content/config/character_tuning.json`. 블렌드 공간 클립·상태·모션 매칭 설정: `content/config/humanoid_locomotion.animgraph.json`.
+  - 새 상태 추가: 그래프 프로필 `states`에 이름을 넣고 `Animator.LocomotionState = CustomState`, `CustomStateName`으로 재생합니다. 코드 수정은 필요 없습니다.
+  - 기울이기·앉기·착지·보폭·발 고정 수치: 각 컴포넌트 필드(`LocomotionAdjustment.h`), 계산은 `engine/anim/src/LocomotionAdjustment.cpp`.
+  - 전환 부드러움: `Animator.TransitionHalfLifeSec`(0이면 즉시), 계산은 `engine/anim/src/Inertialization.cpp`.
+  - 발소리 등 이벤트: 프로필 `locomotion_notifies`. 블렌드 공간은 걸음 위상(`phase`)에서, 모션 매칭은 `foot`(`left`/`right`)으로 표시한 발이 디딜 때 보냅니다. 게임은 `AnimationSystem::DrainNotifyEvents`로 받습니다.
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 공간 음향·사운드 큐·립싱크 M14]`:
   - **오디오 클럭 (M8)**: `AudioEngine`(`engine/audio`)은 `noDevice` `ma_engine`으로 만들고 리소스 매니저(`MA_NO_RESOURCE_MANAGER`)와 디코딩 스레드 없이 호출자 스레드에서만 믹싱합니다. `plana::runtime`의 `audio.update` 시스템(Input 단계 첫 번째)이 매 틱 `EffectiveSimDeltaSec × 48000` 프레임(60Hz면 정확히 800)을 믹싱하고 `world::AudioClock` 리소스(`engine/world/include/plana/world/AudioClock.h`)를 같은 프레임 수만큼 진행시키므로, 클럭과 만들어진 소리가 구조적으로 어긋나지 않습니다. 일시정지 틱은 0프레임, F10 스텝은 한 틱만큼입니다. `PLANA_HEADLESS_ONLY` 빌드는 장치 백엔드를 컴파일하지 않습니다(`MA_NO_DEVICE_IO`).
   - **실시간 출력과 페이싱 (M8)**: 사운드 카드는 믹서를 직접 당기지 않고 듣기만 합니다. Window 모드는 `AudioEngine::StartDevice`로 기본 장치를 열고 출력 링(SPSC, 기본 9600프레임)을 켜며 목표 지연(2400프레임 = 50ms)만큼 무음을 미리 채웁니다. 이후 `ReadFrames`가 믹싱한 모든 프레임이 링에도 들어가고, 장치 콜백(`PullOutputFrames`)이 장치 속도로 꺼냅니다(모자라면 무음 + 언더런 집계, 넘치면 최신 프레임 버림 + 오버플로 집계). 런타임은 측정한 프레임 시간에 `audio::ComputeAudioPaceScale(링 수위)`(`AudioPacer.h`, 비례 제어 ±2%)를 곱해 고정 스텝퍼에 넘기므로, 틱 클럭이 OS 시계가 아니라 장치 시계를 따라갑니다. 틱 클럭 − 장치 재생 위치 = 링 수위이고, CI는 가짜 장치 시계로 4분 재생에서 초당 평균 수위가 목표 ±1틱(800프레임) 안에 머무는지 검사합니다. 수직동기화를 켠 창에서는 그 결과를 `core::FramePacer`에 한 번 더 통과시킵니다. 프레임 루프가 수직동기화 때문에 6ms/27ms처럼 몰아서 막혀도 화면은 프레임마다 한 번씩 갱신되므로, 측정 시간을 그대로 쓰면 틱이 0개·2개로 번갈아 돌아 같은 포즈가 두 번 보입니다. 페이서는 주사율에 맞춰 프레임마다 같은 수의 틱을 넘기고 실제 시간과의 차이는 틱 단위로 드물게 보정합니다(이때 링 수위는 목표 ±1틱 안에서 그대로 둡니다). Headless와 결정적 시계는 이 경로를 쓰지 않습니다.
