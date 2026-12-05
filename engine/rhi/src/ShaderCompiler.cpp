@@ -11,44 +11,12 @@
 #include <sstream>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 
 namespace plana::rhi {
 
 namespace {
-
-const char* DescriptorKindToString(ShaderDescriptorKind Kind) noexcept {
-    switch (Kind) {
-        case ShaderDescriptorKind::UniformBuffer:
-            return "UniformBuffer";
-        case ShaderDescriptorKind::StorageBuffer:
-            return "StorageBuffer";
-        case ShaderDescriptorKind::SampledTexture:
-            return "SampledTexture";
-        case ShaderDescriptorKind::StorageTexture:
-            return "StorageTexture";
-        case ShaderDescriptorKind::CombinedTextureSampler:
-            return "CombinedTextureSampler";
-        case ShaderDescriptorKind::Sampler:
-            return "Sampler";
-        case ShaderDescriptorKind::Unknown:
-        default:
-            return "Unknown";
-    }
-}
-
-const char* StageToString(ShaderStage Stage) noexcept {
-    switch (Stage) {
-        case ShaderStage::Vertex:
-            return "Vertex";
-        case ShaderStage::Fragment:
-            return "Fragment";
-        case ShaderStage::Compute:
-            return "Compute";
-        default:
-            return "Unknown";
-    }
-}
 
 SlangStage ToSlangStage(ShaderStage Stage) noexcept {
     switch (Stage) {
@@ -58,9 +26,8 @@ SlangStage ToSlangStage(ShaderStage Stage) noexcept {
             return SLANG_STAGE_FRAGMENT;
         case ShaderStage::Compute:
             return SLANG_STAGE_COMPUTE;
-        default:
-            return SLANG_STAGE_NONE;
     }
+    return SLANG_STAGE_NONE;
 }
 
 ShaderDescriptorKind MapBindingType(slang::BindingType BindingKind) noexcept {
@@ -228,7 +195,7 @@ nlohmann::json ShaderReflection::ToJson() const {
     for (const auto& Binding : Bindings) {
         BindingsJson.push_back({
             {"name", Binding.Name},
-            {"kind", DescriptorKindToString(Binding.Kind)},
+            {"kind", core::EnumName(Binding.Kind)},
             {"set", Binding.Set},
             {"binding", Binding.Binding},
             {"count", Binding.Count},
@@ -249,7 +216,7 @@ nlohmann::json ShaderReflection::ToJson() const {
     return nlohmann::json{
         {"entry_point", EntryPoint},
         {"spirv_entry_point", SpirvEntryPoint},
-        {"stage", StageToString(Stage)},
+        {"stage", core::EnumName(Stage)},
         {"push_constant_bytes", PushConstantBytes},
         {"push_constant_fields", FieldsJson},
         {"bindings", BindingsJson},
