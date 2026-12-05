@@ -22,7 +22,7 @@ set(_plana_module_dependencies
     "plana::ui|core platform asset"
     "plana::ai|core world physics"
     "plana::net|core platform world"
-    "plana::gameplay|core platform world physics ai"
+    "plana::gameplay|core platform asset world physics ai"
     "plana::runtime|core platform asset rhi render world physics anim audio gameplay ui ai net"
     "plana::agent|core platform rhi render world physics anim gameplay runtime"
     "plana::cooker_lib|core platform asset"
@@ -171,4 +171,30 @@ foreach(_plana_project IN LISTS _plana_game_projects)
     string(REGEX REPLACE "^plana_" "plana::" _plana_module_canonical "${_plana_module}")
     _plana_assert_allowed_deps(${_plana_module} plana::gameplay)
     _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib)
+endforeach()
+
+# Game code includes only headers of the modules listed for plana::gameplay (and gameplay itself). Modules that
+# gameplay's links pull in transitively stay off limits even though their headers are on the include path.
+set(_plana_game_include_modules gameplay games)
+foreach(_module IN LISTS _plana_allowed_plana_gameplay)
+    string(REGEX REPLACE "^plana::" "" _module "${_module}")
+    list(APPEND _plana_game_include_modules "${_module}")
+endforeach()
+file(GLOB_RECURSE _plana_game_sources CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/games/*.h"
+    "${CMAKE_SOURCE_DIR}/games/*.hpp"
+    "${CMAKE_SOURCE_DIR}/games/*.cpp"
+)
+foreach(_path IN LISTS _plana_game_sources)
+    file(STRINGS "${_path}" _plana_include_lines REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]plana/[a-z_]+/")
+    foreach(_line IN LISTS _plana_include_lines)
+        string(REGEX MATCH "plana/([a-z_]+)/" _ "${_line}")
+        if(NOT CMAKE_MATCH_1 IN_LIST _plana_game_include_modules)
+            file(RELATIVE_PATH _relative "${CMAKE_SOURCE_DIR}" "${_path}")
+            string(JOIN ", " _allowed_str ${_plana_game_include_modules})
+            message(FATAL_ERROR
+                "Module DAG violation: ${_relative} includes a plana::${CMAKE_MATCH_1} header. Game code may include "
+                "only [${_allowed_str}] (plana::gameplay's list in cmake/VerifyModuleDag.cmake).")
+        endif()
+    endforeach()
 endforeach()
