@@ -145,7 +145,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::Vec2: {
+            case core::FieldKind::Vector2: {
                 std::array<f32, 2> Vector = {0.0f, 0.0f};
                 if (CurrentValue.is_array() && CurrentValue.size() == 2) {
                     Vector[0] = CurrentValue[0].get<f32>();
@@ -156,7 +156,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::Vec3: {
+            case core::FieldKind::Vector3: {
                 std::array<f32, 3> Vector = {0.0f, 0.0f, 0.0f};
                 if (CurrentValue.is_array() && CurrentValue.size() == 3) {
                     Vector[0] = CurrentValue[0].get<f32>();
@@ -173,7 +173,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::Vec4: {
+            case core::FieldKind::Vector4: {
                 std::array<f32, 4> Vector = {1.0f, 1.0f, 1.0f, 1.0f};
                 if (CurrentValue.is_array() && CurrentValue.size() == 4) {
                     for (usize Index = 0; Index < 4; ++Index) {
@@ -193,7 +193,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::Quat: {
+            case core::FieldKind::Quaternion: {
                 core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
                 if (CurrentValue.is_array() && CurrentValue.size() == 4) {
                     Rotation.w = CurrentValue[0].get<f32>();

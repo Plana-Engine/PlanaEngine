@@ -204,8 +204,8 @@ void Runtime::StepTimelines() {
                 Animator->ExternalTimeSec = Time;
             }
             if (Discontinuity) {
-                if (auto* Runtime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
-                    anim::ResetSpringBoneSimulation(Runtime->SpringSim);
+                if (auto* AnimationRuntime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
+                    anim::ResetSpringBoneSimulation(AnimationRuntime->SpringSim);
                 }
             }
         }

@@ -25,8 +25,8 @@ scripts/quick_check.sh   # run before pushing: format + clang-tidy (custom check
 
 ### CMake Workflow (Inside Developer Shell / Linux)
 ```bash
-cmake --workflow --preset <preset>   # headless-{debug,release}, windows-{debug,release}, linux-{debug,release}
-scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debug (Linux CI runs headless-{debug,release})
+cmake --workflow --preset <preset>   # headless-{debug,release,sanitize}, windows-{debug,release}, linux-{debug,release}
+scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debug (Linux CI runs headless-{debug,release,sanitize})
 ```
 
 ### Formatting (clang-format 22.1.3, enforced in CI and by CTest `plana_coding_style_check`)

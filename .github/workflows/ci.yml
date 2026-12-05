@@ -231,7 +231,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [headless-debug, headless-release]
+        # headless-sanitize: AddressSanitizer + UndefinedBehaviorSanitizer (CMakePresets.json, PLANA_ENABLE_SANITIZERS).
+        preset: [headless-debug, headless-release, headless-sanitize]
     env:
       RUN_BUILD: ${{ needs.changes.outputs.code != 'false' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU

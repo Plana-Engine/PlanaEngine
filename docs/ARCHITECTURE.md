@@ -426,6 +426,8 @@ PlanaEngine/
 
 ### `tests-with-every-change`: 테스트와 CI 검사
 - 빌드는 경고를 오류로 다루고 clang-tidy를 돌립니다. 로컬에 clang-tidy 22가 없으면 경고만 남기고 건너뛰며, `custom-explicit-numeric-type` 같은 사용자 정의 검사(`cmake/ClangTidyCustomChecks.yaml`)는 그 기능을 지원하는 clang-tidy에서만 돕니다.
+- GCC·Clang 빌드는 `-Wall -Wextra -Wpedantic`에 더해 `-Wshadow`(멤버·바깥 이름을 가리는 지역 이름)와 `-Wconversion -Wsign-conversion`(값이나 부호가 바뀔 수 있는 암시적 변환)을 켭니다. 생성자 인자는 멤버와 같은 이름 대신 `In` 접두사(`Skeleton(InSkeleton)`)를 쓰고, 변환은 `static_cast`로 적습니다. MSVC는 `/W4`가 같은 종류를 잡습니다.
+- Linux CI의 `headless-sanitize` 프리셋은 AddressSanitizer + UndefinedBehaviorSanitizer로 모든 테스트를 돌립니다(`PLANA_ENABLE_SANITIZERS`). 메모리 오류·정의되지 않은 동작·누수는 테스트 실패입니다. 누수 예외([cmake/LeakSanitizerSuppressions.txt](../cmake/LeakSanitizerSuppressions.txt))에는 Vulkan 로더·Lavapipe 같은 외부 드라이버만 넣고 엔진 코드는 넣지 않습니다.
 - Linux CI는 항상 clang-tidy 22를 돌립니다. PR 실행은 입력이 바뀌지 않은 파일의 캐시 결과를 재사용하고 main 푸시는 모든 파일을 검사하므로, 초록 CI가 기준 결과입니다.
 - CI의 "Duplicate code report" 작업은 jscpd로 복사된 코드 블록을 작업 요약에 보고만 하고 실패하지 않습니다(`scripts/ci/duplicate_report.py`, 로컬에서도 같은 명령). 목록은 힌트입니다. 두 사본이 항상 같아야 하는 규칙일 때만 한 소유 함수로 합치고, 지금 모양만 비슷한 코드를 억지로 추상화하지 않습니다.
 - GPU나 필요한 `Runtime`을 띄우지 못한 테스트는 `PLANA_TEST_GPU_UNAVAILABLE(Reason)`([tests/TestGpu.h](../tests/TestGpu.h))을 부릅니다. 로컬에서는 건너뜀으로 보고되고, `PLANA_REQUIRE_GPU=1`을 켠 CI 러너(Linux Lavapipe)에서는 실패합니다. `SUCCEED`/`WARN` 뒤 `return`은 GPU가 없을 때 통과로 보여 회귀를 숨기므로 쓰지 않습니다.
