@@ -332,11 +332,9 @@ flowchart TD
 매일 쓰는 빌드·테스트·포맷 명령은 [AGENTS.md](../AGENTS.md) 1절에 있고, 나머지 실행 명령은 여기 모읍니다.
 
 ```powershell
-# Release build + 1080p >= 60 FPS gates (M3 PBR/CSM/IBL, M6 Toon/SpringBone/post-process, M8 night stage timeline)
+# Release build + 1080p >= 60 FPS gates (-Benchmark Pbr | Toon | Stage, default All)
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
-powershell -ExecutionPolicy Bypass -File scripts/benchmark_m3.ps1
-powershell -ExecutionPolicy Bypass -File scripts/benchmark_m6.ps1
-powershell -ExecutionPolicy Bypass -File scripts/benchmark_m8.ps1
+powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 
 # Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
 .\run_plana.bat -NonInteractive

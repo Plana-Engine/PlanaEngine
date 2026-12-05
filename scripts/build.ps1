@@ -13,18 +13,8 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
-if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue) -or -not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (-not (Test-Path $vswhere)) {
-        throw "vswhere.exe not found and cl.exe/cmake.exe are not in PATH."
-    }
-    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if (-not $vsPath) {
-        throw "Visual Studio with C++ x64 tools not found."
-    }
-    $devShell = Join-Path $vsPath "Common7\Tools\Launch-VsDevShell.ps1"
-    & $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-}
+. (Join-Path $PSScriptRoot "build_helpers.ps1")
+Enter-VsDevShellIfNeeded
 
 # On an interactive console, Ninja's "[N/M] <step>" lines collapse into one updating line
 # ("빌드 중  42% (123/290) foo.cpp.obj"). Every other line (warnings, errors, test output) is

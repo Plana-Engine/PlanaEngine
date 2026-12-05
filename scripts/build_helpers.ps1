@@ -1,0 +1,53 @@
+<#
+.SYNOPSIS
+    Build helpers shared by the Windows scripts (dot-source: . "$PSScriptRoot\build_helpers.ps1").
+#>
+
+# Enters the Visual Studio x64 developer environment when cl.exe or cmake.exe is not on PATH.
+# Throws when Visual Studio with the C++ x64 tools is not installed.
+function Enter-VsDevShellIfNeeded {
+    if ((Get-Command cl.exe -ErrorAction SilentlyContinue) -and (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
+        return
+    }
+    $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $VsWhere)) {
+        throw "vswhere.exe not found and cl.exe/cmake.exe are not in PATH."
+    }
+    $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $VsPath) {
+        throw "Visual Studio with C++ x64 tools not found."
+    }
+    & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+}
+
+# Newest file the executables are built from (C++/Slang sources, CMake files, vcpkg manifest, game
+# descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable older
+# than this was built before the pulled changes; running it anyway runs old code against new content.
+function Get-NewestSourceFile {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    $Extensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
+    $Files = @(Get-ChildItem -File -Path $RepoRoot -Filter "*.json" |
+        Where-Object { $_.Name -in @("CMakePresets.json", "vcpkg.json") })
+    $Files += @(Get-ChildItem -File -Path $RepoRoot -Filter "CMakeLists.txt")
+    foreach ($Dir in @("engine", "tools", "games", "cmake")) {
+        $Path = Join-Path $RepoRoot $Dir
+        if (-not (Test-Path $Path)) { continue }
+        $Files += @(Get-ChildItem -File -Recurse -Path $Path |
+            Where-Object {
+                $Extensions -contains $_.Extension -and
+                ($_.Extension -ne ".json" -or $_.Name -eq "plana_project.json") -and
+                ($_.Extension -ne ".txt" -or $_.Name -eq "CMakeLists.txt") -and
+                # Game content (scenes, tuning) is data, read at run time; never a reason to rebuild.
+                $_.FullName -notmatch '\\games\\[^\\]+\\content\\'
+            })
+    }
+    return $Files | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+
+# True when $Exe is missing or older than the newest source file.
+function Test-ExeStale {
+    param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$RepoRoot)
+    if (-not (Test-Path $Exe)) { return $true }
+    $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot
+    return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
+}
