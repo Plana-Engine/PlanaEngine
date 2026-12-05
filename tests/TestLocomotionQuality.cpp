@@ -334,7 +334,38 @@ TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][foot
     CHECK(State.RightFoot.Locked);
     CHECK(std::abs(ModelPosition(Model, 5).z) < 0.02f);
     CHECK(std::abs(ModelPosition(Model, 8).z) < 0.02f);
-    CHECK(HighestLeftM > 0.01f);
+    // A step, not a shuffle: the foot clears the floor.
+    CHECK(HighestLeftM > 0.03f);
+}
+
+TEST_CASE("A released foot catching up with the clip lifts off the floor", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    // The test leg has no toes and its ankle rests 10 cm up: a high clearance makes the swing lift show.
+    const anim::FootLockComponent Settings{.SwingClearanceM = 0.2f};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // The clip's feet glide forward along the floor at 1.2 m/s, slow enough to stay pinned until the pin is too far
+    // behind. The released foot then catches up faster than the clip's foot moves, and that is a step, not a drag.
+    f32 HighestLeftM = 0.0f;
+    bool Released = false;
+    for (int Tick = 0; Tick < 40; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = 1.2f * DeltaSec * static_cast<f32>(std::max(0, Tick - 5));
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const f32 AnimatedAnkleM = ModelPosition(Model, 5).y;
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        Released = Released || (Tick > 5 && !State.LeftFoot.Locked);
+        if (Released) {
+            HighestLeftM = std::max(HighestLeftM, ModelPosition(Model, 5).y - AnimatedAnkleM);
+        }
+    }
+    REQUIRE(Released);
+    CHECK(HighestLeftM > 0.02f);
 }
 
 TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim][footlock]") {

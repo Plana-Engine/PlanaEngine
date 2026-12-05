@@ -35,7 +35,7 @@ constexpr f32 StandingSpeedMps = 0.1f;
 constexpr f32 SettleDelaySec = 0.15f;
 constexpr f32 SettleHalfLifeSec = 0.09f;
 constexpr f32 SettledDistanceM = 0.01f;
-constexpr f32 SettleLiftPerM = 0.5f;
+constexpr f32 SettleLiftPerM = 2.0f;
 
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
@@ -205,8 +205,17 @@ void UpdateFootLock(
         }
         f32 LiftGoalM = 0.0f;
         if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
-            const f32 Swing =
-                glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
+            // A released foot catching up with the clip moves faster than the clip's own foot: it swings as fast as
+            // it is shown moving, so it does not drag along the floor.
+            const core::Vec3 ReleasePlanarMps{Foot.ReleaseVelocityMps.x, 0.0f, Foot.ReleaseVelocityMps.z};
+            const core::Vec3 AnimatedPlanarMps =
+                PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld) / Frame.DeltaSec;
+            const f32 ShownSpeedMps = std::max(SpeedMps, glm::length(AnimatedPlanarMps + ReleasePlanarMps));
+            const f32 Swing = glm::smoothstep(
+                Settings.ContactSpeedMps,
+                Settings.ContactSpeedMps * FullSwingSpeedRatio,
+                ShownSpeedMps
+            );
             const f32 SinkMps = std::min(0.0f, SupportHeightM - Foot.PreviousHeightM) / Frame.DeltaSec;
             const f32 HeightAheadM = std::max(0.0f, SupportHeightM + (SinkMps * LiftLookaheadSec));
             LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportHeightM, HeightAheadM));
