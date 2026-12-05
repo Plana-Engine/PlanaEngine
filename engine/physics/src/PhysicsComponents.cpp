@@ -16,13 +16,8 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "Static, Kinematic, or Dynamic simulation behavior"
             )
             .EnumField("Layer", &RigidBodyComponent::Layer, ReplicatedDefault, "Collision filtering layer")
-            .Field(
-                "MassKg",
-                &RigidBodyComponent::MassKg,
-                core::FieldFlags::Default,
-                "Body mass in kilograms (> 0 for Dynamic bodies)"
-            )
-            .AtLeast(0.0)
+            .Field("MassKg", &RigidBodyComponent::MassKg, core::FieldFlags::Default, "Body mass in kilograms")
+            .AtLeast(0.05)
             .Step(0.1)
             .Field(
                 "LinearDamping",

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <compare>
 
 #include "plana/core/Types.h"
@@ -71,6 +72,20 @@ struct Radians {
 
 [[nodiscard]] constexpr Degrees ToDegrees(Radians Angle) {
     return Degrees{Angle.Value * static_cast<f32>(57.295779513082320876798154814105)};
+}
+
+// The same angle wrapped into [-180, 180] degrees.
+[[nodiscard]] inline Degrees WrapSigned(Degrees Angle) noexcept {
+    return Degrees{std::remainder(Angle.Value, 360.0f)};
+}
+
+// The same angle wrapped into [-pi, pi] radians; the f32 form is for math code that keeps radians in plain floats.
+[[nodiscard]] inline f32 WrapSignedRad(f32 AngleRad) noexcept {
+    return std::remainder(AngleRad, 6.28318530717958647692f);
+}
+
+[[nodiscard]] inline Radians WrapSigned(Radians Angle) noexcept {
+    return Radians{WrapSignedRad(Angle.Value)};
 }
 
 }  // namespace plana::core

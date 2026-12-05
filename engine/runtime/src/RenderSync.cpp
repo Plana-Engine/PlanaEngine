@@ -895,9 +895,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.Camera.WorldOrigin = Transform.Position;
                 Scene.Camera.Forward = Transform.GetForward();
                 Scene.Camera.Up = Transform.GetUp();
-                Scene.Camera.FovYRadians =
-                    core::ToRadians(std::clamp(Camera.FovYDegrees, core::Degrees{5.0f}, core::Degrees{150.0f})).Value;
-                Scene.Camera.NearPlane = std::max(0.01f, Camera.NearPlane);
+                Scene.Camera.FovYRadians = core::ToRadians(Camera.FovYDegrees).Value;
+                Scene.Camera.NearPlane = Camera.NearPlane;
                 Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Camera.FarPlane);
 
                 // Lens / focus: smoothed tracking distance when evaluated, else the raw target or
@@ -911,9 +910,9 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                     }
                 }
                 Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
-                Scene.PostProcess.DepthOfField.ApertureFStop = std::clamp(Camera.ApertureFStop, 0.5f, 64.0f);
-                Scene.PostProcess.DepthOfField.SensorHeightMm = std::clamp(Camera.SensorHeightMm, 4.0f, 100.0f);
-                Scene.PostProcess.CameraExposureEv100 = std::clamp(Camera.ExposureEv100, -10.0f, 30.0f);
+                Scene.PostProcess.DepthOfField.ApertureFStop = Camera.ApertureFStop;
+                Scene.PostProcess.DepthOfField.SensorHeightMm = Camera.SensorHeightMm;
+                Scene.PostProcess.CameraExposureEv100 = Camera.ExposureEv100;
                 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
                 FoundAnyCamera = true;
                 if (Camera.Primary) {

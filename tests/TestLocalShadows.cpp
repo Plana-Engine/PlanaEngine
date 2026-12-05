@@ -163,7 +163,9 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -209,7 +211,9 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot shadow test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();

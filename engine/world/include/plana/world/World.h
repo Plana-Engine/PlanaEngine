@@ -132,7 +132,6 @@ private:
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
 class World {
 public:
-    using EntityLifecycleCallback = std::function<void(EntityId, const core::Uuid&)>;
     using WorldEntityCallback = std::function<void(World&, EntityId, const core::Uuid&)>;
 
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
@@ -211,12 +210,8 @@ public:
     void QueueDestroyEntity(EntityId Entity);
     void FlushCommands();
 
-    LifecycleHookId AddOnEntityCreated(EntityLifecycleCallback Callback);
-    LifecycleHookId AddOnEntityCreated(WorldEntityCallback Callback);
-    LifecycleHookId AddOnEntityDestroyed(EntityLifecycleCallback Callback);
-    LifecycleHookId AddOnEntityDestroyed(WorldEntityCallback Callback);
+    // Calls Callback after each entity is destroyed, until the returned subscription is reset or destroyed.
     [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
-    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     // --- Access Recording (SystemScheduler access check) ---
     // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
@@ -280,12 +275,24 @@ public:
         return Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
     }
 
+    // The entity's component, added with default values first when it has none (an existing one is kept as is).
+    template <ReflectableComponent ComponentType>
+    ComponentType& GetOrAdd(EntityId Entity) {
+        if (auto* Existing = TryGet<ComponentType>(Entity)) {
+            RecordTypedWrite<ComponentType>();
+            return *Existing;
+        }
+        return AddOrReplace<ComponentType>(Entity);
+    }
+
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool Has(EntityId Entity) const noexcept {
         const auto* Pool = FindPool<ComponentType>();
         return Pool != nullptr && Pool->Contains(Entity);
     }
 
+    // nullptr when the entity is invalid, destroyed (stale generation) or has no such component, so callers need no
+    // IsValid()/IsAlive() check first.
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
         auto* Pool = FindPool<ComponentType>();
@@ -489,6 +496,10 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    friend class WorldLifecycleSubscription;
+
+    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
+
     template <ReflectableComponent ComponentType>
     void RecordTypedAccess() const {
         if (AccessRecorder != nullptr) {
@@ -536,7 +547,6 @@ private:
     std::shared_ptr<World*> AliveToken;
     LifecycleHookId NextHookId = 1;
     std::vector<EntityId> PendingDestroys;
-    std::vector<LifecycleHookEntry> OnCreatedCallbacks;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     u32 IterationLockDepth = 0;
     WorldAccessRecorder* AccessRecorder = nullptr;

@@ -60,12 +60,11 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
         EngineEntry.EditProfileFunction =
             [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
-                world::EngineTuningParams& Params = Self->Tuning.GetEngineParamsMutable();
-                if (EditCallback(&Params)) {
-                    Self->Tuning.BumpRevision();
-                    return true;
-                }
-                return false;
+                bool Edited = false;
+                Self->Tuning.EditEngineParams([&](world::EngineTuningParams& Params) {
+                    Edited = EditCallback(&Params);
+                });
+                return Edited;
             };
         Self->TuningRegistry.RegisterDomain(std::move(EngineEntry));
     }

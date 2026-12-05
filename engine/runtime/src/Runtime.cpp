@@ -83,8 +83,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     if (!PlatformRef.SetMouseLocked(true)) {
         return;
     }
-    const auto MouseLeftBit = static_cast<usize>(platform::KeyCode::MouseLeft);
-    Input.KeysPressedMask[MouseLeftBit / 64u] &= ~(1ULL << (MouseLeftBit % 64u));
+    Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
@@ -863,8 +862,7 @@ bool Runtime::StepFrame() {
         if (TickOffset == 0) {
             TickRigLookDelta = Self->Latch.ConsumeInto(Context.Input);
         } else {
-            Context.Input.KeysPressedMask = {};
-            Context.Input.KeysReleasedMask = {};
+            Context.Input.ClearKeyTransitions();
             Context.Input.ScrollDelta = 0.0f;
         }
 
@@ -932,8 +930,7 @@ bool Runtime::StepFrame() {
         InvokeStage(FrameStage::Animation, Context);
         CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
 
-        Context.Input.KeysPressedMask = {};
-        Context.Input.KeysReleasedMask = {};
+        Context.Input.ClearKeyTransitions();
         ++Self->Stats.SimTicksExecuted;
     }
 

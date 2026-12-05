@@ -16,7 +16,7 @@ namespace {
     core::Quat ModelRotation = Skeleton.Joints[JointIndex].BindRotation;
     i32 ParentIndex = Skeleton.Joints[JointIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, JointCount) && GuardHops < JointCount) {
+    while (IsValidJointIndex(ParentIndex, JointCount) && GuardHops < JointCount) {
         ModelRotation = glm::normalize(Skeleton.Joints[static_cast<usize>(ParentIndex)].BindRotation * ModelRotation);
         ParentIndex = Skeleton.Joints[static_cast<usize>(ParentIndex)].ParentIndex;
         ++GuardHops;
@@ -93,7 +93,7 @@ void ComputeModelAndSkinningMatrices(
         ScratchVisitState[JIndex] = 1u;
         const i32 ParentIndex = Skeleton.Joints[JIndex].ParentIndex;
         const core::Mat4 LocalMatrix = LocalPoses[JIndex].ToMatrix();
-        if (ParentIndex >= 0 && std::cmp_less(ParentIndex, JointCount)) {
+        if (IsValidJointIndex(ParentIndex, JointCount)) {
             Self(Self, static_cast<usize>(ParentIndex));
             OutModelMatrices[JIndex] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
         } else {
@@ -243,7 +243,7 @@ bool SolveTwoBoneIk(
     }
 
     const i32 RootParent = Skeleton.Joints[RootIndex].ParentIndex;
-    const core::Quat ParentModelRotation = (RootParent >= 0 && std::cmp_less(RootParent, JointCount))
+    const core::Quat ParentModelRotation = (IsValidJointIndex(RootParent, JointCount))
         ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(RootParent)])
         : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 
@@ -265,7 +265,7 @@ bool SolveTwoBoneIk(
     // 3. Optional EndJoint alignment (ankle pitch/roll to ground normal or hand grip rotation).
     if (Target.AlignEndNormal || (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f)) {
         const i32 EndParent = Skeleton.Joints[EndIndex].ParentIndex;
-        const core::Quat EndParentModelRotation = (EndParent >= 0 && std::cmp_less(EndParent, JointCount))
+        const core::Quat EndParentModelRotation = (IsValidJointIndex(EndParent, JointCount))
             ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EndParent)])
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 
@@ -346,7 +346,7 @@ bool SolveLookAtIk(
 
     // Character faces +Z in model space; decompose desired look direction into clamped yaw/pitch.
     const core::Vec3 Direction = ToTarget / Distance;
-    const f32 RawYaw = std::atan2(Direction.x, Direction.z);
+    const f32 RawYaw = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 RawPitch = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
 
@@ -395,7 +395,7 @@ bool SolveLookAtIk(
 
         const core::Quat CurrentModel = core::ExtractRotation(InOutModelMatrices[UIndex]);
         const i32 PIndex = Skeleton.Joints[UIndex].ParentIndex;
-        const core::Quat ParentModel = (PIndex >= 0 && std::cmp_less(PIndex, JointCount))
+        const core::Quat ParentModel = (IsValidJointIndex(PIndex, JointCount))
             ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(PIndex)])
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Quat DesiredModel = glm::normalize(DeltaModel * CurrentModel);
@@ -409,8 +409,8 @@ bool SolveLookAtIk(
         );
     };
 
-    const bool HasChest = Target.UpperChestJointIndex >= 0 && std::cmp_less(Target.UpperChestJointIndex, JointCount);
-    const bool HasNeck = Target.NeckJointIndex >= 0 && std::cmp_less(Target.NeckJointIndex, JointCount);
+    const bool HasChest = IsValidJointIndex(Target.UpperChestJointIndex, JointCount);
+    const bool HasNeck = IsValidJointIndex(Target.NeckJointIndex, JointCount);
 
     const f32 ChestShare = HasChest ? 0.15f : 0.0f;
     const f32 NeckShare = HasNeck ? 0.35f : 0.0f;
@@ -425,7 +425,7 @@ bool SolveLookAtIk(
     const f32 EyePitch = std::clamp(RawPitch - ClampedPitch, -0.18f, 0.18f);
     if (std::abs(EyeYaw) > 1e-3f || std::abs(EyePitch) > 1e-3f) {
         for (const i32 EyeIndex : {Target.LeftEyeJointIndex, Target.RightEyeJointIndex}) {
-            if (EyeIndex >= 0 && std::cmp_less(EyeIndex, JointCount)) {
+            if (IsValidJointIndex(EyeIndex, JointCount)) {
                 const auto UEye = static_cast<usize>(EyeIndex);
                 const core::Quat EyeDelta = glm::normalize(
                     glm::angleAxis(EyeYaw * EffectiveWeight, core::Vec3{0.0f, 1.0f, 0.0f}) *
@@ -433,7 +433,7 @@ bool SolveLookAtIk(
                 );
                 const core::Quat CurrentEyeModel = core::ExtractRotation(InOutModelMatrices[UEye]);
                 const i32 EPIndex = Skeleton.Joints[UEye].ParentIndex;
-                const core::Quat EParentModel = (EPIndex >= 0 && std::cmp_less(EPIndex, JointCount))
+                const core::Quat EParentModel = (IsValidJointIndex(EPIndex, JointCount))
                     ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EPIndex)])
                     : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
                 InOutLocalPoses[UEye].Rotation =

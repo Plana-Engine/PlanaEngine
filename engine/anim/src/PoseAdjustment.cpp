@@ -35,7 +35,7 @@ void ExtractRootMotion(
     // Clip-frame deltas are exact in the clip's authoring frame. At segment start the character
     // frame is already turned by (SegmentStartYaw - YBase) relative to that frame, so rotate back.
     const auto RebaseSegment = [&](const core::Vec3& ClipDelta, f32 SegmentStartYaw) -> core::Vec3 {
-        return glm::angleAxis(-WrapAnglePi(SegmentStartYaw - YBase), UpAxis) * ClipDelta;
+        return glm::angleAxis(-core::WrapSignedRad(SegmentStartYaw - YBase), UpAxis) * ClipDelta;
     };
 
     core::Vec3 TotalDelta{0.0f, 0.0f, 0.0f};
@@ -57,7 +57,7 @@ void ExtractRootMotion(
                 const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
                 const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
-                TotalYawDelta = WrapAnglePi(Y1 - Y0);
+                TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
             } else {
                 // Loop wrap: [T0 -> End] continues the previous cycle, [Start -> T1] begins a new
                 // cycle whose authoring frame is the old one turned by the full-cycle yaw.
@@ -70,13 +70,13 @@ void ExtractRootMotion(
                 const f32 YStart =
                     ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
                 const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
-                const f32 TailYaw = WrapAnglePi(YEnd - Y0);
+                const f32 TailYaw = core::WrapSignedRad(YEnd - Y0);
                 const core::Vec3 TailDelta = RebaseSegment(PEnd - P0, Y0);
                 // The new cycle's authoring frame sits TailYaw ahead of this tick's character
                 // frame (the tail turn is applied by the same root update).
                 const core::Vec3 HeadDelta = glm::angleAxis(TailYaw, UpAxis) * RebaseSegment(P1 - PStart, YStart);
                 TotalDelta = TailDelta + HeadDelta;
-                TotalYawDelta = TailYaw + WrapAnglePi(Y1 - YStart);
+                TotalYawDelta = TailYaw + core::WrapSignedRad(Y1 - YStart);
             }
         } else {
             const f32 T0 = std::clamp(RootPreviousEvaluationTime, 0.0f, ClipDuration);
@@ -88,7 +88,7 @@ void ExtractRootMotion(
                 const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
                 const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
-                TotalYawDelta = WrapAnglePi(Y1 - Y0);
+                TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
             }
         }
     }
@@ -113,7 +113,7 @@ void ExtractRootMotion(
 
         if (ClipDuration > 1e-4f) {
             const f32 YCurrent = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
-            const f32 RelativeYaw = WrapAnglePi(YCurrent - YBase);
+            const f32 RelativeYaw = core::WrapSignedRad(YCurrent - YBase);
             if (std::abs(RelativeYaw) > 1e-4f) {
                 core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
                 core::Vec3 UnusedScale{1.0f, 1.0f, 1.0f};
@@ -430,8 +430,8 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
-    const f32 LowestM = -(std::max(0.0f, Foot->MaxPelvisDropM) + 0.17f);
-    const f32 HighestM = std::max(0.0f, Foot->MaxPelvisRaiseM);
+    const f32 LowestM = -(Foot->MaxPelvisDropM + 0.17f);
+    const f32 HighestM = Foot->MaxPelvisRaiseM;
     f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
@@ -481,7 +481,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         // The probe only decides the height: the planar position follows this tick's animated foot (the probed one is
         // last tick's shown foot, and chasing it drags the foot behind the clip).
         const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
-        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - std::max(0.0f, Foot.SoleHeightM));
+        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - Foot.SoleHeightM);
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
     const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;

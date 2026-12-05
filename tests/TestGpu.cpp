@@ -12,6 +12,7 @@
 #include <system_error>
 
 #include "plana/core/Log.h"
+#include "plana/platform/Process.h"
 
 namespace plana::test {
 namespace {
@@ -27,26 +28,6 @@ CapturedLog& GetCapturedLog() {
     static CapturedLog Log;
     return Log;
 }
-
-}  // namespace
-
-std::string ReadEnvironmentVar(const char* Name) {
-#if defined(_WIN32)
-    char* Buffer = nullptr;
-    usize Length = 0;
-    if (_dupenv_s(&Buffer, &Length, Name) == 0 && Buffer != nullptr) {
-        std::string Result(Buffer);
-        std::free(Buffer);
-        return Result;
-    }
-    return {};
-#else
-    const char* Value = std::getenv(Name);
-    return Value != nullptr ? std::string(Value) : std::string{};
-#endif
-}
-
-namespace {
 
 // Records warnings and errors of the running test case. The sink is added per test case (not once per run)
 // because tests may call `Logger::ClearSinks()`.
@@ -89,12 +70,12 @@ private:
 CATCH_REGISTER_LISTENER(LogCaptureListener)
 
 bool IsGpuRequired() {
-    const std::string Value = ReadEnvironmentVar("PLANA_REQUIRE_GPU");
+    const std::string Value = platform::ReadEnvironmentVariable("PLANA_REQUIRE_GPU");
     return !Value.empty() && Value != "0";
 }
 
 bool IsGoldenCaptureRequested() {
-    const std::string Value = ReadEnvironmentVar("PLANA_CAPTURE_GOLDENS");
+    const std::string Value = platform::ReadEnvironmentVariable("PLANA_CAPTURE_GOLDENS");
     return !Value.empty() && Value != "0";
 }
 
@@ -140,7 +121,7 @@ double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::Imag
 }
 
 std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image) {
-    const std::string Directory = ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR");
+    const std::string Directory = platform::ReadEnvironmentVariable("PLANA_TEST_IMAGE_DIR");
     if (Directory.empty() || !Image.IsValid()) {
         return {};
     }
@@ -151,7 +132,7 @@ std::filesystem::path SaveTestImage(std::string_view FileStem, const render::Ima
 }
 
 bool IsTestImageDirectorySet() {
-    return !ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR").empty();
+    return !platform::ReadEnvironmentVariable("PLANA_TEST_IMAGE_DIR").empty();
 }
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {

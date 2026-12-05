@@ -76,10 +76,6 @@ constexpr f32 PinnedHipsHalfLifeSec = 0.05f;
 // A foot caught while still moving comes to rest with this half-life instead of stopping in one tick.
 constexpr f32 PinStopHalfLifeSec = 0.025f;
 
-bool IsValidJoint(i32 Index, usize Count) noexcept {
-    return Index >= 0 && std::cmp_less(Index, Count);
-}
-
 core::Quat ParentModelRotation(
     const asset::SkeletonAssetData& Skeleton,
     i32 JointIndex,
@@ -89,7 +85,7 @@ core::Quat ParentModelRotation(
     const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
     i32 Parent = Skeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex;
     usize Hops = 0;
-    while (IsValidJoint(Parent, Count) && Hops < Count) {
+    while (IsValidJointIndex(Parent, Count) && Hops < Count) {
         Rotation = Pose[static_cast<usize>(Parent)].Rotation * Rotation;
         Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
         ++Hops;
@@ -104,7 +100,7 @@ void RotateJointInModelSpace(
     const core::Quat& ModelDelta,
     std::vector<JointLocalTransform>& Pose
 ) noexcept {
-    if (!IsValidJoint(JointIndex, std::min(Skeleton.Joints.size(), Pose.size()))) {
+    if (!IsValidJointIndex(JointIndex, std::min(Skeleton.Joints.size(), Pose.size()))) {
         return;
     }
     const core::Quat Parent = ParentModelRotation(Skeleton, JointIndex, Pose);
@@ -200,7 +196,7 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     i32 Joint = JointIndex;
     usize Hops = 0;
-    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
         ++Hops;
@@ -216,7 +212,7 @@ core::Quat FlatFootRotation(
     const core::Vec3& AnkleToBall
 ) noexcept {
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
-    if (!IsValidJoint(Leg.Toes, Skeleton.Joints.size())) {
+    if (!IsValidJointIndex(Leg.Toes, Skeleton.Joints.size())) {
         return Identity;
     }
     const asset::SkeletonJointDescription& Toes = Skeleton.Joints[static_cast<usize>(Leg.Toes)];
@@ -238,7 +234,8 @@ core::Quat FlatFootRotation(
 }
 
 bool HasLeg(const LegJoints& Leg, usize Count) noexcept {
-    return IsValidJoint(Leg.Thigh, Count) && IsValidJoint(Leg.Calf, Count) && IsValidJoint(Leg.Foot, Count);
+    return IsValidJointIndex(Leg.Thigh, Count) && IsValidJointIndex(Leg.Calf, Count) &&
+        IsValidJointIndex(Leg.Foot, Count);
 }
 
 void UpdateFootLock(
@@ -255,7 +252,7 @@ void UpdateFootLock(
     std::vector<u8>& VisitState,
     f32& OutHipsDropM
 ) {
-    const bool HasBall = IsValidJoint(Leg.Toes, ModelMatrices.size());
+    const bool HasBall = IsValidJointIndex(Leg.Toes, ModelMatrices.size());
     const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
     const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
     const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
@@ -475,14 +472,14 @@ void MoveHipsOverFeet(
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
     const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
-    if (!IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) || !HasLeg(Right, Count)) {
+    if (!IsValidJointIndex(Joints.Hips, Count) || !HasLeg(Left, Count) || !HasLeg(Right, Count)) {
         return;
     }
     const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
     const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
     const auto HipsIndex = static_cast<usize>(Joints.Hips);
     core::Vec3 LocalDrop = HipsOffset;
-    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
+    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJointIndex(Parent, Count)) {
         LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
     }
     InOutLocalPoses[HipsIndex].Translation += LocalDrop;
@@ -498,11 +495,11 @@ void MoveHipsOverFeet(
         constexpr f32 ArmHang = 1.3f;
         const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHang, SideAxis);
         for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
-            if (IsValidJoint(Arm, Count)) {
+            if (IsValidJointIndex(Arm, Count)) {
                 RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
             }
         }
-        if (IsValidJoint(Joints.Neck, Count)) {
+        if (IsValidJointIndex(Joints.Neck, Count)) {
             RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
         }
     }
@@ -599,7 +596,7 @@ void ApplyLocomotionLean(
     std::vector<JointLocalTransform>& InOutLocalPoses
 ) {
     const usize Count = std::min(Skeleton.Joints.size(), InOutLocalPoses.size());
-    if (!IsValidJoint(Joints.Spine, Count)) {
+    if (!IsValidJointIndex(Joints.Spine, Count)) {
         return;
     }
     if (Frame.DeltaSec > 0.0f) {
@@ -631,8 +628,8 @@ void ApplyLocomotionLean(
     const core::Quat Lean = glm::angleAxis(State.LeanRad.x, core::Vec3{0.0f, 0.0f, 1.0f}) *
         glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
-    const bool HasChest = IsValidJoint(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
-    const f32 SpineShare = HasChest ? std::clamp(Settings.SpineFraction, 0.0f, 1.0f) : 1.0f;
+    const bool HasChest = IsValidJointIndex(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
+    const f32 SpineShare = HasChest ? Settings.SpineFraction : 1.0f;
     RotateJointInModelSpace(Skeleton, Joints.Spine, core::SlerpShortest(Identity, Lean, SpineShare), InOutLocalPoses);
     if (HasChest) {
         RotateJointInModelSpace(
@@ -664,23 +661,19 @@ void ApplyLandingAbsorption(
             State.Airborne = false;
             // A critically damped spring kicked at speed v peaks at v / (e * damping): cap v so the drop stays in
             // range.
-            const f32 HalfLifeSec = std::max(0.02f, Settings.RecoverHalfLifeSec);
+            const f32 HalfLifeSec = Settings.RecoverHalfLifeSec;
             const f32 DampingPerSec = 2.0f * std::numbers::ln2_v<f32> / HalfLifeSec;
-            const f32 MaxKickMps = std::max(0.0f, Settings.MaxDropM) * std::numbers::e_v<f32> * DampingPerSec;
-            const f32 Running = std::clamp(
-                std::hypot(VelocityMps.x, VelocityMps.z) / std::max(0.1f, Settings.RunningSpeedMps),
-                0.0f,
-                1.0f
-            );
+            const f32 MaxKickMps = Settings.MaxDropM * std::numbers::e_v<f32> * DampingPerSec;
+            const f32 Running =
+                std::clamp(std::hypot(VelocityMps.x, VelocityMps.z) / Settings.RunningSpeedMps, 0.0f, 1.0f);
             const f32 KickMps = std::min(State.FallSpeedMps * Settings.FallSpeedFraction, MaxKickMps);
-            const f32 Hard =
-                std::clamp(2.0f * State.FallSpeedMps / std::max(0.1f, Settings.HardLandingSpeedMps) - 1.0f, 0.0f, 1.0f);
+            const f32 Hard = std::clamp(2.0f * State.FallSpeedMps / Settings.HardLandingSpeedMps - 1.0f, 0.0f, 1.0f);
             State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running * (1.0f - Hard));
             State.FallSpeedMps = 0.0f;
         }
         core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
         core::Vec3 DropVelocity{0.0f, State.LandingDropVelocityMps, 0.0f};
-        DecaySpring(Drop, DropVelocity, std::max(0.02f, Settings.RecoverHalfLifeSec), Frame.DeltaSec);
+        DecaySpring(Drop, DropVelocity, Settings.RecoverHalfLifeSec, Frame.DeltaSec);
         State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
         State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
     }
@@ -754,7 +747,7 @@ void ApplyStrideWarping(
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
-    if (!Frame.Grounded || !IsValidJoint(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
+    if (!Frame.Grounded || !IsValidJointIndex(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
         State.StrideRatio = 1.0f;
         return;
     }
@@ -974,6 +967,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
             )
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }
@@ -1036,6 +1030,7 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Planar speed at which the drop has shrunk to RunningScale"
             )
+            .AtLeast(0.1)
             .Field(
                 "RunningScale",
                 &LandingAbsorptionComponent::RunningScale,
@@ -1048,13 +1043,16 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Hard landing speed"
             )
+            .AtLeast(0.1)
             .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
+            .AtLeast(0.0)
             .Field(
                 "RecoverHalfLifeSec",
                 &LandingAbsorptionComponent::RecoverHalfLifeSec,
                 core::FieldFlags::Default,
                 "The drop halves every this many seconds once it has peaked"
             )
+            .AtLeast(0.02)
             .Field(
                 "SpineBendDegPerM",
                 &LandingAbsorptionComponent::SpineBendDegPerM,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -8,6 +9,11 @@
 #include "plana/world/Entity.h"
 
 namespace plana::anim {
+
+// True when Index names one of Count joints (-1 is the "no joint / no parent" value).
+[[nodiscard]] constexpr bool IsValidJointIndex(i32 Index, usize Count) noexcept {
+    return Index >= 0 && std::cmp_less(Index, Count);
+}
 
 struct JointLocalTransform {
     core::Vec3 Translation{0.0f, 0.0f, 0.0f};

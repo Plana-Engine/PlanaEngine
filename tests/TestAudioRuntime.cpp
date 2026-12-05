@@ -90,10 +90,14 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.SetSimulationPaused(false);
 
     // Half simulation speed: half the frames per tick.
-    Engine.GetTuning().GetEngineParamsMutable().SimulationSpeedScale = 0.5;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.SimulationSpeedScale = 0.5;
+    });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(ClockFrames(Engine) == 8800u + (4u * 400u));
-    Engine.GetTuning().GetEngineParamsMutable().SimulationSpeedScale = 1.0;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.SimulationSpeedScale = 1.0;
+    });
 
     // A playing stream advances with the clock.
     std::string Error;

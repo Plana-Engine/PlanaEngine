@@ -6,17 +6,13 @@
 namespace plana::runtime {
 
 void Runtime::Impl::InputLatch::Reset() noexcept {
-    KeysPressedMask = {};
-    KeysReleasedMask = {};
+    KeyTransitions.ClearKeyTransitions();
     ScrollDelta = 0.0f;
     RigLookDelta = core::Vec2{0.0f, 0.0f};
 }
 
 void Runtime::Impl::InputLatch::Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept {
-    for (usize Word = 0; Word < platform::KeyBitWordCount; ++Word) {
-        KeysPressedMask[Word] |= Input.KeysPressedMask[Word];
-        KeysReleasedMask[Word] |= Input.KeysReleasedMask[Word];
-    }
+    KeyTransitions.AddKeyTransitions(Input);
     ScrollDelta += Input.ScrollDelta;
     if (LatchRigLook) {
         RigLookDelta += Input.LookDelta;
@@ -24,8 +20,8 @@ void Runtime::Impl::InputLatch::Accumulate(const platform::InputFrame& Input, bo
 }
 
 core::Vec2 Runtime::Impl::InputLatch::ConsumeInto(platform::InputFrame& TickInput) noexcept {
-    TickInput.KeysPressedMask = KeysPressedMask;
-    TickInput.KeysReleasedMask = KeysReleasedMask;
+    TickInput.ClearKeyTransitions();
+    TickInput.AddKeyTransitions(KeyTransitions);
     TickInput.ScrollDelta = ScrollDelta;
     const core::Vec2 ConsumedRigLook = RigLookDelta;
     Reset();

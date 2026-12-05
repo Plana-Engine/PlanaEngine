@@ -15,6 +15,16 @@ ACCENT_ORANGE = (0.95, 0.55, 0.18, 1.0)
 GOAL_GREEN = (0.3, 0.85, 0.45, 1.0)
 
 
+def stable_uuid(base, index):
+    """Uuid 00000000-0000-4000-8000-<base + index>: the same every time a scene script runs."""
+    return f"00000000-0000-4000-8000-{base + index:012x}"
+
+
+def normalize(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return [c / length for c in v]
+
+
 class UuidAllocator:
     """Stable uuids 00000000-0000-4000-8000-<base + n>, so regenerating a scene keeps every entity's uuid."""
 
@@ -23,7 +33,7 @@ class UuidAllocator:
         self.next_index = 1
 
     def __call__(self):
-        value = f"00000000-0000-4000-8000-{self.base + self.next_index:012x}"
+        value = stable_uuid(self.base, self.next_index)
         self.next_index += 1
         return value
 

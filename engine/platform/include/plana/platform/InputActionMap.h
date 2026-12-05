@@ -153,7 +153,6 @@ public:
     [[nodiscard]] const GamepadCurveParams& GetGamepadCurve() const noexcept {
         return GamepadCurve;
     }
-    void SetGamepadCurve(const GamepadCurveParams& NewCurve);
 
     [[nodiscard]] static core::Vec2 ApplyStickDeadzoneAndCurve(
         core::Vec2 RawStick,

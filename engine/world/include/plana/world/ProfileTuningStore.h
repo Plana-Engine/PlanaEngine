@@ -52,6 +52,13 @@ struct ProfileTuningFile {
     std::string& OutError
 );
 
+namespace profile_tuning_detail {
+
+// Logs once per (domain, profile name) that a component asked for a profile the store does not have.
+void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view ProfileName, std::string_view UsedProfileName);
+
+}  // namespace profile_tuning_detail
+
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
 // with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
 // (vehicle, character, ragdoll, camera, toon/postprocess look, game modules) is one instantiation.

@@ -185,10 +185,10 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Vertical field of view in degrees"
             )
-            .Range(1.0, 179.0)
+            .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
             .Field("NearPlane", &CameraComponent::NearPlane, core::FieldFlags::Default, "Near clip distance in meters")
-            .AtLeast(0.0001)
+            .AtLeast(0.01)
             .Step(0.01)
             .Field("FarPlane", &CameraComponent::FarPlane, core::FieldFlags::Default, "Far clip distance in meters")
             .AtLeast(0.0001)
@@ -200,12 +200,19 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 "Marks the active viewpoint camera for RenderSync"
             )
             .Field(
+                "FreeFly",
+                &CameraComponent::FreeFly,
+                core::FieldFlags::Default,
+                "Moved by the free-fly controls (right mouse + WASD) while primary"
+            )
+            .Field(
                 "ExposureEv100",
                 &CameraComponent::ExposureEv100,
                 LensFlags,
                 "Camera exposure as EV100: higher = darker image (sunny day ~ 14.5, office ~ 8, night stage ~ 5). "
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
+            .Range(-10.0, 30.0)
             .EnumField(
                 "FocusMode",
                 &CameraComponent::FocusMode,
@@ -218,7 +225,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Manual focus distance along the view axis in meters (TrackTarget fallback)"
             )
-            .AtLeast(0.0)
+            .AtLeast(0.05)
             .Step(0.05)
             .Field(
                 "ApertureFStop",
@@ -226,7 +233,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Lens aperture f-number (smaller = shallower depth of field)"
             )
-            .AtLeast(0.1)
+            .Range(0.5, 64.0)
             .Step(0.1)
             .Field(
                 "SensorHeightMm",
@@ -234,11 +241,11 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Sensor height in millimeters (24 = full frame)"
             )
-            .AtLeast(0.1)
+            .Range(4.0, 100.0)
             .Step(0.5)
             .Field(
-                "FocusTargetUuid",
-                &CameraComponent::FocusTargetUuid,
+                "FocusTarget",
+                &CameraComponent::FocusTarget,
                 LensFlags,
                 "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
             )

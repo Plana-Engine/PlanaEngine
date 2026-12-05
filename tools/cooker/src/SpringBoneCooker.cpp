@@ -67,14 +67,6 @@ core::Vec3 ReadNodeLocalTranslation(const nlohmann::json& RawGltfJson, i32 NodeI
     return Vec3Or(NodeJson, "translation", Zero);
 }
 
-core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) {
-    const f32 LengthSquared = glm::dot(Direction, Direction);
-    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-12f) {
-        return Fallback;
-    }
-    return Direction / std::sqrt(LengthSquared);
-}
-
 void ExtractVrm1SpringBones(
     const nlohmann::json& RawGltfJson,
     const nlohmann::json& Extension,
@@ -146,7 +138,7 @@ void ExtractVrm1SpringBones(
                 Joint.HitRadius = std::max(0.0f, core::JsonFloatOr(JointJson, "hitRadius", 0.0f));
                 Joint.Stiffness = std::max(0.0f, core::JsonFloatOr(JointJson, "stiffness", 1.0f));
                 Joint.GravityPower = core::JsonFloatOr(JointJson, "gravityPower", 0.0f);
-                Joint.GravityDirection = SafeDirection(
+                Joint.GravityDirection = core::SafeNormalize(
                     Vec3Or(JointJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f}),
                     core::Vec3{0.0f, -1.0f, 0.0f}
                 );
@@ -222,7 +214,7 @@ void ExtractVrm0SecondaryAnimation(const nlohmann::json& Secondary, VrmRawSpring
                 core::JsonFloatOr(GroupJson, "stiffiness", core::JsonFloatOr(GroupJson, "stiffness", 1.0f))
             );
             Params.GravityPower = core::JsonFloatOr(GroupJson, "gravityPower", 0.0f);
-            Params.GravityDirection = SafeDirection(
+            Params.GravityDirection = core::SafeNormalize(
                 conventions::UnityVectorToGltf(Vec3Or(GroupJson, "gravityDir", core::Vec3{0.0f, -1.0f, 0.0f})),
                 core::Vec3{0.0f, -1.0f, 0.0f}
             );
@@ -465,7 +457,7 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                     // Extend the parent -> leaf direction by 7 cm, expressed in the leaf joint's local frame.
                     const asset::SkeletonJointDescription& Leaf = UnifiedSkeleton.Joints[LastU];
                     const core::Vec3 DirectionInParent =
-                        SafeDirection(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
+                        core::SafeNormalize(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
                     const core::Vec3 DirectionLocal = glm::inverse(Leaf.BindRotation) * DirectionInParent;
                     Destination.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
                 }

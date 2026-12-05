@@ -74,8 +74,9 @@ void SetMode(world::TuningStore& Tuning, TuningVisualizationMode Mode) {
     if (Tuning.GetEngineParams().VisualizationMode == Mode) {
         return;
     }
-    Tuning.GetEngineParamsMutable().VisualizationMode = Mode;
-    Tuning.BumpRevision();
+    Tuning.EditEngineParams([Mode](world::EngineTuningParams& Params) {
+        Params.VisualizationMode = Mode;
+    });
 }
 
 bool IsListed(i64 Value) {
@@ -125,8 +126,9 @@ void DrawVisualizationModeItems(world::TuningStore& Tuning) {
 void ShowFlagItem(world::TuningStore& Tuning, const char* Label, bool world::EngineTuningParams::* Flag) {
     bool Value = Tuning.GetEngineParams().*Flag;
     if (ImGui::MenuItem(Label, nullptr, &Value)) {
-        Tuning.GetEngineParamsMutable().*Flag = Value;
-        Tuning.BumpRevision();
+        Tuning.EditEngineParams([Flag, Value](world::EngineTuningParams& Params) {
+            Params.*Flag = Value;
+        });
     }
 }
 

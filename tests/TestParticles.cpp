@@ -791,7 +791,9 @@ template <typename ModuleType>
         if (!Session.Initialized) {
             return std::nullopt;
         }
-        Session.Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+        Session.Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Params.AutoExposureEnabled = false;
+        });
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
             REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).contains("result"));

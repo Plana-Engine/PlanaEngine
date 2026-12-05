@@ -17,6 +17,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/platform/Process.h"
 #include "plana/world/Components.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -183,7 +184,7 @@ void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Prof
 }
 
 [[nodiscard]] std::filesystem::path ReviewMovieRoot() {
-    return test::ReadEnvironmentVar("PLANA_REVIEW_MOVIE_DIR");
+    return platform::ReadEnvironmentVariable("PLANA_REVIEW_MOVIE_DIR");
 }
 
 }  // namespace
