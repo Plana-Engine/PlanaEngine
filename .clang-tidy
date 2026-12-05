@@ -1,9 +1,12 @@
+# clang-analyzer-deadcode.DeadStores is off: release builds compile asserts out, which turns every assert-only
+# `const bool Ok = ...` into a "dead store".
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   clang-analyzer-*,
   -clang-analyzer-optin.*,
+  -clang-analyzer-deadcode.DeadStores,
   cppcoreguidelines-init-variables,
   cppcoreguidelines-pro-type-member-init,
   cppcoreguidelines-slicing,

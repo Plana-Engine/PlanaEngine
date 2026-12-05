@@ -394,6 +394,9 @@ public:
                 );
             }
 
+            ScopedIterationLock(const ScopedIterationLock&) = delete;
+            ScopedIterationLock& operator=(const ScopedIterationLock&) = delete;
+
             ~ScopedIterationLock() noexcept {
                 std::apply(
                     [](auto*... Ptr) {
