@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
-worktrees, idle build folders and old capture outputs are listed as leftovers; worktrees in use or with uncommitted
-changes, recent outputs, mocap_downloads and unknown files are kept. Listing never deletes anything.
+worktrees, idle build folders and old scratch/ outputs are listed as leftovers; worktrees in use or with uncommitted
+changes, recent outputs, quick_check and unknown files are kept. Listing never deletes anything.
 Standard library and git only."""
 
 import contextlib
@@ -49,6 +49,7 @@ class CleanBuildTest(unittest.TestCase):
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
             build = os.path.join(repo, "build")
+            scratch = os.path.join(repo, "scratch")
             # Merged branch: its tip is in main.
             git(repo, "branch", "merged-work")
             git(repo, "worktree", "add", "-q", os.path.join(build, "wt_merged"), "merged-work")
@@ -64,33 +65,41 @@ class CleanBuildTest(unittest.TestCase):
 
             write(os.path.join(build, "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
             write(os.path.join(build, "windows-debug", "CMakeCache.txt"))
-            write(os.path.join(build, "captures", "old.png"), age_sec=OLD_SEC)
-            write(os.path.join(build, "captures", "new.png"))
-            write(os.path.join(build, "mocap_downloads", "take.bvh"), age_sec=OLD_SEC)
+            write(os.path.join(scratch, "captures", "old.png"), age_sec=OLD_SEC)
+            write(os.path.join(scratch, "captures", "new.png"))
+            write(os.path.join(scratch, "old_note.txt"), age_sec=OLD_SEC)
+            write(os.path.join(build, "quick_check", "tool.txt"), age_sec=OLD_SEC)
             write(os.path.join(build, "notes.txt"), age_sec=OLD_SEC)
 
             original_root = clean_build.REPO_ROOT
             clean_build.REPO_ROOT = repo
             try:
-                leftovers, kept = clean_build.collect(build, 14.0, 7.0, time.time())
-                names = sorted(os.path.relpath(item["path"], build) for item in leftovers)
-                self.assertEqual(names, sorted(["wt_merged", "old-preset", os.path.join("captures", "old.png")]))
+                leftovers, kept = clean_build.collect(build, scratch, 14.0, 7.0, time.time())
+                names = sorted(os.path.relpath(item["path"], repo) for item in leftovers)
+                expected = [
+                    os.path.join("build", "wt_merged"),
+                    os.path.join("build", "old-preset"),
+                    os.path.join("scratch", "captures", "old.png"),
+                    os.path.join("scratch", "old_note.txt"),
+                ]
+                self.assertEqual(names, sorted(expected))
                 kept_names = {os.path.relpath(item["path"], build) for item in kept}
-                for name in ("wt_active", "wt_dirty", "windows-debug", "mocap_downloads", "notes.txt"):
+                for name in ("wt_active", "wt_dirty", "windows-debug", "quick_check", "notes.txt"):
                     self.assertIn(name, kept_names)
 
                 with contextlib.redirect_stdout(io.StringIO()) as warning:
-                    clean_build.main(["--warn", "--build-dir", build])
+                    clean_build.main(["--warn", "--build-dir", build, "--scratch-dir", scratch])
                 self.assertIn("1 finished worktrees", warning.getvalue())
 
                 with contextlib.redirect_stdout(io.StringIO()) as listing:
-                    clean_build.main(["--build-dir", build])
+                    clean_build.main(["--build-dir", build, "--scratch-dir", scratch])
                 self.assertIn("old-preset", listing.getvalue())
             finally:
                 clean_build.REPO_ROOT = original_root
 
-            for name in ("wt_merged", "old-preset", os.path.join("captures", "old.png"), "wt_active", "notes.txt"):
+            for name in ("wt_merged", "old-preset", "wt_active", "notes.txt"):
                 self.assertTrue(os.path.exists(os.path.join(build, name)), name)
+            self.assertTrue(os.path.exists(os.path.join(scratch, "captures", "old.png")))
             worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
             self.assertIn("wt_merged", worktree_list.stdout)
 

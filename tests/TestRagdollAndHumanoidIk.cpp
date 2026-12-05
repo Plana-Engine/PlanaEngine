@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -13,13 +14,10 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
-#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
-#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -66,13 +64,12 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steering Hand IK", "[physics][ik][m5]") {
+TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK targets", "[physics][ik][m5]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-ik";
     Config.Mode = runtime::RuntimeMode::Headless;
@@ -83,7 +80,6 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -92,10 +88,8 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Bravo = WorldRef.FindEntityByName("Mannequin");
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
-    const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
     REQUIRE(Bravo.IsValid());
     REQUIRE(Hero.IsValid());
-    REQUIRE(Coupe.IsValid());
 
     // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on the mannequin!
     const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementComponent>(Bravo);
@@ -207,48 +201,35 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Steer
         CHECK(std::isfinite(Poses[0].Rotation.w));
     }
 
-    // 4. Enter TestCoupe -> verify Foot IK disables and Steering Wheel Hand IK rotates with steer!
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPosition64{0.0, 0.66, 4.0};
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{-1.95, 0.02, 4.0};
+    // 4. Hand IK: with full weight both hands follow their model-space targets, so raising the targets raises the
+    // hands (a game drives these targets, e.g. onto a steering wheel or a ledge).
+    const i32 LeftHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
+    const i32 RightHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
+    REQUIRE(LeftHandIndex >= 0);
+    REQUIRE(RightHandIndex >= 0);
+    const auto EvaluateHandHeights = [&]() -> core::Vec2 {
+        const std::span<const core::Mat4> Matrices = Engine.GetAnimation().FindModelSpaceMatrices(Hero);
+        return core::Vec2{
+            Matrices[static_cast<usize>(LeftHandIndex)][3].y,
+            Matrices[static_cast<usize>(RightHandIndex)][3].y,
+        };
+    };
+
+    HeroLookAt->Enabled = false;
+    HeroHand->Enabled = true;
+    HeroHand->Weight = 1.0f;
+    HeroHand->LeftTargetModel = core::Vec3{0.18f, 1.02f, 0.42f};
+    HeroHand->RightTargetModel = core::Vec3{-0.18f, 1.02f, 0.42f};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
+    const core::Vec2 LowHandHeights = EvaluateHandHeights();
 
-    {
-        platform::InputFrame EnterInput{};
-        EnterInput.SetButtonDown(platform::InputButton::Interact, true);
-        Engine.GetPlatform().InjectInput(EnterInput);
-        REQUIRE(Engine.StepFrame());
-    }
-    REQUIRE(Engine.StepFrames(26) == 26ULL);
-    REQUIRE(
-        WorldRef.TryGet<games::vehicle_sandbox::VehicleOccupantComponent>(Hero)->State ==
-        games::vehicle_sandbox::VehicleOccupantState::Driving
-    );
-    CHECK(HeroHand->Weight > 0.85f);
-    CHECK(WorldRef.TryGet<anim::FootPlacementComponent>(Hero)->Weight < 0.15f);
+    HeroHand->LeftTargetModel.y += 0.2f;
+    HeroHand->RightTargetModel.y += 0.2f;
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    const core::Vec2 HighHandHeights = EvaluateHandHeights();
 
-    for (int Tick = 0; Tick < 12; ++Tick) {
-        platform::InputFrame SteerLeft{};
-        SteerLeft.MoveAxis.x = -1.0f;
-        Engine.GetPlatform().InjectInput(SteerLeft);
-        REQUIRE(Engine.StepFrame());
-    }
-    const f32 LeftHandYSteerNegative = HeroHand->LeftTargetModel.y;
-    const f32 RightHandYSteerNegative = HeroHand->RightTargetModel.y;
-
-    for (int Tick = 0; Tick < 20; ++Tick) {
-        platform::InputFrame SteerRight{};
-        SteerRight.MoveAxis.x = 1.0f;
-        Engine.GetPlatform().InjectInput(SteerRight);
-        REQUIRE(Engine.StepFrame());
-    }
-    const f32 LeftHandYSteerPosition = HeroHand->LeftTargetModel.y;
-    const f32 RightHandYSteerPosition = HeroHand->RightTargetModel.y;
-
-    CHECK(std::abs(LeftHandYSteerPosition - LeftHandYSteerNegative) > 0.05f);
-    CHECK(
-        (LeftHandYSteerPosition - LeftHandYSteerNegative) * (RightHandYSteerPosition - RightHandYSteerNegative) < 0.0f
-    );
+    CHECK(HighHandHeights.x - LowHandHeights.x > 0.1f);
+    CHECK(HighHandHeights.y - LowHandHeights.y > 0.1f);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -419,16 +400,12 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE(
-    "M5 Hitbox query layer, vehicle-impact Jolt Ragdoll trigger, & settled Get-Up recovery",
-    "[physics][ragdoll][m5]"
-) {
+TEST_CASE("M5 Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll][m5]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-ragdoll";
     Config.Mode = runtime::RuntimeMode::Headless;
@@ -439,7 +416,6 @@ TEST_CASE(
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &VehicleModule;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -488,23 +464,15 @@ TEST_CASE(
     // Falling dynamic prop fell right through the y=2.0 Hitbox sphere down toward the floor!
     CHECK(WorldRef.TryGet<world::TransformComponent>(FallingProp)->Position.Y < 1.2);
 
-    // 2. High-speed vehicle impact triggers 11-limb JPH::Ragdoll -> settles -> GetUp recovery!
+    // 2. A hard hit (the impulse a car at 15 m/s gives a pedestrian) triggers the 11-limb JPH::Ragdoll -> settles ->
+    // GetUp recovery! Deciding that a hit knocks a character down is game logic; the engine only acts on the request.
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
-    const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
     REQUIRE(Hero.IsValid());
-    REQUIRE(Coupe.IsValid());
 
     auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroRagdoll != nullptr);
-    // VehicleSandboxModule adds PedestrianImpact to every ragdoll entity on scene load.
-    REQUIRE(WorldRef.TryGet<games::vehicle_sandbox::PedestrianImpactComponent>(Hero) != nullptr);
     HeroRagdoll->AutoRecoverWhenSettled = true;
     {
-        games::vehicle_sandbox::PedestrianImpactTuningParams FastImpact =
-            VehicleModule.GetImpactTuning().GetProfile("default");
-        FastImpact.ImpactSpeedThresholdMps = 6.0f;
-        VehicleModule.GetImpactTuning().SetProfile("fast_test", FastImpact);
-
         physics::RagdollTuningParams FastTestProfile = Physics.GetRagdollTuning().GetProfile("default");
         FastTestProfile.MinActiveDurationSec = 0.35f;
         FastTestProfile.SettleRequiredDurationSec = 0.30f;
@@ -513,16 +481,10 @@ TEST_CASE(
         HeroRagdoll->TuningProfile = "fast_test";
     }
 
-    // Position Hero at [0, 0.02, 12.0] and launch unmanned TestCoupe from [0, 0.66, 2.5] at 15 m/s!
     WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{0.0, 0.02, 12.0};
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Position = core::WorldPosition64{0.0, 0.66, 2.5};
-    WorldRef.TryGet<world::TransformComponent>(Coupe)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    auto* CoupeVehicle = WorldRef.TryGet<physics::VehicleComponent>(Coupe);
-    REQUIRE(CoupeVehicle != nullptr);
-    CoupeVehicle->ParkingBrakeEngaged = false;
-    CoupeVehicle->ThrottleInput = 1.0f;
     REQUIRE(Engine.StepFrame());
-    Physics.AddImpulse(Coupe, core::Vec3{0.0f, 0.0f, 1420.0f * 15.0f});
+    HeroRagdoll->TriggerRequested = true;
+    HeroRagdoll->PendingImpulseNs = core::Vec3{0.0f, 400.0f, 1000.0f};
 
     bool TriggeredActiveRagdoll = false;
     for (int Tick = 0; Tick < 90; ++Tick) {
@@ -539,10 +501,7 @@ TEST_CASE(
     );
     CHECK(HeroRagdoll->CurrentBoundsRadiusM >= 0.45f);
 
-    // Move Coupe clear so it doesn't keep nudging the fallen pedestrian, then observe settle ->
-    // RecoveringFront/RecoveringBack -> Grounded!
-    REQUIRE(WorldRef.DestroyEntity(Coupe));
-
+    // Observe settle -> RecoveringFront/RecoveringBack -> Grounded!
     bool SawRecoveryPhase = false;
     bool ReturnedToGrounded = false;
     for (int Tick = 0; Tick < 260; ++Tick) {

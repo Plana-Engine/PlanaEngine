@@ -46,6 +46,10 @@ void Runtime::RegisterCoreTuningDomains() {
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->Tuning.SaveToFile(VfsRef, Path, OutError);
             };
+        EngineEntry.ResetToDefaultsFunction = [this]() {
+            std::string IgnoredError;
+            (void)Self->Tuning.LoadFromJson(nlohmann::json::object(), IgnoredError);
+        };
         EngineEntry.GetRevisionFunction = [this]() {
             return Self->Tuning.GetRevision();
         };
@@ -141,6 +145,9 @@ void Runtime::RegisterCoreTuningDomains() {
                 }
                 return true;
             };
+        AnimationGraphEntry.ResetToDefaultsFunction = [this]() {
+            Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
+        };
         AnimationGraphEntry.GetRevisionFunction = [this]() {
             return Self->Animation.GetGraphStore().GetRevision();
         };
@@ -177,6 +184,9 @@ void Runtime::RegisterCoreTuningDomains() {
                 }
                 return true;
             };
+        SpringBoneEntry.ResetToDefaultsFunction = [this]() {
+            Self->Animation.GetSpringBoneTuning().ResetDefaults();
+        };
         SpringBoneEntry.GetRevisionFunction = [this]() {
             return Self->Animation.GetSpringBoneTuning().GetRevision();
         };
@@ -205,6 +215,9 @@ void Runtime::RegisterCoreTuningDomains() {
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutError);
             };
+        SurfacesEntry.ResetToDefaultsFunction = [this]() {
+            Self->Physics.GetSurfaces().ResetDefaults();
+        };
         SurfacesEntry.GetRevisionFunction = [this]() {
             return Self->Physics.GetSurfaces().GetRevision();
         };
@@ -236,6 +249,9 @@ void Runtime::RegisterCoreTuningDomains() {
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->InputActions.SaveToFile(VfsRef, Path, OutError);
             };
+        InputEntry.ResetToDefaultsFunction = [this]() {
+            Self->InputActions.ResetDefaults();
+        };
         InputEntry.GetRevisionFunction = [this]() {
             return Self->InputActions.GetRevision();
         };

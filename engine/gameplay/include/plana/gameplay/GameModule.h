@@ -223,8 +223,8 @@ enum class GameSystemStage : u8 {
 [[nodiscard]] world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept;
 
 struct GameSystemDescription {
-    // "<project_name>.<system>", e.g. "vehicle_sandbox.enter_exit" (project_name = IGameModule::GetProjectName(),
-    // or GetName() for a module without a project).
+    // "<project_name>.<system>", e.g. "first_person_sample.fire_projectiles" (project_name =
+    // IGameModule::GetProjectName(), or GetName() for a module without a project).
     std::string Name{};
     GameSystemStage Stage = GameSystemStage::PrePhysics;
     // Same meaning as world::SystemDescription: ordering names and the components read/written by reflection name.

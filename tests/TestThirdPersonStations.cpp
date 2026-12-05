@@ -205,7 +205,7 @@ TEST_CASE(
     Session.SetCamera(180.0f, 15.0f);  // forward is -Z, into the patch behind the start
     Session.Step(10);
 
-    // Walk through the whole patch (11 m deep) in 9 s; the slabs never stop the character.
+    // Walk through the whole patch (11 m deep) in 9 s; the slabs and pebbles never stop the character.
     Session.PlacePlayer(core::WorldPosition64{0.0, 0.05, UnevenMaxZM + 1.5}, 180.0f);
     Session.Step(20);
     int GroundedChunks = 0;

@@ -7,12 +7,13 @@
 ## Core Pillars
 - **AI-First Architecture**: 선언적 텍스트 씬 포맷(`.scene.json`), Live Tuning(`.json`), Headless-First 결정적 시뮬레이션, 내장 CLI/MCP 제어 평면(`plana::agent`), 자동 시각 회귀 검증(Golden Image Diff)
 - **Open-World & Multiplayer Ready**: C++20, 실용적 하이브리드 ECS, 멀티스레드 잡 시스템, 64-bit 월드 좌표계(`WorldPosition64`), CPU 전용 비동기 에셋 스트리밍(`plana::asset` + Content-Addressed `.passet`), Headless 전용 서버 겸용 `plana::runtime`
-- **Modern Explicit Graphics & Tooling**: Windows 우선 · Vulkan 1.3 단일 백엔드(`plana::rhi`: Dynamic Rendering, Sync2, Bindless Free-List, Timeline Deferred Deletion, Compute & `DrawIndexedIndirectCount`) · Slang 셰이더 · GPU-Driven Bindless PBR / Split-Sum IBL / 4-Cascade CSM / Auto-Exposure / ToneMap(기본 `Neutral`, `ACES`/`AgX`/`GT` 등 7종) / `FXAA`·`TAA` / 선택 실루엣 외곽선(`SelectionOutline`) · 경량 런타임 DevTools(`plana::devtools`)
+- **Modern Explicit Graphics**: Windows 우선 · Vulkan 1.3 단일 백엔드(`plana::rhi`) · Slang 셰이더 · GPU-Driven Bindless PBR
+- **Tooling**: 경량 런타임 DevTools(`plana::devtools`)
 
 ## Quick Start (Configure → Build → Test)
 
 - **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
-  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 및 별도 실시간 로그 창 오픈
+  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 오픈
 
 ### 3D 뷰포트 / 샌드박스 조작법
 

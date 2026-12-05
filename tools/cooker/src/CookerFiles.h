@@ -10,18 +10,17 @@
 #include <string_view>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 
 namespace plana::cooker {
 
+using core::ToLowerAscii;
 using platform::PathToUtf8;
 using platform::Utf8ToPath;
 using platform::WriteFileAtomic;
-
-// ASCII lower-case copy (file extensions, material and part names).
-[[nodiscard]] std::string ToLowerAscii(std::string_view Text);
 
 // Logical key prefix of a cooked model: Requested with '\\' turned into '/' and trailing '/' removed, or
 // "models/<file stem>" when Requested is empty. The glTF cooker names the model's assets with it and the VMD cooker
