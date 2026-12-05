@@ -5,7 +5,8 @@ Output (deterministic, re-runnable):
   content/models/particle_showcase_glass/particle_showcase_glass.gltf + .bin
   content/scenes/particle_showcase.scene.json
 
-The scene shows the sample effects in content/particles/showcase/ at dusk in light haze (fog profile light_haze), in three rows.
+The scene shows the sample effects in content/particles/showcase/ at dusk in light haze (fog profile light_haze),
+in three rows.
 Front row, the elements (left to right):
   - water_fountain.particle.json  a stretched water jet and drops falling under gravity, with lit mist
   - fire_pillar.particle.json     a tall flipbook flame column over a bright core, with rising sparks
