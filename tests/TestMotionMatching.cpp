@@ -188,6 +188,73 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     CHECK(Again.Features == Database.Features);
 }
 
+TEST_CASE("Motion matching past trajectory reads where the character came from", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Database =
+        BuildWalkerDatabase(Skeleton, std::vector<WalkerClip>{WalkerClip{.SpeedMps = 1.0f}});
+    auto Raw = [&](usize Frame, usize Column) {
+        return Database.Row(Frame)[Column] * Database.Scale[Column] + Database.Offset[Column];
+    };
+    // A straight 1 m/s frame at 1 s came from 0.7 m behind; at the clip start the past stays at the first sample.
+    const auto Walking = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
+    const usize FarPastZ = anim::MotionFeaturePastPositionOffset + 5;
+    CHECK(Raw(Walking, FarPastZ) == Approx(-anim::MotionTrajectoryPastTimesSec.back()).margin(0.02f));
+    CHECK(Raw(Walking, anim::MotionFeaturePastDirectionOffset + 5) == Approx(1.0f).margin(1e-3f));
+    CHECK(Raw(0, FarPastZ) == Approx(0.0f).margin(1e-3f));
+
+    // Without a history the query copies the playing frame's own past.
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(Database, Walking, anim::MotionTrajectoryQuery{}, Query);
+    for (usize Column = anim::MotionFeaturePastPositionOffset; Column < anim::MotionFeatureCount; ++Column) {
+        CHECK(Query[Column] == Database.Row(Walking)[Column]);
+    }
+
+    // A history walked at 1 m/s facing +X reads the same past in the character frame, at 60 Hz and 144 Hz.
+    for (const f32 RateHz : {60.0f, 144.0f}) {
+        anim::MotionRootHistory History;
+        const f32 YawRad = std::numbers::pi_v<f32> * 0.5f;
+        const auto Ticks = static_cast<int>(RateHz * 1.5f);
+        for (int Tick = 0; Tick <= Ticks; ++Tick) {
+            const f32 TimeSec = static_cast<f32>(Tick) / RateHz;
+            anim::RecordMotionRootHistory(History, core::Vec2{TimeSec, 0.0f}, YawRad, Tick == 0 ? 0.0f : 1.0f / RateHz);
+        }
+        // Samples stay about 1/60 s apart, so the 64 kept cover the whole past window.
+        CHECK(History.Count >= 43u);
+        anim::MotionTrajectoryQuery Path;
+        anim::ReadMotionRootHistory(History, Path);
+        REQUIRE(Path.HasPast);
+        for (usize Point = 0; Point < anim::MotionTrajectoryPastTimesSec.size(); ++Point) {
+            INFO("rate " << RateHz << " Hz, point " << Point);
+            CHECK(Path.PastPositionsM[Point].x == Approx(0.0f).margin(1e-3f));
+            CHECK(Path.PastPositionsM[Point].y == Approx(-anim::MotionTrajectoryPastTimesSec[Point]).margin(0.01f));
+            CHECK(Path.PastDirections[Point].y == Approx(1.0f).margin(1e-4f));
+        }
+    }
+
+    // Turning toward +X at 1 rad/s while walking 1 m/s (a circle around +X): 0.7 s ago the character faced
+    // 0.7 rad the other way and stood behind it on the inside of the circle (+X).
+    anim::MotionRootHistory Turning;
+    for (int Tick = 0; Tick <= 90; ++Tick) {
+        const f32 TimeSec = static_cast<f32>(Tick) / 60.0f;
+        const core::Vec2 Position{1.0f - std::cos(TimeSec), std::sin(TimeSec)};
+        anim::RecordMotionRootHistory(Turning, Position, TimeSec, Tick == 0 ? 0.0f : 1.0f / 60.0f);
+    }
+    anim::MotionTrajectoryQuery Curve;
+    anim::ReadMotionRootHistory(Turning, Curve);
+    const f32 BackSec = anim::MotionTrajectoryPastTimesSec.back();
+    CHECK(std::atan2(Curve.PastDirections.back().x, Curve.PastDirections.back().y) == Approx(-BackSec).margin(0.01f));
+    CHECK(Curve.PastPositionsM.back().x > 0.1f);
+    CHECK(glm::length(Curve.PastPositionsM.back()) == Approx(2.0f * std::sin(BackSec * 0.5f)).margin(0.01f));
+
+    // A fresh history (one sample) reads as standing there.
+    anim::MotionRootHistory Fresh;
+    anim::RecordMotionRootHistory(Fresh, core::Vec2{3.0f, 4.0f}, 1.0f, 0.0f);
+    anim::MotionTrajectoryQuery Standing;
+    anim::ReadMotionRootHistory(Fresh, Standing);
+    CHECK(Standing.HasPast);
+    CHECK(glm::length(Standing.PastPositionsM.back()) == Approx(0.0f).margin(1e-5f));
+}
+
 TEST_CASE("Motion database playback variants play clips faster with longer strides", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{
@@ -317,6 +384,31 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
             )
         )
     );
+
+    // The cost split by feature group adds up to the frame cost; a walk frame asked to run carries the gait penalty.
+    const anim::MotionGaitQuery WantRun{.Running = 1, .MismatchCost = 100.0f};
+    const anim::MotionCostBreakdown RunParts =
+        anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Run.FrameIndex), WantRun);
+    CHECK(RunParts.Total() == Approx(Run.Cost));
+    CHECK(RunParts.GaitMismatch == 0.0f);
+    const anim::MotionCostBreakdown WalkParts =
+        anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Walk.FrameIndex), WantRun);
+    CHECK(WalkParts.GaitMismatch == 100.0f);
+    CHECK(
+        WalkParts.Total() ==
+        Approx(anim::MotionFrameCost(Database, Query, static_cast<usize>(Walk.FrameIndex), WantRun))
+    );
+    for (const f32 Part :
+         {WalkParts.FootPosition,
+          WalkParts.FootVelocity,
+          WalkParts.HipsVelocity,
+          WalkParts.TrajectoryPosition,
+          WalkParts.TrajectoryDirection,
+          WalkParts.PastTrajectoryPosition,
+          WalkParts.PastTrajectoryDirection}) {
+        CHECK(Part >= 0.0f);
+    }
+    CHECK_FALSE(std::isfinite(anim::MotionFrameCostBreakdown(Database, Query, Database.Frames.size()).Total()));
 }
 
 TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[anim][motionmatching]") {
@@ -374,23 +466,27 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"search_interval_sec": -1}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"search_interval_sec": -1}})"),
+        Error,
+        "matched"
     ));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"min_cost_improvement": 0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
+        Error,
+        "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"variants": [{"time_scale": 0}]}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
+        Error,
+        "matched"
     ));
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"root_pull_ratio": -0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
+        Error,
+        "matched"
     ));
 }
 
@@ -447,9 +543,10 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-// The standard animation skeleton with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks,
-// turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
-MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
+// The standard animation skeleton with a motion matching graph profile ("motion_matching" by default): the capsule
+// speeds up to 1.0 m/s, walks, turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the
+// raw matched pose is measured. ProfilePatch holds fields of that profile.
+MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profile = "motion_matching") {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -464,7 +561,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     }
     if (ProfilePatch != nullptr) {
         std::string Error;
-        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error));
+        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, Profile));
     }
 
     world::World World;
@@ -477,7 +574,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Animator.AnimationGraphProfile = "motion_matching";
+    Animator.AnimationGraphProfile = Profile;
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const int Ticks = 480;
@@ -554,6 +651,11 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     Result.JumpCount = Run->MotionMatching.JumpCount;
     const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);
     Result.DatabaseFrames = Inspect.value("motion_matching", nlohmann::json::object()).value("database_frames", 0u);
+    // The last search reports the cost parts of the best other frame.
+    const nlohmann::json BestCosts = Inspect.value("motion_matching", nlohmann::json::object())
+                                         .value("last_search", nlohmann::json::object())["best"];
+    REQUIRE(BestCosts.is_object());
+    CHECK(BestCosts.value("total", -1.0f) >= 0.0f);
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = Animation.FindModelSpaceMatrices(Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
@@ -600,10 +702,10 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    constexpr const char* Patch = R"({"profiles": {"motion_matching": {"motion_matching": {
+    constexpr const char* Patch = R"({"motion_matching": {
         "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
-        "gait_mismatch_cost": 5}}}})";
+        "gait_mismatch_cost": 5}})";
     const MatchedWalk First = RunMatchedWalk(Patch);
     const MatchedWalk Second = RunMatchedWalk(Patch);
     INFO("jumps " << First.JumpCount << ", foot skate " << First.SteadyFootSkateMps << " m/s");
@@ -617,4 +719,49 @@ TEST_CASE(
     }
 }
 
+TEST_CASE(
+    "Standard animation skeleton: the O3DE motion capture database walks, turns and stops with planted feet",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const MatchedWalk First = RunMatchedWalk(nullptr, "motion_matching_o3de");
+    const MatchedWalk Second = RunMatchedWalk(nullptr, "motion_matching_o3de");
+    INFO(
+        "database frames " << First.DatabaseFrames << ", jumps " << First.JumpCount << ", foot skate "
+                           << First.SteadyFootSkateMps << " m/s"
+    );
+    CHECK(First.Active);
+    // 17 takes and their mirrors at 30 fps, searched at two playback speeds.
+    CHECK(First.DatabaseFrames > 100000u);
+    CHECK(First.JumpCount >= 2u);
+    CHECK(First.JumpCount <= 50u);
+    CHECK(First.SteadyFootSkateMps < 0.5f);
+    REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
+    for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
+        CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
+    }
+}
+
 #endif
+
+TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motionmatching]") {
+    const core::GroundMoveLimits Limits{
+        .AccelerationMps2 = 3.5f,
+        .DecelerationMps2 = 2.0f,
+        .TurnRateRadPerSec = std::numbers::pi_v<f32>,
+        .TurnFrictionPerSec = 3.0f,
+        .FaceBeforeAccelerating = true,
+    };
+    // Walking ahead, asked to go left: the path bends round at walking pace instead of cutting the corner.
+    const anim::MotionTrajectoryQuery Turn =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 1.25f}, core::Vec2{1.0f, 0.0f}, 1.25f, Limits);
+    CHECK(Turn.PositionsM[0].y > 0.25f);
+    CHECK(Turn.PositionsM[2].x > 0.6f);
+    CHECK(Turn.Directions[2].x > 0.95f);
+    // Standing, asked to go back: it turns on the spot first, then walks off the other way.
+    const anim::MotionTrajectoryQuery Pivot =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, 1.25f, Limits);
+    CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
+    CHECK(Pivot.Directions[0].y < 0.6f);
+    CHECK(Pivot.PositionsM[2].y < -0.05f);
+}

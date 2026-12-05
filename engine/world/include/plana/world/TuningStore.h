@@ -114,16 +114,15 @@ public:
     void BumpRevision() noexcept {
         ++Revision;
     }
-    [[nodiscard]] const nlohmann::json& GetCustomParams() const noexcept {
-        return CustomParams;
-    }
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
     }
 
     [[nodiscard]] nlohmann::json ToJson() const;
+    // Replaces every value from the file format (`schema_version` / `engine`).
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+    // Patches engine fields: a JSON object of EngineTuningParams fields, never the file format.
+    [[nodiscard]] bool PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError);
 
     [[nodiscard]] bool LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
@@ -140,7 +139,6 @@ public:
 
 private:
     EngineTuningParams EngineParams{};
-    nlohmann::json CustomParams = nlohmann::json::object();
     u64 Revision = 0;
 };
 

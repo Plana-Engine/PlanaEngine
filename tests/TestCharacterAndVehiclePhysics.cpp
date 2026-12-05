@@ -38,7 +38,7 @@ namespace {
 #endif
 }
 
-constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
     plana::runtime::RuntimeConfig Config{};
@@ -265,7 +265,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"chassis_mass_kg", -50.0f}}},
+        {"params", {{"domain", "vehicle"}, {"patch", {{"chassis_mass_kg", -50.0f}}}}},
     });
     CHECK(BadVehiclePatch.contains("error"));
 
@@ -273,9 +273,45 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"max_engine_torque_nm", 720.0f}}},
+        {"params", {{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 720.0f}}}}},
     });
     REQUIRE(GoodVehiclePatch.contains("result"));
+    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
+
+    // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
+    // domain without profiles are refused.
+    for (const nlohmann::json& RefusedParams : {
+             nlohmann::json{{"domain", "vehicle"}, {"max_engine_torque_nm", 700.0f}},
+             nlohmann::json{
+                 {"domain", "vehicle"},
+                 {"patch", {{"profiles", {{"sports_coupe", nlohmann::json::object()}}}}}
+             },
+             nlohmann::json{{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 700.0f}}}, {"profile", "tank"}},
+             nlohmann::json{{"domain", "surfaces"}, {"patch", nlohmann::json::object()}, {"profile", "default"}},
+         }) {
+        const nlohmann::json Refused = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 6},
+            {"method", "tuning.patch"},
+            {"params", RefusedParams},
+        });
+        INFO(RefusedParams.dump());
+        CHECK(Refused.contains("error"));
+    }
+    // Domains without profiles take their fields the same way.
+    for (const nlohmann::json& AcceptedParams : {
+             nlohmann::json{{"domain", "surfaces"}, {"patch", {{"Ice", {{"friction", 0.05f}}}}}},
+             nlohmann::json{{"domain", "input"}, {"patch", {{"default_context", "Default"}}}},
+         }) {
+        const nlohmann::json Accepted = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 7},
+            {"method", "tuning.patch"},
+            {"params", AcceptedParams},
+        });
+        INFO(AcceptedParams.dump());
+        CHECK(Accepted.contains("result"));
+    }
     CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
 
     // 3. Scripted sim.step with 'repeat': the player walks forward after a short wait.
@@ -757,10 +793,7 @@ TEST_CASE("Engine without a game module never puts a character into a car", "[ga
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE(
-    "Parked vehicles settle onto 4 wheels and sleep without rattling or lateral creep",
-    "[physics][vehicle][m5]"
-) {
+TEST_CASE("Parked vehicles settle onto 4 wheels and sleep without rattling or lateral creep", "[physics][vehicle]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -851,7 +884,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.GameModule = &Module;
 
     runtime::Runtime Engine;

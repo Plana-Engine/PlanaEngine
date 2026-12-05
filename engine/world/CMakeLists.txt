@@ -3,6 +3,7 @@ add_library(plana_world STATIC
     src/DebugDrawBuffer.cpp
     src/ParticleEffect.cpp
     src/ParticleSimulation.cpp
+    src/ProfileTuningStore.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
     src/SystemScheduler.cpp

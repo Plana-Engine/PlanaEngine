@@ -1,6 +1,7 @@
 #include "plana/anim/AnimationSystem.h"
 
 #include "AnimationEvaluation.h"
+#include "plana/core/EnumNames.h"
 
 namespace plana::anim {
 
@@ -553,7 +554,7 @@ void AnimationSystem::Step(
                 const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                         !Animator->CustomStateName.empty())
                     ? Animator->CustomStateName.c_str()
-                    : LocomotionAnimationStateToKey(Animator->LocomotionState);
+                    : core::EnumName(Animator->LocomotionState).data();
                 if (const auto StIt = Profile->StateClips.find(StateKey); StIt != Profile->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
@@ -652,7 +653,7 @@ void AnimationSystem::Step(
                     const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                             !Animator->CustomStateName.empty())
                         ? Animator->CustomStateName.c_str()
-                        : LocomotionAnimationStateToKey(Animator->LocomotionState);
+                        : core::EnumName(Animator->LocomotionState).data();
                     if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
                         StIt != Item.GraphProfile->StateClips.end()) {
                         ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
@@ -1083,6 +1084,28 @@ nlohmann::json AnimationSystem::Inspect() const {
     };
 }
 
+namespace {
+
+// Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
+nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
+    if (!std::isfinite(Breakdown.Total())) {
+        return nullptr;
+    }
+    return nlohmann::json{
+        {"total", Breakdown.Total()},
+        {"foot_position", Breakdown.FootPosition},
+        {"foot_velocity", Breakdown.FootVelocity},
+        {"hips_velocity", Breakdown.HipsVelocity},
+        {"trajectory_position", Breakdown.TrajectoryPosition},
+        {"trajectory_direction", Breakdown.TrajectoryDirection},
+        {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
+        {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
+        {"gait_mismatch", Breakdown.GaitMismatch},
+    };
+}
+
+}  // namespace
+
 nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!Impl || !TargetWorld.IsAlive(Entity)) {
         return nlohmann::json{
@@ -1126,7 +1149,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
     const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
-        Out["active_state"] = LocomotionAnimationStateToKey(Run->ActiveState);
+        Out["active_state"] = core::EnumName(Run->ActiveState);
         Out["active_custom_state"] = Run->ActiveCustomStateName;
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
@@ -1154,6 +1177,11 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"last_cost", Motion.LastCost},
             {"jump_count", Motion.JumpCount},
             {"yaw_rate_rad_per_sec", Motion.YawRateRadPerSec},
+            {"last_search",
+             {
+                 {"current", MotionCostBreakdownToJson(Motion.CurrentBreakdown)},
+                 {"best", MotionCostBreakdownToJson(Motion.BestBreakdown)},
+             }},
         };
         Out["mmd_rig"] = {
             {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},

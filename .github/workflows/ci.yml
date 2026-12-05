@@ -3,9 +3,15 @@ name: CI
 on:
   push:
     branches: ["main"]
+  # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the full run.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
+  # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
+  # build cache), which also covers any input the clang-tidy cache key cannot see. 18:00 UTC = 03:00 KST.
+  schedule:
+    - cron: '0 18 * * *'
 
 permissions:
   contents: read
@@ -14,20 +20,43 @@ permissions:
 # running is not cancelled, but GitHub keeps only one pending run per group: when several PRs merge while a main
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
+# The nightly run has its own group, so a waiting main push never replaces it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides whether the C++ matrix must build. Only pull requests that touch nothing but docs/ and *.md files
   # skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
-  # skipping, so their required status checks are always reported.
+  # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
+  # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # cancels the run of a draft pull request
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      review_movies: ${{ steps.filter.outputs.review_movies }}
     steps:
+      # A draft is still being pushed to, so its runs would mostly be cancelled by the next push. Cancel the whole
+      # run instead of skipping jobs: a skipped job reports success, and that success on the same commit could
+      # satisfy the required checks after the pull request is marked ready, before the new run's jobs exist. A
+      # cancelled check never does.
+      - name: Cancel run (draft pull request)
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "Draft pull request: CI runs when it is marked ready for review."
+          gh run cancel "$RUN_ID"
+          # Wait for the cancellation to stop this job, so the build jobs never start.
+          sleep 300
+          exit 1
+
       - name: Checkout repository
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
@@ -43,6 +72,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           code=true
+          # Review movies (tests tagged [review_movie], ARCHITECTURE 3.6 Offline Movie Output) take minutes on
+          # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
+          review_movies=false
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            review_movies=true
+          fi
           if [ "$EVENT_NAME" = "pull_request" ]; then
             if changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
               echo "Changed files:"
@@ -51,12 +86,18 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/(TestMotionQuality\.cpp|TestMotionReviewMovies\.cpp|ThirdPersonMotionScenarios\.h|motion_quality_baseline\.json)'
+              if echo "$changed" | grep -Eq "$motion_paths"; then
+                review_movies=true
+              fi
             else
               echo "::warning::git diff failed; running the full build."
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "review_movies=$review_movies" >> "$GITHUB_OUTPUT"
           echo "Run C++ build and tests: $code"
+          echo "Render review movies: $review_movies"
 
   format:
     name: clang-format
@@ -163,14 +204,16 @@ jobs:
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs and dispatched runs start
-      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
-      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
+      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
+      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
+      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
+      # of the same runner image.
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -192,7 +235,7 @@ jobs:
         run: bash scripts/ci/build_cache_stats.sh
 
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -201,7 +244,7 @@ jobs:
           key: build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         shell: bash
         env:
@@ -242,6 +285,9 @@ jobs:
       # Visual tests save the frames they compare here (tests/TestGpu.h SaveTestImage); uploaded below for review.
       # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
+      # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
+      # uploaded below.
+      PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-release' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
@@ -250,6 +296,16 @@ jobs:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
         run: echo "Only docs/ or *.md files changed; skipping the C++ build and tests."
+
+      # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
+      # documents (doc-paths-exist). Run them here without a build, once, in this required job.
+      - name: Checkout repository (docs-only checks)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        uses: actions/checkout@v4
+
+      - name: Repository checks (docs-only change)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        run: bash scripts/ci/repository_checks.sh
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
@@ -363,14 +419,16 @@ jobs:
         if: env.RUN_BUILD == 'true'
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs and dispatched runs start
-      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
-      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
+      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
+      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
+      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
+      # of the same runner image.
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -411,8 +469,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
+      # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines
+      # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
+      - name: Encode review movies
+        id: review-movies
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        run: |
+          root="$PLANA_REVIEW_MOVIE_DIR"
+          if [ ! -d "$root" ]; then
+            echo "No review movies were rendered."
+            exit 0
+          fi
+          sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
+          out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
+          mkdir -p "$out"
+          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
+          fi
+          if [ -f "$root/stage_timeline/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"
+          fi
+          ls -la "$out"
+          for movie in "$out"/*.mp4; do
+            name=$(basename "$movie")
+            echo "::group::base64 $name"
+            base64 -w 60000 "$movie" | sed "s/^/REVIEW_MOVIE64 $name /"
+            echo "::endgroup::"
+          done
+
+      - name: Upload review movies
+        if: ${{ !cancelled() && steps.review-movies.conclusion == 'success' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-movies
+          path: scratch/review-movies-mp4/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -421,7 +518,7 @@ jobs:
           key: build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

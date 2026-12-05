@@ -29,7 +29,7 @@
 #include "plana/cooker/AudioCooker.h"
 #endif
 
-// M8 T1: timeline playback on the audio clock (camera orbit, cuts, sun fields, pause, seek). Headless, no GPU.
+// Timeline playback on the audio clock (camera orbit, cuts, sun fields, pause, seek). Headless, no GPU.
 
 namespace {
 
@@ -152,7 +152,7 @@ struct Stage {
 
 }  // namespace
 
-TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeline][m8]") {
+TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeline]") {
     const asset::AnimationAssetData Clip = MakeStageClip();
     const usize Orbit = anim::FindClipChannel(Clip, asset::AnimationTargetProperty::CameraOrbit).value_or(99u);
     REQUIRE(Orbit == 0u);
@@ -172,7 +172,7 @@ TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeli
     CHECK_FALSE(anim::SampleClipChannel(Clip, 99u, 1.0f, Values));
 }
 
-TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][timeline][m8]") {
+TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
@@ -234,7 +234,7 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][timeline][m8]") {
+TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     struct Result {
         f32 Time = 0.0f;
@@ -280,12 +280,12 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
     CHECK(FromStart.CutSerialDelta == 1u);
 }
 
-TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline][audio][m8]") {
+TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline][audio]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
-    GetTimeline(Engine, S).AudioPath = "engine://audio/m8_stage_tone.wav";
+    GetTimeline(Engine, S).AudioPath = "engine://audio/stage_timeline_tone.wav";
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     REQUIRE(GetTimeline(Engine, S).AudioReady);
@@ -315,7 +315,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
 }
 
 #if defined(PLANA_HAS_COOKER)
-TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[runtime][timeline][audio][cooker][m8]") {
+TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[runtime][timeline][audio][cooker]") {
     // The cooker files music under "engine://music/<stem>"; the timeline must find it through the manifest, not as a
     // path.
     const std::filesystem::path TemporaryContent = test::MakeUniqueTemporaryPath("plana_timeline_music");
@@ -323,12 +323,12 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "cooked");
     const cooker::AudioCookSummary Cooked = cooker::CookAudioFile(
-        (GetContentDirectory() / "audio" / "m8_stage_tone.wav").string(),
+        (GetContentDirectory() / "audio" / "stage_timeline_tone.wav").string(),
         (TemporaryContent / "cooked").string()
     );
     INFO(Cooked.ErrorMessage);
     REQUIRE(Cooked.Success);
-    REQUIRE(Cooked.LogicalKey == "engine://music/m8_stage_tone");
+    REQUIRE(Cooked.LogicalKey == "engine://music/stage_timeline_tone");
 
     {
         const test::ScopedConsoleSilence Quiet;
@@ -351,7 +351,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
 }
 #endif
 
-TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
+TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
@@ -378,12 +378,12 @@ TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline][m8]") {
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline music with a negative offset starts that much later", "[runtime][timeline][audio][m8]") {
+TEST_CASE("Timeline music with a negative offset starts that much later", "[runtime][timeline][audio]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
-    GetTimeline(Engine, S).AudioPath = "engine://audio/m8_stage_tone.wav";
+    GetTimeline(Engine, S).AudioPath = "engine://audio/stage_timeline_tone.wav";
     GetTimeline(Engine, S).AudioOffsetSec = -0.5f;
     GetTimeline(Engine, S).Playing = true;
     const auto Cursor = [&Engine]() {
@@ -414,7 +414,7 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline drives its performer without overwriting the authored settings", "[runtime][timeline][m8]") {
+TEST_CASE("Timeline drives its performer without overwriting the authored settings", "[runtime][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
@@ -522,7 +522,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline][m8]") {
+TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));

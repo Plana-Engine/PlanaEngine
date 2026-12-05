@@ -1,6 +1,6 @@
 # PlanaEngine Milestone Roadmap
 
-실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 소규모 완결 게임 → Stage 4 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드와 멀티플레이로 확장하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
+실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 소규모 완결 게임 → Stage 4 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드로 확장한 뒤 멀티플레이를 더하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
 
 ---
 
@@ -32,11 +32,11 @@ flowchart TB
         direction LR
         M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
-    subgraph Beyond["이후"]
+    subgraph Multiplayer["멀티플레이"]
         direction LR
         M19["M19<br/>Multiplayer (Listen Server)"] --> M20["M20<br/>Dedicated Server"]
     end
-    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Beyond
+    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Multiplayer
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
@@ -53,14 +53,14 @@ flowchart TB
 ---
 
 ## 공통 성능 게이트 기준 (Performance Gate Baseline)
-- **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark_m*.ps1`.
+- **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark.ps1`.
 - **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M15 배포 패키지(샘플 게임)에서 1회 수행하고, 완결 게임은 Stage 3, 오픈월드 규모는 Stage 4에서 다시 확인합니다.
 - **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
 - **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M17 스트리밍 히치 검증에서 다룹니다.
 - **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(UI·공간 음향)·M18(군중·교통) 시점에 도입합니다.
-- CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRenderM6`)는 16.67ms 하한만 확인합니다.
+- CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRender`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
 
 ---
@@ -130,10 +130,10 @@ flowchart TB
 ## M10: Locomotion Animation (표준 휴머노이드 로코모션 품질)
 **목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다. 세부 구조는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
 
-- **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0). LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
+- **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0, O3DE MotionMatching Gem 샘플 Apache-2.0 OR MIT). LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
 - **1단계 클립 데이터**: 대기·좌우·뒤로·뒤로 돌기는 100STYLE 캡처(`scripts/retarget_humanoid_clips.py`), 앞으로 걷기·달리기는 실제 사람의 보행 수치로 만든 클립(`scripts/author_gait_clips.py`), 점프는 핵심 자세 클립(`scripts/author_jump_clips.py`)이고, 기본 속도는 걷기 1.6 m/s, 질주 4.0 m/s입니다. 클립별 출처는 ARCHITECTURE "표준 휴머노이드".
 - **2단계 보정**: 관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충.
-- **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생.
+- **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생. `motion_matching_o3de` 프로필은 O3DE 샘플 17개 테이크와 반전 사본을 쓰고, 캐릭터 튜닝 `motion_matching_o3de` 프로필(걷기 1.25 m/s, 질주 2.2 m/s, 몸을 먼저 돌린 뒤 가속)과 함께 씁니다.
 - **플레이어 기본 방식 (확정)**: 블렌드 공간(`default` 프로필)이고, 모션 매칭(`motion_matching` 프로필)은 실험용으로 둡니다.
 - **완료 기준**: 세 단계가 CI 테스트(발 미끄러짐, 결정성)를 통과합니다.
 
@@ -145,7 +145,7 @@ flowchart TB
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 `GameParticles::Burst`(엔티티)와 `GameParticles::Play`(파일 경로, 위치, 방향, 파라미터)를 씁니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
 - **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다. 방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다. 파티클은 결정적일 필요가 없습니다.
-- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 샘플 적용(총구 화염·충돌 파편·골 반짝임), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개).
+- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 샘플 적용(총구 화염·충돌 파편·골 반짝임), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 쇼케이스 씬 `particle_showcase`(모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, `content/particles/showcase/`, `scripts/build_particle_showcase.py`).
 - **후보 — 착수 시 재검토**: 표면 충돌, 이벤트·서브 이미터, 리본·트레일, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
 - 날씨 파티클과 데칼은 M18에 남깁니다.
 
@@ -385,6 +385,7 @@ flowchart TB
 - **핵심 산출물**
   - `plana::runtime` 리슨 서버·클라이언트 모드: 호스트 게임 프로세스가 서버 권위 시뮬레이션과 로컬 플레이어를 함께 구동
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
+  - **복제 엔티티 `Uuid`**: 서버가 만든 엔티티는 서버의 `Uuid`를 그대로 쓰고, 클라이언트가 예측으로 직접 만드는 엔티티는 `World::SetUuidNamespace(피어 번호)`로 서버 수열과 겹치지 않게 만든 뒤 서버 확인 시 서버 엔티티로 맞춥니다(ARCHITECTURE 3.5 원칙 2).
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M13 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 차량/원격 엔티티 스냅샷 보간·예측
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
   - 자동 테스트용 Headless 서버·클라이언트(`PLANA_HEADLESS_ONLY`) 통합/패킷 손실 시뮬레이션 테스트

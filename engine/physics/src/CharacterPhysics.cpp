@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/EnumNames.h"
+#include "plana/core/GroundMotion.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -14,6 +16,16 @@
 #include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::physics {
+
+core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning) {
+    return core::GroundMoveLimits{
+        .AccelerationMps2 = Tuning.GroundAccelerationMps2,
+        .DecelerationMps2 = Tuning.GroundDecelerationMps2,
+        .TurnRateRadPerSec = glm::radians(Tuning.TurnSpeedDegPerSec),
+        .TurnFrictionPerSec = Tuning.GroundTurnFrictionPerSec,
+        .FaceBeforeAccelerating = Tuning.FaceBeforeAccelerating,
+    };
+}
 
 namespace {
 
@@ -34,27 +46,6 @@ namespace {
 }
 
 }  // namespace
-
-const char* CharacterMovementStateToString(CharacterMovementState State) noexcept {
-    switch (State) {
-        case CharacterMovementState::Grounded:
-            return "Grounded";
-        case CharacterMovementState::Jumping:
-            return "Jumping";
-        case CharacterMovementState::Falling:
-            return "Falling";
-        case CharacterMovementState::Crouching:
-            return "Crouching";
-        case CharacterMovementState::ExternalControl:
-            return "ExternalControl";
-        case CharacterMovementState::Ragdoll:
-            return "Ragdoll";
-        case CharacterMovementState::RecoveringFromRagdoll:
-            return "RecoveringFromRagdoll";
-        default:
-            return "Unknown";
-    }
-}
 
 const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -98,6 +89,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("GroundTurnFrictionPerSec", &CharacterTuningParams::GroundTurnFrictionPerSec)
             .AtLeast(0.0)
             .Step(0.5)
+            .Field("FaceBeforeAccelerating", &CharacterTuningParams::FaceBeforeAccelerating)
             .Field("JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
             .AtLeast(0.0)
             .Step(0.05)
@@ -701,38 +693,26 @@ void StepCharacters(
         if (UsedRootMotionStep) {
             RelativeHorizontal = DesiredHorizontalVelocity;
         } else {
-            const f32 SurfaceTraction =
-                OnSupportedGround ? std::clamp(State.Surfaces.Get(GroundSurf).TireGripMultiplier, 0.15f, 1.5f) : 1.0f;
-            const f32 AccelerationRate = OnSupportedGround
-                ? ((ClampedMagnitude > 0.01f ? Tuning.GroundAccelerationMps2 : Tuning.GroundDecelerationMps2) *
-                   SurfaceTraction)
-                : Tuning.AirControlAccelerationMps2;
-
-            const f32 DesiredSpeedMps = glm::length(DesiredHorizontalVelocity);
-            const f32 SpeedMps = glm::length(RelativeHorizontal);
-            if (OnSupportedGround && Tuning.GroundTurnFrictionPerSec > 0.0f && DesiredSpeedMps > 1e-4f &&
-                SpeedMps > 1e-4f) {
-                // Turn the velocity toward the wanted direction at its current speed, so a turn keeps the pace. A
-                // reversal (more than about 100 degrees) is not swung around but braked by the acceleration below.
-                constexpr f32 MaxSwingRad = 1.75f;
-                const f32 TurnRad = std::atan2(
-                    RelativeHorizontal.z * DesiredHorizontalVelocity.x -
-                        RelativeHorizontal.x * DesiredHorizontalVelocity.z,
-                    glm::dot(RelativeHorizontal, DesiredHorizontalVelocity)
-                );
-                if (std::abs(TurnRad) < MaxSwingRad) {
-                    const f32 StepRad = TurnRad * std::min(1.0f, Tuning.GroundTurnFrictionPerSec * DeltaSec);
-                    RelativeHorizontal = glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * RelativeHorizontal;
-                }
+            core::GroundMoveLimits Limits{
+                .AccelerationMps2 = Tuning.AirControlAccelerationMps2,
+                .DecelerationMps2 = Tuning.AirControlAccelerationMps2,
+            };
+            if (OnSupportedGround) {
+                const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(GroundSurf).TireGripMultiplier, 0.15f, 1.5f);
+                Limits = GroundMoveLimitsOf(Tuning);
+                Limits.AccelerationMps2 *= SurfaceTraction;
+                Limits.DecelerationMps2 *= SurfaceTraction;
             }
-            const core::Vec3 HorizontalDelta = DesiredHorizontalVelocity - RelativeHorizontal;
-            const f32 HorizontalDeltaLength = glm::length(HorizontalDelta);
-            const f32 MaxStepVelocity = AccelerationRate * DeltaSec;
-            if (HorizontalDeltaLength <= MaxStepVelocity || HorizontalDeltaLength <= 1e-5f) {
-                RelativeHorizontal = DesiredHorizontalVelocity;
-            } else {
-                RelativeHorizontal += (HorizontalDelta / HorizontalDeltaLength) * MaxStepVelocity;
-            }
+            const core::Vec3 Facing = SafeNormalizeQuat(Record.LastRotation) * core::Vec3{0.0f, 0.0f, 1.0f};
+            const core::Vec2 Planar = core::StepGroundVelocity(
+                core::Vec2{RelativeHorizontal.x, RelativeHorizontal.z},
+                core::Vec2{DesiredHorizontalVelocity.x, DesiredHorizontalVelocity.z},
+                glm::normalize(core::Vec2{Facing.x, Facing.z} + core::Vec2{0.0f, 1e-6f}),
+                ClampedMagnitude > 0.01f,
+                Limits,
+                DeltaSec
+            );
+            RelativeHorizontal = core::Vec3{Planar.x, 0.0f, Planar.y};
         }
 
         const core::Vec3 EffectiveGravity = State.Config.Gravity * Tuning.GravityScale;
@@ -780,21 +760,14 @@ void StepCharacters(
 
         // Smooth character facing rotation toward horizontal movement direction.
         if (ClampedMagnitude > 0.05f) {
-            const f32 DesiredYaw = std::atan2(MoveDirection.x, MoveDirection.z);
-            const core::Quat TargetRotation = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-            const core::Quat CurrentRotation = SafeNormalizeQuat(Record.LastRotation);
-            // Ease out near the target, never turning faster than the tuned speed (a sharp reversal would otherwise
-            // whip the body, and the feet under it, around within a few ticks).
-            const f32 TurnStepRad = glm::radians(Tuning.TurnSpeedDegPerSec) * DeltaSec;
-            const f32 CosHalfAngle = std::min(1.0f, std::abs(glm::dot(CurrentRotation, TargetRotation)));
-            const f32 RemainingRad = 2.0f * std::acos(CosHalfAngle);
-            const f32 EaseFraction = 3.0f * TurnStepRad / glm::pi<f32>();
-            const f32 CapFraction = TurnStepRad / std::max(RemainingRad, 1e-5f);
-            Record.LastRotation = core::SlerpShortest(
-                CurrentRotation,
-                TargetRotation,
-                std::clamp(std::min(EaseFraction, CapFraction), 0.0f, 1.0f)
+            const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
+            const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
+            const f32 StepRad = core::FacingTurnStepRad(
+                std::atan2(LocalTarget.x, LocalTarget.z),
+                glm::radians(Tuning.TurnSpeedDegPerSec),
+                DeltaSec
             );
+            Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }
 
@@ -935,11 +908,11 @@ nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::Wo
 
     for (const u64 Key : SortedKeys) {
         const TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
-        const char* StateString = CharacterMovementStateToString(Record.CachedState);
+        std::string_view StateString = core::EnumName(Record.CachedState);
         bool Grounded = Record.CachedGrounded;
         if (OptionalWorld != nullptr) {
             if (const auto* Character = OptionalWorld->TryGet<CharacterControllerComponent>(Record.Entity)) {
-                StateString = CharacterMovementStateToString(Character->State);
+                StateString = core::EnumName(Character->State);
                 Grounded = Character->IsGrounded;
             }
         }

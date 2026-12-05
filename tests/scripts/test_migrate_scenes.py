@@ -37,6 +37,34 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"]["Animator"], {"mode": "AnimationGraph"})
 
+    def test_brings_old_schema_versions_to_the_current_one(self):
+        crate = {"components": {"Transform": {}}}
+        for version in (None, 1, 2):
+            scene = {"entities": [crate]} if version is None else {"schema_version": version, "entities": [crate]}
+            migrate_scenes.set_current_schema_version(scene)
+            self.assertEqual(scene["schema_version"], migrate_scenes.CURRENT_SCHEMA_VERSION)
+        with self.assertRaises(ValueError):
+            migrate_scenes.set_current_schema_version(
+                {"schema_version": 1, "entities": [{"components": {"Camera": {}}}]}
+            )
+        with self.assertRaises(ValueError):
+            migrate_scenes.set_current_schema_version(
+                {"schema_version": 2, "entities": [{"components": {"PointLight": {"intensity": 1.0}}}]}
+            )
+
+    def test_renames_renamed_engine_assets(self):
+        timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
+        scene = {"entities": [{"components": {"Timeline": timeline}}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"]["Timeline"],
+            {
+                "clip_path": "engine://motions/stage_timeline_camera",
+                "audio_path": "engine://audio/stage_timeline_tone.wav",
+            },
+        )
+
     def test_gives_asset_keys_their_content_root(self):
         mesh = {
             "mesh_asset_path": "wuwa_chisa",

@@ -29,7 +29,7 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 - 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다. 브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.
 - Visualization mode도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
 - 일부만: `--presets night --shots face,feet`
-- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"profiles":{"default":{...}}}'`). 적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
+- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"ramp_skin_shadow_threshold":0.4}'`, 필드만 적으면 기본 프로필에 들어갑니다). 적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
 - 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다. 전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.
 - 찍기는 결정적입니다: 씬마다 60틱 진행 후 포즈를 멈춘 채 샷마다 8프레임 렌더(TAA·AO 누적)하고 마지막 프레임을 저장합니다.
 

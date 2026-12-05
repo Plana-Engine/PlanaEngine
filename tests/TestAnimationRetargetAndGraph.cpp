@@ -37,10 +37,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE(
-    "M5 2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks, & notifies",
-    "[anim][retarget][m5]"
-) {
+TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks, & notifies", "[anim][retarget]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -303,20 +300,17 @@ TEST_CASE(
     Jobs.Shutdown();
 }
 
-TEST_CASE(
-    "M5 Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll live tuning",
-    "[anim][agent][tuning][m5]"
-) {
+TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll live tuning", "[anim][agent][tuning]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-rootmotion-agent";
+    Config.InstanceName = "plana-rootmotion-agent";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -393,7 +387,7 @@ TEST_CASE(
     CHECK(InspectedHero["components"]["FootPlacement"].contains("active"));
     CHECK(InspectedHero["components"]["FootPlacement"].contains("left_foot_target_model"));
 
-    // 2. AgentDispatcher M5 "ragdoll" and "animgraph" live tuning domains + per-entity subsystem.inspect.
+    // 2. AgentDispatcher "ragdoll" and "animgraph" live tuning domains + per-entity subsystem.inspect.
     agent::AgentDispatcher Dispatcher(Engine);
     const nlohmann::json AnimationEntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -690,7 +684,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", -20.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", -20.0f}}}}},
     });
     CHECK(BadRagdollPatch.contains("error"));
 
@@ -698,7 +692,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", 84.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
     REQUIRE(GoodRagdollPatch.contains("result"));
     CHECK(Engine.GetPhysics().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
@@ -708,8 +702,7 @@ TEST_CASE(
         {"id", 4},
         {"method", "tuning.patch"},
         {"params",
-         {{"domain", "animgraph"},
-          {"profiles", {{"default", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}}}},
+         {{"domain", "animgraph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
     });
     REQUIRE(GoodAnimationPatch.contains("result"));
     CHECK(
@@ -734,7 +727,7 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.DeterministicClock = true;
         Config.WorkerThreads = 1;

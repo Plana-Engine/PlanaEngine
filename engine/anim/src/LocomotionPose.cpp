@@ -59,6 +59,10 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     } else if (Settings.PredictFromIntent) {
         Goal = core::Vec2{0.0f, 0.0f};
     }
+    const core::GroundMoveLimits& Limits = Item.Animator->LocalMoveLimits;
+    if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
+        return PredictGroundTrajectory(Velocity, Intent, glm::length(Goal), Limits);
+    }
     MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
         Goal,
@@ -66,17 +70,6 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
         Motion.YawRateRadPerSec,
         Settings.TurnHalfLifeSec
     );
-    if (Settings.PredictFromIntent && IntentLength > 0.1f) {
-        // The capsule turns to face where it is asked to go: facing springs to the input direction.
-        const f32 TargetYawRad = std::atan2(Intent.x, Intent.y);
-        const f32 Damping = HalfLifeToDamping(Settings.TurnHalfLifeSec) * 0.5f;
-        for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
-            const f32 TimeSec = MotionTrajectoryTimesSec[Point];
-            const f32 Reached = 1.0f - (1.0f + Damping * TimeSec) * std::exp(-Damping * TimeSec);
-            const f32 PointYawRad = TargetYawRad * Reached;
-            Query.Directions[Point] = core::Vec2{std::sin(PointYawRad), std::cos(PointYawRad)};
-        }
-    }
     return Query;
 }
 
@@ -202,6 +195,19 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
+// Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
+void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
+    f32 YawRad = std::atan2(Forward.x, Forward.z);
+    if (Motion.HasRootFollow) {
+        PositionM += Motion.RootOffsetM;
+        YawRad += Motion.RootYawOffsetRad;
+    }
+    RecordMotionRootHistory(Motion.History, PositionM, YawRad, SafeDeltaSec);
+}
+
 // With root follow, the pose is matched from where it is shown: the predicted path is moved into the shown root's
 // frame. Standing still, the shown root stays where the clip stopped: asking it to walk the leftover offset back to
 // the capsule would pick shuffling turn-on-spot frames instead of a calm stance, so the offset fades out as the
@@ -237,6 +243,9 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
     SeeTrajectoryFromShownRoot(Item, Trajectory);
+    if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
+        ReadMotionRootHistory(Motion.History, Trajectory);
+    }
 
     const bool ClipValid =
         Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
@@ -276,6 +285,12 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
         Motion.SinceSearchSec = 0.0f;
         Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
+        Motion.CurrentBreakdown = (CurrentFrame >= 0 && !OutOfFrames)
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(CurrentFrame), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
+        Motion.BestBreakdown = Best.FrameIndex >= 0
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Best.FrameIndex), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
         if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
             const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
             if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {
@@ -324,6 +339,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     UpdateMotionRootFollow(Item, SafeDeltaSec);
+    RecordShownRoot(Item, SafeDeltaSec);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
@@ -764,6 +780,7 @@ void SampleAnimationGraphPose(
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
         Run.MotionMatching.Active = false;
+        Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
     } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);

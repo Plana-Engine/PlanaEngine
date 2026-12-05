@@ -11,6 +11,7 @@
 
 #include "DeviceInternal.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
@@ -55,9 +56,9 @@ VkFormat ToVkFormat(Format PixelFormat) noexcept {
         case Format::D32FloatS8Uint:
             return VK_FORMAT_D32_SFLOAT_S8_UINT;
         case Format::Undefined:
-        default:
-            return VK_FORMAT_UNDEFINED;
+            break;
     }
+    return VK_FORMAT_UNDEFINED;
 }
 
 Format FromVkFormat(VkFormat PixelFormat) noexcept {
@@ -94,73 +95,6 @@ Format FromVkFormat(VkFormat PixelFormat) noexcept {
             return Format::D32FloatS8Uint;
         default:
             return Format::Undefined;
-    }
-}
-
-const char* ResourceStateToString(ResourceState State) noexcept {
-    switch (State) {
-        case ResourceState::Undefined:
-            return "Undefined";
-        case ResourceState::TransferSource:
-            return "TransferSource";
-        case ResourceState::TransferDestination:
-            return "TransferDestination";
-        case ResourceState::VertexAndIndexBuffer:
-            return "VertexAndIndexBuffer";
-        case ResourceState::ShaderRead:
-            return "ShaderRead";
-        case ResourceState::StorageReadWrite:
-            return "StorageReadWrite";
-        case ResourceState::ColorAttachment:
-            return "ColorAttachment";
-        case ResourceState::DepthAttachmentWrite:
-            return "DepthAttachmentWrite";
-        case ResourceState::DepthAttachmentRead:
-            return "DepthAttachmentRead";
-        case ResourceState::Present:
-            return "Present";
-        case ResourceState::IndirectArgument:
-            return "IndirectArgument";
-        default:
-            return "Unknown";
-    }
-}
-
-const char* FormatToString(Format PixelFormat) noexcept {
-    switch (PixelFormat) {
-        case Format::R8Unorm:
-            return "R8Unorm";
-        case Format::RG8Unorm:
-            return "RG8Unorm";
-        case Format::RGBA8Unorm:
-            return "RGBA8Unorm";
-        case Format::RGBA8Srgb:
-            return "RGBA8Srgb";
-        case Format::BGRA8Unorm:
-            return "BGRA8Unorm";
-        case Format::BGRA8Srgb:
-            return "BGRA8Srgb";
-        case Format::R16Float:
-            return "R16Float";
-        case Format::RG16Float:
-            return "RG16Float";
-        case Format::RGBA16Float:
-            return "RGBA16Float";
-        case Format::R32Float:
-            return "R32Float";
-        case Format::RG32Float:
-            return "RG32Float";
-        case Format::RGB32Float:
-            return "RGB32Float";
-        case Format::RGBA32Float:
-            return "RGBA32Float";
-        case Format::D32Float:
-            return "D32Float";
-        case Format::D32FloatS8Uint:
-            return "D32FloatS8Uint";
-        case Format::Undefined:
-        default:
-            return "Undefined";
     }
 }
 
@@ -237,9 +171,8 @@ SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSource
                 .AccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
                 .ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED,
             };
-        default:
-            return SyncAccessInfo{};
     }
+    return SyncAccessInfo{};
 }
 
 namespace {
@@ -340,9 +273,9 @@ VkCompareOp ToVkCompareOp(CompareOp Op) noexcept {
         case CompareOp::GreaterOrEqual:
             return VK_COMPARE_OP_GREATER_OR_EQUAL;
         case CompareOp::Always:
-        default:
-            return VK_COMPARE_OP_ALWAYS;
+            break;
     }
+    return VK_COMPARE_OP_ALWAYS;
 }
 
 VkStencilOp ToVkStencilOp(StencilOp Op) noexcept {
@@ -358,9 +291,9 @@ VkStencilOp ToVkStencilOp(StencilOp Op) noexcept {
         case StencilOp::Invert:
             return VK_STENCIL_OP_INVERT;
         case StencilOp::Keep:
-        default:
-            return VK_STENCIL_OP_KEEP;
+            break;
     }
+    return VK_STENCIL_OP_KEEP;
 }
 
 VkCullModeFlags ToVkCullMode(CullMode Mode) noexcept {
@@ -370,9 +303,9 @@ VkCullModeFlags ToVkCullMode(CullMode Mode) noexcept {
         case CullMode::Front:
             return VK_CULL_MODE_FRONT_BIT;
         case CullMode::Back:
-        default:
-            return VK_CULL_MODE_BACK_BIT;
+            break;
     }
+    return VK_CULL_MODE_BACK_BIT;
 }
 
 VkPrimitiveTopology ToVkTopology(PrimitiveTopology Topology) noexcept {
@@ -380,9 +313,9 @@ VkPrimitiveTopology ToVkTopology(PrimitiveTopology Topology) noexcept {
         case PrimitiveTopology::LineList:
             return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
         case PrimitiveTopology::TriangleList:
-        default:
-            return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            break;
     }
+    return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 }
 
 VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept {
@@ -1688,7 +1621,6 @@ BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
                 VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
             break;
         case MemoryUsage::GpuOnly:
-        default:
             AllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
             break;
     }
@@ -3328,7 +3260,7 @@ nlohmann::json Device::Inspect() const {
         {"has_swapchain", Impl->Swapchain != VK_NULL_HANDLE},
         {"swapchain_width", Impl->SwapchainWidth},
         {"swapchain_height", Impl->SwapchainHeight},
-        {"swapchain_format", FormatToString(Impl->SwapchainRhiFormat)},
+        {"swapchain_format", core::EnumName(Impl->SwapchainRhiFormat)},
         {"completed_timeline_value", GetCompletedTimelineValue()},
         {"last_gpu_frame_time_ms", Impl->LastGpuFrameTimeMs},
         {"last_gpu_pass_timings", std::move(PassTimingsJson)},

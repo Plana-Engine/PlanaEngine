@@ -1,0 +1,206 @@
+{
+  "scene_name": "character_closeup",
+  "schema_version": 3,
+  "entities": [
+    {
+      "name": "ShowcaseCamera",
+      "tag": "FreeCamera",
+      "uuid": "00000000-0000-4000-8000-000000000601",
+      "components": {
+        "Camera": {
+          "aperture_f_stop": 2.0,
+          "exposure_ev100": 14.5,
+          "far_plane": 300.0,
+          "focus_distance_m": 0.75,
+          "focus_mode": "TrackTarget",
+          "focus_smoothing_speed": 0.0,
+          "focus_target_uuid": "00000000-0000-4000-8000-000000000607",
+          "fov_y_degrees": 30.0,
+          "near_plane": 0.05,
+          "primary": true,
+          "sensor_height_mm": 24.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.2, 1.38, 0.72],
+          "rotation": [-0.1254382, -0.0043336, 0.9915004, -0.0342541],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "SunAndIblSky",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000602",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "illuminance_lux": 94500.0,
+          "shadow_cascade_count": 4,
+          "shadow_map_resolution": 2048,
+          "shadow_max_distance": 40.0,
+          "shadow_normal_bias": 0.012,
+          "sun_direction": [0.5503027497914861, 0.600330272499803, 0.5803192634164761]
+        },
+        "Environment": {
+          "ground_color": [0.2, 0.18, 0.17],
+          "post_process_profile": "character_closeup",
+          "sky_horizon_color": [0.62, 0.76, 0.94],
+          "sky_luminance_nits": 27800.0,
+          "sky_zenith_color": [0.12, 0.3, 0.7],
+          "toon_profile": "closeup"
+        }
+      }
+    },
+    {
+      "name": "StudioFloor",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000000603",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "engine://materials/checker",
+          "mesh_asset_path": "engine://primitives/plane",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.62, 0.62, 0.66, 1.0],
+          "uv_scale": [24.0, 24.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        }
+      }
+    },
+    {
+      "name": "BackdropWall",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000000604",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.78, 0.72, 0.8, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 1.5, -1.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [6.0, 3.0, 0.12]
+        }
+      }
+    },
+    {
+      "name": "BustPedestal",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000000605",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.3, 0.36, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.42, 0.48, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.3, 0.96, 0.3]
+        }
+      }
+    },
+    {
+      "name": "ToonTestKitBust",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000000606",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://models/toon_test_kit",
+          "shading_override": "FromMaterial",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.42, 1.43, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "VrmHeroine",
+      "tag": "",
+      "uuid": "00000000-0000-4000-8000-000000000607",
+      "components": {
+        "Animator": {
+          "animation_graph_profile": "default",
+          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
+          "current_time_sec": 0.0,
+          "enable_root_motion": false,
+          "looping": true,
+          "mode": "SingleClip",
+          "playback_speed": 1.0,
+          "playing": true
+        },
+        "Expression": {
+          "auto_blink_enabled": false,
+          "blink": 0.0,
+          "happy": 0.35,
+          "relaxed": 0.2
+        },
+        "SkeletalMesh": {
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+          "cast_shadows": true,
+          "master_pose": "00000000-0000-0000-0000-000000000000",
+          "material_override_path": "",
+          "mesh_asset_path": "engine://models/vroid_sample_a",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true
+        },
+        "SpringBone": {
+          "drag_scale": 1.0,
+          "enabled": true,
+          "gravity_scale": 1.0,
+          "stiffness_scale": 1.0,
+          "wind_scale": 1.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-0.38, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

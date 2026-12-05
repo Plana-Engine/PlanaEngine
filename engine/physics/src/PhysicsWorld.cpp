@@ -105,9 +105,9 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
         case BodyMotionKind::Kinematic:
             return JPH::EMotionType::Kinematic;
         case BodyMotionKind::Static:
-        default:
-            return JPH::EMotionType::Static;
+            break;
     }
+    return JPH::EMotionType::Static;
 }
 
 [[nodiscard]] JPH::EAllowedDOFs BuildAllowedDofs(const RigidBodyComponent& Body) noexcept {
@@ -354,7 +354,6 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             break;
         }
         case ColliderShapeKind::Box:
-        default:
             break;
     }
 
@@ -1062,6 +1061,7 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
 
     const JPH::EPhysicsUpdateError Error =
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
+    Sim.JobAdapter.WaitForDispatchedJobs();
     if (Error != JPH::EPhysicsUpdateError::None) {
         PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
     }
@@ -1625,8 +1625,7 @@ void PhysicsWorld::EmitDebugDraw(
                     }
                     case ColliderShapeKind::Box:
                     case ColliderShapeKind::ConvexHull:
-                    case ColliderShapeKind::StaticTriangleMesh:
-                    default: {
+                    case ColliderShapeKind::StaticTriangleMesh: {
                         OutDebugDraw.AddWireBox(
                             ShapeCenter,
                             Collider->HalfExtents * AbsoluteScale,
@@ -1759,7 +1758,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
         const TrackedCharacterRecord& CharacterRecord = *CharacterIt->second;
         Out["character"] = {
             {"profile", CharacterRecord.ProfileName},
-            {"state", CharacterMovementStateToString(CharacterRecord.CachedState)},
+            {"state", core::EnumName(CharacterRecord.CachedState)},
             {"grounded", CharacterRecord.CachedGrounded},
             {"applied_crouch_shape", CharacterRecord.AppliedCrouchShape},
         };
@@ -1788,7 +1787,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
         Out["ragdoll"] = {
             {"active_physics", false},
             {"profile", Ragdoll->TuningProfile},
-            {"state", RagdollStateToString(Ragdoll->State)},
+            {"state", core::EnumName(Ragdoll->State)},
             {"recovery_timer_sec", Ragdoll->RecoveryTimerSec},
         };
     }

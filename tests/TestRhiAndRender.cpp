@@ -136,6 +136,15 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE_FALSE(CyclicGraph.Compile());
 }
 
+TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
+    using plana::rhi::Format;
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA8Unorm) == 4u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA16Float) == 8u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGB32Float) == 12u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA32Float) == 16u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::Undefined) == 0u);
+}
+
 TEST_CASE("Mesh LOD uses the distance to a submesh's bounds, not its centre", "[render][lod]") {
     using plana::render::MeshLodDistance;
     using plana::render::SelectMeshLod;
@@ -205,6 +214,10 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(!Compiled.Reflection.Bindings.empty());
     REQUIRE(Compiled.Reflection.Bindings[0].Set == 0);
     REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
+    // The JSON form names enum values by their enumerator.
+    const nlohmann::json ReflectionJson = Compiled.Reflection.ToJson();
+    CHECK(ReflectionJson["stage"] == "Compute");
+    CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
     // Invalid shader should fail cleanly with diagnostic text
     const auto Invalid = Compiler.Compile(
@@ -368,7 +381,7 @@ TEST_CASE(
     OffscreenRenderer.Shutdown();
 
     // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification
-    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_m1_capture", ".png");
+    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {
@@ -404,7 +417,7 @@ TEST_CASE(
     WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
     WindowConfig.EnableGpuValidation = true;
     WindowConfig.EnableVSync = false;
-    WindowConfig.Window.Title = "PlanaEngine M1 Vulkan 1.3 Window Test";
+    WindowConfig.Window.Title = "PlanaEngine Vulkan 1.3 Window Test";
     WindowConfig.Window.Width = 640;
     WindowConfig.Window.Height = 360;
     WindowConfig.Window.Hidden = true;

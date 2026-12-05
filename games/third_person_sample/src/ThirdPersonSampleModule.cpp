@@ -5,6 +5,8 @@
 #include <span>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
+#include "plana/gameplay/GameInspect.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
@@ -38,13 +40,9 @@ void RecordFinishedRunners(gameplay::GameModuleContext& Context, const gameplay:
             }
             Runner->Finished = true;
             Runner->FinishedSimTick = Step.SimTick;
-            Runner->FinishedGoal = world::EntityRef{.Id = WorldRef.GetUuid(GoalEntity), .Entity = GoalEntity};
+            Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
         }
     }
-}
-
-[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPosition64& Position) {
-    return nlohmann::json::array({Position.X, Position.Y, Position.Z});
 }
 
 }  // namespace
@@ -97,11 +95,6 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
         return Json;
     }
     world::World& WorldRef = *Context.ActiveWorld;
-    const auto NameOf = [&WorldRef](world::EntityId Entity) {
-        const world::NameComponent* EntityName =
-            Entity.IsValid() && WorldRef.IsAlive(Entity) ? WorldRef.TryGet<world::NameComponent>(Entity) : nullptr;
-        return EntityName != nullptr ? EntityName->Name : std::string{};
-    };
 
     nlohmann::json Runners = nlohmann::json::array();
     WorldRef.EachDeterministic<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
@@ -113,14 +106,14 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
                 return;
             }
             Runners.push_back({
-                {"name", NameOf(Entity)},
+                {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
                 {"player_controlled", Character.PlayerControlled},
-                {"position", PositionToJson(Transform.Position)},
-                {"movement_state", physics::CharacterMovementStateToString(Character.State)},
+                {"position", gameplay::WorldPositionToJson(Transform.Position)},
+                {"movement_state", core::EnumName(Character.State)},
                 {"grounded", Character.IsGrounded},
                 {"finished", Runner.Finished},
                 {"finished_sim_tick", Runner.Finished ? nlohmann::json(Runner.FinishedSimTick) : nlohmann::json()},
-                {"finished_goal", NameOf(Runner.FinishedGoal.Entity)},
+                {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, Runner.FinishedGoal.Entity)},
             });
         }
     );
@@ -128,7 +121,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
     nlohmann::json Goals = nlohmann::json::array();
     WorldRef.EachDeterministic<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
         if (Goal.Enabled) {
-            Goals.push_back(NameOf(Entity));
+            Goals.push_back(gameplay::EntityNameOrEmpty(WorldRef, Entity));
         }
     });
 

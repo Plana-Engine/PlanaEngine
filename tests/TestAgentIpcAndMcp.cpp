@@ -232,7 +232,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
 }
 
 TEST_CASE(
-    "M2 Exit Criteria E2E: AI Agent populates empty scene, moves camera, steps, and captures "
+    "AI Agent populates empty scene, moves camera, steps, and captures "
     "verified PNG via MCP",
     "[agent][mcp][render][golden][e2e]"
 ) {
@@ -240,7 +240,7 @@ TEST_CASE(
 
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "m2-e2e-agent";
+    Config.InstanceName = "agent-e2e";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -249,13 +249,13 @@ TEST_CASE(
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     // Agent captures may only be written inside VFS mounts; this test's 'captures' mount is a temp folder.
-    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_m2_agent_captures");
+    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
     Config.CaptureDirectory = CaptureDirectory.string();
 
     if (!EngineRuntime.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping M2 GPU E2E visual test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping GPU E2E visual test");
     }
-    EngineRuntime.ClearWorldScene("m2_e2e_empty");
+    EngineRuntime.ClearWorldScene("agent_e2e_empty");
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
@@ -276,7 +276,7 @@ TEST_CASE(
                       100,
                       "tuning_patch",
                       {
-                          {"engine",
+                          {"patch",
                            {
                                {"simulation_speed_scale", 1.0},
                                {"draw_world_origin_axes", false},
@@ -392,7 +392,7 @@ TEST_CASE(
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
     // Physical and escaping output paths are rejected before anything is written.
-    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_m2_outside_capture", ".png");
+    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
     for (const std::string& BadPath : {OutsidePng.generic_string(), std::string("captures/../../escape.png")}) {
         const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
         INFO("output_path " << BadPath);
@@ -431,7 +431,7 @@ TEST_CASE(
                       .value("isError", true));
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
-    const std::filesystem::path M2GoldenPath = plana::test::GetGoldenDirectory() / "m2_agent_scene_320x240.png";
+    const std::filesystem::path AgentSceneGoldenPath = plana::test::GetGoldenDirectory() / "agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
         Mcp,
@@ -451,17 +451,17 @@ TEST_CASE(
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
     // Golden check through the MCP render_capture tool (golden_path), the way an agent verifies a frame.
-    (void)plana::test::CaptureGoldenIfMissing(M2GoldenPath, ImageAfter);
+    (void)plana::test::CaptureGoldenIfMissing(AgentSceneGoldenPath, ImageAfter);
 
     const auto GoldenVerify = CallMcpTool(
         Mcp,
         12,
         "render_capture",
         {
-            {"golden_path", "golden/m2_agent_scene_320x240.png"},
+            {"golden_path", "golden/agent_scene_320x240.png"},
         }
     );
-    INFO("M2 MCP Golden Result: " << GoldenVerify.dump());
+    INFO("MCP Golden Result: " << GoldenVerify.dump());
     REQUIRE_FALSE(GoldenVerify.value("isError", true));
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
@@ -629,7 +629,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[agent][ipc][security][m7]") {
+TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[agent][ipc][security]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
@@ -718,7 +718,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     std::filesystem::remove_all(TokenDirectory, Ec);
 }
 
-TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security][m7]") {
+TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][security]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_agent_vfs_paths");
@@ -1040,6 +1040,35 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     Engine.Shutdown();
 }
 
+TEST_CASE("entity.spawn without a uuid gives a random one, not the game's seeded sequence", "[agent]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Two sessions with the same seed: seeded Uuids would repeat, so scenes edited in different sessions would
+    // share Uuids and collide once combined (prefabs, streaming cells).
+    std::vector<std::string> SpawnedUuids;
+    for (int Session = 0; Session < 2; ++Session) {
+        plana::runtime::Runtime Engine;
+        plana::runtime::RuntimeConfig Config{};
+        Config.Mode = plana::runtime::RuntimeMode::Headless;
+        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        REQUIRE(Engine.Initialize(Config));
+        Engine.ClearWorldScene("random_uuid");
+
+        plana::agent::AgentDispatcher Dispatcher(Engine);
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+        REQUIRE(Dispatcher.InvokeMethod("entity.spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
+        const std::string Spawned = Result.value("uuid", "");
+        plana::core::Uuid Parsed{};
+        REQUIRE(plana::core::Uuid::TryParse(Spawned, Parsed));
+        CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetDeterministicSeed(), 1u));
+        SpawnedUuids.push_back(Spawned);
+        Engine.Shutdown();
+    }
+    CHECK(SpawnedUuids[0] != SpawnedUuids[1]);
+}
+
 TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "[agent][guardrails]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -1074,13 +1103,14 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     CHECK_FALSE(Invoke("sim.set_speed", {{"speed", 9.0}}, Error));
     CHECK_FALSE(Invoke("perf.snapshot", {{"anything", 1}}, Error));
 
-    // The MCP catalog shows the same closed objects, so clients see which keys exist. tuning_patch is the one open
-    // object: its field keys sit beside `domain`, and the domain's reflection refuses unknown ones.
+    // The MCP catalog shows the same closed objects, so clients see which keys exist.
     for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
         INFO("tool " << Tool.McpName);
-        CHECK(Tool.InputSchema.value("additionalProperties", true) == (Tool.McpName == "tuning_patch"));
+        CHECK_FALSE(Tool.InputSchema.value("additionalProperties", true));
     }
-    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"no_such_field", 1.0}}, Error));
+    // tuning.patch takes fields only inside 'patch'; the domain's reflection refuses unknown ones there.
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"total_mass_kg", 80.0}}, Error));
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
     CHECK(Error.find("no_such_field") != std::string::npos);
 
     Engine.Shutdown();
@@ -1276,8 +1306,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("subsystem.inspect", {{"subsystem", "world"}});
         (void)Invoke("perf.snapshot", nlohmann::json::object());
         (void)Invoke("tuning.get", nlohmann::json::object());
-        (void)Invoke("tuning.patch", {{"engine", {{"simulation_speed_scale", 1.0}}}});
-        (void)Invoke("tuning.patch", {{"patch", {{"engine", {{"simulation_speed_scale", 1.0}}}}}});
+        (void)Invoke("tuning.patch", {{"patch", {{"simulation_speed_scale", 1.0}}}});
         (void)Invoke("debug.draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim.step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -1378,10 +1407,13 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         AgentSceneFixture Fixture(TemporaryName);
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        // A spawn without a uuid gets a random one (edit-made entity), so a replayed script carries the uuid the
+        // first run's entity.spawn answered with.
         const nlohmann::json Script = nlohmann::json::array({
             {{"method", "entity.spawn"},
              {"params",
               {{"name", "Lamp"},
+               {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
                  {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.5, 0.0}}}}}}}}},
@@ -1453,7 +1485,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         (void)Invoke("entity.patch", {{"name", "Post"}, {"set_tag", "edited"}});
         (void)Invoke("entity.spawn", {{"name", "Extra"}});
-        (void)Invoke("tuning.patch", {{"engine", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
+        (void)Invoke("tuning.patch", {{"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
         (void)Invoke("sim.step", {{"frames", 30}});
         CHECK(Journal.EndTurn());
         const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();

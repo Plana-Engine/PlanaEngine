@@ -253,6 +253,17 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 0] = std::sin(RelativeYaw);
         Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1] = std::cos(RelativeYaw);
     }
+    // Past points before the clip start read its first sample (the take starts standing there).
+    for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
+        const auto Back = static_cast<usize>(std::lround(MotionTrajectoryPastTimesSec[Point] * SampleRateHz));
+        const usize Past = Sample > Back ? Sample - Back : 0;
+        const core::Vec3 Offset = ToRootFrame(Root, Track.Roots[Past].PositionM - Root.PositionM);
+        const f32 RelativeYaw = Track.Roots[Past].YawRad - Root.YawRad;
+        Out[MotionFeaturePastPositionOffset + Point * 2 + 0] = Offset.x * StrideScale;
+        Out[MotionFeaturePastPositionOffset + Point * 2 + 1] = Offset.z * StrideScale;
+        Out[MotionFeaturePastDirectionOffset + Point * 2 + 0] = std::sin(RelativeYaw);
+        Out[MotionFeaturePastDirectionOffset + Point * 2 + 1] = std::cos(RelativeYaw);
+    }
 }
 
 // Each feature group shares one scale (its average standard deviation) so no single axis dominates, then the
@@ -280,7 +291,7 @@ void NormalizeFeatures(MotionDatabase& Database, const MotionFeatureWeights& Wei
         usize End;
         f32 Weight;
     };
-    const std::array<Group, 5> Groups{
+    const std::array<Group, 7> Groups{
         Group{
             .Begin = MotionFeatureFootPositionOffset,
             .End = MotionFeatureFootVelocityOffset,
@@ -303,8 +314,18 @@ void NormalizeFeatures(MotionDatabase& Database, const MotionFeatureWeights& Wei
         },
         Group{
             .Begin = MotionFeatureTrajectoryDirectionOffset,
-            .End = MotionFeatureCount,
+            .End = MotionFeaturePastPositionOffset,
             .Weight = Weights.TrajectoryDirectionWeight
+        },
+        Group{
+            .Begin = MotionFeaturePastPositionOffset,
+            .End = MotionFeaturePastDirectionOffset,
+            .Weight = Weights.PastTrajectoryWeight
+        },
+        Group{
+            .Begin = MotionFeaturePastDirectionOffset,
+            .End = MotionFeatureCount,
+            .Weight = Weights.PastTrajectoryWeight
         },
     };
     for (const Group& Range : Groups) {
@@ -460,6 +481,45 @@ MotionTrajectoryQuery PredictMotionTrajectory(
     return Query;
 }
 
+MotionTrajectoryQuery PredictGroundTrajectory(
+    core::Vec2 Velocity,
+    core::Vec2 Intent,
+    f32 GoalSpeedMps,
+    const core::GroundMoveLimits& Limits
+) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    MotionTrajectoryQuery Query;
+    const f32 IntentLength = glm::length(Intent);
+    const bool HasInput = IntentLength > 0.1f;
+    const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
+    const f32 TargetYawRad = HasInput ? std::atan2(Intent.x, Intent.y) : 0.0f;
+    core::Vec2 PositionM{0.0f, 0.0f};
+    f32 YawRad = 0.0f;
+    f32 TimeSec = 0.0f;
+    for (usize Point = 0; Point < MotionTrajectoryTimesSec.size();) {
+        Velocity = core::StepGroundVelocity(
+            Velocity,
+            Desired,
+            core::Vec2{std::sin(YawRad), std::cos(YawRad)},
+            HasInput,
+            Limits,
+            StepSec
+        );
+        if (HasInput) {
+            const f32 RemainingRad = std::atan2(std::sin(TargetYawRad - YawRad), std::cos(TargetYawRad - YawRad));
+            YawRad += core::FacingTurnStepRad(RemainingRad, Limits.TurnRateRadPerSec, StepSec);
+        }
+        PositionM += Velocity * StepSec;
+        TimeSec += StepSec;
+        if (TimeSec >= MotionTrajectoryTimesSec[Point] - 1e-4f) {
+            Query.PositionsM[Point] = PositionM;
+            Query.Directions[Point] = core::Vec2{std::sin(YawRad), std::cos(YawRad)};
+            ++Point;
+        }
+    }
+    return Query;
+}
+
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
@@ -470,6 +530,30 @@ void BuildMotionQuery(
     if (CurrentFrameIndex < Database.Frames.size()) {
         const std::span<const f32> Row = Database.Row(CurrentFrameIndex);
         std::ranges::copy(Row.first(MotionFeatureTrajectoryPositionOffset), OutQuery.begin());
+        if (!Trajectory.HasPast) {
+            std::ranges::copy(
+                Row.subspan(MotionFeaturePastPositionOffset),
+                OutQuery.begin() + static_cast<std::ptrdiff_t>(MotionFeaturePastPositionOffset)
+            );
+        }
+    }
+    for (usize Point = 0; Trajectory.HasPast && Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
+        const std::array<f32, 4> Raw{
+            Trajectory.PastPositionsM[Point].x,
+            Trajectory.PastPositionsM[Point].y,
+            Trajectory.PastDirections[Point].x,
+            Trajectory.PastDirections[Point].y,
+        };
+        const std::array<usize, 4> Columns{
+            MotionFeaturePastPositionOffset + Point * 2,
+            MotionFeaturePastPositionOffset + Point * 2 + 1,
+            MotionFeaturePastDirectionOffset + Point * 2,
+            MotionFeaturePastDirectionOffset + Point * 2 + 1,
+        };
+        for (usize Item = 0; Item < 4; ++Item) {
+            const usize Column = Columns[Item];
+            OutQuery[Column] = (Raw[Item] - Database.Offset[Column]) / Database.Scale[Column];
+        }
     }
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
         const std::array<f32, 4> Raw{
@@ -488,6 +572,69 @@ void BuildMotionQuery(
             const usize Column = Columns[Item];
             OutQuery[Column] = (Raw[Item] - Database.Offset[Column]) / Database.Scale[Column];
         }
+    }
+}
+
+void RecordMotionRootHistory(
+    MotionRootHistory& History,
+    const core::Vec2& PositionM,
+    f32 YawRad,
+    f32 DeltaSec
+) noexcept {
+    constexpr f32 SpacingSec = 1.0f / 60.0f;
+    History.NowSec += std::max(0.0f, DeltaSec);
+    if (History.Count > 1) {
+        // Too soon after the sample before the newest: move the newest one instead of adding one.
+        const usize Previous = (History.Newest + MotionRootHistory::Capacity - 1) % MotionRootHistory::Capacity;
+        if (History.NowSec - History.Samples[Previous].TimeSec < SpacingSec) {
+            History.Samples[History.Newest] =
+                MotionRootHistory::Sample{.PositionM = PositionM, .YawRad = YawRad, .TimeSec = History.NowSec};
+            return;
+        }
+    }
+    if (History.Count > 0) {
+        History.Newest = (History.Newest + 1) % MotionRootHistory::Capacity;
+    }
+    History.Samples[History.Newest] =
+        MotionRootHistory::Sample{.PositionM = PositionM, .YawRad = YawRad, .TimeSec = History.NowSec};
+    History.Count = std::min(History.Count + 1, MotionRootHistory::Capacity);
+}
+
+void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQuery& Query) noexcept {
+    Query.HasPast = History.Count > 0;
+    if (!Query.HasPast) {
+        return;
+    }
+    const MotionRootHistory::Sample& Newest = History.Samples[History.Newest];
+    auto At = [&](usize Age) -> const MotionRootHistory::Sample& {
+        return History.Samples[(History.Newest + MotionRootHistory::Capacity - Age) % MotionRootHistory::Capacity];
+    };
+    const MotionRoot Root{
+        .PositionM = core::Vec3{Newest.PositionM.x, 0.0f, Newest.PositionM.y},
+        .YawRad = Newest.YawRad
+    };
+    for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
+        const f32 WantedSec = Newest.TimeSec - MotionTrajectoryPastTimesSec[Point];
+        // Walk back to the first sample at or before WantedSec and interpolate toward the one after it.
+        MotionRootHistory::Sample Found = At(History.Count - 1);
+        for (usize Age = 1; Age < History.Count; ++Age) {
+            const MotionRootHistory::Sample& Older = At(Age);
+            if (Older.TimeSec <= WantedSec) {
+                const MotionRootHistory::Sample& Newer = At(Age - 1);
+                const f32 Span = Newer.TimeSec - Older.TimeSec;
+                const f32 Alpha = Span > 1e-6f ? std::clamp((WantedSec - Older.TimeSec) / Span, 0.0f, 1.0f) : 0.0f;
+                Found.PositionM = glm::mix(Older.PositionM, Newer.PositionM, Alpha);
+                Found.YawRad = Older.YawRad + WrapTurn(Newer.YawRad - Older.YawRad) * Alpha;
+                break;
+            }
+        }
+        const core::Vec3 Offset = ToRootFrame(
+            Root,
+            core::Vec3{Found.PositionM.x - Newest.PositionM.x, 0.0f, Found.PositionM.y - Newest.PositionM.y}
+        );
+        const f32 RelativeYaw = Found.YawRad - Newest.YawRad;
+        Query.PastPositionsM[Point] = core::Vec2{Offset.x, Offset.z};
+        Query.PastDirections[Point] = core::Vec2{std::sin(RelativeYaw), std::cos(RelativeYaw)};
     }
 }
 
@@ -518,6 +665,46 @@ f32 MotionFrameCost(
         Cost += Delta * Delta;
     }
     return Cost;
+}
+
+MotionCostBreakdown MotionFrameCostBreakdown(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex,
+    const MotionGaitQuery& Gait
+) noexcept {
+    if (FrameIndex >= Database.Frames.size() || Query.size() != MotionFeatureCount) {
+        const f32 Infinite = std::numeric_limits<f32>::infinity();
+        return MotionCostBreakdown{
+            .FootPosition = Infinite,
+            .FootVelocity = Infinite,
+            .HipsVelocity = Infinite,
+            .TrajectoryPosition = Infinite,
+            .TrajectoryDirection = Infinite,
+            .PastTrajectoryPosition = Infinite,
+            .PastTrajectoryDirection = Infinite,
+            .GaitMismatch = Infinite,
+        };
+    }
+    const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
+    const auto GroupCost = [&](usize Begin, usize End) {
+        f32 Cost = 0.0f;
+        for (usize Column = Begin; Column < End; ++Column) {
+            const f32 Delta = Query[Column] - Row[Column];
+            Cost += Delta * Delta;
+        }
+        return Cost;
+    };
+    return MotionCostBreakdown{
+        .FootPosition = GroupCost(MotionFeatureFootPositionOffset, MotionFeatureFootVelocityOffset),
+        .FootVelocity = GroupCost(MotionFeatureFootVelocityOffset, MotionFeatureHipsVelocityOffset),
+        .HipsVelocity = GroupCost(MotionFeatureHipsVelocityOffset, MotionFeatureTrajectoryPositionOffset),
+        .TrajectoryPosition = GroupCost(MotionFeatureTrajectoryPositionOffset, MotionFeatureTrajectoryDirectionOffset),
+        .TrajectoryDirection = GroupCost(MotionFeatureTrajectoryDirectionOffset, MotionFeaturePastPositionOffset),
+        .PastTrajectoryPosition = GroupCost(MotionFeaturePastPositionOffset, MotionFeaturePastDirectionOffset),
+        .PastTrajectoryDirection = GroupCost(MotionFeaturePastDirectionOffset, MotionFeatureCount),
+        .GaitMismatch = GaitCost(Database, FrameIndex, Gait),
+    };
 }
 
 MotionSearchResult SearchMotionDatabase(

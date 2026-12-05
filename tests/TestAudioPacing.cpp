@@ -9,7 +9,7 @@
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Timer.h"
 
-// M8 A3: realtime output. The sound card only drains an output ring that ReadFrames fills, and the ring level paces
+// Realtime output. The sound card only drains an output ring that ReadFrames fills, and the ring level paces
 // the fixed ticks. CI has no sound card, so a fake device (PullOutputFrames on a simulated clock) stands in for the
 // callback; the manual check on a real card is the same measurement in Window mode.
 
@@ -98,7 +98,7 @@ struct PacingRun {
 
 }  // namespace
 
-TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio][m8]") {
+TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio]") {
     audio::AudioEngine Engine;
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
@@ -143,7 +143,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     CHECK(Engine.GetOutputBufferedFrames() == 0u);
 }
 
-TEST_CASE("Suspended output queues nothing and resumes at the target latency", "[audio][m8]") {
+TEST_CASE("Suspended output queues nothing and resumes at the target latency", "[audio]") {
     audio::AudioEngine Engine;
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
@@ -180,7 +180,7 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     CHECK(Json["output_ring"]["refill_frames"] == 2400u);
 }
 
-TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio][m8]") {
+TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio]") {
     const audio::AudioPacerConfig Config{};
     CHECK(audio::ComputeAudioPaceScale(Config.TargetBufferedFrames, Config) == 1.0);
     CHECK(audio::ComputeAudioPaceScale(0, Config) > 1.0);  // Ring draining: run ticks faster.
@@ -198,7 +198,7 @@ TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio][m
     CHECK(JustOutside < 1.001);
 }
 
-TEST_CASE("Device clock paces ticks: 4 minutes stay within one tick of the target latency", "[audio][m8]") {
+TEST_CASE("Device clock paces ticks: 4 minutes stay within one tick of the target latency", "[audio]") {
     // Sound cards run up to a few tenths of a percent off the OS clock in either direction.
     static constexpr std::array<f64, 3> Drifts = {-0.005, 0.0, 0.005};
     const audio::AudioPacerConfig Pacer{};

@@ -18,7 +18,7 @@
 #include "plana/cooker/AudioCooker.h"
 #endif
 
-// M8 A2: .paudio (Raw Opus) cooking and runtime playback. The test music is generated here: a quiet pad plus a
+// .paudio (Raw Opus) cooking and runtime playback. The test music is generated here: a quiet pad plus a
 // sharp click every half second, so click positions can be measured after the lossy round trip.
 
 #if defined(PLANA_HAS_COOKER)
@@ -109,7 +109,7 @@ struct CookedTrack {
 
 }  // namespace
 
-TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][cooker][m8]") {
+TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][cooker]") {
     const CookedTrack& Track = GetTrack();
     INFO(Track.Cooked.ErrorMessage);
     REQUIRE(Track.Cooked.Success);
@@ -157,7 +157,7 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     CHECK_FALSE(Engine.IsPlaying(Music));
 }
 
-TEST_CASE("A .paudio seek gives the same samples whatever the previous position", "[audio][cooker][m8]") {
+TEST_CASE("A .paudio seek gives the same samples whatever the previous position", "[audio][cooker]") {
     REQUIRE(GetTrack().Cooked.Success);
     constexpr u64 Target = (5u * SampleRate64) + 777u;
 
@@ -198,7 +198,7 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
     CHECK(ReadTicks(Again, static_cast<u32>((Target / TickFrames) + 31u)) == Continuous);
 }
 
-TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker][m8]") {
+TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry", "[audio][cooker]") {
     // 1 second of 44.1 kHz mono WAV: resampled to 48 kHz, kept mono.
     const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_audio_cook");
     std::filesystem::create_directories(Directory);

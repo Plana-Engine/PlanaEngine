@@ -71,8 +71,11 @@ set(_plana_ual_mannequin_glb "${CMAKE_SOURCE_DIR}/content/models/ual_mannequin/u
 set(_plana_vroid_sample_vrm "${CMAKE_SOURCE_DIR}/content/models/vroid_sample_a/vroid_sample_a.vrm")
 set(_plana_toon_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/toon_test_kit/toon_test_kit.gltf")
 set(_plana_lookdev_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/lookdev_kit.gltf")
-set(_plana_m8_stage_vmd "${CMAKE_SOURCE_DIR}/content/motions/m8_stage_camera.vmd")
-set(_plana_m8_stage_rig "${CMAKE_SOURCE_DIR}/content/motions/m8_stage_rig.gltf")
+set(_plana_showcase_glass_gltf
+    "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/particle_showcase_glass.gltf"
+)
+set(_plana_stage_timeline_vmd "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_camera.vmd")
+set(_plana_stage_timeline_rig "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_rig.gltf")
 set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
 set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
 
@@ -84,6 +87,7 @@ if(EXISTS "${_plana_default_gltf}")
         "${CMAKE_SOURCE_DIR}/content/models/vroid_sample_a/*"
         "${CMAKE_SOURCE_DIR}/content/models/toon_test_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/*"
+        "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/*"
     )
     # Engine particle textures (content/particles/textures/<name>.png -> cooked key engine://particles/textures/<name>).
     file(GLOB _plana_particle_textures "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
@@ -124,10 +128,14 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_lookdev_kit_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/lookdev_kit
-        # Stage timeline camera / light clip (scripts/build_m8_stage_scene.py) -> engine://motions/m8_stage_camera.
         COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_m8_stage_vmd}"
-            --model "${_plana_m8_stage_rig}"
+            --input "${_plana_showcase_glass_gltf}"
+            --output "${_plana_cooked_dir}"
+            --prefix engine://models/particle_showcase_glass
+        # Stage timeline camera / light clip (scripts/build_stage_timeline_scene.py) -> engine://motions/stage_timeline_camera.
+        COMMAND $<TARGET_FILE:plana_cooker>
+            --input "${_plana_stage_timeline_vmd}"
+            --model "${_plana_stage_timeline_rig}"
             --output "${_plana_cooked_dir}"
         ${_plana_particle_texture_commands}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
@@ -142,11 +150,12 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_vroid_sample_vrm}"
             "${_plana_toon_kit_gltf}"
             "${_plana_lookdev_kit_gltf}"
-            "${_plana_m8_stage_vmd}"
-            "${_plana_m8_stage_rig}"
+            "${_plana_showcase_glass_gltf}"
+            "${_plana_stage_timeline_vmd}"
+            "${_plana_stage_timeline_rig}"
             ${_plana_default_gltf_deps}
             ${_plana_particle_textures}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit), the stage timeline clip and particle textures into content/cooked"
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, particle_showcase_glass), the stage timeline clip and particle textures into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL
