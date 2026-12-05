@@ -3,18 +3,17 @@
 // 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
 //    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot and point atlas shadows) and an
 //    ambient term.
-//    StableFroxels (Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
-//    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
-//    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still
-//    accumulates. Without it the injection blends the unclamped history itself.
+//    It samples at a per-frame sub-tile XY + slice jitter and writes the raw value; TemporalFroxels (compute) then
+//    blends in the reprojected history clamped to the raw neighborhood's mean +/- sigma box (and its min / max), so
+//    a light change shows within a frame or two while the jitter still accumulates.
 // 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
 // 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
 //    by the beam method in GpuFogParams.Flags:
 //    - Analytic (stage default): closed-form in-scatter along the pixel's chord through each cone; shadow-casting
 //      spots add one dithered shadow tap per chord segment.
 //    - Raymarch: marches each beam cone here with the shadow atlas (quality reference).
-//    Output (scatter, transmittance) is blended as dst * a + src. StableFroxels reads the integrated volume with
-//    4 taps around the pixel at the pixel's own depth slice (blurs the tile grid, never mixes depths).
+//    Output (scatter, transmittance) is blended as dst * a + src. It reads the integrated volume with 4 taps
+//    around the pixel at the pixel's own depth slice (blurs the tile grid, never mixes depths).
 
 import PbrCommon;
 
@@ -31,7 +30,7 @@ struct VolumetricPushConstants {
 // Beam methods (render::SpotBeamMethod).
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
-static const uint FogFlagXyJitter = 1u << 3u;
+static const uint FogFlagXyJitter = 1u << 2u;
 // History clamp box: raw neighborhood mean +/- HistoryClampSigma standard deviations (within its min / max).
 static const float HistoryClampSigma = 1.25;
 
@@ -172,27 +171,11 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
-        // TemporalFroxels blends the history once every raw neighbor exists.
-        FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
-        return;
-    }
-
-    // StableFroxels off: unclamped reuse of the previous frame's value at the same world position.
-    float Blend = Fog.LightScales.z;
-    float3 PreviousCoordinate;
-    if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {
-        float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PreviousCoordinate);
-        if (all(isfinite(History))) {
-            Current = lerp(Current, History, Blend);
-        }
-    }
-
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] =
-        Current;
+    // TemporalFroxels blends the history once every raw neighbor exists.
+    FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
 }
 
-// StableFroxels temporal pass: raw froxel + reprojected history clamped to the raw neighborhood (the cell and its
+// Temporal pass: raw froxel + reprojected history clamped to the raw neighborhood (the cell and its
 // six face neighbors), so history that no longer matches the lighting is pulled to it at once.
 [shader("compute")]
 [numthreads(8, 8, 1)]

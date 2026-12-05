@@ -34,7 +34,6 @@ TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", 
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 320;

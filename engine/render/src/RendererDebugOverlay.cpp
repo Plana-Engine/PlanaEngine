@@ -2,89 +2,7 @@
 
 namespace plana::render {
 
-void Renderer::ImplState::AddUnlitDemoScenePasses(FrameState& F) {
-    bool& DoCapture = F.DoCapture;
-    DemoSceneKind& Mode = F.Mode;
-    bool& HasDebugLines = F.HasDebugLines;
-    bool& HasOverlay = F.HasOverlay;
-    core::Vec3& SafeSun = F.SafeSun;
-    u32& ViewW = F.ViewW;
-    u32& ViewH = F.ViewH;
-    CameraData& Camera = F.Camera;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    bool& HasSelectionOutline = F.HasSelectionOutline;
-
-    const RenderGraphTextureHandle RenderGraphChecker =
-        Graph.ImportTexture("BindlessChecker", CheckerTexture, rhi::ResourceState::ShaderRead);
-    const RenderGraphBufferHandle RenderGraphPalette =
-        Graph.ImportBuffer("BindlessPalette", PaletteStorageBuffer, rhi::ResourceState::ShaderRead);
-
-    Graph.AddPass(
-        "OpaqueGeometryPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphViewportColor, true, core::Vec4{0.05f, 0.07f, 0.11f, 1.0f});
-            Builder.WriteDepth(RenderGraphViewportDepth, true, 1.0f);
-            if (Mode != DemoSceneKind::Triangle) {
-                Builder.ReadTexture(RenderGraphChecker, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphPalette, rhi::ResourceState::ShaderRead);
-            }
-            if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
-                !RhiDevice.HasSwapchain()) {
-                Builder.MarkSideEffect();
-            }
-        },
-        [this, Mode, ViewW, ViewH, Camera, SafeSun](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
-
-            if (Mode == DemoSceneKind::Triangle) {
-                PassCommand.BindGraphicsPipeline(Pipelines.TrianglePipeline);
-                PassCommand.BindVertexBuffer(TriangleVertexBuffer);
-                PassCommand.Draw(3, 1, 0, 0);
-                ++LastStats.DrawCalls;
-                LastStats.TrianglesSubmitted += 1;
-                return;
-            }
-
-            if (ActiveScene.Objects.empty()) {
-                return;
-            }
-
-            PassCommand.BindGraphicsPipeline(Pipelines.CubePipeline);
-            PassCommand.BindVertexBuffer(MeshVertexBuffer);
-            PassCommand.BindIndexBufferU32(MeshIndexBuffer);
-
-            const core::Mat4 ViewProj = Camera.ComputeCameraRelativeViewProj();
-            for (const RenderObject& Object : ActiveScene.Objects) {
-                const MeshSlice& Slice = GeometryAtlas.GetSlice(Object.MeshKind);
-                const core::Mat4 CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(Camera.WorldOrigin);
-                const core::Mat3 NormalMatrix = Object.BuildNormalMatrix();
-
-                GpuDrawPushConstants Push{};
-                Push.CameraRelativeMvp = ViewProj * CameraRelativeModel;
-                Push.NormalColumn0AndLightX =
-                    core::Vec4{NormalMatrix[0].x, NormalMatrix[0].y, NormalMatrix[0].z, SafeSun.x};
-                Push.NormalColumn1AndLightY =
-                    core::Vec4{NormalMatrix[1].x, NormalMatrix[1].y, NormalMatrix[1].z, SafeSun.y};
-                Push.NormalColumn2AndLightZ =
-                    core::Vec4{NormalMatrix[2].x, NormalMatrix[2].y, NormalMatrix[2].z, SafeSun.z};
-                Push.BindlessTextureIndex = CheckerBindlessIndex;
-                Push.BindlessBufferIndex = PaletteBindlessIndex;
-                Push.TintRgba8 = PackColorRgba8(Object.TintColor);
-                Push.Flags = PackDrawFlags(Object.UseBindlessChecker, Object.UvScale);
-
-                PassCommand.PushConstants(Pipelines.CubePipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
-                ++LastStats.DrawCalls;
-                ++LastStats.InstancesSubmitted;
-                LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
-            }
-        }
-    );
-}
-
 bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
-    DemoSceneKind& Mode = F.Mode;
     u32& DepthLineVertexCount = F.DepthLineVertexCount;
     u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
     std::vector<DebugLineGpuVertex>& DepthVertices = F.DepthVertices;
@@ -94,7 +12,7 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
 
     DepthLineVertexCount = 0;
     OverlayLineVertexCount = 0;
-    HasDebugLines = (Mode != DemoSceneKind::Triangle) && !ActiveScene.DebugLines.empty();
+    HasDebugLines = !ActiveScene.DebugLines.empty();
 
     if (HasDebugLines) {
         const usize TotalVertices = ActiveScene.DebugLines.size() * 2ULL;
@@ -114,9 +32,12 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
     }
 
     // 3. Ensure 2D Overlay dynamic buffer capacity BEFORE BeginFrame
-    HasOverlay = !PendingOverlay.IsEmpty();
+    HasOverlay = !Overlay.PendingOverlay.IsEmpty();
     if (HasOverlay) {
-        if (!EnsureOverlayBufferCapacity(PendingOverlay.Vertices.size(), PendingOverlay.Indices.size())) {
+        if (!EnsureOverlayBufferCapacity(
+                Overlay.PendingOverlay.Vertices.size(),
+                Overlay.PendingOverlay.Indices.size()
+            )) {
             return false;
         }
     }
@@ -134,7 +55,7 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
     rhi::BufferHandle& ActiveOverlayIb = F.ActiveOverlayIb;
 
     if (HasDebugLines) {
-        ActiveLineBuffer = DebugLineBuffers[RingSlot];
+        ActiveLineBuffer = Overlay.DebugLineBuffers[RingSlot];
         if (void* Mapped = RhiDevice.MapBuffer(ActiveLineBuffer); Mapped != nullptr) {
             auto* OutBytes = static_cast<u8*>(Mapped);
             if (!DepthVertices.empty()) {
@@ -152,18 +73,22 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
     }
 
     if (HasOverlay) {
-        ActiveOverlayVb = OverlayVertexBuffers[RingSlot];
-        ActiveOverlayIb = OverlayIndexBuffers[RingSlot];
+        ActiveOverlayVb = Overlay.OverlayVertexBuffers[RingSlot];
+        ActiveOverlayIb = Overlay.OverlayIndexBuffers[RingSlot];
         if (void* MappedVb = RhiDevice.MapBuffer(ActiveOverlayVb); MappedVb != nullptr) {
             std::memcpy(
                 MappedVb,
-                PendingOverlay.Vertices.data(),
-                PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
+                Overlay.PendingOverlay.Vertices.data(),
+                Overlay.PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
             );
             RhiDevice.UnmapBuffer(ActiveOverlayVb);
         }
         if (void* MappedIb = RhiDevice.MapBuffer(ActiveOverlayIb); MappedIb != nullptr) {
-            std::memcpy(MappedIb, PendingOverlay.Indices.data(), PendingOverlay.Indices.size() * sizeof(u32));
+            std::memcpy(
+                MappedIb,
+                Overlay.PendingOverlay.Indices.data(),
+                Overlay.PendingOverlay.Indices.size() * sizeof(u32)
+            );
             RhiDevice.UnmapBuffer(ActiveOverlayIb);
         }
     }
@@ -188,7 +113,8 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphTextureHandle& RenderGraphSelectionMask = F.RenderGraphSelectionMask;
 
-    RenderGraphSelectionMask = Graph.ImportTexture("SelectionMask", SelectionMaskTexture, SelectionMaskState);
+    RenderGraphSelectionMask =
+        Graph.ImportTexture("SelectionMask", Targets.SelectionMaskTexture, Targets.SelectionMaskState);
 
     Graph.AddPass(
         "SelectionMaskPass",
@@ -223,21 +149,18 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
             const u32 MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-            const u32 GlobalsBufferBindless = GlobalsBindless[RingSlot];
-            const u32 InstanceBufferBindless = InstanceBindless[RingSlot];
+            const u32 GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            const u32 InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
                 SelectionOutlinePushConstants Push{};
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
                 Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
                 Push.UvScale = Item.UvScale;
-                Push.MaterialBufferBindless =
-                    Item.UseMaterialAlphaMask ? MaterialBufferBindless : rhi::Device::InvalidBindlessIndex;
+                Push.MaterialBufferBindless = MaterialBufferBindless;
                 Push.MaterialIndex = Item.MaterialIndex;
-                if (Item.UsePbrInstance) {
-                    Push.GlobalsBufferBindless = GlobalsBufferBindless;
-                    Push.InstanceBufferBindless = InstanceBufferBindless;
-                    Push.InstanceIndex = Item.InstanceIndex;
-                }
+                Push.GlobalsBufferBindless = GlobalsBufferBindless;
+                Push.InstanceBufferBindless = InstanceBufferBindless;
+                Push.InstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
                 ++LastStats.DrawCalls;
@@ -264,7 +187,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 1.0f / static_cast<f32>(std::max(1u, ViewW)),
                 1.0f / static_cast<f32>(std::max(1u, ViewH)),
             };
-            Push.MaskTextureBindless = SelectionMaskBindless;
+            Push.MaskTextureBindless = Targets.SelectionMaskBindless;
             Push.ThicknessPixels = 2.25f;
             PassCommand.PushConstants(Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -335,11 +258,11 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
     const u32 OutW = TargetWidth;
     const u32 OutH = TargetHeight;
     const bool ClearBg = ViewportCompositionMode;
-    const u64 UploadedOverlayIndexCount = PendingOverlay.Indices.size();
-    ActiveOverlayDisplayW = PendingOverlay.DisplayWidth;
-    ActiveOverlayDisplayH = PendingOverlay.DisplayHeight;
-    ActiveOverlayCommands = std::move(PendingOverlay.Commands);
-    PendingOverlay.Clear();
+    const u64 UploadedOverlayIndexCount = Overlay.PendingOverlay.Indices.size();
+    Overlay.ActiveOverlayDisplayW = Overlay.PendingOverlay.DisplayWidth;
+    Overlay.ActiveOverlayDisplayH = Overlay.PendingOverlay.DisplayHeight;
+    Overlay.ActiveOverlayCommands = std::move(Overlay.PendingOverlay.Commands);
+    Overlay.PendingOverlay.Clear();
 
     RenderGraphBufferHandle RenderGraphOverlayVb{};
     RenderGraphBufferHandle RenderGraphOverlayIb{};
@@ -377,16 +300,18 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             PassCommand.BindVertexBuffer(ActiveOverlayVb);
             PassCommand.BindIndexBufferU32(ActiveOverlayIb);
 
-            const f32 DisplayWidth =
-                static_cast<f32>(std::max(1u, ActiveOverlayDisplayW > 0 ? ActiveOverlayDisplayW : OutW));
-            const f32 DisplayHeight =
-                static_cast<f32>(std::max(1u, ActiveOverlayDisplayH > 0 ? ActiveOverlayDisplayH : OutH));
+            const f32 DisplayWidth = static_cast<f32>(
+                std::max(1u, Overlay.ActiveOverlayDisplayW > 0 ? Overlay.ActiveOverlayDisplayW : OutW)
+            );
+            const f32 DisplayHeight = static_cast<f32>(
+                std::max(1u, Overlay.ActiveOverlayDisplayH > 0 ? Overlay.ActiveOverlayDisplayH : OutH)
+            );
 
             OverlayPushConstants Push{};
             Push.Scale = core::Vec2{2.0f / DisplayWidth, 2.0f / DisplayHeight};
             Push.Translate = core::Vec2{-1.0f, -1.0f};
 
-            for (const OverlayDrawCommand& CommandItem : ActiveOverlayCommands) {
+            for (const OverlayDrawCommand& CommandItem : Overlay.ActiveOverlayCommands) {
                 if (CommandItem.IndexCount == 0 || CommandItem.ScissorWidth == 0 || CommandItem.ScissorHeight == 0) {
                     continue;
                 }

@@ -42,7 +42,6 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_volumetric_beams.scene.json";
     Config.Window.Width = 320;
@@ -294,41 +293,6 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     Engine.Shutdown();
 }
 
-namespace {
-
-// Mean over the image of |L(x - 1) - 2 L(x) + L(x + 1)| (horizontal luma curvature) on columns x = Phase mod Tile,
-// divided by the same mean over all other columns. Trilinear froxel reads put a slope kink at every cell center
-// (x = Tile / 2 mod Tile), so a visible tile grid shows up as a ratio above 1.
-[[nodiscard]] double TileGridRatio(const render::ImageRgba8& Image, u32 Tile) {
-    const auto Luma = [&Image](u32 X, u32 Y) {
-        const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
-        return (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
-            (0.0722 * Image.Pixels[Index + 2u]);
-    };
-    double OnGrid = 0.0;
-    double OffGridSum = 0.0;
-    u64 OnCount = 0;
-    u64 OffGridCount = 0;
-    for (u32 Y = 0; Y < Image.Height; ++Y) {
-        for (u32 X = 1; X + 1u < Image.Width; ++X) {
-            const double Curvature = std::abs(Luma(X - 1u, Y) - (2.0 * Luma(X, Y)) + Luma(X + 1u, Y));
-            if ((X % Tile) == (Tile / 2u)) {
-                OnGrid += Curvature;
-                ++OnCount;
-            } else {
-                OffGridSum += Curvature;
-                ++OffGridCount;
-            }
-        }
-    }
-    if (OnCount == 0u || OffGridCount == 0u || OffGridSum <= 0.0) {
-        return 1.0;
-    }
-    return (OnGrid / static_cast<double>(OnCount)) / (OffGridSum / static_cast<double>(OffGridCount));
-}
-
-}  // namespace
-
 TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render][volumetrics][m8]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -338,12 +302,10 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
     };
     // Froxels only isolate the temporal history; the hybrid profile adds the per-frame beam ray march on top.
     // Raising and lowering the light both show up, since history lag hurts a blackout as much as a flash.
-    // stage_haze_m7 is the same haze on the M7 path (unclamped history), recorded for comparison only.
-    static constexpr std::array<StepCase, 4> Cases = {{
+    static constexpr std::array<StepCase, 3> Cases = {{
         {.Profile = "stage_haze", .Scale = 3.0f},
         {.Profile = "stage_haze", .Scale = 1.0f / 3.0f},
         {.Profile = "stage_haze_beams", .Scale = 3.0f},
-        {.Profile = "stage_haze_m7", .Scale = 3.0f},
     }};
     for (const StepCase& Case : Cases) {
         DYNAMIC_SECTION("Profile " << Case.Profile << " x" << Case.Scale) {
@@ -368,69 +330,12 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
             // The step is visible and the history settles within the recorded window.
             CHECK(std::abs(Response.After - Response.Before) > 0.01);
             CHECK(Response.FramesTo95Percent < Response.Series.size());
-            if (std::string_view{Case.Profile} != "stage_haze_m7") {
-                CHECK(Engine.GetRenderer()->Inspect()["volumetrics"]["stable_froxels"].get<bool>());
-                // M8 R2: the clamped history reaches 95% of the new lighting within two frames.
-                CHECK(Response.FramesTo95Percent <= 2u);
-            }
+            // M8 R2: the clamped history reaches 95% of the new lighting within two frames.
+            CHECK(Response.FramesTo95Percent <= 2u);
 
             Engine.Shutdown();
         }
     }
-}
-
-TEST_CASE("M8 volumetrics: stable froxels are no noisier and show less tile grid", "[render][volumetrics][m8]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    struct Measured {
-        double FrameDiff = 0.0;
-        double GridRatio = 0.0;
-    };
-    const auto MeasureProfile = [&](const char* Profile, Measured& Out) {
-        runtime::Runtime Engine;
-        if (!Engine.Initialize(MakeConfig())) {
-            return false;
-        }
-        Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
-        SetFogProfile(Engine, Profile);
-        REQUIRE(Engine.StepFrames(2) == 2ULL);
-        // Three full 16-frame jitter cycles, then a still camera: consecutive captures differ only by fog noise.
-        render::ImageRgba8 Previous{};
-        for (u32 Frame = 0; Frame < 48u; ++Frame) {
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Previous, true));
-        }
-        constexpr u32 Samples = 16u;
-        double DiffSum = 0.0;
-        double GridSum = 0.0;
-        for (u32 Frame = 0; Frame < Samples; ++Frame) {
-            render::ImageRgba8 Next{};
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Next, true));
-            DiffSum += test::MeanAbsoluteDifference(Previous, Next);
-            GridSum += TileGridRatio(Next, 8u);
-            Previous = std::move(Next);
-        }
-        Out.FrameDiff = DiffSum / static_cast<double>(Samples);
-        Out.GridRatio = GridSum / static_cast<double>(Samples);
-        const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
-        CHECK(Value.ErrorCount == 0u);
-        Engine.Shutdown();
-        return true;
-    };
-
-    Measured Legacy{};
-    Measured Stable{};
-    if (!MeasureProfile("stage_haze_m7", Legacy)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 stable froxel comparison");
-    }
-    REQUIRE(MeasureProfile("stage_haze", Stable));
-    WARN(
-        "Froxel noise / grid: M7 path diff " << Legacy.FrameDiff << " grid " << Legacy.GridRatio << " | stable diff "
-                                             << Stable.FrameDiff << " grid " << Stable.GridRatio
-    );
-    // Still camera: frame-to-frame change no larger than the M7 path (small slack for 8-bit rounding).
-    CHECK(Stable.FrameDiff <= (Legacy.FrameDiff * 1.05) + 2.0e-4);
-    // Less curvature concentrated on the froxel cell centers.
-    CHECK(Stable.GridRatio < Legacy.GridRatio);
 }
 
 namespace {

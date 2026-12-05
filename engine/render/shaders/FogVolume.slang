@@ -19,11 +19,10 @@ struct GpuFogParams {
     uint BeamCount;
     uint BeamSteps;
     uint FrameIndex;
-    uint Flags; // bits 0..1: beam method, bit 2: StableFroxels, bit 3: XY jitter
+    uint Flags; // bits 0..1: beam method, bit 2: XY jitter
     uint4 BeamLightIndices[16];
 };
 
-static const uint FogFlagStableFroxels = 1u << 2u;
 
 uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;
@@ -70,16 +69,13 @@ float4 SampleIntegratedVolume(GpuFogParams Fog, uint IntegratedBindless, float2 
     return SampleFroxels(Fog, IntegratedBindless, float3(Xy, Slice - 0.5));
 }
 
-// (in-scatter, transmittance) of the fog between the camera and ViewDepth at pixel PixelPosition. StableFroxels
-// reads a rotated 4-tap box about half a tile wide, all at the same slice: hides the trilinear tile grid.
+// (in-scatter, transmittance) of the fog between the camera and ViewDepth at pixel PixelPosition: a rotated 4-tap
+// box about half a tile wide, all at the same slice, hides the trilinear tile grid.
 float4 FogInFrontOf(GpuFogParams Fog, uint IntegratedBindless, float2 PixelPosition, float ViewDepth) {
     float Slice = clamp(DepthToSlice(Fog, ViewDepth), 0.0, float(Fog.GridZ));
     float2 Xy = PixelPosition / float(Fog.TilePixels);
-    if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
-        return 0.25 * (SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(0.375, 0.125), Slice) +
-                       SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.125, 0.375), Slice) +
-                       SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.375, -0.125), Slice) +
-                       SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(0.125, -0.375), Slice));
-    }
-    return SampleIntegratedVolume(Fog, IntegratedBindless, Xy, Slice);
+    return 0.25 * (SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(0.375, 0.125), Slice) +
+                   SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.125, 0.375), Slice) +
+                   SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.375, -0.125), Slice) +
+                   SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(0.125, -0.375), Slice));
 }

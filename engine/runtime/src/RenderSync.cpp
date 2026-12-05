@@ -378,7 +378,6 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
                 return;
             }
 
-            Scene.UsePbrPipeline = true;
             Object.MaterialOverridePath = Mesh.MaterialOverridePath;
             Object.WaitForAssetLoad = WaitForAssets;
             Object.LodBias = EngineParams.MeshLodBias;
@@ -637,7 +636,6 @@ void AppendSkeletalMeshObjects(
     if (SkeletonMesh.MeshAssetPath.empty()) {
         return;
     }
-    Scene.UsePbrPipeline = true;
 
     world::EntityId PoseOwner = Entity;
     const world::TransformComponent* EffectiveTransform = &Transform;
@@ -853,7 +851,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     Scene.FrameIndex = Self->Stats.FramesExecuted;
     Scene.SimTick = Self->Stats.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
-    Scene.UsePbrPipeline = EngineParams.EnablePbrPipeline;
     Scene.PostProcess.ToneMapper = ToRenderToneMapper(EngineParams.ToneMapper);
     Scene.PostProcess.AntiAliasing = ToRenderAntiAliasing(EngineParams.AntiAliasing);
     Scene.PostProcess.AutoExposureEnabled = EngineParams.AutoExposureEnabled;
@@ -946,7 +943,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 Scene.Environment.GroundColor = Environment.GroundColor;
                 Scene.Environment.IblIntensity =
                     Environment.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
-                Scene.UsePbrPipeline = true;
                 FoundEnvironment = true;
             }
         }

@@ -40,9 +40,6 @@ bool Runtime::RegisterEngineSystems() {
             AllAdded = false;
         }
     };
-    const auto IsWorldScene = [this]() noexcept {
-        return Self->Config.DemoScene == render::DemoSceneKind::WorldScene;
-    };
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // --- Input (per fixed tick) ---
@@ -85,20 +82,15 @@ bool Runtime::RegisterEngineSystems() {
         .Before = {"runtime.player_character_input"},
         .Reads = {"AudioClock"},
         .Writes = {"Timeline", "Animator", "AnimationRuntime", "Transform", "Camera", "DirectionalLight"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                StepTimelines();
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            StepTimelines();
         },
     });
     Add(world::SystemDescription{
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,
         .Writes = {"CharacterController"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene()) {
-                return;
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
             Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
                 [&](world::EntityId /*Entity*/, physics::CharacterControllerComponent& Character) {
@@ -126,10 +118,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PrePhysics,
         .Reads = {"Animator"},
         .Writes = {"Transform", "CharacterController", "AnimationRuntime"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                HandOffRootMotionToPhysics(Self->ActiveWorld);
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            HandOffRootMotionToPhysics(Self->ActiveWorld);
         },
     });
     Add(world::SystemDescription{
@@ -138,10 +128,8 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.root_motion_handoff"},
         .Reads = {"Transform"},
         .Writes = {"Ragdoll"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
         },
     });
     // KinematicMotion moves transforms before physics reads them, so a Kinematic RigidBody it drives reaches Jolt
@@ -161,10 +149,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle", "Ragdoll"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
         },
     });
 
@@ -173,8 +159,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
         .Reads = {"CharacterController", "Vehicle"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene() && Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
+        .Run = [this](world::SystemContext& /*Context*/) {
+            if (Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
                 Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
             }
         },
@@ -185,10 +171,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
         .Writes = {"Transform", "RigidBody", "CharacterController", "Vehicle", "VehicleWheelVisual"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                Self->Physics.SyncToWorld(Self->ActiveWorld);
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->Physics.SyncToWorld(Self->ActiveWorld);
         },
     });
     Add(world::SystemDescription{
@@ -207,10 +191,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PostPhysics,
         .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
         .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement", "CrouchPose"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene()) {
-                return;
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
                 Self->ActiveWorld,
                 Self->Physics,
@@ -228,10 +209,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.humanoid_post_physics"},
         .Reads = {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "RigidBody"},
         .Writes = {"Transform", "Camera"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene()) {
-                return;
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,
                 Self->Physics,
@@ -261,10 +239,7 @@ bool Runtime::RegisterEngineSystems() {
              "HandIk",
              "Expression"},
         .Writes = {"Animator", "AnimationRuntime", "SpringBone"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene()) {
-                return;
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
             core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
             Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
@@ -308,10 +283,8 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"anim.step"},
         .Reads = {"Transform"},
         .Writes = {"ParticleEffect"},
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (IsWorldScene()) {
-                Self->Particles.Step(Self->ActiveWorld);
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->Particles.Step(Self->ActiveWorld);
         },
     });
 
@@ -323,10 +296,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::RenderSync,
         .Reads = {"Transform", "AnimationRuntime"},
         .Writes = {"Camera"},
-        .Run = [this, IsWorldScene](world::SystemContext& Context) {
-            if (IsWorldScene()) {
-                UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
-            }
+        .Run = [this](world::SystemContext& Context) {
+            UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
         },
     });
     // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game
@@ -334,10 +305,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "world.particle_frame",
         .Stage = world::SystemStage::RenderSync,
-        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene()) {
-                return;
-            }
+        .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 std::vector<world::ParticleLiveCount> Counts;
                 for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
@@ -365,23 +333,17 @@ bool Runtime::RegisterEngineSystems() {
              "Ragdoll",
              "AnimationRuntime",
              "FootPlacement"},
-        .Run = [this, IsWorldScene](world::SystemContext& Context) {
+        .Run = [this](world::SystemContext& Context) {
             if (IsGraphicsActive()) {
-                if (IsWorldScene()) {
-                    const bool SyncAssets =
-                        Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-                    render::RenderScene Built = BuildWorldRenderScene({
-                        .CommitMotionHistory = true,
-                        .AgeDebugPrimitives = true,
-                        .WaitForAssets = SyncAssets,
-                    });
-                    Built.DeltaSec = static_cast<f32>(Context.DeltaSec);
-                    Self->RendererLayer->SetRenderScene(std::move(Built));
-                } else {
-                    Self->RendererLayer
-                        ->SyncDemoScene(Context.FrameIndex, Context.SimTick, Self->Config.FixedTimestepSec);
-                }
-            } else if (IsWorldScene()) {
+                const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+                render::RenderScene Built = BuildWorldRenderScene({
+                    .CommitMotionHistory = true,
+                    .AgeDebugPrimitives = true,
+                    .WaitForAssets = SyncAssets,
+                });
+                Built.DeltaSec = static_cast<f32>(Context.DeltaSec);
+                Self->RendererLayer->SetRenderScene(std::move(Built));
+            } else {
                 Self->ActiveWorld.SyncTransforms();
                 Self->ActiveWorld.GetDebugDraw().EndFrame();
             }

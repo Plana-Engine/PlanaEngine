@@ -36,7 +36,6 @@ public:
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
         Config.EnableGpuValidation = WithGraphics;
-        Config.DemoScene = render::DemoSceneKind::WorldScene;
 #if defined(PLANA_TEST_CONTENT_DIR)
         Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #else

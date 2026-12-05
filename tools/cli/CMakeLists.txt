@@ -1,5 +1,6 @@
 add_library(plana_cli_lib STATIC
     src/CliApp.cpp
+    src/MovieWriter.cpp
     src/ScreenshotKey.cpp
 )
 add_library(plana::cli_lib ALIAS plana_cli_lib)
@@ -18,6 +19,7 @@ target_link_libraries(plana_cli_lib
         plana::compiler_options
         plana::platform
         plana::rhi
+        plana::audio
         plana::gameplay
         plana::agent
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>

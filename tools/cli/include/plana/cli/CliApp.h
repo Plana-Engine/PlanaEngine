@@ -19,9 +19,6 @@ struct CliOptions {
     runtime::GraphicsMode Graphics = runtime::GraphicsMode::Auto;
     bool EnableValidation = true;
     bool LaunchDevTools = false;
-    render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
-    bool SceneExplicit = false;
-    bool StartEmptyWorldScene = false;
     std::string SceneFilePath;
     std::string ContentRootDirectory;
     std::string CaptureDirectory;
@@ -41,6 +38,8 @@ struct CliOptions {
     std::string CapturePath;
     std::string GoldenPath;
     std::string DiffOutputPath;
+    // --write-movie: folder for the offline movie (cli/MovieWriter.h); empty = no movie.
+    std::string MovieDirectory;
 
     bool EnableAgentIpc = false;
     u16 AgentPort = 0;

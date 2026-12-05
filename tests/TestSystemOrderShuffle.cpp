@@ -90,7 +90,6 @@ struct ShuffleCase {
     Config.InstanceName = "plana-system-order-shuffle";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.FixedTimestepSec = 1.0 / 60.0;
