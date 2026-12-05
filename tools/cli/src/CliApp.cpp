@@ -146,7 +146,7 @@ std::string GetUsageText() {
            ".scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
            "  --capture-dir <DIR>        Directory behind the writable 'captures' VFS mount\n"
-           "                             (agent render.capture output; default <repo>/build/captures)\n"
+           "                             (agent render.capture output; default <repo>/scratch/captures)\n"
            "  --tuning <PATH>            Load declarative Tuning JSON file (Hot Reload supported)\n"
            "  --no-hot-reload            Do not watch scene/Tuning files (benchmarks)\n"
            "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
