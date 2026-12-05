@@ -608,7 +608,7 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
                 const f32 Span = Newer.TimeSec - Older.TimeSec;
                 const f32 Alpha = Span > 1e-6f ? std::clamp((WantedSec - Older.TimeSec) / Span, 0.0f, 1.0f) : 0.0f;
                 Found.PositionM = glm::mix(Older.PositionM, Newer.PositionM, Alpha);
-                Found.YawRad = Older.YawRad + WrapTurn(Newer.YawRad - Older.YawRad) * Alpha;
+                Found.YawRad = Older.YawRad + core::WrapSignedRad(Newer.YawRad - Older.YawRad) * Alpha;
                 break;
             }
         }

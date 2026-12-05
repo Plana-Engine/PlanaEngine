@@ -200,7 +200,7 @@ void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
     core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
-    f32 YawRad = std::atan2(Forward.x, Forward.z);
+    f32 YawRad = core::YawOf(Forward);
     if (Motion.HasRootFollow) {
         PositionM += Motion.RootOffsetM;
         YawRad += Motion.RootYawOffsetRad;
