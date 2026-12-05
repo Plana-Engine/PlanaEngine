@@ -57,7 +57,7 @@ public:
     // Saves the frame the runtime rendered last, with exactly one frame of the audio mixed since. Needs exactly one new
     // frame since the previous call (none: does nothing); a skipped frame fails the recording, since its picture is
     // gone. While paused, the new frame and its audio are dropped instead (warm-up, a cut between scenes).
-    bool CaptureNewFrames();
+    [[nodiscard]] bool CaptureNewFrames();
     void SetPaused(bool Paused) noexcept;
     // Writes audio.wav and movie.json and stops collecting audio. Fails when any capture failed.
     [[nodiscard]] MovieWriteResult Finish();
@@ -66,7 +66,7 @@ public:
     [[nodiscard]] u64 GetFramesWritten() const noexcept;
 
 private:
-    bool Fail(std::string Message);
+    [[nodiscard]] bool Fail(std::string Message);
     void StopAudio();
 
     runtime::Runtime* Engine = nullptr;
