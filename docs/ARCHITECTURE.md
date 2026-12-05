@@ -143,7 +143,7 @@ flowchart TD
 | `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host, offline movie output |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
@@ -309,6 +309,7 @@ flowchart TD
   - **재생**: `replay.play`(`path`, `watch_last_sec`, `run_to_end`)는 튜닝 값을 되돌리고, `start_scene`을 `scene_path` 이름으로 불러오고(저장 안 한 현재 변경은 `scene.reload`처럼 버림), 월드 시드와 틱 번호를 기록 시작 값으로 맞춘 뒤, 다음 프레임부터 틱마다 `InputActionMap::Evaluate` 결과 대신 기록된 틱을 씁니다(`KnownNames`는 현재 바인딩). 마지막 `watch_last_sec` 초 앞의 틱은 프레임당 600틱씩 소리 없이 돌리고, 나머지는 재생 속도대로 돌립니다(슬로모는 틱 수를 줄임). 일시정지 중에는 틱을 돌리지 않고 `F10` 한 틱 진행은 됩니다. `run_to_end`는 호출 안에서 끝까지 돌리고 결과를 돌려줍니다. 끝나면 시뮬레이션을 일시정지하고 `replay.status`가 `matches`(현재 상태 해시 = 기록의 `end_state_hash`)를 알려 줍니다. 리플레이 중에도 기록은 계속되므로 다시 저장할 수 있습니다. `replay.stop`은 남은 틱을 버리고 실시간 입력으로 돌아갑니다.
   - **상태 해시**: `Runtime::ComputeSimulationStateHash`는 살아 있는 모든 엔티티의 `Inspectable` 필드와 평가된 포즈의 FNV-1a 64비트 해시입니다. 렌더 프레임마다 바뀌는 값은 뺍니다: `RenderSync` 단계 시스템이 쓰는 컴포넌트(`SystemScheduler::GetStageWrites`: `Camera` 초점 거리, `ParticleEffect`)와 자유 카메라(태그 `FreeCamera`). 같은 빌드·같은 플랫폼에서만 비교합니다(3.5 동기화 방식). 고정 틱 길이가 다른 엔진에서는 재생을 거부하고, 게임 모듈 이름이 다르면 경고합니다.
   - **한계**: 애니메이션 LOD 스로틀(`AnimationLodThrottleConfig`, 기본 꺼짐)을 켜면 카메라 위치가 포즈에 영향을 주므로 자유 카메라를 움직인 리플레이는 달라질 수 있습니다. 기록 중 편집·튜닝 변경은 다시 하지 않으므로 `unrepeated_changes`가 있으면 결과가 다를 수 있습니다.
+- **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`(게임 실행 파일도 같음)은 Headless + 렌더링 + 결정적 클럭으로 실행해 한 프레임에 고정 틱 하나씩 진행하며, 렌더한 프레임을 모두 읽어 `<DIR>/frame_000000.png`…로 저장하고, 같은 틱이 믹싱한 소리를 `audio.wav`(16비트 PCM, 엔진 샘플레이트·채널)로, 프레임 수·프레임레이트·크기를 `movie.json`으로 씁니다(`tools/cli` `MovieWriter`). 실시간이 아니라 기계 속도와 무관하게 프레임이 빠지지 않고, 프레임마다 정확히 한 프레임 길이의 소리를 꺼내므로(일시정지·슬로모로 덜 믹싱된 틱은 무음으로 채움) 소리와 화면이 어긋나지 않으며, GPU 없는 CI(Lavapipe)에서도 돕니다. `--frames` 기본값은 900(60 Hz로 15초), `--warmup-frames`는 진행·렌더하되 저장하지 않으며(노출·히스토리 안정) 그 소리도 버립니다. 이미 파일이 있는 폴더는 거부합니다. 첫 프레임 PNG에만 캡처 메타데이터가 들어가고 `movie.json`에도 같은 내용이 있습니다. `--rpc`/`--script` 명령(타임라인 재생, 카메라 등)은 첫 프레임 전에 실행됩니다. MP4는 `python scripts/encode_movie.py <DIR>`(ffmpeg H.264 + AAC, 기본 출력 `<DIR>.mp4`)로 만듭니다. 런타임 쪽은 `RuntimeConfig::EnableFrameReadback`(프레임마다 GPU를 기다려 읽기 버퍼에 복사)만 씁니다. 실시간 끊김을 보는 녹화는 `scripts/record_realtime.ps1`입니다.
 
 ---
 
@@ -346,6 +347,10 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 # Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
+
+# Offline movie (deterministic clock, every frame + exact audio, no GPU needed on CI) -> scratch/video/<name>/ frames + audio.wav, then MP4 (needs ffmpeg)
+.\build\windows-debug\bin\plana.exe --scene tests/scenes/m8_stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
+python scripts/encode_movie.py scratch/video/stage_clip
 
 # Real-time window recording with system audio -> scratch/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/m8_stage_timeline.scene.json

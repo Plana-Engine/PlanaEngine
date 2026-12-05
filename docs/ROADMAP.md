@@ -117,6 +117,7 @@ flowchart TB
   - **느리게·빨리 감기**: DevTools `F7`·`F8`(0.1~4배)과 AI의 `sim_set_speed`.
   - **입력 기록과 재생**: 엔진은 씬이 시작된 뒤의 틱별 입력을 늘 기억합니다. 사람이 채팅에 "방금 이상했어"라고 쓰면 AI가 `replay_save`로 파일에 남기고 `replay_play`로 같은 장면을 다시 돌려 보며, 끝 상태가 기록과 같은지 알려 줍니다. 같은 파일을 회귀 테스트와 입력 대본으로도 씁니다.
   - **Visualization mode**: 언리얼 뷰포트 뷰 모드처럼 라이팅만·와이어프레임·LOD·라이트 복잡도 등 21개 모드를 사람(DevTools `View` 메뉴·`Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`)가 함께 씁니다. 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨 표시는 후보입니다. 설계는 ARCHITECTURE 3.2 "Visualization mode".
+  - **오프라인 영상 출력**: `plana --write-movie <DIR>`가 결정적 클럭으로 프레임마다 PNG와 정확히 맞는 소리(`audio.wav`)를 저장하고 `scripts/encode_movie.py`가 MP4로 묶습니다(Godot Movie Maker 방식). 화면 녹화와 달리 프레임이 빠지지 않고 GPU 없는 CI에서도 확인 영상을 만듭니다. 설계는 ARCHITECTURE 3.6 "오프라인 영상 출력".
   - 설계는 ARCHITECTURE 3.6 "플레이 중 고치기 도구". 더 필요한 장치는 실사용 점검에서 정합니다.
 - **완료 조건 (Exit Criteria)**
   - 창 모드 DevTools를 열면 AI 채팅 창이 에이전트와 연결된 채 보이고, 입력 → AI 답이 흘러나오며 표시되고, AI가 MCP 도구로 바꾼 값이 다음 프레임 화면에 반영됨(사용자 손 확인 + 녹화 클립)

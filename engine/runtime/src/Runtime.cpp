@@ -502,6 +502,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderConfig.EnableValidation = Self->Config.EnableGpuValidation;
         RenderConfig.EnableSwapchain = (Self->Config.Mode == RuntimeMode::Window);
         RenderConfig.EnableVSync = Self->Config.EnableVSync;
+        RenderConfig.EnableReadback = Self->Config.EnableFrameReadback;
         RenderConfig.TargetPlatform = &Self->PlatformLayer;
         RenderConfig.Assets = &Self->Assets;
         RenderConfig.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
