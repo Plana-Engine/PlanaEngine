@@ -42,23 +42,25 @@ foreach(GAME_ROOT IN LISTS GAME_CONTENT_ROOTS)
 endforeach()
 
 # Data files scanned for rules 2 and 3.
+# Paths are relative to SOURCE_ROOT, so the filters below never read the checkout's own path as a regex.
 file(GLOB_RECURSE CONTENT_DATA_FILES
     LIST_DIRECTORIES false
+    RELATIVE "${SOURCE_ROOT}"
     "${SOURCE_ROOT}/content/*.json"
     "${SOURCE_ROOT}/content/*.gltf"
     "${SOURCE_ROOT}/games/*/content/*.json"
     "${SOURCE_ROOT}/games/*/plana_project.json"
     "${SOURCE_ROOT}/tests/scenes/*.json"
 )
-list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/content/(local|cooked|external)/")
-list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/games/[^/]+/content/(local|cooked)/")
+list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
+list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 
 # A quoted value that starts with a content folder name and ends in a file extension, with no root prefix.
 # Cooked asset keys ("engine://models/pbr_test_kit/mesh_0") carry the prefix too; AssetManager refuses bare keys.
 set(BARE_PATH_REGEX "\"(config|models|motions|music|particles|prefabs|scenes|ui|local)/[^\"]*\\.[A-Za-z0-9]+\"")
 
-foreach(DATA_PATH IN LISTS CONTENT_DATA_FILES)
-    file(RELATIVE_PATH DATA_REL "${SOURCE_ROOT}" "${DATA_PATH}")
+foreach(DATA_REL IN LISTS CONTENT_DATA_FILES)
+    set(DATA_PATH "${SOURCE_ROOT}/${DATA_REL}")
     if(DATA_REL MATCHES "^(content|tests/scenes)/")
         file(STRINGS "${DATA_PATH}" GAME_REF_LINES REGEX "game://")
         foreach(BAD_LINE IN LISTS GAME_REF_LINES)

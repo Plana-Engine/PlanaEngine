@@ -62,7 +62,8 @@ public:
         return true;
     }
 
-    // Resets all Jolt bodies, vehicles, characters, and contact queues while keeping configuration.
+    // Resets all Jolt bodies, vehicles, characters, and contact queues while keeping configuration. The Jolt
+    // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
     // Binds entity destruction listener on TargetWorld so destroyed entities immediately release
@@ -147,6 +148,9 @@ public:
     struct ImplState;
 
 private:
+    void CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager);
+    void DestroyAllBodies();
+
     std::unique_ptr<ImplState> Impl;
 };
 

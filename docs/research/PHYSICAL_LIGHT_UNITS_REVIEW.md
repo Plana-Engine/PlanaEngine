@@ -1,10 +1,10 @@
 # 광원 물리 단위(룩스·루멘·칸델라, EV100 노출) 도입 검토
 
-작성일: 2026-12-03 · 기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/world/include/plana/world/TuningStore.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
+기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/world/include/plana/world/TuningStore.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
 
 > 이 문서는 **참고 자료**이고 결정 문서가 아니다. 도입 여부는 ROADMAP과 해당 PR에서 정한다.
 
-> **결정 (2026-12-03)**: 아래 1절의 "지금은 도입하지 않는다" 권고와 달리, 사용자는 일관성(거리·시간은 이미 미터·초)을 이유로 **물리 단위로 통일**하기로 했다. 구현은 pre-exposure 방식이라 3·4절에서 걱정한 비용(툰 하한·블룸 재튜닝, fp16 넘침, 골든 재생성)이 생기지 않는다: 광원 값에 카메라 노출을 CPU에서 미리 곱하므로 렌더러가 보는 값은 이전과 같다. 규칙은 `docs/ARCHITECTURE.md` "광원 물리 단위".
+> **결정**: 아래 1절의 "지금은 도입하지 않는다" 권고와 달리, 사용자는 일관성(거리·시간은 이미 미터·초)을 이유로 **물리 단위로 통일**하기로 했다. 구현은 pre-exposure 방식이라 3·4절에서 걱정한 비용(툰 하한·블룸 재튜닝, fp16 넘침, 골든 재생성)이 생기지 않는다: 광원 값에 카메라 노출을 CPU에서 미리 곱하므로 렌더러가 보는 값은 이전과 같다. 규칙은 `docs/ARCHITECTURE.md` "광원 물리 단위".
 
 ## 1. 결론
 

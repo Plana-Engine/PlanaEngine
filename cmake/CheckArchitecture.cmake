@@ -94,7 +94,8 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     endforeach()
 
     set(IS_ADAPTER_LOCATION FALSE)
-    if(FILE_PATH MATCHES "/(src|tests)/")
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "^(engine|tools|games)/[^/]+/src/|^tests/")
         set(IS_ADAPTER_LOCATION TRUE)
     endif()
 
@@ -213,13 +214,18 @@ endif()
 # console backend is new code beside it there, not edits across render/runtime/tools. Outside it, no Vulkan, volk or
 # VMA header, no `vk*`/`Vk*`/`VK_*`/`vma*`/`Vma*`/`volk*`/`SDL_Vulkan_*` name, and no CMake link to their targets.
 # String literals and `//` comments are ignored, so "matches VkDrawIndexedIndirectCommand" notes stay allowed.
+# Vulkan assumptions this check does not see, to rename when a second backend lands (do not add more): SPIR-V in the
+# public rhi API (CreateShader(SpirvWords), ShaderCompiler SpirvWords/SpirvEntryPoint), WindowConfig::VulkanSurface,
+# DevTools ImGui_ImplSDL3_InitForVulkan (input only), Slang [[vk::binding]]/[[vk::push_constant]] and the bindless
+# layout that aliases several typed arrays on one binding, and "Vulkan 1.3" in log and CLI text.
 set(VULKAN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h)")
 set(VULKAN_NAME_REGEX
     "(^|[^A-Za-z0-9_])(vk[A-Z][A-Za-z0-9_]*|Vk[A-Z][A-Za-z0-9_]*|VK_[A-Z0-9_]+|vma[A-Z][A-Za-z0-9_]*|Vma[A-Z][A-Za-z0-9_]*|volk[A-Z][A-Za-z0-9_]*|SDL_Vulkan_[A-Za-z0-9_]*)([^A-Za-z0-9_]|$)"
 )
 set(VULKAN_CONTAINMENT_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
-    if(FILE_PATH MATCHES "/engine/rhi/src/")
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "^engine/rhi/src/")
         continue()
     endif()
     file(STRINGS "${FILE_PATH}" VULKAN_INCLUDE_LINES REGEX "${VULKAN_INCLUDE_REGEX}")
@@ -416,7 +422,7 @@ file(GLOB_RECURSE COOKER_CODE_FILES
 )
 set(SIGN_FLIP_REGEX "(^|[^A-Za-z0-9_)\\]])-[A-Za-z_][A-Za-z0-9_>.-]*(\\.[xyz]|\\[[012]\\])([^A-Za-z0-9_]|$)")
 foreach(FILE_PATH IN LISTS COOKER_CODE_FILES)
-    if(FILE_PATH MATCHES "/SourceConventions\\.h$")
+    if(FILE_PATH STREQUAL "${SOURCE_ROOT}/tools/cooker/include/plana/cooker/SourceConventions.h")
         continue()
     endif()
     file(STRINGS "${FILE_PATH}" COOKER_LINES)
@@ -502,7 +508,8 @@ set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
 set(REFLECTED_TYPE_REGEX "TypeBuilder<([A-Za-z0-9_:]+)>")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
-    if(FILE_PATH MATCHES "^${SOURCE_ROOT}/tests/")
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "^tests/")
         continue()
     endif()
     file(READ "${FILE_PATH}" FILE_TEXT)
@@ -517,7 +524,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
         # `Self` is the alias the profiled look tuning types (ToonLookParams, ...) use for themselves.
         if(NOT REFLECTED_TYPE MATCHES "(Component|Params)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
-           AND NOT FILE_PATH MATCHES "/engine/core/")
+           AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
                 "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component and tuning *Params types are reflected")
         endif()

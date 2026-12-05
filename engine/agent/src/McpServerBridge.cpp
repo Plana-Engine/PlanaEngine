@@ -32,7 +32,8 @@ constexpr const char* AgentConventionText =
     "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene.save keeps "
     "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
     "scene.save never keeps it. Save only when the user asks. scene_reload restarts the loaded scene from its "
-    "file; engine_quit closes the engine.";
+    "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
+    "user says something just looked wrong) and replay_play shows it again.";
 
 nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     return nlohmann::json{

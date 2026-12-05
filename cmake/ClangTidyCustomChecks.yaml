@@ -24,14 +24,14 @@ CustomChecks:
       - BindName: Var
         Message: "'auto' hides a numeric/glm type; spell the type or use an explicit cast/constructor (AGENTS.md rule `auto-when-obvious`)"
         Level: Warning
-  # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/*) gets no clock, threads, files,
-  # processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
+  # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/<name>/src and include, not the tests of a
+  # game) gets no clock, threads, files, processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
   # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameStepInfo for time and
   # gameplay::MakeTickRandom for random numbers.
   - Name: game-nondeterministic-call
     Query: |
       match expr(
-          isExpansionInFileMatching("[/\\\\]games[/\\\\]"),
+          isExpansionInFileMatching("[/\\\\]games[/\\\\][^/\\\\]+[/\\\\](src|include)[/\\\\]"),
           anyOf(
               callExpr(callee(functionDecl(anyOf(
                   hasAnyName(
@@ -57,7 +57,7 @@ CustomChecks:
   - Name: game-global-state
     Query: |
       match varDecl(
-          isExpansionInFileMatching("[/\\\\]games[/\\\\]"),
+          isExpansionInFileMatching("[/\\\\]games[/\\\\][^/\\\\]+[/\\\\](src|include)[/\\\\]"),
           hasGlobalStorage(),
           unless(isConstexpr()),
           unless(hasType(isConstQualified())),

@@ -1021,7 +1021,7 @@ $RenderSandboxControls = {
     Write-Host (Format-FixedColumn -Text "   우클릭 누른 채 E / Q: 위 / 아래로 이동" -TargetColumns $Cols) -ForegroundColor Gray
 }
 
-# build/ leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
+# Leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
 # old captures with sizes. The header warns when they pile up; menu [5] shows the list. Listed leftovers are not deleted
 # automatically: the person checks the list and removes what they want by hand. Menu [5] also removes empty folders.
 # Python command line that runs clean_build.py ($null when no Python is installed).

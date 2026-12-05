@@ -7,10 +7,13 @@ checks the MMD rig data the cooker and the MMD IK / SpringBone work rely on. Als
 through scripts/bmp_tga_to_png.py (the converter turns those MMD textures into PNG). Standard library only.
 """
 
+import contextlib
+import io
 import json
 import math
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import types
@@ -250,7 +253,9 @@ class PmxRoundTripTest(unittest.TestCase):
         write_test_pmx(cls.pmx_path)
         cls.model = read_pmx(cls.pmx_path)
         cls.out_dir = os.path.join(cls.temp.name, "converted")
-        convert_pmx_to_gltf.convert(cls.pmx_path, cls.out_dir, "test_model", set())
+        # The log names Japanese materials, which a non-UTF-8 test console (cp949) cannot print.
+        with contextlib.redirect_stdout(io.StringIO()):
+            convert_pmx_to_gltf.convert(cls.pmx_path, cls.out_dir, "test_model", set())
         with open(os.path.join(cls.out_dir, "test_model.gltf"), encoding="utf-8") as handle:
             cls.gltf = json.load(handle)
         with open(os.path.join(cls.out_dir, "test_model.cook.json"), encoding="utf-8") as handle:
@@ -260,6 +265,26 @@ class PmxRoundTripTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.temp.cleanup()
+
+    def test_command_line_runs_in_a_non_utf8_code_page(self):
+        # Korean Windows pipes stdout as cp949, which has no code point for some Japanese material names.
+        environment = dict(os.environ, PYTHONIOENCODING="cp949", PYTHONUTF8="0")
+        out_dir = os.path.join(self.temp.name, "converted_cp949")
+        script = os.path.join(SCRIPTS_DIR, "convert_pmx_to_gltf.py")
+        arguments = [
+            sys.executable,
+            "-B",
+            script,
+            "--input",
+            self.pmx_path,
+            "--output",
+            out_dir,
+            "--name",
+            "test_model",
+        ]
+        result = subprocess.run(arguments, env=environment, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr.decode("cp949", errors="replace"))
+        self.assertTrue(os.path.isfile(os.path.join(out_dir, "test_model.gltf")))
 
     def test_reader_parses_every_section(self):
         model = self.model

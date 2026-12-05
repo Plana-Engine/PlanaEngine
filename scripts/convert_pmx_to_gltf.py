@@ -1026,6 +1026,9 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
 
 
 def main():
+    # The log names Japanese materials and bones; a console or pipe in a non-UTF-8 code page (cp949 on Korean
+    # Windows) cannot encode them, so escape those characters instead of failing the conversion.
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", required=True, help="Source .pmx file")
     parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")

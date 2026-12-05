@@ -1,6 +1,6 @@
 # M8 오디오 라이브러리 비교 (miniaudio · FMOD · Wwise · SoLoud · OpenAL Soft)
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > ROADMAP M8은 이미 `miniaudio`(+ `libopus` 쿠킹)를 백엔드로 정해 두었습니다. 이 문서는 그 선택을 라이선스·결정성·일시정지/틱 스텝/리와인드 관점에서 다시 검증하고, M8 구현 때 지켜야 할 조건을 정리합니다.
 
 ## 0. 범위와 출처 표기
@@ -10,7 +10,7 @@
 **Plana 쪽 기준**: `main` da21f89의 ROADMAP M8(`plana::audio` 코어, 오디오 클럭, `StepOffline`)·M13(틱 스냅샷 리와인드)·M14(공간 음향·사운드 큐·립싱크)·M15(패키징), `Runtime.h`의 일시정지/`RequestSimulationStep`(DevTools F9 일시정지, F10 단일 틱 스텝).
 
 **출처 표기**
-- **[문서]**: 공식 페이지·공식 문서·소스 헤더 원문을 이번에 읽고 확인한 내용. 2026-12-02에 읽었습니다.
+- **[문서]**: 공식 페이지·공식 문서·소스 헤더 원문을 이번에 읽고 확인한 내용.
 - **[소스]**: 저장소 파일(헤더, vcpkg 포트 등)에서 확인한 사실.
 - **[추론]**: 위 사실과 Plana 구조에서 이끌어 낸 판단.
 - **[미확인]**: 일반적으로 알려져 있지만 이번 조사에서 원문을 읽지 못한 내용. 결정 근거로 쓰기 전에 확인이 필요합니다.
@@ -106,7 +106,7 @@ Plana의 요구는 다음과 같습니다.
 
 ### 3.4 SoLoud / OpenAL Soft
 - [미확인] SoLoud는 `mix()`로 호출자가 직접 믹스할 수 있는 것으로 알려져 있고, OpenAL Soft에는 장치 없이 렌더링하는 `ALC_SOFT_loopback` 확장이 있는 것으로 알려져 있습니다. 둘 다 이번에 원문을 확인하지 않았습니다.
-- [소스] SoLoud 저장소의 `src/backend/miniaudio/`에 들어 있는 miniaudio는 v0.10.42(2021-08-22)입니다. 현재 miniaudio는 0.11.26이므로 SoLoud를 쓰면 오래된 miniaudio를 간접 사용하게 됩니다. vcpkg master에 `soloud` 포트도 없습니다.
+- [소스] SoLoud 저장소의 `src/backend/miniaudio/`에 들어 있는 miniaudio는 v0.10.42입니다. 현재 miniaudio는 0.11.26이므로 SoLoud를 쓰면 오래된 miniaudio를 간접 사용하게 됩니다. vcpkg master에 `soloud` 포트도 없습니다.
 
 ---
 

@@ -1,11 +1,11 @@
 # Unity ECS(Entities) vs PlanaEngine ECS 심층 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 여러 엔진을 넓게 본 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에 있습니다. 두 문서에서 이미 다룬 결론(Sparse-Set 유지, 조합 쿼리 개선, 청크 단위 `ParallelEach`, 관찰자 일괄화, 프리팹 오버라이드 형식, 씬 쿠킹은 M17 측정 후)은 반복하지 않고, 여기서는 Unity Entities를 기준으로 **M12 설계에 직접 걸리는 부분**만 깊게 봅니다.
 
 ## 0. 범위와 출처 표기
 
-**대상**: Unity Entities 패키지(DOTS ECS). 문서 버전은 항목마다 다르며 각 주장 옆에 적습니다. Unity는 2025-12부터 ECS 패키지 버전을 에디터 버전에 맞췄고(6.4부터), 2026-06 공지 기준으로 모든 ECS 패키지가 코어 패키지가 되었습니다 [문서: 포럼 공지].
+**대상**: Unity Entities 패키지(DOTS ECS). 문서 버전은 항목마다 다르며 각 주장 옆에 적습니다. Unity는 6.4부터 ECS 패키지 버전을 에디터 버전에 맞췄고, Unity 6.6 공지 기준으로 모든 ECS 패키지가 코어 패키지가 되었습니다 [문서: 포럼 공지].
 
 **Plana 쪽 기준**: `main` 3e09a10의 `engine/world`(`World.h`, `ComponentPool.h`, `SystemScheduler.h`), `engine/runtime/src/Runtime.cpp`, ROADMAP M12·M17·M19.
 
@@ -73,7 +73,7 @@
 - 시스템의 `Dependency`는 "based on the components that each job reads and writes as you schedule jobs in a system"으로 자동 갱신됩니다. 단, "doesn't track the dependencies that a job might have on data passed through a NativeArray or other similar containers"([Job dependencies 1.0](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/scheduling-jobs-dependencies.html)).
 - 안전 검사는 "will flag all cases where the same component type is used in multiple jobs that may run concurrently"이고, 병렬 잡에서 `[ReadOnly]`가 아닌 필드는 오류입니다([Common errors 1.0](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/common-errors.html)).
 - 순서 제약 `UpdateBefore/After`는 "only apply relative to direct children of the same system group"이고, `OrderFirst/OrderLast`가 우선합니다. 제약 없는 시스템의 동률 처리 규칙과, 같은 데이터를 건드리는 순서 미지정 시스템을 경고하는 기능은 매뉴얼에 없습니다([System groups 6.5](https://docs.unity3d.com/Packages/com.unity.entities@6.5/manual/systems-update-order.html)).
-- 2026-06 공지 댓글에서 Unity 직원은 시스템·컴포넌트 읽기/쓰기 시각화가 "Not quite" 지원된다고 답했습니다 [문서: 6.6 포럼 공지].
+- Unity 6.6 공지 댓글에서 Unity 직원은 시스템·컴포넌트 읽기/쓰기 시각화가 "Not quite" 지원된다고 답했습니다 [문서: 6.6 포럼 공지].
 
 **구조의 핵심 [추론]**: Unity는 **시스템 순서(메인 스레드, 결정적)**와 **잡 실행(워커, 병렬)**을 분리합니다. 두 시스템이 같은 컴포넌트를 쓰면, 나중 시스템의 잡이 앞 시스템의 잡 핸들에 의존하게 연결됩니다. 즉 충돌하는 작업은 **이미 정해진 시스템 순서대로 직렬화**되고, 충돌하지 않는 작업만 겹칩니다. 그래서 Unity에는 Bevy식 "모호성"이 결과 비결정성으로 이어지지 않으며, 모호성 검사 기능이 없는 것도 이 구조 때문으로 보입니다.
 
@@ -156,7 +156,7 @@
 
 ## 4. Plana에 주는 제안과 ROADMAP 대조
 
-2026-12-02 ROADMAP과 대조한 결과입니다. "이미 계획됨"은 새로 제안하지 않습니다.
+ROADMAP과 대조한 결과입니다. "이미 계획됨"은 새로 제안하지 않습니다.
 
 | # | 항목 | ROADMAP 상태 | 제안 시점 |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@
 - `Instantiate` 때 그룹 내부 엔티티 참조 재매핑: 1.4 Linked entity groups 페이지에는 설명이 없습니다.
 - Version numbers 페이지는 1.0 문서이고 일부 API 이름이 구버전입니다. 6.x에서 의미가 같은지는 확인하지 않았습니다.
 - Journaling: 1.0 문서만 있고 6.5 매뉴얼에서 페이지를 찾지 못했습니다. 6.x에서 유지되는지 미확인입니다.
-- 6.6 공지(2026-06-29)의 이후 진행(GameObject를 엔티티로 다루는 계획, 물리·넷코드 코어 패키지화)은 1페이지만 읽었습니다.
+- 6.6 공지의 이후 진행(GameObject를 엔티티로 다루는 계획, 물리·넷코드 코어 패키지화)은 1페이지만 읽었습니다.
 
 ---
 
@@ -200,4 +200,4 @@
 
 **Unity 공식 포럼 공지(직원 작성)**
 - [ECS Development Status - December 2025](https://discussions.unity.com/t/ecs-development-status-december-2025/1699284/1)
-- [ECS Development Status for Unity 6.6 (2026-06-29)](https://discussions.unity.com/t/ecs-development-status-for-unity-6-6/1724480)
+- [ECS Development Status for Unity 6.6](https://discussions.unity.com/t/ecs-development-status-for-unity-6-6/1724480)
