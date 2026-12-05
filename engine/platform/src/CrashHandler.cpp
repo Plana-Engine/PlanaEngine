@@ -150,7 +150,7 @@ bool EnsureSymbolsLoadedLocked() {
 }
 
 std::string DescribeFrameLocked(DWORD64 Address) {
-    const HANDLE Process = GetCurrentProcess();
+    HANDLE Process = GetCurrentProcess();
     std::string ModuleName = "?";
     IMAGEHLP_MODULE64 Module{};
     Module.SizeOfStruct = sizeof(Module);
@@ -244,8 +244,7 @@ std::vector<DWORD64> CaptureFrames(std::uint32_t SkipFrames) {
 }
 
 bool WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTION_POINTERS* Exception, std::string& OutError) {
-    const HANDLE File =
-        CreateFileW(Path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE File = CreateFileW(Path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (File == INVALID_HANDLE_VALUE) {
         OutError = std::format("cannot create '{}' (error {})", PathToUtf8(Path), GetLastError());
         return false;
