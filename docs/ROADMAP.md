@@ -413,3 +413,5 @@ flowchart TB
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **플레이하며 개발하기 실사용 점검**: 사용자 PC에서 DevTools AI 채팅 창(Claude Code·Codex·Gemini CLI)·승인 버튼·재빌드 후 재시작을 써 보고 나온 문제를 고친 뒤, Stage 2 샘플 작업에 바로 씁니다.
 - **Stage 2 마무리**: 두 샘플의 골든 이미지와 Release 성능 게이트를 채우고, 샘플을 만들며 겪은 편집·제작 불편 목록을 정리해 M12 범위를 다시 정합니다.
+
+CI docs-only test: engine/does/not/Exist.h
