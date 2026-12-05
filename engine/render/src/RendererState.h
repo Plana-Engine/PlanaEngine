@@ -74,7 +74,7 @@ inline constexpr f32 FogLightResetThreshold = 0.1f;
     return 1.0f / std::max(WeightSum, 1.0f);
 }
 
-[[nodiscard]] const char* SpotBeamMethodName(SpotBeamMethod Method) noexcept {
+[[nodiscard]] inline const char* SpotBeamMethodName(SpotBeamMethod Method) noexcept {
     switch (Method) {
         case SpotBeamMethod::Analytic:
             return "analytic";
