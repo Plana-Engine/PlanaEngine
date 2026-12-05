@@ -1709,7 +1709,6 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     Config.InstanceName = "plana-devtools";
     Config.Mode = runtime::RuntimeMode::Window;
     Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.Window.Title = "PlanaEngine DevTools";
     Config.Window.Width = 1600;
     Config.Window.Height = 900;

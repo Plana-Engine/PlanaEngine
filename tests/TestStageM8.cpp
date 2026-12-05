@@ -46,7 +46,6 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
     Config.EnableGpuValidation = Graphics;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = StageScene;
     Config.FixedTimestepSec = 1.0 / 60.0;

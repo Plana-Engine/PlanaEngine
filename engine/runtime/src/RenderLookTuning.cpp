@@ -395,12 +395,6 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
                 core::FieldFlags::Default,
                 "How beams are drawn: Analytic (default) or Raymarch (quality reference)"
             )
-            .Field(
-                "StableFroxels",
-                &Self::StableFroxels,
-                core::FieldFlags::Default,
-                "XY jitter + neighborhood-clamped history + apply blur (false = older unclamped froxel path)"
-            )
             .Build();
     return Descriptor;
 }
@@ -452,7 +446,6 @@ void EnvironmentLookParams::ApplyTo(render::RenderVolumetricSettings& Settings) 
     Settings.BeamMaxLights = BeamMaxLights;
     Settings.BeamSteps = BeamSteps;
     Settings.BeamMethod = BeamMethod;
-    Settings.StableFroxels = StableFroxels;
 }
 
 // ------------------------------------------------------------------------------------------------

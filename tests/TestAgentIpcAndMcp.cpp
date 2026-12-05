@@ -244,7 +244,6 @@ TEST_CASE(
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     Config.DeterministicClock = true;
@@ -830,7 +829,6 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.InitialScenePath = "engine://scenes/edits.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
@@ -1091,7 +1089,6 @@ struct AgentSceneFixture {
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         Config.InitialScenePath = "engine://scenes/agent.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;

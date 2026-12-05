@@ -286,11 +286,6 @@ struct RenderVolumetricSettings {
     u32 BeamMaxLights = 8;
     u32 BeamSteps = 24;
     SpotBeamMethod BeamMethod = SpotBeamMethod::Analytic;
-    // true: per-frame XY sub-tile jitter of the froxel samples, reprojected history clamped to the current
-    // neighborhood (fast response to light changes), and a 4-tap blur when the volume is applied (no tile grid).
-    // false: centered XY samples, unclamped history and a single tap (the baseline the stable path is tested
-    // against).
-    bool StableFroxels = true;
 };
 
 }  // namespace plana::render

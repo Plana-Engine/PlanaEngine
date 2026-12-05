@@ -37,7 +37,6 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
     Config.Window.Width = Width;

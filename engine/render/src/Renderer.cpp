@@ -27,7 +27,6 @@
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ParticleSlots.h"
-#include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/render/ToneMapLut.h"
@@ -53,9 +52,8 @@ bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
 }
 
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
-constexpr u32 FogFlagStableFroxels = 1u << 2u;
-constexpr u32 FogFlagXyJitter = 1u << 3u;
-// StableFroxels: a frame whose lights' fog in-scatter changed by more than this fraction drops the froxel history.
+constexpr u32 FogFlagXyJitter = 1u << 2u;
+// A frame whose lights' fog in-scatter changed by more than this fraction drops the froxel history.
 // Smooth fades and sweeps stay well below it per frame and keep the temporal accumulation.
 constexpr f32 FogLightResetThreshold = 0.1f;
 
@@ -90,8 +88,6 @@ struct SelectedOutlineDrawItem {
     core::Vec2 UvScale{1.0f, 1.0f};
     f32 TintAlpha = 1.0f;
     u32 InstanceIndex = 0;
-    bool UsePbrInstance = false;
-    bool UseMaterialAlphaMask = false;
 };
 
 struct TransparentDrawItem {
@@ -112,34 +108,6 @@ struct TransparentDrawItem {
         }
     }
     return true;
-}
-
-u32 PackColorRgba8(const core::Vec4& Color) noexcept {
-    const auto ClampByte = [](f32 Value) -> u32 {
-        const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
-        return static_cast<u32>(std::lround(Clamped * 255.0f));
-    };
-    return (ClampByte(Color.x) << 0u) | (ClampByte(Color.y) << 8u) | (ClampByte(Color.z) << 16u) |
-        (ClampByte(Color.w) << 24u);
-}
-
-// LitCube.slang draw flag bits (DrawFlagSampleTexture / DrawFlagMultiplyPalette there).
-constexpr u32 DrawFlagSampleTexture = 1u;
-constexpr u32 DrawFlagMultiplyPalette = 2u;
-
-// UseBindlessChecker turns on both the checker texture and the palette multiply; bits 8+ carry a non-default UV
-// scale.
-u32 PackDrawFlags(bool UseBindlessChecker, const core::Vec2& UvScale) noexcept {
-    u32 Result = UseBindlessChecker ? (DrawFlagSampleTexture | DrawFlagMultiplyPalette) : 0u;
-    const bool DefaultUv = (std::abs(UvScale.x - 1.0f) < 1e-4f) && (std::abs(UvScale.y - 1.0f) < 1e-4f);
-    if (!DefaultUv) {
-        const auto Quantize = [](f32 Value) -> u32 {
-            const f32 Scaled = std::clamp(Value * 16.0f, 1.0f, 4095.0f);
-            return static_cast<u32>(std::lround(Scaled)) & 0xFFFu;
-        };
-        Result |= (Quantize(UvScale.x) << 8u) | (Quantize(UvScale.y) << 20u);
-    }
-    return Result;
 }
 
 f32 HaltonSequence(u32 Index, u32 Base) noexcept {
@@ -611,22 +579,10 @@ struct Renderer::ImplState {
     ReflectionProbeState Probes{};
 
     // Samplers
-    rhi::SamplerHandle NearestRepeatSampler{};
     rhi::SamplerHandle MaterialAnisotropySampler{};
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
-
-    // Procedural triangle / cube resources (kept bit-exact for the triangle and cube golden tests)
-    rhi::BufferHandle TriangleVertexBuffer{};
-
-    ProceduralGeometryAtlas GeometryAtlas{};
-    rhi::BufferHandle MeshVertexBuffer{};
-    rhi::BufferHandle MeshIndexBuffer{};
-    rhi::TextureHandle CheckerTexture{};
-    rhi::BufferHandle PaletteStorageBuffer{};
-    u32 CheckerBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 PaletteBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     // Debug Line pipelines & buffers
     std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
@@ -735,7 +691,7 @@ struct Renderer::ImplState {
     rhi::BufferHandle FogIntegrated{};
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
-    // StableFroxels: raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
+    // Raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
     rhi::BufferHandle FogRaw{};
     u32 FogRawBindless = rhi::Device::InvalidBindlessIndex;
     rhi::ResourceState FogRawState = rhi::ResourceState::Undefined;
@@ -792,7 +748,7 @@ struct Renderer::ImplState {
     u32 FogCurrentIndex = 0;
     bool FogActive = false;
     bool FogHistoryValid = false;
-    // StableFroxels: in-scatter weight of the sun and each local light last frame (FogLightChange).
+    // In-scatter weight of the sun and each local light last frame (FogLightChange).
     std::vector<f32> FogLightSignature;
     core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
@@ -1513,10 +1469,10 @@ struct Renderer::ImplState {
         const bool SameLayout =
             FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} && FogHistoryDepthParams == DepthParams;
         bool HistoryValid = FogHistoryValid && SameLayout && HasPreviousCamera && Fog.TemporalBlend > 0.0f;
-        // StableFroxels: a light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
+        // A light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
         // The neighborhood clamp alone leaves a tail where the beam's spatial gradient widens the clamp box.
         const f32 LightChange = FogLightChange(Fog);
-        if (Fog.StableFroxels && LightChange > FogLightResetThreshold) {
+        if (LightChange > FogLightResetThreshold) {
             HistoryValid = false;
         }
 
@@ -1551,11 +1507,8 @@ struct Renderer::ImplState {
             core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
         CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
         CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
-        if (Fog.StableFroxels) {
-            CpuFogParams.Flags |= FogFlagStableFroxels;
-            if (Fog.TemporalBlend > 0.0f) {
-                CpuFogParams.Flags |= FogFlagXyJitter;
-            }
+        if (Fog.TemporalBlend > 0.0f) {
+            CpuFogParams.Flags |= FogFlagXyJitter;
         }
         CpuFogParams.FrameIndex = static_cast<u32>(TemporalFrame() & 0xFFFFFFFFULL);
         if (!FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
@@ -2544,8 +2497,6 @@ struct Renderer::ImplState {
     // Per-frame values RenderFrame's stages share (one instance per RenderFrame call).
     struct FrameState {
         bool DoCapture{false};
-        DemoSceneKind Mode{};
-        bool UsePbr{false};
         u32 DepthLineVertexCount{0};
         u32 OverlayLineVertexCount{0};
         std::vector<DebugLineGpuVertex> DepthVertices{};
@@ -2660,8 +2611,6 @@ struct Renderer::ImplState {
     // // local lights) into this frame's ring buffers.
     void UploadInstanceBuffers(const FrameState& F);
     bool UploadPbrFrameData(FrameState& F);
-    // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
-    void AddUnlitDemoScenePasses(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
     void ImportPbrResources(FrameState& F);
     // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).
@@ -2772,14 +2721,6 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     }
 
     // Create shared samplers BEFORE target creation so Bindless target registrations succeed.
-    Impl->NearestRepeatSampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = false,
-            .LinearMipFilter = false,
-            .AddressClamp = false,
-            .DebugName = "NearestRepeatSampler",
-        }
-    );
     Impl->MaterialAnisotropySampler = Impl->RhiDevice.CreateSampler(
         rhi::SamplerDescription{
             .LinearFilter = true,
@@ -2977,122 +2918,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Upload the unlit demo resources: static triangle, procedural geometry atlas, checker texture and palette
-    const std::array<TriangleVertex, 3> TriangleVertices = {{
-        {.Position = {-0.62f, -0.55f, 0.0f}, .Color = {0.98f, 0.25f, 0.32f}},
-        {.Position = {0.62f, -0.55f, 0.0f}, .Color = {0.22f, 0.92f, 0.48f}},
-        {.Position = {0.00f, 0.62f, 0.0f}, .Color = {0.28f, 0.52f, 0.98f}},
-    }};
-    Impl->TriangleVertexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = sizeof(TriangleVertices),
-            .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "TriangleVertexBuffer",
-        }
-    );
-    if (!Impl->RhiDevice
-             .UploadBufferData(Impl->TriangleVertexBuffer, TriangleVertices.data(), sizeof(TriangleVertices))) {
-        Shutdown();
-        return false;
-    }
-
-    Impl->GeometryAtlas = BuildProceduralGeometryAtlas();
-    Impl->MeshVertexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex),
-            .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "ProceduralMeshVertexBuffer",
-        }
-    );
-    Impl->MeshIndexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = Impl->GeometryAtlas.Indices.size() * sizeof(u32),
-            .Usage = rhi::BufferUsage::Index | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "ProceduralMeshIndexBuffer",
-        }
-    );
-    if (!Impl->RhiDevice.UploadBufferData(
-            Impl->MeshVertexBuffer,
-            Impl->GeometryAtlas.Vertices.data(),
-            Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex)
-        ) ||
-        !Impl->RhiDevice.UploadBufferData(
-            Impl->MeshIndexBuffer,
-            Impl->GeometryAtlas.Indices.data(),
-            Impl->GeometryAtlas.Indices.size() * sizeof(u32)
-        )) {
-        Shutdown();
-        return false;
-    }
-
-    constexpr u32 CheckerDimension = 64;
-    std::vector<u8> CheckerPixels(static_cast<usize>(CheckerDimension) * CheckerDimension * 4ULL, 255u);
-    for (u32 Py = 0; Py < CheckerDimension; ++Py) {
-        for (u32 Px = 0; Px < CheckerDimension; ++Px) {
-            const bool Bright = (((Px / 8u) + (Py / 8u)) % 2u) == 0u;
-            const u8 Value = Bright ? 255u : 196u;
-            const usize Base = (static_cast<usize>(Py) * CheckerDimension + Px) * 4ULL;
-            CheckerPixels[Base + 0] = Value;
-            CheckerPixels[Base + 1] = Value;
-            CheckerPixels[Base + 2] = Value;
-            CheckerPixels[Base + 3] = 255u;
-        }
-    }
-    Impl->CheckerTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = CheckerDimension,
-            .Height = CheckerDimension,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = "BindlessCheckerTexture",
-        }
-    );
-    if (!Impl->RhiDevice.UploadTextureData(
-            Impl->CheckerTexture,
-            CheckerPixels.data(),
-            CheckerPixels.size(),
-            rhi::ResourceState::ShaderRead
-        )) {
-        Shutdown();
-        return false;
-    }
-    Impl->CheckerBindlessIndex =
-        Impl->RhiDevice.RegisterBindlessTexture(Impl->CheckerTexture, Impl->NearestRepeatSampler);
-
-    const std::array<core::Vec4, 4> Palette = {{
-        {1.0f, 1.0f, 1.0f, 1.0f},
-        {0.95f, 0.95f, 1.0f, 1.0f},
-        {1.0f, 0.95f, 0.90f, 1.0f},
-        {0.90f, 1.0f, 0.95f, 1.0f},
-    }};
-    Impl->PaletteStorageBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = sizeof(Palette),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "BindlessPaletteBuffer",
-        }
-    );
-    if (!Impl->RhiDevice.UploadBufferData(Impl->PaletteStorageBuffer, Palette.data(), sizeof(Palette))) {
-        Shutdown();
-        return false;
-    }
-    Impl->PaletteBindlessIndex = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->PaletteStorageBuffer);
-
-    SyncDemoScene(0, 0, 1.0 / 60.0);
     Impl->Initialized = true;
     PLANA_LOG_INFO(
         "Renderer",
-        "Initialized Renderer ({}x{}, swapchain={}, scene={})",
+        "Initialized Renderer ({}x{}, swapchain={})",
         Impl->TargetWidth,
         Impl->TargetHeight,
-        Config.EnableSwapchain,
-        Config.DemoScene == DemoSceneKind::Triangle
-            ? "Triangle"
-            : (Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube" : "WorldScene")
+        Config.EnableSwapchain
     );
     return true;
 }
@@ -3222,59 +3054,7 @@ const GpuAssetCache& Renderer::GetGpuAssetCache() const noexcept {
     return Impl->AssetCache;
 }
 
-void Renderer::SetDemoScene(DemoSceneKind Kind) noexcept {
-    Impl->Config.DemoScene = Kind;
-}
-
-void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec) {
-    if (Impl->Config.DemoScene == DemoSceneKind::WorldScene) {
-        Impl->ActiveScene.FrameIndex = FrameIndex;
-        Impl->ActiveScene.SimTick = SimTick;
-        return;
-    }
-
-    RenderScene Scene{};
-    Scene.FrameIndex = FrameIndex;
-    Scene.SimTick = SimTick;
-    Scene.DeltaSec = static_cast<f32>(FixedDeltaSec);
-    Scene.UsePbrPipeline = false;
-    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.55, 3.45};
-    Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.41f, -1.0f});
-    Scene.Camera.Up = core::Vec3{0.0f, 1.0f, 0.0f};
-    Scene.Camera.FovYRadians = glm::radians(50.0f);
-    Scene.Camera.AspectRatio = (Impl->TargetHeight > 0)
-        ? (static_cast<f32>(Impl->TargetWidth) / static_cast<f32>(Impl->TargetHeight))
-        : (16.0f / 9.0f);
-
-    const f32 TimeSec = static_cast<f32>(static_cast<f64>(SimTick) * FixedDeltaSec);
-    const f32 YawAngle = 0.62f + TimeSec * 1.15f;
-    const f32 PitchAngle = 0.34f + 0.18f * std::sin(TimeSec * 0.9f);
-
-    RenderObject CubeObject{};
-    CubeObject.MeshKind = RenderMeshKind::DemoCube;
-    CubeObject.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
-    CubeObject.Rotation = glm::angleAxis(YawAngle, core::Vec3{0.0f, 1.0f, 0.0f}) *
-        glm::angleAxis(PitchAngle, core::Vec3{1.0f, 0.0f, 0.0f});
-    CubeObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
-    if (SimTick > 0) {
-        const f32 PreviousTimeSec = static_cast<f32>(static_cast<f64>(SimTick - 1ULL) * FixedDeltaSec);
-        const f32 PreviousYaw = 0.62f + PreviousTimeSec * 1.15f;
-        const f32 PreviousPitch = 0.34f + 0.18f * std::sin(PreviousTimeSec * 0.9f);
-        CubeObject.PreviousWorldPosition = CubeObject.WorldPosition;
-        CubeObject.PreviousRotation = glm::angleAxis(PreviousYaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
-            glm::angleAxis(PreviousPitch, core::Vec3{1.0f, 0.0f, 0.0f});
-        CubeObject.PreviousScale = CubeObject.Scale;
-        CubeObject.HasPreviousTransform = true;
-    }
-    CubeObject.TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-    CubeObject.UseBindlessChecker = true;
-    Scene.Objects.push_back(CubeObject);
-
-    Impl->ActiveScene = std::move(Scene);
-}
-
 void Renderer::SetRenderScene(RenderScene Scene) {
-    Impl->Config.DemoScene = DemoSceneKind::WorldScene;
     const u32 ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
     const u32 ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
@@ -3687,8 +3467,6 @@ void Renderer::ImplState::AppendObjectInstances(
                     .UvScale = Object.UvScale,
                     .TintAlpha = Object.TintColor.w,
                     .InstanceIndex = CurrentInstanceIndex,
-                    .UsePbrInstance = true,
-                    .UseMaterialAlphaMask = true,
                 }
             );
         }
@@ -3788,7 +3566,6 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
 }
 
 bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
-    DemoSceneKind& Mode = F.Mode;
     u32& DepthLineVertexCount = F.DepthLineVertexCount;
     u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
     std::vector<DebugLineGpuVertex>& DepthVertices = F.DepthVertices;
@@ -3798,7 +3575,7 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
 
     DepthLineVertexCount = 0;
     OverlayLineVertexCount = 0;
-    HasDebugLines = (Mode != DemoSceneKind::Triangle) && !ActiveScene.DebugLines.empty();
+    HasDebugLines = !ActiveScene.DebugLines.empty();
 
     if (HasDebugLines) {
         const usize TotalVertices = ActiveScene.DebugLines.size() * 2ULL;
@@ -4181,87 +3958,6 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     };
     std::ranges::copy(State.LevelOffsets, Params.DepthPyramidLevelOffsets.begin());
     State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
-}
-
-void Renderer::ImplState::AddUnlitDemoScenePasses(FrameState& F) {
-    bool& DoCapture = F.DoCapture;
-    DemoSceneKind& Mode = F.Mode;
-    bool& HasDebugLines = F.HasDebugLines;
-    bool& HasOverlay = F.HasOverlay;
-    core::Vec3& SafeSun = F.SafeSun;
-    u32& ViewW = F.ViewW;
-    u32& ViewH = F.ViewH;
-    CameraData& Camera = F.Camera;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    bool& HasSelectionOutline = F.HasSelectionOutline;
-
-    const RenderGraphTextureHandle RenderGraphChecker =
-        Graph.ImportTexture("BindlessChecker", CheckerTexture, rhi::ResourceState::ShaderRead);
-    const RenderGraphBufferHandle RenderGraphPalette =
-        Graph.ImportBuffer("BindlessPalette", PaletteStorageBuffer, rhi::ResourceState::ShaderRead);
-
-    Graph.AddPass(
-        "OpaqueGeometryPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphViewportColor, true, core::Vec4{0.05f, 0.07f, 0.11f, 1.0f});
-            Builder.WriteDepth(RenderGraphViewportDepth, true, 1.0f);
-            if (Mode != DemoSceneKind::Triangle) {
-                Builder.ReadTexture(RenderGraphChecker, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphPalette, rhi::ResourceState::ShaderRead);
-            }
-            if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
-                !RhiDevice.HasSwapchain()) {
-                Builder.MarkSideEffect();
-            }
-        },
-        [this, Mode, ViewW, ViewH, Camera, SafeSun](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
-
-            if (Mode == DemoSceneKind::Triangle) {
-                PassCommand.BindGraphicsPipeline(Pipelines.TrianglePipeline);
-                PassCommand.BindVertexBuffer(TriangleVertexBuffer);
-                PassCommand.Draw(3, 1, 0, 0);
-                ++LastStats.DrawCalls;
-                LastStats.TrianglesSubmitted += 1;
-                return;
-            }
-
-            if (ActiveScene.Objects.empty()) {
-                return;
-            }
-
-            PassCommand.BindGraphicsPipeline(Pipelines.CubePipeline);
-            PassCommand.BindVertexBuffer(MeshVertexBuffer);
-            PassCommand.BindIndexBufferU32(MeshIndexBuffer);
-
-            const core::Mat4 ViewProj = Camera.ComputeCameraRelativeViewProj();
-            for (const RenderObject& Object : ActiveScene.Objects) {
-                const MeshSlice& Slice = GeometryAtlas.GetSlice(Object.MeshKind);
-                const core::Mat4 CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(Camera.WorldOrigin);
-                const core::Mat3 NormalMatrix = Object.BuildNormalMatrix();
-
-                GpuDrawPushConstants Push{};
-                Push.CameraRelativeMvp = ViewProj * CameraRelativeModel;
-                Push.NormalColumn0AndLightX =
-                    core::Vec4{NormalMatrix[0].x, NormalMatrix[0].y, NormalMatrix[0].z, SafeSun.x};
-                Push.NormalColumn1AndLightY =
-                    core::Vec4{NormalMatrix[1].x, NormalMatrix[1].y, NormalMatrix[1].z, SafeSun.y};
-                Push.NormalColumn2AndLightZ =
-                    core::Vec4{NormalMatrix[2].x, NormalMatrix[2].y, NormalMatrix[2].z, SafeSun.z};
-                Push.BindlessTextureIndex = CheckerBindlessIndex;
-                Push.BindlessBufferIndex = PaletteBindlessIndex;
-                Push.TintRgba8 = PackColorRgba8(Object.TintColor);
-                Push.Flags = PackDrawFlags(Object.UseBindlessChecker, Object.UvScale);
-
-                PassCommand.PushConstants(Pipelines.CubePipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
-                ++LastStats.DrawCalls;
-                ++LastStats.InstancesSubmitted;
-                LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
-            }
-        }
-    );
 }
 
 void Renderer::ImplState::ImportPbrResources(FrameState& F) {
@@ -5505,10 +5201,8 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         FogPush.ScatterPreviousBindless = FogScatterBindless[PreviousIndex];
         FogPush.IntegratedBindless = FogIntegratedBindless;
         FogPush.DepthTextureBindless = FogDepthBindless;
-        const bool StableFroxels = (FogParams.Flags & FogFlagStableFroxels) != 0u;
-        FogPush.RawBindless = StableFroxels ? FogRawBindless : rhi::Device::InvalidBindlessIndex;
-        const RenderGraphBufferHandle RenderGraphFogRaw =
-            StableFroxels ? Graph.ImportBuffer("FogRaw", this->FogRaw, FogRawState) : RenderGraphBufferHandle{};
+        FogPush.RawBindless = FogRawBindless;
+        const RenderGraphBufferHandle RenderGraphFogRaw = Graph.ImportBuffer("FogRaw", this->FogRaw, FogRawState);
         const u32 GridX = FogParams.GridX;
         const u32 GridY = FogParams.GridY;
         const u32 GridZ = FogParams.GridZ;
@@ -5522,12 +5216,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 if (RenderGraphLocalShadowAtlas.IsValid()) {
                     Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
                 }
-                if (StableFroxels) {
-                    Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
-                } else {
-                    Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
-                    Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
-                }
+                Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
             },
             [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
                 PassCommand.BindComputePipeline(Pipelines.FogInjectPipeline);
@@ -5535,25 +5224,23 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
             }
         );
-        // StableFroxels: blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
-        if (StableFroxels) {
-            Graph.AddPass(
-                "FogTemporalPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogRaw, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
-                    Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
-                },
-                [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
-                    PassCommand.BindComputePipeline(Pipelines.FogTemporalPipeline);
-                    PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
-                    PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
-                }
-            );
-            FogRawState = rhi::ResourceState::ShaderRead;
-        }
+        // Blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
+        Graph.AddPass(
+            "FogTemporalPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogRaw, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
+                Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
+            },
+            [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
+                PassCommand.BindComputePipeline(Pipelines.FogTemporalPipeline);
+                PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
+            }
+        );
+        FogRawState = rhi::ResourceState::ShaderRead;
         Graph.AddPass(
             "FogIntegratePass",
             [&](RenderGraph::PassBuilder& Builder) {
@@ -6782,14 +6469,11 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
                 Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
                 Push.UvScale = Item.UvScale;
-                Push.MaterialBufferBindless =
-                    Item.UseMaterialAlphaMask ? MaterialBufferBindless : rhi::Device::InvalidBindlessIndex;
+                Push.MaterialBufferBindless = MaterialBufferBindless;
                 Push.MaterialIndex = Item.MaterialIndex;
-                if (Item.UsePbrInstance) {
-                    Push.GlobalsBufferBindless = GlobalsBufferBindless;
-                    Push.InstanceBufferBindless = InstanceBufferBindless;
-                    Push.InstanceIndex = Item.InstanceIndex;
-                }
+                Push.GlobalsBufferBindless = GlobalsBufferBindless;
+                Push.InstanceBufferBindless = InstanceBufferBindless;
+                Push.InstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
                 ++LastStats.DrawCalls;
@@ -6999,8 +6683,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
     ImplState::FrameState F{};
     bool& DoCapture = F.DoCapture;
-    DemoSceneKind& Mode = F.Mode;
-    bool& UsePbr = F.UsePbr;
     bool& HasDebugLines = F.HasDebugLines;
     bool& HasOverlay = F.HasOverlay;
     core::Vec3& SafeSun = F.SafeSun;
@@ -7038,8 +6720,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RenderGraphTextureHandle& RenderGraphDofColor = F.RenderGraphDofColor;
     RenderGraphTextureHandle& RenderGraphMotionBlurColor = F.RenderGraphMotionBlurColor;
     DoCapture = CaptureFrame || Impl->Config.EnableReadback;
-    Mode = Impl->Config.DemoScene;
-    UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
 
     // 1. Handle swapchain or DevTools docked viewport resizing BEFORE BeginFrame.
     if (Impl->RhiDevice.HasSwapchain()) {
@@ -7082,33 +6762,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RunScreenOcclusion = false;
     ToonConfig = Impl->ActiveScene.Toon;
 
-    if (UsePbr) {
-        if (!Impl->PreparePbrFrame(F)) {
-            return false;
-        }
-    } else if (Mode != DemoSceneKind::Triangle && Impl->SelectedEntityId != 0ULL) {
-        for (const RenderObject& Object : Impl->ActiveScene.Objects) {
-            if (Object.EntityId != Impl->SelectedEntityId) {
-                continue;
-            }
-            const GpuSubmeshDrawSlice ProceduralSlice =
-                Impl->AssetCache.GetProceduralSlice(Object.MeshKind, Object.UseBindlessChecker);
-            if (ProceduralSlice.IndexCount == 0u) {
-                continue;
-            }
-            SelectedDraws.push_back(
-                SelectedOutlineDrawItem{
-                    .CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(Impl->ActiveScene.Camera.WorldOrigin),
-                    .FirstIndex = ProceduralSlice.FirstIndex,
-                    .IndexCount = ProceduralSlice.IndexCount,
-                    .BaseVertex = ProceduralSlice.BaseVertex,
-                    .MaterialIndex = ProceduralSlice.MaterialIndex,
-                    .UvScale = Object.UvScale,
-                    .TintAlpha = Object.TintColor.w,
-                    .UseMaterialAlphaMask = false,
-                }
-            );
-        }
+    if (!Impl->PreparePbrFrame(F)) {
+        return false;
     }
 
     // 5. Begin RHI Command Recording (waits on InFlightFence for CurrentFrameSlot!)
@@ -7141,17 +6796,15 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     ActiveCascadeCount = 0;
     UnjitteredViewProj = Camera.ComputeCameraRelativeViewProj();
 
-    if (UsePbr && !Impl->UploadPbrFrameData(F)) {
+    if (!Impl->UploadPbrFrameData(F)) {
         return false;
     }
 
     Impl->LastStats = RenderFrameStats{};
-    if (UsePbr) {
-        Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
-        Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
-        Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
-        Impl->LastStats.AverageLightsPerCluster = Impl->LastClusterStats.AverageLightsPerNonEmptyCluster;
-    }
+    Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
+    Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
+    Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
+    Impl->LastStats.AverageLightsPerCluster = Impl->LastClusterStats.AverageLightsPerNonEmptyCluster;
     Impl->Graph.Reset();
 
     RenderGraphSceneColor = Impl->Graph.ImportTexture("SceneColor", Impl->SceneColor, Impl->SceneColorState);
@@ -7167,23 +6820,19 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         : RenderGraphSceneDepth;
     HasSelectionOutline = !SelectedDraws.empty();
 
-    if (!UsePbr) {
-        Impl->AddUnlitDemoScenePasses(F);
-    } else {
-        Impl->ImportPbrResources(F);
-        Impl->AddCullPasses(F);
-        Impl->AddShadowPasses(F);
-        Impl->AddReflectionProbeCapturePasses(F);
-        Impl->AddPrepassAndOcclusionPasses(F);
-        Impl->AddOpaquePass(F);
-        Impl->AddOutlineAndSeeThroughPasses(F);
-        Impl->AddVolumetricFogPasses(F);
-        Impl->AddTransparentAndParticlePasses(F);
-        Impl->AddTaaAndDofPasses(F);
-        Impl->AddMotionBlurPass(F);
-        Impl->AddExposureAndBloomPasses(F);
-        Impl->AddToneMapPasses(F);
-    }
+    Impl->ImportPbrResources(F);
+    Impl->AddCullPasses(F);
+    Impl->AddShadowPasses(F);
+    Impl->AddReflectionProbeCapturePasses(F);
+    Impl->AddPrepassAndOcclusionPasses(F);
+    Impl->AddOpaquePass(F);
+    Impl->AddOutlineAndSeeThroughPasses(F);
+    Impl->AddVolumetricFogPasses(F);
+    Impl->AddTransparentAndParticlePasses(F);
+    Impl->AddTaaAndDofPasses(F);
+    Impl->AddMotionBlurPass(F);
+    Impl->AddExposureAndBloomPasses(F);
+    Impl->AddToneMapPasses(F);
 
     if (HasSelectionOutline) {
         Impl->AddSelectionOutlinePass(F);
@@ -7397,13 +7046,8 @@ nlohmann::json Renderer::Inspect() const {
         {"viewport_width", GetViewportWidth()},
         {"viewport_height", GetViewportHeight()},
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
-        {"use_pbr_pipeline", Impl->ActiveScene.UsePbrPipeline},
         {"rendered_frames", Impl->RenderedFrames},
         {"camera_cuts", Impl->CameraCuts},
-        {"demo_scene",
-         Impl->Config.DemoScene == DemoSceneKind::Triangle
-             ? "Triangle"
-             : (Impl->Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube" : "WorldScene")},
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
@@ -7451,7 +7095,6 @@ nlohmann::json Renderer::Inspect() const {
              {"spot_beams_enabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
              {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
              {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
-             {"stable_froxels", (Impl->CpuFogParams.Flags & FogFlagStableFroxels) != 0u},
              {"max_distance_m", Impl->CpuFogParams.DepthParams.y},
          }},
         {"shader_hot_reload",
@@ -7510,8 +7153,6 @@ nlohmann::json Renderer::Inspect() const {
          }},
         {"gpu_asset_cache", Impl->AssetCache.Inspect()},
         {"shader_compiler", Impl->Compiler.Inspect()},
-        {"lit_cube_vs_reflection", Impl->Shaders.CubeVsReflection.ToJson()},
-        {"lit_cube_fs_reflection", Impl->Shaders.CubeFsReflection.ToJson()},
         {"render_graph", Impl->Graph.Inspect()},
         {"rhi_device", Impl->RhiDevice.Inspect()},
     };

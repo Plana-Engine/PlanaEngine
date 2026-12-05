@@ -57,23 +57,6 @@
       "sun_scatter_scale": 1.0,
       "temporal_blend": 0.85
     },
-    "stage_haze_m7": {
-      "ambient_radiance": [0.01, 0.012, 0.018],
-      "anisotropy": 0.35,
-      "fog_density": 0.05,
-      "fog_enabled": true,
-      "froxel_slices": 96,
-      "froxel_tile_size_pixels": 8,
-      "height_fog_base_y": 0.0,
-      "height_fog_density": 0.05,
-      "height_fog_falloff": 0.4,
-      "local_light_scatter_scale": 3.0,
-      "max_distance_m": 40.0,
-      "spot_beams_enabled": false,
-      "stable_froxels": false,
-      "sun_scatter_scale": 1.0,
-      "temporal_blend": 0.85
-    },
     "stage_show": {
       "ambient_radiance": [0.008, 0.01, 0.016],
       "anisotropy": 0.4,

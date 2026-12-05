@@ -226,7 +226,6 @@ struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
     f32 DeltaSec = 1.0f / 60.0f;
-    bool UsePbrPipeline = false;
     CameraData Camera{};
     // Changes whenever the view jumps instead of moving (a camera cut, a teleport, or another camera becoming
     // active). On a change the renderer drops TAA / fog / auto-exposure history, uses the current camera as the

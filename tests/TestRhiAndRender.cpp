@@ -293,7 +293,6 @@ TEST_CASE(
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = plana::render::DemoSceneKind::Triangle;
 
     if (!OffscreenRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 physical device available on host; skipping GPU visual test");
@@ -317,39 +316,7 @@ TEST_CASE(
     REQUIRE(RhiDevice.GetBufferDeviceAddress(BdaBuffer) != 0ULL);
     RhiDevice.DestroyBuffer(BdaBuffer);
 
-    // 1. Render & verify Triangle Golden Image
-    REQUIRE(OffscreenRenderer.RenderFrame(true));
-    plana::render::ImageRgba8 TriangleImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(TriangleImage));
-
-    const std::filesystem::path GoldenDirectory = plana::test::GetGoldenDirectory();
-    const std::filesystem::path TriangleGoldenPath = GoldenDirectory / "triangle_320x240.png";
-    (void)plana::test::CaptureGoldenIfMissing(TriangleGoldenPath, TriangleImage);
-
-    plana::render::ImageRgba8 ExpectedTriangle{};
-    REQUIRE(plana::render::LoadPng(TriangleGoldenPath, ExpectedTriangle));
-    const auto TriangleDiff = plana::render::CompareGoldenImage(TriangleImage, ExpectedTriangle);
-    INFO("Triangle RMSE=" << TriangleDiff.Rmse << " SSIM=" << TriangleDiff.Ssim);
-    REQUIRE(TriangleDiff.Passed);
-
-    // 2. Render & verify Rotating Cube Golden Image at deterministic tick 10
-    OffscreenRenderer.SetDemoScene(plana::render::DemoSceneKind::RotatingCube);
-    OffscreenRenderer.SyncDemoScene(10, 10, 1.0 / 60.0);
-    REQUIRE(OffscreenRenderer.RenderFrame(true));
-
-    plana::render::ImageRgba8 CubeImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(CubeImage));
-
-    const std::filesystem::path CubeGoldenPath = GoldenDirectory / "rotating_cube_tick10_320x240.png";
-    (void)plana::test::CaptureGoldenIfMissing(CubeGoldenPath, CubeImage);
-
-    plana::render::ImageRgba8 ExpectedCube{};
-    REQUIRE(plana::render::LoadPng(CubeGoldenPath, ExpectedCube));
-    const auto CubeDiff = plana::render::CompareGoldenImage(CubeImage, ExpectedCube);
-    INFO("RotatingCube RMSE=" << CubeDiff.Rmse << " SSIM=" << CubeDiff.Ssim);
-    REQUIRE(CubeDiff.Passed);
-
-    // 3. Camera-Relative Large World Coordinates (WorldPosition64) bit-exact precision test
+    // 1. Camera-Relative Large World Coordinates (WorldPosition64) bit-exact precision test
     // Render identical relative scene at origin (0, 0, 0) vs 1,000 km away (1e6, -5e5, 7.5e5).
     auto MakeLwcScene = [](const plana::core::DVec3& WorldShift) {
         plana::render::RenderScene Scene{};
@@ -369,6 +336,16 @@ TEST_CASE(
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 OriginImage{};
     REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImage));
+    // The box is drawn: the frame is not one flat color.
+    REQUIRE(OriginImage.IsValid());
+    bool HasVariation = false;
+    for (plana::usize Index = 4; Index < OriginImage.Pixels.size(); ++Index) {
+        if (OriginImage.Pixels[Index] != OriginImage.Pixels[Index % 4u]) {
+            HasVariation = true;
+            break;
+        }
+    }
+    REQUIRE(HasVariation);
 
     OffscreenRenderer.SetRenderScene(MakeLwcScene({1000000.0, -500000.0, 750000.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
@@ -382,7 +359,6 @@ TEST_CASE(
     // Verify Inspect() JSON completeness & 0 Validation Layer warnings/errors
     const nlohmann::json RendererJson = OffscreenRenderer.Inspect();
     REQUIRE(RendererJson["initialized"] == true);
-    REQUIRE(RendererJson["lit_cube_vs_reflection"]["push_constant_bytes"] == 128);
 
     const auto ValidationStats = RhiDevice.GetValidationStats();
     INFO("Validation Errors=" << ValidationStats.ErrorCount << " Warnings=" << ValidationStats.WarningCount);
@@ -391,14 +367,14 @@ TEST_CASE(
 
     OffscreenRenderer.Shutdown();
 
-    // 4. End-to-End CLI Headless Offscreen Render + Golden Image Verification
+    // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_m1_capture", ".png");
-    const std::string GoldenArg = CubeGoldenPath.string();
+    const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {
         "--headless",
         "--scene",
-        "cube",
+        PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
         "--frames",
         "10",
         "--width",
@@ -410,13 +386,18 @@ TEST_CASE(
         "--capture",
         CaptureArg,
     };
-    REQUIRE(plana::cli::RunCli(CliArgs) == 0);
+    const int CliResult = plana::cli::RunCli(CliArgs);
     REQUIRE(std::filesystem::exists(CliOutPng));
+    plana::render::ImageRgba8 CliImage{};
+    REQUIRE(plana::render::LoadPng(CliOutPng, CliImage));
+    // The CLI frame next to its committed golden, for before / after review of rendering changes.
+    (void)plana::test::SaveTestImage("golden_cli_point_shadow_320x240", CliImage);
+    REQUIRE(CliResult == 0);
     std::error_code Ec;
     std::filesystem::remove(CliOutPng, Ec);
 
 #if !defined(PLANA_HEADLESS_ONLY)
-    // 5. Real-time Windowed Swapchain Rendering verification (0 Validation Layer errors/warnings)
+    // 3. Real-time Windowed Swapchain Rendering verification (0 Validation Layer errors/warnings)
     plana::runtime::Runtime WindowRuntime;
     plana::runtime::RuntimeConfig WindowConfig{};
     WindowConfig.Mode = plana::runtime::RuntimeMode::Window;

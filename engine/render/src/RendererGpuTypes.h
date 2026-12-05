@@ -13,31 +13,10 @@
 
 namespace plana::render {
 
-struct TriangleVertex {
-    core::Vec3 Position{};
-    core::Vec3 Color{};
-};
-
 struct DebugLineGpuVertex {
     core::Vec3 Position{};
     core::Vec4 Color{};
 };
-
-// Push constants of the procedural triangle / cube path (`Common.slang`, exact 128 bytes).
-struct GpuDrawPushConstants {
-    core::Mat4 CameraRelativeMvp{1.0f};
-    core::Vec4 NormalColumn0AndLightX{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 NormalColumn1AndLightY{0.0f, 1.0f, 0.0f, 1.0f};
-    core::Vec4 NormalColumn2AndLightZ{0.0f, 0.0f, 1.0f, 0.0f};
-    u32 BindlessTextureIndex = 0;
-    u32 BindlessBufferIndex = 0;
-    u32 TintRgba8 = 0xFFFFFFFFu;
-    u32 Flags = 0;
-};
-static_assert(
-    sizeof(GpuDrawPushConstants) == 128,
-    "GpuDrawPushConstants must fit within Vulkan universal 128-byte push constant limit"
-);
 
 struct GpuLinePushConstants {
     core::Mat4 CameraRelativeViewProj{1.0f};
@@ -372,8 +351,7 @@ struct GpuFogParams {
     u32 BeamCount = 0;
     u32 BeamSteps = 24;
     u32 FrameIndex = 0;
-    // Bits 0..1: render::SpotBeamMethod of the beams. Bit 2: StableFroxels (raw injection + clamped temporal pass +
-    // apply blur). Bit 3: XY sub-tile jitter (StableFroxels with temporal reuse).
+    // Bits 0..1: render::SpotBeamMethod of the beams. Bit 2: XY sub-tile jitter (with temporal reuse).
     u32 Flags = 0;
     std::array<u32, 64> BeamLightIndices{};
 };
@@ -386,7 +364,7 @@ struct VolumetricPushConstants {
     u32 ScatterPreviousBindless = 0;
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
-    // StableFroxels: this frame's injected froxels before the temporal pass.
+    // This frame's injected froxels before the temporal pass.
     u32 RawBindless = 0;
 };
 

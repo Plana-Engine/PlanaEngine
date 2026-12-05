@@ -81,10 +81,6 @@ bool Runtime::IsInitialized() const noexcept {
     return Self->Initialized;
 }
 
-render::DemoSceneKind Runtime::GetSceneMode() const noexcept {
-    return Self->Config.DemoScene;
-}
-
 void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
     Self->FreeCameraEnabled = Enabled;
 }
@@ -94,8 +90,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     if (Self->Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock = Self->Config.DemoScene == render::DemoSceneKind::WorldScene &&
-        Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed;
+    const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
@@ -506,7 +501,6 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         RenderConfig.EnableValidation = Self->Config.EnableGpuValidation;
         RenderConfig.EnableSwapchain = (Self->Config.Mode == RuntimeMode::Window);
         RenderConfig.EnableVSync = Self->Config.EnableVSync;
-        RenderConfig.DemoScene = Self->Config.DemoScene;
         RenderConfig.TargetPlatform = &Self->PlatformLayer;
         RenderConfig.Assets = &Self->Assets;
         RenderConfig.ShaderSearchDirectory = Self->Config.ShaderSearchDirectory;
@@ -714,29 +708,17 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
     });
 }
 
-void Runtime::SetSceneMode(render::DemoSceneKind Kind) noexcept {
-    Self->Config.DemoScene = Kind;
-    if (Self->RendererLayer != nullptr) {
-        Self->RendererLayer->SetDemoScene(Kind);
-    }
-}
-
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {
     if (!IsGraphicsActive()) {
         return false;
     }
 
-    if (Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
-        Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
-        render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
-        if (WaitForAssets) {
-            Scene.PostProcess.ForceInstantExposure = true;
-        }
-        Self->RendererLayer->SetRenderScene(std::move(Scene));
-    } else {
-        Self->RendererLayer
-            ->SyncDemoScene(Self->Stats.FramesExecuted, Self->Stats.SimTicksExecuted, Self->Config.FixedTimestepSec);
+    Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
+    render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
+    if (WaitForAssets) {
+        Scene.PostProcess.ForceInstantExposure = true;
     }
+    Self->RendererLayer->SetRenderScene(std::move(Scene));
     if (!Self->InRenderSync) {
         const FrameContext CaptureContext{
             .FrameIndex = Self->Stats.FramesExecuted,
@@ -920,15 +902,11 @@ bool Runtime::StepFrame() {
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
         Self->CurrentTick.Resolved = Self->InputActions.Evaluate(ActionInput);
-        if (Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
-            gameplay::GameStepInfo GameStep{};
-            GameStep.SimTick = Context.SimTick;
-            GameStep.DeltaSec = EffectiveSimDeltaSec;  // 0 on a paused tick: game systems skip it.
-            GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
-            Self->ActiveWorld.SetResource(GameStep);
-        } else {
-            (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
-        }
+        gameplay::GameStepInfo GameStep{};
+        GameStep.SimTick = Context.SimTick;
+        GameStep.DeltaSec = EffectiveSimDeltaSec;  // 0 on a paused tick: game systems skip it.
+        GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
+        Self->ActiveWorld.SetResource(GameStep);
         Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
         TickGameTimeSec += EffectiveSimDeltaSec;
         Self->CurrentTick.SimSpeed = SimSpeed;
@@ -967,7 +945,7 @@ bool Runtime::StepFrame() {
         ++Self->Stats.SimTicksExecuted;
     }
 
-    if (StepResult.Ticks == 0 && Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
+    if (StepResult.Ticks == 0) {
         Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDelta);
     }
 

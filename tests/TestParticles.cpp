@@ -587,7 +587,6 @@ public:
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
         Config.EnableGpuValidation = WithGraphics;
-        Config.DemoScene = render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = GetContentDirectory().string();
         Config.InitialScenePath = ScenePath;
         Config.DeterministicClock = true;
@@ -847,7 +846,6 @@ namespace {
     const render::RenderVolumetricSettings& Volumetrics = {}
 ) {
     render::RenderScene Scene{};
-    Scene.UsePbrPipeline = true;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -899,7 +897,6 @@ TEST_CASE(
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle lighting test");
     }
@@ -955,7 +952,6 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle order test");
     }

@@ -67,7 +67,6 @@ struct EngineTuningParams {
     bool DrawWorldOriginAxes = false;
 
     // Rendering & Post-Processing Tuning
-    bool EnablePbrPipeline = false;
     TuningToneMapOperator ToneMapper = TuningToneMapOperator::Neutral;
     TuningAntiAliasingMode AntiAliasing = TuningAntiAliasingMode::Fxaa;
     bool AutoExposureEnabled = true;

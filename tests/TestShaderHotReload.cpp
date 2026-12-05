@@ -42,7 +42,7 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
     Stream << Text;
 }
 
-// RGBA of the pixel at the image center (inside the demo triangle).
+// RGBA of the pixel at the image center.
 [[nodiscard]] const u8* CenterPixel(const render::ImageRgba8& Image) {
     const std::size_t Index = ((static_cast<std::size_t>(Image.Height / 2u) * Image.Width) + (Image.Width / 2u)) * 4u;
     return &Image.Pixels[Index];
@@ -54,21 +54,20 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();
-    REQUIRE(std::filesystem::exists(SourceDirectory / "Triangle.slang"));
+    REQUIRE(std::filesystem::exists(SourceDirectory / "ToneMap.slang"));
     const std::filesystem::path ShaderDirectory =
         std::filesystem::temp_directory_path() / "plana_test_shader_hot_reload";
     std::filesystem::remove_all(ShaderDirectory);
     std::filesystem::copy(SourceDirectory, ShaderDirectory, std::filesystem::copy_options::recursive);
-    const std::filesystem::path TriangleSource = ShaderDirectory / "Triangle.slang";
-    const std::string Original = ReadText(TriangleSource);
-    const std::string OriginalReturn = "return float4(Input.Color, 1.0);";
+    const std::filesystem::path ToneMapSource = ShaderDirectory / "ToneMap.slang";
+    const std::string Original = ReadText(ToneMapSource);
+    const std::string OriginalReturn = "return float4(Srgb, 1.0);";
     REQUIRE(Original.find(OriginalReturn) != std::string::npos);
 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-shader-hot-reload";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.DemoScene = render::DemoSceneKind::Triangle;
     Config.Window.Width = 160;
     Config.Window.Height = 120;
     Config.DeterministicClock = true;
@@ -91,10 +90,10 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     REQUIRE(Before.IsValid());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 0u);
 
-    // 1. A valid edit: the triangle turns solid magenta after the next poll.
+    // 1. A valid edit: the tone-mapped frame turns solid magenta after the next poll.
     std::string Magenta = Original;
     Magenta.replace(Magenta.find(OriginalReturn), OriginalReturn.size(), "return float4(1.0, 0.0, 1.0, 1.0);");
-    WriteText(TriangleSource, Magenta);
+    WriteText(ToneMapSource, Magenta);
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.GetStats().ShaderHotReloadsApplied == 1u);
     render::ImageRgba8 After{};
@@ -110,7 +109,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Status["applied"].get<u64>() == 1u);
 
     // 2. A broken edit: nothing is swapped, the previous image stays, and Inspect() carries the diagnostics.
-    WriteText(TriangleSource, Magenta + "\nthis is not valid slang;\n");
+    WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
     Status = Renderer->Inspect()["shader_hot_reload"];
@@ -122,7 +121,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(AfterError.Pixels == After.Pixels);
 
     // 3. Fixing the file reloads again.
-    WriteText(TriangleSource, Original);
+    WriteText(ToneMapSource, Original);
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 2u);
     CHECK(Renderer->Inspect()["shader_hot_reload"]["last_result"] == "ok");
