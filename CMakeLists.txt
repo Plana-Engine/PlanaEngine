@@ -14,6 +14,9 @@ option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style che
 # thread = ThreadSanitizer. The two cannot share one build, so each has its own headless-sanitize-* preset.
 set(PLANA_SANITIZER "" CACHE STRING "Sanitizer build: empty (none), address or thread")
 set_property(CACHE PLANA_SANITIZER PROPERTY STRINGS "" address thread)
+# Line coverage (GCC/Clang, gcov format). Linux CI turns it on for headless-debug and fails a pull request whose
+# changed lines the tests do not run (scripts/ci/changed_line_coverage.sh).
+option(PLANA_ENABLE_COVERAGE "Instrument every target for gcov line coverage" OFF)
 
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
@@ -270,6 +273,14 @@ if(NOT PLANA_SANITIZER STREQUAL "")
     else()
         message(FATAL_ERROR "PLANA_SANITIZER is '${PLANA_SANITIZER}'; use empty, address or thread.")
     endif()
+endif()
+
+if(PLANA_ENABLE_COVERAGE)
+    if(MSVC)
+        message(FATAL_ERROR "PLANA_ENABLE_COVERAGE needs GCC or Clang.")
+    endif()
+    add_compile_options(--coverage)
+    add_link_options(--coverage)
 endif()
 
 # ------------------------------------------------------------------------------
