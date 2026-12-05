@@ -1084,6 +1084,28 @@ nlohmann::json AnimationSystem::Inspect() const {
     };
 }
 
+namespace {
+
+// Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
+nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
+    if (!std::isfinite(Breakdown.Total())) {
+        return nullptr;
+    }
+    return nlohmann::json{
+        {"total", Breakdown.Total()},
+        {"foot_position", Breakdown.FootPosition},
+        {"foot_velocity", Breakdown.FootVelocity},
+        {"hips_velocity", Breakdown.HipsVelocity},
+        {"trajectory_position", Breakdown.TrajectoryPosition},
+        {"trajectory_direction", Breakdown.TrajectoryDirection},
+        {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
+        {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
+        {"gait_mismatch", Breakdown.GaitMismatch},
+    };
+}
+
+}  // namespace
+
 nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!Impl || !TargetWorld.IsAlive(Entity)) {
         return nlohmann::json{
@@ -1155,6 +1177,11 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"last_cost", Motion.LastCost},
             {"jump_count", Motion.JumpCount},
             {"yaw_rate_rad_per_sec", Motion.YawRateRadPerSec},
+            {"last_search",
+             {
+                 {"current", MotionCostBreakdownToJson(Motion.CurrentBreakdown)},
+                 {"best", MotionCostBreakdownToJson(Motion.BestBreakdown)},
+             }},
         };
         Out["mmd_rig"] = {
             {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},

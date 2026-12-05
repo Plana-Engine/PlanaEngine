@@ -285,6 +285,12 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
         Motion.SinceSearchSec = 0.0f;
         Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
+        Motion.CurrentBreakdown = (CurrentFrame >= 0 && !OutOfFrames)
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(CurrentFrame), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
+        Motion.BestBreakdown = Best.FrameIndex >= 0
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Best.FrameIndex), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
         if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
             const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
             if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {

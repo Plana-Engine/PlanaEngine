@@ -2,6 +2,7 @@
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
 worktrees, idle build folders and old scratch/ outputs are listed as leftovers; worktrees in use or with uncommitted
 changes, recent outputs, quick_check and unknown files are kept. Listing never deletes anything.
+--remove-empty-dirs removes nested empty folders but never enters .git, git-ignored folders or nested repositories.
 Standard library and git only."""
 
 import contextlib
@@ -102,6 +103,49 @@ class CleanBuildTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(scratch, "captures", "old.png")))
             worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
             self.assertIn("wt_merged", worktree_list.stdout)
+
+    def test_remove_empty_dirs_skips_git_and_ignored_folders(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = os.path.realpath(temporary)
+            git(repo, "init", "-q", "-b", "main")
+            write(os.path.join(repo, ".gitignore"), "build/\n/content/local/\n")
+            write(os.path.join(repo, "docs", "keep.md"))
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "base")
+            empty_folders = [
+                os.path.join("docs", "old", "nested", "deeper"),
+                os.path.join("scripts", "moved"),
+            ]
+            kept_folders = [
+                os.path.join("build", "windows-debug", "empty"),
+                os.path.join("content", "local", "models", "empty"),
+                os.path.join("vendor", "library", "empty"),
+                os.path.join("content", "with_file"),
+            ]
+            for folder in empty_folders + kept_folders:
+                os.makedirs(os.path.join(repo, folder))
+            write(os.path.join(repo, "content", "with_file", "data.json"))
+            git(os.path.join(repo, "vendor", "library"), "init", "-q")  # nested repository: its .git is never entered
+            git_empty = os.path.join(repo, ".git", "refs", "tags")
+            os.makedirs(git_empty, exist_ok=True)
+
+            original_root = clean_build.REPO_ROOT
+            clean_build.REPO_ROOT = repo
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    clean_build.main(["--remove-empty-dirs"])
+            finally:
+                clean_build.REPO_ROOT = original_root
+
+            for folder in empty_folders:
+                self.assertFalse(os.path.exists(os.path.join(repo, folder)), folder)
+                self.assertIn(folder, output.getvalue())
+            self.assertFalse(os.path.exists(os.path.join(repo, "docs", "old")))
+            self.assertFalse(os.path.exists(os.path.join(repo, "scripts")))
+            self.assertTrue(os.path.isfile(os.path.join(repo, "docs", "keep.md")))
+            for folder in kept_folders:
+                self.assertTrue(os.path.isdir(os.path.join(repo, folder)), folder)
+            self.assertTrue(os.path.isdir(git_empty))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Lists leftovers under build/ and scratch/ with sizes (AGENTS.md rule `workflow`). It never deletes anything: the
+"""Lists leftovers under build/ and scratch/ with sizes (AGENTS.md rule `workflow`). It never deletes them: the
 person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
+The one deletion is --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are
+removed directly (bottom-up, so nested empty folders go too) and each removed path is printed.
 
 Leftovers are:
   - worktrees under build/ whose branch is merged into origin/main, whose upstream branch is gone (squash-merged or
@@ -15,6 +17,11 @@ the gitignored scratch/ at the repository root, which may be emptied at any time
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
+  python scripts/clean_build.py --remove-empty-dirs   # remove empty folders outside .git and git-ignored folders
+
+--remove-empty-dirs never enters .git, folders git ignores (build/, scratch/, downloads/, vcpkg_installed/,
+content/local/, content/cooked/, ...) or nested repositories: there empty folders are places tools make on purpose
+and would make again.
 """
 
 import argparse
@@ -107,6 +114,50 @@ def worktrees(build_dir: str) -> list[dict]:
     return found
 
 
+def ignored_folders(repo_root: str) -> set[str]:
+    """path_key of every folder git ignores (collapsed: an ignored folder's children are not listed)."""
+    output = git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z", cwd=repo_root)
+    return {path_key(os.path.join(repo_root, entry.rstrip("/"))) for entry in output.split("\0") if entry.endswith("/")}
+
+
+def remove_empty_dirs(repo_root: str) -> list[str]:
+    """Removes empty folders under repo_root, deepest first, and returns their paths. Skips .git, git-ignored
+    folders, nested repositories and symlinks; the root itself is never removed."""
+    skipped = ignored_folders(repo_root)
+    removed: list[str] = []
+
+    def visit(folder: str) -> bool:
+        """True when folder is empty after its empty subfolders are removed."""
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return False
+        empty = True
+        for name in names:
+            path = os.path.join(folder, name)
+            if (
+                name == ".git"
+                or os.path.islink(path)
+                or not os.path.isdir(path)
+                or path_key(path) in skipped
+                or os.path.exists(os.path.join(path, ".git"))
+            ):
+                empty = False
+                continue
+            if visit(path):
+                try:
+                    os.rmdir(path)
+                    removed.append(path)
+                    continue
+                except OSError:
+                    pass
+            empty = False
+        return empty
+
+    visit(repo_root)
+    return removed
+
+
 def collect_scratch(scratch_dir: str, output_days: float, now: float) -> list[dict]:
     """Outputs in scratch/ older than output_days: top-level files, and the entries inside each top-level folder."""
     old: list[dict] = []
@@ -165,11 +216,21 @@ def collect(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--warn", action="store_true", help="print one warning line when leftovers pile up")
+    parser.add_argument(
+        "--remove-empty-dirs", action="store_true", help="remove empty folders outside .git and git-ignored folders"
+    )
     parser.add_argument("--build-days", type=float, default=14.0)
     parser.add_argument("--output-days", type=float, default=7.0)
     parser.add_argument("--build-dir", default=os.path.join(REPO_ROOT, "build"))
     parser.add_argument("--scratch-dir", default=os.path.join(REPO_ROOT, "scratch"))
     args = parser.parse_args(argv)
+
+    if args.remove_empty_dirs:
+        removed = remove_empty_dirs(REPO_ROOT)
+        print(f"Removed {len(removed)} empty folders:" if removed else "No empty folders.")
+        for path in removed:
+            print(f"  {os.path.relpath(path, REPO_ROOT)}")
+        return 0
 
     build_dir = os.path.abspath(args.build_dir)
     leftovers, kept = collect(

@@ -215,6 +215,25 @@ struct MotionSearchResult {
     f32 Cost = 0.0f;
 };
 
+// One frame's cost split by feature group: each part is the weighted squared distance of that group's columns
+// (weights are folded into the normalization, so the parts add up to MotionFrameCost). Shows which features
+// decided a search, for tuning MotionFeatureWeights.
+struct MotionCostBreakdown {
+    f32 FootPosition = 0.0f;
+    f32 FootVelocity = 0.0f;
+    f32 HipsVelocity = 0.0f;
+    f32 TrajectoryPosition = 0.0f;
+    f32 TrajectoryDirection = 0.0f;
+    f32 PastTrajectoryPosition = 0.0f;
+    f32 PastTrajectoryDirection = 0.0f;
+    f32 GaitMismatch = 0.0f;
+
+    [[nodiscard]] f32 Total() const noexcept {
+        return FootPosition + FootVelocity + HipsVelocity + TrajectoryPosition + TrajectoryDirection +
+            PastTrajectoryPosition + PastTrajectoryDirection + GaitMismatch;
+    }
+};
+
 // Brute-force nearest frame (squared distance), skipping frames of ExcludeClipIndex within ExcludeWindowSec of
 // ExcludeTimeSec (the clip already playing: continuing it is judged separately). Ties keep the lowest index.
 [[nodiscard]] MotionSearchResult SearchMotionDatabase(
@@ -228,6 +247,14 @@ struct MotionSearchResult {
 
 // Squared distance from Query to one frame's row.
 [[nodiscard]] f32 MotionFrameCost(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex,
+    const MotionGaitQuery& Gait = {}
+) noexcept;
+
+// MotionFrameCost split by feature group (all parts infinite when FrameIndex or Query is invalid).
+[[nodiscard]] MotionCostBreakdown MotionFrameCostBreakdown(
     const MotionDatabase& Database,
     std::span<const f32> Query,
     usize FrameIndex,
@@ -263,9 +290,13 @@ struct MotionMatchingState {
     f32 PreviousEntityYawRad = 0.0f;
     // Path the shown root took (past trajectory features).
     MotionRootHistory History;
-    // Telemetry: cost of the last search and how many jumps it made.
+    // Telemetry: cost of the frame playing after the last search and how many jumps searches made. At the last
+    // search, CurrentBreakdown is the clip playing (all infinite when it could not continue) and BestBreakdown the
+    // best other frame; a jump happens when the best is cheaper by MinCostImprovement.
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
+    MotionCostBreakdown CurrentBreakdown{};
+    MotionCostBreakdown BestBreakdown{};
 };
 
 // Bind rotation of a joint in model space.
