@@ -55,7 +55,7 @@ def include_prefix(path: str) -> str:
 
 def select_test_files(files: list[str]) -> list[str]:
     """Test files that include a header named like a changed file; else every test file of the changed modules."""
-    test_texts = {path.stem: path.read_text(encoding="utf-8") for path in sorted(TESTS_DIRECTORY.glob("Test*.cpp"))}
+    test_texts = {path.stem: path.read_text(encoding="utf-8") for path in sorted(TESTS_DIRECTORY.rglob("Test*.cpp"))}
     selected: set[str] = set()
     for file in files:
         header_name = f'/{Path(file).stem}.h"'
