@@ -69,6 +69,7 @@ static const float HistoryClampSigma = 1.25;
 [[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
 
 #include "LocalLighting.slang"
+#include "PointShadows.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -109,55 +110,6 @@ float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
     float HalfFovSlopeY = Globals.CameraParams.z;
     float HalfFovSlopeX = HalfFovSlopeY * Globals.CameraParams.w;
     return float3(Ndc.x * HalfFovSlopeX, Ndc.y * HalfFovSlopeY, -1.0);
-}
-
-// Single-tap sun shadow for scattering (cascade by distance, 1 = lit).
-float SampleSunShadowVolume(GpuSceneGlobals Globals, float3 P) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
-        return 1.0;
-    }
-    float ViewDistance = length(P);
-    uint CascadeIndex = Globals.CascadeCount;
-    for (uint Index = 0u; Index < Globals.CascadeCount; ++Index) {
-        if (ViewDistance < Globals.CascadeSplitsViewZ[Index]) {
-            CascadeIndex = Index;
-            break;
-        }
-    }
-    if (CascadeIndex >= Globals.CascadeCount) {
-        return 1.0;
-    }
-    float4 Clip = mul(Globals.CascadeViewProj[CascadeIndex], float4(P, 1.0));
-    float3 Ndc = Clip.xyz / max(Clip.w, 1e-6);
-    float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-    if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z < 0.0 || Ndc.z >= 1.0) {
-        return 1.0;
-    }
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
-        .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
-}
-
-// Single-tap spot or point light shadow from the atlas (1 = lit, lights without tiles are lit).
-float SampleLocalShadowVolume(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P) {
-    uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
-    if (Tile == 0xFFFFFFFFu) {
-        return 1.0;
-    }
-    GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
-    float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(P, 1.0));
-    if (Clip.w <= 1e-5) {
-        return 1.0;
-    }
-    float3 Ndc = Clip.xyz / Clip.w;
-    float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-    if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z <= 0.0 || Ndc.z >= 1.0) {
-        return 1.0;
-    }
-    float Texel = Globals.LocalShadowAtlasTexel;
-    float2 AtlasUv = clamp(Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw, Shadow.AtlasRect.xy + Texel,
-                           Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel);
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
-        .SampleCmpLevelZero(float3(AtlasUv, 0.0), saturate(Ndc.z - 0.0002));
 }
 
 // Trilinear read of a froxel buffer. Coordinate is in froxel units with cell centers at i + 0.5.
@@ -245,7 +197,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
-        Lighting += SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowVolume(Globals, P);
+        Lighting +=
+            SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowAtPoint(Globals, P);
     }
 
     // Clustered local lights (spot lights drawn as ray-marched beams are skipped here).
@@ -264,7 +217,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
             if (!EvaluateLocalLight(Light, P, L, Radiance)) {
                 continue;
             }
-            Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowVolume(Globals, Light, P);
+            Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowAtPoint(Globals, Light, P);
             Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
         }
     }
@@ -432,7 +385,7 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
             continue;
         }
         float Density = FogDensityAt(Fog, P);
-        float Shadow = SampleLocalShadowVolume(Globals, Light, P);
+        float Shadow = SampleLocalShadowAtPoint(Globals, Light, P);
         Sum +=
             Radiance * (Density * Shadow * exp(-Density * T)
                         * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w));
@@ -577,7 +530,7 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
             Shadow = 0.0;
             for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
                 float Ts = Ta + StepLength * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
-                Shadow += SampleLocalShadowVolume(Globals, Light, RayDirection * Ts);
+                Shadow += SampleLocalShadowAtPoint(Globals, Light, RayDirection * Ts);
             }
             Shadow /= float(AnalyticShadowTaps);
         }

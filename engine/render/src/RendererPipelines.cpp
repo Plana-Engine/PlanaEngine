@@ -918,8 +918,9 @@ using rhi::ShaderStage;
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));
-    // Particle sprites: one HDR color target, no vertex input or depth attachment (the shader tests the scene depth
-    // itself), blended as dst * a + src so additive and alpha-blended sprites share the pipeline.
+    // Particle sprites: the HDR color and the TAA reactive mask (R8), no vertex input or depth attachment (the shader
+    // tests the scene depth itself), both blended as dst * a + src so additive and alpha-blended sprites share the
+    // pipeline.
     Out.push_back(Graphics("ParticlePipeline", &Pipes::ParticlePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ParticleVs,
@@ -928,6 +929,7 @@ using rhi::ShaderStage;
             sizeof(ParticlePushConstants),
             "ParticlePipeline"
         );
+        Description.ColorAttachmentFormats.push_back(rhi::Format::R8Unorm);
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));

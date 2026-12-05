@@ -2,9 +2,11 @@
 // state buffer. Each frame, in order (barriers between dispatches):
 //   SpawnMain: thread (i, emitter) starts particle i of the emitter's spawns this frame in slot
 //     SlotOffset + (SpawnStart + i) % Capacity (a full emitter replaces its oldest particle).
-//   UpdateMain: thread (i, emitter) ages, accelerates, drags and moves slot i by DeltaSec, then appends every live
-//     particle to the draw buffer (camera-relative sprite, GpuParticle in Particles.slang) with a sort key, and counts
-//     the live particles (stats word 0 = sprites appended, word 1 + emitter = live particles of that emitter).
+//   UpdateMain: thread (i, emitter) ages, accelerates, drags, turns and moves slot i by DeltaSec, then appends every
+//     live particle to the draw buffer (camera-relative sprite with its light, flipbook frame and stretch: GpuParticle
+//     in Particles.slang) with a sort key, and counts the live particles (stats word 0 = sprites appended, word
+//     1 + emitter = live particles of that emitter). A lit particle takes the sun (cascade shadow), the sky and the
+//     clustered local lights (atlas shadows) at its center, once per frame.
 //   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending, so the
 //     farthest sprite comes first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
 // A slot whose age reached its lifetime is dead (a cleared slot is all zeros, so it starts dead). Particles are
@@ -24,17 +26,17 @@ struct ParticleSimulatePushConstants {
     uint SortBlockSize;
     uint SortCompareDistance;
     float DeltaSec;
+    uint GlobalsBufferBindless;
     uint Reserved0;
-    uint Reserved1;
 };
 
-// Matches GpuParticleEmitter in RendererGpuTypes.h (384 bytes).
+// Matches GpuParticleEmitter in RendererGpuTypes.h (432 bytes).
 struct GpuParticleEmitter {
     float4 AnchorAndDrag;           // xyz = slot anchor relative to the camera, w = drag per second
     float4 SpawnOffsetAndRadius;    // xyz = spawn origin relative to the anchor, w = spawn sphere radius (m)
     float4 AxisAndConeAngle;        // xyz = unit emission axis, w = cone half-angle (radians)
     float4 SpeedAndLifetime;        // speed min/max (m/s), lifetime min/max (s)
-    float4 SizeAndEmissive;         // size min/max (m), pre-exposed emissive scale, unused
+    float4 SizeAndEmissive;         // size min/max (m), pre-exposed emissive scale, velocity stretch (s)
     float4 ColorMin;
     float4 ColorMax;
     float4 Acceleration;            // xyz = m/s^2
@@ -43,21 +45,27 @@ struct GpuParticleEmitter {
     float4 SizeKeys[4];             // (life fraction, scale) pairs, two per float4
     float4 ColorKeyLifeFractions[2];
     float4 ColorKeys[8];
+    float4 Rotation;                // angle min/max (radians), turn rate min/max (radians per second)
+    float4 Flipbook;                // x = frames per second (0 = once over the lifetime), y = 1 for a random start
+    uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, unused
 };
 
 // Matches GpuParticleState in RendererGpuTypes.h (48 bytes).
 struct GpuParticleState {
     float4 OffsetAndAge;            // xyz = position relative to the emitter's anchor, w = age (s)
     float4 VelocityAndLifetime;     // xyz = m/s, w = lifetime (s)
-    float4 SizeAndColorBlend;       // x = size at spawn (m), y = color blend between ColorMin and ColorMax
+    float4 SizeBlendAndRotation;    // x = size at spawn (m), y = color blend, z = angle (radians), w = turn rate
 };
 
 // Matches GpuParticle in Particles.slang.
 struct GpuParticle {
     float4 PositionAndSize;
-    float4 Color;
-    float4 EmissiveAndFlags;
+    float4 RadianceAndOpacity;
+    float4 StretchAndRotation;
+    uint4 Sprite;
 };
+
+static const uint ParticleFlagLit = 1u;
 
 static const uint SortLocalSize = 1024u;
 
@@ -66,8 +74,17 @@ static const uint SortLocalSize = 1024u;
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint2> SortKeyBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> StatsBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
+[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
+[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<ParticleSimulatePushConstants> Push;
+
+#include "LocalLighting.slang"
+#include "PointShadows.slang"
 
 uint HashUint(uint Value) {
     uint State = Value * 747796405u + 2891336453u;
@@ -141,6 +158,53 @@ float4 EvaluateColorGradient(GpuParticleEmitter Emitter, float LifeFraction) {
     return PreviousColor;
 }
 
+// Flipbook frame (fractional: Particles.slang blends the two frames around it). FramesPerSec > 0 loops from the
+// start frame; 0 plays the frames once over the lifetime. A random start comes from the particle's own lifetime
+// and slot, so it stays the same while the particle lives.
+float FlipbookFrame(GpuParticleEmitter Emitter, float AgeSec, float LifeFraction, float Lifetime, uint Slot) {
+    float FrameCount = float(max(Emitter.Texture.y * Emitter.Texture.z, 1u));
+    if (Emitter.Flipbook.x <= 0.0) {
+        return LifeFraction * (FrameCount - 1.0);
+    }
+    float Start = 0.0;
+    if (Emitter.Flipbook.y > 0.5) {
+        Start = floor(float(HashUint(asuint(Lifetime) ^ HashUint(Slot)) >> 8u) * (1.0 / 16777216.0) * FrameCount);
+    }
+    float Frame = Start + AgeSec * Emitter.Flipbook.x;
+    return Frame - floor(Frame / FrameCount) * FrameCount;
+}
+
+// Light on a lit sprite's albedo at camera-relative P, pre-exposed. A sprite has no normal: it takes half of each
+// light's direct term (like a thin two-sided cloud facing it on average) and the sky from above.
+float3 ParticleLight(float3 P) {
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    float3 SunIrradiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    float3 Light = SunIrradiance * SampleSunShadowAtPoint(Globals, P);
+    if (Globals.LocalLightCount > 0u) {
+        float4 Clip = mul(Globals.CameraRelativeViewProj, float4(P, 1.0));
+        if (Clip.w > 1e-4) {
+            float2 Ndc = Clip.xy / Clip.w;
+            float2 Pixel = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5) * Globals.ViewportSizeAndInverse.xy;
+            uint2 OffsetCount = LoadLocalLightCluster(Globals, Pixel, P);
+            for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
+                GpuLocalLight Local = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
+                float3 L;
+                float3 Irradiance;
+                if (EvaluateLocalLight(Local, P, L, Irradiance)) {
+                    Light += Irradiance * SampleLocalShadowAtPoint(Globals, Local, P);
+                }
+            }
+        }
+    }
+    float3 Sky = Globals.SkyHorizonColor.rgb * 0.5;
+    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+        Sky = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
+                  .SampleLevel(float3(0.0, 1.0, 0.0), 0.0)
+                  .rgb;
+    }
+    return Light * (0.5 / Pi) + Sky * Globals.SunColorAndIblIntensity.w;
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -165,11 +229,13 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float Lifetime = max(RandomInRange(Random, Emitter.SpeedAndLifetime.zw), 0.01);
     float Size = max(RandomInRange(Random, Emitter.SizeAndEmissive.xy), 0.0);
     float ColorBlend = NextRandom01(Random);
+    float Angle = RandomInRange(Random, Emitter.Rotation.xy);
+    float TurnRate = RandomInRange(Random, Emitter.Rotation.zw);
 
     GpuParticleState State;
     State.OffsetAndAge = float4(Emitter.SpawnOffsetAndRadius.xyz + Offset, 0.0);
     State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
-    State.SizeAndColorBlend = float4(Size, ColorBlend, 0.0, 0.0);
+    State.SizeBlendAndRotation = float4(Size, ColorBlend, Angle, TurnRate);
     uint Slot = Emitter.Slots.x + (Emitter.Slots.z + SpawnIndex) % Capacity;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
 }
@@ -197,6 +263,7 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
     State.VelocityAndLifetime.xyz = Velocity;
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
+    State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
     if (State.OffsetAndAge.w >= Lifetime) {
         return;
@@ -204,8 +271,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + EmitterIndex], 1u);
 
     float LifeFraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
-    float Size = max(State.SizeAndColorBlend.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
-    float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeAndColorBlend.y) *
+    float Size = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
+    float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeBlendAndRotation.y) *
         EvaluateColorGradient(Emitter, LifeFraction);
     if (!(Size > 0.0) || !(Color.a > 0.0)) {
         return;
@@ -214,10 +281,19 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
 
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
+    uint Flags = Emitter.Keys.w;
+    float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
+    if ((Flags & ParticleFlagLit) != 0u) {
+        Radiance += Color.rgb * ParticleLight(Position);
+    }
     GpuParticle Particle;
     Particle.PositionAndSize = float4(Position, Size);
-    Particle.Color = Color;
-    Particle.EmissiveAndFlags = float4(Color.rgb * Emitter.SizeAndEmissive.z, float(Emitter.Keys.w));
+    Particle.RadianceAndOpacity = float4(Radiance, Color.a);
+    Particle.StretchAndRotation = float4(Velocity * Emitter.SizeAndEmissive.w, State.SizeBlendAndRotation.z);
+    Particle.Sprite = uint4(Emitter.Texture.x,
+                            Emitter.Texture.y | (Emitter.Texture.z << 16u),
+                            asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
+                            Flags);
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
     // Ascending keys put the farthest first; a live key never equals the unused key.
     uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u);

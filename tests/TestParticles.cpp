@@ -250,6 +250,66 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     CHECK(ParseError(ColorAsNumber).find("is a number, expected a color") != std::string::npos);
 }
 
+TEST_CASE("Particles: a sprite takes a texture, a flipbook, rotation and a velocity stretch", "[particles][world]") {
+    const nlohmann::json Effect = OneEmitterEffect(
+        {{"burst_count", 1}},
+        nlohmann::json::array({
+            {{"type", "Rotation"},
+             {"angle_deg", {{"random", {0.0, 360.0}}}},
+             {"speed_deg_per_sec", {{"random", {-90.0, 90.0}}}}},
+        }),
+        nlohmann::json::array(),
+        {{"type", "Sprite"},
+         {"texture", "particles/textures/smoke_puff_4x4"},
+         {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
+         {"velocity_stretch_sec", 0.02}}
+    );
+    world::ParticleEffectDescription Parsed{};
+    std::string Error;
+    REQUIRE(world::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
+    const world::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
+    CHECK(Emitter.RotationDeg.Max == Catch::Approx(360.0f));
+    CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(-90.0f));
+    CHECK(Emitter.TexturePath == "particles/textures/smoke_puff_4x4");
+    CHECK(Emitter.FlipbookColumns == 4u);
+    CHECK(Emitter.FlipbookRows == 4u);
+    CHECK(Emitter.FlipbookFramesPerSec == Catch::Approx(12.0f));
+    CHECK(Emitter.FlipbookRandomStartFrame);
+    CHECK(Emitter.VelocityStretchSec == Catch::Approx(0.02f));
+
+    // Without these keys a sprite is an untextured round dot facing the camera.
+    const world::ParticleEmitterDescription Plain = world::ParticleEmitterDescription{};
+    CHECK(Plain.TexturePath.empty());
+    CHECK(Plain.FlipbookColumns == 1u);
+    CHECK(Plain.VelocityStretchSec == 0.0f);
+
+    const auto WithRender = [](const nlohmann::json& Render) {
+        return OneEmitterEffect(nlohmann::json::object(), nlohmann::json::array(), nlohmann::json::array(), Render);
+    };
+    CHECK(ParseError(
+              WithRender({{"type", "Sprite"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}})
+    ).starts_with("emitters[0].render.flipbook: needs a \"texture\""));
+    CHECK(ParseError(
+              WithRender({{"type", "Sprite"}, {"texture", "t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
+    ).starts_with("emitters[0].render.flipbook.columns"));
+    CHECK(
+        ParseError(
+            WithRender({{"type", "Sprite"}, {"texture", "t"}, {"flipbook", {{"columns", 2}}}})
+        ).find("missing \"rows\"") != std::string::npos
+    );
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"texture", ""}})).starts_with("emitters[0].render.texture"));
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"velocity_stretch_sec", -1.0}}))
+              .starts_with("emitters[0].render.velocity_stretch_sec"));
+    CHECK(
+        ParseError(
+            OneEmitterEffect(
+                nlohmann::json::object(),
+                nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 10.0}}})
+            )
+        ).find("missing \"speed_deg_per_sec\"") != std::string::npos
+    );
+}
+
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
@@ -421,6 +481,14 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
         std::string Error;
         CHECK(world::ParseParticleEffect(Root, Relative, Parsed, Error));
         CHECK(Error.empty());
+        // Each texture key names an engine particle texture that the build cooks.
+        for (const world::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
+            if (Emitter.TexturePath.empty()) {
+                continue;
+            }
+            INFO(Emitter.TexturePath);
+            CHECK(std::filesystem::exists(GetContentDirectory() / (Emitter.TexturePath + ".png")));
+        }
     }
 }
 
@@ -671,4 +739,127 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[particles][
     SaveAndCompare(GoalScript, *GoalFrames, GoalDifference);
     // The sparkles are small and far from the camera, so they touch few pixels (frames without them are identical).
     CHECK(GoalDifference > 1e-6);
+}
+
+namespace {
+
+// One gray sprite 3 m in front of the camera: lit, untextured, motionless and long-lived.
+[[nodiscard]] render::RenderParticleEmitter TestSprite(u64 Key) {
+    render::RenderParticleEmitter Sprite{};
+    Sprite.Key = Key;
+    Sprite.MaxParticles = 1u;
+    Sprite.SpawnCount = 1u;
+    Sprite.Origin = core::WorldPosition64{0.0, 0.0, -3.0};
+    Sprite.LifetimeSec = core::Vec2{1000.0f, 1000.0f};
+    Sprite.SizeM = core::Vec2{0.8f, 0.8f};
+    Sprite.ColorMin = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
+    Sprite.ColorMax = Sprite.ColorMin;
+    Sprite.Lit = true;
+    return Sprite;
+}
+
+// Renders the emitters (with the lights) in an empty scene without sun, twice so the sprites are spawned and drawn.
+[[nodiscard]] render::ImageRgba8 RenderSprites(
+    render::Renderer& TargetRenderer,
+    std::vector<render::RenderParticleEmitter> Emitters,
+    std::vector<render::RenderLocalLight> Lights = {}
+) {
+    render::RenderScene Scene{};
+    Scene.UsePbrPipeline = true;
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    // No sun and a dim sky, so a local light shows clearly on the lit sprite.
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.3f;
+    Scene.ParticleEmitters = std::move(Emitters);
+    Scene.LocalLights = std::move(Lights);
+    Scene.ParticleDeltaSec = 1.0f / 60.0f;
+    for (u64 Serial = 1; Serial <= 2; ++Serial) {
+        Scene.ParticleFrameSerial = Serial;
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    return Image;
+}
+
+// Mean of one channel over the center tenth of the image (where the test sprite is).
+[[nodiscard]] double CenterChannelMean(const render::ImageRgba8& Image, usize Channel) {
+    const u32 Left = Image.Width * 9u / 20u;
+    const u32 Top = Image.Height * 9u / 20u;
+    double Sum = 0.0;
+    u32 Count = 0;
+    for (u32 Y = Top; Y < Image.Height - Top; ++Y) {
+        for (u32 X = Left; X < Image.Width - Left; ++X) {
+            Sum += Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u + Channel];
+            ++Count;
+        }
+    }
+    return Sum / std::max(Count, 1u);
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Particles: lit sprites take the local lights; textures fall back; motion stretches",
+    "[particles][render][gpu]"
+) {
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    Config.DemoScene = render::DemoSceneKind::WorldScene;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle lighting test");
+    }
+
+    // A red point light just in front of the lit sprite reddens it.
+    const render::ImageRgba8 Unlit = RenderSprites(TargetRenderer, {TestSprite(1u)});
+    render::RenderLocalLight Red{};
+    Red.WorldPosition = core::WorldPosition64{0.0, 0.3, -2.4};
+    Red.Color = core::Vec3{1.0f, 0.0f, 0.0f};
+    Red.Intensity = 20.0f;
+    Red.RangeM = 4.0f;
+    const render::ImageRgba8 RedLit = RenderSprites(TargetRenderer, {TestSprite(1u)}, {Red});
+    (void)test::SaveTestImage("particles_local_light_without", Unlit);
+    (void)test::SaveTestImage("particles_local_light_with", RedLit);
+    UNSCOPED_INFO("red " << CenterChannelMean(Unlit, 0u) << " -> " << CenterChannelMean(RedLit, 0u));
+    CHECK(CenterChannelMean(RedLit, 0u) > CenterChannelMean(Unlit, 0u) + 10.0);
+    CHECK(CenterChannelMean(RedLit, 2u) < CenterChannelMean(RedLit, 0u));
+
+    // A texture that cannot be loaded draws the round dot.
+    render::RenderParticleEmitter Missing = TestSprite(2u);
+    Missing.TexturePath = "particles/textures/does_not_exist";
+    Missing.FlipbookColumns = 2u;
+    Missing.FlipbookRows = 2u;
+    const render::ImageRgba8 Round = RenderSprites(TargetRenderer, {TestSprite(2u)});
+    const render::ImageRgba8 Fallback = RenderSprites(TargetRenderer, {Missing});
+    CHECK(test::MeanAbsoluteDifference(Round, Fallback) < 1e-3);
+
+    // A fast sprite with a velocity stretch covers more of the frame than the same sprite without one.
+    render::RenderParticleEmitter Fast = TestSprite(3u);
+    Fast.Origin = core::WorldPosition64{-0.5, 0.0, -3.0};
+    Fast.Axis = core::Vec3{1.0f, 0.0f, 0.0f};
+    Fast.SpeedMps = core::Vec2{2.0f, 2.0f};
+    Fast.SizeM = core::Vec2{0.2f, 0.2f};
+    Fast.EmissiveScale = 4.0f;
+    const render::ImageRgba8 Round2 = RenderSprites(TargetRenderer, {Fast});
+    Fast.Key = 4u;
+    Fast.VelocityStretchSec = 0.4f;
+    const render::ImageRgba8 Stretched = RenderSprites(TargetRenderer, {Fast});
+    (void)test::SaveTestImage("particles_stretch_without", Round2);
+    (void)test::SaveTestImage("particles_stretch_with", Stretched);
+    const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
+    CHECK(test::MeanAbsoluteDifference(Stretched, Empty) > test::MeanAbsoluteDifference(Round2, Empty) * 1.5);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
 }

@@ -30,6 +30,7 @@
 #include <fstream>
 #include <limits>
 
+#include "CookerFiles.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -526,6 +527,61 @@ TextureCookResult CookTextureFromBytes(
         return Failed;
     }
     return CookDecodedTexture(Decoded, Semantic, SourceHash, GenerateMipmaps);
+}
+
+bool IsImageSourceExtension(std::string_view Extension) {
+    const std::string Lower = ToLowerAscii(Extension);
+    return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga";
+}
+
+ImageCookSummary CookImageFile(
+    std::string_view InputPhysicalPath,
+    std::string_view OutputCookedDirectory,
+    std::string_view LogicalKey,
+    bool GenerateMipmaps,
+    bool ForceRecook
+) {
+    ImageCookSummary Summary{};
+    const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
+    std::vector<u8> Source;
+    {
+        std::ifstream In(InPath, std::ios::binary);
+        if (!In.is_open()) {
+            Summary.ErrorMessage = "cannot open image: " + PathToUtf8(InPath);
+            return Summary;
+        }
+        Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
+    }
+    const TextureCookResult Cooked = CookTextureFromBytes(
+        Source,
+        TextureSemantic::BaseColorSrgb,
+        asset::ComputeContentHash128(Source),
+        GenerateMipmaps
+    );
+    if (!Cooked.Success) {
+        Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Cooked.ErrorMessage;
+        return Summary;
+    }
+    Summary.LogicalKey = LogicalKey.empty() ? ("textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
+    Summary.Width = Cooked.Header.Width;
+    Summary.Height = Cooked.Header.Height;
+    const CookedFileResult Written = WriteCookedAsset(
+        Utf8ToPath(OutputCookedDirectory),
+        Summary.LogicalKey,
+        asset::AssetKind::Texture,
+        Cooked.ContentHash,
+        Cooked.ContainerBytes,
+        ForceRecook
+    );
+    Summary.SkippedUpToDate = Written.SkippedUpToDate;
+    Summary.CookedRelativePath = Written.CookedRelativePath;
+    Summary.ManifestPath = Written.ManifestPath;
+    if (!Written.Success) {
+        Summary.ErrorMessage = Written.ErrorMessage;
+        return Summary;
+    }
+    Summary.Success = true;
+    return Summary;
 }
 
 }  // namespace plana::cooker

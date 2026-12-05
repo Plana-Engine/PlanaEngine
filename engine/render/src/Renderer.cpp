@@ -429,6 +429,8 @@ struct Renderer::ImplState {
     rhi::TextureHandle VelocityTexture{};
     rhi::TextureHandle LdrPostTemporary{};
     rhi::TextureHandle SelectionMaskTexture{};
+    // Particle coverage this frame (Particles.slang output 1), read by the TAA resolve.
+    rhi::TextureHandle ParticleReactiveTexture{};
     std::array<rhi::TextureHandle, 2> TaaHistory{};
     std::array<rhi::ResourceState, 2> TaaHistoryStates{
         rhi::ResourceState::Undefined,
@@ -440,12 +442,14 @@ struct Renderer::ImplState {
     rhi::ResourceState VelocityState = rhi::ResourceState::Undefined;
     rhi::ResourceState LdrTemporaryState = rhi::ResourceState::Undefined;
     rhi::ResourceState SelectionMaskState = rhi::ResourceState::Undefined;
+    rhi::ResourceState ParticleReactiveState = rhi::ResourceState::Undefined;
     rhi::ResourceState ShadowArrayState = rhi::ResourceState::Undefined;
     u32 ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
     u32 VelocityBindless = rhi::Device::InvalidBindlessIndex;
     u32 LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
     u32 SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
     std::array<u32, 2> TaaHistoryBindless{
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
@@ -1770,6 +1774,9 @@ struct Renderer::ImplState {
     [[nodiscard]] bool LayOutParticleSlots();
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
     void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
+    // Bindless index of the emitter's texture (loaded on first use), ParticleNoTexture when it has none or the texture
+    // cannot be loaded (then it draws round dots).
+    [[nodiscard]] u32 ResolveParticleTexture(const RenderParticleEmitter& Emitter);
 
     bool EnsureShadowMapArray(u32 DesiredResolution) {
         const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
@@ -1835,6 +1842,7 @@ struct Renderer::ImplState {
         UnregisterAndDestroyTexture(VelocityTexture, VelocityBindless);
         UnregisterAndDestroyTexture(LdrPostTemporary, LdrPostTemporaryBindless);
         UnregisterAndDestroyTexture(SelectionMaskTexture, SelectionMaskBindless);
+        UnregisterAndDestroyTexture(ParticleReactiveTexture, ParticleReactiveBindless);
         for (u32 Index = 0; Index < 2u; ++Index) {
             UnregisterAndDestroyTexture(TaaHistory[Index], TaaHistoryBindless[Index]);
             TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
@@ -1857,6 +1865,7 @@ struct Renderer::ImplState {
         VelocityState = rhi::ResourceState::Undefined;
         LdrTemporaryState = rhi::ResourceState::Undefined;
         SelectionMaskState = rhi::ResourceState::Undefined;
+        ParticleReactiveState = rhi::ResourceState::Undefined;
         TaaHistoryValid = false;
         HasPreviousCamera = false;
 
@@ -1974,6 +1983,15 @@ struct Renderer::ImplState {
                 .DebugName = "SelectionMaskTarget",
             }
         );
+        ParticleReactiveTexture = RhiDevice.CreateTexture(
+            rhi::TextureDescription{
+                .Width = NewViewW,
+                .Height = NewViewH,
+                .PixelFormat = rhi::Format::R8Unorm,
+                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                .DebugName = "ParticleReactiveTarget",
+            }
+        );
 
         for (u32 Index = 0; Index < 2u; ++Index) {
             TaaHistory[Index] = RhiDevice.CreateTexture(
@@ -1997,13 +2015,14 @@ struct Renderer::ImplState {
         VelocityBindless = RhiDevice.RegisterBindlessTexture(VelocityTexture, LinearClampSampler);
         LdrPostTemporaryBindless = RhiDevice.RegisterBindlessTexture(LdrPostTemporary, LinearClampSampler);
         SelectionMaskBindless = RhiDevice.RegisterBindlessTexture(SelectionMaskTexture, LinearClampSampler);
+        ParticleReactiveBindless = RhiDevice.RegisterBindlessTexture(ParticleReactiveTexture, LinearClampSampler);
 
         ViewportWidth = NewViewW;
         ViewportHeight = NewViewH;
 
         return ViewportColor.IsValid() && ViewportDepth.IsValid() && HdrSceneColor.IsValid() &&
             VelocityTexture.IsValid() && LdrPostTemporary.IsValid() && SelectionMaskTexture.IsValid() &&
-            TaaHistory[0].IsValid() && TaaHistory[1].IsValid();
+            ParticleReactiveTexture.IsValid() && TaaHistory[0].IsValid() && TaaHistory[1].IsValid();
     }
 
     bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
@@ -2579,6 +2598,8 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphLocalShadowAtlas{};
         RenderGraphTextureHandle RenderGraphLdrTemporary{};
         RenderGraphTextureHandle RenderGraphSelectionMask{};
+        // Written by the particle pass when particles were drawn this frame.
+        RenderGraphTextureHandle RenderGraphParticleReactive{};
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
         RenderGraphTextureHandle RenderGraphDofColor{};
@@ -3081,6 +3102,7 @@ void Renderer::Shutdown() {
     Impl->VelocityTexture = {};
     Impl->LdrPostTemporary = {};
     Impl->SelectionMaskTexture = {};
+    Impl->ParticleReactiveTexture = {};
     Impl->TaaHistory = {};
     Impl->PrepassDepth = {};
     Impl->ScreenOcclusion = {};
@@ -3117,6 +3139,7 @@ void Renderer::Shutdown() {
     Impl->VelocityBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
     Impl->SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
     Impl->ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
     Impl->SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
@@ -5634,10 +5657,12 @@ constexpr u32 ParticleSortBlock = 1024u;
 constexpr u32 ParticleSimulateGroupSize = 64u;
 constexpr u32 ParticleSortStepGroupSize = 256u;
 
+// TextureBindless: the emitter's texture, ParticleNoTexture for a round dot.
 [[nodiscard]] GpuParticleEmitter MakeGpuParticleEmitter(
     const RenderParticleEmitter& Emitter,
     const core::WorldPosition64& Anchor,
-    const core::WorldPosition64& CameraOrigin
+    const core::WorldPosition64& CameraOrigin,
+    u32 TextureBindless
 ) {
     const f32 AxisLengthSquared = glm::dot(Emitter.Axis, Emitter.Axis);
     const core::Vec3 Axis =
@@ -5649,7 +5674,12 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.AxisAndConeAngle = core::Vec4{Axis, Emitter.ConeHalfAngleRadians};
     Gpu.SpeedAndLifetime =
         core::Vec4{Emitter.SpeedMps.x, Emitter.SpeedMps.y, Emitter.LifetimeSec.x, Emitter.LifetimeSec.y};
-    Gpu.SizeAndEmissive = core::Vec4{Emitter.SizeM.x, Emitter.SizeM.y, std::max(Emitter.EmissiveScale, 0.0f), 0.0f};
+    Gpu.SizeAndEmissive = core::Vec4{
+        Emitter.SizeM.x,
+        Emitter.SizeM.y,
+        std::max(Emitter.EmissiveScale, 0.0f),
+        std::max(Emitter.VelocityStretchSec, 0.0f),
+    };
     Gpu.ColorMin = Emitter.ColorMin;
     Gpu.ColorMax = Emitter.ColorMax;
     Gpu.Acceleration = core::Vec4{Emitter.AccelerationMps2, 0.0f};
@@ -5670,6 +5700,24 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         Gpu.ColorKeyLifeFractions[Key / 4u][static_cast<i32>(Key % 4u)] = Emitter.ColorKeyLifeFractions[Key];
         Gpu.ColorKeys[Key] = Emitter.ColorKeys[Key];
     }
+    Gpu.Rotation = core::Vec4{
+        Emitter.RotationRadians.x,
+        Emitter.RotationRadians.y,
+        Emitter.RotationSpeedRadiansPerSec.x,
+        Emitter.RotationSpeedRadiansPerSec.y,
+    };
+    Gpu.Flipbook = core::Vec4{
+        std::max(Emitter.FlipbookFramesPerSec, 0.0f),
+        Emitter.FlipbookRandomStartFrame ? 1.0f : 0.0f,
+        0.0f,
+        0.0f
+    };
+    Gpu.Texture = {
+        TextureBindless,
+        std::clamp(Emitter.FlipbookColumns, 1u, 0xFFFFu),
+        std::clamp(Emitter.FlipbookRows, 1u, 0xFFFFu),
+        0u,
+    };
     return Gpu;
 }
 
@@ -5701,9 +5749,10 @@ void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
 bool Renderer::ImplState::EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount) {
     ParticleGpuState& State = Particles;
     if (SlotCapacity > 0u && (SlotCapacity != State.Slots.GetCapacity() || !State.StateBuffer.IsValid())) {
-        const usize Bytes = static_cast<usize>(SlotCapacity) * sizeof(GpuParticleState);
-        if (!EnsureGpuStorageBuffer(State.StateBuffer, State.StateBindless, Bytes, "ParticleState") ||
-            !EnsureGpuStorageBuffer(State.DrawBuffer, State.DrawBindless, Bytes, "ParticleSprites")) {
+        const usize StateBytes = static_cast<usize>(SlotCapacity) * sizeof(GpuParticleState);
+        const usize SpriteBytes = static_cast<usize>(SlotCapacity) * sizeof(GpuParticle);
+        if (!EnsureGpuStorageBuffer(State.StateBuffer, State.StateBindless, StateBytes, "ParticleState") ||
+            !EnsureGpuStorageBuffer(State.DrawBuffer, State.DrawBindless, SpriteBytes, "ParticleSprites")) {
             State.Slots.Reset(0u);
             return false;
         }
@@ -5791,6 +5840,14 @@ bool Renderer::ImplState::LayOutParticleSlots() {
     return AddRanges();
 }
 
+u32 Renderer::ImplState::ResolveParticleTexture(const RenderParticleEmitter& Emitter) {
+    if (Emitter.TexturePath.empty() || Assets == nullptr) {
+        return ParticleNoTexture;
+    }
+    const u32 Bindless = AssetCache.ResolveTexture(*Assets, Emitter.TexturePath, true);
+    return Bindless == rhi::Device::InvalidBindlessIndex ? ParticleNoTexture : Bindless;
+}
+
 // This frame's GPU emitter records and their stats keys; spawns only when the frame is simulated.
 void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot) {
     ParticleGpuState& State = Particles;
@@ -5802,7 +5859,8 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
     State.FrameSlotCount = 0;
     for (const RenderParticleEmitter& Emitter : ActiveScene.ParticleEmitters) {
         ParticleSlotRange& Range = State.Ranges.at(Emitter.Key);
-        GpuParticleEmitter Gpu = MakeGpuParticleEmitter(Emitter, Range.Anchor, Camera.WorldOrigin);
+        GpuParticleEmitter Gpu =
+            MakeGpuParticleEmitter(Emitter, Range.Anchor, Camera.WorldOrigin, ResolveParticleTexture(Emitter));
         const u32 Spawn = Simulate ? std::min(Emitter.SpawnCount, Range.Capacity) : 0u;
         Gpu.Slots = {Range.Offset, Range.Capacity, Range.SpawnCursor, Spawn};
         Range.SpawnCursor = (Range.SpawnCursor + Spawn) % Range.Capacity;
@@ -5909,12 +5967,19 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     Push.EmitterCount = State.FrameEmitterCount;
     Push.SortCount = State.FrameSortCount;
     Push.DeltaSec = State.FrameDeltaSec;
+    Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
     const u32 SpawnGroups = (State.FrameMaxSpawn + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     Graph.AddPass(
         "ParticleSimulatePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadBuffer(RenderGraphEmitters, rhi::ResourceState::ShaderRead);
+            // Lit particles read the sun cascades and the local light shadow atlas.
+            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
+            if (F.RenderGraphLocalShadowAtlas.IsValid()) {
+                Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            }
             Builder.WriteBuffer(RenderGraphState, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::StorageReadWrite);
@@ -6006,11 +6071,15 @@ void Renderer::ImplState::AddParticlePasses(FrameState& F) {
     Push.CameraForward = core::Vec4{Forward, 0.0f};
 
     // Pass 7e (Optional): particle sprites over the lit, fogged scene, before TAA (so they get anti-aliased and
-    // bloom) and without velocity (they keep the motion vectors of the surface behind them).
+    // bloom) and without velocity (they keep the motion vectors of the surface behind them). Their coverage goes to
+    // the reactive mask, so the TAA resolve leaves no trails behind fast ones.
+    F.RenderGraphParticleReactive =
+        Graph.ImportTexture("ParticleReactive", ParticleReactiveTexture, ParticleReactiveState);
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteColor(RenderGraphHdrColor, false);
+            Builder.WriteColor(F.RenderGraphParticleReactive, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
@@ -6056,16 +6125,20 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
         const RenderGraphTextureHandle RenderGraphTaaPrevious =
             Graph.ImportTexture("TaaHistoryPrevious", this->TaaHistory[PreviousIndex], TaaHistoryStates[PreviousIndex]);
         const bool ResetHistory = !TaaHistoryValid;
+        const bool HasReactive = F.RenderGraphParticleReactive.IsValid();
 
         Graph.AddPass(
             "TaaResolvePass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadTexture(RenderGraphHdrColor, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(RenderGraphVelocity, rhi::ResourceState::ShaderRead);
+                if (F.RenderGraphParticleReactive.IsValid()) {
+                    Builder.ReadTexture(F.RenderGraphParticleReactive, rhi::ResourceState::ShaderRead);
+                }
                 Builder.ReadTexture(RenderGraphTaaPrevious, rhi::ResourceState::ShaderRead);
                 Builder.WriteColor(RenderGraphTaaCurrent, false);
             },
-            [this, ViewW, ViewH, PreviousIndex, ResetHistory](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH, PreviousIndex, ResetHistory, HasReactive](rhi::CommandList& PassCommand) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.TaaPipeline);
 
@@ -6079,6 +6152,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                     1.0f / static_cast<f32>(std::max(1u, ViewH)),
                 };
                 Push.BlendFactor = 0.10f;
+                Push.ReactiveBindless = HasReactive ? ParticleReactiveBindless : rhi::Device::InvalidBindlessIndex;
                 PassCommand.PushConstants(Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
@@ -7083,6 +7157,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
     if (RenderGraphSelectionMask.IsValid()) {
         Impl->SelectionMaskState = Impl->Graph.GetFinalTextureState(RenderGraphSelectionMask);
+    }
+    if (F.RenderGraphParticleReactive.IsValid()) {
+        Impl->ParticleReactiveState = Impl->Graph.GetFinalTextureState(F.RenderGraphParticleReactive);
     }
     if (RenderGraphPrepassDepth.IsValid()) {
         Impl->PrepassDepthState = Impl->Graph.GetFinalTextureState(RenderGraphPrepassDepth);

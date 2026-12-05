@@ -23,14 +23,26 @@
           }
         },
         {
-          "m": 0.12,
-          "type": "Size"
+          "type": "Size",
+          "m": {
+            "random": [0.12, 0.2]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-90.0, 90.0]
+          }
         }
       ],
       "render": {
         "blend_mode": "Additive",
         "emissive_nits": 40000.0,
         "lighting": "Unlit",
+        "texture": "particles/textures/sparkle_star",
         "type": "Sprite"
       },
       "spawn": {
@@ -41,7 +53,8 @@
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0.0, 1.0],
+              [0.0, 0.2],
+              [0.2, 1.0],
               [1.0, 0.25]
             ]
           }

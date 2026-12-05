@@ -30,6 +30,8 @@ inline constexpr u32 ParticleEffectSchemaVersion = 1;
 inline constexpr u32 ParticleCurveMaxKeys = 8;
 // Largest `max_particles` of one emitter.
 inline constexpr u32 ParticleEmitterMaxParticles = 65536;
+// Most columns (and most rows) of one flipbook texture.
+inline constexpr u32 ParticleFlipbookMaxSide = 16;
 
 enum class ParticleBlendMode : u8 {
     // Adds light (sparks, muzzle flashes, glows): order-independent, never darkens.
@@ -102,6 +104,9 @@ struct ParticleEmitterDescription {
     ParticleRange SpeedMps{.Min = 0.0f, .Max = 0.0f};
     ParticleRange SizeM{.Min = 0.1f, .Max = 0.1f};
     ParticleColorRange Color{};
+    // Sprite rotation in its plane at spawn (degrees) and its turn rate (degrees per second, sign = direction).
+    ParticleRange RotationDeg{.Min = 0.0f, .Max = 0.0f};
+    ParticleRange RotationSpeedDegPerSec{.Min = 0.0f, .Max = 0.0f};
 
     // update
     core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
@@ -116,6 +121,18 @@ struct ParticleEmitterDescription {
     ParticleLighting Lighting = ParticleLighting::Unlit;
     // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
     f32 EmissiveNits = 0.0f;
+    // Cooked texture key (`particles/textures/smoke_puff`); empty = a soft round dot. Its rgb multiplies the color
+    // and its alpha the opacity.
+    std::string TexturePath;
+    // The texture is a grid of FlipbookColumns x FlipbookRows frames, left to right then top to bottom.
+    u32 FlipbookColumns = 1;
+    u32 FlipbookRows = 1;
+    // Frames per second, looping; 0 = the frames play once over the particle's lifetime.
+    f32 FlipbookFramesPerSec = 0.0f;
+    // Each particle starts at a random frame (looping fire, smoke variants).
+    bool FlipbookRandomStartFrame = false;
+    // > 0: the sprite stretches along its motion by speed x this many seconds (sparks, rain), and does not rotate.
+    f32 VelocityStretchSec = 0.0f;
     // Higher draws later (in front) among transparent things at a similar distance.
     i32 SortPriority = 0;
 };

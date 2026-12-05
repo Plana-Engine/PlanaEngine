@@ -69,4 +69,28 @@ struct TextureCookResult {
     bool GenerateMipmaps = true
 );
 
+// A standalone image (particle textures): .png, .jpg, .jpeg or .tga.
+[[nodiscard]] bool IsImageSourceExtension(std::string_view Extension);
+
+struct ImageCookSummary {
+    bool Success = false;
+    bool SkippedUpToDate = false;
+    std::string LogicalKey;
+    std::string CookedRelativePath;
+    std::string ManifestPath;
+    u32 Width = 0;
+    u32 Height = 0;
+    std::string ErrorMessage;
+};
+
+// Cooks one sRGB color image (with mips unless GenerateMipmaps is off) into OutputCookedDirectory under LogicalKey
+// (default "textures/<file stem>") and lists it in that folder's asset_manifest.json.
+[[nodiscard]] ImageCookSummary CookImageFile(
+    std::string_view InputPhysicalPath,
+    std::string_view OutputCookedDirectory,
+    std::string_view LogicalKey,
+    bool GenerateMipmaps,
+    bool ForceRecook
+);
+
 }  // namespace plana::cooker
