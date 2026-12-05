@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cctype>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -12,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "plana/core/AsciiText.h"
 #include "plana/platform/Process.h"
 
 #if defined(_WIN32)
@@ -143,13 +143,6 @@ namespace {
     return Out;
 }
 
-[[nodiscard]] std::string ToLowerAscii(std::string Text) {
-    std::ranges::transform(Text, Text.begin(), [](unsigned char Character) {
-        return static_cast<char>(std::tolower(Character));
-    });
-    return Text;
-}
-
 void CloseHandleIfValid(HANDLE& Handle) noexcept {
     if (Handle != nullptr && Handle != INVALID_HANDLE_VALUE) {
         CloseHandle(Handle);
@@ -243,7 +236,8 @@ struct ChildProcess::ImplState {
         Startup.lpAttributeList = AttributeList;
 
         // Batch scripts (npm installs `claude.cmd`) cannot be started directly; cmd.exe runs them.
-        const std::string Extension = ToLowerAscii(std::filesystem::path(Request.ExecutablePath).extension().string());
+        const std::string Extension =
+            core::ToLowerAscii(std::filesystem::path(Request.ExecutablePath).extension().string());
         const bool IsBatchScript = Extension == ".cmd" || Extension == ".bat";
         std::wstring Application;
         std::wstring CommandLine;

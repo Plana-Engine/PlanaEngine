@@ -1,5 +1,5 @@
-// Helpers that replaced copy-pasted code (one owner each): quaternion math, tolerant JSON reads, clip key search,
-// atomic file writes, and the toon shading values shared by the look profile and the render settings.
+// Helpers that replaced copy-pasted code (one owner each): ASCII case folding, quaternion math, tolerant JSON reads,
+// clip key search, atomic file writes, and the toon shading values shared by the look profile and the render settings.
 
 #include <array>
 #include <catch2/catch_approx.hpp>
@@ -16,6 +16,7 @@
 
 #include "TestTemporaryPath.h"
 #include "plana/anim/ClipChannels.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/JsonRead.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileUtility.h"
@@ -24,6 +25,16 @@
 
 using namespace plana;
 using Catch::Approx;
+
+TEST_CASE("ASCII case folding lowers letters only and keeps UTF-8 names intact", "[core]") {
+    CHECK(core::ToLowerAscii(".VMD") == ".vmd");
+    CHECK(core::ToLowerAscii("Warn") == "warn");
+    CHECK(core::ToLowerAscii("\xE5\x8F\xB3\xE8\xB6\xB3IK") == "\xE5\x8F\xB3\xE8\xB6\xB3ik");
+    CHECK(core::ToLowerAsciiLettersAndDigits("Left_Upper-Arm 2") == "leftupperarm2");
+    CHECK(core::ToLowerAsciiLettersAndDigits("\xE5\x8F\xB3") == "");
+    CHECK(core::ToLowerAscii('Z') == 'z');
+    CHECK_FALSE(core::IsAsciiLetterOrDigit('_'));
+}
 
 TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad input", "[core][math]") {
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};

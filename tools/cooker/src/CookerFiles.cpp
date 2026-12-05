@@ -1,7 +1,6 @@
 #include "CookerFiles.h"
 
 #include <algorithm>
-#include <cctype>
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -9,14 +8,6 @@
 #include "plana/core/CanonicalJson.h"
 
 namespace plana::cooker {
-
-std::string ToLowerAscii(std::string_view Text) {
-    std::string Lower(Text);
-    std::ranges::transform(Lower, Lower.begin(), [](unsigned char Ch) {
-        return static_cast<char>(std::tolower(Ch));
-    });
-    return Lower;
-}
 
 std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath) {
     std::string Prefix = Requested.empty() ? ("models/" + PathToUtf8(ModelPath.stem())) : std::string(Requested);

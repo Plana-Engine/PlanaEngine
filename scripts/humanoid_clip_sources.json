@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to build/mocap_downloads/: 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",

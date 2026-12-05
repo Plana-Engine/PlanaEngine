@@ -1,11 +1,12 @@
 #include "plana/core/LogHistory.h"
 
 #include <algorithm>
-#include <cctype>
 #include <deque>
 #include <format>
 #include <mutex>
 #include <string_view>
+
+#include "plana/core/AsciiText.h"
 
 namespace plana::core {
 
@@ -115,11 +116,7 @@ u64 LogHistory::GetLastSequence() const {
 }
 
 bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
-    std::string Lower;
-    Lower.reserve(Name.size());
-    for (const char Character : Name) {
-        Lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Character))));
-    }
+    const std::string Lower = ToLowerAscii(Name);
     if (Lower == "trace") {
         OutLevel = LogLevel::Trace;
     } else if (Lower == "debug") {

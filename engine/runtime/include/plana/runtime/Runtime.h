@@ -200,6 +200,10 @@ public:
     Runtime();
     ~Runtime();
 
+    // Registers the component types of the modules the runtime owns (physics, anim, camera rig) on a world. The
+    // runtime's own world and the agent's schema-only world both call it, so they always list the same components.
+    static void RegisterEngineComponents(world::World& TargetWorld);
+
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 
@@ -344,8 +348,8 @@ public:
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
-    // IGameModule (e.g. a vehicle sandbox scene opened in the engine-only `plana` runner): the scene
-    // renders and simulates, but its game-rule interactions (vehicle enter/exit, ...) are inert.
+    // IGameModule (e.g. a sample game scene opened in the engine-only `plana` runner): the scene
+    // renders and simulates, but its game-rule interactions (course goals, ball launcher, ...) are inert.
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
     [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept;

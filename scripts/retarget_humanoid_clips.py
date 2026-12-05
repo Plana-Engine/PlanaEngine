@@ -18,7 +18,7 @@ How the source is read:
 - Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
   takes, so turns and strides exist both ways).
 
-Usage (raw downloads stay in the gitignored build/ folder):
+Usage (raw downloads stay in the gitignored downloads/ folder at the repository root):
   python scripts/retarget_humanoid_clips.py --spec scripts/humanoid_clip_sources.json
 Only the standard library is used.
 """
@@ -1113,9 +1113,13 @@ def load_take(entry: dict, base_dir: pathlib.Path, fps: float) -> Take:
 
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(repo_root / "scripts"))
+    from downloads_dir import downloads_dir  # noqa: PLC0415
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", type=pathlib.Path, default=repo_root / "scripts" / "humanoid_clip_sources.json")
-    parser.add_argument("--downloads", type=pathlib.Path, default=repo_root / "build" / "mocap_downloads")
+    parser.add_argument("--downloads", type=pathlib.Path, default=downloads_dir())
     parser.add_argument("--out", type=pathlib.Path, default=repo_root / "content" / "models" / "mpfb2_human" / "clips")
     parser.add_argument("--only", nargs="*", default=None, help="clip names to convert (default: all)")
     parser.add_argument("--list", action="store_true", help="print the source skeleton mapping and animations")

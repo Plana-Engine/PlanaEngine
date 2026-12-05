@@ -26,6 +26,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
@@ -308,6 +309,47 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         CHECK(Accepting.ShutdownCalls == 1);
     }
 #endif
+}
+
+TEST_CASE("Runtime::Initialize puts every tuning domain back to its code defaults", "[runtime][tuning]") {
+    // An empty content root has no config files, so after a restart every domain must hold its code defaults
+    // again, not the values the previous run patched in.
+    const std::filesystem::path EmptyContent = plana::test::MakeUniqueTemporaryPath("plana_tuning_reset_content");
+    std::filesystem::create_directories(EmptyContent);
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = EmptyContent.generic_string();
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    const auto InspectAllWithoutRevisions = [&EngineRuntime]() {
+        nlohmann::json Values = nlohmann::json::object();
+        for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningRegistry().GetEntries()) {
+            nlohmann::json Domain = Entry.InspectFunction();
+            Domain.erase("revision");
+            Values[Entry.Name] = std::move(Domain);
+        }
+        return Values;
+    };
+    const nlohmann::json Defaults = InspectAllWithoutRevisions();
+
+    std::string Error;
+    REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"walk_speed_mps", 3.5}}, Error));
+    REQUIRE(EngineRuntime.GetPhysics().GetVehicleTuning().PatchFromJson({{"chassis_mass_kg", 2500.0}}, Error));
+    REQUIRE(EngineRuntime.GetTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
+    REQUIRE(InspectAllWithoutRevisions() != Defaults);
+
+    EngineRuntime.Shutdown();
+    REQUIRE(EngineRuntime.Initialize(Config));
+    CHECK(InspectAllWithoutRevisions() == Defaults);
+    EngineRuntime.Shutdown();
+
+    std::error_code RemoveError;
+    std::filesystem::remove_all(EmptyContent, RemoveError);
 }
 
 namespace {

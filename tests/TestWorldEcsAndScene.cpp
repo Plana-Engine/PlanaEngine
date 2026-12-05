@@ -17,8 +17,6 @@
 #include "plana/core/Log.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
-#include "plana/games/vehicle_sandbox/VehicleGameplayComponents.h"
-#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
@@ -777,11 +775,9 @@ TEST_CASE(
     // Content roots to audit: the engine's root content/ (engine://) and every game project's own
     // games/<name>/content/ (read through physical paths, since only one game:// root is mounted at a time).
     // A game's scenes may hold that game's own components, so they are checked with its module's components too.
-    plana::games::vehicle_sandbox::VehicleSandboxModule VehicleModule;
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
     plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
     const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
-        {std::string(VehicleModule.GetProjectName()), &VehicleModule},
         {std::string(ThirdPersonModule.GetProjectName()), &ThirdPersonModule},
         {std::string(FirstPersonModule.GetProjectName()), &FirstPersonModule},
     };
@@ -883,18 +879,6 @@ TEST_CASE(
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
-            } else if (FileName == "vehicle_gameplay_tuning.json") {
-                CheckProfiledTuningFile<plana::games::vehicle_sandbox::VehicleGameplayTuningStore>(
-                    Vfs,
-                    LogicalPath,
-                    Error
-                );
-            } else if (FileName == "pedestrian_impact_tuning.json") {
-                CheckProfiledTuningFile<plana::games::vehicle_sandbox::PedestrianImpactTuningStore>(
-                    Vfs,
-                    LogicalPath,
-                    Error
-                );
             } else if (FileName.ends_with(".ragdoll.json")) {
                 CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName.ends_with(".springbone.json")) {
