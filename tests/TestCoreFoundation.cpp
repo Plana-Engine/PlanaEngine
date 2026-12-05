@@ -59,9 +59,9 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
         Messages.emplace_back(Record.Message);
     });
 
-    PLANA_LOG_INFO("Test", "Hello M0 {}", 42);
+    PLANA_LOG_INFO("Test", "Hello log {}", 42);
     REQUIRE(Messages.size() == 1);
-    REQUIRE(Messages[0] == "Hello M0 42");
+    REQUIRE(Messages[0] == "Hello log 42");
 
     plana::core::Logger::RemoveSink(SinkId);
 

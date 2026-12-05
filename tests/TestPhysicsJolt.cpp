@@ -17,7 +17,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics][m4]") {
+TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem Jobs;
@@ -138,7 +138,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     Jobs.Shutdown();
 }
 
-TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiinstance][m4]") {
+TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiinstance]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem JobsA;
@@ -193,7 +193,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
 
 TEST_CASE(
     "4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift, and live tuning",
-    "[physics][vehicle][m4]"
+    "[physics][vehicle]"
 ) {
     using namespace plana;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the first-party M6 Toon test kit (CC0, fully procedural, standard library only).
+"""Generates the first-party Toon test kit (CC0, fully procedural, standard library only).
 
 Outputs (deterministic, re-runnable):
   content/models/toon_test_kit/toon_test_kit.gltf + .bin   stylized bust: face / hair / eyes / brows / cloth / metal
@@ -12,7 +12,7 @@ Outputs (deterministic, re-runnable):
 The model is authored with the head center at the origin, +Z = face forward, +X = face right, so
 the renderer's default (object-transform) face frame matches the FaceSdf texture orientation.
 
-Usage: python scripts/build_m6_toon_kit.py
+Usage: python scripts/build_toon_test_kit.py
 """
 
 import json
@@ -446,7 +446,7 @@ def write_gltf(parts):
         nodes.append({"name": name, "mesh": len(meshes) - 1})
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "PlanaEngine scripts/build_m6_toon_kit.py", "copyright": "CC0-1.0"},
+        "asset": {"version": "2.0", "generator": "PlanaEngine scripts/build_toon_test_kit.py", "copyright": "CC0-1.0"},
         "scene": 0,
         "scenes": [{"name": "ToonTestKit", "nodes": list(range(len(nodes)))}],
         "nodes": nodes,
@@ -499,7 +499,7 @@ def main():
     write_png(os.path.join(MODEL_DIR, "iris.png"), *build_iris())
     write_gltf(build_parts())
     write_canonical(os.path.join(MODEL_DIR, "toon_test_kit.cook.json"), COOK_SIDECAR)
-    print(f"[build_m6_toon_kit] wrote {MODEL_DIR}")
+    print(f"[build_toon_test_kit] wrote {MODEL_DIR}")
 
 
 if __name__ == "__main__":

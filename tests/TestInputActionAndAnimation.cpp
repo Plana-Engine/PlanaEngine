@@ -16,7 +16,7 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/World.h"
 
-TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input][m4]") {
+TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
     using namespace plana;
 
     platform::VirtualFileSystem Vfs;
@@ -194,7 +194,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(RoundTripResolved.GetAxis("zoom") == Catch::Approx(1.0f));
 }
 
-TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][agent][m9]") {
+TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][agent]") {
     using namespace plana;
 
     platform::InputActionMap ActionMap;
@@ -255,7 +255,7 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Error.find("Vehicle:throttle") != std::string::npos);
 }
 
-TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset][m4]") {
+TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset]") {
     using namespace plana;
 
     core::JobSystem Jobs;
@@ -378,7 +378,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     CHECK(PositionError < 2.0e-3f);
 }
 
-TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik][m4]") {
+TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik]") {
     using namespace plana;
 
     core::JobSystem Jobs;

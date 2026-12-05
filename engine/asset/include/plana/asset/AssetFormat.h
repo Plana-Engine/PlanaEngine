@@ -301,7 +301,7 @@ inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
 static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
 
 // Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
-// 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
+// 1024 (one MMD dance model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
 // Skeleton, animation and .paudio header extension contracts.

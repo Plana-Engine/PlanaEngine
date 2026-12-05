@@ -342,7 +342,7 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
 # Real-time window recording with system audio -> scratch/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
-powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/m8_stage_timeline.scene.json
+powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json
 
 # Look-dev before/after: capture every lighting preset x shot, then build a compare page (docs/LOOKDEV.md)
 python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
@@ -362,7 +362,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 쿠커, CLI, MCP, DevTools 직접 실행:
 ```powershell
 # Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into .passet + .avatar.json + asset_manifest.json (other content/models/* the same way).
-# A `<model>.cook.json` sidecar assigns Toon part roles + FaceSdf/Ramp/MatCap textures (toon_test_kit; sources from scripts/build_m6_toon_kit.py).
+# A `<model>.cook.json` sidecar assigns Toon part roles + FaceSdf/Ramp/MatCap textures (toon_test_kit; sources from scripts/build_toon_test_kit.py).
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
@@ -373,7 +373,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/default_sandbox.scene.json
 ```
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
-Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (M8 stage, `[golden][m8]`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.
+Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.
 
 선택 사항: `git config core.hooksPath .githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 
@@ -519,8 +519,8 @@ PlanaEngine/
 
 ### `no-milestone-labels`: 코드에 마일스톤 이름을 쓰지 않음
 - **목적**: `M7 path`, `M8 R2`, `Legacy M1/M2` 같은 주석은 코드가 지금 무엇을 하는지 대신 언제 들어왔는지를 말합니다. AI는 그 뜻을 알려고 ROADMAP과 기록을 뒤지게 되고, 시간이 지나면 이미 끝난 일을 앞으로 할 일처럼 말하는 주석이 남습니다(`Runtime::GetAudio` 주석은 소리 카드 출력이 들어온 뒤에도 "출력이 생길 때까지 항상 오프라인"이라고 했습니다).
-- **규칙**: `engine/`, `tools/`, `games/` 아래 주석과 문자열은 동작을 이름으로 말합니다("예전 경로(clamp 없는 히스토리)", "절차적 삼각형·큐브 경로"). 아직 없는 기능은 "planned"로 적고, 어느 단계에서 만들지는 ROADMAP에만 둡니다.
-- **검사 범위**: `cmake/CheckArchitecture.cmake`가 주석(`//`, `#`)·문자열·Markdown 제목 뒤의 `M` + 숫자를 찾습니다. 셰이더 지역 변수(`float3 M1`) 같은 코드는 보지 않습니다. 테스트 이름과 콘텐츠 파일 이름(`m8_stage_timeline`, `TestVolumetricsM7`)은 사용자가 필터와 런처에서 쓰므로 그대로 둡니다.
+- **규칙**: `engine/`, `tools/`, `games/`, `tests/`, `scripts/`의 주석·문자열·이름·파일 이름은 동작이나 기능을 이름으로 말합니다("예전 경로(clamp 없는 히스토리)", `TestStageTimeline`, `stage_timeline.scene.json`). 아직 없는 기능은 "planned"로 적고, 어느 단계에서 만들지는 ROADMAP에만 둡니다. 마일스톤 번호는 바뀔 수 있으므로 테스트·씬·콘텐츠 이름에 넣으면 다른 일을 가리키게 됩니다.
+- **검사 범위**: `cmake/CheckArchitecture.cmake`가 (1) 주석(`//`, `#`)·문자열·Markdown 제목 뒤의 `M` + 숫자, (2) 어디에 있든 이름 속 라벨(`m8_stage`, `plana-m5-ik`, `MakeM5SceneConfig`, Catch2 태그 `[m8]`), (3) 위 폴더의 파일 이름(`TestStageM8`, `build_m6_toon_kit`)을 찾습니다. 셰이더 지역 변수(`float3 M1`)와 단위 접미사(`VolumeM3`) 같은 코드는 걸리지 않습니다. 옛 이름을 고쳐 쓰는 `scripts/migrate_scenes.py`와 그 테스트는 검사하지 않습니다. 씬이 가리키는 콘텐츠 파일 이름을 바꾸면 `scripts/migrate_scenes.py`의 `RENAMED_ASSET_KEYS`에 옛 키를 더합니다.
 
 ### `doc-paths-exist`: 문서가 가리키는 경로는 존재
 - **목적**: 문서의 경로는 AI가 가장 먼저 따라가는 길입니다. 지워진 골든 이미지나 옮겨진 씬을 가리키면 없는 파일을 찾느라 시간을 쓰거나 같은 이름으로 새로 만들게 됩니다.

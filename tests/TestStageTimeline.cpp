@@ -23,14 +23,15 @@
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
-// M8 Exit Gate: the stage timeline showcase (scripts/build_m8_stage_scene.py) — the M7 stage driven by a cooked
-// procedural VMD (camera shots with cuts, moon light keys) and a procedural test tone on the audio clock.
+// The stage timeline showcase (scripts/build_stage_timeline_scene.py): the night stage of TestStageLighting.cpp
+// driven by a cooked procedural VMD (camera shots with cuts, moon light keys) and a procedural test tone on the
+// audio clock.
 
 namespace {
 
 using namespace plana;
 
-constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json";
+constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
 
 [[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -42,7 +43,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(bool Graphics) {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m8-stage";
+    Config.InstanceName = "plana-stage-timeline";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
     Config.EnableGpuValidation = Graphics;
@@ -88,7 +89,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
 // A 4-minute camera clip: 24 ten-second orbit shots with a hard cut between each.
 [[nodiscard]] asset::AnimationAssetData MakeLongClip() {
     asset::AnimationAssetData Clip{};
-    Clip.LogicalPath = "engine://test_m8/long_stage";
+    Clip.LogicalPath = "engine://test/long_stage_timeline";
     Clip.ClipName = "long_stage";
     Clip.DurationSec = 240.0f;
     std::vector<f32> Times;
@@ -133,7 +134,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scen
 
 }  // namespace
 
-TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone", "[runtime][timeline][stage][m8]") {
+TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[runtime][timeline][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
@@ -178,15 +179,12 @@ TEST_CASE("M8 stage scene plays the cooked camera / light clip and the test tone
     Engine.Shutdown();
 }
 
-TEST_CASE(
-    "M8 stage timeline runs 4 minutes on the audio clock without drift (no render)",
-    "[runtime][timeline][stage][m8]"
-) {
+TEST_CASE("Stage timeline runs 4 minutes on the audio clock without drift (no render)", "[runtime][timeline][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
-    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_m8/long_stage", MakeLongClip());
-    GetTimeline(Engine).ClipPath = "engine://test_m8/long_stage";
+    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test/long_stage_timeline", MakeLongClip());
+    GetTimeline(Engine).ClipPath = "engine://test/long_stage_timeline";
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
 
     // 14,401 ticks: the first anchors at time 0, then 14,400 ticks are exactly 240 s of audio clock.
@@ -215,20 +213,20 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("M8 stage timeline golden images at fixed audio clock times", "[render][stage][golden][m8]") {
+TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][stage][golden]") {
     // Times on the timeline; 10 s + 2 frames is just after the first cut (the camera history reset on the cut).
     struct Shot {
         const char* Golden;
         f64 TimeSec;
     };
     constexpr std::array<Shot, 2> Shots{{
-        {.Golden = "m8_stage_t10_cut_320x240.png", .TimeSec = 10.0 + (2.0 / 60.0)},
-        {.Golden = "m8_stage_t35_320x240.png", .TimeSec = 35.0},
+        {.Golden = "stage_timeline_t10_cut_320x240.png", .TimeSec = 10.0 + (2.0 / 60.0)},
+        {.Golden = "stage_timeline_t35_320x240.png", .TimeSec = 35.0},
     }};
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(true))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 stage goldens");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage goldens");
     }
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {

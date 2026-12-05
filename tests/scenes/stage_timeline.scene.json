@@ -1,5 +1,5 @@
 {
-  "scene_name": "m8_stage_timeline",
+  "scene_name": "stage_timeline",
   "schema_version": 3,
   "entities": [
     {
@@ -2949,10 +2949,10 @@
       "components": {
         "Timeline": {
           "audio_offset_sec": 0.0,
-          "audio_path": "engine://audio/m8_stage_tone.wav",
+          "audio_path": "engine://audio/stage_timeline_tone.wav",
           "camera": "00000000-0000-4000-8000-000000700001",
           "camera_clip_path": "",
-          "clip_path": "engine://motions/m8_stage_camera",
+          "clip_path": "engine://motions/stage_timeline_camera",
           "light": "00000000-0000-4000-8000-000000700002",
           "performer": "00000000-0000-0000-0000-000000000000",
           "playing": true

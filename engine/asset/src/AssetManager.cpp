@@ -61,7 +61,7 @@ bool ReadContainerHeaderAndDirectory(
         return false;
     }
 
-    // Stage 1: Read fixed 64-byte container header via VFS::ReadRange.
+    // Step 1: Read fixed 64-byte container header via VFS::ReadRange.
     std::array<u8, sizeof(AssetContainerHeader)> HeaderBuffer{};
     usize BytesRead = 0;
     if (!Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer, BytesRead) ||
@@ -76,7 +76,7 @@ bool ReadContainerHeaderAndDirectory(
         return false;
     }
 
-    // Stage 2: Read exact header + chunk directory prefix via VFS::ReadRange.
+    // Step 2: Read exact header + chunk directory prefix via VFS::ReadRange.
     const usize PrefixSize =
         sizeof(AssetContainerHeader) + static_cast<usize>(Probe.ChunkCount) * sizeof(AssetChunkEntry);
     if (PrefixSize > ActualFileBytes) {

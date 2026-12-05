@@ -76,7 +76,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_m2_hotreload_test");
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_hotreload_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);

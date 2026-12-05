@@ -441,9 +441,9 @@ if(SOURCE_CONVENTION_ERRORS)
         "a conventions:: function and a known answer in tests/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
 endif()
 
-# AGENTS.md rule `no-milestone-labels`: comments and strings in engine/, tools/ and games/ describe what the code
-# does now, never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2") added it. Those labels go
-# stale and send an agent to history instead of the code.
+# AGENTS.md rule `no-milestone-labels`: code, tests, scripts and their file names describe what the code does now,
+# never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2", m8_stage_timeline, TestStageM8) added
+# it. Milestones get renumbered, so those labels go stale and send an agent to history instead of the code.
 file(GLOB_RECURSE MILESTONE_SCAN_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -458,28 +458,42 @@ file(GLOB_RECURSE MILESTONE_SCAN_FILES
     "${SOURCE_ROOT}/games/*.json"
     "${SOURCE_ROOT}/games/*.md"
     "${SOURCE_ROOT}/games/*CMakeLists.txt"
+    "${SOURCE_ROOT}/tests/*.h"
+    "${SOURCE_ROOT}/tests/*.cpp"
+    "${SOURCE_ROOT}/tests/*.py"
+    "${SOURCE_ROOT}/tests/*CMakeLists.txt"
+    "${SOURCE_ROOT}/scripts/*.py"
+    "${SOURCE_ROOT}/scripts/*.ps1"
+    "${SOURCE_ROOT}/scripts/*.sh"
+    "${SOURCE_ROOT}/scripts/*.bat"
     "${SOURCE_ROOT}/cmake/*.cmake"
 )
-# A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
-# `float3 M1` are code, not labels, so plain code is not scanned. Content file names (m8_stage_timeline) are
-# lower case and not matched.
+# 1. A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
+#    `float3 M1` and unit suffixes such as `VolumeM3` are code, not labels, so plain code is not scanned for this one.
 set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
+# 2. A label inside a name anywhere: m8_stage, plana-m5-ik, _plana_m8_vmd, MakeM5SceneConfig, a Catch2 tag [m8].
+set(MILESTONE_NAME_REGEX "(^|[^A-Za-z0-9])m[0-9][0-9]?[_-][A-Za-z]|[a-z]M[0-9][0-9]?[A-Z_]|\\[m[0-9][0-9]?\\]")
 set(MILESTONE_LABEL_ERRORS "")
 foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
-    if(FILE_PATH STREQUAL "${SOURCE_ROOT}/cmake/CheckArchitecture.cmake")
+    # The scene migrator and its test hold the old names they rewrite.
+    if(FILE_PATH MATCHES "/(cmake/CheckArchitecture\\.cmake|scripts/migrate_scenes\\.py|tests/scripts/test_migrate_scenes\\.py)$")
         continue()
     endif()
-    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}")
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "(^|[/_-])[mM][0-9][0-9]?[_.-]|[a-z]M[0-9][0-9]?[._]")
+        list(APPEND MILESTONE_LABEL_ERRORS "  - file name ${RELATIVE_FILE}")
+    endif()
+    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}|${MILESTONE_NAME_REGEX}")
     foreach(BAD_LINE IN LISTS MILESTONE_LINES)
         string(STRIP "${BAD_LINE}" BAD_LINE)
-        list(APPEND MILESTONE_LABEL_ERRORS "  - ${FILE_PATH}: ${BAD_LINE}")
+        list(APPEND MILESTONE_LABEL_ERRORS "  - ${RELATIVE_FILE}: ${BAD_LINE}")
     endforeach()
 endforeach()
 if(MILESTONE_LABEL_ERRORS)
     string(JOIN "\n" MILESTONE_LABEL_TEXT ${MILESTONE_LABEL_ERRORS})
     message(FATAL_ERROR
-        "Say what the code does now instead of naming a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`):\n"
-        "${MILESTONE_LABEL_TEXT}")
+        "Name the feature instead of a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`; a renamed scene "
+        "asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
 endif()
 
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
