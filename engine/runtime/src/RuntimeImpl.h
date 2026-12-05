@@ -16,6 +16,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
@@ -23,7 +24,6 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/Renderer.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
@@ -56,9 +56,13 @@ struct Runtime::Impl {
     physics::PhysicsWorld Physics;
     anim::AnimationSystem Animation;
     audio::AudioEngine Audio;
-    CameraRigSystem CameraRig;
-    // Visual-only particles of every ParticleEffect and played effect (world.particles system; RenderSync draws them).
+    gameplay::CameraRigSystem CameraRig;
+    // Visual-only particles of every ParticleEffect and played effect (world.particles and world.particle_frame
+    // systems; the renderer simulates and draws them on the GPU).
     world::ParticleSimulation Particles;
+    // Game time of the current rendered frame for particles: the frame time at the play speed, 0 while paused (the
+    // ticks' own time when single-stepping).
+    f64 ParticleFrameDeltaSec = 0.0;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {

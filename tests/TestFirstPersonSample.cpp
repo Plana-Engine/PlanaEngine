@@ -10,9 +10,9 @@
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -216,7 +216,7 @@ TEST_CASE(
                     {{"frames", 1}, {"inputs", nlohmann::json::array({nlohmann::json{{"look_delta", {100.0f, 0.0f}}}})}}
                 )
                 .contains("result"));
-    const auto* Rig = World.TryGet<runtime::FirstPersonCameraComponent>(Camera);
+    const auto* Rig = World.TryGet<gameplay::FirstPersonCameraComponent>(Camera);
     const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
     REQUIRE(Rig != nullptr);
     REQUIRE(Character != nullptr);

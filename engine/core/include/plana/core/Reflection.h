@@ -49,10 +49,10 @@ enum class FieldKind : u8 {
     Float32 = 5,
     Float64 = 6,
     String = 7,
-    Vec2 = 8,
-    Vec3 = 9,
-    Vec4 = 10,
-    Quat = 11,
+    Vector2 = 8,
+    Vector3 = 9,
+    Vector4 = 10,
+    Quaternion = 11,
     WorldPosition64 = 12,
     Uuid = 13,
     Enum = 14,
@@ -302,7 +302,7 @@ struct FieldCodec<std::string> {
 
 template <>
 struct FieldCodec<Vec2> {
-    static constexpr FieldKind Kind = FieldKind::Vec2;
+    static constexpr FieldKind Kind = FieldKind::Vector2;
 
     [[nodiscard]] static nlohmann::json ToJson(const Vec2& Value) {
         return nlohmann::json::array({Value.x, Value.y});
@@ -326,7 +326,7 @@ struct FieldCodec<Vec2> {
 
 template <>
 struct FieldCodec<Vec3> {
-    static constexpr FieldKind Kind = FieldKind::Vec3;
+    static constexpr FieldKind Kind = FieldKind::Vector3;
 
     [[nodiscard]] static nlohmann::json ToJson(const Vec3& Value) {
         return nlohmann::json::array({Value.x, Value.y, Value.z});
@@ -352,7 +352,7 @@ struct FieldCodec<Vec3> {
 
 template <>
 struct FieldCodec<Vec4> {
-    static constexpr FieldKind Kind = FieldKind::Vec4;
+    static constexpr FieldKind Kind = FieldKind::Vector4;
 
     [[nodiscard]] static nlohmann::json ToJson(const Vec4& Value) {
         return nlohmann::json::array({Value.x, Value.y, Value.z, Value.w});
@@ -379,7 +379,7 @@ struct FieldCodec<Vec4> {
 
 template <>
 struct FieldCodec<Quat> {
-    static constexpr FieldKind Kind = FieldKind::Quat;
+    static constexpr FieldKind Kind = FieldKind::Quaternion;
 
     [[nodiscard]] static nlohmann::json ToJson(const Quat& Value) {
         // Canonical [w, x, y, z] quaternion representation matching glm::quat(w, x, y, z).

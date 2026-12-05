@@ -3,10 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
-#include <numbers>
+#include <unordered_map>
 #include <utility>
 
-#include "plana/core/Angle.h"
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
 #include "plana/world/Components.h"
@@ -19,113 +18,131 @@ namespace {
 // High word of the generated Ids of played effects ("PARTICLE"); entity Uuids are random version-4 values.
 constexpr u64 PlayedInstanceIdHigh = 0x5041525449434C45ULL;
 
-// Random direction inside the cone of half-angle ConeHalfAngleRad around Axis (uniform over the cone's solid angle).
-[[nodiscard]] core::Vec3 RandomConeDirection(core::RandomStream& Random, const core::Vec3& Axis, f32 ConeHalfAngleRad) {
-    const f32 CosHalfAngle = std::cos(std::clamp(ConeHalfAngleRad, 0.0f, std::numbers::pi_v<f32>));
-    const f32 CosTheta = 1.0f - (Random.NextFloat01() * (1.0f - CosHalfAngle));
-    const f32 SinTheta = std::sqrt(std::max(0.0f, 1.0f - (CosTheta * CosTheta)));
-    const f32 Phi = Random.NextFloat01() * 2.0f * std::numbers::pi_v<f32>;
-    // Orthonormal basis around Axis.
-    const core::Vec3 Helper = (std::abs(Axis.y) < 0.99f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
-    const core::Vec3 Tangent = glm::normalize(glm::cross(Helper, Axis));
-    const core::Vec3 Bitangent = glm::cross(Axis, Tangent);
-    return (Axis * CosTheta) + (Tangent * (SinTheta * std::cos(Phi))) + (Bitangent * (SinTheta * std::sin(Phi)));
-}
-
-// Random point inside a sphere of RadiusM (uniform over the volume).
-[[nodiscard]] core::Vec3 RandomPointInSphere(core::RandomStream& Random, f32 RadiusM) {
-    if (!(RadiusM > 0.0f)) {
-        return core::Vec3{0.0f, 0.0f, 0.0f};
-    }
-    const core::Vec3 Direction = RandomConeDirection(Random, core::Vec3{0.0f, 1.0f, 0.0f}, std::numbers::pi_v<f32>);
-    return Direction * (RadiusM * std::cbrt(Random.NextFloat01()));
-}
-
 [[nodiscard]] core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) noexcept {
     const f32 LengthSquared = glm::dot(Direction, Direction);
     return (LengthSquared > 1e-8f) ? (Direction / std::sqrt(LengthSquared)) : Fallback;
 }
 
-[[nodiscard]] f32 Draw(core::RandomStream& Random, const ParticleRange& Range) {
-    return (Range.Max > Range.Min) ? Random.NextFloatInRange(Range.Min, Range.Max) : Range.Min;
+// Adds Count particles to this frame's spawn of the emitter (the renderer replaces the oldest when the emitter is
+// full).
+void AddSpawn(ParticleEmitterState& State, u32 Count) {
+    State.FrameSpawnCount += Count;
+    State.SpawnedTotal += Count;
 }
 
-void SpawnParticles(ParticleEffectInstance& Instance, usize EmitterIndex, u32 Count, u64 WorldSeed, u64 SimTick) {
-    const ParticleEmitterDescription& Emitter = Instance.Emitters[EmitterIndex];
-    ParticleEmitterPool& Pool = Instance.Pools[EmitterIndex];
-    const usize Capacity = Emitter.MaxParticles;
-    if (Count == 0u || Pool.Particles.size() >= Capacity) {
-        return;
-    }
-    const u32 Allowed = static_cast<u32>(std::min<usize>(Count, Capacity - Pool.Particles.size()));
-    core::RandomStream Random = core::RandomStream::FromKeys(
-        {WorldSeed, SimTick, Instance.Id.High, Instance.Id.Low, static_cast<u64>(EmitterIndex), Pool.SpawnedTotal}
-    );
-    const f32 ConeHalfAngleRad = core::ToRadians(Emitter.ConeAngleDeg).Value;
-    for (u32 Index = 0; Index < Allowed; ++Index) {
-        const core::Vec3 Direction = RandomConeDirection(Random, Instance.Axis, ConeHalfAngleRad);
-        const core::Vec3 Offset = RandomPointInSphere(Random, Emitter.SpawnSphereRadiusM);
-        const f32 SpeedMps = std::max(Draw(Random, Emitter.SpeedMps), 0.0f);
-        const f32 LifetimeSec = std::max(Draw(Random, Emitter.LifetimeSec), 0.01f);
-        const f32 SizeM = std::max(Draw(Random, Emitter.SizeM), 0.0f);
-        const f32 ColorBlend = Random.NextFloat01();
-        Pool.Particles.push_back(
-            Particle{
-                .Position = Instance.Origin.Translated(Offset),
-                .VelocityMps = Direction * SpeedMps,
-                .AgeSec = 0.0f,
-                .LifetimeSec = LifetimeSec,
-                .SizeM = SizeM,
-                .Color = glm::mix(Emitter.Color.Min, Emitter.Color.Max, ColorBlend),
-            }
-        );
-    }
-    Pool.SpawnedTotal += Allowed;
-}
-
-// Continuous emission of every emitter over DeltaSec (only emitters still inside their duration when Played).
-void EmitContinuous(ParticleEffectInstance& Instance, f32 DeltaSec, u64 WorldSeed, u64 SimTick) {
+// Continuous emission of every emitter over FrameDeltaSec (played effects only inside each emitter's duration).
+void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
-        ParticleEmitterPool& Pool = Instance.Pools[Index];
-        const bool Emitting = Instance.OnEntity || (Instance.AgeSec < Emitter.DurationSec);
+        ParticleEmitterState& State = Instance.States[Index];
+        const bool Emitting =
+            Instance.Enabled && !Instance.Detached && (Instance.OnEntity || (Instance.AgeSec < Emitter.DurationSec));
         if (!Emitting || !(Emitter.SpawnRatePerSec > 0.0f)) {
-            Pool.SpawnCarry = 0.0f;
+            State.SpawnCarry = 0.0f;
             continue;
         }
-        Pool.SpawnCarry += Emitter.SpawnRatePerSec * DeltaSec;
-        const f32 Whole = std::floor(Pool.SpawnCarry);
-        Pool.SpawnCarry -= Whole;
-        SpawnParticles(Instance, Index, static_cast<u32>(Whole), WorldSeed, SimTick);
+        State.SpawnCarry += Emitter.SpawnRatePerSec * FrameDeltaSec;
+        const f32 Whole = std::floor(State.SpawnCarry);
+        State.SpawnCarry -= Whole;
+        AddSpawn(State, static_cast<u32>(std::min(Whole, static_cast<f32>(Emitter.MaxParticles))));
     }
 }
 
-void EmitBursts(ParticleEffectInstance& Instance, u64 WorldSeed, u64 SimTick) {
-    for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
-        SpawnParticles(Instance, Index, Instance.Emitters[Index].BurstCount, WorldSeed, SimTick);
-    }
-}
-
-void AdvanceParticles(ParticleEffectInstance& Instance, f32 DeltaSec) {
-    for (usize Index = 0; Index < Instance.Pools.size(); ++Index) {
-        const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
-        const f32 DragKeep = std::exp(-std::max(Emitter.DragPerSec, 0.0f) * DeltaSec);
-        std::vector<Particle>& Particles = Instance.Pools[Index].Particles;
-        for (Particle& Value : Particles) {
-            Value.AgeSec += DeltaSec;
-            Value.VelocityMps = (Value.VelocityMps + (Emitter.AccelerationMps2 * DeltaSec)) * DragKeep;
-            Value.Position = Value.Position.Translated(Value.VelocityMps * DeltaSec);
+void EmitBursts(ParticleEffectInstance& Instance) {
+    for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
+        for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
+            AddSpawn(Instance.States[Index], Instance.Emitters[Index].BurstCount);
         }
-        std::erase_if(Particles, [](const Particle& Value) {
-            return Value.AgeSec >= Value.LifetimeSec;
+    }
+}
+
+// Longest particle lifetime of any emitter: after this much time without spawning every particle has ended.
+[[nodiscard]] f32 GetLongestLifetimeSec(const ParticleEffectInstance& Instance) noexcept {
+    f32 Longest = 0.0f;
+    for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
+        Longest = std::max({Longest, Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max});
+    }
+    return Longest;
+}
+
+// A played effect has ended once its last continuous emission plus the longest lifetime has passed.
+[[nodiscard]] bool HasPlayedEffectEnded(const ParticleEffectInstance& Instance) noexcept {
+    if (Instance.PendingBursts > 0u) {
+        return false;
+    }
+    f32 EndSec = 0.0f;
+    for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
+        const f32 LastSpawnSec = (Emitter.SpawnRatePerSec > 0.0f) ? Emitter.DurationSec : 0.0f;
+        const f32 LongestLifetimeSec = std::max(Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max);
+        EndSec = std::max(EndSec, LastSpawnSec + LongestLifetimeSec);
+    }
+    return Instance.AgeSec >= EndSec;
+}
+
+void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
+    for (ParticleEmitterState& State : Instance.States) {
+        State.FrameSpawnCount = 0u;
+    }
+    if (!(FrameDeltaSec > 0.0f)) {
+        return;
+    }
+    if (Instance.Source != nullptr) {
+        EmitBursts(Instance);
+        EmitContinuous(Instance, FrameDeltaSec);
+    }
+    Instance.AgeSec += FrameDeltaSec;
+    if (Instance.Detached) {
+        Instance.DetachedAgeSec += FrameDeltaSec;
+    }
+}
+
+[[nodiscard]] nlohmann::json InspectInstance(const ParticleEffectInstance& Instance) {
+    nlohmann::json Emitters = nlohmann::json::array();
+    for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
+        Emitters.push_back({
+            {"name", Instance.Emitters[Index].Name},
+            {"live_particles", Instance.States[Index].LiveParticles},
+            {"spawned_total", Instance.States[Index].SpawnedTotal},
         });
     }
-    Instance.AgeSec += DeltaSec;
+    nlohmann::json Result = {
+        {"effect_path", Instance.EffectPath},
+        {"live_particles", Instance.GetLiveParticleCount()},
+        {"spawned_total", Instance.GetSpawnedTotal()},
+        {"age_sec", Instance.AgeSec},
+        {"emitters", std::move(Emitters)},
+    };
+    if (Instance.OnEntity) {
+        Result["entity_uuid"] = Instance.Id.ToString();
+        Result["detached"] = Instance.Detached;
+    }
+    return Result;
 }
 
-// Resolves the instance's emitters from Source. Pools are kept when the emitter names are the same (a hot reload that
-// changes values), otherwise the instance starts over.
-void ResolveInstance(ParticleEffectInstance& Instance, std::shared_ptr<const ParticleEffectDescription> Source) {
+}  // namespace
+
+usize ParticleEffectInstance::GetLiveParticleCount() const noexcept {
+    usize Count = 0;
+    for (const ParticleEmitterState& State : States) {
+        Count += State.LiveParticles;
+    }
+    return Count;
+}
+
+u64 ParticleEffectInstance::GetSpawnedTotal() const noexcept {
+    u64 Total = 0;
+    for (const ParticleEmitterState& State : States) {
+        Total += State.SpawnedTotal;
+    }
+    return Total;
+}
+
+// Resolves the instance's emitters from Source. Emitter states (and so the particles on the GPU) are kept when the
+// emitter names are the same (a hot reload that changes values), otherwise the instance starts over.
+void ParticleSimulation::ResolveInstance(
+    ParticleEffectInstance& Instance,
+    std::shared_ptr<const ParticleEffectDescription> Source
+) {
     std::vector<std::string> Unknown;
     std::vector<ParticleEmitterDescription> Emitters = Source->ResolveEmitters(Instance.Overrides, &Unknown);
     for (const std::string& Name : Unknown) {
@@ -139,14 +156,17 @@ void ResolveInstance(ParticleEffectInstance& Instance, std::shared_ptr<const Par
         }
     );
     if (!SameEmitters) {
-        Instance.Pools.assign(Emitters.size(), ParticleEmitterPool{});
+        Instance.States.assign(Emitters.size(), ParticleEmitterState{});
+        for (ParticleEmitterState& State : Instance.States) {
+            State.RenderKey = ++RenderKeyTotal;
+        }
     }
     Instance.Emitters = std::move(Emitters);
     Instance.Source = std::move(Source);
 }
 
 // Picks up a reloaded file of the instance's effect.
-void RefreshInstance(ParticleEffectInstance& Instance, ParticleEffectLibrary& Effects) {
+void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     if (Instance.EffectPath.empty()) {
         return;
     }
@@ -154,39 +174,6 @@ void RefreshInstance(ParticleEffectInstance& Instance, ParticleEffectLibrary& Ef
     if (Current != nullptr && Current != Instance.Source) {
         ResolveInstance(Instance, std::move(Current));
     }
-}
-
-[[nodiscard]] nlohmann::json InspectInstance(const ParticleEffectInstance& Instance) {
-    nlohmann::json Emitters = nlohmann::json::array();
-    for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
-        Emitters.push_back({
-            {"name", Instance.Emitters[Index].Name},
-            {"live_particles", Instance.Pools[Index].Particles.size()},
-            {"spawned_total", Instance.Pools[Index].SpawnedTotal},
-        });
-    }
-    nlohmann::json Result = {
-        {"effect_path", Instance.EffectPath},
-        {"live_particles", Instance.GetLiveParticleCount()},
-        {"emitters", std::move(Emitters)},
-    };
-    if (Instance.OnEntity) {
-        Result["entity_uuid"] = Instance.Id.ToString();
-        Result["detached"] = Instance.Detached;
-    } else {
-        Result["age_sec"] = Instance.AgeSec;
-    }
-    return Result;
-}
-
-}  // namespace
-
-usize ParticleEffectInstance::GetLiveParticleCount() const noexcept {
-    usize Count = 0;
-    for (const ParticleEmitterPool& Pool : Pools) {
-        Count += Pool.Particles.size();
-    }
-    return Count;
 }
 
 void ParticleSimulation::RequestBurst(const core::Uuid& EffectEntity) {
@@ -197,49 +184,40 @@ void ParticleSimulation::RequestPlay(ParticlePlayRequest Request) {
     PendingPlays.push_back(std::move(Request));
 }
 
-void ParticleSimulation::Step(World& TargetWorld, f32 DeltaSec, u64 SimTick) {
-    if (!(DeltaSec > 0.0f)) {
-        return;
-    }
-    const u64 WorldSeed = TargetWorld.GetDeterministicSeed();
-
-    // 1. Age and move what is alive (with the emitters each instance last resolved).
+void ParticleSimulation::Step(World& TargetWorld) {
     for (auto& [Id, Instance] : EntityInstances) {
-        AdvanceParticles(Instance, DeltaSec);
         Instance.Detached = true;
     }
     for (ParticleEffectInstance& Instance : PlayedInstances) {
-        AdvanceParticles(Instance, DeltaSec);
-        RefreshInstance(Instance, Effects);
-        EmitContinuous(Instance, DeltaSec, WorldSeed, SimTick);
+        RefreshInstance(Instance);
     }
 
-    // 2. Effects on entities: follow the entity, emit continuously while enabled, then the requested bursts.
+    // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<core::Uuid> Bursts = std::exchange(PendingBursts, {});
-    TargetWorld.EachDeterministic<TransformComponent, ParticleEffectComponent>(
-        [&](EntityId Entity, const TransformComponent& Transform, ParticleEffectComponent& Component) {
-            const core::Uuid Id = TargetWorld.GetUuid(Entity);
-            ParticleEffectInstance& Instance = EntityInstances[Id];
-            if (Instance.EffectPath != Component.EffectPath) {
-                Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
-            }
-            Instance.Detached = false;
-            Instance.Origin = Transform.Position;
-            Instance.Axis = Transform.GetForward();
-            RefreshInstance(Instance, Effects);
-            if (Component.Enabled && Instance.Source != nullptr) {
-                EmitContinuous(Instance, DeltaSec, WorldSeed, SimTick);
-                for (const core::Uuid& Burst : Bursts) {
-                    if (Burst == Id) {
-                        EmitBursts(Instance, WorldSeed, SimTick);
-                    }
-                }
-            }
-            Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
+    TargetWorld.EachDeterministic<TransformComponent, ParticleEffectComponent>([&](EntityId Entity,
+                                                                                   const TransformComponent& Transform,
+                                                                                   ParticleEffectComponent& Component) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        ParticleEffectInstance& Instance = EntityInstances[Id];
+        if (Instance.EffectPath != Component.EffectPath) {
+            Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
         }
-    );
+        Instance.Detached = false;
+        Instance.DetachedAgeSec = 0.0f;
+        Instance.Enabled = Component.Enabled;
+        Instance.Origin = Transform.Position;
+        Instance.Axis = Transform.GetForward();
+        RefreshInstance(Instance);
+        if (Component.Enabled && Instance.Source != nullptr) {
+            // count_if, not count: MSVC's vectorized count rejects 16-byte values.
+            Instance.PendingBursts += static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const core::Uuid& Burst) {
+                return Burst == Id;
+            }));
+        }
+        Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
+    });
 
-    // 3. Effects played this step: one burst of every emitter now, continuous emission from the next step.
+    // Effects played this tick: one burst of every emitter on the next frame, continuous emission from then on.
     for (ParticlePlayRequest& Request : std::exchange(PendingPlays, {})) {
         std::shared_ptr<const ParticleEffectDescription> Source = Effects.Get(Request.EffectPath);
         if (Source == nullptr) {
@@ -251,24 +229,52 @@ void ParticleSimulation::Step(World& TargetWorld, f32 DeltaSec, u64 SimTick) {
             .Overrides = std::move(Request.Parameters),
             .Origin = Request.Position,
             .Axis = SafeDirection(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
+            .PendingBursts = 1u,
         };
         ResolveInstance(Instance, std::move(Source));
-        EmitBursts(Instance, WorldSeed, SimTick);
         PlayedInstances.push_back(std::move(Instance));
     }
+}
 
-    // 4. Detached instances and finished played effects go once their last particle has died.
+void ParticleSimulation::AdvanceFrame(f32 InFrameDeltaSec) {
+    FrameDeltaSec = std::max(InFrameDeltaSec, 0.0f);
+    ++FrameSerial;
+    for (auto& [Id, Instance] : EntityInstances) {
+        AdvanceInstance(Instance, FrameDeltaSec);
+    }
+    for (ParticleEffectInstance& Instance : PlayedInstances) {
+        AdvanceInstance(Instance, FrameDeltaSec);
+    }
+
+    // Detached instances and finished played effects go once their last particle has ended (by time, so this works
+    // without graphics too).
     std::erase_if(EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
-        return Entry.second.Detached && Entry.second.GetLiveParticleCount() == 0u;
+        const ParticleEffectInstance& Instance = Entry.second;
+        return Instance.Detached && Instance.DetachedAgeSec >= GetLongestLifetimeSec(Instance);
     });
     std::erase_if(PlayedInstances, [](const ParticleEffectInstance& Instance) {
-        if (Instance.GetLiveParticleCount() > 0u) {
-            return false;
-        }
-        return std::ranges::all_of(Instance.Emitters, [&Instance](const ParticleEmitterDescription& Emitter) {
-            return Instance.AgeSec >= Emitter.DurationSec || !(Emitter.SpawnRatePerSec > 0.0f);
-        });
+        return HasPlayedEffectEnded(Instance);
     });
+}
+
+void ParticleSimulation::SetLiveParticleCounts(std::span<const ParticleLiveCount> Counts) {
+    std::unordered_map<u64, u32> ByKey;
+    ByKey.reserve(Counts.size());
+    for (const ParticleLiveCount& Count : Counts) {
+        ByKey[Count.RenderKey] = Count.LiveParticles;
+    }
+    const auto Apply = [&ByKey](ParticleEffectInstance& Instance) {
+        for (ParticleEmitterState& State : Instance.States) {
+            const auto Found = ByKey.find(State.RenderKey);
+            State.LiveParticles = (Found != ByKey.end()) ? Found->second : 0u;
+        }
+    };
+    for (auto& [Id, Instance] : EntityInstances) {
+        Apply(Instance);
+    }
+    for (ParticleEffectInstance& Instance : PlayedInstances) {
+        Apply(Instance);
+    }
 }
 
 void ParticleSimulation::Clear() {
@@ -301,19 +307,15 @@ nlohmann::json ParticleSimulation::Inspect() const {
         {"live_particles", GetLiveParticleCount()},
         {"pending_bursts", PendingBursts.size()},
         {"pending_plays", PendingPlays.size()},
+        {"frame_delta_sec", FrameDeltaSec},
         {"instances", std::move(Instances)},
         {"effects", Effects.Inspect()},
     };
 }
 
-core::Vec4 EvaluateParticleColor(const ParticleEmitterDescription& Emitter, const Particle& Value) noexcept {
-    const f32 LifeFraction = std::clamp(Value.AgeSec / std::max(Value.LifetimeSec, 1e-4f), 0.0f, 1.0f);
-    return Value.Color * Emitter.ColorOverLife.Evaluate(LifeFraction);
-}
-
-f32 EvaluateParticleSizeM(const ParticleEmitterDescription& Emitter, const Particle& Value) noexcept {
-    const f32 LifeFraction = std::clamp(Value.AgeSec / std::max(Value.LifetimeSec, 1e-4f), 0.0f, 1.0f);
-    return std::max(0.0f, Value.SizeM * Emitter.SizeOverLife.Evaluate(LifeFraction));
+u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept {
+    core::RandomStream Random = core::RandomStream::FromKeys({State.RenderKey, State.SpawnedTotal});
+    return static_cast<u32>(Random.NextU64() >> 32U);
 }
 
 }  // namespace plana::world

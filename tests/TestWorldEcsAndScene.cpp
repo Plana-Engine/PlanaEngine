@@ -15,6 +15,7 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -23,7 +24,6 @@
 #include "plana/physics/SurfaceType.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/platform/InputActionMap.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -586,7 +586,7 @@ TEST_CASE(
         const auto CameraEntity = Engine.GetWorld().CreateEntity("RigCamera");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
         Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
-        auto& Rig = Engine.GetWorld().AddOrReplace<plana::runtime::ThirdPersonCameraComponent>(CameraEntity);
+        auto& Rig = Engine.GetWorld().AddOrReplace<plana::gameplay::ThirdPersonCameraComponent>(CameraEntity);
         Rig.Target = Engine.GetWorld().MakeRef(TargetB);
 
         REQUIRE(Engine.StepFrame());
@@ -867,7 +867,7 @@ TEST_CASE(
             } else if (FileName == "character_tuning.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "camera_tuning.json") {
-                CheckProfiledTuningFile<plana::runtime::CameraTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName.ends_with(".toon.json")) {
                 CheckProfiledTuningFile<plana::runtime::ToonLookStore>(Vfs, LogicalPath, Error);
             } else if (FileName.ends_with(".postprocess.json")) {

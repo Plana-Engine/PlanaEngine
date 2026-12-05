@@ -26,7 +26,7 @@ namespace plana::world {
 class World;
 }
 
-namespace plana::runtime {
+namespace plana::gameplay {
 
 // Generic 3rd-person spring-arm camera profile. Games define multiple named profiles
 // (e.g. "default", "on_foot", "chase", "vehicle") and switch ThirdPersonCameraComponent::TuningProfile
@@ -163,4 +163,4 @@ private:
     u32 LastMouseLockRigCount = 0;
 };
 
-}  // namespace plana::runtime
+}  // namespace plana::gameplay

@@ -1,6 +1,7 @@
-// Particle sprites (world::ParticleSimulation): camera-facing quads with soft round edges, drawn into the HDR color
+// Particle sprites (ParticleSimulate.slang): camera-facing quads with soft round edges, drawn into the HDR color
 // after the transparent and fog passes, before TAA. No vertex buffer: vertex 6 * i + corner of the draw is corner
-// `corner` of particle i, read from a bindless structured buffer sorted back to front.
+// `corner` of the i-th sprite in back-to-front order, read through the sorted (key, draw index) pairs. The draw covers
+// every particle slot; vertices past this frame's sprite count (stats word 0) fall outside the view.
 //
 // There is no depth attachment. The fragment reads the scene depth itself and fades the sprite out where it nears
 // an opaque surface (soft particles), which also hides it behind one. Output (radiance * alpha, transmittance) is
@@ -11,15 +12,20 @@ import PbrCommon;
 
 struct ParticlePushConstants {
     uint GlobalsBufferBindless;
-    uint ParticleBufferBindless;
+    uint DrawBufferBindless;
     uint DepthTextureBindless;
-    uint ParticleCount;
+    // Particle slots (the most sprites this frame can have).
+    uint SlotCount;
+    uint SortKeyBufferBindless;
+    uint StatsBufferBindless;
+    uint Reserved0;
+    uint Reserved1;
     float4 CameraRight;
     float4 CameraUp;
     float4 CameraForward;
 };
 
-// Matches GpuParticle in RendererGpuTypes.h.
+// Matches GpuParticle in RendererGpuTypes.h (written by ParticleSimulate.slang).
 struct GpuParticle {
     float4 PositionAndSize;  // camera-relative center, diameter in meters
     float4 Color;            // linear rgb (albedo when lit), a = opacity
@@ -35,6 +41,8 @@ static const float NearFadeDistanceM = 0.25;
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticle> ParticleBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint2> SortKeyBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint> StatsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 
 [[vk::push_constant]] ConstantBuffer<ParticlePushConstants> Push;
@@ -67,9 +75,19 @@ float3 ParticleLight(GpuSceneGlobals Globals) {
 
 [shader("vertex")]
 ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
+    ParticleVertexOutput Out;
+    uint SpriteIndex = VertexId / 6u;
+    uint SpriteCount = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0];
+    if (SpriteIndex >= min(SpriteCount, Push.SlotCount)) {
+        Out.Position = float4(2.0, 2.0, 2.0, 1.0);
+        Out.Corner = float2(0.0, 0.0);
+        Out.RadianceAndOpacity = float4(0.0, 0.0, 0.0, 0.0);
+        Out.DepthFadeAndBlend = float3(0.0, 1.0, 0.0);
+        return Out;
+    }
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    uint ParticleIndex = min(VertexId / 6u, max(Push.ParticleCount, 1u) - 1u);
-    GpuParticle Particle = ParticleBuffers[NonUniformResourceIndex(Push.ParticleBufferBindless)][ParticleIndex];
+    uint DrawIndex = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][SpriteIndex].y;
+    GpuParticle Particle = ParticleBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex];
 
     float2 Corner = QuadCorners[VertexId % 6u];
     float Radius = Particle.PositionAndSize.w * 0.5;
@@ -82,7 +100,6 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
         Radiance += Particle.Color.rgb * ParticleLight(Globals);
     }
 
-    ParticleVertexOutput Out;
     Out.Position = mul(Globals.CameraRelativeViewProj, float4(Position, 1.0));
     Out.Corner = Corner;
     Out.RadianceAndOpacity = float4(Radiance, saturate(Particle.Color.a));

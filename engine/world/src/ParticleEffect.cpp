@@ -555,8 +555,12 @@ bool ReadEmitter(
     }
     Emitter.Name = Value["name"].get<std::string>();
     if (Value.contains("max_particles")) {
-        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1) {
-            return Context.Fail(std::format("{}.max_particles", Where), "expected a whole number >= 1");
+        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1 ||
+            Value["max_particles"].get<i64>() > static_cast<i64>(ParticleEmitterMaxParticles)) {
+            return Context.Fail(
+                std::format("{}.max_particles", Where),
+                std::format("expected a whole number from 1 to {}", ParticleEmitterMaxParticles)
+            );
         }
         Emitter.MaxParticles = Value["max_particles"].get<u32>();
     }
@@ -752,18 +756,18 @@ void ParticleEffectLibrary::Clear() {
 nlohmann::json ParticleEffectLibrary::Inspect() const {
     nlohmann::json Effects = nlohmann::json::array();
     for (const auto& [Path, Loaded] : Entries) {
-        nlohmann::json Entry = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
+        nlohmann::json EffectJson = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
         if (!Loaded.Error.empty()) {
-            Entry["error"] = Loaded.Error;
+            EffectJson["error"] = Loaded.Error;
         }
         if (Loaded.Effect != nullptr) {
             nlohmann::json Names = nlohmann::json::array();
             for (const ParticleEmitterDescription& Emitter : Loaded.Effect->Emitters) {
                 Names.push_back(Emitter.Name);
             }
-            Entry["emitters"] = std::move(Names);
+            EffectJson["emitters"] = std::move(Names);
         }
-        Effects.push_back(std::move(Entry));
+        Effects.push_back(std::move(EffectJson));
     }
     return Effects;
 }

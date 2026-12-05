@@ -71,6 +71,11 @@ struct RendererShaders {
     rhi::ShaderHandle FogTemporalCs{};
     rhi::ShaderHandle FogApplyVs{};
     rhi::ShaderHandle FogApplyFs{};
+    rhi::ShaderHandle ParticleSpawnCs{};
+    rhi::ShaderHandle ParticleUpdateCs{};
+    rhi::ShaderHandle ParticleSortLocalCs{};
+    rhi::ShaderHandle ParticleSortStepCs{};
+    rhi::ShaderHandle ParticleSortMergeCs{};
     rhi::ShaderHandle ParticleVs{};
     rhi::ShaderHandle ParticleFs{};
 };
@@ -118,6 +123,11 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle FogTemporalPipeline{};
     rhi::GraphicsPipelineHandle FogApplyPipeline{};
     rhi::GraphicsPipelineHandle ParticlePipeline{};
+    rhi::ComputePipelineHandle ParticleSpawnPipeline{};
+    rhi::ComputePipelineHandle ParticleUpdatePipeline{};
+    rhi::ComputePipelineHandle ParticleSortLocalPipeline{};
+    rhi::ComputePipelineHandle ParticleSortStepPipeline{};
+    rhi::ComputePipelineHandle ParticleSortMergePipeline{};
 };
 
 // One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.

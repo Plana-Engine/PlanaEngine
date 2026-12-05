@@ -18,6 +18,8 @@ $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
 $EngineOutLog = Join-Path $LogDir "engine_live.log"
 $EngineErrLog = Join-Path $LogDir "engine_live_err.log"
+# Written by smoke_scenes.ps1 after each build: one error line per local scene that does not load.
+$FailedScenesLog = Join-Path $LogDir "local_scenes_failed.txt"
 
 if (-not ("PlanaConsoleTui" -as [type])) {
     Add-Type -TypeDefinition @"
@@ -188,6 +190,8 @@ $Script:EngineProcess = $null
 $Script:EnginePort = 0
 $Script:EngineSceneLabel = ""
 $Script:EngineSceneRaw = ""
+# Why the last engine window closed with an error; shown in the menu header until the next scene opens.
+$Script:EngineFailure = ""
 $Script:LastSpawnedEntity = ""
 # Last scene opened via "씬 열기" (and its game project, $null = plana.exe); "빠른 빌드 후 재실행" reopens it.
 $Script:LastSceneArg = ""
@@ -284,6 +288,14 @@ function Find-HandoffSuccessor {
     return $null
 }
 
+function Get-EngineFailureText {
+    param($ExitCode)
+    $Reason = Get-Content -Encoding UTF8 -Path $EngineErrLog -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match '\[(ERROR|FATAL)\]' } | Select-Object -First 1
+    if ($Reason) { return $Reason }
+    return "종료 코드 $ExitCode. 로그: scratch\logs"
+}
+
 function Test-EngineAlive {
     if ($null -ne $Script:EngineProcess) {
         if (-not $Script:EngineProcess.HasExited) {
@@ -294,6 +306,11 @@ function Test-EngineAlive {
             $Script:EngineProcess = $Successor.Process
             $Script:EngineSceneLabel = $Successor.Label
             return $true
+        }
+        # An adopted successor has no exit code to read ($null), so only the launcher's own engine reports one.
+        $ExitCode = $Script:EngineProcess.ExitCode
+        if ($null -ne $ExitCode -and $ExitCode -ne 0) {
+            $Script:EngineFailure = Get-EngineFailureText -ExitCode $ExitCode
         }
         $Script:EngineProcess = $null
         $Script:EnginePort = 0
@@ -346,7 +363,7 @@ function Get-ItemsSignature {
     param([array]$Items)
     $AliveFlag = if (Test-EngineAlive) { "1" } else { "0" }
     Receive-BuildCleanupWarning
-    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)`:$($Script:BuildCleanupWarning)")
+    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)`:$($Script:BuildCleanupWarning)`:$($Script:EngineFailure)")
     foreach ($Item in $Items) {
         $En = if (Test-ItemEnabled $Item) { "1" } else { "0" }
         $Parts += "$($Item.Id)=$En"
@@ -363,6 +380,8 @@ function Test-InteractiveConsole {
 }
 
 function Wait-ForContinue {
+    # -Action runs (AI agents, shortcuts) have no menu to return to.
+    if (-not [string]::IsNullOrWhiteSpace($Action)) { return }
     if (Test-InteractiveConsole) {
         Write-Host "`n메뉴로 돌아가려면 아무 키(Enter/Esc/Space)나 누르세요..." -ForegroundColor DarkGray
         $null = [Console]::ReadKey($true)
@@ -670,6 +689,12 @@ function Find-FreeLoopbackPort {
     return $Assigned
 }
 
+function Test-LoopbackPortListening {
+    param([int]$Port)
+    $Listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    return [bool]($Listeners | Where-Object { $_.Port -eq $Port })
+}
+
 function Stop-RunningEngine {
     if (-not (Test-EngineAlive)) {
         return
@@ -804,6 +829,7 @@ function Start-EngineWindow {
     }
 
     Initialize-LogSessionFiles
+    $Script:EngineFailure = ""
 
     $ModeFlag = "--window"
     $ArgList = @(
@@ -821,10 +847,18 @@ function Start-EngineWindow {
         -RedirectStandardOutput $EngineOutLog `
         -RedirectStandardError $EngineErrLog `
         -PassThru
+    # Without this, Windows PowerShell 5.1 leaves ExitCode empty after the process ends.
+    $null = $Proc.Handle
 
-    Start-Sleep -Milliseconds 350
-    if ($Proc.HasExited) {
-        Write-Host "`n[오류] 엔진 창이 시작 직후 종료되었습니다. 로그:" -ForegroundColor Red
+    # The engine listens on its agent port only once the scene has loaded; before that a load error ends the process.
+    Write-Host "`n씬을 여는 중입니다..." -ForegroundColor Cyan
+    $Deadline = (Get-Date).AddSeconds(60)
+    while (-not $Proc.HasExited -and (Get-Date) -lt $Deadline -and -not (Test-LoopbackPortListening -Port $PortToUse)) {
+        Start-Sleep -Milliseconds 100
+    }
+    if ($Proc.HasExited -and $Proc.ExitCode -ne 0) {
+        $Script:EngineFailure = Get-EngineFailureText -ExitCode $Proc.ExitCode
+        Write-Host "`n[오류] 씬을 열지 못했습니다. 로그:" -ForegroundColor Red
         if (Test-Path $EngineOutLog) { Get-Content $EngineOutLog | Select-Object -Last 15 }
         if (Test-Path $EngineErrLog) { Get-Content $EngineErrLog | Select-Object -Last 15 }
         Wait-ForContinue
@@ -1114,6 +1148,16 @@ $RenderMainHeader = {
     } else {
         Write-Host "  3D 엔진 창 : [꺼져 있음] [1] 씬 열기를 선택하면 3D 화면이 열립니다. " -ForegroundColor DarkGray
     }
+    if (-not [string]::IsNullOrWhiteSpace($Script:EngineFailure)) {
+        Split-FixedColumns -Text $Script:EngineFailure -Prefix "  엔진 오류  : " -Indent "               " -LineCount 4 |
+            ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    }
+    $FailedScenes = @(Get-Content -Encoding UTF8 -Path $FailedScenesLog -ErrorAction SilentlyContinue)
+    if ($FailedScenes.Count -gt 0) {
+        Split-FixedColumns -Text ("{0}개가 열리지 않습니다. 첫 오류: {1}" -f $FailedScenes.Count, $FailedScenes[0]) `
+            -Prefix "  로컬 씬    : " -Indent "               " -LineCount 4 |
+            ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    }
     if (-not [string]::IsNullOrWhiteSpace($Script:BuildCleanupWarning)) {
         Write-Host ("  build 정리 : {0} [5] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
     }
@@ -1137,7 +1181,7 @@ function Get-CleanBuildCommand {
     foreach ($Name in @("py", "python")) {
         $Command = Get-Command $Name -ErrorAction SilentlyContinue
         if ($null -ne $Command) {
-            $Prefix = if ($Name -eq "py") { @("-3") } else { @() }
+            [string[]]$Prefix = if ($Name -eq "py") { "-3" } else { @() }
             return @{ Exe = $Command.Source; Args = @($Prefix + @("-B", (Join-Path $PSScriptRoot "clean_build.py"))) }
         }
     }
@@ -1221,13 +1265,13 @@ if ($Action -like "game:*") {
         exit 2
     }
     Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
-    exit 0
+    exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
     switch ($Action.ToLowerInvariant()) {
-        "sandbox" { Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json"; exit 0 }
-        "build-run" { Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst; exit 0 }
+        "sandbox" { Start-EngineWindow -SceneArg "sandbox"; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
+        "build-run" { Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
         "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
         "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
         "build-if-stale" {

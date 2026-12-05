@@ -12,6 +12,7 @@
 #include "TestGpu.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -19,7 +20,6 @@
 #include "plana/physics/VehicleComponents.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TuningStore.h"
@@ -145,7 +145,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(10) == 10);
     CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->IsGrounded);
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{7.0, 0.02, 1.8};
-    WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
+    WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
     for (int Tick = 0; Tick < 180; ++Tick) {
         platform::InputFrame WalkFrame{};
@@ -160,7 +160,7 @@ TEST_CASE(
     // ground behind the start first, so nothing but the test panel can touch the arm.
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{0.0, 0.02, -8.0};
     REQUIRE(Engine.StepFrames(10) == 10);
-    auto* CameraRigComponent = WorldRef.TryGet<runtime::ThirdPersonCameraComponent>(CameraEntity);
+    auto* CameraRigComponent = WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity);
     REQUIRE(CameraRigComponent != nullptr);
     for (int Tick = 0; Tick < 60 && CameraRigComponent->CurrentProfileBlend < 1.0f; ++Tick) {
         REQUIRE(Engine.StepFrame());

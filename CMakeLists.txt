@@ -10,6 +10,7 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
+option(PLANA_ENABLE_SANITIZERS "Build with AddressSanitizer + UndefinedBehaviorSanitizer (GCC/Clang only)" OFF)
 
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
@@ -237,6 +238,11 @@ else()
         -Wall
         -Wextra
         -Wpedantic
+        # A local that hides a member or outer name, and implicit conversions that can change a value or its sign,
+        # are easy for an agent to miss in review; spell such conversions with static_cast.
+        -Wshadow
+        -Wconversion
+        -Wsign-conversion
         -Wno-missing-field-initializers
         # GCC's -O2 flow analysis reports value-initialized aggregates holding std::string (e.g.
         # `RuntimeConfig Config{};`) as "may be used uninitialized"; a long-standing false positive.
@@ -244,6 +250,16 @@ else()
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:-Werror>
         $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:-O2>
     )
+endif()
+
+# Sanitizers apply to every target (tools and tests too) so instrumented libraries always link an instrumented
+# executable. Options and the third-party leak suppressions are in the headless-sanitize test preset.
+if(PLANA_ENABLE_SANITIZERS)
+    if(MSVC)
+        message(FATAL_ERROR "PLANA_ENABLE_SANITIZERS needs GCC or Clang (use the headless-sanitize preset on Linux).")
+    endif()
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
 endif()
 
 # ------------------------------------------------------------------------------

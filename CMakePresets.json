@@ -35,6 +35,17 @@
       }
     },
     {
+      "name": "headless-sanitize",
+      "displayName": "Headless Debug with AddressSanitizer + UndefinedBehaviorSanitizer (GCC/Clang)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "PLANA_HEADLESS_ONLY": "ON",
+        "PLANA_ENABLE_SANITIZERS": "ON",
+        "PLANA_ENFORCE_STYLE": "OFF"
+      }
+    },
+    {
       "name": "windows-debug",
       "displayName": "Windows Debug (SDL3 + Headless)",
       "inherits": "base",
@@ -101,6 +112,10 @@
       "configurePreset": "headless-release"
     },
     {
+      "name": "headless-sanitize",
+      "configurePreset": "headless-sanitize"
+    },
+    {
       "name": "windows-debug",
       "configurePreset": "windows-debug"
     },
@@ -128,6 +143,19 @@
     {
       "name": "headless-release",
       "configurePreset": "headless-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "headless-sanitize",
+      "configurePreset": "headless-sanitize",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
+        "LSAN_OPTIONS": "suppressions=${sourceDir}/cmake/LeakSanitizerSuppressions.txt:print_suppressions=0",
+        "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING": "1"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -176,6 +204,14 @@
         { "type": "configure", "name": "headless-release" },
         { "type": "build", "name": "headless-release" },
         { "type": "test", "name": "headless-release" }
+      ]
+    },
+    {
+      "name": "headless-sanitize",
+      "steps": [
+        { "type": "configure", "name": "headless-sanitize" },
+        { "type": "build", "name": "headless-sanitize" },
+        { "type": "test", "name": "headless-sanitize" }
       ]
     },
     {
