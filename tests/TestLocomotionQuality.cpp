@@ -179,6 +179,19 @@ asset::SkeletonAssetData MakeLegSkeleton() {
     return Skeleton;
 }
 
+// The leg skeleton with a ball joint on each foot: 7 cm below and 13 cm ahead of the ankle, 3 cm above the origin.
+asset::SkeletonAssetData MakeLegSkeletonWithToes() {
+    asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    for (const i32 Foot : {5, 8}) {
+        asset::SkeletonJointDescription Joint;
+        Joint.Name = Foot == 5 ? "LeftToes" : "RightToes";
+        Joint.ParentIndex = Foot;
+        Joint.BindTranslation = core::Vec3{0.0f, -0.07f, 0.13f};
+        Skeleton.Joints.push_back(Joint);
+    }
+    return Skeleton;
+}
+
 anim::LocomotionJointIndices LegJoints() {
     return anim::LocomotionJointIndices{
         .Hips = 0,
@@ -191,6 +204,13 @@ anim::LocomotionJointIndices LegJoints() {
         .RightCalf = 7,
         .RightFoot = 8,
     };
+}
+
+anim::LocomotionJointIndices LegJointsWithToes() {
+    anim::LocomotionJointIndices Joints = LegJoints();
+    Joints.LeftToes = 9;
+    Joints.RightToes = 10;
+    return Joints;
 }
 
 std::vector<anim::JointLocalTransform> BindPose(const asset::SkeletonAssetData& Skeleton) {
@@ -336,6 +356,137 @@ TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][foot
     CHECK(std::abs(ModelPosition(Model, 8).z) < 0.02f);
     // A step, not a shuffle: the foot clears the floor.
     CHECK(HighestLeftM > 0.03f);
+}
+
+TEST_CASE("A settling step starts and lands without a jolt", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // Pinned 12 cm ahead of the standing pose, which the clip holds still.
+    std::array<core::Vec3, 3> Ankles{};
+    f32 MaxAccelerationMps2 = 0.0f;
+    bool Stepped = false;
+    for (int Tick = 0; Tick < 90; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = Tick < 3 ? 0.12f : 0.0f;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        Stepped = Stepped || State.LeftFoot.Settling || State.RightFoot.Settling;
+        Ankles = {Ankles[1], Ankles[2], ModelPosition(Model, 5)};
+        if (Tick >= 5) {
+            const core::Vec3 Acceleration = (Ankles[2] - (2.0f * Ankles[1]) + Ankles[0]) / (DeltaSec * DeltaSec);
+            MaxAccelerationMps2 = std::max(MaxAccelerationMps2, glm::length(Acceleration));
+        }
+    }
+    REQUIRE(Stepped);
+    CHECK(State.LeftFoot.Locked);
+    CHECK(std::abs(ModelPosition(Model, 5).z) < 0.01f);
+    // A spring that starts from rest jumps to its full acceleration; the step eases in and out.
+    CHECK(MaxAccelerationMps2 < 35.0f);
+}
+
+TEST_CASE("A foot pinned while the body stands is set flat on its ball", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeletonWithToes();
+    // No settling step: this test watches the pinned feet.
+    const anim::FootLockComponent Settings{.SettleStepDistanceM = 0.0f};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // The clip lands the feet flat, then tips them toes up (a stop blended in late), with the balls still low.
+    core::Vec3 PlantedBall{0.0f};
+    for (int Tick = 0; Tick < 40; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        const f32 TipRad = -0.3f * std::clamp(static_cast<f32>(Tick - 5) / 10.0f, 0.0f, 1.0f);
+        Pose[0].Translation.y -= 0.03f;
+        Pose[5].Rotation = glm::angleAxis(TipRad, core::Vec3{1.0f, 0.0f, 0.0f});
+        Pose[8].Rotation = Pose[5].Rotation;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJointsWithToes(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        if (Tick == 2) {
+            PlantedBall = ModelPosition(Model, 9);
+        }
+    }
+    REQUIRE(State.LeftFoot.Locked);
+    const core::Vec3 AnkleToBall = ModelPosition(Model, 9) - ModelPosition(Model, 5);
+    const f32 PitchRad = std::atan2(AnkleToBall.y, std::hypot(AnkleToBall.x, AnkleToBall.z));
+    CHECK(PitchRad == Catch::Approx(std::atan2(-0.07f, 0.13f)).margin(0.02));
+    CHECK(glm::distance(ModelPosition(Model, 9), PlantedBall) < 0.005f);
+}
+
+TEST_CASE("A foot caught moving as the body stops slows into its pin", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{.SettleStepDistanceM = 0.0f};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // The clip slides the feet along the floor at 1.5 m/s, too fast to plant, until the body stands at tick 10 (the
+    // clip stops with it).
+    std::vector<f32> AnkleZ;
+    int LockTick = -1;
+    for (int Tick = 0; Tick < 20; ++Tick) {
+        State.PreviousVelocityMps = core::Vec3{0.0f, 0.0f, Tick < 10 ? 1.5f : 0.0f};
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = 1.5f * DeltaSec * static_cast<f32>(std::min(Tick, 9));
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        AnkleZ.push_back(ModelPosition(Model, 5).z);
+        if (LockTick < 0 && State.LeftFoot.Locked) {
+            LockTick = Tick;
+        }
+    }
+    REQUIRE(LockTick == 10);
+    // It keeps most of its speed on the tick it is caught, then comes to rest.
+    CHECK(AnkleZ[10] - AnkleZ[9] > 0.5f * (AnkleZ[9] - AnkleZ[8]));
+    CHECK(std::abs(AnkleZ[19] - AnkleZ[18]) < 1e-3f);
+}
+
+TEST_CASE("The hips sink so the legs reach feet pinned while the body stands", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeletonWithToes();
+    const anim::FootLockComponent Settings{.SettleStepDistanceM = 0.0f};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    // The feet plant with the knees bent, then the clip stands up and moves the body 25 cm ahead of them: the straight
+    // leg would leave the pinned feet hanging.
+    f32 PlantedAnkleM = 0.0f;
+    for (int Tick = 0; Tick < 60; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        const f32 Progress = std::clamp(static_cast<f32>(Tick - 5) / 15.0f, 0.0f, 1.0f);
+        Pose[0].Translation.y -= 0.03f * (1.0f - Progress);
+        Pose[0].Translation.z += 0.25f * Progress;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJointsWithToes(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        if (Tick == 2) {
+            PlantedAnkleM = ModelPosition(Model, 5).y;
+        }
+    }
+    REQUIRE(State.LeftFoot.Locked);
+    REQUIRE(State.RightFoot.Locked);
+    CHECK(State.PinnedHipsDropM > 0.01f);
+    CHECK(ModelPosition(Model, 5).y == Catch::Approx(PlantedAnkleM).margin(0.005));
+    CHECK(ModelPosition(Model, 8).y == Catch::Approx(PlantedAnkleM).margin(0.005));
 }
 
 TEST_CASE("A released foot catching up with the clip lifts off the floor", "[anim][footlock]") {
