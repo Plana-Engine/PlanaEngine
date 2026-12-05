@@ -9,3 +9,6 @@ race:libLLVM
 # the worker that ran a job with the thread that frees it, but TSan cannot see that, so freeing a finished job looks
 # like a race with its Execute().
 race:JPH::JobSystem::Job::
+# Inside one PhysicsSystem::Update, Jolt orders the jobs that share its TempAllocator through job dependency counters
+# in that same uninstrumented code, so consecutive Allocate/Free calls from different workers look like races.
+race:JPH::TempAllocatorImpl::
