@@ -363,7 +363,7 @@ TEST_CASE(
         plana::devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        const auto TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const plana::u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.StepFrames(5) == 5);
         CHECK_FALSE(Session.IsAiChatConnected());
         CHECK(Engine.GetStats().SimTicksExecuted > TicksBefore);
