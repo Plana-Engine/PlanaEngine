@@ -352,9 +352,8 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
 }
 
 // Follows the probed ground under each foot. Ground that rises or falls smoothly (a slope) is followed almost at once;
-// where
-// the probe steps (a stair edge) the shown ground keeps its height and eases to the new one on a critically damped
-// spring, so the foot moves up onto the next tread instead of snapping.
+// where the probe steps (a stair edge) the shown ground keeps its height and eases to the new one on a critically
+// damped spring, so the foot moves up onto the next tread instead of snapping.
 void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     constexpr f32 HalfLifeSec = 0.04f;
     constexpr f32 StepPerTickM = 0.06f;
