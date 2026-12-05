@@ -86,6 +86,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
             .Field("GroundDecelerationMps2", &CharacterTuningParams::GroundDecelerationMps2)
             .Field("AirControlAccelerationMps2", &CharacterTuningParams::AirControlAccelerationMps2)
+            .Field("GroundTurnFrictionPerSec", &CharacterTuningParams::GroundTurnFrictionPerSec)
             .Field("JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
             .Field("CoyoteTimeSec", &CharacterTuningParams::CoyoteTimeSec)
             .Field("JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
@@ -681,6 +682,14 @@ void StepCharacters(
                    SurfaceTraction)
                 : Tuning.AirControlAccelerationMps2;
 
+            const f32 DesiredSpeedMps = glm::length(DesiredHorizontalVelocity);
+            if (OnSupportedGround && Tuning.GroundTurnFrictionPerSec > 0.0f && DesiredSpeedMps > 1e-4f) {
+                // Swing the velocity toward the wanted direction at its current speed: a turn keeps the pace.
+                const f32 SpeedMps = glm::length(RelativeHorizontal);
+                const core::Vec3 Swung = DesiredHorizontalVelocity * (SpeedMps / DesiredSpeedMps);
+                RelativeHorizontal +=
+                    (Swung - RelativeHorizontal) * std::min(1.0f, Tuning.GroundTurnFrictionPerSec * DeltaSec);
+            }
             const core::Vec3 HorizontalDelta = DesiredHorizontalVelocity - RelativeHorizontal;
             const f32 HorizontalDeltaLength = glm::length(HorizontalDelta);
             const f32 MaxStepVelocity = AccelerationRate * DeltaSec;
