@@ -225,7 +225,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             return false;
         }
 
-        const EntityId Created = Staging.CreateEntity(Name, Id);
+        // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
+        const EntityId Created = Id.IsValid() ? Staging.CreateEntityWithUuid(Name, Id) : Staging.CreateEntity(Name);
         if (!Name.empty() || !Tag.empty()) {
             auto& EntityName = Staging.AddOrReplace<NameComponent>(Created);
             EntityName.Name = Name;
@@ -250,7 +251,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             return false;
         }
 
-        const EntityId Created = TargetWorld.CreateEntity(Name, Id);
+        const EntityId Created =
+            Id.IsValid() ? TargetWorld.CreateEntityWithUuid(Name, Id) : TargetWorld.CreateEntity(Name);
         if (!Name.empty() || !Tag.empty()) {
             auto& EntityName = TargetWorld.AddOrReplace<NameComponent>(Created);
             EntityName.Name = Name;
@@ -334,7 +336,7 @@ bool SceneSerializer::HotReloadFromJson(
         EntityId Entity = Id.IsValid() ? TargetWorld.FindEntityByUuid(Id) : EntityId{};
         const bool NewlySpawned = !Entity.IsValid();
         if (NewlySpawned) {
-            Entity = TargetWorld.CreateEntity(Name, Id);
+            Entity = Id.IsValid() ? TargetWorld.CreateEntityWithUuid(Name, Id) : TargetWorld.CreateEntity(Name);
             Id = TargetWorld.GetUuid(Entity);
         }
         SeenUuids.insert(Id);
