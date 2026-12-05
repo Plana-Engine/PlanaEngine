@@ -1,0 +1,55 @@
+name: Quality trend
+
+# Report only: the code quality and AI-mistake trend table (scripts/ci/quality_trend.py) in the job summary, weekly
+# and on demand. It recomputes everything from git and the GitHub API, so no state is kept between runs. Never a
+# required check.
+on:
+  schedule:
+    - cron: "0 0 * * 1" # Monday 09:00 KST
+  workflow_dispatch:
+    inputs:
+      bucket:
+        description: "Period length"
+        type: choice
+        options: [week, day]
+        default: week
+      count:
+        description: "Number of periods"
+        default: "8"
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  trend:
+    name: Quality trend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Measure the trend
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUCKET: ${{ inputs.bucket || 'week' }}
+          COUNT: ${{ inputs.count || '8' }}
+        run: >-
+          python3 -I -B scripts/ci/quality_trend.py --bucket "$BUCKET" --count "$COUNT"
+          --summary "$GITHUB_STEP_SUMMARY" --json quality-trend.json
+
+      - name: Keep the numbers
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-trend
+          path: quality-trend.json
+          retention-days: 90
