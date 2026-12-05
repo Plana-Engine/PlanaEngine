@@ -11,22 +11,25 @@ endif()
 # `content/local/` tree (VFS `engine://local/...`, or a game's `game://local/...`), or the file only works on the
 # machine that has the local assets. Code, scripts, and docs may name the folder (DevTools/launcher list it, tools
 # convert it), so only data files are scanned. The gitignored trees themselves are skipped.
+# Paths are relative to SOURCE_ROOT, so the filters below never read the checkout's own path as a regex.
 file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     LIST_DIRECTORIES false
+    RELATIVE "${SOURCE_ROOT}"
     "${SOURCE_ROOT}/content/*.json"
     "${SOURCE_ROOT}/content/*.gltf"
     "${SOURCE_ROOT}/games/*.json"
+    "${SOURCE_ROOT}/games/*.gltf"
     "${SOURCE_ROOT}/tests/*.json"
 )
-list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/content/(local|cooked|external)/")
-list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/games/[^/]+/content/(local|cooked)/")
+list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
+list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 set(LOCAL_REF_REGEX "(^|[\"/\\\\])local[/\\\\]")
 set(LOCAL_REF_ERRORS "")
-foreach(DATA_PATH IN LISTS LOCAL_REF_DATA_FILES)
-    file(STRINGS "${DATA_PATH}" LOCAL_REF_LINES REGEX "${LOCAL_REF_REGEX}")
+foreach(DATA_REL IN LISTS LOCAL_REF_DATA_FILES)
+    file(STRINGS "${SOURCE_ROOT}/${DATA_REL}" LOCAL_REF_LINES REGEX "${LOCAL_REF_REGEX}")
     foreach(BAD_LINE IN LISTS LOCAL_REF_LINES)
         string(STRIP "${BAD_LINE}" BAD_LINE)
-        list(APPEND LOCAL_REF_ERRORS "  - ${DATA_PATH}: ${BAD_LINE}")
+        list(APPEND LOCAL_REF_ERRORS "  - ${DATA_REL}: ${BAD_LINE}")
     endforeach()
 endforeach()
 

@@ -20,6 +20,7 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/InputTickLog.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
@@ -832,20 +833,27 @@ bool Runtime::StepFrame() {
 
     // 2. Fixed-timestep simulation pipeline. Fast forward feeds the stepper more time (more ticks at the normal
     // step; not on the deterministic clock, which keeps one tick per frame); slow motion shortens each tick's dt.
-    const f64 FastForward = UseDeterministicDelta ? 1.0 : std::max(1.0, Self->PlaySpeed);
+    // A replay plays its recorded tick times, so its slow motion runs fewer ticks per frame instead of shorter ones.
+    const bool Replaying = Self->Replay.Active;
+    const f64 FastForward = UseDeterministicDelta ? 1.0 : Replaying ? Self->PlaySpeed : std::max(1.0, Self->PlaySpeed);
     const f64 SlowMotion = std::min(1.0, Self->PlaySpeed);
     const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec * FastForward);
+    const u32 TickCount = Replaying ? GetReplayTicksThisFrame(StepResult.Ticks) : StepResult.Ticks;
     f64 TickGameTimeSec = 0.0;
-    for (u32 TickOffset = 0; TickOffset < StepResult.Ticks; ++TickOffset) {
+    for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
-        // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
+        // A paused tick runs every system with zero dt; a requested single step runs at normal speed. A paused
+        // replay runs no tick at all: its ticks are the recorded ones.
         const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
+        if (Replaying && Self->SimulationPaused && !SteppingWhilePaused) {
+            break;
+        }
         if (SteppingWhilePaused) {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        const f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
-        const f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
+        f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
+        f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
         Context.Input.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
@@ -876,6 +884,13 @@ bool Runtime::StepFrame() {
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
         Self->CurrentTick.Resolved = Self->InputActions.Evaluate(ActionInput);
+        InputTickLog::ClearNegativeZeros(Self->CurrentTick.Resolved);
+        const bool ReplayCatchingUp = Replaying && IsReplayCatchingUp();
+        if (Replaying) {
+            ReadReplayTick(Self->CurrentTick.Resolved, EffectiveSimDeltaSec);
+            SimSpeed = EffectiveSimDeltaSec / Self->Config.FixedTimestepSec;
+        }
+        RecordTickInput(Self->CurrentTick.Resolved, EffectiveSimDeltaSec);
         gameplay::GameStepInfo GameStep{};
         GameStep.SimTick = Context.SimTick;
         GameStep.DeltaSec = EffectiveSimDeltaSec;  // 0 on a paused tick: game systems skip it.
@@ -884,7 +899,8 @@ bool Runtime::StepFrame() {
         Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
         TickGameTimeSec += EffectiveSimDeltaSec;
         Self->CurrentTick.SimSpeed = SimSpeed;
-        Self->CurrentTick.RealTime = std::abs(SimSpeed - 1.0) < 1.0e-6 && FastForward <= 1.0;
+        Self->CurrentTick.RealTime =
+            std::abs(SimSpeed - 1.0) < 1.0e-6 && std::abs(FastForward - 1.0) < 1.0e-6 && !ReplayCatchingUp;
         Self->CurrentTick.UseDeterministicDelta = UseDeterministicDelta;
 
         // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
@@ -918,7 +934,9 @@ bool Runtime::StepFrame() {
         ++Self->Stats.SimTicksExecuted;
     }
 
-    if (StepResult.Ticks == 0) {
+    FinishReplayIfDone();
+
+    if (TickCount == 0) {
         Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDelta);
     }
 

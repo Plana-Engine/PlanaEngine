@@ -5,6 +5,7 @@ add_library(plana_platform STATIC
     src/InputActionMap.cpp
     src/Platform.cpp
     src/ChildProcess.cpp
+    src/CrashHandler.cpp
     src/Process.cpp
 )
 add_library(plana::platform ALIAS plana_platform)
@@ -27,9 +28,10 @@ if(NOT PLANA_HEADLESS_ONLY)
 endif()
 
 if(WIN32)
-    # CommandLineToArgvW (GetCurrentProcessArguments).
+    # CommandLineToArgvW (GetCurrentProcessArguments); symbols, callstacks and minidumps (CrashHandler).
     target_link_libraries(plana_platform
         PRIVATE
             shell32
+            dbghelp
     )
 endif()

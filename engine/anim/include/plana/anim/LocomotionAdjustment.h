@@ -120,6 +120,13 @@ struct FootLockFootState {
     // World height of the ground the pinned foot stands on: it stays there while the capsule steps up or down a stair
     // and the ground probes move on.
     f64 LockFloorWorldY = 0.0;
+    // Height of the support point above its ground when the foot was pinned.
+    f32 LockHeightM = 0.0f;
+    // Speed the pin still drifts at after catching a foot that was moving (body standing), fading out.
+    core::Vec3 PinVelocityMps{0.0f, 0.0f, 0.0f};
+    // Where the support point was shown on the last tick, and how fast it moved on the ground plane.
+    core::WorldPosition64 PreviousShownWorld{0.0, 0.0, 0.0};
+    core::Vec3 ShownVelocityMps{0.0f, 0.0f, 0.0f};
     core::WorldPosition64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
     f32 PreviousHeightM = 0.0f;
     // World offset from the clip's foot to the shown foot, fading out after a release.
@@ -128,8 +135,14 @@ struct FootLockFootState {
     // Height added to a low foot that moves fast, with its spring velocity.
     f32 LiftM = 0.0f;
     f32 LiftVelocityMps = 0.0f;
-    // Stepping back to the standing pose after a stop.
+    // Stepping back to the standing pose after a stop (from the pin in LockWorld to the clip's foot): its length, its
+    // height and how far it has come (0 to 1).
     bool Settling = false;
+    f32 SettleDurationSec = 0.0f;
+    f32 SettleHeightM = 0.0f;
+    f32 SettleProgress = 0.0f;
+    // How far a foot pinned while the body stands is turned flat on its ball (0 = the clip's pitch, 1 = flat).
+    f32 FlattenWeight = 0.0f;
 };
 
 // Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).
@@ -168,6 +181,9 @@ struct LocomotionAdjustmentState {
     // 0 standing to 1 crouched, with its spring velocity.
     f32 Crouch = 0.0f;
     f32 CrouchVelocityPerSec = 0.0f;
+    // How far the hips sink so the legs reach feet pinned while the body stands, with its spring velocity.
+    f32 PinnedHipsDropM = 0.0f;
+    f32 PinnedHipsDropVelocityMps = 0.0f;
 };
 
 // Joint indices the adjustments touch (-1 = missing; the feature then skips that part).

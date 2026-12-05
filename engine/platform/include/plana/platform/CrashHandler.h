@@ -1,0 +1,37 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace plana::platform {
+
+struct CrashHandlerConfig {
+    // Folder for crash reports. Empty: '<repo>/scratch/crashes' when the executable runs from a source checkout,
+    // else 'crashes' next to the executable.
+    std::string ReportDirectory;
+};
+
+// Installs the process-wide crash handler; call it first thing in main() of an executable (never in plana_tests,
+// whose test framework has its own). On an unhandled crash (access violation, failed PLANA_ASSERT/PLANA_VERIFY,
+// abort, uncaught C++ exception) it prints '[FATAL][Crash]' and the callstack to stderr, writes the same text to
+// '<ReportDirectory>/<executable>_<time>_<pid>.txt', and on Windows also a minidump with the same name and '.dmp'.
+// A second call only changes the report folder. Does nothing in sanitizer builds (see IsCrashHandlerAvailable).
+void InstallCrashHandler(const CrashHandlerConfig& Config = {});
+
+// False in AddressSanitizer/ThreadSanitizer builds, whose own signal handlers report crashes instead.
+[[nodiscard]] bool IsCrashHandlerAvailable() noexcept;
+
+// The report folder in use; empty before InstallCrashHandler.
+[[nodiscard]] std::string GetCrashReportDirectory();
+
+// Callstack of the calling thread, one frame per line, innermost first, without this function and SkipFrames more
+// callers. Windows names each frame 'module!function (file:line)' from the PDBs; Linux prints 'module(+offset)',
+// which `addr2line -f -C -e <module> <offset>` turns into a function and line.
+[[nodiscard]] std::string CaptureCallstack(std::uint32_t SkipFrames = 0);
+
+// Windows: writes a minidump of this process (all threads, stacks and the memory they point at) to Path, for
+// opening with its PDBs in Visual Studio or WinDbg. Elsewhere returns false with OutError set.
+[[nodiscard]] bool WriteMinidump(std::string_view Path, std::string& OutError);
+
+}  // namespace plana::platform

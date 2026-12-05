@@ -4,6 +4,7 @@
 
 #include <array>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
@@ -151,6 +153,40 @@ struct Runtime::Impl {
         bool StreamPlaying = false;
     };
     std::unordered_map<u64, TimelineCacheEntry> Timelines;
+
+    // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
+    // start state is taken at the first tick that follows, so edits made before that tick belong to the start.
+    struct InputRecordingState {
+        bool StartPending = true;
+        u64 StartTick = 0;
+        std::string ScenePath;
+        // The loaded scene file text with the unsaved authored changes (SceneEdits) applied.
+        nlohmann::json StartScene;
+        // Domain name -> SnapshotFunction() of every tuning domain that has one.
+        nlohmann::json Tuning;
+        u64 WorldSeed = 0;
+        // Change counters at the previous recorded tick; a difference is a change the replay will not repeat.
+        u64 SceneEditRecordCount = 0;
+        u64 HotReloadEvents = 0;
+        std::vector<u64> TuningRevisions;
+        nlohmann::json UnrepeatedChanges = nlohmann::json::array();
+        InputTickLog Ticks;
+    };
+    InputRecordingState Recording;
+
+    struct ReplayState {
+        bool Active = false;
+        std::string Source;
+        InputTickLog Ticks;
+        u64 NextTick = 0;
+        // Ticks before this one run many per frame, without sound (watch_last_sec).
+        u64 FastUntilTick = 0;
+        std::string ExpectedStateHash;
+        // "idle" (never played), "playing", "finished" or "stopped", and the last finished replay's comparison.
+        std::string Phase = "idle";
+        nlohmann::json Result = nlohmann::json::object();
+    };
+    ReplayState Replay;
     bool Initialized = false;
 };
 

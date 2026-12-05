@@ -154,6 +154,14 @@ private:
         std::string& OutError
     );
 
+    // replay.save / play / status / stop (AgentReplay.cpp); Action is the part after "replay.".
+    [[nodiscard]] bool HandleReplay(
+        std::string_view Action,
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+
     // sim.step "observe": validated before stepping, built after the frames ran.
     [[nodiscard]] static bool ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError);
     [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);

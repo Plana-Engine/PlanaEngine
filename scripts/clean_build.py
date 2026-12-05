@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Lists leftovers under build/ and scratch/ with sizes (AGENTS.md rule `workflow`). It never deletes them: the
-person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
+"""Lists leftovers (git worktrees, build/ and scratch/) with sizes (AGENTS.md rule `workflow`). It never deletes
+them: the person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
 The one deletion is --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are
 removed directly (bottom-up, so nested empty folders go too) and each removed path is printed.
 
 Leftovers are:
-  - worktrees under build/ whose branch is merged into origin/main, whose upstream branch is gone (squash-merged or
-    closed PR after `git fetch --prune`), or that are detached; a worktree with uncommitted changes is always kept
+  - git worktrees wherever they are (../PlanaEngine.worktrees/<name>/, or build/ for older ones) whose branch is merged
+    into origin/main, whose upstream branch is gone (squash-merged or closed PR after `git fetch --prune`), or that
+    are detached; a worktree with uncommitted changes is always kept
   - build folders (a CMakeCache.txt inside) not touched for --build-days days (default 14), including folders of
     presets that no longer exist
   - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
     days (default 7)
 Never touched: build/quick_check/ (cloud check tools) and anything else under build/, which is listed as
-"not managed" so it stays visible. build/ holds builds only (preset folders, worktrees, quick_check); outputs go to
-the gitignored scratch/ at the repository root, which may be emptied at any time.
+"not managed" so it stays visible. build/ holds builds only (preset folders, quick_check); worktrees go next to the
+repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied at any time.
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
@@ -79,9 +80,9 @@ def git(*args: str, cwd: str | None = None) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
-def worktrees(build_dir: str) -> list[dict]:
-    """Worktrees whose folder is under build/, with branch and whether they are leftovers."""
-    found: list[dict] = []
+def worktrees() -> list[dict]:
+    """Every linked worktree (not the main checkout, not this checkout), with branch and whether it is a leftover."""
+    listed: list[dict] = []
     entry: dict = {}
     for line in git("worktree", "list", "--porcelain").splitlines() + [""]:
         if line.startswith("worktree "):
@@ -89,9 +90,10 @@ def worktrees(build_dir: str) -> list[dict]:
         elif line.startswith("branch refs/heads/"):
             entry["branch"] = line[len("branch refs/heads/") :]
         elif not line and entry:
-            if path_key(entry["path"]).startswith(path_key(build_dir) + os.sep):
-                found.append(entry)
+            listed.append(entry)
             entry = {}
+    # git lists the main checkout first.
+    found = [tree for tree in listed[1:] if path_key(tree["path"]) != path_key(REPO_ROOT)]
     main_ref = "origin/main" if git("rev-parse", "--verify", "--quiet", "origin/main") else "main"
     for tree in found:
         branch = tree["branch"]
@@ -183,9 +185,7 @@ def collect(
     """(leftovers, kept): each item has path, size and a reason."""
     leftovers: list[dict] = collect_scratch(scratch_dir, output_days, now)
     kept: list[dict] = []
-    if not os.path.isdir(build_dir):
-        return leftovers, kept
-    trees = worktrees(build_dir)
+    trees = worktrees()
     tree_paths = {path_key(t["path"]) for t in trees}
     for tree in trees:
         item = {"path": tree["path"], "size": folder_size(tree["path"]), "worktree": True}
@@ -195,6 +195,8 @@ def collect(
             leftovers.append({**item, "reason": f"worktree, {tree['reason']}"})
         else:
             kept.append({**item, "reason": f"worktree in use ({tree['branch']})"})
+    if not os.path.isdir(build_dir):
+        return leftovers, kept
     for name in sorted(os.listdir(build_dir)):
         path = os.path.join(build_dir, name)
         if path_key(path) in tree_paths:
@@ -242,8 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.warn:
         if stale_trees or total >= WARN_BYTES:
             print(
-                f"build/ and scratch/ have {format_size(total)} of leftovers ({stale_trees} finished worktrees); "
-                "run: python scripts/clean_build.py"
+                f"worktrees, build/ and scratch/ have {format_size(total)} of leftovers "
+                f"({stale_trees} finished worktrees); run: python scripts/clean_build.py"
             )
         return 0
 

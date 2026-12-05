@@ -587,18 +587,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RagdollComponent>();
 }
 
-bool PhysicsWorld::Initialize(
-    core::JobSystem& InJobSystem,
-    asset::AssetManager* InAssetManager,
-    const PhysicsWorldConfig& InConfig
-) {
-    if (Impl->Sim != nullptr) {
-        return true;
-    }
-
-    AcquireJoltGlobalTypes();
-
-    Impl->Config = InConfig;
+void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
     auto NewSim = std::make_unique<JoltSimulationState>();
     NewSim->Jobs = &InJobSystem;
     NewSim->Assets = InAssetManager;
@@ -634,6 +623,21 @@ bool PhysicsWorld::Initialize(
     NewSim->JoltSystem.SetContactListener(&NewSim->ContactCollector);
 
     Impl->Sim = std::move(NewSim);
+}
+
+bool PhysicsWorld::Initialize(
+    core::JobSystem& InJobSystem,
+    asset::AssetManager* InAssetManager,
+    const PhysicsWorldConfig& InConfig
+) {
+    if (Impl->Sim != nullptr) {
+        return true;
+    }
+
+    AcquireJoltGlobalTypes();
+
+    Impl->Config = InConfig;
+    CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO(
         "Physics",
         "Initialized Jolt PhysicsWorld (double_precision=true, deterministic={}, "
@@ -649,7 +653,7 @@ void PhysicsWorld::Shutdown() {
         return;
     }
 
-    ResetSimulationState();
+    DestroyAllBodies();
 
     Impl->Sim->JobAdapter.Shutdown();
     Impl->Sim->TempAllocator.reset();
@@ -665,6 +669,19 @@ void PhysicsWorld::ResetSimulationState() {
     if (!IsInitialized()) {
         return;
     }
+    DestroyAllBodies();
+
+    // Jolt keeps freed body IDs, broad phase tree layout and counters after bodies are destroyed, so a scene
+    // loaded after a reset would simulate differently from the same scene in a fresh world. Rebuilding the
+    // Jolt system makes every scene load start from the same physics state (input replays depend on this).
+    core::JobSystem* const Jobs = Impl->Sim->Jobs;
+    asset::AssetManager* const Assets = Impl->Sim->Assets;
+    Impl->Sim->JobAdapter.Shutdown();
+    Impl->Sim.reset();
+    CreateSimulationState(*Jobs, Assets);
+}
+
+void PhysicsWorld::DestroyAllBodies() {
     JoltSimulationState& Sim = *Impl->Sim;
 
     DestroyAllTrackedRagdolls(Sim);

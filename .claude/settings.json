@@ -10,6 +10,9 @@
       "Bash(git branch -D claude/:*)",
       "Bash(git push -u origin claude/:*)",
       "Bash(git push origin claude/:*)"
+    ],
+    "additionalDirectories": [
+      "../PlanaEngine.worktrees"
     ]
   }
 }

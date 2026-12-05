@@ -1,0 +1,160 @@
+// Agent replay.save / replay.play / replay.status / replay.stop (ARCHITECTURE 3.6, Input Replay).
+
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <format>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <string_view>
+
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/runtime/Runtime.h"
+
+namespace plana::agent {
+
+namespace {
+
+constexpr std::string_view ReplayFileSuffix = ".replay.json";
+
+// Local wall-clock time as yyyyMMdd_HHmmss, so replay file names sort by when they were saved.
+std::string MakeLocalTimeStamp() {
+    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm Local{};
+#if defined(_WIN32)
+    (void)localtime_s(&Local, &Now);
+#else
+    (void)localtime_r(&Now, &Local);
+#endif
+    return std::format(
+        "{:04}{:02}{:02}_{:02}{:02}{:02}",
+        Local.tm_year + 1900,
+        Local.tm_mon + 1,
+        Local.tm_mday,
+        Local.tm_hour,
+        Local.tm_min,
+        Local.tm_sec
+    );
+}
+
+// captures/replays/replay_<stamp>.replay.json, or with _2, _3, ... when several land in the same second.
+std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
+    const std::string Stamp = MakeLocalTimeStamp();
+    for (int Suffix = 1; Suffix < 100; ++Suffix) {
+        std::string Logical = (Suffix == 1) ? std::format("captures/replays/replay_{}.replay.json", Stamp)
+                                            : std::format("captures/replays/replay_{}_{}.replay.json", Stamp, Suffix);
+        const std::string Physical = Engine.GetVfs().ResolveMountedWritePath(Logical);
+        std::error_code Ec;
+        if (Physical.empty() || !std::filesystem::exists(Physical, Ec)) {
+            return Logical;
+        }
+    }
+    return std::format("captures/replays/replay_{}_last.replay.json", Stamp);
+}
+
+[[nodiscard]] bool EndsWith(std::string_view Text, std::string_view Suffix) noexcept {
+    return Text.size() >= Suffix.size() && Text.substr(Text.size() - Suffix.size()) == Suffix;
+}
+
+}  // namespace
+
+bool AgentDispatcher::HandleReplay(
+    std::string_view Action,
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    if (Action == "status") {
+        OutResult = TargetRuntime.InspectReplay();
+        return true;
+    }
+    if (Action == "stop") {
+        const bool WasActive = TargetRuntime.IsReplayActive();
+        TargetRuntime.StopReplay();
+        OutResult = nlohmann::json{{"stopped", WasActive}};
+        return true;
+    }
+
+    if (Action == "save") {
+        const std::string Path = (Params.contains("path") && Params["path"].is_string())
+            ? Params["path"].get<std::string>()
+            : MakeDefaultReplayPath(TargetRuntime);
+        if (!EndsWith(Path, ReplayFileSuffix)) {
+            OutError = std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path);
+            return false;
+        }
+        if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
+            OutError = std::format(
+                "'{}' is not inside a writable VFS mount; pass a logical path such as "
+                "'captures/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
+                Path
+            );
+            return false;
+        }
+        nlohmann::json Recording;
+        if (!TargetRuntime.BuildInputRecording(Recording, OutError)) {
+            return false;
+        }
+        if (!TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording))) {
+            OutError = std::format("failed to write '{}'", Path);
+            return false;
+        }
+        const u64 TickCount = Recording["tick_count"].get<u64>();
+        const f64 TimestepSec = Recording["fixed_timestep_sec"].get<f64>();
+        PLANA_LOG_INFO("Agent", "Saved {} recorded ticks to '{}'", TickCount, Path);
+        OutResult = nlohmann::json{
+            {"path", Path},
+            {"scene_path", Recording["scene_path"]},
+            {"start_tick", Recording["start_tick"]},
+            {"tick_count", TickCount},
+            {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
+            {"end_state_hash", Recording["end_state_hash"]},
+            {"unrepeated_changes", Recording["unrepeated_changes"]},
+            {"truncated", Recording.value("truncated", false)},
+        };
+        return true;
+    }
+
+    // play
+    const auto& Path = Params["path"].get_ref<const std::string&>();
+    const bool RunToEnd = Params.value("run_to_end", false);
+    if (RunToEnd && Params.contains("watch_last_sec")) {
+        OutError = "use either run_to_end (no watching) or watch_last_sec, not both";
+        return false;
+    }
+    std::string Text;
+    if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty() || !TargetRuntime.GetVfs().ReadText(Path, Text)) {
+        OutError = std::format(
+            "'{}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as "
+            "'captures/replays/<name>.replay.json'",
+            Path
+        );
+        return false;
+    }
+    const nlohmann::json Recording = nlohmann::json::parse(Text, nullptr, false);
+    if (Recording.is_discarded()) {
+        OutError = std::format("'{}' is not valid JSON", Path);
+        return false;
+    }
+    const f64 WatchLastSec = RunToEnd ? 0.0 : Params.value("watch_last_sec", -1.0);
+    if (!TargetRuntime.StartReplay(Recording, WatchLastSec, OutResult, OutError)) {
+        return false;
+    }
+    OutResult["path"] = Path;
+    if (RunToEnd) {
+        // Catch-up runs many ticks per frame, so this many frames always reach the end.
+        const u64 MaxFrames = OutResult["tick_count"].get<u64>() + 2u;
+        for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
+            if (!TargetRuntime.StepFrame()) {
+                break;
+            }
+        }
+        OutResult["status"] = TargetRuntime.InspectReplay();
+    }
+    return true;
+}
+
+}  // namespace plana::agent
