@@ -864,6 +864,7 @@ def relax_stance(hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Man
     right_foot_offset = [-0.015, 0.0, 0.06]
     foot_yaw_rad = {"left": math.radians(7.0), "right": math.radians(-12.0)}
     pelvis_tilt_rad = math.radians(3.0)
+    palm_back_rad = math.radians(15.0)
     breath_sec = 4.0
     x_axis, z_axis = [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]
 
@@ -907,6 +908,15 @@ def relax_stance(hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Man
             swing = q_mul(q_axis_angle(z_axis, sign * math.radians(2.0)), q_axis_angle(x_axis, math.radians(5.0)))
             bend = q_mul(q_axis_angle(x_axis, -math.radians(13.0)), swing)
             upper, lower, hand = q_mul(swing, upper), q_mul(bend, lower), q_mul(bend, hand)
+            # Forearm turned so both palms face the thighs, a little back (captures leave them anywhere from 20 to
+            # 50 degrees back, unevenly). Across the T-pose palm, index to little finger points back (-Z).
+            axis = q_rotate(lower, mannequin.segment_direction[(f"{side}LowerArm", f"{side}Hand")])
+            across = q_rotate(hand, [0.0, 0.0, -1.0])
+            wanted = [sign * math.sin(palm_back_rad), 0.0, -math.cos(palm_back_rad)]
+            across = v_norm(v_sub(across, v_scale(axis, v_dot(across, axis))))
+            wanted = v_norm(v_sub(wanted, v_scale(axis, v_dot(wanted, axis))))
+            twist = q_axis_angle(axis, math.atan2(v_dot(axis, v_cross(across, wanted)), v_dot(across, wanted)))
+            lower, hand = q_mul(twist, lower), q_mul(twist, hand)
             pose[f"{side}UpperArm"] = q_norm(q_mul(q_conj(world), upper))
             pose[f"{side}LowerArm"] = q_norm(q_mul(q_conj(upper), lower))
             pose[f"{side}Hand"] = q_norm(q_mul(q_conj(lower), hand))

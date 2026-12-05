@@ -147,6 +147,31 @@ class RetargetTest(unittest.TestCase):
                 toes = [math.sin(foot_yaw), 0.0, math.cos(foot_yaw)]
                 self.assertGreater(retarget.v_dot(retarget.v_norm(knee), toes), 0.95)
 
+    def test_standing_palms_face_the_thighs(self) -> None:
+        # Arms hanging down with the forearms rolled unevenly, as captures leave them: both palms end up facing the
+        # thighs, a little back, the same on both sides.
+        pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
+        z_axis, x_axis = [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]
+        pose["leftUpperArm"] = retarget.q_axis_angle(z_axis, -math.radians(80.0))
+        pose["rightUpperArm"] = retarget.q_axis_angle(z_axis, math.radians(80.0))
+        pose["leftLowerArm"] = retarget.q_axis_angle(x_axis, 0.3)
+        pose["rightLowerArm"] = retarget.q_axis_angle(x_axis, 0.8)
+        locals_ = [{bone: list(q) for bone, q in pose.items()} for _ in range(31)]
+        hips = [[0.0, self.mannequin.pelvis_height_m - 0.01, 0.0] for _ in locals_]
+        retarget.relax_stance(hips, locals_, self.mannequin, 30.0)
+        for frame in locals_:
+            backs = []
+            for side, lateral in (("left", 1.0), ("right", -1.0)):
+                hand = retarget.q_identity()
+                for bone in ("hips", "spine", "chest", "upperChest", "Shoulder", "UpperArm", "LowerArm", "Hand"):
+                    hand = retarget.q_mul(hand, frame[bone if bone[0].islower() else f"{side}{bone}"])
+                # Index to little finger across the palm; facing the thigh it points straight back.
+                across = retarget.q_rotate(hand, [0.0, 0.0, -1.0])
+                backs.append(math.degrees(math.atan2(lateral * across[0], -across[2])))
+            for back in backs:
+                self.assertAlmostEqual(back, 15.0, delta=5.0)
+            self.assertAlmostEqual(backs[0], backs[1], delta=2.0)
+
     def test_mirror(self) -> None:
         take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
         motion = retarget.retarget(take, self.mannequin)
