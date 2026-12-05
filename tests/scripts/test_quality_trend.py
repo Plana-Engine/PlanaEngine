@@ -92,6 +92,14 @@ class CodeMetrics(unittest.TestCase):
         self.assertEqual(metrics["function_size_exemptions"], 1)
         self.assertEqual(metrics["tests_per_1000_lines"], 0.8)
 
+    def test_hotspots_rank_changes_times_size(self) -> None:
+        changes = {"a.cpp": 10, "b.cpp": 2, "gone.cpp": 50}
+        lines = {"a.cpp": 500, "b.cpp": 4000}
+        ranked = trend.rank_hotspots(changes, lines, top=5)
+        self.assertEqual([h["file"] for h in ranked], ["b.cpp", "a.cpp"])
+        self.assertEqual(ranked[0]["score"], 8)
+        self.assertEqual(len(trend.rank_hotspots(changes, lines, top=1)), 1)
+
     def test_markdown_lists_regressions(self) -> None:
         period = trend.Period(datetime.date(2026, 12, 1), pull_numbers=[7])
         period.regressions = [(12, 7)]

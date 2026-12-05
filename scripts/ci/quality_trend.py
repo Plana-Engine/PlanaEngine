@@ -16,6 +16,8 @@ Columns, per period (a pull request counts in the period it was opened):
 - Later-found regressions: PRs of this period that a later PR named in a `Fixes-regression-from: #N` line
   (see AGENTS.md `workflow`). This is the only column that sees mistakes CI did not catch.
 - Failed main runs: CI runs on main pushes that failed (main was red).
+- Hotspots (below the table): source files ranked by main commits touching them in the last 28 days x their
+  current line count, the change-frequency-times-size hotspot measure that tools like CodeScene build on.
 - Code columns: the last main commit of the period. Source = C++ under engine/, games/, tools/ (tests/ apart);
   tests = TEST_CASE count under tests/; exemptions = NOLINT markers for readability-function-size.
 """
@@ -118,6 +120,36 @@ def code_metrics(root: Path) -> dict:
         "files_over_2000_lines": large_files,
         "function_size_exemptions": exemptions,
     }
+
+
+def rank_hotspots(change_counts: dict[str, int], line_counts: dict[str, int], top: int) -> list[dict]:
+    """Files ranked by commits x lines / 1000 (files that no longer exist are skipped)."""
+    ranked = [
+        {
+            "file": path,
+            "commits": commits,
+            "lines": line_counts[path],
+            "score": round(commits * line_counts[path] / 1000),
+        }
+        for path, commits in change_counts.items()
+        if path in line_counts
+    ]
+    ranked.sort(key=lambda h: (-h["score"], h["file"]))
+    return ranked[:top]
+
+
+def hotspots(days: int = 28, top: int = 10) -> list[dict]:
+    log = git("log", f"--since={days} days ago", "--format=", "--name-only", "refs/remotes/origin/main")
+    change_counts: dict[str, int] = {}
+    for path in log.splitlines():
+        if path.startswith(tuple(f"{d}/" for d in SOURCE_DIRS)) and path.endswith(SOURCE_SUFFIXES):
+            change_counts[path] = change_counts.get(path, 0) + 1
+    line_counts = {}
+    for path in change_counts:
+        file = ROOT / path
+        if file.is_file():
+            line_counts[path] = file.read_text(encoding="utf-8", errors="replace").count("\n")
+    return rank_hotspots(change_counts, line_counts, top)
 
 
 @dataclass
@@ -317,7 +349,7 @@ COLUMNS = (
 )
 
 
-def build_markdown(periods: list[Period], bucket: str) -> str:
+def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = None) -> str:
     rows = [p.row() for p in periods]
     lines = [
         f"## Code quality trend (per {bucket}, KST, report only)",
@@ -337,6 +369,15 @@ def build_markdown(periods: list[Period], bucket: str) -> str:
         lines += [f"- #{source} (opened in the period of {start}) fixed by #{fix}" for start, fix, source in found]
     else:
         lines.append("None recorded in these periods.")
+    if hot:
+        lines += [
+            "",
+            "### Hotspots (main commits in the last 28 days x lines)",
+            "",
+            "| File | Commits | Lines | Score |",
+            "|---|---:|---:|---:|",
+        ]
+        lines += [f"| `{h['file']}` | {h['commits']} | {h['lines']} | {h['score']} |" for h in hot]
     lines += [
         "",
         "A PR counts in the period it was opened. Code columns read the last main commit of the period. "
@@ -361,13 +402,15 @@ def main() -> int:
         stderr = getattr(error, "stderr", "") or ""
         print(f"quality trend: could not read git or GitHub data: {error}\n{stderr}")
         return 0
-    text = build_markdown(periods, args.bucket)
+    hot = hotspots()
+    text = build_markdown(periods, args.bucket, hot)
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:
             f.write(text + "\n")
     if args.json:
-        args.json.write_text(json.dumps([p.row() for p in periods], indent=2) + "\n", encoding="utf-8")
+        report = {"periods": [p.row() for p in periods], "hotspots": hot}
+        args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
