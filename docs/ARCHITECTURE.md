@@ -138,7 +138,7 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs; its `PUBLIC` links are what game code can include |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |

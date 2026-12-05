@@ -10,6 +10,7 @@
 
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/GameInspect.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -151,7 +152,7 @@ void FireProjectiles(gameplay::GameModuleContext& Context, const gameplay::GameS
         const core::Vec3 Forward = CameraTransform.GetForward();
         Shots.push_back(
             PendingShot{
-                .Launcher = world::EntityRef{.Id = WorldRef.GetUuid(LauncherEntity), .Entity = LauncherEntity},
+                .Launcher = WorldRef.MakeRef(LauncherEntity),
                 .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
                 .VelocityMps = Forward * Launcher.LaunchSpeedMps,
                 .RadiusM = std::max(0.01f, Launcher.ProjectileRadiusM),
@@ -187,7 +188,7 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
                 !WorldRef.IsAlive(OtherEntity)) {
                 continue;
             }
-            Projectile->FirstHit = world::EntityRef{.Id = WorldRef.GetUuid(OtherEntity), .Entity = OtherEntity};
+            Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
             // The contact normal points from EntityA to EntityB: the debris flies back out of the other body.
             const core::Vec3 AwayFromSurface =
                 (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
@@ -197,10 +198,6 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
             }
         }
     }
-}
-
-[[nodiscard]] nlohmann::json PositionToJson(const core::WorldPosition64& Position) {
-    return nlohmann::json::array({Position.X, Position.Y, Position.Z});
 }
 
 }  // namespace
@@ -278,17 +275,12 @@ nlohmann::json FirstPersonSampleModule::Inspect(const gameplay::GameModuleContex
         return Json;
     }
     world::World& WorldRef = *Context.ActiveWorld;
-    const auto NameOf = [&WorldRef](world::EntityId Entity) {
-        const world::NameComponent* EntityName =
-            Entity.IsValid() && WorldRef.IsAlive(Entity) ? WorldRef.TryGet<world::NameComponent>(Entity) : nullptr;
-        return EntityName != nullptr ? EntityName->Name : std::string{};
-    };
 
     nlohmann::json Launchers = nlohmann::json::array();
     WorldRef.EachDeterministic<ProjectileLauncherComponent>([&](world::EntityId Entity,
                                                                 const ProjectileLauncherComponent& Launcher) {
         Launchers.push_back({
-            {"name", NameOf(Entity)},
+            {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
             {"enabled", Launcher.Enabled},
             {"shots_fired", Launcher.ShotsFired},
             {"cooldown_remaining_sec", Launcher.CooldownRemainingSec},
@@ -302,11 +294,11 @@ nlohmann::json FirstPersonSampleModule::Inspect(const gameplay::GameModuleContex
                 return;
             }
             Projectiles.push_back({
-                {"name", NameOf(Entity)},
-                {"launcher", NameOf(Projectile.Launcher.Entity)},
-                {"position", PositionToJson(Transform.Position)},
+                {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
+                {"launcher", gameplay::EntityNameOrEmpty(WorldRef, Projectile.Launcher.Entity)},
+                {"position", gameplay::WorldPositionToJson(Transform.Position)},
                 {"remaining_lifetime_sec", Projectile.RemainingLifetimeSec},
-                {"first_hit", NameOf(Projectile.FirstHit.Entity)},
+                {"first_hit", gameplay::EntityNameOrEmpty(WorldRef, Projectile.FirstHit.Entity)},
             });
         }
     );
