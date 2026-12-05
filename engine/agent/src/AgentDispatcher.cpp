@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "JsonRpcErrorCodes.h"
+#include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/BuildInfo.h"
@@ -366,13 +367,6 @@ bool ResolveTargetEntity(
         return true;
     }
 
-    // EntityId is a slot number valid only inside this process (ARCHITECTURE.md 3.5): agents address entities by
-    // uuid (or a unique name), never by a number they kept from an earlier response.
-    if (Params.contains("entity_id")) {
-        OutError = "'entity_id' is not accepted; address the entity by 'uuid' (or a unique 'name')";
-        return false;
-    }
-
     if (Params.contains("name") && !Params["name"].is_null()) {
         if (!Params["name"].is_string()) {
             OutError = "'name' must be a string";
@@ -584,6 +578,16 @@ bool AgentDispatcher::InvokeMethod(
     // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
     if (!Params.is_object()) {
         OutErrorMessage = std::format("{} params must be a JSON object", Canonical);
+        return false;
+    }
+    const AgentToolSpecification* Tool = FindTool(Canonical);
+    if (Tool == nullptr) {
+        OutErrorCode = RpcMethodNotFound;
+        OutErrorMessage = std::format("Unknown RPC method '{}'", Method);
+        return false;
+    }
+    if (!CheckJsonAgainstSchema(Params, Tool->InputSchema, "params", OutErrorMessage)) {
+        OutErrorMessage = std::format("{}: {}", Canonical, OutErrorMessage);
         return false;
     }
 
@@ -833,7 +837,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
     }
 
     const bool HasEntityTarget = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
-        Params.contains("entity_id") || (Params.contains("name") && !Params["name"].is_null());
+        (Params.contains("name") && !Params["name"].is_null());
 
     if (HasEntityTarget) {
         world::World& WorldRef = TargetRuntime.GetWorld();
@@ -1891,7 +1895,7 @@ bool AgentDispatcher::HandleTimeline(
     world::World& WorldRef = TargetRuntime.GetWorld();
     // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};
-    const bool Explicit = (Params.contains("uuid") && !Params["uuid"].is_null()) || Params.contains("entity_id") ||
+    const bool Explicit = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
         (Params.contains("name") && !Params["name"].is_null());
     if (Explicit) {
         if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
@@ -2824,6 +2828,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 break;
         }
     }
+    for (AgentToolSpecification& Tool : Tools) {
+        CloseObjectSchemas(Tool.InputSchema);
+    }
     return Tools;
 }
 
@@ -2831,6 +2838,18 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
 std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
     return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
+}
+
+const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view RpcMethod) {
+    // Game modules register components at startup, so the catalog (whose component schemas follow the registry) is
+    // rebuilt only when the number of registered components changes.
+    const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
+    if (CachedToolCatalog.empty() || CachedToolCatalogComponentCount != ComponentCount) {
+        CachedToolCatalog = BuildToolCatalog();
+        CachedToolCatalogComponentCount = ComponentCount;
+    }
+    const auto It = std::ranges::find(CachedToolCatalog, RpcMethod, &AgentToolSpecification::RpcMethod);
+    return It == CachedToolCatalog.end() ? nullptr : &*It;
 }
 
 std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {

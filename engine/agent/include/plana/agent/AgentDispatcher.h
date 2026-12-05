@@ -80,6 +80,9 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    // The catalog entry for an RPC method (its InputSchema checks the params), or null for an unknown method.
+    [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view RpcMethod);
+
     [[nodiscard]] bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSubsystemInspect(
         const nlohmann::json& Params,
@@ -167,6 +170,8 @@ private:
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
     bool QuitRequested = false;
+    std::vector<AgentToolSpecification> CachedToolCatalog;
+    usize CachedToolCatalogComponentCount = 0;
 };
 
 }  // namespace plana::agent

@@ -1042,6 +1042,49 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     Engine.Shutdown();
 }
 
+TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "[agent][guardrails]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("params");
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        OutError.clear();
+        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+    };
+    std::string Error;
+    REQUIRE(Invoke("entity.spawn", {{"name", "Crate"}}, Error));
+
+    // A misspelled filter used to be ignored and returned every entity; now it names the key and the allowed ones.
+    CHECK_FALSE(Invoke("world.query", {{"with_component", {"Transform"}}}, Error));
+    CHECK(Error.find("'with_component'") != std::string::npos);
+    CHECK(Error.find("with_components") != std::string::npos);
+    CHECK(Invoke("world.query", {{"with_components", {"Transform"}}}, Error));
+
+    // Nested objects, value types and ranges are checked too.
+    CHECK_FALSE(Invoke("sim.step", {{"frames", 1}, {"observe", {{"entity", true}}}}, Error));
+    CHECK(Error.find("params.observe") != std::string::npos);
+    CHECK_FALSE(Invoke("sim.step", {{"frames", "1"}}, Error));
+    CHECK(Error.find("params.frames") != std::string::npos);
+    CHECK_FALSE(Invoke("sim.set_speed", {{"speed", 9.0}}, Error));
+    CHECK_FALSE(Invoke("perf.snapshot", {{"anything", 1}}, Error));
+
+    // The MCP catalog shows the same closed objects, so clients see which keys exist.
+    for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
+        INFO("tool " << Tool.McpName);
+        CHECK(Tool.InputSchema.value("additionalProperties", true) == false);
+    }
+
+    Engine.Shutdown();
+}
+
 namespace {
 
 // A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X under
