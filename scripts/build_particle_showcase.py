@@ -5,12 +5,25 @@ Output (deterministic, re-runnable):
   content/models/particle_showcase_glass/particle_showcase_glass.gltf + .bin
   content/scenes/particle_showcase.scene.json
 
-The scene shows the sample effects in content/particles/showcase/ at dusk in light haze, left to right:
+The scene shows the sample effects in content/particles/showcase/ at dusk in light haze, in three rows.
+Front row, the elements (left to right):
+  - water_fountain.particle.json  a stretched water jet and drops falling under gravity, with lit mist
+  - fire_pillar.particle.json     a tall flipbook flame column over a bright core, with rising sparks
+  - metal_shards.particle.json    spinning lit metal shards with glints and a flash, bursting again every 1.8 s
+  - falling_leaves.particle.json  lit leaves drifting down from a tree, turning as they fall
+  - earth_rubble.particle.json    rock chunks thrown up with a cloud of brown dust, every 2.2 s
+Middle row:
   - campfire.particle.json        flipbook flames (additive), stretched embers, lit smoke; a warm point light
   - welding_sparks.particle.json  stretched sparks falling under gravity, with a flash
   - magic_aura.particle.json      spinning stars over soft glow dots (sort_priority 1); a green point light
   - steam_vent.particle.json      lit steam behind a glass pane (transparent surface and particles sorted together)
   - dust_motes.particle.json      lit motes drifting over the whole set, caught by the lights and the haze
+Back row:
+  - smoke_plume.particle.json     a dark lit smoke column that thins and lightens as it rises
+  - explosion.particle.json       flash, flipbook fireball, sparks, debris and smoke, every 3 s
+  - blood_splatter.particle.json  stretched droplets, chunks and mist from a target dummy, every 1.6 s
+In the sky, fireworks.particle.json: red, gold and blue shells of stretched sparks and glitter, each on its own
+burst interval.
 The effects are hand-written files; this script only places them. The glass pane is one double-sided quad with an
 alpha-blended material (cooked key engine://models/particle_showcase_glass/mesh_0, material mat_0).
 
@@ -157,8 +170,8 @@ def prop(index, name, shape, position, scale, tint):
 
 
 def build_scene():
-    eye = (0.0, 2.6, 9.5)
-    target = (0.0, 1.2, 0.0)
+    eye = (0.0, 4.2, 16.0)
+    target = (0.0, 2.6, -2.0)
     glass = {
         "uuid": uuid(20),
         "name": "GlassPane",
@@ -186,7 +199,7 @@ def build_scene():
                 "Camera": {
                     "exposure_ev100": 5.5,
                     "far_plane": 300.0,
-                    "fov_y_degrees": 50.0,
+                    "fov_y_degrees": 55.0,
                     "near_plane": 0.1,
                     "primary": True,
                 },
@@ -216,7 +229,7 @@ def build_scene():
                 },
             },
         },
-        prop(3, "Ground", "plane", (0.0, 0.0, 0.0), (30.0, 1.0, 30.0), (0.32, 0.3, 0.28, 1.0)),
+        prop(3, "Ground", "plane", (0.0, 0.0, 0.0), (60.0, 1.0, 60.0), (0.32, 0.3, 0.28, 1.0)),
         prop(4, "FirePit", "cylinder", (-5.0, 0.05, 0.0), (1.0, 0.1, 1.0), (0.12, 0.1, 0.09, 1.0)),
         prop(5, "Anvil", "box", (-1.7, 0.45, 0.0), (0.6, 0.9, 0.4), (0.18, 0.18, 0.2, 1.0)),
         prop(6, "AuraPlinth", "cylinder", (1.7, 0.1, 0.0), (1.4, 0.2, 1.4), (0.35, 0.38, 0.42, 1.0)),
@@ -229,6 +242,24 @@ def build_scene():
         point_light(15, "FireLight", (-5.0, 0.7, 0.0), (1.0, 0.55, 0.25), 3000.0, 8.0),
         point_light(16, "AuraLight", (1.7, 0.9, 0.0), (0.4, 1.0, 0.6), 600.0, 4.0),
         glass,
+        prop(21, "FountainBasin", "cylinder", (-6.0, 0.15, 3.5), (1.4, 0.3, 1.4), (0.4, 0.42, 0.45, 1.0)),
+        prop(22, "Brazier", "cylinder", (-3.0, 0.1, 3.5), (0.9, 0.2, 0.9), (0.15, 0.12, 0.1, 1.0)),
+        prop(23, "Grinder", "box", (0.0, 0.4, 3.5), (0.5, 0.8, 0.5), (0.25, 0.26, 0.3, 1.0)),
+        prop(24, "TreeTrunk", "cylinder", (3.0, 1.4, 3.0), (0.3, 2.8, 0.3), (0.3, 0.2, 0.12, 1.0)),
+        prop(25, "TreeCrown", "sphere", (3.0, 3.4, 3.0), (2.2, 1.6, 2.2), (0.2, 0.35, 0.12, 1.0)),
+        prop(26, "Crater", "cylinder", (6.0, 0.02, 3.5), (1.6, 0.04, 1.6), (0.22, 0.16, 0.11, 1.0)),
+        prop(27, "BurntCrate", "box", (-5.0, 0.2, -5.0), (0.8, 0.4, 0.8), (0.08, 0.07, 0.07, 1.0)),
+        prop(28, "TargetDummy", "capsule", (5.0, 0.9, -5.0), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
+        effect(30, "water_fountain", (-6.0, 0.35, 3.5)),
+        effect(31, "fire_pillar", (-3.0, 0.2, 3.5)),
+        effect(32, "metal_shards", (0.0, 0.85, 3.5)),
+        effect(33, "falling_leaves", (3.0, 3.0, 3.5)),
+        effect(34, "earth_rubble", (6.0, 0.05, 3.5)),
+        effect(35, "smoke_plume", (-5.0, 0.4, -5.0)),
+        effect(36, "explosion", (0.0, 0.6, -5.0)),
+        effect(37, "blood_splatter", (5.0, 1.3, -4.7), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, 1.0))),
+        effect(38, "fireworks", (0.0, 10.0, -12.0)),
+        point_light(39, "PillarLight", (-3.0, 1.2, 3.5), (1.0, 0.55, 0.25), 2500.0, 7.0),
     ]
     scene = {"scene_name": "particle_showcase", "schema_version": 3, "entities": entities}
     with open(SCENE_PATH, "w", encoding="utf-8", newline="\n") as handle:

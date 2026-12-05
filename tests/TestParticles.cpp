@@ -342,6 +342,44 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[part
     CHECK(Simulation.GetLiveParticleCount() == 17u);
 }
 
+TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[particles][world]") {
+    world::World SimWorld;
+    world::ParticleSimulation Simulation;
+    LoadEffect(
+        Simulation,
+        OneEmitterEffect(
+            {{"burst_count", 5}, {"burst_interval_sec", 0.5}, {"duration_sec", 1.0}},
+            nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 0.25}}})
+        )
+    );
+    // On an entity: a burst when it starts emitting, then every interval while enabled.
+    const world::EntityId Entity = AddEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1, 0.25f);
+    REQUIRE(Simulation.GetEntityInstances().size() == 1u);
+    CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 5u);
+    StepFrames(Simulation, SimWorld, 1, 0.25f);
+    CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 5u);
+    StepFrames(Simulation, SimWorld, 4, 0.25f);
+    CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 15u);
+    SimWorld.TryGet<world::ParticleEffectComponent>(Entity)->Enabled = false;
+    StepFrames(Simulation, SimWorld, 4, 0.25f);
+    CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 15u);
+
+    // Played: the burst at Play restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec.
+    // The instance ends once the last particles' lifetime has passed.
+    gameplay::GameParticles(Simulation).Play(TestEffectPath, core::WorldPosition64{}, core::Vec3{0.0f, 1.0f, 0.0f});
+    StepFrames(Simulation, SimWorld, 3, 0.25f);
+    REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
+    CHECK(Simulation.GetPlayedInstances().front().GetSpawnedTotal() == 10u);
+    StepFrames(Simulation, SimWorld, 3, 0.25f);
+    CHECK(Simulation.GetPlayedInstances().empty());
+
+    CHECK(
+        ParseError(OneEmitterEffect({{"burst_interval_sec", -1.0}}, nlohmann::json::array()))
+            .find("burst_interval_sec") != std::string::npos
+    );
+}
+
 TEST_CASE("Particles: a played effect starts at its position along its direction", "[particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
@@ -559,6 +597,15 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
              "content/particles/showcase/magic_aura.particle.json",
              "content/particles/showcase/steam_vent.particle.json",
              "content/particles/showcase/dust_motes.particle.json",
+             "content/particles/showcase/water_fountain.particle.json",
+             "content/particles/showcase/fire_pillar.particle.json",
+             "content/particles/showcase/metal_shards.particle.json",
+             "content/particles/showcase/falling_leaves.particle.json",
+             "content/particles/showcase/earth_rubble.particle.json",
+             "content/particles/showcase/smoke_plume.particle.json",
+             "content/particles/showcase/explosion.particle.json",
+             "content/particles/showcase/blood_splatter.particle.json",
+             "content/particles/showcase/fireworks.particle.json",
          }) {
         INFO(Relative);
         std::ifstream File(GetContentDirectory().parent_path() / Relative);
@@ -1035,7 +1082,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
     }
-    // Two seconds, so the smoke and steam have risen.
+    // Two seconds, so the smoke and steam have risen and every repeating burst has fired at least once.
     for (int Frame = 0; Frame < 120; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
@@ -1045,7 +1092,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
 
     // Every effect file loaded and its particles are alive on the GPU (counted a few frames late).
     const nlohmann::json Particles = Engine.Inspect()["particles"];
-    CHECK(Particles["instances"].size() == 5u);
+    CHECK(Particles["instances"].size() == 14u);
     for (const nlohmann::json& Instance : Particles["instances"]) {
         INFO(Instance["effect_path"].get<std::string>());
         CHECK(Instance["live_particles"].get<u64>() > 0u);

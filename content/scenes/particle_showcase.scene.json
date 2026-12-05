@@ -10,7 +10,7 @@
         "Camera": {
           "exposure_ev100": 5.5,
           "far_plane": 300.0,
-          "fov_y_degrees": 50.0,
+          "fov_y_degrees": 55.0,
           "near_plane": 0.1,
           "primary": true
         },
@@ -18,8 +18,8 @@
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [0.0, 2.6, 9.5],
-          "rotation": [0.0, 0.0, 0.9973252, -0.0730924],
+          "position": [0.0, 4.2, 16.0],
+          "rotation": [0.0, 0.0, 0.9990177, -0.0443134],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -68,7 +68,7 @@
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [30.0, 1.0, 30.0]
+          "scale": [60.0, 1.0, 60.0]
         }
       }
     },
@@ -333,6 +333,400 @@
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [5.0, 0.0, 1.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "FountainBasin",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c15",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.4, 0.42, 0.45, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-6.0, 0.15, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.3, 1.4]
+        }
+      }
+    },
+    {
+      "name": "Brazier",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c16",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.15, 0.12, 0.1, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-3.0, 0.1, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.9, 0.2, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Grinder",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c17",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.25, 0.26, 0.3, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.4, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.8, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TreeTrunk",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c18",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [3.0, 1.4, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.3, 2.8, 0.3]
+        }
+      }
+    },
+    {
+      "name": "TreeCrown",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c19",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/sphere",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.2, 0.35, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [3.0, 3.4, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.2, 1.6, 2.2]
+        }
+      }
+    },
+    {
+      "name": "Crater",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1a",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.22, 0.16, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [6.0, 0.02, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.6, 0.04, 1.6]
+        }
+      }
+    },
+    {
+      "name": "BurntCrate",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1b",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.08, 0.07, 0.07, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-5.0, 0.2, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.8, 0.4, 0.8]
+        }
+      }
+    },
+    {
+      "name": "TargetDummy",
+      "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1c",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/capsule",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.55, 0.45, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [5.0, 0.9, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 1.8, 0.5]
+        }
+      }
+    },
+    {
+      "name": "water_fountain",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c1e",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/water_fountain.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-6.0, 0.35, 3.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "fire_pillar",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c1f",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/fire_pillar.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-3.0, 0.2, 3.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "metal_shards",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c20",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/metal_shards.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.85, 3.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "falling_leaves",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c21",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/falling_leaves.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [3.0, 3.0, 3.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "earth_rubble",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c22",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/earth_rubble.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [6.0, 0.05, 3.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "smoke_plume",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c23",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/smoke_plume.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-5.0, 0.4, -5.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "explosion",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c24",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/explosion.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 0.6, -5.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "blood_splatter",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c25",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/blood_splatter.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [5.0, 1.3, -4.7],
+          "rotation": [0.9637149, -0.2669336, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "fireworks",
+      "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c26",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/fireworks.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [0.0, 10.0, -12.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "PillarLight",
+      "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c27",
+      "components": {
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.55, 0.25],
+          "enabled": true,
+          "intensity_lm": 2500.0,
+          "range_m": 7.0,
+          "volumetric_scale": 1.0
+        },
+        "Transform": {
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [-3.0, 1.2, 3.5],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
