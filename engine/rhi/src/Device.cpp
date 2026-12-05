@@ -2941,24 +2941,6 @@ void Device::UnregisterBindlessShadowArray(u32 BindlessIndex) {
     }
 }
 
-u32 Device::CollectGarbage() {
-    if (!IsInitialized() || Impl->FrameActive) {
-        return 0;
-    }
-    return FlushDeferredGarbage(*Impl, GetCompletedTimelineValue(), false);
-}
-
-u32 Device::GetPendingDeletionCount() const noexcept {
-    if (!Impl) {
-        return 0;
-    }
-    return static_cast<u32>(Impl->PendingDeletions.size() + Impl->PendingBindlessFrees.size());
-}
-
-u32 Device::GetFreeBindlessTextureSlotCount() const noexcept {
-    return Impl ? static_cast<u32>(Impl->FreeBindlessTextureSlots.size()) : 0u;
-}
-
 u32 Device::RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHandle Sampler) {
     const TextureSlot* FoundTexture = Impl->FindTexture(ArrayTexture);
     const SamplerSlot* FoundSampler = Impl->FindSampler(Sampler);
