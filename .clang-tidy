@@ -1,5 +1,7 @@
 # clang-analyzer-deadcode.DeadStores is off: release builds compile asserts out, which turns every assert-only
 # `const bool Ok = ...` into a "dead store".
+# clang-analyzer-unix.BlockInCriticalSection is off: it loses track of the unlock inside MSVC's std::future::get and
+# then reports every later recv/sleep as "blocking inside a critical section". The TSan CI job checks real locking.
 Checks: >
   -*,
   bugprone-*,
@@ -7,6 +9,7 @@ Checks: >
   clang-analyzer-*,
   -clang-analyzer-optin.*,
   -clang-analyzer-deadcode.DeadStores,
+  -clang-analyzer-unix.BlockInCriticalSection,
   cppcoreguidelines-init-variables,
   cppcoreguidelines-pro-type-member-init,
   cppcoreguidelines-slicing,
