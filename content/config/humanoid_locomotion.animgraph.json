@@ -182,6 +182,7 @@
         "foot_velocity_weight": 1.0,
         "hips_velocity_weight": 1.0,
         "min_cost_improvement": 0.25,
+        "past_trajectory_weight": 0.0,
         "search_interval_sec": 0.1,
         "trajectory_direction_weight": 1.5,
         "trajectory_position_weight": 1.0,
