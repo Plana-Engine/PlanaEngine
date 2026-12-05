@@ -1,81 +1,174 @@
-# Enforces PlanaEngine's strict one-way module dependency DAG at CMake configure time.
-# Matches docs/ARCHITECTURE.md §2 for both built and planned modules,
-# plus content-layer targets (games/*) that must only reach the engine through
-# runtime/gameplay/cli_lib.
+# The one list of which engine modules each target may depend on (docs/ARCHITECTURE.md 2.1 shows the same sets,
+# checked below). Three layers keep code, this list and the doc in step:
+#   1. Every module links PRIVATE by default and PUBLIC only what its public headers include, so the compiler
+#      refuses an #include from a module the target does not link (the header is not on its include path).
+#   2. Each engine/tools target must link exactly the modules listed here (existing targets only; planned ones
+#      such as plana::ai are skipped until they exist), so this list is the real dependency graph.
+#   3. The 2.1 table must list the same dependencies for every target here.
+# Content-layer targets (games/*) may link a subset of their list; see the end of this file.
 
-function(_plana_assert_allowed_deps TARGET_NAME)
-    if(NOT TARGET "${TARGET_NAME}")
-        return()
-    endif()
+# "<target>|<dependency> <dependency> ..." in layer order: a target lists only entries above it (checked), so the
+# graph has no cycles. The 2.1 table's dependency cells stay ASCII (CMake regex reads bytes).
+set(_plana_module_dependencies
+    "plana::core|"
+    "plana::platform|core"
+    "plana::asset|core platform"
+    "plana::rhi|core platform"
+    "plana::render|core platform asset rhi"
+    "plana::world|core platform"
+    "plana::physics|core platform asset world"
+    "plana::anim|core platform asset world"
+    "plana::audio|core asset"
+    "plana::ui|core platform asset"
+    "plana::ai|core world physics"
+    "plana::net|core platform world"
+    "plana::gameplay|core platform world physics anim ai"
+    "plana::runtime|core platform asset rhi render world physics anim audio gameplay ui ai net"
+    "plana::agent|core platform rhi render world physics anim runtime"
+    "plana::cooker_lib|core platform asset"
+    "plana::devtools|core platform asset rhi render world physics anim gameplay runtime agent"
+    "plana::cli_lib|core platform rhi render gameplay runtime agent devtools"
+)
 
-    set(_allowed "plana::compiler_options" ${ARGN})
+# Engine modules a target links (PRIVATE and PUBLIC), as canonical plana::<name>, existing targets only.
+function(_plana_linked_modules TARGET_NAME OUT_VAR)
     set(_raw_links "")
-
-    get_target_property(_priv_links "${TARGET_NAME}" LINK_LIBRARIES)
-    if(_priv_links)
-        list(APPEND _raw_links ${_priv_links})
-    endif()
-
-    get_target_property(_pub_links "${TARGET_NAME}" INTERFACE_LINK_LIBRARIES)
-    if(_pub_links)
-        list(APPEND _raw_links ${_pub_links})
-    endif()
+    foreach(_property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(_links "${TARGET_NAME}" ${_property})
+        if(_links)
+            list(APPEND _raw_links ${_links})
+        endif()
+    endforeach()
 
     string(JOIN ";" _joined_links ${_raw_links})
     string(REGEX MATCHALL "plana(::|_)[A-Za-z0-9_]+" _plana_tokens "${_joined_links}")
 
+    set(_linked "")
     foreach(_tok IN LISTS _plana_tokens)
         if(_tok STREQUAL "plana_devtools_lib")
             set(_canonical "plana::devtools")
         else()
             string(REGEX REPLACE "^plana_" "plana::" _canonical "${_tok}")
         endif()
+        if(NOT _canonical STREQUAL "plana::compiler_options" AND TARGET "${_canonical}")
+            list(APPEND _linked "${_canonical}")
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _linked)
+    set(${OUT_VAR} "${_linked}" PARENT_SCOPE)
+endfunction()
 
-        if(NOT "${_canonical}" IN_LIST _allowed)
-            string(JOIN ", " _allowed_str ${_allowed})
+# Content-layer check: TARGET_NAME may link only the listed modules (a subset is fine).
+function(_plana_assert_allowed_deps TARGET_NAME)
+    if(NOT TARGET "${TARGET_NAME}")
+        return()
+    endif()
+    _plana_linked_modules("${TARGET_NAME}" _linked)
+    foreach(_module IN LISTS _linked)
+        if(NOT "${_module}" IN_LIST ARGN)
+            string(JOIN ", " _allowed_str ${ARGN})
             message(FATAL_ERROR
                 "Module DAG violation: target '${TARGET_NAME}' links forbidden engine module "
-                "'${_canonical}'. Allowed engine dependencies: [${_allowed_str}]")
+                "'${_module}'. Allowed engine dependencies: [${_allowed_str}]")
         endif()
     endforeach()
 endfunction()
 
-_plana_assert_allowed_deps(plana_core)
-_plana_assert_allowed_deps(plana_platform   plana::core)
-_plana_assert_allowed_deps(plana_asset      plana::core plana::platform)
-_plana_assert_allowed_deps(plana_rhi        plana::core plana::platform)
-_plana_assert_allowed_deps(plana_render     plana::core plana::asset plana::rhi)
-_plana_assert_allowed_deps(plana_world      plana::core plana::platform)
-_plana_assert_allowed_deps(plana_physics    plana::core plana::asset plana::world)
-_plana_assert_allowed_deps(plana_anim       plana::core plana::asset plana::world)
-_plana_assert_allowed_deps(plana_audio      plana::core plana::platform plana::asset)
-_plana_assert_allowed_deps(plana_ui         plana::core plana::platform plana::asset)
-_plana_assert_allowed_deps(plana_ai         plana::core plana::world plana::physics)
-_plana_assert_allowed_deps(plana_net        plana::core plana::platform plana::world)
-_plana_assert_allowed_deps(plana_gameplay   plana::core plana::platform plana::world plana::physics plana::ai)
-_plana_assert_allowed_deps(plana_runtime
-    plana::core plana::platform plana::asset plana::render plana::world
-    plana::physics plana::anim plana::audio plana::ui plana::ai plana::net plana::gameplay
-)
-_plana_assert_allowed_deps(plana_agent      plana::runtime)
-_plana_assert_allowed_deps(plana_cooker_lib plana::core plana::platform plana::asset)
-_plana_assert_allowed_deps(plana_devtools_lib plana::runtime plana::render plana::agent)
-_plana_assert_allowed_deps(plana_cli_lib    plana::runtime plana::agent plana::devtools)
+# Engine/tools check: the target links exactly its listed modules that exist.
+set(_plana_module_table_targets "")
+foreach(_entry IN LISTS _plana_module_dependencies)
+    string(REPLACE "|" ";" _parts "${_entry}")
+    list(GET _parts 0 _target)
+    list(LENGTH _parts _part_count)
+    set(_allowed "")
+    if(_part_count GREATER 1)
+        list(GET _parts 1 _names)
+        string(REPLACE " " ";" _names "${_names}")
+        foreach(_name IN LISTS _names)
+            list(APPEND _allowed "plana::${_name}")
+        endforeach()
+    endif()
+    foreach(_module IN LISTS _allowed)
+        if(NOT "${_module}" IN_LIST _plana_module_table_targets)
+            message(FATAL_ERROR
+                "cmake/VerifyModuleDag.cmake: '${_target}' lists '${_module}', which is not listed above it. "
+                "Dependencies point only to earlier entries, so the graph has no cycles.")
+        endif()
+    endforeach()
+    string(REPLACE "::" "_" _key "${_target}")
+    set(_plana_allowed_${_key} "${_allowed}")
+    list(APPEND _plana_module_table_targets "${_target}")
 
-# Content layer (games/*): game rules live here and reach the engine only through
-# runtime + gameplay (+ cli_lib for the executable entry point). Every project registered by
-# plana_add_game_project() (cmake/PlanaGameProject.cmake) is checked automatically: its IGameModule
-# library may use runtime/gameplay/cli_lib, and its generated executable only that library + cli_lib.
+    if(NOT TARGET "${_target}")
+        continue()
+    endif()
+    _plana_linked_modules("${_target}" _linked)
+    set(_expected "")
+    foreach(_module IN LISTS _allowed)
+        if(TARGET "${_module}")
+            list(APPEND _expected "${_module}")
+        endif()
+    endforeach()
+    foreach(_module IN LISTS _linked)
+        if(NOT "${_module}" IN_LIST _expected)
+            message(FATAL_ERROR
+                "Module DAG violation: '${_target}' links '${_module}', which cmake/VerifyModuleDag.cmake does not "
+                "allow. Either drop the link or, if the dependency is right for the layering, add it to the list in "
+                "cmake/VerifyModuleDag.cmake and to the docs/ARCHITECTURE.md 2.1 table.")
+        endif()
+    endforeach()
+    foreach(_module IN LISTS _expected)
+        if(NOT "${_module}" IN_LIST _linked)
+            message(FATAL_ERROR
+                "Module DAG drift: cmake/VerifyModuleDag.cmake lets '${_target}' depend on '${_module}', but it does "
+                "not link it. Remove it from the list and from the docs/ARCHITECTURE.md 2.1 table.")
+        endif()
+    endforeach()
+endforeach()
+
+# The 2.1 table lists the same dependencies: rows "| `plana::<target>` | `<path>` | `<dep>`, ... | ... |".
+set(_plana_architecture_doc "${CMAKE_SOURCE_DIR}/docs/ARCHITECTURE.md")
+file(STRINGS "${_plana_architecture_doc}" _plana_table_rows REGEX "^\\| `plana::[a-z_]+` \\|")
+set(_plana_documented_targets "")
+foreach(_row IN LISTS _plana_table_rows)
+    string(REGEX MATCH "^\\| `(plana::[a-z_]+)` \\|[^|]*\\|([^|]*)\\|" _match "${_row}")
+    set(_target "${CMAKE_MATCH_1}")
+    if(NOT _target IN_LIST _plana_module_table_targets)
+        message(FATAL_ERROR
+            "docs/ARCHITECTURE.md 2.1 lists '${_target}', which cmake/VerifyModuleDag.cmake does not know.")
+    endif()
+    string(REGEX MATCHALL "`[a-z_]+`" _documented_names "${CMAKE_MATCH_2}")
+    set(_documented "")
+    foreach(_name IN LISTS _documented_names)
+        string(REPLACE "`" "" _name "${_name}")
+        list(APPEND _documented "plana::${_name}")
+    endforeach()
+    string(REPLACE "::" "_" _key "${_target}")
+    set(_listed "${_plana_allowed_${_key}}")
+    list(SORT _documented)
+    list(SORT _listed)
+    if(NOT "${_documented}" STREQUAL "${_listed}")
+        message(FATAL_ERROR
+            "docs/ARCHITECTURE.md 2.1 row '${_target}' lists [${_documented}], but cmake/VerifyModuleDag.cmake "
+            "allows [${_listed}]. Make them the same.")
+    endif()
+    list(APPEND _plana_documented_targets "${_target}")
+endforeach()
+foreach(_target IN LISTS _plana_module_table_targets)
+    if(TARGET "${_target}" AND NOT _target IN_LIST _plana_documented_targets)
+        message(FATAL_ERROR "docs/ARCHITECTURE.md 2.1 has no row for '${_target}'.")
+    endif()
+endforeach()
+
+# Content layer (games/*): game rules live here and reach the engine only through runtime + gameplay
+# (+ cli_lib for the executable entry point). Every project registered by plana_add_game_project()
+# (cmake/PlanaGameProject.cmake) is checked: its IGameModule library may use runtime/gameplay, and its generated
+# executable only that library + cli_lib.
 get_property(_plana_game_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
 foreach(_plana_project IN LISTS _plana_game_projects)
     get_property(_plana_module GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_module_target)
     get_property(_plana_exe GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_executable)
     string(REGEX REPLACE "^plana_" "plana::" _plana_module_canonical "${_plana_module}")
-    _plana_assert_allowed_deps(${_plana_module} plana::runtime plana::gameplay plana::cli_lib)
+    _plana_assert_allowed_deps(${_plana_module} plana::runtime plana::gameplay)
     _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib)
 endforeach()
-unset(_plana_game_projects)
-unset(_plana_project)
-unset(_plana_module)
-unset(_plana_exe)
-unset(_plana_module_canonical)
