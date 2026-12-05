@@ -13,7 +13,7 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
-#include "plana/games/vehicle_sandbox/VehicleSandboxModule.h"
+#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -42,11 +42,11 @@ constexpr u64 CaptureEvery = 7;
 
 struct CaptureCase {
     std::string_view ScenePath;
-    bool WithVehicleSandbox = false;
+    bool WithThirdPersonSample = false;
 };
 
-// Drives the player on foot, into the vehicle, and down the road so physics, character, vehicle and the
-// game module all run while capturing (the same opening as the M4 1,000-frame replay).
+// Looks around, jumps, presses interact and runs forward so physics, character, animation and (in the third person
+// sample) the game module all run while capturing.
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript() {
     std::vector<platform::InputFrame> Script(FrameCount);
     for (usize Index = 0; Index < Script.size(); ++Index) {
@@ -117,8 +117,8 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     static constexpr std::array<CaptureCase, 4> Cases = {{
-        {.ScenePath = "game://scenes/m4_vehicle_sandbox.scene.json", .WithVehicleSandbox = true},
-        {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json", .WithVehicleSandbox = true},
+        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true},
+        {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json"},
         {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
         // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
         {.ScenePath = "engine://scenes/m8_stage_timeline.scene.json"},
@@ -130,9 +130,9 @@ TEST_CASE(
 
             // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
             const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-                std::unique_ptr<games::vehicle_sandbox::VehicleSandboxModule> Module;
-                if (Case.WithVehicleSandbox) {
-                    Module = std::make_unique<games::vehicle_sandbox::VehicleSandboxModule>();
+                std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
+                if (Case.WithThirdPersonSample) {
+                    Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
                 }
                 runtime::Runtime Engine;
                 if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
