@@ -1022,8 +1022,8 @@ $RenderSandboxControls = {
 }
 
 # build/ leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
-# old captures with sizes. The header warns when they pile up; menu [5] shows the list. Nothing is deleted
-# automatically: the person checks the list and removes what they want by hand.
+# old captures with sizes. The header warns when they pile up; menu [5] shows the list. Listed leftovers are not deleted
+# automatically: the person checks the list and removes what they want by hand. Menu [5] also removes empty folders.
 # Python command line that runs clean_build.py ($null when no Python is installed).
 function Get-CleanBuildCommand {
     foreach ($Name in @("py", "python")) {
@@ -1082,7 +1082,10 @@ function Invoke-BuildCleanupMenu {
         return
     }
     $Listing | ForEach-Object { Write-Host $_ }
-    Write-Host "`n자동으로 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
+    Write-Host "`n위 목록은 자동으로 지우지 않습니다. 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
+    # Empty folders hold nothing, so they are the one thing removed directly (outside .git and git-ignored folders).
+    Write-Host "`n빈 폴더 지우기 (.git과 build 등 git이 무시하는 폴더는 건드리지 않음):" -ForegroundColor Cyan
+    Invoke-CleanBuildScript -Arguments @("--remove-empty-dirs") | ForEach-Object { Write-Host $_ }
     Start-BuildCleanupWarning
     Wait-ForContinue
 }
@@ -1099,7 +1102,7 @@ function Get-MainMenuItems {
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Desc = "Debug 빌드로 모든 자동 테스트를 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그 또는 릴리스를 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다. 지우지는 않습니다."; Color = "White"; Enabled = $true },
+        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다(직접 지움). 빈 폴더는 바로 지웁니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Desc = "열려 있는 3D 창을 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
 }
