@@ -487,11 +487,6 @@ void SpringBoneTuningStore::ResetDefaults() {
     ++Revision;
 }
 
-void SpringBoneTuningStore::SetParams(const SpringBoneTuningParams& NewParams) {
-    Params = NewParams;
-    ++Revision;
-}
-
 nlohmann::json SpringBoneTuningStore::Inspect() const {
     nlohmann::json Out = SerializeParamsToJson(Params);
     Out["revision"] = Revision;

@@ -111,7 +111,6 @@ public:
     // --- Humanoid Avatar Metadata (.avatar.json + heuristic skeleton fallback) ---
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
-    void ClearAvatarCache();
 
     // --- Mesh Assets ---
     [[nodiscard]] MeshAssetHandle RequestMeshAsync(std::string_view LogicalOrHashKey);

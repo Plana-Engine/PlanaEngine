@@ -1365,15 +1365,6 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     Impl->UnresolvedAvatarsByKey.erase(Clean);
 }
 
-void AssetManager::ClearAvatarCache() {
-    if (!IsInitialized()) {
-        return;
-    }
-    std::scoped_lock Lock(Impl->TableMutex);
-    Impl->AvatarsByKey.clear();
-    Impl->UnresolvedAvatarsByKey.clear();
-}
-
 MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey) {
     return Impl->RequestAsync(Impl->Meshes, LogicalOrHashKey, "mesh", &ParseMeshContainerFromVfs);
 }

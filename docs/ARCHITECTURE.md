@@ -74,7 +74,7 @@ flowchart TD
     subgraph HAL["Hardware Abstraction & Foundation"]
         RHI["plana::rhi<br/>(Thin Vulkan 1.3 Backend)"]
         Platform["plana::platform<br/>(SDL3 / Headless / Input / FileSystem)"]
-        Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
+        Core["plana::core<br/>(Job System / Math / Reflection / Log)"]
     end
 
     Games --> Game
@@ -129,7 +129,7 @@ flowchart TD
 
 | Target | Path | Allowed Engine Dependencies | Holds |
 | --- | --- | --- | --- |
-| `plana::core` | `engine/core` | *(none)* | Memory, jobs, `WorldPosition64`, `Uuid`, reflection |
+| `plana::core` | `engine/core` | *(none)* | Jobs, `WorldPosition64`, `Uuid`, reflection |
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
@@ -156,7 +156,6 @@ flowchart TD
 > **구현 상태 표기**: 이 절은 현재 구현과 목표 설계를 함께 기술하므로 항목마다 상태를 표기합니다. `[완료 Mn]` = 해당 마일스톤에서 구현·검증 완료, `[예정 Mn]` = 목표 설계(아직 코드 없음), `[부분]` = 일부만 구현(괄호 안에 범위 명시). 하위 항목은 별도 표기가 없으면 상위 항목의 상태를 따릅니다. 마일스톤 범위가 바뀌면 [ROADMAP.md](ROADMAP.md)와 함께 갱신합니다.
 
 ### 3.1 `plana::core` (기반 계층) `[완료 M0~M3]`
-- **메모리 관리**: 오버플로 검증이 내장된 프레임 선형 할당자(Linear/Frame Allocator), 점유 비트셋(`OccupancyBits`) 기반으로 Debug/Release 모두에서 이중 해제·외부 포인터 해제를 차단하고 활성 슬롯 소멸자를 결정적으로 호출하는 풀 할당자(`PoolAllocator`), 가상 메모리 예약 기반 컨테이너로 힙 단편화를 최소화합니다.
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스). M0에서는 안전하게 검증된 Mutex 보호 Work-Stealing + `JobCounter`로 시작하고, 프로파일링 병목 시 내부 큐만 Lock-Free로 무중단 교체합니다. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
 - **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다. 정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.

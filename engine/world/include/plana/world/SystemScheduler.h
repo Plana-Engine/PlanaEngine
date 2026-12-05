@@ -102,9 +102,6 @@ public:
 
     // Resolved order of a stage (empty until Build() succeeds).
     [[nodiscard]] std::vector<std::string> GetStageOrder(SystemStage Stage) const;
-    [[nodiscard]] const std::string& GetLastBuildError() const noexcept {
-        return LastBuildError;
-    }
 
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] nlohmann::json Inspect() const;

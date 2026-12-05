@@ -58,22 +58,6 @@ void Profiler::PlotValue([[maybe_unused]] const char* PlotName, [[maybe_unused]]
 #endif
 }
 
-void Profiler::PlotValueInt([[maybe_unused]] const char* PlotName, [[maybe_unused]] i64 Value) noexcept {
-#if defined(PLANA_ENABLE_TRACY)
-    if (PlotName != nullptr) {
-        TracyCPlotI(PlotName, Value);
-    }
-#endif
-}
-
-void Profiler::EmitMessage([[maybe_unused]] std::string_view Text) noexcept {
-#if defined(PLANA_ENABLE_TRACY)
-    if (!Text.empty()) {
-        TracyCMessage(Text.data(), Text.size());
-    }
-#endif
-}
-
 #if defined(PLANA_ENABLE_TRACY)
 
 static_assert(sizeof(ProfileSourceLocation) == sizeof(___tracy_source_location_data));
@@ -96,13 +80,6 @@ ProfileScopeGuard::ProfileScopeGuard(const ProfileSourceLocation* Location) noex
 ProfileScopeGuard::~ProfileScopeGuard() noexcept {
     const TracyCZoneCtx Zone{.id = Context.Id, .active = Context.Active};
     ___tracy_emit_zone_end(Zone);
-}
-
-void ProfileScopeGuard::SetDynamicText(std::string_view Text) noexcept {
-    if (!Text.empty() && Context.Active != 0) {
-        const TracyCZoneCtx Zone{.id = Context.Id, .active = Context.Active};
-        ___tracy_emit_zone_text(Zone, Text.data(), Text.size());
-    }
 }
 
 #endif

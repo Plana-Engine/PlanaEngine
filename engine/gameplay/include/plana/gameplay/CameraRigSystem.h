@@ -39,7 +39,6 @@ struct CameraTuningParams {
 
     f32 ProbeSphereRadiusM = 0.22f;
     f32 MinWallClearanceDistanceM = 0.45f;
-    f32 CollisionPullInRate = 42.0f;
     f32 CollisionRecoverRate = 7.5f;
 
     core::Degrees PitchMinDeg{-52.0f};

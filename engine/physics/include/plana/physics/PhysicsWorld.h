@@ -70,7 +70,6 @@ public:
     void BindWorldLifecycle(world::World& TargetWorld);
 
     void SetGravity(const core::Vec3& Gravity);
-    [[nodiscard]] core::Vec3 GetGravity() const noexcept;
 
     [[nodiscard]] SurfaceMaterialTable& GetSurfaces() noexcept;
     [[nodiscard]] const SurfaceMaterialTable& GetSurfaces() const noexcept;
@@ -146,12 +145,6 @@ public:
     [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
     struct ImplState;
-    [[nodiscard]] ImplState* GetInternalState() noexcept {
-        return Impl.get();
-    }
-    [[nodiscard]] const ImplState* GetInternalState() const noexcept {
-        return Impl.get();
-    }
 
 private:
     std::unique_ptr<ImplState> Impl;

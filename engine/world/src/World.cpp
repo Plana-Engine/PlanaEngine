@@ -340,14 +340,6 @@ LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
     return AssignedId;
 }
 
-WorldLifecycleSubscription World::SubscribeEntityCreated(WorldEntityCallback Callback) {
-    const LifecycleHookId Id = AddOnEntityCreated(std::move(Callback));
-    if (Id == 0) {
-        return {};
-    }
-    return {AliveToken, Id};
-}
-
 WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
     const LifecycleHookId Id = AddOnEntityDestroyed(std::move(Callback));
     if (Id == 0) {

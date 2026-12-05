@@ -11,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "ProcessSpawn.h"
 #include "plana/core/AsciiText.h"
 #include "plana/platform/Process.h"
 
@@ -132,16 +133,6 @@ std::string FindExecutableOnPath(std::string_view Name) {
 #if defined(_WIN32)
 
 namespace {
-
-[[nodiscard]] std::wstring Utf8ToWide(std::string_view Text) {
-    if (Text.empty()) {
-        return {};
-    }
-    const int Needed = MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), nullptr, 0);
-    std::wstring Out(static_cast<std::size_t>(Needed), L'\0');
-    (void)MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), Out.data(), Needed);
-    return Out;
-}
 
 void CloseHandleIfValid(HANDLE& Handle) noexcept {
     if (Handle != nullptr && Handle != INVALID_HANDLE_VALUE) {
@@ -442,15 +433,7 @@ struct ChildProcess::ImplState {
         (void)posix_spawnattr_setpgroup(&Attributes, 0);
 
         std::vector<std::string> Storage;
-        Storage.reserve(Request.Arguments.size() + 1u);
-        Storage.push_back(Request.ExecutablePath);
-        Storage.insert(Storage.end(), Request.Arguments.begin(), Request.Arguments.end());
-        std::vector<char*> Argv;
-        Argv.reserve(Storage.size() + 1u);
-        for (std::string& Item : Storage) {
-            Argv.push_back(Item.data());
-        }
-        Argv.push_back(nullptr);
+        const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
 
         const bool SearchPath = Request.ExecutablePath.find('/') == std::string::npos;
         const int Result = SearchPath

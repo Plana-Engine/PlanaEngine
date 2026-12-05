@@ -1520,13 +1520,13 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
     Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::Input,
-        [this](const runtime::FrameContext&, core::JobSystem&, core::LinearAllocator&) {
+        [this](const runtime::FrameContext&, core::JobSystem&) {
             Impl->OnInputStage();
         }
     );
     Impl->RenderSyncCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::RenderSync,
-        [this](const runtime::FrameContext& Context, core::JobSystem&, core::LinearAllocator&) {
+        [this](const runtime::FrameContext& Context, core::JobSystem&) {
             Impl->OnRenderSyncStage(Context);
         }
     );

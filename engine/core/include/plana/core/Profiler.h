@@ -1,26 +1,14 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/core/Types.h"
 
 namespace plana::core {
 
 class Profiler {
 public:
-    [[nodiscard]] static constexpr bool IsCompileTimeEnabled() noexcept {
-#if defined(PLANA_ENABLE_TRACY)
-        return true;
-#else
-        return false;
-#endif
-    }
-
     static void MarkFrameEnd(const char* FrameName = nullptr) noexcept;
     static void SetThreadName(const char* ThreadName) noexcept;
     static void PlotValue(const char* PlotName, f64 Value) noexcept;
-    static void PlotValueInt(const char* PlotName, i64 Value) noexcept;
-    static void EmitMessage(std::string_view Text) noexcept;
 };
 
 #if defined(PLANA_ENABLE_TRACY)
@@ -43,8 +31,6 @@ public:
 
     ProfileScopeGuard(const ProfileScopeGuard&) = delete;
     ProfileScopeGuard& operator=(const ProfileScopeGuard&) = delete;
-
-    void SetDynamicText(std::string_view Text) noexcept;
 
 private:
     struct RawZoneContext {

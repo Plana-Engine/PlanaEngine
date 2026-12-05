@@ -18,7 +18,6 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
-#include "plana/core/Memory.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -180,16 +179,11 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     for (FrameStage Stage : AllStages) {
         EngineRuntime.RegisterStageCallback(
             Stage,
-            [Stage, &RecordedStages, &ParallelPhysicsWork](
-                const plana::runtime::FrameContext& Context,
-                plana::core::JobSystem& Jobs,
-                plana::core::LinearAllocator& FrameArena
-            ) {
+            [Stage,
+             &RecordedStages,
+             &ParallelPhysicsWork](const plana::runtime::FrameContext& Context, plana::core::JobSystem& Jobs) {
                 (void)Context;
                 RecordedStages.push_back(Stage);
-
-                auto Scratch = FrameArena.AllocateSpan<plana::u64>(64);
-                REQUIRE(Scratch.size() == 64);
 
                 if (Stage == FrameStage::Physics) {
                     auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
@@ -700,7 +694,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, n
 
     EngineRuntime.RegisterStageCallback(
         FrameStage::PrePhysics,
-        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
             if (Context.FrameIndex == 0) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }
@@ -780,7 +774,7 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     // Frames 1 and 3 stall past the threshold; the others run in well under a millisecond headless.
     EngineRuntime.RegisterStageCallback(
         plana::runtime::FrameStage::PrePhysics,
-        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
             if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }

@@ -239,8 +239,6 @@ using HumanoidAvatarPtr = std::shared_ptr<const HumanoidAvatarData>;
 [[nodiscard]] const char* HumanoidBoneIdToPascalName(HumanoidBoneId Bone) noexcept;
 [[nodiscard]] HumanoidBoneId ParseHumanoidBoneId(std::string_view Name) noexcept;
 [[nodiscard]] HumanoidBoneId ParseVrm0HumanoidBoneId(std::string_view Name) noexcept;
-[[nodiscard]] bool IsRequiredHumanoidBone(HumanoidBoneId Bone) noexcept;
-[[nodiscard]] HumanoidBoneId GetHumanoidParentBone(HumanoidBoneId Bone) noexcept;
 [[nodiscard]] bool IsUpperBodyHumanoidBone(HumanoidBoneId Bone) noexcept;
 
 [[nodiscard]] const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept;

@@ -108,7 +108,6 @@ public:
     // Binding 1 = StorageBuffer[]
     // Binding 2 = SamplerCube[]
     // Binding 3 = Sampler2DArrayShadow[]
-    // Binding 4 = Sampler2DArray[]
     [[nodiscard]] u32 RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler);
     void UpdateBindlessTexture(u32 BindlessIndex, TextureHandle Texture, SamplerHandle Sampler);
     void UnregisterBindlessTexture(u32 BindlessIndex);
@@ -121,9 +120,6 @@ public:
 
     [[nodiscard]] u32 RegisterBindlessShadowArray(TextureHandle DepthArrayTexture, SamplerHandle ComparisonSampler);
     void UnregisterBindlessShadowArray(u32 BindlessIndex);
-
-    [[nodiscard]] u32 RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHandle Sampler);
-    void UnregisterBindlessTextureArray(u32 BindlessIndex);
 
     // Reclaims retired GPU handles and Bindless descriptor slots whose Timeline Semaphore value
     // has completed on the GPU. Called automatically at BeginFrame(), ImmediateSubmit(),
