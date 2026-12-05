@@ -21,7 +21,8 @@ concurrency:
 jobs:
   # Decides whether the C++ matrix must build. Only pull requests that touch nothing but docs/ and *.md files
   # skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
-  # skipping, so their required status checks are always reported.
+  # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
+  # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
@@ -250,6 +251,16 @@ jobs:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
         run: echo "Only docs/ or *.md files changed; skipping the C++ build and tests."
+
+      # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
+      # documents (doc-paths-exist). Run them here without a build, once, in this required job.
+      - name: Checkout repository (docs-only checks)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        uses: actions/checkout@v4
+
+      - name: Repository checks (docs-only change)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        run: bash scripts/ci/repository_checks.sh
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
