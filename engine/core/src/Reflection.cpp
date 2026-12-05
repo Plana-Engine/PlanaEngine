@@ -32,21 +32,21 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
             Schema["type"] = "string";
             Schema["format"] = "uuid";
             break;
-        case FieldKind::Vec2:
+        case FieldKind::Vector2:
             Schema["type"] = "array";
             Schema["items"] = {{"type", "number"}};
             Schema["minItems"] = 2;
             Schema["maxItems"] = 2;
             break;
-        case FieldKind::Vec3:
+        case FieldKind::Vector3:
         case FieldKind::WorldPosition64:
             Schema["type"] = "array";
             Schema["items"] = {{"type", "number"}};
             Schema["minItems"] = 3;
             Schema["maxItems"] = 3;
             break;
-        case FieldKind::Vec4:
-        case FieldKind::Quat:
+        case FieldKind::Vector4:
+        case FieldKind::Quaternion:
             Schema["type"] = "array";
             Schema["items"] = {{"type", "number"}};
             Schema["minItems"] = 4;

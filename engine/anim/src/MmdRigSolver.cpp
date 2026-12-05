@@ -58,13 +58,13 @@ constexpr f32 IkConvergedM = 1e-5f;
 class PoseEvaluator {
 public:
     PoseEvaluator(
-        const asset::SkeletonAssetData& Skeleton,
-        std::span<JointLocalTransform> Poses,
-        MmdSolveScratch& Scratch
+        const asset::SkeletonAssetData& InSkeleton,
+        std::span<JointLocalTransform> InPoses,
+        MmdSolveScratch& InScratch
     )
-        : Skeleton(Skeleton)
-        , Poses(Poses)
-        , Scratch(Scratch) {
+        : Skeleton(InSkeleton)
+        , Poses(InPoses)
+        , Scratch(InScratch) {
         Scratch.Model.resize(Poses.size());
         Scratch.ModelValid.assign(Poses.size(), 0u);
     }

@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <system_error>
+#include <utility>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/ChildProcess.h"
@@ -31,7 +32,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     if (!Root.is_object()) {
         return std::nullopt;
     }
-    return Root;
+    return std::optional<nlohmann::json>{std::in_place, std::move(Root)};
 }
 
 [[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {

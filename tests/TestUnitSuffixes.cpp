@@ -195,8 +195,8 @@ bool EndsWithKnownSuffix(std::string_view CppName) {
 
 bool IsMeasuredKind(plana::core::FieldKind Kind) {
     using plana::core::FieldKind;
-    return Kind == FieldKind::Float32 || Kind == FieldKind::Float64 || Kind == FieldKind::Vec2 ||
-        Kind == FieldKind::Vec3 || Kind == FieldKind::Vec4;
+    return Kind == FieldKind::Float32 || Kind == FieldKind::Float64 || Kind == FieldKind::Vector2 ||
+        Kind == FieldKind::Vector3 || Kind == FieldKind::Vector4;
 }
 
 }  // namespace

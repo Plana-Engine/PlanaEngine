@@ -752,18 +752,18 @@ void ParticleEffectLibrary::Clear() {
 nlohmann::json ParticleEffectLibrary::Inspect() const {
     nlohmann::json Effects = nlohmann::json::array();
     for (const auto& [Path, Loaded] : Entries) {
-        nlohmann::json Entry = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
+        nlohmann::json EffectJson = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
         if (!Loaded.Error.empty()) {
-            Entry["error"] = Loaded.Error;
+            EffectJson["error"] = Loaded.Error;
         }
         if (Loaded.Effect != nullptr) {
             nlohmann::json Names = nlohmann::json::array();
             for (const ParticleEmitterDescription& Emitter : Loaded.Effect->Emitters) {
                 Names.push_back(Emitter.Name);
             }
-            Entry["emitters"] = std::move(Names);
+            EffectJson["emitters"] = std::move(Names);
         }
-        Effects.push_back(std::move(Entry));
+        Effects.push_back(std::move(EffectJson));
     }
     return Effects;
 }
