@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {

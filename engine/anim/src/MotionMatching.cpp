@@ -14,12 +14,6 @@ namespace plana::anim {
 
 namespace {
 
-// Angle wrapped into [-pi, pi].
-f32 WrapTurn(f32 AngleRad) noexcept {
-    const f32 TwoPi = 2.0f * std::numbers::pi_v<f32>;
-    return AngleRad - TwoPi * std::round(AngleRad / TwoPi);
-}
-
 core::Vec3 MatrixPosition(const core::Mat4& Matrix) noexcept {
     return core::Vec3{Matrix[3]};
 }
@@ -48,7 +42,7 @@ std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 Sa
     std::vector<f32> Yaws(Count);
     Yaws[0] = Roots[0].YawRad;
     for (usize Sample = 1; Sample < Count; ++Sample) {
-        Yaws[Sample] = Yaws[Sample - 1] + WrapTurn(Roots[Sample].YawRad - Roots[Sample - 1].YawRad);
+        Yaws[Sample] = Yaws[Sample - 1] + core::WrapSignedRad(Roots[Sample].YawRad - Roots[Sample - 1].YawRad);
     }
     auto Kernel = [&](f32 SigmaSec) {
         const f32 SigmaSamples = std::max(0.5f, SigmaSec * SampleRateHz);
@@ -628,7 +622,7 @@ MotionRoot SampleMotionRoot(const MotionDatabase& Database, u32 SourceIndex, f32
     const f32 Alpha = At - static_cast<f32>(Low);
     return MotionRoot{
         .PositionM = glm::mix(Roots[Low].PositionM, Roots[High].PositionM, Alpha),
-        .YawRad = Roots[Low].YawRad + WrapTurn(Roots[High].YawRad - Roots[Low].YawRad) * Alpha,
+        .YawRad = Roots[Low].YawRad + core::WrapSignedRad(Roots[High].YawRad - Roots[Low].YawRad) * Alpha,
     };
 }
 

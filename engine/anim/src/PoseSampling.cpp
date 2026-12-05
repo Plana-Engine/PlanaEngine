@@ -287,16 +287,6 @@ core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton
     return Position;
 }
 
-f32 WrapAnglePi(f32 AngleRad) noexcept {
-    while (AngleRad > glm::pi<f32>()) {
-        AngleRad -= glm::two_pi<f32>();
-    }
-    while (AngleRad < -glm::pi<f32>()) {
-        AngleRad += glm::two_pi<f32>();
-    }
-    return AngleRad;
-}
-
 // Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
 // lateral (+X) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
 f32 ExtractHipsYawFromPose(

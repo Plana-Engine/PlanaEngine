@@ -19,14 +19,6 @@ namespace plana::gameplay {
 
 namespace {
 
-[[nodiscard]] core::Degrees WrapSignedDegrees(core::Degrees Angle) noexcept {
-    f32 Wrapped = std::fmod(Angle.Value + 180.0f, 360.0f);
-    if (Wrapped < 0.0f) {
-        Wrapped += 360.0f;
-    }
-    return core::Degrees{Wrapped - 180.0f};
-}
-
 [[nodiscard]] CameraTuningParams BlendCameraParams(
     const CameraTuningParams& From,
     const CameraTuningParams& To,
@@ -78,7 +70,7 @@ namespace {
             // down.
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
                 Rig.YawDeg =
-                    WrapSignedDegrees(Rig.YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+                    core::WrapSigned(Rig.YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
                 Rig.PitchDeg = std::clamp(
                     Rig.PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
                     Params.PitchMinDeg,
@@ -263,7 +255,7 @@ bool CameraRigSystem::Step(
             // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
                 Rig.OrbitYawDeg =
-                    WrapSignedDegrees(Rig.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+                    core::WrapSigned(Rig.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
                 Rig.OrbitPitchDeg = std::clamp(
                     Rig.OrbitPitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
                     Params.PitchMinDeg,
@@ -308,9 +300,9 @@ bool CameraRigSystem::Step(
             if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
                 const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
-                const core::Degrees DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
+                const core::Degrees DeltaYaw = core::WrapSigned(DesiredYawDeg - Rig.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
-                Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
+                Rig.OrbitYawDeg = core::WrapSigned(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
             }
 
             const f32 YawRad = core::ToRadians(Rig.OrbitYawDeg).Value;
