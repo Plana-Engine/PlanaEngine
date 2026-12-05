@@ -5,7 +5,7 @@
     {
       "name": "MainCamera",
       "tag": "",
-      "uuid": "018f3a10-0000-4000-8000-000000000001",
+      "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
       "components": {
         "Camera": {
           "exposure_ev100": 14.5,
@@ -26,7 +26,7 @@
     {
       "name": "SunLight",
       "tag": "Lighting",
-      "uuid": "018f3a10-0000-4000-8000-000000000002",
+      "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
@@ -38,7 +38,7 @@
     {
       "name": "GroundPlane",
       "tag": "Environment",
-      "uuid": "018f3a10-0000-4000-8000-000000000003",
+      "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -61,7 +61,7 @@
     {
       "name": "CenterBox",
       "tag": "Prop",
-      "uuid": "018f3a10-0000-4000-8000-000000000004",
+      "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
       "components": {
         "KinematicMotion": {
           "angular_velocity_rad": [0.0, 0.9, 0.0],
@@ -89,7 +89,7 @@
     {
       "name": "HeroSphere",
       "tag": "Prop",
-      "uuid": "018f3a10-0000-4000-8000-000000000005",
+      "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,

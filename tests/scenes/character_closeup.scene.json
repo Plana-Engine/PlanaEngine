@@ -5,7 +5,7 @@
     {
       "name": "ShowcaseCamera",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000601",
+      "uuid": "971922c1-c0bc-5445-934d-9f9e6e42894e",
       "components": {
         "Camera": {
           "aperture_f_stop": 2.0,
@@ -14,7 +14,7 @@
           "focus_distance_m": 0.75,
           "focus_mode": "TrackTarget",
           "focus_smoothing_speed": 0.0,
-          "focus_target": "00000000-0000-4000-8000-000000000607",
+          "focus_target": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
           "fov_y_degrees": 30.0,
           "free_fly": true,
           "near_plane": 0.05,
@@ -32,7 +32,7 @@
     {
       "name": "SunAndIblSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000000602",
+      "uuid": "b08c3216-f08c-5649-8568-5f6df1080fb9",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
@@ -56,7 +56,7 @@
     {
       "name": "StudioFloor",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000603",
+      "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -79,7 +79,7 @@
     {
       "name": "BackdropWall",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000604",
+      "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -102,7 +102,7 @@
     {
       "name": "BustPedestal",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000605",
+      "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -125,7 +125,7 @@
     {
       "name": "ToonTestKitBust",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000606",
+      "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -147,7 +147,7 @@
     {
       "name": "VrmHeroine",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000000607",
+      "uuid": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",

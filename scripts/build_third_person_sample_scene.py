@@ -17,7 +17,6 @@ import random
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from format_json import write_canonical  # noqa: E402
 from sample_scene_parts import (  # noqa: E402
     ACCENT_BLUE,
     ACCENT_ORANGE,
@@ -37,6 +36,7 @@ from sample_scene_parts import (  # noqa: E402
     static_mesh,
     sun_and_sky,
     transform,
+    write_scene,
 )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -551,7 +551,7 @@ def main():
         "schema_version": 4,
     }
     os.makedirs(os.path.dirname(SCENE_PATH), exist_ok=True)
-    write_canonical(SCENE_PATH, scene)
+    write_scene(SCENE_PATH, scene)
     print(f"wrote {os.path.relpath(SCENE_PATH, ROOT)} ({len(entities)} entities)")
 
 

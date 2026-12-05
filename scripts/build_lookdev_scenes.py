@@ -27,8 +27,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from build_character_closeup_scene import look_at_quat, transform  # noqa: E402
-from format_json import write_canonical  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
@@ -337,7 +336,7 @@ def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
     )
     name = f"lookdev_{preset}"
     path = os.path.join(out_dir, f"{name}.scene.json")
-    write_canonical(path, {"schema_version": 4, "scene_name": name, "entities": entities})
+    write_scene(path, {"schema_version": 4, "scene_name": name, "entities": entities})
     print(f"[build_lookdev_scenes] wrote {path}")
 
 

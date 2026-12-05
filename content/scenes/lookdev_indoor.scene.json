@@ -5,7 +5,7 @@
     {
       "name": "Shot_Full",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001780",
+      "uuid": "87787085-b2c6-5f8b-b573-f69353cc1fed",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -32,7 +32,7 @@
     {
       "name": "Shot_Face",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001781",
+      "uuid": "4a69037d-0d0a-54fe-86ae-fe3f118eeb18",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -59,7 +59,7 @@
     {
       "name": "Shot_Feet",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001782",
+      "uuid": "076e1f80-071e-5a3a-ac32-e97ac7ac3250",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -86,7 +86,7 @@
     {
       "name": "Shot_Kit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001783",
+      "uuid": "f4f61680-73b3-5fb3-abd1-97d8e9e6c4c3",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -113,7 +113,7 @@
     {
       "name": "SunAndSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000001788",
+      "uuid": "0aecd1a1-0a91-559e-96ac-4ac5960ad6b8",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 1.0, 1.0],
@@ -138,7 +138,7 @@
     {
       "name": "CeilingSpot",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001789",
+      "uuid": "ccdc517d-6b9c-52f6-9e07-c08da2c70976",
       "components": {
         "SpotLight": {
           "cast_shadows": true,
@@ -162,7 +162,7 @@
     {
       "name": "TableLamp",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178a",
+      "uuid": "81b140be-1a78-5fab-a697-03fa8b41d78d",
       "components": {
         "PointLight": {
           "cast_shadows": false,
@@ -183,7 +183,7 @@
     {
       "name": "BackWall",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178b",
+      "uuid": "52e045aa-efbf-5c1d-b76f-152dc87522c9",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -206,7 +206,7 @@
     {
       "name": "SideWall",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178c",
+      "uuid": "004fa141-f223-5a7b-a447-f9677f5a0a1b",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -229,7 +229,7 @@
     {
       "name": "Floor",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178d",
+      "uuid": "d1284de5-d116-5269-81a0-4195b3fc6d28",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -252,7 +252,7 @@
     {
       "name": "LookDevKit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178e",
+      "uuid": "6d1536e7-9b77-5c39-953a-d914e854633e",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -275,7 +275,7 @@
     {
       "name": "Character",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001790",
+      "uuid": "daf37d1e-889f-5752-bf69-7594d5f3aefc",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",

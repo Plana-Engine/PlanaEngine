@@ -13,8 +13,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from format_json import write_canonical  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIR = os.path.join(ROOT, "tests", "scenes")  # Test-only scene, loaded by physical path.
@@ -208,7 +207,7 @@ def build_scene(
     ]
     scene = {"schema_version": 4, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
-    write_canonical(path, scene)
+    write_scene(path, scene)
     print(f"[build_character_closeup_scene] wrote {path}")
 
 

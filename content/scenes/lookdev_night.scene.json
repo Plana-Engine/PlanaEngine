@@ -5,7 +5,7 @@
     {
       "name": "Shot_Full",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001740",
+      "uuid": "e18ef30a-8279-5fda-9669-c266225f67cc",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -32,7 +32,7 @@
     {
       "name": "Shot_Face",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001741",
+      "uuid": "8f7df03b-b90c-5e93-8312-58af3b1bd0bb",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -59,7 +59,7 @@
     {
       "name": "Shot_Feet",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001742",
+      "uuid": "09a69124-e9d3-50c5-89a0-8a13a356e653",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -86,7 +86,7 @@
     {
       "name": "Shot_Kit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001743",
+      "uuid": "196cf8a8-5a02-54f7-b5ce-8ccc86bb862c",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -113,7 +113,7 @@
     {
       "name": "SunAndSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000001748",
+      "uuid": "db3a44d6-39f0-5ee3-a32e-34a8a1491291",
       "components": {
         "DirectionalLight": {
           "color": [0.62, 0.72, 1.0],
@@ -138,7 +138,7 @@
     {
       "name": "StreetLamp",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001749",
+      "uuid": "b1691c1b-d783-5940-935b-c872b5909e5f",
       "components": {
         "SpotLight": {
           "cast_shadows": true,
@@ -162,7 +162,7 @@
     {
       "name": "Floor",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000174d",
+      "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -185,7 +185,7 @@
     {
       "name": "LookDevKit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000174e",
+      "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -208,7 +208,7 @@
     {
       "name": "Character",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001750",
+      "uuid": "99189718-ec17-5b72-a9a0-03eeea799a75",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
