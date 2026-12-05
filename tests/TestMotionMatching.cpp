@@ -470,9 +470,10 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-// The standard animation skeleton with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks,
-// turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
-MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
+// The standard animation skeleton with a motion matching graph profile ("motion_matching" by default): the capsule
+// speeds up to 1.0 m/s, walks, turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the
+// raw matched pose is measured.
+MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profile = "motion_matching") {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -500,7 +501,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Animator.AnimationGraphProfile = "motion_matching";
+    Animator.AnimationGraphProfile = Profile;
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const int Ticks = 480;
@@ -638,6 +639,29 @@ TEST_CASE(
     CHECK(First.Active);
     CHECK(First.JumpCount >= 2u);
     // The shown root moves with the clip, so the planted foot moves less than without root follow (see above).
+    CHECK(First.SteadyFootSkateMps < 0.5f);
+    REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
+    for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
+        CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
+    }
+}
+
+TEST_CASE(
+    "Standard animation skeleton: the O3DE motion capture database walks, turns and stops with planted feet",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const MatchedWalk First = RunMatchedWalk(nullptr, "motion_matching_o3de");
+    const MatchedWalk Second = RunMatchedWalk(nullptr, "motion_matching_o3de");
+    INFO(
+        "database frames " << First.DatabaseFrames << ", jumps " << First.JumpCount << ", foot skate "
+                           << First.SteadyFootSkateMps << " m/s"
+    );
+    CHECK(First.Active);
+    // 17 takes and their mirrors at 30 fps, searched at two playback speeds.
+    CHECK(First.DatabaseFrames > 100000u);
+    CHECK(First.JumpCount >= 2u);
+    CHECK(First.JumpCount <= 50u);
     CHECK(First.SteadyFootSkateMps < 0.5f);
     REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
     for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
