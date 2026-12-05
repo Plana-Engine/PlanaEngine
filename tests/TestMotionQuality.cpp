@@ -126,7 +126,7 @@ struct BodyFrame {
 [[nodiscard]] glm::dvec3 RequireBone(const ThirdPersonSampleSession& Session, Bone Id) {
     const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Id);
     if (!Position.has_value()) {
-        FAIL("the avatar maps no " << asset::HumanoidBoneIdToPascalName(Id) << " bone");
+        FAIL_CHECK("the avatar maps no " << asset::HumanoidBoneIdToPascalName(Id) << " bone");
         return glm::dvec3{0.0};
     }
     return ToVector(*Position);
@@ -136,7 +136,7 @@ struct BodyFrame {
     const std::optional<f64> GroundY =
         Session.GroundHeightBelow(core::WorldPosition64{Position.x, Position.y, Position.z});
     if (!GroundY.has_value()) {
-        FAIL("no ground under " << Position.x << ", " << Position.z);
+        FAIL_CHECK("no ground under " << Position.x << ", " << Position.z);
         return 0.0;
     }
     return *GroundY;
@@ -489,7 +489,7 @@ private:
             return static_cast<f64>(Index - First + 1) * TickSec;
         }
     }
-    FAIL("the capsule never reached its final speed");
+    FAIL_CHECK("the capsule never reached its final speed");
     return 0.0;
 }
 
@@ -500,7 +500,7 @@ private:
             return static_cast<f64>(Index - First + 1) * TickSec;
         }
     }
-    FAIL("the capsule did not stop");
+    FAIL_CHECK("the capsule did not stop");
     return 0.0;
 }
 
@@ -514,7 +514,7 @@ private:
             return static_cast<f64>(Index - First + 1) * TickSec;
         }
     }
-    FAIL("the body never faced the new direction");
+    FAIL_CHECK("the body never faced the new direction");
     return 0.0;
 }
 
@@ -668,7 +668,7 @@ struct Tolerance {
     if (Name.ends_with("_mps3")) {
         return {.Share = 0.15, .Fixed = 5.0};
     }
-    FAIL(std::format("motion metric {} has no known unit suffix (_cm, _deg, _sec, _mps3)", Name));
+    FAIL_CHECK(std::format("motion metric {} has no known unit suffix (_cm, _deg, _sec, _mps3)", Name));
     return {};
 }
 
