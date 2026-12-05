@@ -386,7 +386,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
 #if defined(PLANA_HAS_COOKER)
-    ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
     const std::filesystem::path Source = GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
     REQUIRE(std::filesystem::exists(Source));
     CHECK(plana::cooker::IsImageSourceExtension(".PNG"));
