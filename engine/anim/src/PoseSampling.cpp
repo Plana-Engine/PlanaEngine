@@ -48,7 +48,7 @@ void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<Jo
     }
 }
 
-bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept {
+[[nodiscard]] bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept {
     if (std::abs(CurrentPhase - PreviousPhase) <= 1e-6f) {
         return false;
     }

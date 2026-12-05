@@ -224,13 +224,13 @@ extern thread_local std::vector<u8> MmdIkEnabledScratch;
 
 // True when both refer to the same shared object (or are both empty); never compares raw addresses.
 template <typename T>
-bool SameOwner(const std::weak_ptr<T>& Cached, const std::shared_ptr<T>& Current) noexcept {
+[[nodiscard]] bool SameOwner(const std::weak_ptr<T>& Cached, const std::shared_ptr<T>& Current) noexcept {
     return !Cached.owner_before(Current) && !Current.owner_before(Cached);
 }
 
 void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<JointLocalTransform>& OutLocalPoses);
 
-bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept;
+[[nodiscard]] bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept;
 
 void AccumulateMorphWeight(
     std::vector<ActiveMorphWeightEntry>& List,
