@@ -1,8 +1,8 @@
 #pragma once
 
 // A running Third Person Sample for the station and motion quality tests (TestThirdPersonSlopes.cpp,
-// TestThirdPersonStations.cpp, TestMotionQuality.cpp): the sample scene with the player, moved like game code moves
-// it, plus bone and ground queries.
+// TestThirdPersonStations.cpp, TestMotionQuality.cpp, TestMotionReviewMovies.cpp): the sample scene with the player,
+// moved like game code moves it, plus bone and ground queries.
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -28,7 +28,13 @@ namespace plana::test {
 
 class ThirdPersonSampleSession final {
 public:
-    explicit ThirdPersonSampleSession(bool WithGraphics) {
+    // FrameReadback reads every rendered frame back for a movie recorder (RuntimeConfig::EnableFrameReadback).
+    explicit ThirdPersonSampleSession(
+        bool WithGraphics,
+        u32 Width = 960,
+        u32 Height = 540,
+        bool FrameReadback = false
+    ) {
         PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
         runtime::RuntimeConfig Config{};
@@ -45,8 +51,9 @@ public:
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
         Config.GameModule = &Module;
-        Config.Window.Width = 960;
-        Config.Window.Height = 540;
+        Config.Window.Width = Width;
+        Config.Window.Height = Height;
+        Config.EnableFrameReadback = FrameReadback;
         Initialized = Engine.Initialize(Config);
         if (Initialized) {
             Dispatcher.emplace(Engine);

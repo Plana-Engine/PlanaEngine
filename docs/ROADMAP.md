@@ -1,6 +1,6 @@
 # PlanaEngine Milestone Roadmap
 
-실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 소규모 완결 게임 → Stage 4 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드와 멀티플레이로 확장하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
+실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 AAA 오픈월드 게임 엔진을 최종 목표로 하되, **마일스톤 사이사이에 실제 결과물인 Stage를 끼워 넣어 엔진을 단계적으로 실전 검증** 하며(Stage 1 MMD 공연 → Stage 2 샘플 게임 2종 → Stage 3 소규모 완결 게임 → Stage 4 오픈월드 게임), 소규모 무대에서 최상급 캐릭터·조명·시청각 코어를 먼저 완성한 뒤 대규모 심리스 오픈월드로 확장한 뒤 멀티플레이를 더하고 매 마일스톤마다 실행 가능하고 AI가 자동 검증할 수 있는 결과물을 확보하는 점진적 로드맵입니다.
 
 ---
 
@@ -32,11 +32,11 @@ flowchart TB
         direction LR
         M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
-    subgraph Beyond["이후"]
+    subgraph Multiplayer["멀티플레이"]
         direction LR
         M19["M19<br/>Multiplayer (Listen Server)"] --> M20["M20<br/>Dedicated Server"]
     end
-    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Beyond
+    Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Multiplayer
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
@@ -385,6 +385,7 @@ flowchart TB
 - **핵심 산출물**
   - `plana::runtime` 리슨 서버·클라이언트 모드: 호스트 게임 프로세스가 서버 권위 시뮬레이션과 로컬 플레이어를 함께 구동
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
+  - **복제 엔티티 `Uuid`**: 서버가 만든 엔티티는 서버의 `Uuid`를 그대로 쓰고, 클라이언트가 예측으로 직접 만드는 엔티티는 `World::SetUuidNamespace(피어 번호)`로 서버 수열과 겹치지 않게 만든 뒤 서버 확인 시 서버 엔티티로 맞춥니다(ARCHITECTURE 3.5 원칙 2).
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M13 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 차량/원격 엔티티 스냅샷 보간·예측
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
   - 자동 테스트용 Headless 서버·클라이언트(`PLANA_HEADLESS_ONLY`) 통합/패킷 손실 시뮬레이션 테스트

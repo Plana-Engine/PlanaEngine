@@ -6,7 +6,8 @@
 
 ## Core Pillars
 - **AI-First Architecture**: 선언적 텍스트 씬 포맷(`.scene.json`), Live Tuning(`.json`), Headless-First 결정적 시뮬레이션, 내장 CLI/MCP 제어 평면(`plana::agent`), 자동 시각 회귀 검증(Golden Image Diff)
-- **Open-World & Multiplayer Ready**: C++20, 실용적 하이브리드 ECS, 멀티스레드 잡 시스템, 64-bit 월드 좌표계(`WorldPosition64`), CPU 전용 비동기 에셋 스트리밍(`plana::asset` + Content-Addressed `.passet`), Headless 전용 서버 겸용 `plana::runtime`
+- **Open-World Ready**: 실용적 하이브리드 ECS, 멀티스레드 잡 시스템, 64-bit 월드 좌표계(`WorldPosition64`), CPU 전용 비동기 에셋 스트리밍(`plana::asset` + Content-Addressed `.passet`)
+- **Multiplayer Ready**: 고정 틱 시뮬레이션, 이름 있는 입력 액션(`InputFrame`), `Uuid` 엔티티 참조(AGENTS.md 규칙 `multiplayer-ready`), Headless 전용 서버 겸용 `plana::runtime`
 - **Modern Explicit Graphics**: Windows 우선 · Vulkan 1.3 단일 백엔드(`plana::rhi`) · Slang 셰이더 · GPU-Driven Bindless PBR
 - **Tooling**: 경량 런타임 DevTools(`plana::devtools`)
 

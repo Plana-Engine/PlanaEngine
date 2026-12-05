@@ -900,6 +900,61 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
+TEST_CASE("A Uuid already in use is refused, never merged into the existing entity", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    const core::Uuid CrateId = core::Uuid::FromSeed(91u, 1u);
+    const world::EntityId Crate = TestWorld.CreateEntityWithUuid("Crate", CrateId);
+    REQUIRE(Crate.IsValid());
+
+    // Same Uuid again: invalid result, and the existing entity keeps its name (it used to be renamed and returned).
+    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Imposter", CrateId).IsValid());
+    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Zero", core::Uuid{}).IsValid());
+    CHECK(TestWorld.GetAliveEntityCount() == 1u);
+    REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
+    CHECK(TestWorld.TryGet<world::NameComponent>(Crate)->Name == "Crate");
+
+    // Once the entity is gone the Uuid can be used again (scene reload, undo).
+    REQUIRE(TestWorld.DestroyEntity(Crate));
+    CHECK(TestWorld.CreateEntityWithUuid("Crate", CrateId).IsValid());
+}
+
+TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit Uuids are random", "[world][ecs]") {
+    using namespace plana;
+
+    constexpr u64 Seed = 0x5EEDu;
+    world::World First(Seed);
+    world::World Second(Seed);
+    const core::Uuid FirstA = First.GetUuid(First.CreateEntity());
+    const core::Uuid FirstB = First.GetUuid(First.CreateEntity());
+    CHECK(First.GetUuidCounter() == 2u);
+
+    // Namespace 0 is the plain seeded sequence: same seed, same Uuids (replays rely on this).
+    CHECK(FirstA == core::Uuid::FromSeed(Seed, 1u));
+    CHECK(Second.GetUuid(Second.CreateEntity()) == FirstA);
+
+    // A client's own spawns (namespace = peer number) never collide with the server's sequence.
+    world::World Client(Seed);
+    Client.SetUuidNamespace(2u);
+    const core::Uuid ClientA = Client.GetUuid(Client.CreateEntity());
+    CHECK(ClientA != FirstA);
+    CHECK(ClientA != FirstB);
+
+    // Clear() starts the sequence again.
+    First.Clear();
+    CHECK(First.GetUuidCounter() == 0u);
+    CHECK(First.GetUuid(First.CreateEntity()) == FirstA);
+
+    // Edit-made Uuids come from the OS: valid version 4 and different every call.
+    const core::Uuid RandomA = core::Uuid::NewRandom();
+    const core::Uuid RandomB = core::Uuid::NewRandom();
+    CHECK(RandomA.IsValid());
+    CHECK(RandomA != RandomB);
+    CHECK(((RandomA.High >> 12u) & 0xFu) == 4u);
+    CHECK((RandomA.Low >> 62u) == 2u);
+}
+
 TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache", "[world][ecs]") {
     using namespace plana;
 
@@ -907,7 +962,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     physics::PhysicsWorld::RegisterComponents(TestWorld);
 
     const core::Uuid CarId = core::Uuid::FromSeed(77u, 1u);
-    const world::EntityId Car = TestWorld.CreateEntity("Car", CarId);
+    const world::EntityId Car = TestWorld.CreateEntityWithUuid("Car", CarId);
     const world::EntityId Wheel = TestWorld.CreateEntity("Wheel");
 
     world::EntityRef Ref = TestWorld.MakeRef(Car);
@@ -921,7 +976,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
     // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
-    const world::EntityId Reloaded = TestWorld.CreateEntity("Car", CarId);
+    const world::EntityId Reloaded = TestWorld.CreateEntityWithUuid("Car", CarId);
     CHECK(TestWorld.Resolve(Ref) == Reloaded);
     CHECK(Ref.Entity == Reloaded);
 

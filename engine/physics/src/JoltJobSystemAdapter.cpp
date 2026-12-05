@@ -32,11 +32,30 @@ void JoltJobSystemAdapter::Shutdown() {
     if (CoreJobs != nullptr && CoreJobs->IsInitialized()) {
         CoreJobs->WaitIdle();
     }
+    WaitForDispatchedJobs();
+    CoreJobs = nullptr;
+    Initialized = false;
+}
+
+void JoltJobSystemAdapter::WaitForDispatchedJobs() {
+    std::vector<core::JobHandle> Pending;
+    {
+        const std::scoped_lock Lock(DispatchedMutex);
+        Pending.swap(DispatchedJobs);
+    }
+    if (CoreJobs != nullptr) {
+        for (const core::JobHandle& Handle : Pending) {
+            CoreJobs->Wait(Handle);
+        }
+    }
     while (InFlightWrappers.load(std::memory_order_acquire) > 0u) {
         std::this_thread::yield();
     }
-    CoreJobs = nullptr;
-    Initialized = false;
+}
+
+void JoltJobSystemAdapter::RememberDispatch(const core::JobHandle& Handle) {
+    const std::scoped_lock Lock(DispatchedMutex);
+    DispatchedJobs.push_back(Handle);
 }
 
 int JoltJobSystemAdapter::GetMaxConcurrency() const {
@@ -121,11 +140,11 @@ void JoltJobSystemAdapter::QueueJob(Job* TargetJob) {
     TargetJob->AddRef();
     InFlightWrappers.fetch_add(1u, std::memory_order_acq_rel);
     std::atomic<u32>* CounterPtr = &InFlightWrappers;
-    (void)CoreJobs->Dispatch([TargetJob, CounterPtr]() {
+    RememberDispatch(CoreJobs->Dispatch([TargetJob, CounterPtr]() {
         TargetJob->Execute();
         TargetJob->Release();
         CounterPtr->fetch_sub(1u, std::memory_order_acq_rel);
-    });
+    }));
 }
 
 void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint JobCount) {
@@ -162,12 +181,12 @@ void JoltJobSystemAdapter::QueueJobs(Job** TargetJobs, JPH::uint JobCount) {
     const auto BatchSize = static_cast<u32>(BatchJobs->size());
     InFlightWrappers.fetch_add(BatchSize, std::memory_order_acq_rel);
     std::atomic<u32>* CounterPtr = &InFlightWrappers;
-    (void)CoreJobs->DispatchBatch(BatchSize, [BatchJobs, CounterPtr](u32 JobIndex) {
+    RememberDispatch(CoreJobs->DispatchBatch(BatchSize, [BatchJobs, CounterPtr](u32 JobIndex) {
         Job* Item = (*BatchJobs)[JobIndex];
         Item->Execute();
         Item->Release();
         CounterPtr->fetch_sub(1u, std::memory_order_acq_rel);
-    });
+    }));
 }
 
 void JoltJobSystemAdapter::FreeJob(Job* TargetJob) {
