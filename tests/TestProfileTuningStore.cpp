@@ -127,7 +127,7 @@ TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", 
     std::string Error;
 
     CHECK(Store.GetDefaultProfileName() == "sports_coupe");
-    // Only the default profile comes from code; named variants such as offroad_suv live only in vehicle_tuning.json.
+    // Only the default profile comes from code; named variants live only in vehicle_tuning.json.
     CHECK(Store.ToJson().at("profiles").size() == 1u);
 
     REQUIRE(Store.PatchFromJson(json{{"forward_gear_ratios", {3.0, 2.0, 1.0}}}, Error));
