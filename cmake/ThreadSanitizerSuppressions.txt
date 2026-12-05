@@ -1,0 +1,7 @@
+# ThreadSanitizer suppressions for the headless-sanitize-thread preset (CMakePresets.json sets TSAN_OPTIONS).
+# Only third-party code that is not built with -fsanitize=thread (Vulkan loader, Mesa's Lavapipe driver and its
+# LLVM JIT) belongs here: TSan cannot see their synchronization, so it can report races inside them.
+# Never add engine code here: fix the race instead.
+race:libvulkan.so
+race:libvulkan_lvp.so
+race:libLLVM
