@@ -424,7 +424,7 @@ PlanaEngine/
 ### `local-only-content`: 로컬 전용 콘텐츠
 - `content/local/` 아래는 종류별(`models/`, `scenes/`, ...) `<종류>/<에셋>/` 폴더로 묶고, 각 에셋 옆에 원본 readme·라이선스를 둡니다. 게임 프로젝트는 자기 `content/local/`을 씁니다.
 - 파생물(변환한 모델, 쿠킹된 `.passet`, 씬, 스크린샷, 골든)도 무시 경로(`content/local/`, `content/cooked/`, `build/`, `scratch/`)에만 쓰고, 커밋된 씬·골든 테스트·패키지에서 참조하지 않습니다.
-- 이 파일을 쓰는 테스트·스크립트는 파일이 없으면 건너뜁니다(Catch2 `SKIP`). CI에는 이 파일이 없으므로 `scripts/smoke_scenes.ps1`로 로컬에서 확인합니다.
+- 이 파일을 쓰는 테스트·스크립트는 파일이 없으면 건너뜁니다(Catch2 `SKIP`). CI에는 이 파일이 없으므로 `scripts/build.ps1`이 빌드할 때마다 `scripts/smoke_scenes.ps1`로 로컬 씬을 열어 봅니다. 안 열리는 씬은 `scripts/migrate_scenes.py`(유일한 씬 변환 도구)로 백업 후 변환해 다시 열고, 그래도 안 열리면 실행기 메뉴에 표시합니다.
 - CTest `plana_local_content_check`([cmake/CheckLocalContentRefs.cmake](../cmake/CheckLocalContentRefs.cmake))는 커밋된 데이터 파일이 `local/`을 참조하는 경우만 잡습니다.
 
 ### `game-projects`: 게임 프로젝트 & 콘텐츠 루트
