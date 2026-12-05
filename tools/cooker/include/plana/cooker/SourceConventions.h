@@ -3,7 +3,7 @@
 // Every axis, handedness and unit conversion from a foreign source format into the engine frame (right-handed,
 // +Y up, meters, characters face +Z; AGENTS.md rule `axis-convention`) lives here, and nowhere else in the cooker
 // (AGENTS.md rule `source-conventions`, checked by cmake/CheckArchitecture.cmake). Known-answer tests:
-// tests/TestSourceConventions.cpp.
+// tests/cooker/TestSourceConventions.cpp.
 //
 // | Source                          | Handedness | Forward | Unit    | Conversion here                         |
 // |---------------------------------|------------|---------|---------|-----------------------------------------|

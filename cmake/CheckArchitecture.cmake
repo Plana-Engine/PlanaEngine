@@ -440,7 +440,7 @@ if(SOURCE_CONVENTION_ERRORS)
     string(JOIN "\n" SOURCE_CONVENTION_TEXT ${SOURCE_CONVENTION_ERRORS})
     message(FATAL_ERROR
         "Axis/handedness/unit conversion outside SourceConventions.h (AGENTS.md rule `source-conventions`; add or use "
-        "a conventions:: function and a known answer in tests/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
+        "a conventions:: function and a known answer in tests/cooker/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
 endif()
 
 # AGENTS.md rule `no-milestone-labels`: code, tests, scripts and their file names describe what the code does now,
