@@ -59,15 +59,15 @@ struct ShuffleCase {
         if (Index < 35u) {
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
             if (Index == 10u) {
-                Frame.SetButtonDown(platform::InputButton::Jump, true);
+                Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index == 40u || Index == 50u) {
-            Frame.SetButtonDown(platform::InputButton::PrimaryAction, true);
+            Frame.SetKeyDown(platform::KeyCode::MouseLeft, true);
         } else if (Index == 45u) {
-            Frame.SetButtonDown(platform::InputButton::Interact, true);
+            Frame.SetKeyDown(platform::KeyCode::KeyE, true);
         } else if (Index >= 65u) {
             Frame.RightTrigger = 1.0f;
-            Frame.SetButtonDown(platform::InputButton::MoveForward, true);
+            Frame.SetKeyDown(platform::KeyCode::KeyW, true);
         }
     }
     return Script;
@@ -90,7 +90,6 @@ struct ShuffleCase {
     Config.InstanceName = "plana-system-order-shuffle";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.FixedTimestepSec = 1.0 / 60.0;
