@@ -2723,7 +2723,11 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
         }
         if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
             HasCookedAvatar = true;
+            // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).
             std::string FlatPrefix = Prefix;
+            if (const usize RootEnd = FlatPrefix.find("://"); RootEnd != std::string::npos) {
+                FlatPrefix.replace(RootEnd, 3u, "_");
+            }
             std::ranges::replace(FlatPrefix, '/', '_');
             const std::string AvatarFileName = FlatPrefix + ".avatar.json";
             const std::filesystem::path AvatarOutPath = OutputDirectory / AvatarFileName;

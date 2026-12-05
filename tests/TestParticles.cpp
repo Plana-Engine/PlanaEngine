@@ -568,7 +568,13 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
                 continue;
             }
             INFO(Emitter.TexturePath);
-            CHECK(std::filesystem::exists(GetContentDirectory() / (Emitter.TexturePath + ".png")));
+            constexpr std::string_view EngineRoot = "engine://";
+            REQUIRE(Emitter.TexturePath.starts_with(EngineRoot));
+            CHECK(
+                std::filesystem::exists(
+                    GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
+                )
+            );
         }
     }
 }

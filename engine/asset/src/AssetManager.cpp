@@ -1280,10 +1280,6 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
                 }
             }
             PushUniqueCandidate(Impl->ResolveCookedUnlocked(Prefix + "/avatar"));
-            std::string FlatPrefix = Prefix;
-            std::ranges::replace(FlatPrefix, '/', '_');
-            PushUniqueCandidate("cooked/" + FlatPrefix + ".avatar.json");
-            PushUniqueCandidate(Prefix + ".avatar.json");
             if (SkeletonKeyGuess == Clean && Clean.find("/skeleton") == std::string::npos) {
                 SkeletonKeyGuess = Prefix + "/skeleton";
             }
