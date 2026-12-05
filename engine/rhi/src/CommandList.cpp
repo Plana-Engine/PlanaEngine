@@ -178,11 +178,11 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
             const bool NeedsSubView = Info.DepthAttachment.UseSubresource || Info.DepthAttachment.MipLevel > 0 ||
                 Info.DepthAttachment.ArrayLayer > 0 || DepthSlot->Description.Dimension != TextureDimension::Texture2D;
             VkImageView TargetView = NeedsSubView ? DepthSlot->GetOrCreateSubView(
-                                                              State.LogicalDevice,
-                                                              Info.DepthAttachment.MipLevel,
-                                                              Info.DepthAttachment.ArrayLayer
-                                                          )
-                                                        : DepthSlot->View;
+                                                        State.LogicalDevice,
+                                                        Info.DepthAttachment.MipLevel,
+                                                        Info.DepthAttachment.ArrayLayer
+                                                    )
+                                                  : DepthSlot->View;
 
             DepthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             DepthAttachment.imageView = TargetView;
