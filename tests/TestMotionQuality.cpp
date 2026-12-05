@@ -368,7 +368,8 @@ private:
         }
     }
 
-    // Knees bend toward the toes, feet point roughly where the pelvis faces, and palms face the thighs.
+    // Knees of planted feet bend toward the toes, planted feet point roughly where the pelvis faces, and palms face the
+    // thighs.
     void AddOrientation(const BodyFrame& Body) {
         const glm::dvec3 Forward = Body.PelvisForward();
         for (usize Side = 0; Side < 2; ++Side) {
@@ -380,7 +381,8 @@ private:
             const glm::dvec3 HipToAnkle = Leg.Ankle - Leg.UpperLeg;
             const f64 Along = glm::dot(Leg.Knee - Leg.UpperLeg, HipToAnkle) / glm::dot(HipToAnkle, HipToAnkle);
             const glm::dvec3 KneeBend = Flat(Leg.Knee - (Leg.UpperLeg + Along * HipToAnkle));
-            if (glm::length(KneeBend) >= MinKneeBendM) {
+            // Only on the ground: a swinging leg kicked back points its toes backward behind a forward knee.
+            if (Contacts[Side].Active && glm::length(KneeBend) >= MinKneeBendM) {
                 MaxKneeOffToeDeg = std::max(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward));
             }
             // Toe-out turns the left foot toward +X (its outside) and the right foot toward -X.
