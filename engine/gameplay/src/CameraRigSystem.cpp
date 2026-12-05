@@ -91,11 +91,7 @@ namespace {
 
             const f32 YawRad = core::ToRadians(Rig.YawDeg).Value;
             const f32 PitchRad = core::ToRadians(Rig.PitchDeg).Value;
-            const core::Vec3 LookDirection{
-                std::sin(YawRad) * std::cos(PitchRad),
-                -std::sin(PitchRad),
-                std::cos(YawRad) * std::cos(PitchRad),
-            };
+            const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
             Camera.FovYDegrees = Params.BaseFovDeg;
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
             CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
@@ -312,7 +308,7 @@ bool CameraRigSystem::Step(
             if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
                 const core::Degrees DesiredYawDeg =
-                    core::ToDegrees(core::Radians{std::atan2(FocusHeading.x, FocusHeading.z)});
+                    core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
                 const core::Degrees DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
                 Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
@@ -324,18 +320,12 @@ bool CameraRigSystem::Step(
                 CharacterController->ReferenceYawRad = core::ToRadians(Rig.OrbitYawDeg);
             }
 
-            const core::Vec3 RightHorizontal{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
+            const core::Vec3 RightHorizontal = core::YawRight(YawRad);
             const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
                 core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVelocity * Params.LookAheadPerMps;
             const core::WorldPosition64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
 
-            const core::Vec3 LookDirection = glm::normalize(
-                core::Vec3{
-                    std::sin(YawRad) * std::cos(PitchRad),
-                    -std::sin(PitchRad),
-                    std::cos(YawRad) * std::cos(PitchRad),
-                }
-            );
+            const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
 
             const f32 DesiredArmM = Params.ArmLengthM;
             f32 AllowedArmM = DesiredArmM;

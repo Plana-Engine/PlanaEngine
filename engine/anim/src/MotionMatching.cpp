@@ -358,7 +358,7 @@ MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
     Root.PositionM = core::Vec3{Position.x, 0.0f, Position.z};
-    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? std::atan2(Forward.x, Forward.z) : 0.0f;
+    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawOf(Forward) : 0.0f;
     return Root;
 }
 

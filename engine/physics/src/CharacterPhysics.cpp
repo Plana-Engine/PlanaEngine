@@ -591,8 +591,8 @@ void StepCharacters(
 
         // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
         const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
-        const core::Vec3 ForwardBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
-        const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
+        const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
+        const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
         const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
         core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
         const f32 InputMagnitude = glm::length(MoveDirection);
@@ -760,7 +760,7 @@ void StepCharacters(
 
         // Smooth character facing rotation toward horizontal movement direction.
         if (ClampedMagnitude > 0.05f) {
-            const f32 DesiredYaw = std::atan2(MoveDirection.x, MoveDirection.z);
+            const f32 DesiredYaw = core::YawOf(MoveDirection);
             const core::Quat TargetRotation = glm::angleAxis(DesiredYaw, core::Vec3{0.0f, 1.0f, 0.0f});
             const core::Quat CurrentRotation = SafeNormalizeQuat(Record.LastRotation);
             // Ease out near the target, never turning faster than the tuned speed (a sharp reversal would otherwise

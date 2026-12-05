@@ -37,7 +37,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const core::Vec2 Velocity = Item.Animator->LocalMoveVelocity;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 YawRad = std::atan2(Forward.x, Forward.z);
+    const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
     if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
         Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
@@ -135,7 +135,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 EntityYawRad = std::atan2(Forward.x, Forward.z);
+    const f32 EntityYawRad = core::YawOf(Forward);
     const core::Vec2 EntityPositionM{
         static_cast<f32>(Item.EntityWorldPosition.X),
         static_cast<f32>(Item.EntityWorldPosition.Z),
@@ -460,7 +460,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     }
     if (Best.Active) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        Best.StartYawRad = std::atan2(Forward.x, Forward.z);
+        Best.StartYawRad = core::YawOf(Forward);
         Best.TurnYawRad = TurnRad;
         Run.TurnAround = Best;
     }
@@ -643,7 +643,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     if (WasActive) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
         const f32 GoalErrorRad = WrapAnglePi(
-            std::atan2(Forward.x, Forward.z) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
+            core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
         const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
@@ -735,7 +735,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
     const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - std::atan2(Forward.x, Forward.z);
+    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
     Item.TurnAroundContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
     Item.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping

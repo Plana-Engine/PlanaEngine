@@ -346,7 +346,7 @@ bool SolveLookAtIk(
 
     // Character faces +Z in model space; decompose desired look direction into clamped yaw/pitch.
     const core::Vec3 Direction = ToTarget / Distance;
-    const f32 RawYaw = std::atan2(Direction.x, Direction.z);
+    const f32 RawYaw = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 RawPitch = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
 

@@ -89,9 +89,8 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                 Animator.LocomotionSpeedMps =
                     std::min(Character.HorizontalSpeedMps, glm::length(Animator.LocalMoveVelocity));
                 const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
-                const core::Vec3 Intent =
-                    core::Vec3{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)} * Character.MoveInput.x +
-                    core::Vec3{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)} * Character.MoveInput.y;
+                const core::Vec3 Intent = core::YawRight(ReferenceYaw) * Character.MoveInput.x +
+                    core::YawForward(ReferenceYaw) * Character.MoveInput.y;
                 const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
                 Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
                 if (auto* Crouch = ActiveWorld.TryGet<anim::CrouchPoseComponent>(Entity); Crouch != nullptr) {
