@@ -6,8 +6,12 @@ add_library(plana_anim STATIC
     src/HumanoidRetargeter.cpp
     src/Inertialization.cpp
     src/LocomotionAdjustment.cpp
+    src/LocomotionPose.cpp
     src/MmdRigSolver.cpp
     src/MotionMatching.cpp
+    src/PoseAdjustment.cpp
+    src/PoseEvaluation.cpp
+    src/PoseSampling.cpp
     src/SpringBoneSolver.cpp
     src/TurnAround.cpp
     src/TwoBoneIk.cpp

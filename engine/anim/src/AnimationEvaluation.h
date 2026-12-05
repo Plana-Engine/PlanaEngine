@@ -1,0 +1,354 @@
+#pragma once
+
+// Internal to plana_anim: the per-entity evaluation state and work item AnimationSystem hands to its workers, and the
+// pose steps the evaluation files share. The per-character order of the steps is in docs/ARCHITECTURE.md
+// ("캐릭터 자세 계산 순서"):
+//   PoseSampling.cpp    clip sampling, bind pose, joint-space helpers
+//   LocomotionPose.cpp  AnimationGraph base pose: blend space, motion matching, turn-around, state clips
+//   PoseAdjustment.cpp  root motion, upper-body layer, locomotion adjustments, look-at and hand IK
+//   PoseEvaluation.cpp  per-entity evaluation order, state transition, SpringBone, morphs
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/ClipChannels.h"
+#include "plana/anim/LocomotionAdjustment.h"
+#include "plana/anim/MmdRigSolver.h"
+#include "plana/anim/MotionMatching.h"
+#include "plana/core/Log.h"
+#include "plana/core/Profiler.h"
+#include "plana/core/Timer.h"
+
+namespace plana::anim {
+
+struct ResolvedClipRef {
+    asset::AnimationAssetPtr Clip;
+    asset::SkeletonAssetPtr SourceSkeleton;
+    RetargetRigPairPtr RigPair;
+};
+
+struct ClipLeaseSlot {
+    std::string Path;
+    asset::AnimationLease Lease;
+    std::string CachedSourceAvatarPath;
+    asset::HumanoidAvatarPtr CachedSourceAvatar;
+    std::string SourceSkeletonPath;
+    asset::SkeletonLease SourceSkeletonLease;
+    core::Uuid CachedSourceSkeletonHash{};
+    core::Uuid CachedTargetSkeletonHash{};
+    const asset::HumanoidAvatarData* CachedTargetAvatarPtr = nullptr;
+    RetargetRigPairPtr CachedRigPair;
+};
+
+struct RetargetPairKey {
+    core::Uuid SourceSkeletonHash{};
+    core::Uuid TargetSkeletonHash{};
+
+    constexpr bool operator==(const RetargetPairKey&) const noexcept = default;
+};
+
+struct RetargetPairKeyHasher {
+    [[nodiscard]] constexpr usize operator()(const RetargetPairKey& Key) const noexcept {
+        const core::UuidHasher Hasher{};
+        const usize H1 = Hasher(Key.SourceSkeletonHash);
+        const usize H2 = Hasher(Key.TargetSkeletonHash);
+        return H1 ^ (H2 + 0x9E3779B97F4A7C15ULL + (H1 << 6u) + (H1 >> 2u));
+    }
+};
+
+struct CachedHumanoidJoints {
+    bool Resolved = false;
+    bool HasHipsTPose = false;
+    bool HasHeadTPose = false;
+    core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    i32 Hips = -1;
+    i32 Spine = -1;
+    i32 Chest = -1;
+    i32 UpperChest = -1;
+    i32 Neck = -1;
+    i32 Head = -1;
+    i32 LeftEye = -1;
+    i32 RightEye = -1;
+    i32 LeftThigh = -1;
+    i32 LeftCalf = -1;
+    i32 LeftFoot = -1;
+    i32 LeftToes = -1;
+    i32 RightThigh = -1;
+    i32 RightCalf = -1;
+    i32 RightFoot = -1;
+    i32 RightToes = -1;
+    i32 LeftUpperArm = -1;
+    i32 LeftLowerArm = -1;
+    i32 LeftHand = -1;
+    i32 RightUpperArm = -1;
+    i32 RightLowerArm = -1;
+    i32 RightHand = -1;
+};
+
+// Per-entity rebuildable caches of AnimationSystem (asset leases, joint indices, skinning matrices, SpringBone rig,
+// last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
+// AnimationRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
+struct EntityAnimationRuntimeState {
+    // This tick's evaluation copy of the Animator while an external clock drives it (AnimatorComponent
+    // ExternalDrive*): rebuilt from the component every tick, so evaluation never writes the authored fields.
+    AnimatorComponent DrivenAnimator;
+
+    // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
+    // state in AnimationRuntimeComponent).
+    std::vector<core::Mat4> SkinningMatrices;
+    std::string LastActiveClipPath;
+
+    // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
+    // translation re-basing never re-sample the clip start pose. Keyed by weak ownership (immune to a
+    // reloaded asset reusing a freed address) and invalidated whenever the Hips joint / T-pose is re-resolved.
+    std::weak_ptr<const asset::AnimationAssetData> RootYawBaseClip;
+    std::weak_ptr<const RetargetRigPair> RootYawBaseRigPair;
+    bool RootYawBaseValid = false;
+    f32 RootYawBaseRad = 0.0f;
+
+    CachedHumanoidJoints Joints{};
+    std::string CachedSkeletonPath;
+    std::string CachedAvatarPath;
+    asset::SkeletonLease SkeletonLease;
+    asset::HumanoidAvatarPtr Avatar;
+
+    world::EntityId MasterPoseEntity{};
+    ClipLeaseSlot SingleClipLease{};
+    ClipLeaseSlot OverrideClipLease{};
+    // Animator profile name already reported as missing from the animation graph (warn once per name).
+    std::string ReportedMissingProfile;
+    std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
+
+    std::vector<f32> LastBlendWeights2D;
+    std::vector<std::string> LastBlendClips2D;
+    // Searchable frames of the motion matching database in use (0 = off or still loading).
+    u32 MotionDatabaseFrames = 0;
+
+    std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
+    std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
+    std::vector<AnimationNotifyEvent> LocalNotifies;
+
+    // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in
+    // AnimationRuntimeComponent.
+    SpringBoneRig SpringRig;
+    asset::HumanoidAvatarPtr SpringRigAvatar;
+    asset::SkeletonAssetPtr SpringRigSkeleton;
+    u32 SpringRigMaxJoints = 0;
+
+    // Last MMD rig evaluation (append bones + IK) of a PMX-converted skeleton.
+    MmdSolveStats MmdStats{};
+};
+
+struct EvaluateSampleInput {
+    ResolvedClipRef Ref;
+    core::Vec2 VelocityLocal{0.0f, 0.0f};
+    f32 PlaybackScale = 1.0f;
+};
+
+struct EvaluationWorkItem {
+    world::EntityId Entity{};
+    f32 EffectiveDeltaSec = 0.0f;
+    SkeletalMeshComponent* SkeletonMesh = nullptr;
+    AnimatorComponent* Animator = nullptr;
+    FootPlacementComponent* FootComponent = nullptr;
+    const FootLockComponent* FootLock = nullptr;
+    const LocomotionLeanComponent* Lean = nullptr;
+    const StrideWarpingComponent* StrideWarping = nullptr;
+    const LandingAbsorptionComponent* Landing = nullptr;
+    const CrouchPoseComponent* Crouch = nullptr;
+    // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
+    f32 ClipSpeedMps = 0.0f;
+    core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
+    LookAtIkComponent* LookAtComponent = nullptr;
+    HandIkComponent* HandComponent = nullptr;
+    ExpressionComponent* Expression = nullptr;
+    // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
+    bool ExternalDrive = false;
+    core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
+    core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
+
+    EntityAnimationRuntimeState* State = nullptr;
+    // Valid only during Step(): no structural change touches the AnimationRuntime pool while workers run.
+    AnimationRuntimeComponent* Carried = nullptr;
+    asset::SkeletonAssetPtr Skeleton;
+    const AnimationGraphProfile* GraphProfile = nullptr;
+
+    ResolvedClipRef SingleClip{};
+
+    std::vector<EvaluateSampleInput> GraphSamples2D;
+    ResolvedClipRef ActiveStateClip{};
+    std::vector<ResolvedClipRef> MovingStateClips;
+    f32 MovingStateSpeedMps = 0.0f;
+    f32 FallStartSec = 0.0f;
+    bool ActiveStateLooping = false;
+    bool ActiveStateExtractsRootMotion = false;
+    std::string ActiveStateOnFinish;
+
+    // Motion matching of the Grounded state (null database = off or still loading: the 2D blend space plays).
+    std::vector<ResolvedClipRef> MotionClips;
+    std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
+    const MotionMatchingDescription* MotionSettings = nullptr;
+    // Turn-around clips; empty until every one is loaded.
+    std::vector<ResolvedClipRef> TurnAroundClips;
+    std::array<bool, 2> TurnAroundContacts{false, false};
+
+    ResolvedClipRef UpperLayerClip{};
+    bool UpperLayerAdditive = false;
+    bool UpperLayerLooping = true;
+    f32 UpperSpineFeather = 0.45f;
+    f32 UpperChestFeather = 0.85f;
+
+    // SpringBone secondary physics (nullptr SpringComponent = not simulated this evaluation).
+    const SpringBoneComponent* SpringComponent = nullptr;
+    const SpringBoneTuningParams* SpringTuning = nullptr;
+    f32 TickDeltaSec = 0.0f;
+    f64 SpringSimTimeSec = 0.0;
+};
+
+// Worker-thread scratch (defined in PoseSampling.cpp).
+extern thread_local AnimationWorkerScratch WorkerScratch;
+extern thread_local MmdSolveScratch MmdWorkerScratch;
+// Per-chain IK on / off of the evaluated clip (empty = every chain on).
+extern thread_local std::vector<u8> MmdIkEnabledScratch;
+
+// True when both refer to the same shared object (or are both empty); never compares raw addresses.
+template <typename T>
+bool SameOwner(const std::weak_ptr<T>& Cached, const std::shared_ptr<T>& Current) noexcept {
+    return !Cached.owner_before(Current) && !Current.owner_before(Cached);
+}
+
+void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<JointLocalTransform>& OutLocalPoses);
+
+bool DidPhaseCrossThreshold(f32 PreviousPhase, f32 CurrentPhase, f32 TriggerPhase) noexcept;
+
+void AccumulateMorphWeight(
+    std::vector<ActiveMorphWeightEntry>& List,
+    std::string_view MeshPath,
+    std::string_view MorphName,
+    i32 MorphIndex,
+    f32 Weight
+);
+
+void SampleResolvedClip(
+    const asset::SkeletonAssetData& TargetSkeleton,
+    const ResolvedClipRef& Ref,
+    f32 TimeSec,
+    bool Looping,
+    std::vector<JointLocalTransform>& OutPose,
+    AnimationWorkerScratch& Scratch,
+    std::vector<ActiveMorphWeightEntry>* OptionalOutMorphs = nullptr
+);
+
+core::Vec3 ExtractHipsTranslationFromPose(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJointIndex,
+    std::span<const JointLocalTransform> Pose
+);
+
+void EvaluateJointParentChain(
+    const asset::SkeletonAssetData& Skeleton,
+    usize TargetIndex,
+    std::span<const JointLocalTransform> Pose,
+    core::Quat& OutParentModelRotation,
+    core::Vec3& OutParentModelScale
+) noexcept;
+
+core::Vec3 ModelDeltaToJointLocalDelta(
+    const asset::SkeletonAssetData& Skeleton,
+    usize TargetIndex,
+    std::span<const JointLocalTransform> Pose,
+    const core::Vec3& ModelDelta
+) noexcept;
+
+core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept;
+
+f32 WrapAnglePi(f32 AngleRad) noexcept;
+
+// Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
+// lateral (+X) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
+f32 ExtractHipsYawFromPose(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJointIndex,
+    const core::Quat& HipsTPoseModelRotation,
+    std::span<const JointLocalTransform> Pose
+) noexcept;
+
+// On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
+f32 StateStartSec(const EvaluationWorkItem& Item);
+
+// On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec);
+
+// The walk cycle phase whose feet continue the last pose of a finished turn or jump. With Standing, only where the
+// feet are counts: the character starts to walk with one foot planted and the other passing it.
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing = false);
+
+// Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
+// pose last shown for the inertialized transition.
+void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+
+// AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
+void SampleAnimationGraphPose(
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
+    f32 PreviousNormalizedPhase,
+    bool& ExtractRootThisTick,
+    ResolvedClipRef& RootMotionClipRef,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
+    bool& RootLooping,
+    bool& CheckStateOnFinish
+);
+
+// Extracts root motion translation + yaw deltas on Hips and locks the horizontal offset out of the visual pose.
+void ExtractRootMotion(
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
+    ResolvedClipRef& RootMotionClipRef,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
+    bool& RootLooping
+);
+
+// Upper-body masked or additive layer blend (e.g. waving / aiming / hit recoil while moving), including
+// automatic action-change reset and one-shot completion.
+void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+
+// Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
+// landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
+// The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
+void ApplyLocomotionAdjustments(EvaluationWorkItem& Item);
+
+// Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
+void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
+
+// One entity's whole evaluation on a worker thread, in the order docs/ARCHITECTURE.md lists.
+void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item);
+
+// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
+// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
+void ReportMissingGraphProfile(
+    const AnimationGraphStore& Graphs,
+    const AnimatorComponent& Animator,
+    world::EntityId Entity,
+    EntityAnimationRuntimeState& State
+);
+
+void CacheHumanoidJointIndices(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData* Avatar,
+    CachedHumanoidJoints& Out
+);
+
+}  // namespace plana::anim

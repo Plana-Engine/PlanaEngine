@@ -1,0 +1,769 @@
+#include "AnimationEvaluation.h"
+
+namespace plana::anim {
+
+namespace {
+
+// Samples a motion matching database clip and moves its root to the model origin facing +Z (the capsule carries
+// the travel).
+void SampleMotionMatchingClip(
+    const EvaluationWorkItem& Item,
+    usize ClipIndex,
+    f32 TimeSec,
+    std::vector<JointLocalTransform>& OutPose,
+    AnimationWorkerScratch& Scratch
+) {
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    const usize Source = Item.MotionDatabasePtr->Clips[ClipIndex].SourceIndex;
+    SampleResolvedClip(Skeleton, Item.MotionClips[Source], TimeSec, false, OutPose, Scratch, nullptr);
+    const i32 Hips = Item.State->Joints.Hips;
+    if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
+        return;
+    }
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        OutPose,
+        Scratch.SourceModelMatrices,
+        Item.State->SkinningMatrices,
+        Scratch.VisitState
+    );
+    const MotionRoot Root = ComputeMotionRoot(
+        Scratch.SourceModelMatrices[static_cast<usize>(Hips)],
+        Item.MotionDatabasePtr->HipsBindModelRotation
+    );
+    RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
+}
+
+// Capsule velocity, its extrapolated goal and the entity's turn rate, measured into the carried state.
+MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const core::Vec2 Velocity = Item.Animator->LocalMoveVelocity;
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const f32 YawRad = std::atan2(Forward.x, Forward.z);
+    core::Vec2 Acceleration{0.0f, 0.0f};
+    if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
+        Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
+        const f32 MeasuredRate = WrapAnglePi(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
+        // Light smoothing: one tick of turn noise must not bend the whole predicted path.
+        Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, SafeDeltaSec * 20.0f);
+    }
+    if (SafeDeltaSec > 0.0f || !Motion.HasPrevious) {
+        Motion.PreviousVelocityMps = Velocity;
+        Motion.PreviousYawRad = YawRad;
+        Motion.HasPrevious = true;
+    }
+    const core::Vec2 Goal = Velocity + Acceleration * Settings.AccelerationLookaheadSec;
+    return PredictMotionTrajectory(
+        Velocity,
+        Goal,
+        Settings.VelocityHalfLifeSec,
+        Motion.YawRateRadPerSec,
+        Settings.TurnHalfLifeSec
+    );
+}
+
+// Motion matching has no cycle phase: a footstep is the other foot becoming the lower one (by more than 1 cm), which
+// fires the profile's locomotion_notifies marked with that foot. ModelMatrices is the pose just sampled.
+void EmitMotionMatchingFootsteps(
+    EvaluationWorkItem& Item,
+    std::span<const core::Mat4> ModelMatrices,
+    f32 SafeDeltaSec
+) {
+    constexpr f32 SwitchMarginM = 0.01f;
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const std::array<i32, 2> Feet{Item.State->Joints.LeftFoot, Item.State->Joints.RightFoot};
+    if (Feet[0] < 0 || Feet[1] < 0 || std::cmp_greater_equal(std::max(Feet[0], Feet[1]), ModelMatrices.size())) {
+        return;
+    }
+    const f32 LeftHeightM = ModelMatrices[static_cast<usize>(Feet[0])][3].y;
+    const f32 RightHeightM = ModelMatrices[static_cast<usize>(Feet[1])][3].y;
+    i32 Lower = Motion.LowerFoot;
+    if (Lower < 0) {
+        Motion.LowerFoot = LeftHeightM <= RightHeightM ? 0 : 1;
+        return;
+    }
+    if (Lower == 0 && RightHeightM < LeftHeightM - SwitchMarginM) {
+        Lower = 1;
+    } else if (Lower == 1 && LeftHeightM < RightHeightM - SwitchMarginM) {
+        Lower = 0;
+    }
+    if (Lower == Motion.LowerFoot) {
+        return;
+    }
+    Motion.LowerFoot = Lower;
+    if (SafeDeltaSec <= 0.0f || Item.GraphProfile == nullptr) {
+        return;
+    }
+    const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
+    const f32 SpeedMps = glm::length(Item.Animator->LocalMoveVelocity);
+    for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
+        if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
+            Item.State->LocalNotifies.push_back(
+                AnimationNotifyEvent{
+                    .Entity = Item.Entity,
+                    .EventName = Notify.EventName,
+                    .NormalizedPhase = Notify.NormalizedPhase,
+                    .LocomotionSpeedMps = SpeedMps,
+                }
+            );
+        }
+    }
+}
+
+// Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
+// the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
+void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    MotionMatchingState& Motion = Run.MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
+
+    const bool ClipValid =
+        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
+    // Clip seconds per second of the variant playing.
+    const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
+    if (ClipValid) {
+        Motion.ClipTimeSec += SafeDeltaSec * TimeScale;
+        Motion.SinceSearchSec += SafeDeltaSec;
+    }
+    i64 CurrentFrame =
+        ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
+    const bool OutOfFrames = CurrentFrame < 0 ||
+        Motion.ClipTimeSec >
+            Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
+    if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
+        std::array<f32, MotionFeatureCount> Query{};
+        BuildMotionQuery(
+            Database,
+            CurrentFrame >= 0 ? static_cast<usize>(CurrentFrame) : Database.Frames.size(),
+            Trajectory,
+            Query
+        );
+        const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
+            ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame))
+            : std::numeric_limits<f32>::infinity();
+        const MotionSearchResult Best =
+            SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f);
+        Motion.SinceSearchSec = 0.0f;
+        Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
+        if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
+            const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
+            if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {
+                // Source velocity: the old clip's own motion over this tick, carried onto the pose last shown.
+                SampleMotionMatchingClip(
+                    Item,
+                    static_cast<usize>(Motion.ClipIndex),
+                    Motion.ClipTimeSec,
+                    Scratch.PoseA,
+                    Scratch
+                );
+                SampleMotionMatchingClip(
+                    Item,
+                    static_cast<usize>(Motion.ClipIndex),
+                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * TimeScale),
+                    Scratch.PoseB,
+                    Scratch
+                );
+                const std::vector<JointLocalTransform>& Shown = Run.TransitionSourcePose();
+                Scratch.PoseC = Shown;
+                for (usize Joint = 0;
+                     Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
+                     ++Joint) {
+                    JointLocalTransform& Previous = Scratch.PoseC[Joint];
+                    Previous.Rotation = core::SafeNormalizeQuat(
+                        Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) *
+                        Shown[Joint].Rotation
+                    );
+                    Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
+                }
+                SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
+                BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization);
+            }
+            Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
+            Motion.ClipTimeSec = Target.TimeSec;
+            Motion.LastCost = Best.Cost;
+            Motion.JumpCount += ClipValid ? 1u : 0u;
+            Motion.Active = true;
+            CurrentFrame = Best.FrameIndex;
+        }
+    }
+    if (!Motion.Active || Motion.ClipIndex < 0) {
+        InitializeBindPose(*Item.Skeleton, Run.LocalPoses);
+        return;
+    }
+    SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
+    EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
+    if (CurrentFrame >= 0) {
+        // Planar speed the pose itself shows (for stride warping): the raw hips velocity feature of the frame
+        // playing without the variant's stride scale, which stride warping adds back.
+        const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
+        const usize X = MotionFeatureHipsVelocityOffset;
+        const usize Z = MotionFeatureHipsVelocityOffset + 2;
+        const f32 FeatureSpeedMps = std::hypot(
+            Row[X] * Database.Scale[X] + Database.Offset[X],
+            Row[Z] * Database.Scale[Z] + Database.Offset[Z]
+        );
+        Item.ClipSpeedMps = FeatureSpeedMps / Playing.Variant.StrideScale();
+    }
+}
+
+// Eases the 2D blend weights toward their new values through two lags in a row, so a change of speed or direction
+// starts and ends softly however close together the blend space's clips are.
+void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimationRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
+    if (HalfLifeSec <= 1e-4f || Run.BlendWeights.size() != InOutWeights.size()) {
+        Run.BlendWeights = InOutWeights;
+        Run.BlendWeightsLeading = InOutWeights;
+        return;
+    }
+    const f32 Follow = 1.0f - std::exp2(-std::max(0.0f, DeltaSec) / HalfLifeSec);
+    for (usize Index = 0; Index < InOutWeights.size(); ++Index) {
+        Run.BlendWeightsLeading[Index] += (InOutWeights[Index] - Run.BlendWeightsLeading[Index]) * Follow;
+        Run.BlendWeights[Index] += (Run.BlendWeightsLeading[Index] - Run.BlendWeights[Index]) * Follow;
+    }
+    InOutWeights = Run.BlendWeights;
+}
+
+// Turn-around clip pose at TimeSec with the clip's travel removed and the hips facing FacingYawRad (model space).
+// Returns the clip's own yaw.
+f32 SampleTurnAroundClip(
+    const EvaluationWorkItem& Item,
+    usize ClipIndex,
+    f32 TimeSec,
+    f32 FacingYawRad,
+    std::vector<JointLocalTransform>& OutPose,
+    AnimationWorkerScratch& Scratch
+) {
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    const i32 Hips = Item.State->Joints.Hips;
+    SampleResolvedClip(Skeleton, Item.TurnAroundClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        OutPose,
+        Scratch.SourceModelMatrices,
+        Item.State->SkinningMatrices,
+        Scratch.VisitState
+    );
+    MotionRoot Root =
+        ComputeMotionRoot(Scratch.SourceModelMatrices[static_cast<usize>(Hips)], BindModelRotation(Skeleton, Hips));
+    const f32 ClipYawRad = Root.YawRad;
+    Root.YawRad -= FacingYawRad;
+    RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
+    return ClipYawRad;
+}
+
+// Feet of Pose (and their velocity since PreviousPose) around the point under the hips.
+FootPoseFeature MeasureFootPose(
+    const EvaluationWorkItem& Item,
+    std::span<const JointLocalTransform> Pose,
+    std::span<const JointLocalTransform> PreviousPose,
+    f32 DeltaSec,
+    AnimationWorkerScratch& Scratch
+) {
+    const auto& Joints = Item.State->Joints;
+    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Source,
+            Scratch.SourceModelMatrices,
+            Item.State->SkinningMatrices,
+            Scratch.VisitState
+        );
+        const core::Vec3 Hips{Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)][3]};
+        const core::Vec3 Ground{Hips.x, 0.0f, Hips.z};
+        return std::array<core::Vec3, 2>{
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)][3]} - Ground,
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)][3]} - Ground,
+        };
+    };
+    FootPoseFeature Feature;
+    Feature.PositionsM = Measure(Pose);
+    const std::array<core::Vec3, 2> Previous = Measure(PreviousPose);
+    for (usize Foot = 0; Foot < Previous.size(); ++Foot) {
+        Feature.VelocitiesMps[Foot] = (Feature.PositionsM[Foot] - Previous[Foot]) / std::max(DeltaSec, 1e-4f);
+    }
+    return Feature;
+}
+
+// The clip that turns the way the character goes and the entry time whose feet are closest to the pose shown.
+void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
+    constexpr f32 EntryWindowSec = 0.3f;
+    constexpr f32 EntryStepSec = 1.0f / 30.0f;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    TurnAroundState Best{};
+    // Walk clips come first, run clips after them.
+    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const bool Running = !Settings.RunClips.empty() && Item.Animator->LocomotionSpeedMps >= Settings.RunSpeedMps;
+    const usize FirstClip = Running ? Settings.Clips.size() : 0u;
+    const usize EndClip = Running ? Item.TurnAroundClips.size() : Settings.Clips.size();
+    for (usize ClipIndex = FirstClip; ClipIndex < EndClip; ++ClipIndex) {
+        const f32 ClipSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
+        const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, 0.0f, 0.0f, Scratch.PoseA, Scratch);
+        const f32 MiddleYaw = SampleTurnAroundClip(Item, ClipIndex, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch);
+        if (WrapAnglePi(MiddleYaw - StartYaw) * Sign <= 0.0f) {
+            continue;
+        }
+        const auto EntrySteps = static_cast<i32>(std::min(EntryWindowSec, ClipSec * 0.4f) / EntryStepSec);
+        for (i32 Step = 1; Step < EntrySteps; ++Step) {
+            const f32 TimeSec = static_cast<f32>(Step) * EntryStepSec;
+            SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
+            SampleTurnAroundClip(Item, ClipIndex, TimeSec - EntryStepSec, 0.0f, Scratch.PoseB, Scratch);
+            const FootPoseFeature Entry = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, EntryStepSec, Scratch);
+            const f32 DistanceM = FootPoseDistanceM(Shown, Entry);
+            if (DistanceM < BestDistanceM) {
+                BestDistanceM = DistanceM;
+                Best = TurnAroundState{
+                    .Active = true,
+                    .ClipIndex = static_cast<i32>(ClipIndex),
+                    .StartTimeSec = TimeSec,
+                };
+            }
+        }
+    }
+    if (Best.Active) {
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        Best.StartYawRad = std::atan2(Forward.x, Forward.z);
+        Best.TurnYawRad = TurnRad;
+        Run.TurnAround = Best;
+    }
+}
+
+}  // namespace
+
+// On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
+f32 StateStartSec(const EvaluationWorkItem& Item) {
+    const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
+    const bool Falling =
+        Motion.HasPreviousEntity && Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
+    return Falling ? Item.FallStartSec : 0.0f;
+}
+
+// On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    if (Item.Animator->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Run.PreviousLocalPoses.size() != JointCount) {
+        return -1;
+    }
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    i32 Best = -1;
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    for (usize Index = 0; Index < Item.MovingStateClips.size(); ++Index) {
+        const ResolvedClipRef& Ref = Item.MovingStateClips[Index];
+        if (!Ref.Clip) {
+            continue;
+        }
+        SampleResolvedClip(*Item.Skeleton, Ref, StartSec, false, Scratch.PoseA, Scratch, nullptr);
+        SampleResolvedClip(*Item.Skeleton, Ref, StartSec + StepSec, false, Scratch.PoseB, Scratch, nullptr);
+        const f32 DistanceM =
+            FootPoseDistanceM(Shown, MeasureFootPose(Item, Scratch.PoseB, Scratch.PoseA, StepSec, Scratch));
+        if (DistanceM < BestDistanceM) {
+            BestDistanceM = DistanceM;
+            Best = static_cast<i32>(Index);
+        }
+    }
+    return Best;
+}
+
+namespace {
+
+// Velocity the blend space is asked for. A character with somewhere to go turns to face it, so it takes forward steps;
+// stride warping points them along the actual travel until the turn is done.
+core::Vec2 BlendSpaceVelocity(const AnimatorComponent& Animation) {
+    const core::Vec2& VelocityMps = Animation.LocalMoveVelocity;
+    if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
+        return {0.0f, Animation.LocomotionSpeedMps};
+    }
+    return glm::length(Animation.LocalMoveIntent) > 0.05f ? core::Vec2{0.0f, glm::length(VelocityMps)} : VelocityMps;
+}
+
+}  // namespace
+
+// The walk cycle phase whose feet continue the last pose of a finished turn or jump. With Standing, only where the
+// feet are counts: the character starts to walk with one foot planted and the other passing it.
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
+    constexpr i32 PhaseSteps = 24;
+    constexpr f32 TurningStartRad = 0.35f;
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    usize Strongest = Item.GraphSamples2D.size();
+    for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
+        if (glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f && Item.GraphSamples2D[Index].Ref.Clip &&
+            (Strongest == Item.GraphSamples2D.size() || Run.BlendWeights[Index] > Run.BlendWeights[Strongest])) {
+            Strongest = Index;
+        }
+    }
+    if (Run.BlendWeights.empty() || Standing) {
+        // Coming from another state or from standing: the cycle closest to the current velocity.
+        const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Animator);
+        f32 ClosestMps = std::numeric_limits<f32>::infinity();
+        for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
+            const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
+            const f32 OffMps = glm::length(Sample.VelocityLocal - VelocityMps);
+            if (glm::length(Sample.VelocityLocal) > 0.1f && Sample.Ref.Clip && OffMps < ClosestMps) {
+                ClosestMps = OffMps;
+                Strongest = Index;
+            }
+        }
+    }
+    if (Strongest == Item.GraphSamples2D.size()) {
+        return;
+    }
+    const FootPoseFeature Shown =
+        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
+    f32 BestDistanceM = std::numeric_limits<f32>::infinity();
+    for (i32 Step = 0; Step < PhaseSteps; ++Step) {
+        const f32 Phase = static_cast<f32>(Step) / static_cast<f32>(PhaseSteps);
+        const f32 TimeSec = Phase * Ref.Clip->DurationSec;
+        SampleResolvedClip(*Item.Skeleton, Ref, TimeSec, true, Scratch.PoseA, Scratch, nullptr);
+        SampleResolvedClip(
+            *Item.Skeleton,
+            Ref,
+            TimeSec + Ref.Clip->DurationSec - SafeDeltaSec,
+            true,
+            Scratch.PoseB,
+            Scratch,
+            nullptr
+        );
+        FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
+        if (Standing) {
+            const core::Vec2& Intent = Item.Animator->LocalMoveIntent;
+            const usize Outer = Intent.x > 0.0f ? 0u : 1u;
+            // A start that turns steps out with the foot on that side, so the legs do not cross.
+            if (std::abs(RemainingTurnRad(Intent)) > TurningStartRad &&
+                Candidate.VelocitiesMps[Outer].z <= Candidate.VelocitiesMps[1u - Outer].z) {
+                continue;
+            }
+            Candidate.VelocitiesMps = Shown.VelocitiesMps;
+        }
+        const f32 DistanceM = FootPoseDistanceM(Shown, Candidate);
+        if (DistanceM < BestDistanceM) {
+            BestDistanceM = DistanceM;
+            Item.Animator->NormalizedPhase = Phase;
+        }
+    }
+}
+
+namespace {
+
+// Walking off from standing starts the walk cycle at the step the standing feet can take.
+void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
+    constexpr f32 StartSpeedMps = 0.05f;
+    constexpr f32 StandingWeight = 0.001f;
+    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    if (SafeDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
+        Run.BlendWeights.size() != Item.GraphSamples2D.size() || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Run.PreviousLocalPoses.size() != JointCount) {
+        return;
+    }
+    f32 MovingWeight = 0.0f;
+    for (usize Index = 0; Index < Run.BlendWeights.size(); ++Index) {
+        MovingWeight += glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f ? Run.BlendWeights[Index] : 0.0f;
+    }
+    if (MovingWeight < StandingWeight) {
+        MatchPhaseToShownPose(Item, SafeDeltaSec, true);
+    }
+}
+
+}  // namespace
+
+// Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
+// pose last shown for the inertialized transition.
+void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const AnimatorComponent& Animation = *Item.Animator;
+    const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
+        Animation.Mode == AnimationPlaybackMode::AnimationGraph && !Run.PendingInertialization && Joints.Hips >= 0 &&
+        Joints.LeftFoot >= 0 && Joints.RightFoot >= 0 && Run.LocalPoses.size() == Item.Skeleton->Joints.size() &&
+        Run.PreviousLocalPoses.size() == Run.LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
+        // A hot reload may have taken clips away.
+        std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
+    if (!Usable) {
+        Run.TurnAround = TurnAroundState{};
+        return;
+    }
+    if (SafeDeltaSec <= 0.0f) {
+        return;
+    }
+    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const core::Vec2 Intent = Animation.LocalMoveIntent;
+    const bool HasIntent = glm::length(Intent) > 0.05f;
+    const f32 IntentTurnRad = RemainingTurnRad(Intent);
+    const bool WasActive = Run.TurnAround.Active;
+    Run.TurnAround.ElapsedSec += SafeDeltaSec;
+    if (WasActive) {
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const f32 GoalErrorRad = WrapAnglePi(
+            std::atan2(Forward.x, Forward.z) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
+        );
+        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
+        if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
+            Run.TurnAround = TurnAroundState{};
+            MatchPhaseToShownPose(Item, SafeDeltaSec);
+        }
+    }
+    // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
+    const bool Opposed = glm::dot(Animation.LocalMoveVelocity, Intent) < 0.0f;
+    // The clips turn upright: over crouched legs they would leave a planted foot out of reach.
+    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Crouch->Crouching;
+    if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
+        Animation.LocomotionSpeedMps >= Settings.MinSpeedMps &&
+        std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
+        StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
+    }
+    if (WasActive != Run.TurnAround.Active) {
+        Run.FrozenTransitionPose = Run.TransitionSourcePose();
+        Run.PendingInertialization = true;
+        Run.TurnAround.OwnsTransition = true;
+    }
+}
+
+namespace {
+
+// Feet [left, right] that stand still on the clip's own ground at TimeSec.
+std::array<bool, 2> FindClipContacts(
+    const EvaluationWorkItem& Item,
+    const ResolvedClipRef& Clip,
+    f32 TimeSec,
+    AnimationWorkerScratch& Scratch
+) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    constexpr f32 MaxSpeedMps = 0.7f;
+    constexpr f32 MaxBallHeightM = 0.07f;
+    const auto& Joints = Item.State->Joints;
+    const std::array<i32, 2> Balls{
+        Joints.LeftToes >= 0 ? Joints.LeftToes : Joints.LeftFoot,
+        Joints.RightToes >= 0 ? Joints.RightToes : Joints.RightFoot,
+    };
+    const auto Measure = [&](f32 AtSec) {
+        SampleResolvedClip(*Item.Skeleton, Clip, AtSec, false, Scratch.PoseA, Scratch, nullptr);
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Scratch.PoseA,
+            Scratch.SourceModelMatrices,
+            Item.State->SkinningMatrices,
+            Scratch.VisitState
+        );
+        return std::array<core::Vec3, 2>{
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[0])][3]},
+            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[1])][3]},
+        };
+    };
+    const std::array<core::Vec3, 2> Before = Measure(std::max(0.0f, TimeSec - StepSec));
+    const std::array<core::Vec3, 2> Now = Measure(TimeSec);
+    std::array<bool, 2> Contacts{};
+    for (usize Foot = 0; Foot < Contacts.size(); ++Foot) {
+        const core::Vec3 Moved = Now[Foot] - Before[Foot];
+        Contacts[Foot] = Now[Foot].y <= MaxBallHeightM && std::hypot(Moved.x, Moved.z) <= MaxSpeedMps * StepSec;
+    }
+    return Contacts;
+}
+
+// Replaces the blend space pose while a turn-around plays.
+void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    const TurnAroundState& Turn = Item.Carried->TurnAround;
+    if (!Turn.Active) {
+        if (Turn.OwnsTransition) {
+            // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
+            constexpr f32 ReturnSec = 0.25f;
+            Item.ClipSpeedMps = std::lerp(
+                Item.Animator->LocomotionSpeedMps,
+                Item.ClipSpeedMps,
+                glm::smoothstep(0.0f, ReturnSec, Turn.ElapsedSec)
+            );
+        }
+        return;
+    }
+    const auto ClipIndex = static_cast<usize>(Turn.ClipIndex);
+    const f32 EndSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
+    const f32 Fraction = std::clamp(Turn.ElapsedSec / Item.GraphProfile->TurnAround.DurationSec, 0.0f, 1.0f);
+    const f32 TimeSec = Turn.StartTimeSec + (EndSec - Turn.StartTimeSec) * Fraction;
+    const f32 Sign = Turn.TurnYawRad >= 0.0f ? 1.0f : -1.0f;
+    const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, Turn.StartTimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 EndYaw = SampleTurnAroundClip(Item, ClipIndex, EndSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 NowYaw = SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
+    const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - std::atan2(Forward.x, Forward.z);
+    SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
+    Item.TurnAroundContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
+    Item.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
+}
+
+}  // namespace
+
+// AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
+void SampleAnimationGraphPose(
+    EvaluationWorkItem& Item,
+    f32 SafeDeltaSec,
+    f32 PreviousNormalizedPhase,
+    bool& ExtractRootThisTick,
+    ResolvedClipRef& RootMotionClipRef,
+    f32& RootPreviousEvaluationTime,
+    f32& RootCurrentEvaluationTime,
+    bool& RootLooping,
+    bool& CheckStateOnFinish
+) {
+    AnimationWorkerScratch& Scratch = WorkerScratch;
+    EntityAnimationRuntimeState& State = *Item.State;
+    AnimationRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    AnimatorComponent& Animation = *Item.Animator;
+
+    if (Run.ActiveState != LocomotionAnimationState::Grounded) {
+        // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
+        Run.MotionMatching.Active = false;
+        Run.BlendWeights.clear();
+    } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
+        SampleMotionMatchingPose(Item, SafeDeltaSec);
+        return;
+    }
+    if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
+        const core::Vec2 QueryVelocity = BlendSpaceVelocity(Animation);
+        MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
+        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
+        SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
+        State.LastBlendWeights2D = Scratch.BlendWeights;
+        State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
+        for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
+            State.LastBlendClips2D.push_back(SampleDescription.ClipPath);
+        }
+
+        core::Vec2 BlendedClipVelocity{0.0f, 0.0f};
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            BlendedClipVelocity += Scratch.BlendWeights[SIndex] * Item.GraphSamples2D[SIndex].VelocityLocal;
+        }
+        Item.ClipSpeedMps = glm::length(BlendedClipVelocity);
+        if (Item.ClipSpeedMps > 0.1f) {
+            Item.ClipDirection = BlendedClipVelocity / Item.ClipSpeedMps;
+        }
+
+        // Phase-synchronized cycle duration across active 2D blend space clips.
+        f32 WeightedDuration = 0.0f;
+        f32 MovingWeightSum = 0.0f;
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            const f32 W = Scratch.BlendWeights[SIndex];
+            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
+            if (W > 1e-4f && SIn.Ref.Clip && glm::length(SIn.VelocityLocal) > 0.1f &&
+                SIn.Ref.Clip->DurationSec > 0.05f) {
+                WeightedDuration += W * (SIn.Ref.Clip->DurationSec / std::max(0.1f, SIn.PlaybackScale));
+                MovingWeightSum += W;
+            }
+        }
+        const f32 EffectiveDuration = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
+        if (EffectiveDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
+            Animation.NormalizedPhase = std::fmod(Animation.NormalizedPhase + (SafeDeltaSec / EffectiveDuration), 1.0f);
+            if (Animation.NormalizedPhase < 0.0f) {
+                Animation.NormalizedPhase += 1.0f;
+            }
+        }
+
+        // Emit deterministic footstep/locomotion notifies when phase crosses threshold.
+        const f32 PlanarSpeed = std::max(Animation.LocomotionSpeedMps, glm::length(QueryVelocity));
+        if (SafeDeltaSec > 0.0f) {
+            for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
+                if (PlanarSpeed >= Notify.MinSpeedMps &&
+                    DidPhaseCrossThreshold(
+                        PreviousNormalizedPhase,
+                        Animation.NormalizedPhase,
+                        Notify.NormalizedPhase
+                    )) {
+                    State.LocalNotifies.push_back(
+                        AnimationNotifyEvent{
+                            .Entity = Item.Entity,
+                            .EventName = Notify.EventName,
+                            .NormalizedPhase = Animation.NormalizedPhase,
+                            .LocomotionSpeedMps = PlanarSpeed,
+                        }
+                    );
+                }
+            }
+        }
+
+        // Multi-clip pose accumulation across non-zero 2D blend weights.
+        bool InitializedAccumulated = false;
+        f32 AccumulatedWeight = 0.0f;
+        for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
+            const f32 W = Scratch.BlendWeights[SIndex];
+            if (W <= 1e-4f) {
+                continue;
+            }
+            const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
+            const bool IsStationary = glm::length(SIn.VelocityLocal) <= 0.1f;
+            const f32 SampleTime = (IsStationary || !SIn.Ref.Clip)
+                ? Animation.CurrentTimeSec
+                : (Animation.NormalizedPhase * SIn.Ref.Clip->DurationSec);
+
+            if (!InitializedAccumulated) {
+                SampleResolvedClip(
+                    Skeleton,
+                    SIn.Ref,
+                    SampleTime,
+                    true,
+                    Run.LocalPoses,
+                    Scratch,
+                    &Scratch.ClipMorphScratch
+                );
+                AccumulatedWeight = W;
+                InitializedAccumulated = true;
+            } else {
+                SampleResolvedClip(Skeleton, SIn.Ref, SampleTime, true, Scratch.PoseA, Scratch, nullptr);
+                const f32 NewAccumulated = AccumulatedWeight + W;
+                const f32 Alpha = W / std::max(1e-6f, NewAccumulated);
+                BlendLocalPoses(Run.LocalPoses, Scratch.PoseA, Alpha, Scratch.PoseB);
+                Run.LocalPoses.swap(Scratch.PoseB);
+                AccumulatedWeight = NewAccumulated;
+            }
+        }
+        if (!InitializedAccumulated) {
+            InitializeBindPose(Skeleton, Run.LocalPoses);
+        }
+        ApplyTurnAroundPose(Item);
+    } else {
+        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
+        SampleResolvedClip(
+            Skeleton,
+            Item.ActiveStateClip,
+            Run.StateLocalTimeSec,
+            Item.ActiveStateLooping,
+            Run.LocalPoses,
+            Scratch,
+            &Scratch.ClipMorphScratch
+        );
+        if (Item.ActiveStateExtractsRootMotion) {
+            ExtractRootThisTick = true;
+        }
+        RootMotionClipRef = Item.ActiveStateClip;
+        RootPreviousEvaluationTime = PreviousStateTime;
+        RootCurrentEvaluationTime = Run.StateLocalTimeSec;
+        RootLooping = Item.ActiveStateLooping;
+        CheckStateOnFinish = !Item.ActiveStateLooping && !Item.ActiveStateOnFinish.empty();
+        if (Item.ActiveStateClip.Clip) {
+            State.LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
+        }
+    }
+}
+
+}  // namespace plana::anim
