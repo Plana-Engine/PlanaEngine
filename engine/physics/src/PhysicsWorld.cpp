@@ -1078,6 +1078,7 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
 
     const JPH::EPhysicsUpdateError Error =
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
+    Sim.JobAdapter.WaitForDispatchedJobs();
     if (Error != JPH::EPhysicsUpdateError::None) {
         PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
     }

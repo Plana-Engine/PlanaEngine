@@ -26,19 +26,13 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
         return false;
     }
 
-    int Version = SceneSerializer::CurrentSchemaVersion;
-    if (RootJson.contains("schema_version")) {
-        if (!RootJson["schema_version"].is_number_integer()) {
-            OutError = "'schema_version' must be an integer";
-            return false;
-        }
-        Version = RootJson["schema_version"].get<int>();
-    }
-    if (Version < SceneSerializer::MinCameraFreeSchemaVersion || Version > SceneSerializer::CurrentSchemaVersion) {
+    // One scene format: older versions are converted on disk by scripts/migrate_scenes.py, never at load time.
+    if (!RootJson.contains("schema_version") || !RootJson["schema_version"].is_number_integer() ||
+        RootJson["schema_version"].get<int>() != SceneSerializer::CurrentSchemaVersion) {
         OutError = std::format(
-            "unsupported scene schema_version {} (expected {})",
-            Version,
-            SceneSerializer::CurrentSchemaVersion
+            "scene schema_version must be {} (found {}); convert an older scene with python scripts/migrate_scenes.py",
+            SceneSerializer::CurrentSchemaVersion,
+            RootJson.contains("schema_version") ? RootJson["schema_version"].dump() : std::string("none")
         );
         return false;
     }
@@ -61,44 +55,6 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
         return false;
     }
 
-    // Schema v1 stored camera rotations with a -Z forward; v2 cameras face +Z like every entity. Loading a v1
-    // camera as-is would silently look backwards, so reject it.
-    if (Version < 2) {
-        for (const nlohmann::json& EntryJson : RootJson["entities"]) {
-            if (EntryJson.is_object() && EntryJson.contains("components") && EntryJson["components"].is_object() &&
-                EntryJson["components"].contains("Camera")) {
-                OutError = std::format(
-                    "scene schema_version {} stores cameras facing -Z; this old format is no longer supported, "
-                    "recreate the scene at schema_version {} (cameras face +Z)",
-                    Version,
-                    SceneSerializer::CurrentSchemaVersion
-                );
-                return false;
-            }
-        }
-    }
-    // Schema v3 stores physical light units; v2 light values were unitless multipliers and would load as
-    // near-black lux / lumens, so reject them.
-    if (Version < 3) {
-        for (const nlohmann::json& EntryJson : RootJson["entities"]) {
-            if (!EntryJson.is_object() || !EntryJson.contains("components") || !EntryJson["components"].is_object()) {
-                continue;
-            }
-            const nlohmann::json& Components = EntryJson["components"];
-            for (const char* LightComponent : {"DirectionalLight", "PointLight", "SpotLight", "Environment"}) {
-                if (Components.contains(LightComponent)) {
-                    OutError = std::format(
-                        "scene schema_version {} stores unitless light values ({}); this old format is no longer "
-                        "supported, recreate the scene at schema_version {} (lux / lumens / nits with a camera EV100)",
-                        Version,
-                        LightComponent,
-                        SceneSerializer::CurrentSchemaVersion
-                    );
-                    return false;
-                }
-            }
-        }
-    }
     return true;
 }
 
@@ -225,7 +181,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             return false;
         }
 
-        const EntityId Created = Staging.CreateEntity(Name, Id);
+        // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
+        const EntityId Created = Id.IsValid() ? Staging.CreateEntityWithUuid(Name, Id) : Staging.CreateEntity(Name);
         if (!Name.empty() || !Tag.empty()) {
             auto& EntityName = Staging.AddOrReplace<NameComponent>(Created);
             EntityName.Name = Name;
@@ -250,7 +207,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             return false;
         }
 
-        const EntityId Created = TargetWorld.CreateEntity(Name, Id);
+        const EntityId Created =
+            Id.IsValid() ? TargetWorld.CreateEntityWithUuid(Name, Id) : TargetWorld.CreateEntity(Name);
         if (!Name.empty() || !Tag.empty()) {
             auto& EntityName = TargetWorld.AddOrReplace<NameComponent>(Created);
             EntityName.Name = Name;
@@ -334,7 +292,7 @@ bool SceneSerializer::HotReloadFromJson(
         EntityId Entity = Id.IsValid() ? TargetWorld.FindEntityByUuid(Id) : EntityId{};
         const bool NewlySpawned = !Entity.IsValid();
         if (NewlySpawned) {
-            Entity = TargetWorld.CreateEntity(Name, Id);
+            Entity = Id.IsValid() ? TargetWorld.CreateEntityWithUuid(Name, Id) : TargetWorld.CreateEntity(Name);
             Id = TargetWorld.GetUuid(Entity);
         }
         SeenUuids.insert(Id);

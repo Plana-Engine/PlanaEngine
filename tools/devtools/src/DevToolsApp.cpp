@@ -1213,12 +1213,14 @@ struct DevToolsSession::ImplState {
                 LargestTotal = std::max(LargestTotal, Search[Which].value("total", 0.0f));
             }
         }
-        constexpr std::array<std::pair<const char*, const char*>, 6> Parts{{
+        constexpr std::array<std::pair<const char*, const char*>, 8> Parts{{
             {"foot_position", "Foot position"},
             {"foot_velocity", "Foot velocity"},
             {"hips_velocity", "Hips velocity"},
             {"trajectory_position", "Trajectory position"},
             {"trajectory_direction", "Trajectory direction"},
+            {"past_trajectory_position", "Past trajectory position"},
+            {"past_trajectory_direction", "Past trajectory direction"},
             {"gait_mismatch", "Gait mismatch"},
         }};
         for (const auto& [Which, Label] : std::array<std::pair<const char*, const char*>, 2>{

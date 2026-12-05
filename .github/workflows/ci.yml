@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: ["main"]
+  # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the full run.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
   # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
@@ -31,10 +33,30 @@ jobs:
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # cancels the run of a draft pull request
     outputs:
       code: ${{ steps.filter.outputs.code }}
       review_movies: ${{ steps.filter.outputs.review_movies }}
     steps:
+      # A draft is still being pushed to, so its runs would mostly be cancelled by the next push. Cancel the whole
+      # run instead of skipping jobs: a skipped job reports success, and that success on the same commit could
+      # satisfy the required checks after the pull request is marked ready, before the new run's jobs exist. A
+      # cancelled check never does.
+      - name: Cancel run (draft pull request)
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "Draft pull request: CI runs when it is marked ready for review."
+          gh run cancel "$RUN_ID"
+          # Wait for the cancellation to stop this job, so the build jobs never start.
+          sleep 300
+          exit 1
+
       - name: Checkout repository
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4

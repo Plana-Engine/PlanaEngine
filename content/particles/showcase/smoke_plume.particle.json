@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 160,
+      "name": "smoke",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [5.0, 6.5]
+          }
+        },
+        {
+          "radius_m": 0.3,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 10.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.6, 1.0]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.6, 0.9]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 360.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-20.0, 20.0]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.14, 0.13, 0.13, 1.0],
+              [0.22, 0.21, 0.2, 1.0]
+            ]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "texture": "engine://particles/textures/smoke_puff_4x4",
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "rate_per_sec": 16.0
+      },
+      "update": [
+        {
+          "mps2": [0.0, 0.35, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 0.35,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 0.6],
+              [1.0, 3.5]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1, 1, 1, 0]
+              ],
+              [
+                0.1,
+                [1, 1, 1, 0.75]
+              ],
+              [
+                0.6,
+                [1.2, 1.2, 1.2, 0.5]
+              ],
+              [
+                1.0,
+                [1.6, 1.6, 1.6, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

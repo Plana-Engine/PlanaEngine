@@ -159,7 +159,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("engine://scenes/live.scene.json", EditedScene.dump(2)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "engine://config/live_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0},"custom":{"weather":"rain"}})"
+        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0}})"
     ));
 
     // Step 1 frame -> hot-reload automatically applies at FrameStage::Input without restart!
@@ -168,7 +168,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
     REQUIRE(EngineRuntime.GetTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
-    REQUIRE(EngineRuntime.GetTuning().GetCustomParams()["weather"] == "rain");
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().CreateEntity("FarCamera");
@@ -227,25 +226,23 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
     CHECK(Transform.GetUp().y > 0.0f);
 
-    // Scene schema v2 = cameras face +Z. A v1 scene holding a camera (stored -Z forward) must be rejected with the
-    // migration hint instead of silently looking backwards; camera-free v1 scenes keep loading.
+    // Only the current scene format loads; older files (and files without a version) point at the migration script.
     plana::world::World SceneWorld;
     std::string Error;
-    const nlohmann::json V1Camera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "OldCamera",
-         "components": {"Camera": {}, "Transform": {"rotation": [1.0, 0.0, 0.0, 0.0]}}}]})");
-    CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1Camera, Error));
-    CHECK(Error.find("no longer supported") != std::string::npos);
+    for (const char* OldHeader : {R"("schema_version": 1, )", R"("schema_version": 2, )", ""}) {
+        const nlohmann::json OldScene = nlohmann::json::parse(
+            std::string("{") + OldHeader +
+            R"("entities": [{"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {}}]})"
+        );
+        CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, OldScene, Error));
+        CHECK(Error.find("migrate_scenes.py") != std::string::npos);
+    }
 
-    const nlohmann::json V1NoCamera = nlohmann::json::parse(R"({"schema_version": 1, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {"Transform": {}}}]})");
-    CHECK(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V1NoCamera, Error));
-
-    // v1 identity camera (looked down -Z) migrated by q * (0, 0, 1, 0) keeps looking down world -Z.
-    const nlohmann::json V2Camera = nlohmann::json::parse(R"({"schema_version": 2, "entities": [
+    // Cameras face +Z: a camera rotated half a turn about +Y looks down world -Z.
+    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
-    REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, V2Camera, Error));
+    REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, CurrentCamera, Error));
     const auto* CameraTransform =
         SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));
     REQUIRE(CameraTransform != nullptr);
@@ -900,6 +897,61 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
+TEST_CASE("A Uuid already in use is refused, never merged into the existing entity", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    const core::Uuid CrateId = core::Uuid::FromSeed(91u, 1u);
+    const world::EntityId Crate = TestWorld.CreateEntityWithUuid("Crate", CrateId);
+    REQUIRE(Crate.IsValid());
+
+    // Same Uuid again: invalid result, and the existing entity keeps its name (it used to be renamed and returned).
+    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Imposter", CrateId).IsValid());
+    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Zero", core::Uuid{}).IsValid());
+    CHECK(TestWorld.GetAliveEntityCount() == 1u);
+    REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
+    CHECK(TestWorld.TryGet<world::NameComponent>(Crate)->Name == "Crate");
+
+    // Once the entity is gone the Uuid can be used again (scene reload, undo).
+    REQUIRE(TestWorld.DestroyEntity(Crate));
+    CHECK(TestWorld.CreateEntityWithUuid("Crate", CrateId).IsValid());
+}
+
+TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit Uuids are random", "[world][ecs]") {
+    using namespace plana;
+
+    constexpr u64 Seed = 0x5EEDu;
+    world::World First(Seed);
+    world::World Second(Seed);
+    const core::Uuid FirstA = First.GetUuid(First.CreateEntity());
+    const core::Uuid FirstB = First.GetUuid(First.CreateEntity());
+    CHECK(First.GetUuidCounter() == 2u);
+
+    // Namespace 0 is the plain seeded sequence: same seed, same Uuids (replays rely on this).
+    CHECK(FirstA == core::Uuid::FromSeed(Seed, 1u));
+    CHECK(Second.GetUuid(Second.CreateEntity()) == FirstA);
+
+    // A client's own spawns (namespace = peer number) never collide with the server's sequence.
+    world::World Client(Seed);
+    Client.SetUuidNamespace(2u);
+    const core::Uuid ClientA = Client.GetUuid(Client.CreateEntity());
+    CHECK(ClientA != FirstA);
+    CHECK(ClientA != FirstB);
+
+    // Clear() starts the sequence again.
+    First.Clear();
+    CHECK(First.GetUuidCounter() == 0u);
+    CHECK(First.GetUuid(First.CreateEntity()) == FirstA);
+
+    // Edit-made Uuids come from the OS: valid version 4 and different every call.
+    const core::Uuid RandomA = core::Uuid::NewRandom();
+    const core::Uuid RandomB = core::Uuid::NewRandom();
+    CHECK(RandomA.IsValid());
+    CHECK(RandomA != RandomB);
+    CHECK(((RandomA.High >> 12u) & 0xFu) == 4u);
+    CHECK((RandomA.Low >> 62u) == 2u);
+}
+
 TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache", "[world][ecs]") {
     using namespace plana;
 
@@ -907,7 +959,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     physics::PhysicsWorld::RegisterComponents(TestWorld);
 
     const core::Uuid CarId = core::Uuid::FromSeed(77u, 1u);
-    const world::EntityId Car = TestWorld.CreateEntity("Car", CarId);
+    const world::EntityId Car = TestWorld.CreateEntityWithUuid("Car", CarId);
     const world::EntityId Wheel = TestWorld.CreateEntity("Wheel");
 
     world::EntityRef Ref = TestWorld.MakeRef(Car);
@@ -921,7 +973,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
     // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
-    const world::EntityId Reloaded = TestWorld.CreateEntity("Car", CarId);
+    const world::EntityId Reloaded = TestWorld.CreateEntityWithUuid("Car", CarId);
     CHECK(TestWorld.Resolve(Ref) == Reloaded);
     CHECK(Ref.Entity == Reloaded);
 

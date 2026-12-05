@@ -22,7 +22,8 @@ namespace plana::anim {
 // by blending, speed mismatch and turning.
 struct FootLockComponent {
     bool Enabled = true;
-    // A foot is planted while its ball (toe joint) is at most this high above the character origin...
+    // A foot is planted while its ball (toe joint) is at most this high above the ground under it (with foot placement;
+    // otherwise above the character origin)...
     f32 BallContactHeightM = 0.05f;
     // ...or, on rigs without toe joints, its ankle is at most this high...
     f32 ContactHeightM = 0.13f;
@@ -116,6 +117,9 @@ struct FootLockFootState {
     bool Locked = false;
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
+    // World height of the ground the pinned foot stands on: it stays there while the capsule steps up or down a stair
+    // and the ground probes move on.
+    f64 LockFloorWorldY = 0.0;
     core::WorldPosition64 PreviousAnimatedWorld{0.0, 0.0, 0.0};
     f32 PreviousHeightM = 0.0f;
     // World offset from the clip's foot to the shown foot, fading out after a release.
@@ -153,8 +157,12 @@ struct LocomotionAdjustmentState {
     // Ground height the feet [left, right] follow, in character space.
     bool HasFootGround = false;
     std::array<f32, 2> FootGroundM{0.0f, 0.0f};
-    // Height added to the hips to follow that ground.
+    // The probed ground of the last tick, and the spring velocity of the shown ground's offset from it.
+    std::array<f32, 2> FootProbeM{0.0f, 0.0f};
+    std::array<f32, 2> FootGroundVelocityMps{0.0f, 0.0f};
+    // Height added to the hips to follow that ground, with its spring velocity.
     f32 PelvisOffsetM = 0.0f;
+    f32 PelvisOffsetVelocityMps = 0.0f;
     // How low the last steps needed the hips: they sink at once and rise slowly.
     f32 PelvisReachM = 0.0f;
     // 0 standing to 1 crouched, with its spring velocity.
@@ -192,6 +200,9 @@ struct LocomotionFrameInfo {
     // replaces the world speed test, and a planted foot may stay farther behind its clip pose.
     bool UsesClipContacts = false;
     std::array<bool, 2> ClipContacts{false, false};
+    // Height of the ground under each foot [left, right] in character space (0 = level with the character origin): a
+    // stair tread the foot stands on is above or below the capsule's own foot.
+    std::array<f32, 2> FootFloorM{0.0f, 0.0f};
 };
 
 // Measures the entity's world velocity from its position history (call once per evaluated tick, first).

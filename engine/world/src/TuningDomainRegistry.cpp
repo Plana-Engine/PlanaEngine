@@ -84,7 +84,8 @@ nlohmann::json TuningDomainRegistry::InspectAll() const {
 
 bool TuningDomainRegistry::PatchDomain(
     std::string_view Name,
-    const nlohmann::json& PatchJson,
+    const nlohmann::json& FieldPatch,
+    std::string_view ProfileName,
     nlohmann::json& OutResult,
     std::string& OutError
 ) const {
@@ -93,7 +94,11 @@ bool TuningDomainRegistry::PatchDomain(
         OutError = std::format("Unknown tuning domain '{}'", Name);
         return false;
     }
-    if (!Entry->PatchFromJsonFunction(PatchJson, OutError)) {
+    if (!ProfileName.empty() && !Entry->HasProfiles) {
+        OutError = std::format("tuning domain '{}' has no profiles; leave 'profile' out", Name);
+        return false;
+    }
+    if (!Entry->PatchFromJsonFunction(FieldPatch, ProfileName, OutError)) {
         return false;
     }
     if (Entry->InspectFunction) {
