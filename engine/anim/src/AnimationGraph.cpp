@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::anim {
 
@@ -32,67 +35,54 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
     };
 }
 
-bool ParseMotionMatching(const nlohmann::json& Object, MotionMatchingDescription& Out, std::string& OutError) {
-    if (!Object.is_object()) {
-        OutError = "motion_matching must be a JSON object";
-        return false;
-    }
+bool ParseMotionMatching(
+    const nlohmann::json& Object,
+    const std::string& Path,
+    MotionMatchingDescription& Out,
+    std::string& OutError
+) {
+    core::JsonObjectReader Reader(Object, Path);
     MotionMatchingDescription Parsed{};
-    if (Object.contains("clips") && Object["clips"].is_array()) {
-        for (const auto& Clip : Object["clips"]) {
-            if (Clip.is_string() && !Clip.get<std::string>().empty()) {
-                Parsed.Clips.push_back(Clip.get<std::string>());
+    Reader.Read("clips", Parsed.Clips);
+    if (const nlohmann::json* Variants = Reader.Find("variants")) {
+        if (!Variants->is_array()) {
+            Reader.Fail("variants", "must be an array");
+        } else {
+            for (usize Index = 0; Index < Variants->size(); ++Index) {
+                core::JsonObjectReader VariantReader((*Variants)[Index], std::format("{}.variants[{}]", Path, Index));
+                MotionPlaybackVariant Variant{};
+                VariantReader.Read("time_scale", Variant.TimeScale);
+                VariantReader.Read("speed_scale", Variant.SpeedScale);
+                if (Variant.TimeScale <= 0.0f || Variant.SpeedScale <= 0.0f) {
+                    VariantReader.Fail("time_scale", "time_scale and speed_scale must be > 0");
+                }
+                if (!VariantReader.Finish(OutError)) {
+                    return false;
+                }
+                Parsed.Variants.push_back(Variant);
             }
         }
     }
-    if (Object.contains("variants")) {
-        if (!Object["variants"].is_array()) {
-            OutError = "motion_matching.variants must be an array";
-            return false;
-        }
-        for (const auto& Entry : Object["variants"]) {
-            if (!Entry.is_object()) {
-                OutError = "motion_matching.variants entries must be objects";
-                return false;
-            }
-            MotionPlaybackVariant Variant{};
-            Variant.TimeScale = Entry.value("time_scale", Variant.TimeScale);
-            Variant.SpeedScale = Entry.value("speed_scale", Variant.SpeedScale);
-            if (!std::isfinite(Variant.TimeScale) || !std::isfinite(Variant.SpeedScale) || Variant.TimeScale <= 0.0f ||
-                Variant.SpeedScale <= 0.0f) {
-                OutError = "motion_matching.variants time_scale and speed_scale must be finite and > 0";
-                return false;
-            }
-            Parsed.Variants.push_back(Variant);
-        }
-    }
-    Parsed.SearchIntervalSec = Object.value("search_interval_sec", Parsed.SearchIntervalSec);
-    Parsed.MinCostImprovement = Object.value("min_cost_improvement", Parsed.MinCostImprovement);
-    Parsed.VelocityHalfLifeSec = Object.value("velocity_half_life_sec", Parsed.VelocityHalfLifeSec);
-    Parsed.TurnHalfLifeSec = Object.value("turn_half_life_sec", Parsed.TurnHalfLifeSec);
-    Parsed.AccelerationLookaheadSec = Object.value("acceleration_lookahead_sec", Parsed.AccelerationLookaheadSec);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    Weights.FootPositionWeight = Object.value("foot_position_weight", Weights.FootPositionWeight);
-    Weights.FootVelocityWeight = Object.value("foot_velocity_weight", Weights.FootVelocityWeight);
-    Weights.HipsVelocityWeight = Object.value("hips_velocity_weight", Weights.HipsVelocityWeight);
-    Weights.TrajectoryPositionWeight = Object.value("trajectory_position_weight", Weights.TrajectoryPositionWeight);
-    Weights.TrajectoryDirectionWeight = Object.value("trajectory_direction_weight", Weights.TrajectoryDirectionWeight);
-    const std::array<f32, 10> Values{
-        Parsed.SearchIntervalSec,
-        Parsed.MinCostImprovement,
-        Parsed.VelocityHalfLifeSec,
-        Parsed.TurnHalfLifeSec,
-        Parsed.AccelerationLookaheadSec,
-        Weights.FootPositionWeight,
-        Weights.FootVelocityWeight,
-        Weights.HipsVelocityWeight,
-        Weights.TrajectoryPositionWeight,
-        Weights.TrajectoryDirectionWeight,
-    };
-    if (std::ranges::any_of(Values, [](f32 Value) {
-            return !std::isfinite(Value) || Value < 0.0f;
-        })) {
-        OutError = "motion_matching values must be finite and >= 0";
+    const std::array<std::pair<std::string_view, f32*>, 10> NonNegativeValues{{
+        {"search_interval_sec", &Parsed.SearchIntervalSec},
+        {"min_cost_improvement", &Parsed.MinCostImprovement},
+        {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
+        {"turn_half_life_sec", &Parsed.TurnHalfLifeSec},
+        {"acceleration_lookahead_sec", &Parsed.AccelerationLookaheadSec},
+        {"foot_position_weight", &Weights.FootPositionWeight},
+        {"foot_velocity_weight", &Weights.FootVelocityWeight},
+        {"hips_velocity_weight", &Weights.HipsVelocityWeight},
+        {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
+        {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
+    }};
+    for (const auto& [Key, Value] : NonNegativeValues) {
+        Reader.Read(Key, *Value);
+        if (*Value < 0.0f) {
+            Reader.Fail(Key, "must be >= 0");
+        }
+    }
+    if (!Reader.Finish(OutError)) {
         return false;
     }
     Out = std::move(Parsed);
@@ -111,35 +101,34 @@ nlohmann::json SerializeTurnAround(const TurnAroundDescription& Settings) {
     };
 }
 
-void ReadClipList(const nlohmann::json& Object, const char* Key, std::vector<std::string>& OutClips) {
-    if (!Object.contains(Key) || !Object[Key].is_array()) {
-        return;
-    }
-    for (const auto& Clip : Object[Key]) {
-        if (Clip.is_string() && !Clip.get<std::string>().empty()) {
-            OutClips.push_back(Clip.get<std::string>());
-        }
-    }
-}
-
-bool ParseTurnAround(const nlohmann::json& Object, TurnAroundDescription& Out, std::string& OutError) {
-    if (!Object.is_object()) {
-        OutError = "turn_around must be an object";
-        return false;
-    }
+bool ParseTurnAround(
+    const nlohmann::json& Object,
+    const std::string& Path,
+    TurnAroundDescription& Out,
+    std::string& OutError
+) {
+    core::JsonObjectReader Reader(Object, Path);
     TurnAroundDescription Parsed{};
-    ReadClipList(Object, "clips", Parsed.Clips);
-    ReadClipList(Object, "run_clips", Parsed.RunClips);
-    Parsed.RunSpeedMps = Object.value("run_speed_mps", Parsed.RunSpeedMps);
-    Parsed.DurationSec = Object.value("duration_sec", Parsed.DurationSec);
-    Parsed.MinSpeedMps = Object.value("min_speed_mps", Parsed.MinSpeedMps);
-    Parsed.MinAngleDeg.Value = Object.value("min_angle_deg", Parsed.MinAngleDeg.Value);
-    Parsed.BlendHalfLifeSec = Object.value("blend_half_life_sec", Parsed.BlendHalfLifeSec);
-    if (!std::isfinite(Parsed.DurationSec) || !std::isfinite(Parsed.MinSpeedMps) ||
-        !std::isfinite(Parsed.MinAngleDeg.Value) || Parsed.DurationSec < 0.05f || Parsed.MinSpeedMps < 0.0f ||
-        Parsed.MinAngleDeg.Value <= 0.0f || !std::isfinite(Parsed.RunSpeedMps) ||
-        !std::isfinite(Parsed.BlendHalfLifeSec) || Parsed.BlendHalfLifeSec < 0.0f) {
-        OutError = "turn_around needs duration_sec >= 0.05, min_speed_mps >= 0 and min_angle_deg > 0";
+    Reader.Read("clips", Parsed.Clips);
+    Reader.Read("run_clips", Parsed.RunClips);
+    Reader.Read("run_speed_mps", Parsed.RunSpeedMps);
+    Reader.Read("duration_sec", Parsed.DurationSec);
+    Reader.Read("min_speed_mps", Parsed.MinSpeedMps);
+    Reader.Read("min_angle_deg", Parsed.MinAngleDeg.Value);
+    Reader.Read("blend_half_life_sec", Parsed.BlendHalfLifeSec);
+    if (Parsed.DurationSec < 0.05f) {
+        Reader.Fail("duration_sec", "must be >= 0.05");
+    }
+    if (Parsed.MinSpeedMps < 0.0f) {
+        Reader.Fail("min_speed_mps", "must be >= 0");
+    }
+    if (Parsed.MinAngleDeg.Value <= 0.0f) {
+        Reader.Fail("min_angle_deg", "must be > 0");
+    }
+    if (Parsed.BlendHalfLifeSec < 0.0f) {
+        Reader.Fail("blend_half_life_sec", "must be >= 0");
+    }
+    if (!Reader.Finish(OutError)) {
         return false;
     }
     Out = std::move(Parsed);
@@ -216,129 +205,170 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     return Result;
 }
 
+bool ParseBlendSamples(
+    const nlohmann::json& Array,
+    const std::string& Path,
+    AnimationGraphProfile& Parsed,
+    std::string& OutError
+) {
+    if (!Array.is_array()) {
+        OutError = std::format("{} must be an array", Path);
+        return false;
+    }
+    for (usize Index = 0; Index < Array.size(); ++Index) {
+        core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
+        BlendSpaceSample2D Sample{};
+        Reader.ReadRequired("clip", Sample.ClipPath);
+        Reader.Read("velocity", Sample.VelocityLocal);
+        Reader.Read("playback_scale", Sample.PlaybackScale);
+        if (!Reader.Finish(OutError)) {
+            return false;
+        }
+        Parsed.LocomotionSamples2D.push_back(std::move(Sample));
+    }
+    return true;
+}
+
+bool ParseNotifies(
+    const nlohmann::json& Array,
+    const std::string& Path,
+    AnimationGraphProfile& Parsed,
+    std::string& OutError
+) {
+    if (!Array.is_array()) {
+        OutError = std::format("{} must be an array", Path);
+        return false;
+    }
+    for (usize Index = 0; Index < Array.size(); ++Index) {
+        core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
+        AnimationNotifyTriggerDescription Notify{};
+        Reader.ReadRequired("event", Notify.EventName);
+        Reader.Read("phase", Notify.NormalizedPhase);
+        Reader.Read("min_speed_mps", Notify.MinSpeedMps);
+        std::string Foot;
+        Reader.Read("foot", Foot);
+        if (Foot == "left") {
+            Notify.Foot = AnimationNotifyFoot::Left;
+        } else if (Foot == "right") {
+            Notify.Foot = AnimationNotifyFoot::Right;
+        } else if (!Foot.empty()) {
+            Reader.Fail("foot", "must be left or right");
+        }
+        if (Notify.NormalizedPhase < 0.0f || Notify.NormalizedPhase > 1.0f) {
+            Reader.Fail("phase", "must be from 0 to 1");
+        }
+        if (Notify.MinSpeedMps < 0.0f) {
+            Reader.Fail("min_speed_mps", "must be >= 0");
+        }
+        if (!Reader.Finish(OutError)) {
+            return false;
+        }
+        Parsed.LocomotionNotifies.push_back(std::move(Notify));
+    }
+    return true;
+}
+
+bool ParseStates(
+    const nlohmann::json& Object,
+    const std::string& Path,
+    AnimationGraphProfile& Parsed,
+    std::string& OutError
+) {
+    if (!Object.is_object()) {
+        OutError = std::format("{} must be an object", Path);
+        return false;
+    }
+    for (const auto& [StateKey, StateValue] : Object.items()) {
+        core::JsonObjectReader Reader(StateValue, std::format("{}.{}", Path, StateKey));
+        AnimationStateClipDescription Description{};
+        Reader.ReadRequired("clip", Description.ClipPath);
+        Reader.Read("looping", Description.Looping);
+        Reader.Read("extract_root_motion", Description.ExtractRootMotion);
+        Reader.Read("on_finish", Description.OnFinishState);
+        Reader.Read("moving_clips", Description.MovingClips);
+        Reader.Read("moving_speed_mps", Description.MovingSpeedMps);
+        Reader.Read("fall_start_sec", Description.FallStartSec);
+        if (Description.FallStartSec < 0.0f) {
+            Reader.Fail("fall_start_sec", "must be >= 0");
+        }
+        if (!Reader.Finish(OutError)) {
+            return false;
+        }
+        Parsed.StateClips[StateKey] = std::move(Description);
+    }
+    return true;
+}
+
+bool ParseUpperBodyLayers(
+    const nlohmann::json& Object,
+    const std::string& Path,
+    AnimationGraphProfile& Parsed,
+    std::string& OutError
+) {
+    if (!Object.is_object()) {
+        OutError = std::format("{} must be an object", Path);
+        return false;
+    }
+    for (const auto& [LayerKey, LayerValue] : Object.items()) {
+        core::JsonObjectReader Reader(LayerValue, std::format("{}.{}", Path, LayerKey));
+        AnimationUpperLayerDescription Description{};
+        Description.Name = LayerKey;
+        Reader.ReadRequired("clip", Description.ClipPath);
+        Reader.Read("additive", Description.Additive);
+        Reader.Read("looping", Description.Looping);
+        Reader.Read("spine_feather", Description.SpineFeatherWeight);
+        Reader.Read("chest_feather", Description.ChestFeatherWeight);
+        for (const auto& [Key, Value] :
+             {std::pair{"spine_feather", Description.SpineFeatherWeight},
+              std::pair{"chest_feather", Description.ChestFeatherWeight}}) {
+            if (Value < 0.0f || Value > 1.0f) {
+                Reader.Fail(Key, "must be from 0 to 1");
+            }
+        }
+        if (!Reader.Finish(OutError)) {
+            return false;
+        }
+        Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
+    }
+    return true;
+}
+
 bool ParseProfileFromJson(
     std::string_view Name,
     const nlohmann::json& Object,
     AnimationGraphProfile& OutProfile,
     std::string& OutError
 ) {
-    if (!Object.is_object()) {
-        OutError = "AnimationGraph profile must be a JSON object";
-        return false;
-    }
-
+    const std::string Path = std::format("profiles.{}", Name);
+    core::JsonObjectReader Reader(Object, Path);
     AnimationGraphProfile Parsed{};
     Parsed.Name = std::string(Name);
 
-    if (Object.contains("blend_weight_half_life_sec")) {
-        const nlohmann::json& HalfLife = Object["blend_weight_half_life_sec"];
-        if (!HalfLife.is_number() || !std::isfinite(HalfLife.get<f32>()) || HalfLife.get<f32>() < 0.0f) {
-            OutError = "blend_weight_half_life_sec must be a finite number >= 0";
-            return false;
-        }
-        Parsed.BlendWeightHalfLifeSec = HalfLife.get<f32>();
+    Reader.Read("blend_weight_half_life_sec", Parsed.BlendWeightHalfLifeSec);
+    if (Parsed.BlendWeightHalfLifeSec < 0.0f) {
+        Reader.Fail("blend_weight_half_life_sec", "must be >= 0");
     }
-
-    if (Object.contains("locomotion_blend_space_2d")) {
-        if (!Object["locomotion_blend_space_2d"].is_array()) {
-            OutError = "locomotion_blend_space_2d must be an array";
-            return false;
-        }
-        for (const auto& Item : Object["locomotion_blend_space_2d"]) {
-            if (!Item.is_object()) {
-                continue;
-            }
-            BlendSpaceSample2D Sample{};
-            Sample.ClipPath = Item.value("clip", std::string{});
-            if (Sample.ClipPath.empty()) {
-                continue;
-            }
-            if (Item.contains("velocity") && Item["velocity"].is_array() && Item["velocity"].size() == 2u &&
-                Item["velocity"][0].is_number() && Item["velocity"][1].is_number()) {
-                Sample.VelocityLocal.x = static_cast<f32>(Item["velocity"][0].get<f64>());
-                Sample.VelocityLocal.y = static_cast<f32>(Item["velocity"][1].get<f64>());
-            }
-            Sample.PlaybackScale = Item.value("playback_scale", 1.0f);
-            if (!std::isfinite(Sample.VelocityLocal.x) || !std::isfinite(Sample.VelocityLocal.y) ||
-                !std::isfinite(Sample.PlaybackScale)) {
-                OutError = "Non-finite value in locomotion_blend_space_2d";
-                return false;
-            }
-            Parsed.LocomotionSamples2D.push_back(std::move(Sample));
-        }
-    }
-
-    if (Object.contains("locomotion_notifies") && Object["locomotion_notifies"].is_array()) {
-        for (const auto& Item : Object["locomotion_notifies"]) {
-            if (!Item.is_object()) {
-                continue;
-            }
-            AnimationNotifyTriggerDescription Notify{};
-            Notify.EventName = Item.value("event", std::string{});
-            Notify.NormalizedPhase = std::clamp(Item.value("phase", 0.0f), 0.0f, 1.0f);
-            Notify.MinSpeedMps = std::max(0.0f, Item.value("min_speed_mps", 0.25f));
-            const std::string Foot = Item.value("foot", std::string{});
-            if (Foot == "left") {
-                Notify.Foot = AnimationNotifyFoot::Left;
-            } else if (Foot == "right") {
-                Notify.Foot = AnimationNotifyFoot::Right;
-            } else if (!Foot.empty()) {
-                OutError = "locomotion_notifies foot must be left or right: " + Foot;
-                return false;
-            }
-            if (!Notify.EventName.empty() && std::isfinite(Notify.NormalizedPhase) &&
-                std::isfinite(Notify.MinSpeedMps)) {
-                Parsed.LocomotionNotifies.push_back(std::move(Notify));
-            }
-        }
-    }
-
-    if (Object.contains("states") && Object["states"].is_object()) {
-        for (const auto& [StateKey, StateValue] : Object["states"].items()) {
-            if (!StateValue.is_object()) {
-                continue;
-            }
-            AnimationStateClipDescription Description{};
-            Description.ClipPath = StateValue.value("clip", std::string{});
-            Description.Looping = StateValue.value("looping", false);
-            Description.ExtractRootMotion = StateValue.value("extract_root_motion", false);
-            Description.OnFinishState = StateValue.value("on_finish", std::string{});
-            ReadClipList(StateValue, "moving_clips", Description.MovingClips);
-            Description.MovingSpeedMps = StateValue.value("moving_speed_mps", Description.MovingSpeedMps);
-            Description.FallStartSec = std::max(0.0f, StateValue.value("fall_start_sec", Description.FallStartSec));
-            if (!Description.ClipPath.empty()) {
-                Parsed.StateClips[StateKey] = std::move(Description);
-            }
-        }
-    }
-
-    if (Object.contains("upper_body_layers") && Object["upper_body_layers"].is_object()) {
-        for (const auto& [LayerKey, LayerValue] : Object["upper_body_layers"].items()) {
-            if (!LayerValue.is_object()) {
-                continue;
-            }
-            AnimationUpperLayerDescription Description{};
-            Description.Name = LayerKey;
-            Description.ClipPath = LayerValue.value("clip", std::string{});
-            Description.Additive = LayerValue.value("additive", false);
-            Description.Looping = LayerValue.value("looping", true);
-            Description.SpineFeatherWeight = std::clamp(LayerValue.value("spine_feather", 0.45f), 0.0f, 1.0f);
-            Description.ChestFeatherWeight = std::clamp(LayerValue.value("chest_feather", 0.85f), 0.0f, 1.0f);
-            if (!Description.ClipPath.empty()) {
-                Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
-            }
-        }
-    }
-
-    if (Object.contains("motion_matching") &&
-        !ParseMotionMatching(Object["motion_matching"], Parsed.MotionMatching, OutError)) {
+    const nlohmann::json* Samples = Reader.Find("locomotion_blend_space_2d");
+    const nlohmann::json* Notifies = Reader.Find("locomotion_notifies");
+    const nlohmann::json* States = Reader.Find("states");
+    const nlohmann::json* Layers = Reader.Find("upper_body_layers");
+    const nlohmann::json* MotionMatching = Reader.Find("motion_matching");
+    const nlohmann::json* TurnAround = Reader.Find("turn_around");
+    if (!Reader.Finish(OutError)) {
         return false;
     }
-
-    if (Object.contains("turn_around") && !ParseTurnAround(Object["turn_around"], Parsed.TurnAround, OutError)) {
+    if ((Samples != nullptr &&
+         !ParseBlendSamples(*Samples, Reader.ChildPath("locomotion_blend_space_2d"), Parsed, OutError)) ||
+        (Notifies != nullptr && !ParseNotifies(*Notifies, Reader.ChildPath("locomotion_notifies"), Parsed, OutError)) ||
+        (States != nullptr && !ParseStates(*States, Reader.ChildPath("states"), Parsed, OutError)) ||
+        (Layers != nullptr &&
+         !ParseUpperBodyLayers(*Layers, Reader.ChildPath("upper_body_layers"), Parsed, OutError)) ||
+        (MotionMatching != nullptr &&
+         !ParseMotionMatching(*MotionMatching, Reader.ChildPath("motion_matching"), Parsed.MotionMatching, OutError)) ||
+        (TurnAround != nullptr &&
+         !ParseTurnAround(*TurnAround, Reader.ChildPath("turn_around"), Parsed.TurnAround, OutError))) {
         return false;
     }
-
     OutProfile = std::move(Parsed);
     return true;
 }
@@ -355,51 +385,77 @@ AnimationGraphStore::AnimationGraphStore() {
     Profiles["default"] = BuildBuiltInDefaultProfile();
 }
 
-bool AnimationGraphStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) {
+bool AnimationGraphStore::LoadFromFile(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalPath,
+    std::string& OutError
+) {
     std::string Text;
     if (!Vfs.ReadText(LogicalPath, Text)) {
+        OutError = std::format("cannot read '{}'", LogicalPath);
         return false;
     }
-    return LoadFromJsonString(Text);
+    if (!LoadFromJsonString(Text, OutError)) {
+        OutError = std::format("{}: {}", LogicalPath, OutError);
+        return false;
+    }
+    return true;
 }
 
-bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText) {
+bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::string& OutError) {
     const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
-    if (!Root.is_object() || !Root.contains("profiles") || !Root["profiles"].is_object()) {
+    if (Root.is_discarded()) {
+        OutError = "not valid JSON";
+        return false;
+    }
+    core::JsonObjectReader Reader(Root, "");
+    i64 SchemaVersion = 1;
+    Reader.Read("schema_version", SchemaVersion);
+    if (SchemaVersion != 1) {
+        Reader.Fail("schema_version", "must be 1");
+    }
+    std::string StagedDefault = "default";
+    Reader.Read("default_profile", StagedDefault);
+    const nlohmann::json* ProfilesObject = Reader.Find("profiles");
+    if (ProfilesObject == nullptr || !ProfilesObject->is_object() || ProfilesObject->empty()) {
+        Reader.Fail("profiles", "must be an object with at least one profile");
+    }
+    if (!Reader.Finish(OutError)) {
         return false;
     }
 
     std::unordered_map<std::string, AnimationGraphProfile> Staged;
-    std::string Error;
-    for (const auto& [Key, Value] : Root["profiles"].items()) {
+    for (const auto& [Key, Value] : ProfilesObject->items()) {
         AnimationGraphProfile Profile{};
-        if (!ParseProfileFromJson(Key, Value, Profile, Error)) {
+        if (!ParseProfileFromJson(Key, Value, Profile, OutError)) {
             return false;
         }
         Staged[Key] = std::move(Profile);
     }
-    if (Staged.empty()) {
+    if (!Staged.contains(StagedDefault)) {
+        OutError = std::format("default_profile '{}' is not one of the profiles", StagedDefault);
         return false;
     }
-
-    DefaultProfileName = Root.value("default_profile", std::string("default"));
-    if (!Staged.contains(DefaultProfileName)) {
-        DefaultProfileName.clear();
-        for (const auto& [Key, Profile] : Staged) {
-            (void)Profile;
-            if (DefaultProfileName.empty() || Key < DefaultProfileName) {
-                DefaultProfileName = Key;
-            }
-        }
-    }
+    DefaultProfileName = std::move(StagedDefault);
     Profiles = std::move(Staged);
     ++Revision;
     return true;
 }
 
+nlohmann::json AnimationGraphStore::ToJson() const {
+    nlohmann::json ProfilesJson = nlohmann::json::object();
+    for (const auto& [Key, Profile] : Profiles) {
+        ProfilesJson[Key] = SerializeProfileToJson(Profile);
+    }
+    return nlohmann::json{
+        {"schema_version", 1},
+        {"default_profile", DefaultProfileName},
+        {"profiles", std::move(ProfilesJson)},
+    };
+}
+
 bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
-    const std::string Dump = core::ToCanonicalJsonText(Inspect());
-    return Vfs.WriteTextAtomic(LogicalPath, Dump);
+    return Vfs.WriteTextAtomic(LogicalPath, core::ToCanonicalJsonText(ToJson()));
 }
 
 bool AnimationGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
@@ -481,16 +537,9 @@ bool AnimationGraphStore::HasProfile(std::string_view ProfileName) const noexcep
 }
 
 nlohmann::json AnimationGraphStore::Inspect() const {
-    nlohmann::json ProfilesJson = nlohmann::json::object();
-    for (const auto& [Key, Profile] : Profiles) {
-        ProfilesJson[Key] = SerializeProfileToJson(Profile);
-    }
-    return nlohmann::json{
-        {"schema_version", 1},
-        {"revision", Revision},
-        {"default_profile", DefaultProfileName},
-        {"profiles", std::move(ProfilesJson)},
-    };
+    nlohmann::json Result = ToJson();
+    Result["revision"] = Revision;
+    return Result;
 }
 
 void EvaluateBlendSpace2DWeights(

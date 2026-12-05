@@ -53,7 +53,9 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     anim::AnimationSystem AnimationSystem;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    std::string GraphError;
+    REQUIRE(AnimationSystem.GetGraphStore()
+                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
     const anim::AnimationGraphProfile* DefaultProfile = AnimationSystem.GetGraphStore().FindProfile("default");
     REQUIRE(DefaultProfile != nullptr);
     REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);

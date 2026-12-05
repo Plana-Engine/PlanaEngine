@@ -128,19 +128,14 @@ void Runtime::RegisterCoreTuningDomains() {
             return Self->Animation.GetGraphStore().Inspect();
         };
         AnimationGraphEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
-            if (!Self->Animation.GetGraphStore().LoadFromJsonString(Root.dump())) {
-                OutError = "failed loading animgraph JSON";
-                return false;
-            }
-            return true;
+            return Self->Animation.GetGraphStore().LoadFromJsonString(Root.dump(), OutError);
         };
         AnimationGraphEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
             return Self->Animation.GetGraphStore().PatchFromJson(Patch, OutError);
         };
         AnimationGraphEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                if (!Self->Animation.GetGraphStore().LoadFromFile(VfsRef, Path)) {
-                    OutError = "failed loading animgraph";
+                if (!Self->Animation.GetGraphStore().LoadFromFile(VfsRef, Path, OutError)) {
                     return false;
                 }
                 return true;

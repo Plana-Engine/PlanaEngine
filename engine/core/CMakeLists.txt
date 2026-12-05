@@ -3,6 +3,7 @@ add_library(plana_core STATIC
     src/BuildInfo.cpp
     src/CanonicalJson.cpp
     src/FramePacer.cpp
+    src/JsonObjectReader.cpp
     src/JobSystem.cpp
     src/Log.cpp
     src/LogHistory.cpp
