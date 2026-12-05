@@ -15,6 +15,7 @@ static const uint PassFlagSeeThrough = 1u;      // Toon see-through blend (facin
 static const uint PassFlagNoSceneDepth = 2u;     // prepass depth is bound as an attachment
 static const uint PassFlagNoScreenOcclusion = 4u; // transparent draws: the occlusion texture is the opaque behind
 static const uint PassFlagWireframe = 8u;         // Wireframe visualization mode: line-raster overlay draw
+static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply pass: fog the surface at its depth
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -29,6 +30,9 @@ static const uint PassFlagWireframe = 8u;         // Wireframe visualization mod
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+#include "FogVolume.slang"
+[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
@@ -725,7 +729,16 @@ float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
         }
         Alpha *= Push.PassAlphaScale * FacingFade;
     }
-    return float4(Output.HdrColor.rgb, Alpha);
+    float3 Color = Output.HdrColor.rgb;
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    if ((Push.PassFlags & PassFlagApplyFog) != 0u && Globals.FogParamsBindless != 0xFFFFFFFFu) {
+        // The color behind is fogged already: blending T * color + in-scatter over it fogs this surface correctly.
+        GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
+        float ViewDepth = -mul(Globals.CameraRelativeView, float4(Input.CameraRelativePosition, 1.0)).z;
+        float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ViewDepth);
+        Color = Color * saturate(Volume.a) + max(Volume.rgb, float3(0.0, 0.0, 0.0));
+    }
+    return float4(Color, Alpha);
 }
 
 // Depth / stencil prepass: alpha-tested depth only (stencil role bits come from pipeline state).

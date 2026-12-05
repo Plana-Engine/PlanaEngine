@@ -312,6 +312,14 @@ using rhi::ShaderStage;
             "ParticleSortMergeCS",
             &Shaders::ParticleSortMergeCs
         ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "RunRangesMain",
+            ShaderStage::Compute,
+            "ParticleRunRangesCS",
+            &Shaders::ParticleRunRangesCs
+        ),
         Stage("Particles", "Particles.slang", "VertexMain", ShaderStage::Vertex, "ParticlesVS", &Shaders::ParticleVs),
         Stage(
             "Particles",
@@ -665,6 +673,13 @@ using rhi::ShaderStage;
             .ComputeShader = S.ParticleSortMergeCs,
             .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
             .DebugName = "ParticleSortMergePipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleRunRangesPipeline", &Pipes::ParticleRunRangesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleRunRangesCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleRunRangesPipeline",
         };
     }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {

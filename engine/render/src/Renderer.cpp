@@ -31,6 +31,7 @@
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/render/ToneMapLut.h"
+#include "plana/render/TransparentOrder.h"
 #include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
@@ -782,6 +783,9 @@ struct Renderer::ImplState {
         u32 FrameSlotCount = 0;
         u32 FrameSortCount = 0;
         f32 FrameDeltaSec = 0.0f;
+        // Draw run of each RenderScene::ParticleEmitters entry, and the slots of each run's emitters.
+        std::vector<u32> EmitterRuns;
+        std::vector<u32> RunSlotCounts;
     };
     ParticleGpuState Particles{};
     std::vector<LocalShadowCandidate> BeamCandidates;
@@ -2504,6 +2508,8 @@ struct Renderer::ImplState {
             FaceGlobals.ClusterTilesX = 0;
             FaceGlobals.ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
             FaceGlobals.ReflectionProbeCount = 0;
+            FaceGlobals.FogParamsBindless = rhi::Device::InvalidBindlessIndex;
+            FaceGlobals.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
             FaceGlobals.ShadingEyePosition = core::Vec4{Capture.Center, 0.0f};
             if (Probes.FaceGlobals[Face].Ensure(RhiDevice, sizeof(GpuSceneGlobals), "ReflectionProbeFaceGlobals")) {
                 Probes.FaceGlobals[Face].Upload(RhiDevice, RingSlot, &FaceGlobals, sizeof(GpuSceneGlobals));
@@ -2553,6 +2559,8 @@ struct Renderer::ImplState {
         std::vector<GpuInstanceData> CpuInstances{};
         std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
         std::vector<TransparentDrawItem> TransparentDraws{};
+        // Draw passes after the fog apply pass: runs of TransparentDraws (indices) and of particle emitters.
+        std::vector<TransparentRun> TransparentRuns{};
         std::vector<TransparentDrawItem> SeeThroughDraws{};
         std::vector<SelectedOutlineDrawItem> SelectedDraws{};
         u32 ToonInstanceCount{0};
@@ -2684,12 +2692,17 @@ struct Renderer::ImplState {
         u32 IndirectSliceCapacity,
         bool IncludeOcclusionLateViews
     );
-    // Pass 7a-7c (optional): Toon outline, sorted transparent PBR, eye / eyebrow see-through over bangs.
-    void AddOutlineTransparentAndSeeThroughPasses(FrameState& F);
+    // Pass 7a-7c (optional): Toon outline, eye / eyebrow see-through over bangs.
+    void AddOutlineAndSeeThroughPasses(FrameState& F);
     // Pass 7d (optional): volumetric fog and ray-marched spot beams, before TAA.
     void AddVolumetricFogPasses(FrameState& F);
-    void AddParticlePasses(FrameState& F);
+    // Orders the transparent surface draws and the particle emitters into draw runs (TransparentOrder.h).
+    void OrderTransparentRuns(FrameState& F);
+    // Pass 7e: the particle simulation, then the runs of transparent surfaces and particle sprites, back to front.
+    void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
+    void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
+    void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     // Pass 8-8b: TAA resolve, visualization mode post settings, then Bokeh depth of field.
     void AddTaaAndDofPasses(FrameState& F);
     // Pass 8c (optional): motion blur along the velocity buffer, after depth of field.
@@ -4061,9 +4074,16 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.ScreenOcclusionBindless =
         RunScreenOcclusion ? ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
+    OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
         !PrepareParticles(Camera, RingSlot)) {
         return false;
+    }
+    // Transparent surfaces and particles are drawn after the fog apply pass and fog themselves at their own depth.
+    const u32 FogDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        Globals.FogParamsBindless = FogParamsRing.Bindless[RingSlot];
+        Globals.FogIntegratedBindless = FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
     PrepareOcclusionCulling(F);
@@ -5342,9 +5362,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     );
 }
 
-void Renderer::ImplState::AddOutlineTransparentAndSeeThroughPasses(FrameState& F) {
+void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
-    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
     std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
     u32& OutlineInstanceCount = F.OutlineInstanceCount;
     bool& RunSeeThrough = F.RunSeeThrough;
@@ -5353,13 +5372,6 @@ void Renderer::ImplState::AddOutlineTransparentAndSeeThroughPasses(FrameState& F
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
-    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
     RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
     RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
@@ -5367,7 +5379,6 @@ void Renderer::ImplState::AddOutlineTransparentAndSeeThroughPasses(FrameState& F
     RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
-    RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     // Pass 7a (Optional): CharacterOutlinePass (inverted hull over the opaque Toon surfaces)
@@ -5407,64 +5418,6 @@ void Renderer::ImplState::AddOutlineTransparentAndSeeThroughPasses(FrameState& F
                 );
                 ++LastStats.DrawCalls;
                 LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-            }
-        );
-    }
-
-    // Pass 7b (Optional): Sorted Back-to-Front AlphaMode::Blend Transparent PBR Pass
-    // Binds single color attachment (HdrSceneColor) + DepthRead (DepthWrite=false) so velocity
-    // MRT buffer is untouched and translucent visors/eye-highlights blend cleanly over sky &
-    // opaque geometry.
-    if (!TransparentDraws.empty()) {
-        Graph.AddPass(
-            "HdrTransparentPbrPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RenderGraphHdrColor, false);
-                Builder.WriteDepth(RenderGraphViewportDepth, false);
-                if (RenderGraphPrepassDepth.IsValid()) {
-                    Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-                }
-                Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-                if (RenderGraphLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
-                }
-                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
-            },
-            [this, RingSlot, ViewW, ViewH, TransparentDraws](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
-
-                bool BoundDoubleSided = false;
-                bool HasBoundPipeline = false;
-
-                PbrPushConstants PbrPush{};
-                PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-                PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
-                PbrPush.UseExplicitInstance = 1u;
-                PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion;
-
-                for (const TransparentDrawItem& Item : TransparentDraws) {
-                    const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
-                        ? Pipelines.PbrTransparentDoubleSidedPipeline
-                        : Pipelines.PbrTransparentSingleSidedPipeline;
-                    if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
-                        PassCommand.BindGraphicsPipeline(DesiredPipe);
-                        HasBoundPipeline = true;
-                        BoundDoubleSided = Item.DoubleSided;
-                    }
-                    PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
-                    PassCommand.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);
-                    PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
-                    ++LastStats.DrawCalls;
-                }
             }
         );
     }
@@ -5857,10 +5810,15 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
     State.FrameMaxSpawn = 0;
     State.FrameMaxCapacity = 0;
     State.FrameSlotCount = 0;
-    for (const RenderParticleEmitter& Emitter : ActiveScene.ParticleEmitters) {
+    std::ranges::fill(State.RunSlotCounts, 0u);
+    for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
+        const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         ParticleSlotRange& Range = State.Ranges.at(Emitter.Key);
         GpuParticleEmitter Gpu =
             MakeGpuParticleEmitter(Emitter, Range.Anchor, Camera.WorldOrigin, ResolveParticleTexture(Emitter));
+        const u32 Run = State.EmitterRuns[Index];
+        Gpu.Texture[3] = Run;
+        State.RunSlotCounts[Run] += Range.Capacity;
         const u32 Spawn = Simulate ? std::min(Emitter.SpawnCount, Range.Capacity) : 0u;
         Gpu.Slots = {Range.Offset, Range.Capacity, Range.SpawnCursor, Spawn};
         Range.SpawnCursor = (Range.SpawnCursor + Spawn) % Range.Capacity;
@@ -5898,7 +5856,9 @@ bool Renderer::ImplState::PrepareParticles(const CameraData& Camera, u32 RingSlo
         return false;
     }
     const usize EmitterBytes = State.CpuEmitters.size() * sizeof(GpuParticleEmitter);
-    const usize StatsBytes = (State.CpuEmitters.size() + 1u) * sizeof(u32);
+    // Live counts of the emitters, then the sprite count and first sorted pair of each draw run.
+    const usize StatsWords = 1u + State.CpuEmitters.size() + 2u * State.RunSlotCounts.size();
+    const usize StatsBytes = StatsWords * sizeof(u32);
     const usize StatsCapacityBefore = State.Stats.CapacityBytes;
     if (!State.Emitters.Ensure(RhiDevice, EmitterBytes, "ParticleEmitters") ||
         !State.Stats.Ensure(RhiDevice, StatsBytes, "ParticleStats")) {
@@ -5913,7 +5873,7 @@ bool Renderer::ImplState::PrepareParticles(const CameraData& Camera, u32 RingSlo
         }
     }
     State.Emitters.Upload(RhiDevice, RingSlot, State.CpuEmitters.data(), EmitterBytes);
-    const std::vector<u32> Zeros(State.CpuEmitters.size() + 1u, 0u);
+    const std::vector<u32> Zeros(StatsWords, 0u);
     State.Stats.Upload(RhiDevice, RingSlot, Zeros.data(), StatsBytes);
     State.FrameEmitterCount = static_cast<u32>(State.CpuEmitters.size());
     return true;
@@ -5968,6 +5928,7 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     Push.SortCount = State.FrameSortCount;
     Push.DeltaSec = State.FrameDeltaSec;
     Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+    Push.RunCount = static_cast<u32>(State.RunSlotCounts.size());
     const u32 SpawnGroups = (State.FrameMaxSpawn + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     Graph.AddPass(
@@ -5985,9 +5946,13 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             Builder.WriteBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphParticleStats, rhi::ResourceState::StorageReadWrite);
         },
-        [this, Push, SpawnGroups, UpdateGroups, StateBuffer = State.StateBuffer, SortBuffer = State.SortKeyBuffer](
-            rhi::CommandList& PassCommand
-        ) {
+        [this,
+         Push,
+         SpawnGroups,
+         UpdateGroups,
+         StateBuffer = State.StateBuffer,
+         SortBuffer = State.SortKeyBuffer,
+         StatsBuffer = State.Stats.Buffers[RingSlot]](rhi::CommandList& PassCommand) {
             constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
             if (SpawnGroups > 0u) {
                 PassCommand.BindComputePipeline(Pipelines.ParticleSpawnPipeline);
@@ -5998,6 +5963,10 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             PassCommand.BindComputePipeline(Pipelines.ParticleUpdatePipeline);
             PassCommand.PushComputeConstants(Pipelines.ParticleUpdatePipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(UpdateGroups, Push.EmitterCount, 1);
+            PassCommand.BufferTransition(StatsBuffer, ReadWrite, ReadWrite);
+            PassCommand.BindComputePipeline(Pipelines.ParticleRunRangesPipeline);
+            PassCommand.PushComputeConstants(Pipelines.ParticleRunRangesPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(1, 1, 1);
 
             // Bitonic sort: whole blocks of 1024 pairs first, then for each bigger block size the global steps
             // (compare distance >= 1024) and the rest inside the blocks.
@@ -6033,55 +6002,183 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     State.SortKeyBufferState = rhi::ResourceState::StorageReadWrite;
 }
 
-void Renderer::ImplState::AddParticlePasses(FrameState& F) {
+void Renderer::ImplState::OrderTransparentRuns(FrameState& F) {
+    const std::vector<RenderParticleEmitter>& Emitters = ActiveScene.ParticleEmitters;
+    std::vector<TransparentOrderItem> Items;
+    Items.reserve(F.TransparentDraws.size() + Emitters.size());
+    for (usize Index = 0; Index < F.TransparentDraws.size(); ++Index) {
+        const TransparentDrawItem& Draw = F.TransparentDraws[Index];
+        Items.push_back(
+            TransparentOrderItem{
+                .SortPriority = 0,
+                .CameraDistanceSquared = Draw.CameraDepthSquared,
+                .TieKey = Draw.TieKey,
+                .ParticleEmitter = false,
+                .Index = static_cast<u32>(Index),
+            }
+        );
+    }
+    for (usize Index = 0; Index < Emitters.size(); ++Index) {
+        const core::Vec3 Offset = Emitters[Index].Origin.ToCameraRelative(F.Camera.WorldOrigin);
+        Items.push_back(
+            TransparentOrderItem{
+                .SortPriority = Emitters[Index].SortPriority,
+                .CameraDistanceSquared = glm::dot(Offset, Offset),
+                .TieKey = Emitters[Index].Key,
+                .ParticleEmitter = true,
+                .Index = static_cast<u32>(Index),
+            }
+        );
+    }
+    F.TransparentRuns = render::OrderTransparentRuns(Items);
+    ParticleGpuState& State = Particles;
+    State.EmitterRuns.assign(Emitters.size(), 0u);
+    u32 Run = 0;
+    for (const TransparentRun& Step : F.TransparentRuns) {
+        if (!Step.ParticleEmitters) {
+            continue;
+        }
+        for (const u32 Emitter : Step.Indices) {
+            State.EmitterRuns[Emitter] = Run;
+        }
+        ++Run;
+    }
+    State.RunSlotCounts.assign(Run, 0u);
+}
+
+void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     LastStats.Particles = 0;
     LastStats.ParticleEmitters = 0;
     ParticleGpuState& State = Particles;
-    if (State.FrameEmitterCount == 0u) {
-        return;
+    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    const bool DrawParticles = State.FrameEmitterCount > 0u && DepthBindless != rhi::Device::InvalidBindlessIndex;
+    if (State.FrameEmitterCount > 0u) {
+        AddParticleSimulatePass(F);
+        LastStats.Particles = State.FrameSlotCount;
+        LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
-    AddParticleSimulatePass(F);
-    LastStats.Particles = State.FrameSlotCount;
-    LastStats.ParticleEmitters = State.FrameEmitterCount;
 
+    // Pass 7e: the transparent surfaces and the particle sprites over the lit, fogged scene, back to front by runs.
+    // Each fogs itself at its own depth (ray-marched spot beams are not in front of them).
+    u32 ParticleRun = 0;
+    for (const TransparentRun& Step : F.TransparentRuns) {
+        if (Step.ParticleEmitters) {
+            if (DrawParticles) {
+                AddParticleDrawPass(F, ParticleRun, ParticleRun == 0u);
+            }
+            ++ParticleRun;
+            continue;
+        }
+        std::vector<TransparentDrawItem> Draws;
+        Draws.reserve(Step.Indices.size());
+        for (const u32 Index : Step.Indices) {
+            Draws.push_back(F.TransparentDraws[Index]);
+        }
+        AddTransparentSurfacePass(F, Draws);
+    }
+    if (DrawParticles) {
+        State.DrawBufferState = rhi::ResourceState::ShaderRead;
+        State.SortKeyBufferState = rhi::ResourceState::ShaderRead;
+    }
+}
+
+// Sorted back-to-front AlphaMode::Blend surfaces: one color attachment (the HDR color) and the depth for testing
+// only, so the velocity buffer is untouched.
+void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws) {
     const u32 RingSlot = F.RingSlot;
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
-    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
-    if (DepthBindless == rhi::Device::InvalidBindlessIndex) {
-        return;
-    }
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
+    Graph.AddPass(
+        "HdrTransparentPbrPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteColor(F.RenderGraphHdrColor, false);
+            Builder.WriteDepth(F.RenderGraphViewportDepth, false);
+            if (F.RenderGraphPrepassDepth.IsValid()) {
+                Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+            }
+            Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
+            if (F.RenderGraphLocalShadowAtlas.IsValid()) {
+                Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            }
+            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+        },
+        [this, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
+            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+
+            bool BoundDoubleSided = false;
+            bool HasBoundPipeline = false;
+
+            PbrPushConstants PbrPush{};
+            PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+            PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+            PbrPush.UseExplicitInstance = 1u;
+            PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion | interop::PassFlagApplyFog;
+
+            for (const TransparentDrawItem& Item : Draws) {
+                const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
+                    ? Pipelines.PbrTransparentDoubleSidedPipeline
+                    : Pipelines.PbrTransparentSingleSidedPipeline;
+                if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
+                    PassCommand.BindGraphicsPipeline(DesiredPipe);
+                    HasBoundPipeline = true;
+                    BoundDoubleSided = Item.DoubleSided;
+                }
+                PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
+                PassCommand.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);
+                PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                ++LastStats.DrawCalls;
+            }
+        }
+    );
+}
+
+// The sprites of one draw run, before TAA (so they get anti-aliased and bloom) and without velocity (they keep the
+// motion vectors of the surface behind them). Their coverage goes to the reactive mask, so the TAA resolve leaves no
+// trails behind fast ones; the first particle pass clears it.
+void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass) {
+    ParticleGpuState& State = Particles;
+    const u32 RingSlot = F.RingSlot;
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
 
     // Billboard axes: the camera's right and up (local -X and +Y, AGENTS.md rule `axis-convention`).
     const core::Vec3 Forward = glm::normalize(F.Camera.Forward);
     const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
     const core::Vec3 Up = glm::cross(Right, Forward);
+    const u32 RunCount = static_cast<u32>(State.RunSlotCounts.size());
     ParticlePushConstants Push{};
     Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
     Push.DrawBufferBindless = State.DrawBindless;
-    Push.DepthTextureBindless = DepthBindless;
-    Push.SlotCount = State.FrameSlotCount;
+    Push.DepthTextureBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    Push.SlotCount = State.RunSlotCounts[Run];
     Push.SortKeyBufferBindless = State.SortKeyBindless;
     Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
+    Push.RunCountWord = 1u + State.FrameEmitterCount + Run;
+    Push.RunFirstWord = 1u + State.FrameEmitterCount + RunCount + Run;
     Push.CameraRight = core::Vec4{Right, 0.0f};
     Push.CameraUp = core::Vec4{Up, 0.0f};
     Push.CameraForward = core::Vec4{Forward, 0.0f};
 
-    // Pass 7e (Optional): particle sprites over the lit, fogged scene, before TAA (so they get anti-aliased and
-    // bloom) and without velocity (they keep the motion vectors of the surface behind them). Their coverage goes to
-    // the reactive mask, so the TAA resolve leaves no trails behind fast ones.
-    F.RenderGraphParticleReactive =
-        Graph.ImportTexture("ParticleReactive", ParticleReactiveTexture, ParticleReactiveState);
+    if (FirstParticlePass) {
+        F.RenderGraphParticleReactive =
+            Graph.ImportTexture("ParticleReactive", ParticleReactiveTexture, ParticleReactiveState);
+    }
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphHdrColor, false);
-            Builder.WriteColor(F.RenderGraphParticleReactive, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Builder.WriteColor(F.RenderGraphHdrColor, false);
+            Builder.WriteColor(F.RenderGraphParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleStats, rhi::ResourceState::ShaderRead);
@@ -6094,8 +6191,6 @@ void Renderer::ImplState::AddParticlePasses(FrameState& F) {
             ++LastStats.DrawCalls;
         }
     );
-    State.DrawBufferState = rhi::ResourceState::ShaderRead;
-    State.SortKeyBufferState = rhi::ResourceState::ShaderRead;
 }
 
 void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
@@ -7081,9 +7176,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->AddReflectionProbeCapturePasses(F);
         Impl->AddPrepassAndOcclusionPasses(F);
         Impl->AddOpaquePass(F);
-        Impl->AddOutlineTransparentAndSeeThroughPasses(F);
+        Impl->AddOutlineAndSeeThroughPasses(F);
         Impl->AddVolumetricFogPasses(F);
-        Impl->AddParticlePasses(F);
+        Impl->AddTransparentAndParticlePasses(F);
         Impl->AddTaaAndDofPasses(F);
         Impl->AddMotionBlurPass(F);
         Impl->AddExposureAndBloomPasses(F);

@@ -167,7 +167,7 @@ public struct GpuIndirectDrawCommand {
     public uint FirstInstance;
 };
 
-// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1088 bytes).
+// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1136 bytes).
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
@@ -252,6 +252,13 @@ public struct GpuSceneGlobals {
     // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
     // a reflection probe is captured.
     public float4 ShadingEyePosition;
+
+    // Volumetric fog block (16 bytes): what transparent surfaces and particles drawn after the fog apply pass read to
+    // fog themselves (FogVolume.slang). 0xFFFFFFFF = no fog this frame.
+    public uint FogParamsBindless;
+    public uint FogIntegratedBindless;
+    public uint FogReserved0;
+    public uint FogReserved1;
 };
 
 // Matches GpuOcclusionCullParams in RendererGpuTypes.h: per-frame inputs of OcclusionCulling.slang.

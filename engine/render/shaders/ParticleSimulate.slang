@@ -4,11 +4,16 @@
 //     SlotOffset + (SpawnStart + i) % Capacity (a full emitter replaces its oldest particle).
 //   UpdateMain: thread (i, emitter) ages, accelerates, drags, turns and moves slot i by DeltaSec, then appends every
 //     live particle to the draw buffer (camera-relative sprite with its light, flipbook frame and stretch: GpuParticle
-//     in Particles.slang) with a sort key, and counts the live particles (stats word 0 = sprites appended, word
-//     1 + emitter = live particles of that emitter). A lit particle takes the sun (cascade shadow), the sky and the
-//     clustered local lights (atlas shadows) at its center, once per frame.
-//   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending, so the
-//     farthest sprite comes first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
+//     in Particles.slang) with a sort key, and counts the live particles and sprites (stats words below). A lit
+//     particle takes the sun (cascade shadow), the sky and the clustered local lights (atlas shadows) at its center,
+//     once per frame.
+//   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending. The key is
+//     the emitter's draw run in its top 12 bits and the inverted distance below, so each run's sprites are together,
+//     farthest first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
+//   RunRangesMain: one thread writes the first sorted pair of each run (the sprite counts of the runs before it).
+// A draw run is a group of emitters drawn by one particle pass between transparent surfaces (TransparentOrder.h).
+// Stats words: 0 = sprites appended, 1 + emitter = live particles of that emitter, then RunCount sprite counts, then
+// RunCount first pairs.
 // A slot whose age reached its lifetime is dead (a cleared slot is all zeros, so it starts dead). Particles are
 // visual only and not deterministic: random values hash the emitter's seed of this frame and the spawn index.
 
@@ -27,7 +32,8 @@ struct ParticleSimulatePushConstants {
     uint SortCompareDistance;
     float DeltaSec;
     uint GlobalsBufferBindless;
-    uint Reserved0;
+    // Draw runs of this frame's emitters (GpuParticleEmitter.Texture.w is the emitter's run).
+    uint RunCount;
 };
 
 // Matches GpuParticleEmitter in RendererGpuTypes.h (432 bytes).
@@ -47,7 +53,7 @@ struct GpuParticleEmitter {
     float4 ColorKeys[8];
     float4 Rotation;                // angle min/max (radians), turn rate min/max (radians per second)
     float4 Flipbook;                // x = frames per second (0 = once over the lifetime), y = 1 for a random start
-    uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, unused
+    uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, draw run
 };
 
 // Matches GpuParticleState in RendererGpuTypes.h (48 bytes).
@@ -279,6 +285,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     uint DrawIndex = 0u;
     InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
+    uint Run = Emitter.Texture.w;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + Push.EmitterCount + Run], 1u);
 
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
     uint Flags = Emitter.Keys.w;
@@ -295,10 +303,22 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                             asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
                             Flags);
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
-    // Ascending keys put the farthest first; a live key never equals the unused key.
-    uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u);
+    // Ascending keys put the earlier runs first and the farthest first inside a run. The top 20 bits of a positive
+    // float keep its order; a live key never equals the unused key (runs stay below 4095).
+    uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u) >> 11u;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
-        uint2(0xFFFFFFFEu - DistanceBits, DrawIndex);
+        uint2((Run << 20u) | (0xFFFFFu - DistanceBits), DrawIndex);
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void RunRangesMain() {
+    uint CountWord = 1u + Push.EmitterCount;
+    uint First = 0u;
+    for (uint Run = 0u; Run < Push.RunCount; ++Run) {
+        StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord + Push.RunCount + Run] = First;
+        First += StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord + Run];
+    }
 }
 
 groupshared uint2 SortShared[1024];

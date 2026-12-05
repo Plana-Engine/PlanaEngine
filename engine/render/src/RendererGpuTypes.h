@@ -90,7 +90,7 @@ static_assert(
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1088 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1136 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -180,8 +180,14 @@ struct GpuSceneGlobals {
     // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
     // a reflection probe is captured.
     core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
+
+    // Volumetric fog block (16 bytes): read by transparent surfaces and particles drawn after the fog apply pass.
+    u32 FogParamsBindless = rhi::Device::InvalidBindlessIndex;
+    u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+    u32 FogReserved0 = 0;
+    u32 FogReserved1 = 0;
 };
-static_assert(sizeof(GpuSceneGlobals) == 1120, "GpuSceneGlobals must be 1120 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1136, "GpuSceneGlobals must be 1136 bytes");
 
 // Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
 struct GpuReflectionProbe {
@@ -422,7 +428,7 @@ struct GpuParticleEmitter {
     core::Vec4 Rotation{0.0f, 0.0f, 0.0f, 0.0f};  // angle min/max (radians), turn rate min/max (radians per second)
     // x = flipbook frames per second (0 = once over the lifetime), y = 1 for a random start frame
     core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, unused
+    std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
 };
 static_assert(sizeof(GpuParticleEmitter) == 432, "GpuParticleEmitter must be 432 bytes");
 
@@ -448,7 +454,8 @@ struct ParticleSimulatePushConstants {
     f32 DeltaSec = 0.0f;
     // Scene globals for the light on lit particles.
     u32 GlobalsBufferBindless = 0;
-    u32 Reserved0 = 0;
+    // Draw runs of this frame's emitters (TransparentOrder.h).
+    u32 RunCount = 0;
 };
 static_assert(sizeof(ParticleSimulatePushConstants) == 48, "ParticleSimulatePushConstants must be 48 bytes");
 
@@ -459,8 +466,9 @@ struct ParticlePushConstants {
     u32 SlotCount = 0;
     u32 SortKeyBufferBindless = 0;
     u32 StatsBufferBindless = 0;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
+    // Stats words of this draw run: its sprite count and its first sorted pair.
+    u32 RunCountWord = 0;
+    u32 RunFirstWord = 0;
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};

@@ -133,7 +133,7 @@ struct ParticleEmitterDescription {
     bool FlipbookRandomStartFrame = false;
     // > 0: the sprite stretches along its motion by speed x this many seconds (sparks, rain), and does not rotate.
     f32 VelocityStretchSec = 0.0f;
-    // Higher draws later (in front) among transparent things at a similar distance.
+    // Higher draws later (over lower), whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
 };
 

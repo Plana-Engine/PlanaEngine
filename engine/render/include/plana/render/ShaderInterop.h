@@ -44,6 +44,8 @@ inline constexpr u32 PassFlagNoSceneDepth = 2u;
 inline constexpr u32 PassFlagNoScreenOcclusion = 4u;
 // Wireframe visualization mode: the line-raster overlay draw outputs the edge color.
 inline constexpr u32 PassFlagWireframe = 8u;
+// Transparent draws after the fog apply pass: the surface fogs itself at its own depth (FogVolume.slang).
+inline constexpr u32 PassFlagApplyFog = 16u;
 
 // `GpuSceneGlobals::VisualizationMode` (VisualizationMode* in `PbrCommon.slang`). Values match
 // world::TuningVisualizationMode; RenderSync.cpp maps each one.

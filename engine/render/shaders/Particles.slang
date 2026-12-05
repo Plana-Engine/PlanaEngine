@@ -1,7 +1,8 @@
-// Particle sprites (ParticleSimulate.slang): textured or soft round quads, drawn into the HDR color after the
-// transparent and fog passes, before TAA. No vertex buffer: vertex 6 * i + corner of the draw is corner `corner` of
-// the i-th sprite in back-to-front order, read through the sorted (key, draw index) pairs. The draw covers every
-// particle slot; vertices past this frame's sprite count (stats word 0) fall outside the view.
+// Particle sprites (ParticleSimulate.slang): textured or soft round quads, drawn into the HDR color after the fog
+// apply pass, between the transparent surfaces (one draw per run of emitters, TransparentOrder.h), before TAA. No
+// vertex buffer: vertex 6 * i + corner of the draw is corner `corner` of the run's i-th sprite in back-to-front
+// order, read through the sorted (key, draw index) pairs from the run's first pair. The draw covers every slot of
+// the run's emitters; vertices past the run's sprite count fall outside the view.
 //
 // A sprite faces the camera and turns by its angle, or, with a stretch vector, lies along its motion across the view
 // (its head at the particle, its tail behind). A textured sprite blends the two flipbook frames around its frame.
@@ -9,7 +10,8 @@
 // There is no depth attachment. The fragment reads the scene depth itself and fades the sprite out where it nears
 // an opaque surface (soft particles), which also hides it behind one. Output 0 (radiance * alpha, transmittance) is
 // blended as dst * a + src, so one pipeline draws both blend modes: alpha-blended particles pass 1 - alpha as the
-// transmittance and additive ones pass 1. Output 1 is the TAA reactive mask (TaaResolve.slang): the same blend adds
+// transmittance and additive ones pass 1. With volumetric fog on, each sprite fogs itself at its own depth
+// (FogVolume.slang). Output 1 is the TAA reactive mask (TaaResolve.slang): the same blend adds
 // each sprite's alpha, so the resolve trusts this frame more where particles are and fast ones leave no trails.
 
 import PbrCommon;
@@ -18,12 +20,13 @@ struct ParticlePushConstants {
     uint GlobalsBufferBindless;
     uint DrawBufferBindless;
     uint DepthTextureBindless;
-    // Particle slots (the most sprites this frame can have).
+    // Particle slots of this draw run's emitters (the most sprites it can have).
     uint SlotCount;
     uint SortKeyBufferBindless;
     uint StatsBufferBindless;
-    uint Reserved0;
-    uint Reserved1;
+    // Stats words of this draw run: its sprite count and its first sorted pair (ParticleSimulate.slang).
+    uint RunCountWord;
+    uint RunFirstWord;
     float4 CameraRight;
     float4 CameraUp;
     float4 CameraForward;
@@ -48,6 +51,9 @@ static const uint NoTexture = 0xFFFFFFFFu;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticle> ParticleBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint2> SortKeyBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> StatsBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+#include "FogVolume.slang"
+[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ParticlePushConstants> Push;
 
@@ -84,12 +90,13 @@ ParticleVertexOutput HiddenVertex() {
 [shader("vertex")]
 ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     uint SpriteIndex = VertexId / 6u;
-    uint SpriteCount = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0];
+    uint SpriteCount = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][Push.RunCountWord];
     if (SpriteIndex >= min(SpriteCount, Push.SlotCount)) {
         return HiddenVertex();
     }
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    uint DrawIndex = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][SpriteIndex].y;
+    uint FirstPair = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][Push.RunFirstWord];
+    uint DrawIndex = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][FirstPair + SpriteIndex].y;
     GpuParticle Particle = ParticleBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex];
 
     float2 Corner = QuadCorners[VertexId % 6u];
@@ -179,9 +186,21 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     if (Alpha <= 1e-4) {
         discard;
     }
-    float Transmittance = Input.DepthFadeAndBlend.z > 0.5 ? 1.0 : 1.0 - Alpha;
+    bool Additive = Input.DepthFadeAndBlend.z > 0.5;
+    float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
+    float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb;
+    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
+        // The color behind is fogged already. Alpha-blended sprites add T * color + in-scatter over it (as the
+        // transparent surfaces do); additive ones only add light, which the fog in front dims by T.
+        GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
+        float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);
+        Color *= saturate(Volume.a);
+        if (!Additive) {
+            Color += max(Volume.rgb, float3(0.0, 0.0, 0.0));
+        }
+    }
     ParticleFragmentOutput Out;
-    Out.Color = float4(Input.RadianceAndOpacity.rgb * Shape.rgb * Alpha, Transmittance);
+    Out.Color = float4(Color * Alpha, Transmittance);
     Out.Reactive = float4(Alpha, 0.0, 0.0, Transmittance);
     return Out;
 }
