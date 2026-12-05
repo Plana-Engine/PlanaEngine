@@ -466,23 +466,27 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"search_interval_sec": -1}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"search_interval_sec": -1}})"),
+        Error,
+        "matched"
     ));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"min_cost_improvement": 0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
+        Error,
+        "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"variants": [{"time_scale": 0}]}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
+        Error,
+        "matched"
     ));
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"root_pull_ratio": -0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
+        Error,
+        "matched"
     ));
 }
 
@@ -541,7 +545,7 @@ struct MatchedWalk {
 
 // The standard animation skeleton with a motion matching graph profile ("motion_matching" by default): the capsule
 // speeds up to 1.0 m/s, walks, turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the
-// raw matched pose is measured.
+// raw matched pose is measured. ProfilePatch holds fields of that profile.
 MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profile = "motion_matching") {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -557,7 +561,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     }
     if (ProfilePatch != nullptr) {
         std::string Error;
-        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error));
+        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, Profile));
     }
 
     world::World World;
@@ -698,10 +702,10 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    constexpr const char* Patch = R"({"profiles": {"motion_matching": {"motion_matching": {
+    constexpr const char* Patch = R"({"motion_matching": {
         "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
-        "gait_mismatch_cost": 5}}}})";
+        "gait_mismatch_cost": 5}})";
     const MatchedWalk First = RunMatchedWalk(Patch);
     const MatchedWalk Second = RunMatchedWalk(Patch);
     INFO("jumps " << First.JumpCount << ", foot skate " << First.SteadyFootSkateMps << " m/s");

@@ -22,10 +22,15 @@ struct TuningDomainEntry {
     std::string DisplayName;
     std::string ConfigPath;
     bool DefaultExpanded = false;
+    // true: the domain holds named profiles and PatchFromJsonFunction takes a profile name. false: a profile name in a
+    // patch is an error.
+    bool HasProfiles = false;
 
     std::function<nlohmann::json()> InspectFunction;
     std::function<bool(const nlohmann::json&, std::string&)> LoadFromJsonFunction;
-    std::function<bool(const nlohmann::json&, std::string&)> PatchFromJsonFunction;
+    // Patches fields of the domain's parameters: a JSON object of fields, never the file format. The profile name is
+    // empty for the default profile (and always empty for a domain without profiles).
+    std::function<bool(const nlohmann::json&, std::string_view, std::string&)> PatchFromJsonFunction;
     std::function<bool(const platform::VirtualFileSystem&, std::string_view, std::string&)> LoadFromFileFunction;
     std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFunction;
     std::function<u64()> GetRevisionFunction;
@@ -61,9 +66,11 @@ public:
 
     [[nodiscard]] bool InspectDomain(std::string_view Name, nlohmann::json& OutResult, std::string& OutError) const;
     [[nodiscard]] nlohmann::json InspectAll() const;
+    // ProfileName empty = the default profile.
     [[nodiscard]] bool PatchDomain(
         std::string_view Name,
-        const nlohmann::json& PatchJson,
+        const nlohmann::json& FieldPatch,
+        std::string_view ProfileName,
         nlohmann::json& OutResult,
         std::string& OutError
     ) const;
@@ -91,9 +98,11 @@ void RegisterProfiledTuningDomain(
     Entry.LoadFromJsonFunction = [&Store](const nlohmann::json& Root, std::string& OutError) {
         return Store.LoadFromJson(Root, OutError);
     };
-    Entry.PatchFromJsonFunction = [&Store](const nlohmann::json& Patch, std::string& OutError) {
-        return Store.PatchFromJson(Patch, OutError);
-    };
+    Entry.HasProfiles = true;
+    Entry.PatchFromJsonFunction =
+        [&Store](const nlohmann::json& FieldPatch, std::string_view ProfileName, std::string& OutError) {
+            return Store.PatchFromJson(FieldPatch, OutError, ProfileName);
+        };
     Entry.LoadFromFileFunction =
         [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
             return Store.LoadFromFile(Vfs, Path, OutError);

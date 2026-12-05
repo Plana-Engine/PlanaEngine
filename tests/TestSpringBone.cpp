@@ -1517,7 +1517,8 @@ TEST_CASE(
         {"id", 1},
         {"method", "tuning.patch"},
         {"params",
-         {{"domain", "springbone"}, {"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}},
+         {{"domain", "springbone"},
+          {"patch", {{"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}}}},
     });
     REQUIRE(GoodPatch.contains("result"));
     CHECK(Store.GetParams().Wind.GustAmplitude == Catch::Approx(0.6f));
@@ -1529,7 +1530,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "springbone"}, {"wind", {{"strength", "gale"}}}}},
+        {"params", {{"domain", "springbone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
     });
     CHECK(BadPatch.contains("error"));
     CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
