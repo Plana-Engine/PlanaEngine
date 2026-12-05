@@ -151,7 +151,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         }
         const bool NeedsSubView = Attachment.UseSubresource || Attachment.MipLevel > 0 || Attachment.ArrayLayer > 0 ||
             Slot->Description.Dimension != TextureDimension::Texture2D;
-        const VkImageView TargetView = NeedsSubView
+        VkImageView TargetView = NeedsSubView
             ? Slot->GetOrCreateSubView(State.LogicalDevice, Attachment.MipLevel, Attachment.ArrayLayer)
             : Slot->View;
 
@@ -177,7 +177,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         if (DepthSlot != nullptr) {
             const bool NeedsSubView = Info.DepthAttachment.UseSubresource || Info.DepthAttachment.MipLevel > 0 ||
                 Info.DepthAttachment.ArrayLayer > 0 || DepthSlot->Description.Dimension != TextureDimension::Texture2D;
-            const VkImageView TargetView = NeedsSubView ? DepthSlot->GetOrCreateSubView(
+            VkImageView TargetView = NeedsSubView ? DepthSlot->GetOrCreateSubView(
                                                               State.LogicalDevice,
                                                               Info.DepthAttachment.MipLevel,
                                                               Info.DepthAttachment.ArrayLayer
