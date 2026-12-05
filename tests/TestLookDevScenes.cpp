@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -27,14 +28,6 @@ using namespace plana;
     return {PLANA_TEST_CONTENT_DIR};
 #else
     return std::filesystem::current_path() / "content";
-#endif
-}
-
-[[nodiscard]] std::filesystem::path GetGoldenDirectory() {
-#if defined(PLANA_TEST_GOLDEN_DIR)
-    return {PLANA_TEST_GOLDEN_DIR};
-#else
-    return std::filesystem::current_path() / "tests" / "golden";
 #endif
 }
 
@@ -78,14 +71,12 @@ void MakePrimary(world::World& World, std::string_view Shot) {
 }  // namespace
 
 TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed", "[render][lookdev]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     for (const std::string_view Preset : Presets) {
         DYNAMIC_SECTION("Preset " << Preset) {
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeLookDevConfig(Preset, 160, 90))) {
-                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev scene test");
             }
             REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -119,7 +110,6 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         }
     }
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][golden]") {
@@ -132,21 +122,13 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
         {.Preset = "day", .Shot = "Shot_Full", .Golden = "lookdev_day_full_320x240.png"},
         {.Preset = "night", .Shot = "Shot_Face", .Golden = "lookdev_night_face_320x240.png"},
     }};
-    const bool Capture = test::IsGoldenCaptureRequested();
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     for (const GoldenShot& Item : Goldens) {
         DYNAMIC_SECTION("Golden " << Item.Golden) {
-            const std::filesystem::path GoldenPath = GetGoldenDirectory() / Item.Golden;
-            const bool Exists = std::filesystem::exists(GoldenPath);
-            if (!Exists && !Capture) {
-                core::Logger::SetConsoleEnabled(PreviousConsole);
-                SKIP("Golden not captured yet (set PLANA_CAPTURE_GOLDENS=1 on the reference PC): " << Item.Golden);
-            }
+            const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeLookDevConfig(Item.Preset, 320, 240))) {
-                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev goldens");
             }
             MakePrimary(Engine.GetWorld(), Item.Shot);
@@ -161,9 +143,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             REQUIRE(Captured.Width == 320u);
             REQUIRE(Captured.Height == 240u);
-            if (!Exists) {
-                REQUIRE(render::SavePng(GoldenPath.string(), Captured));
-            } else {
+            if (!test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
                 render::ImageRgba8 Expected{};
                 REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
                 render::GoldenDiffThresholds Thresholds{};
@@ -179,5 +159,4 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             Engine.Shutdown();
         }
     }
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

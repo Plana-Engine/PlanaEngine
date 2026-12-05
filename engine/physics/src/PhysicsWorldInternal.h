@@ -4,6 +4,8 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -19,10 +21,7 @@
 
 namespace plana::physics {
 
-[[nodiscard]] inline bool IsFiniteVec3(const core::Vec3& Vector) noexcept {
-    return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
-}
-
+using core::IsFiniteVec3;
 using core::SafeNormalizeQuat;
 
 [[nodiscard]] inline bool IsFiniteWorldPosition(const core::WorldPosition64& Position) noexcept {
@@ -296,7 +295,6 @@ struct TrackedVehicleRecord {
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     bool HandbrakeActive = false;
-    std::array<bool, 4> CachedWheelGrounded{false, false, false, false};
     std::array<SurfaceType, 4> WheelSurfaces{
         SurfaceType::Asphalt,
         SurfaceType::Asphalt,
@@ -369,6 +367,9 @@ struct JoltSimulationState {
     u64 AppliedSurfaceRevision = 0;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
+    // Collider mesh paths whose fallback (box, hull, skipped triangles) was already logged; a collider whose
+    // mesh failed is rebuilt every tick, so its warning is logged once.
+    std::set<std::string, std::less<>> WarnedColliderMeshes;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
     JPH::RefConst<JPH::Shape> EmptyCharacterShape;
@@ -396,7 +397,7 @@ struct JoltSimulationState {
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
     [[nodiscard]] JPH::BodyID FindBodyId(world::EntityId Entity) const noexcept;
-    void DestroyTrackedEntity(world::EntityId Entity, world::World* OptionalWorld = nullptr);
+    void DestroyTrackedEntity(world::EntityId Entity);
 };
 
 struct PhysicsWorld::ImplState {
@@ -435,7 +436,7 @@ void EmitVehicleDebugDraw(
 );
 [[nodiscard]] nlohmann::json InspectVehicles(const JoltSimulationState& Sim);
 
-void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity, world::World* OptionalWorld = nullptr);
+void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
 void SyncCharactersFromWorld(
     PhysicsWorld::ImplState& State,

@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestConsoleSilence.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -17,8 +18,7 @@
 #include "plana/world/World.h"
 
 TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics][m4]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -136,12 +136,10 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     Physics.Shutdown();
     Jobs.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiinstance][m4]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem JobsA;
     plana::core::JobSystem JobsB;
@@ -191,7 +189,6 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     PhysicsB.Shutdown();
     JobsA.Shutdown();
     JobsB.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -200,8 +197,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
@@ -326,14 +322,12 @@ TEST_CASE(
 
     Physics.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward convention)", "[physics][convention]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -412,7 +406,6 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
 
     Physics.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -421,8 +414,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -496,14 +488,12 @@ TEST_CASE(
 
     Physics.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "[physics][character]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -568,5 +558,4 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         Physics.Shutdown();
     }
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

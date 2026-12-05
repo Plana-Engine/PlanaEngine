@@ -68,21 +68,6 @@ enum class AssetLoadState : u8 {
     Failed = 3,
 };
 
-[[nodiscard]] constexpr const char* AssetLoadStateToString(AssetLoadState State) noexcept {
-    switch (State) {
-        case AssetLoadState::Unloaded:
-            return "Unloaded";
-        case AssetLoadState::Loading:
-            return "Loading";
-        case AssetLoadState::Ready:
-            return "Ready";
-        case AssetLoadState::Failed:
-            return "Failed";
-        default:
-            return "Unknown";
-    }
-}
-
 struct ChunkReadResult {
     bool Success = false;
     u64 OffsetBytes = 0;

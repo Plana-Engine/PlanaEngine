@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestConsoleSilence.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
@@ -175,8 +176,7 @@ TEST_CASE("Every built-in primitive key has its own slice in the procedural geom
 }
 
 TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shapes", "[physics][primitives]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -270,5 +270,4 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
 
     Physics.Shutdown();
     Jobs.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -102,8 +103,7 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
 }
 
 TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on disk", "[world][scene][json]") {
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryDirectory =
         std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
@@ -192,5 +192,4 @@ TEST_CASE("Scene Patch-Back writes only edited fields and keeps other changes on
     );
 
     std::filesystem::remove_all(TemporaryDirectory, Ec);
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

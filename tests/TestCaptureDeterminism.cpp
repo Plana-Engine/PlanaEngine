@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/Log.h"
@@ -113,8 +114,7 @@ TEST_CASE(
     "Offscreen capture and render extraction leave the simulation bit-identical",
     "[runtime][render][determinism][m7]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     static constexpr std::array<CaptureCase, 4> Cases = {{
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true},
@@ -159,7 +159,6 @@ TEST_CASE(
 
             std::string Reference;
             if (!Run(false, Reference)) {
-                core::Logger::SetConsoleEnabled(PreviousConsole);
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
             }
             std::string Captured;
@@ -178,6 +177,4 @@ TEST_CASE(
             }
         }
     }
-
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

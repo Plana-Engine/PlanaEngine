@@ -498,7 +498,7 @@ bool DestroySwapchainResources(DeviceImplState& State) {
     }
     State.SwapchainViews.clear();
     State.SwapchainImages.clear();
-    State.SwapchainImageInitialized.clear();
+    State.SwapchainImageReadyToPresent.clear();
 
     if (State.Swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(State.LogicalDevice, State.Swapchain, nullptr);
@@ -640,7 +640,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
 
     State.SwapchainViews.resize(ImageCount, VK_NULL_HANDLE);
     State.SwapchainRenderFinishedSemaphores.resize(ImageCount, VK_NULL_HANDLE);
-    State.SwapchainImageInitialized.assign(ImageCount, false);
+    State.SwapchainImageReadyToPresent.assign(ImageCount, false);
 
     for (u32 Index = 0; Index < ImageCount; ++Index) {
         VkImageViewCreateInfo ViewInfo{};
@@ -801,6 +801,23 @@ u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, boo
 
     State.TotalGarbageCollected += Reclaimed;
     return Reclaimed;
+}
+
+// A frame that acquired a swapchain image ends without presenting it: the acquire semaphore is still signaled,
+// so wait for the queue, replace that semaphore with a fresh one and recreate the swapchain before the next frame.
+void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame) {
+    (void)vkQueueWaitIdle(State.GraphicsQueue);
+    vkDestroySemaphore(State.LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
+    Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
+    VkSemaphoreCreateInfo BinarySemaphoreInfo{};
+    BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    if (vkCreateSemaphore(State.LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
+        VK_SUCCESS) {
+        Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
+        PLANA_LOG_ERROR("RHI", "vkCreateSemaphore failed while abandoning a swapchain image");
+    }
+    State.SwapchainImageAcquired = false;
+    State.SwapchainNeedsRecreate = true;
 }
 
 }  // namespace
@@ -1650,10 +1667,6 @@ u32 Device::GetSwapchainHeight() const noexcept {
     return Impl ? Impl->SwapchainHeight : 0u;
 }
 
-Format Device::GetSwapchainFormat() const noexcept {
-    return Impl ? Impl->SwapchainRhiFormat : Format::Undefined;
-}
-
 bool Device::ResizeSwapchain(u32 Width, u32 Height) {
     if (!IsInitialized() || Impl->Surface == VK_NULL_HANDLE) {
         return false;
@@ -1880,11 +1893,6 @@ bool Device::ReadbackBufferData(BufferHandle SourceBuffer, void* OutData, usize 
 u64 Device::GetBufferDeviceAddress(BufferHandle Handle) const noexcept {
     const BufferSlot* Slot = Impl->FindBuffer(Handle);
     return Slot != nullptr ? static_cast<u64>(Slot->DeviceAddress) : 0ULL;
-}
-
-u64 Device::GetBufferSize(BufferHandle Handle) const noexcept {
-    const BufferSlot* Slot = Impl->FindBuffer(Handle);
-    return Slot != nullptr ? Slot->Description.SizeBytes : 0ULL;
 }
 
 TextureHandle Device::CreateTexture(const TextureDescription& Description) {
@@ -3010,10 +3018,6 @@ u32 Device::GetFreeBindlessTextureSlotCount() const noexcept {
     return Impl ? static_cast<u32>(Impl->FreeBindlessTextureSlots.size()) : 0u;
 }
 
-u32 Device::GetFreeBindlessBufferSlotCount() const noexcept {
-    return Impl ? static_cast<u32>(Impl->FreeBindlessBufferSlots.size()) : 0u;
-}
-
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
     PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
     if (!IsInitialized() || !RecordFunction) {
@@ -3153,20 +3157,14 @@ bool Device::BeginFrame(CommandList& OutCommand) {
     BeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if (vkBeginCommandBuffer(Frame.CommandBuffer, &BeginInfo) != VK_SUCCESS) {
         if (Impl->SwapchainImageAcquired) {
-            (void)vkQueueWaitIdle(Impl->GraphicsQueue);
-            vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
-            VkSemaphoreCreateInfo BinarySemaphoreInfo{};
-            BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore);
-            Impl->SwapchainImageAcquired = false;
-            Impl->SwapchainNeedsRecreate = true;
+            AbandonAcquiredSwapchainImage(*Impl, Frame);
         }
         return false;
     }
 
     if (Impl->Swapchain != VK_NULL_HANDLE &&
-        Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImageInitialized.size()) {
-        Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex] = false;
+        Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImageReadyToPresent.size()) {
+        Impl->SwapchainImageReadyToPresent[Impl->AcquiredSwapchainImageIndex] = false;
     }
 
     Frame.TimestampScopes.clear();
@@ -3198,7 +3196,7 @@ bool Device::EndFrame(CommandList& Command) {
     // Ensure swapchain image is transitioned to PRESENT_SRC_KHR even if caller submitted an empty
     // frame without BlitToSwapchain.
     if (Impl->Swapchain != VK_NULL_HANDLE && Impl->AcquiredSwapchainImageIndex < Impl->SwapchainImages.size() &&
-        !Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex]) {
+        !Impl->SwapchainImageReadyToPresent[Impl->AcquiredSwapchainImageIndex]) {
         VkImageMemoryBarrier2 ToPresent{};
         ToPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
         ToPresent.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -3223,7 +3221,7 @@ bool Device::EndFrame(CommandList& Command) {
         Dependency.imageMemoryBarrierCount = 1;
         Dependency.pImageMemoryBarriers = &ToPresent;
         vkCmdPipelineBarrier2(Frame.CommandBuffer, &Dependency);
-        Impl->SwapchainImageInitialized[Impl->AcquiredSwapchainImageIndex] = true;
+        Impl->SwapchainImageReadyToPresent[Impl->AcquiredSwapchainImageIndex] = true;
     }
 
     if (Impl->Properties.SupportsTimestampQueries && Frame.TimestampPool != VK_NULL_HANDLE &&
@@ -3238,13 +3236,7 @@ bool Device::EndFrame(CommandList& Command) {
 
     if (vkEndCommandBuffer(Frame.CommandBuffer) != VK_SUCCESS) {
         if (Impl->SwapchainImageAcquired) {
-            (void)vkQueueWaitIdle(Impl->GraphicsQueue);
-            vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
-            VkSemaphoreCreateInfo BinarySemaphoreInfo{};
-            BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore);
-            Impl->SwapchainImageAcquired = false;
-            Impl->SwapchainNeedsRecreate = true;
+            AbandonAcquiredSwapchainImage(*Impl, Frame);
         }
         Impl->FrameActive = false;
         return false;
@@ -3361,13 +3353,7 @@ void Device::CancelFrame() noexcept {
         FrameSyncSlot& Frame = Impl->Frames[Impl->CurrentFrameSlot];
         (void)vkEndCommandBuffer(Frame.CommandBuffer);
         if (Impl->SwapchainImageAcquired && Impl->LogicalDevice != VK_NULL_HANDLE) {
-            (void)vkQueueWaitIdle(Impl->GraphicsQueue);
-            vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
-            VkSemaphoreCreateInfo BinarySemaphoreInfo{};
-            BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-            (void)vkCreateSemaphore(Impl->LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore);
-            Impl->SwapchainImageAcquired = false;
-            Impl->SwapchainNeedsRecreate = true;
+            AbandonAcquiredSwapchainImage(*Impl, Frame);
         }
         Impl->FrameActive = false;
         for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
@@ -3377,10 +3363,6 @@ void Device::CancelFrame() noexcept {
             Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->NextTimelineValue);
         }
     }
-}
-
-bool Device::IsFrameActive() const noexcept {
-    return Impl && Impl->FrameActive;
 }
 
 u32 Device::GetCurrentFrameSlot() const noexcept {

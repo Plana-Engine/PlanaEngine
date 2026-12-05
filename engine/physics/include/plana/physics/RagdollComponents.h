@@ -93,6 +93,9 @@ struct RagdollTuningTraits {
 // Named-profile `Tuning` store for RagdollTuningParams (see world::ProfileTuningStore).
 using RagdollTuningStore = world::ProfileTuningStore<RagdollTuningTraits>;
 
+// Culling sphere radius around the entity while the ragdoll is not simulating (standing pose).
+inline constexpr f32 RagdollDefaultBoundsRadiusM = 1.25f;
+
 struct RagdollComponent {
     bool Enabled = true;
     std::string TuningProfile = "default";
@@ -109,7 +112,7 @@ struct RagdollComponent {
     f32 SettledTimerSec = 0.0f;
     f32 RecoveryTimerSec = 0.0f;
     f32 MaxLimbLinearSpeedMps = 0.0f;
-    f32 CurrentBoundsRadiusM = 1.25f;
+    f32 CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
 
     [[nodiscard]] bool IsPhysicsActive() const noexcept {
         return State == RagdollState::ActivePhysics;

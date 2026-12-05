@@ -89,7 +89,6 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     void BeginFrameUploads();
-    void SetUploadBudgetBytes(usize BytesPerFrame) noexcept;
 
     // Resolves procedural shape slice in the unified geometry arena.
     [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
@@ -135,9 +134,6 @@ public:
     [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetDefaultFlatNormalBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetDefaultOrmBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetCheckerBindlessIndex() const noexcept;
 
     [[nodiscard]] usize GetLastFrameUploadedBytes() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;

@@ -22,5 +22,6 @@ target_link_libraries(plana_physics
         plana::world
     PRIVATE
         plana::compiler_options
+        plana::platform
         Jolt::Jolt
 )

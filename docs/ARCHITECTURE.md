@@ -54,8 +54,8 @@ flowchart TD
 
     subgraph Gameplay["Gameplay Framework, AI & Networking"]
         Game["plana::gameplay<br/>(IGameModule / Events / State)"]
-        AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
-        Net["plana::net<br/>(Replication / Prediction / AOI)"]
+        AI["plana::ai (planned)<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
+        Net["plana::net (planned)<br/>(Replication / Prediction / AOI)"]
     end
 
     subgraph Subsystems["Engine Subsystems"]
@@ -63,7 +63,7 @@ flowchart TD
         Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
-        UI["plana::ui<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
+        UI["plana::ui (planned)<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
     end
 
     subgraph Data["World Data & Runtime Assets"]
@@ -79,68 +79,54 @@ flowchart TD
 
     Games --> Runtime
     Games --> Game
-    Games --> CLI
+    Games -.->|"executable entry"| CLI
     CLI --> Runtime
     CLI --> Agent
     CLI -.->|"optional (!PLANA_HEADLESS_ONLY)"| DevTools
     DevTools --> Runtime
-    DevTools --> Render
     DevTools --> Agent
     Agent --> Runtime
     Cooker --> Asset
-    Cooker --> Platform
-    Cooker --> Core
 
     Runtime --> Game
-    Runtime --> AI
-    Runtime --> Net
+    Runtime -.->|planned| AI
+    Runtime -.->|planned| Net
+    Runtime -.->|planned| UI
     Runtime --> Render
     Runtime --> Physics
     Runtime --> Anim
     Runtime --> Audio
-    Runtime --> UI
-    Runtime --> World
-    Runtime --> Asset
-    Runtime --> Platform
 
-    Game --> World
-    Game --> AI
     Game --> Physics
-    Game --> Platform
-    AI --> World
-    AI --> Physics
-    Net --> World
-    Net --> Platform
-    Net --> Core
+    Game --> Anim
+    Game -.->|planned| AI
+    AI -.-> Physics
+    Net -.-> World
 
     Render --> RHI
     Render --> Asset
     Physics --> World
     Physics --> Asset
-    Physics --> Core
     Anim --> World
     Anim --> Asset
-    Anim --> Core
     Audio --> Asset
-    Audio --> Platform
-    Audio --> Core
-    UI --> Asset
-    UI --> Platform
-    UI --> Core
+    UI -.-> Asset
 
-    World --> Core
     World --> Platform
     Asset --> Platform
-    Asset --> Core
-
     RHI --> Platform
-    RHI --> Core
     Platform --> Core
 ```
 
+도식은 층 사이의 주요 간선만 그립니다(`core`는 모든 모듈이 쓰므로 생략, 점선은 계획된 모듈이나 실행 파일 진입점). 타깃마다의 정확한 의존성은 2.1 표가 기준입니다.
+
 ### 2.1 모듈 의존성 표
 
-허용되는 엔진 모듈 의존성은 CMake 구성 단계에서 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)가 검사합니다.
+엔진 모듈 의존성은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)의 목록 하나가 정하고, 세 겹으로 지킵니다.
+
+- **컴파일러**: 모듈은 기본으로 `PRIVATE` 링크하고, 공개 헤더가 include하는 모듈만 `PUBLIC`으로 링크합니다. 링크하지 않은 모듈의 헤더는 include 경로에 없어 쓰면 빌드가 실패합니다.
+- **CMake 구성 단계**: 엔진·도구 타깃은 목록에 있는 (이미 존재하는) 모듈을 정확히 링크해야 합니다. 목록에 없는 링크도, 쓰지 않는 허용도 실패입니다.
+- **이 표**: 아래 표의 의존성 칸은 같은 목록과 구성 단계에서 대조합니다. `(planned)`는 아직 없는 모듈입니다.
 
 | Target | Path | Allowed Engine Dependencies | Holds |
 | --- | --- | --- | --- |
@@ -148,19 +134,19 @@ flowchart TD
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
-| `plana::render` | `engine/render` | `core`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
+| `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
-| `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
-| `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M13 lands)* | `IGameModule` boundary for `games/*` |
-| `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
-| `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
+| `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
+| `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*` |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
-| `plana::devtools` | `tools/devtools` | `runtime`, `render`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay`, `cli_lib` | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay`, `cli_lib` | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
+| `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M12–M19 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
@@ -195,7 +181,7 @@ flowchart TD
     - **로컬 광원 그림자 아틀라스 규약**: `CastShadows`가 켜진 스포트·점광원 중 절두체 안에 있는 것을 (범위 / 거리) 우선순위로 골라 `local_shadow_max_lights`개까지 하나의 깊이 아틀라스(`local_shadow_atlas_resolution`)에 타일로 배치합니다(`plana/render/LocalShadowAtlas.h`, 우선순위로 타일 크기를 정하고 Z-order로 결정적으로 채움). 타일마다 GPU 컬링 슬롯 하나와 뷰포트 하나를 쓰며, 셰이더는 법선 오프셋 3x3 PCF로 샘플합니다. 점광원은 큐브 6면을 타일 6개(같은 우선순위 스포트의 절반 변 길이)로 받고, 각 면은 가장자리 PCF가 자기 타일 안에 머물도록 90도보다 3텍셀씩 넓게 찍습니다. 셰이더는 광원→표면 벡터의 가장 큰 축으로 면을 고릅니다(+X, -X, +Y, -Y, +Z, -Z 순서, `LocalShadowPointFaceCount`). 아틀라스는 프레임당 타일 `interop::LocalShadowViewCount`(32)개까지이며 한 광원의 타일이 다 들어가지 않으면 그 광원은 건너뜁니다. 타일이 없는 광원은 그림자 없이 비춥니다.
     - **반사·라이트 프로브 규약**: `world::ReflectionProbeComponent`(엔티티 위치 = 캡처 지점, 월드 축 정렬 박스 `HalfExtentsM`, 경계 페이드 `BlendDistanceM`, 밝기 `IntensityScale`)가 박스 안의 하늘 IBL(확산 조도·GGX 반사)을 대신합니다. 렌더러는 박스 부피가 작은 순으로 최대 `MaxReflectionProbes`(8)개를 쓰고 픽셀마다 앞의 두 개까지 섞으며, 남은 비중은 하늘 IBL이 받습니다(`ReflectionProbes.slang`, 반사는 박스 투영). 캡처는 프레임당 최대 1개로, 프레임 그래프 안에서 정적 지오메트리(스키닝 인스턴스 제외)와 하늘을 6면(128²)으로 그려 하늘 IBL과 같은 필터(조도 32², 프리필터 64² 5밉)로 프로브 전용 큐브에 굽습니다. 캡처 면은 프로브를 쓰지 않으므로(1회 반사) 프로브끼리 서로 비추지 않습니다. 다시 굽는 조건은 캡처 키(`plana/render/ReflectionProbePlan.h`: 위치, `RecaptureCounter`, 장면 내용 리비전) 변화이며, 내용 리비전은 에셋 업로드·하늘·태양·IBL 세기·오브젝트/로컬 광원 개수가 바뀔 때 오르고 3프레임 조용해진 뒤(계속 바뀌면 30프레임마다) 캡처합니다. 정적 오브젝트나 광원을 옮긴 뒤에는 `RecaptureCounter`를 올려 다시 굽습니다. 페이드는 박스 안쪽으로 일어나므로, 방 프로브 박스는 벽·바닥 면보다 `BlendDistanceM`만큼 크게 잡아야 벽과 바닥이 프로브를 온전히 받습니다.
     - **오클루전 컬링 규약**: 메인 뷰는 GPU 절두체 컬링 뒤에 2단계 Hi-Z 오클루전 컬링(`OcclusionCulling.slang`)을 거칩니다. 이른 단계는 지난 프레임에 보였던 인스턴스(인스턴스별 가시성 워드)만 깊이 프리패스에 그리고, 그 깊이를 최대값 밉 체인(Hi-Z, 프리패스 절반 해상도부터 1x1까지, 저장 버퍼 하나)으로 줄인 뒤, 늦은 단계가 절두체 안의 모든 인스턴스를 Hi-Z와 비교해 새로 보이게 된 것만 늦은 슬롯(`IndirectViewMainLate*`)으로 프리패스와 포워드 패스에 더 그리고 다음 프레임 가시성을 씁니다. 그래서 가려졌다 드러난 물체도 그 프레임에 바로 나오며, 판정은 경계 구의 화면 상자를 1픽셀 넓히고(TAA 지터) 카메라 뒤로 걸친 구는 늘 보이게 두는 보수적인 방식이라 켜고 끈 화면이 같습니다(`TestOcclusionCulling.cpp`). `occlusion_culling_enabled`(엔진 튜닝, 기본 켜짐)와 GPU 컬링이 모두 켜져 있어야 돌고, 돌 때는 Toon·AO가 없어도 깊이 프리패스를 그립니다(셰이딩에 프리패스 깊이를 넘기는 조건은 그대로). 그림자·프로브 캡처·외곽선·머리카락 스텐실 슬롯은 절두체 컬링만 합니다.
-    - **M7 볼류메트릭 안개 규약**: 안개는 `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`)의 프로필이 원본이고, 씬은 `EnvironmentComponent::FogProfile`로 고릅니다(이후 대기·시간대 설정도 같은 도메인을 확장). 렌더러는 화면 타일 × 지수 깊이 슬라이스 프록셀에 균일 + 높이 안개 밀도와 태양(캐스케이드 그림자)·클러스터 로컬 광원(스포트 아틀라스 그림자) 산란을 주입하고, 이전 프레임 값을 재투영해 섞은 뒤 앞에서 뒤로 적분해 TAA 전에 HDR 색에 `(산란, 투과율)`로 합성합니다. `SpotBeamRaymarch`를 켠 프로필은 `VolumetricScale`이 있는 스포트 중 우선순위 상위를 픽셀별 빔으로 그리고(방식은 `BeamMethod`, 기본값은 닫힌 식 `Analytic`; 프록셀은 그 광원을 건너뜀), 나머지는 프록셀에 남깁니다. 그림자를 켠 스포트의 빔은 캐릭터에 가려진 만큼 어두운 줄기가 생깁니다. 무대는 `stage_show`, 트인 밤거리는 안개가 옅은 `street_night_beams`를 고릅니다. 안개가 꺼진 프로필은 볼류메트릭 패스를 전혀 실행하지 않습니다.
+    - **M7 볼류메트릭 안개 규약**: 안개는 `"environment"` `Tuning` 도메인(`engine://config/atmosphere.environment.json`)의 프로필이 원본이고, 씬은 `EnvironmentComponent::FogProfile`로 고릅니다(이후 대기·시간대 설정도 같은 도메인을 확장). 렌더러는 화면 타일 × 지수 깊이 슬라이스 프록셀에 균일 + 높이 안개 밀도와 태양(캐스케이드 그림자)·클러스터 로컬 광원(스포트 아틀라스 그림자) 산란을 주입하고, 이전 프레임 값을 재투영해 섞은 뒤 앞에서 뒤로 적분해 TAA 전에 HDR 색에 `(산란, 투과율)`로 합성합니다. `SpotBeamsEnabled`를 켠 프로필은 `VolumetricScale`이 있는 스포트 중 우선순위 상위를 픽셀별 빔으로 그리고(방식은 `BeamMethod`, 기본값은 닫힌 식 `Analytic`; 프록셀은 그 광원을 건너뜀), 나머지는 프록셀에 남깁니다. 그림자를 켠 스포트의 빔은 캐릭터에 가려진 만큼 어두운 줄기가 생깁니다. 무대는 `stage_show`, 트인 밤거리는 안개가 옅은 `street_night_beams`를 고릅니다. 안개가 꺼진 프로필은 볼류메트릭 패스를 전혀 실행하지 않습니다.
     - **M8 카메라 컷 규약**: 시점이 이동이 아니라 점프할 때(타임라인 카메라 컷, 텔레포트)는 `CameraComponent::MarkCut()`이 `CutSerial`을 올리고 초점 스무딩을 스냅시킵니다. `RenderSync`는 (활성 카메라 엔티티, `CutSerial`)로 `RenderScene::CameraCutKey`를 만들고, 렌더러는 키가 바뀐 프레임에서 TAA·프록셀 안개 이력·자동 노출 적응을 버리고 이전 카메라 = 현재 카메라로 속도를 계산하며 지터·노이즈 수열을 처음부터 다시 셉니다(활성 카메라가 바뀌어도 같은 처리). 그래서 컷 다음 프레임은 그 전에 어떤 시점을 보고 있었는지와 무관합니다.
     - **M6 Depth/Stencil Prepass 구현 규약**: `DepthStencilPrepass`는 포워드 패스의 깊이 버퍼와 분리된 전용 `D32FloatS8Uint` 타깃에 동일한 지터 ViewProj로 기록합니다(포워드 패스는 자체 깊이를 유지하므로 프리패스/포워드 간 깊이 불변성(invariance)에 의존하지 않고, Toon 인스턴스가 없는 프레임은 프리패스를 건너뜁니다). 깊이는 Toon 셰이더가 Bindless로 샘플링(림라이트·앞머리 그림자)하고, 스텐실은 머리카락 인스턴스를 동일 깊이로 재드로우해 표시한 뒤 `ToonSeeThroughPass`가 `Equal` 테스트로 소비합니다. 프리패스 타깃이 어태치먼트로 바인딩된 패스는 `PassFlagNoSceneDepth`로 샘플링을 끕니다. 화면 공간 AO(`post_process`의 `AoEnabled`) 또는 태양 접촉 그림자(`DirectionalLight.contact_shadow_length_m` > 0)가 켜지면 Toon 인스턴스가 없어도 프리패스를 돌리고, `ScreenOcclusion.slang`이 그 깊이만으로(노멀은 깊이에서 복원) AO(r)·접촉 그림자(g)를 RG16F 타깃에 쓴 뒤 포워드 패스가 픽셀 위치로 읽습니다. 반투명·투과 드로우는 뒤쪽 불투명 표면의 값이므로 `PassFlagNoScreenOcclusion`으로 읽지 않습니다. M16에서 Thin Normal/Roughness 타깃을 추가하면서 포워드 Early-Z 공유로 확장합니다.
     - **M6 채택 기법 & 폴백 규약**:
@@ -303,7 +289,7 @@ flowchart TD
 - **플레이 중 고치기 도구** `[완료]`: AI 채팅이 게임을 고치는 동안 쓰는 보조 장치입니다.
   - **엔진 로그 읽기**: `core::LogHistory`가 로거 싱크로 최근 로그 2000줄을 순번과 함께 메모리에 둡니다(`Runtime::GetLogHistory`, 한 줄 최대 4000바이트, 경고 이상은 `파일:줄` 출처). AI는 `log.read`(MCP `log_read`, query: `after_sequence` 뒤의 `min_level` 이상 줄, 기본 경고, 최대 500줄, `contains` 거르기)로 읽습니다. 채팅은 메시지마다 `[Plana DevTools]` 줄에 지난 메시지 뒤 새 오류·경고 수와 읽을 순번을 붙이고, 채팅 창 아래에 같은 수를 색으로 보여 줍니다.
   - **AI 답변 하나 되돌리기**: 채팅 창의 `Undo` 버튼이 마지막 AI 답변 하나가 한 일을 되돌립니다. 월드 쪽은 `agent::AgentUndoJournal`(`AgentDispatcher::SetUndoJournal`)이 답변 단위로 편집 직전 값을 기록합니다: `entity.spawn`(되돌리면 삭제)·`entity.patch`(명령이 지정한 필드·이름·태그·제거한 컴포넌트, `destroy`는 전체 직렬화 후 다시 만듦)·`tuning.patch`(도메인 스냅샷, `TuningDomainEntry::SnapshotFunction`)·재질 덮어쓰기(`Runtime::CaptureMaterialOverrides`/`RestoreMaterialOverrides`), 그리고 저장 안 한 씬 변경 세트를 답변 시작 때 상태로 돌립니다. 시뮬레이션 진행(`sim.step`, 타임라인, 물리로 움직인 것)은 편집이 아니라서 남깁니다. 답변 중 씬을 다시 불러왔으면(`scene.load`·`scene.reload`·`scene.clear`·씬을 여는 `capture.restore`) 엔티티 변경은 되돌릴 수 없다고 알립니다. 최근 20개 답변까지 기억합니다. 코드 쪽은 `agent::AiChatCodeCheckpoint`가 답변 시작 때 `git status`에 나온 파일을 복사해 두고 끝날 때 바뀐 파일을 찾아, 되돌리면 커밋 상태(`git restore`)·저장해 둔 복사본·삭제 중 맞는 것으로 돌려놓습니다. git이 무시하는 파일은 다루지 않고, 답변 뒤에 다시 바뀐 파일은 건드리지 않으며, 커밋을 만든 답변은 되돌리지 않습니다. 체크포인트는 `<실행 파일 폴더>/ai_chat/undo/checkpoints.json`에 남아 재빌드 후 재시작 뒤에도 되돌릴 수 있고, C++·CMake 파일을 되돌리면 재빌드 후 재시작하며 결과를 다음 메시지에 알립니다.
-- **IPC 연결 인증 & 경로 제한** `[완료 M7]`: `AgentIpcServer`는 시작할 때마다 256비트 랜덤 토큰을 만들고 사용자 전용 폴더의 `<port>.token` 파일(`agent::GetDefaultAgentTokenDirectory`, `PLANA_AGENT_TOKEN_DIR`로 변경)에 씁니다. 연결의 첫 메시지는 토큰을 담은 `agent.auth`여야 하며, 그 밖의 메시지나 HTTP 요청 줄(웹 페이지가 `127.0.0.1`로 보내는 `fetch` POST)은 RPC를 하나도 실행하지 않고 연결을 끊습니다. `AgentIpcClient`(`--connect-port`, MCP 원격 브리지, 런처)는 명시 토큰(`--agent-token`) → `PLANA_AGENT_TOKEN` → 토큰 파일 순으로 토큰을 찾으므로 추가 설정이 필요 없습니다. 위협 모델은 웹 페이지와 다른 OS 계정이며, 같은 계정의 로컬 프로세스는 범위 밖입니다. 에이전트 RPC의 파일 경로(`scene.load`·`scene.save`·`render.capture`의 `output_path`·`diff_output_path`·`golden_path`)는 `VirtualFileSystem::ResolveMounted*Path`로 VFS 마운트 안의 논리 경로만 허용하고 절대·드라이브·UNC·`..` 경로는 거부합니다. 캡처는 쓰기 가능한 `captures` 마운트(기본 `<repo>/build/captures`, `--capture-dir`), 골든 비교는 읽기 전용 `golden` 마운트(`<repo>/tests/golden`)를 씁니다.
+- **IPC 연결 인증 & 경로 제한** `[완료 M7]`: `AgentIpcServer`는 시작할 때마다 256비트 랜덤 토큰을 만들고 사용자 전용 폴더의 `<port>.token` 파일(`agent::GetDefaultAgentTokenDirectory`, `PLANA_AGENT_TOKEN_DIR`로 변경)에 씁니다. 연결의 첫 메시지는 토큰을 담은 `agent.auth`여야 하며, 그 밖의 메시지나 HTTP 요청 줄(웹 페이지가 `127.0.0.1`로 보내는 `fetch` POST)은 RPC를 하나도 실행하지 않고 연결을 끊습니다. `AgentIpcClient`(`--connect-port`, MCP 원격 브리지, 런처)는 명시 토큰(`--agent-token`) → `PLANA_AGENT_TOKEN` → 토큰 파일 순으로 토큰을 찾으므로 추가 설정이 필요 없습니다. 위협 모델은 웹 페이지와 다른 OS 계정이며, 같은 계정의 로컬 프로세스는 범위 밖입니다. 에이전트 RPC의 파일 경로(`scene.load`·`scene.save`·`render.capture`의 `output_path`·`diff_output_path`·`golden_path`)는 `VirtualFileSystem::ResolveMounted*Path`로 VFS 마운트 안의 논리 경로만 허용하고 절대·드라이브·UNC·`..` 경로는 거부합니다. 캡처는 쓰기 가능한 `captures` 마운트(기본 `<repo>/scratch/captures`, `--capture-dir`), 골든 비교는 읽기 전용 `golden` 마운트(`<repo>/tests/golden`)를 씁니다.
 - **DevTools 통합 경계 & Scope Cap (`plana::devtools` · Runtime DevTools)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더 M3~M5 완료 / 플레이·편집 모드·피킹·3D 기즈모·통일 편집 모델(변경 세트) M12 예정]`:
   - **정의**: **DevTools**는 사람이 플레이하면서 실행 중 상태를 보고 값을 조정해 `.scene.json`에 되써 Hot Reload로 반영하는 런타임 디버그 UI(Dear ImGui)이며, 저작(Authoring) 에디터가 아닙니다. 월드 편집의 주체는 `plana::agent`/MCP로 연결된 AI 에이전트입니다.
   - **용어**: **DevTools** = 도구 전체(`plana::devtools`, `plana --devtools`, `plana_devtools`). 모드는 **플레이 모드(Play)**(`F1` 인게임 오버레이, 게임 실행·게임 카메라 유지)와 **편집 모드(Edit)**(도킹 레이아웃, 시뮬레이션 일시정지·한 프레임 진행, 자유 카메라, 피킹·기즈모) 두 가지(M12, 현재는 도킹 뷰포트와 `Simulation` 메뉴의 일시정지 `F9`·1틱 진행 `F10`(`Runtime::SetSimulationPaused`/`RequestSimulationStep`)만 제공). 패널은 **Viewport** · **Hierarchy** · **Inspector**(선택 엔티티의 `FieldFlags::Inspectable` 필드) · **Tuning** · **Diagnostics**. **`Inspect()`** / `subsystem.inspect` / `--inspect`는 UI가 아닌 엔진 전역 JSON 상태 노출 규약. 하위 엔진 모듈(`render`, `world` 등)은 도구 이름을 참조하지 않고 중립 명칭(`SetViewportCompositionMode`, `DefaultExpanded`)을 사용합니다.
@@ -315,7 +301,7 @@ flowchart TD
 - **오프라인 쿠커 분리 (`tools/cooker`)** `[부분: glTF/VRM 메시·텍스처·스킨·모프·SpringBone 쿠킹 M3~M6 완료 / .paudio·.vmd(60Hz 베이크 + 컷 목록 `ANCT`) M8 완료 · 오프라인 .spv M15 · BC 압축 M17 예정]`: 무거운 에셋 임포터(`fastgltf`), 텍스처 디코더/압축기(`stb` 등), 메시 최적화기(`meshoptimizer`), 오디오 인코더(`libopus` → `.paudio`), 셰이더 컴파일러는 M3~M17에 걸쳐 오프라인 `tools/cooker`로 분리하되 바이너리 포맷 헤더·스키마만 `plana::asset`과 단일 정의로 공유하고, 런타임 `plana::asset`은 쿠킹된 바이너리의 비동기 스트리밍 로딩에만 집중합니다(M1~M2 단계 및 개발 빌드 핫리로드에서는 `plana::rhi::ShaderCompiler`가 런타임 Slang → SPIR-V 컴파일·리플렉션을 담당).
 - **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 완료 / .pak·PLANA_SHIPPING M15 예정(샘플 게임 배포 패키지)]`: M2~M3부터 씬·튜닝 JSON·에셋 파일은 CWD나 소스 절대 경로에 의존하지 않고 실행 파일 기준 + 콘텐츠 논리 경로(`plana::platform`/`plana::asset` VFS)로만 접근하여 개발 시 디스크 폴더와 배포 시 `.pak` 아카이브를 투명하게 전환합니다. VFS는 UTF-8(`char8_t`) 경로 정규화, 마운트 루트 탈출 차단 샌드박스(`..` 및 절대 경로 이스케이프 거부. CLI 인자·테스트처럼 신뢰하는 호출자의 물리 경로는 `RuntimeConfig::AllowPhysicalPaths`로 허용하고, 에이전트 RPC는 항상 마운트 안의 논리 경로만 허용), 읽기·쓰기 마운트 우선순위 일관성, 고유 임시 파일을 통한 원자적 저장을 보장합니다. 콘텐츠 파일 경로는 출처 루트 접두어를 붙입니다: `engine://`는 루트 `content/`(엔진 공용), 게임 전용 콘텐츠는 `games/<이름>/content/`(`game://`, 실행 중인 게임 모듈의 `IGameModule::GetProjectName()` 폴더를 마운트하고, 게임 실행 파일 옆 `games/<이름>/content/`로도 스테이징)이며 같은 이름으로 덮어쓰는 마운트 대신 접두어로 출처를 구분합니다. 접두어 없는 경로는 어느 콘텐츠 루트로도 해석되지 않으며(읽기 실패 + VFS 로그), `plana_content_paths_check`가 데이터 안의 접두어 누락을 검사합니다. 쿠킹된 에셋 키(`pbr_test_kit/mesh_0`)는 파일 경로가 아니라 접두어를 붙이지 않습니다. 엔진 내장 에셋도 파일이 아닌 키입니다: 내장 도형(박스·구·평면·캡슐·원기둥·원뿔·경사로)은 별도 컴포넌트 없이 `StaticMesh`가 `engine://primitives/box`·`sphere`·`plane`·`capsule`·`cylinder`·`cone`·`ramp`로 가리키고(형상은 `plana::asset` `BuiltinPrimitives.h` 한 곳에서 만들고 렌더러는 절차적 지오메트리 아틀라스로 그림), `engine://materials/checker`는 기본 체커 머티리얼입니다(머티리얼을 비우면 도형은 기본 단색). 최종 배포 빌드(`PLANA_SHIPPING`, M15+)에서는 `plana::agent`, `plana::devtools`, `shader-slang` 런타임 컴파일러, `vulkan-validationlayers`를 컴파일 타임에 제외하고 쿠킹된 바이너리(`.spv`/에셋)만 포함합니다.
 - **시각 검증 파이프라인** `[완료 M1]`: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)로 저장하고(필요 시 추후 HDR 버퍼 검증용 EXR 확장), 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
-- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG(창에서 `PrtScr` 키, 에이전트 `render.capture`, `plana --capture`)에는 화면을 다시 띄우는 데 필요한 정보가 PNG `iTXt` 청크 `plana_capture`(`render::CaptureMetadataPngKey`)에 UTF-8 JSON으로 들어갑니다. 이미지 위에 글자를 찍지 않으므로 화면은 그대로이고, 형식은 `Runtime::BuildCaptureMetadata`가 정합니다(`version`, 뜻이 바뀌면 `runtime::CaptureMetadataVersion`을 올림): `build`(빌드한 git 커밋, 커밋 안 된 변경 여부 `dirty`, 빌드 구성 `Debug`/`Release`; `core::GetBuildInfo`, 빌드마다 `cmake/WriteBuildCommit.cmake`가 갱신), `game_module`, `scene`(불러온 씬 경로), `frame`·`sim_tick`·`sim_paused`, `camera`(렌더에 쓰인 카메라의 `uuid`·`name`과 직렬화된 `Transform`·`Camera` 컴포넌트), `timelines`(각 타임라인 `uuid`·`time_sec`·`playing`), `tuning.engine`(톤매퍼 `tone_mapper`, Visualization mode `visualization_mode`, 노출, AA 등 엔진 Tuning 전체), 그리고 파일에 없는 실행 중 변경의 개수(`unsaved_scene_edit_entities`, `material_overrides`). 에이전트는 `capture.read`(`capture_read`)로 내용을 읽고, `capture.restore`(`capture_restore`)로 같은 화면을 다시 만듭니다: 씬을 다시 불러오고(`load_scene=false`면 지금 씬 유지) → 엔진 Tuning 적용 → 타임라인을 찍힌 시간으로 seek 후 일시정지(클립이 로드될 때까지 최대 120프레임 진행) → 마지막으로 카메라를 옮깁니다. 복원은 실행 중 상태일 뿐이라 `scene.save` 변경 세트에 기록되지 않습니다. 응답의 `same_commit`·`same_config`로 같은 코드·빌드인지 확인하고, 물리·SpringBone 상태, `material.patch` 값, 저장 안 한 엔티티 편집은 되살리지 않고 `warnings`로만 알립니다. 엔진 없이 읽을 때는 `python scripts/capture_info.py <png>`를 씁니다. 창 모드(일반·DevTools)에서 `PrtScr`을 누르면 다음 프레임 경계에서 지금 화면을 오프스크린으로 다시 그려(UI 제외) `captures/screenshot_<로컬 시각>.png`(기본 `build/captures/`)로 저장하고 클립보드에도 복사합니다(Windows는 비트맵 `CF_DIB`, 다른 OS는 `image/png`도 제공; `tools/cli` `ScreenshotKey`). Windows 11에서 `PrtScr`이 캡처 도구를 열도록 설정돼 있으면 OS가 키를 가로채므로 설정 > 접근성 > 키보드의 "Print Screen 키를 사용하여 화면 캡처 열기"를 꺼야 엔진에 키가 옵니다.
+- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG(창에서 `PrtScr` 키, 에이전트 `render.capture`, `plana --capture`)에는 화면을 다시 띄우는 데 필요한 정보가 PNG `iTXt` 청크 `plana_capture`(`render::CaptureMetadataPngKey`)에 UTF-8 JSON으로 들어갑니다. 이미지 위에 글자를 찍지 않으므로 화면은 그대로이고, 형식은 `Runtime::BuildCaptureMetadata`가 정합니다(`version`, 뜻이 바뀌면 `runtime::CaptureMetadataVersion`을 올림): `build`(빌드한 git 커밋, 커밋 안 된 변경 여부 `dirty`, 빌드 구성 `Debug`/`Release`; `core::GetBuildInfo`, 빌드마다 `cmake/WriteBuildCommit.cmake`가 갱신), `game_module`, `scene`(불러온 씬 경로), `frame`·`sim_tick`·`sim_paused`, `camera`(렌더에 쓰인 카메라의 `uuid`·`name`과 직렬화된 `Transform`·`Camera` 컴포넌트), `timelines`(각 타임라인 `uuid`·`time_sec`·`playing`), `tuning.engine`(톤매퍼 `tone_mapper`, Visualization mode `visualization_mode`, 노출, AA 등 엔진 Tuning 전체), 그리고 파일에 없는 실행 중 변경의 개수(`unsaved_scene_edit_entities`, `material_overrides`). 에이전트는 `capture.read`(`capture_read`)로 내용을 읽고, `capture.restore`(`capture_restore`)로 같은 화면을 다시 만듭니다: 씬을 다시 불러오고(`load_scene=false`면 지금 씬 유지) → 엔진 Tuning 적용 → 타임라인을 찍힌 시간으로 seek 후 일시정지(클립이 로드될 때까지 최대 120프레임 진행) → 마지막으로 카메라를 옮깁니다. 복원은 실행 중 상태일 뿐이라 `scene.save` 변경 세트에 기록되지 않습니다. 응답의 `same_commit`·`same_config`로 같은 코드·빌드인지 확인하고, 물리·SpringBone 상태, `material.patch` 값, 저장 안 한 엔티티 편집은 되살리지 않고 `warnings`로만 알립니다. 엔진 없이 읽을 때는 `python scripts/capture_info.py <png>`를 씁니다. 창 모드(일반·DevTools)에서 `PrtScr`을 누르면 다음 프레임 경계에서 지금 화면을 오프스크린으로 다시 그려(UI 제외) `captures/screenshot_<로컬 시각>.png`(기본 `scratch/captures/`)로 저장하고 클립보드에도 복사합니다(Windows는 비트맵 `CF_DIB`, 다른 OS는 `image/png`도 제공; `tools/cli` `ScreenshotKey`). Windows 11에서 `PrtScr`이 캡처 도구를 열도록 설정돼 있으면 OS가 키를 가로채므로 설정 > 접근성 > 키보드의 "Print Screen 키를 사용하여 화면 캡처 열기"를 꺼야 엔진에 키가 옵니다.
 
 ---
 
@@ -356,15 +342,15 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m8.ps1
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
-# Real-time window recording with system audio -> build/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
+# Real-time window recording with system audio -> scratch/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_stage_timeline
 
 # Look-dev before/after: capture every lighting preset x shot, then build a compare page (docs/LOOKDEV.md)
 python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
-python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
+python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 
 # Reproduction info inside any engine PNG (PrtScr in a window, render.capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
-python scripts/capture_info.py build/captures/screenshot_<time>.png
+python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
@@ -451,7 +437,7 @@ PlanaEngine/
 
 ### `local-only-content`: 로컬 전용 콘텐츠
 - `content/local/` 아래는 종류별(`models/`, `scenes/`, ...) `<종류>/<에셋>/` 폴더로 묶고, 각 에셋 옆에 원본 readme·라이선스를 둡니다. 게임 프로젝트는 자기 `content/local/`을 씁니다.
-- 파생물(변환한 모델, 쿠킹된 `.passet`, 씬, 스크린샷, 골든)도 무시 경로(`content/local/`, `content/cooked/`, `build/`)에만 쓰고, 커밋된 씬·골든 테스트·패키지에서 참조하지 않습니다.
+- 파생물(변환한 모델, 쿠킹된 `.passet`, 씬, 스크린샷, 골든)도 무시 경로(`content/local/`, `content/cooked/`, `build/`, `scratch/`)에만 쓰고, 커밋된 씬·골든 테스트·패키지에서 참조하지 않습니다.
 - 이 파일을 쓰는 테스트·스크립트는 파일이 없으면 건너뜁니다(Catch2 `SKIP`). CI에는 이 파일이 없으므로 `scripts/smoke_scenes.ps1`로 로컬에서 확인합니다.
 - CTest `plana_local_content_check`([cmake/CheckLocalContentRefs.cmake](../cmake/CheckLocalContentRefs.cmake))는 커밋된 데이터 파일이 `local/`을 참조하는 경우만 잡습니다.
 
@@ -476,7 +462,8 @@ PlanaEngine/
 - **측정과 추정 구분**: 원인·효과를 보고할 때 직접 잰 값(명령·프레임 수·수치)과 코드만 읽고 세운 추정을 나눠 씁니다. 다른 에이전트가 넘긴 단서도 확인 전에는 추정으로 다룹니다.
 - **입력 고정 비교**: 결정성·전후 비교는 같은 빌드, 같은 씬 파일, 같은 콘텐츠로 돌립니다. 두 실행 사이에 무엇이 바뀌었는지(커밋, 씬 값, 셰이더 빌드)를 먼저 확인합니다. 입력이 바뀐 두 실행의 차이는 결정성 문제의 근거가 아닙니다.
 - **PC 세션 git 정리**: `.claude/settings.json`이 안전한 git 명령(`git fetch --prune`, `git pull --ff-only`, `git worktree list/prune/remove`, `git branch -d`, `claude/*` 브랜치 삭제·push)을 미리 허용합니다. 사용자에게 명령을 대신 실행해 달라고 하지 않도록 `git -C <경로>` 대신 저장소 루트에서 이 형태 그대로 실행합니다.
-- **build/ 잔여물 정리**: `python scripts/clean_build.py`가 지울 후보를 크기와 함께 보여 주기만 하고 아무것도 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지웁니다(워크트리는 `git worktree remove <경로>`). 후보는 main에 병합됐거나 원격 브랜치가 사라졌거나 detached인 `build/` 아래 워크트리(커밋 안 된 변경이 있으면 남김), 14일(`--build-days`) 넘게 안 쓴 빌드 폴더(`CMakeCache.txt`가 있는 폴더), 7일(`--output-days`)이 지난 `captures/`·`lookdev/`·`video/` 출력입니다. `quick_check/`는 지우지 않고, 그 밖의 항목은 "not managed"로 목록에만 남깁니다. 런처 머리말과 `scripts/quick_check.sh` 끝에서 `--warn`이 끝난 워크트리나 5 GB 넘는 잔여물을 한 줄로 알리고, 런처 메뉴 [5] build 정리 목록이 같은 목록을 보여 줍니다.
+- **build/와 scratch/**: `build/`에는 빌드만 둡니다(프리셋 빌드 폴더, 워크트리, `quick_check/`). 캡처·lookdev·영상·로그·임시 파일 같은 출력은 저장소 루트의 `scratch/`(gitignore)에 쓰고, 이 폴더는 언제든 통째로 지워도 됩니다.
+- **잔여물 정리**: `python scripts/clean_build.py`가 지울 후보를 크기와 함께 보여 주기만 하고 아무것도 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지웁니다(워크트리는 `git worktree remove <경로>`). 후보는 main에 병합됐거나 원격 브랜치가 사라졌거나 detached인 `build/` 아래 워크트리(커밋 안 된 변경이 있으면 남김), 14일(`--build-days`) 넘게 안 쓴 빌드 폴더(`CMakeCache.txt`가 있는 폴더), 7일(`--output-days`)이 지난 `scratch/` 출력(최상위 파일과 각 폴더 바로 아래 항목)입니다. `quick_check/`는 지우지 않고, 그 밖의 항목은 "not managed"로 목록에만 남깁니다. 런처 머리말과 `scripts/quick_check.sh` 끝에서 `--warn`이 끝난 워크트리나 5 GB 넘는 잔여물을 한 줄로 알리고, 런처 메뉴 [5] build 정리 목록이 같은 목록을 보여 줍니다.
 
 ### `vulkan-in-rhi`: Vulkan은 `engine/rhi/src` 안에만
 - **목적**: 지금은 PC Vulkan 단일 백엔드지만(3.2), 나중에 DX12·Metal·콘솔 백엔드를 붙일 때 `engine/rhi/src/` 옆에 새 구현을 추가하는 일로 끝나게 합니다. Vulkan 호출이 렌더러·런타임·툴로 퍼지면 그 파일을 모두 고쳐야 합니다.

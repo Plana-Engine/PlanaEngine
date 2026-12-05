@@ -295,7 +295,11 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
         if (!Values.Existed) {
             if (Pool->Contains(Entity)) {
                 const std::vector<std::string> Names{Component};
-                (void)TargetWorld.RemoveEntityComponentsByName(Entity, Names, Error);
+                if (!TargetWorld.RemoveEntityComponentsByName(Entity, Names, Error)) {
+                    Result.Problems.push_back(
+                        std::format("Could not remove {} from entity {}: {}", Component, Before.Id.ToString(), Error)
+                    );
+                }
             }
             continue;
         }

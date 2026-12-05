@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
@@ -69,8 +70,7 @@ TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio][m8]")
 }
 
 TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", "[runtime][audio][m8]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
@@ -122,12 +122,10 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudio().IsInitialized());
     CHECK(Engine.GetWorld().TryGetResource<world::AudioClock>() == nullptr);
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Two identical runs end on the same audio clock and stream position", "[runtime][audio][m8]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const auto Run = [](u64& OutClock, u64& OutCursor) {
         runtime::Runtime Engine;
@@ -155,5 +153,4 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
     CHECK(ClockA == ClockB);
     CHECK(CursorA == 12345u + (11u * 800u));
     CHECK(CursorA == CursorB);
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

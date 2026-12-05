@@ -39,10 +39,10 @@ target_include_directories(plana_cooker_lib
 
 target_link_libraries(plana_cooker_lib
     PUBLIC
-        plana::asset
-        plana::platform
         plana::core
+        plana::asset
     PRIVATE
+        plana::platform
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
         miniaudio_backend

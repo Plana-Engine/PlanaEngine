@@ -3,9 +3,9 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
-#include <mutex>
 #include <vector>
 
+#include "SocketSubsystem.h"
 #include "plana/agent/AgentAuth.h"
 
 #if defined(_WIN32)
@@ -25,38 +25,6 @@ constexpr NativeClientSocket InvalidClientSocket = -1;
 namespace plana::agent {
 
 namespace {
-
-#if defined(_WIN32)
-std::mutex ClientWsaMutex;
-u32 ClientWsaRefs = 0;
-
-bool AcquireClientWsa() {
-    std::scoped_lock Lock(ClientWsaMutex);
-    if (ClientWsaRefs == 0) {
-        WSADATA WsaData{};
-        if (WSAStartup(MAKEWORD(2, 2), &WsaData) != 0) {
-            return false;
-        }
-    }
-    ++ClientWsaRefs;
-    return true;
-}
-
-void ReleaseClientWsa() {
-    std::scoped_lock Lock(ClientWsaMutex);
-    if (ClientWsaRefs > 0) {
-        --ClientWsaRefs;
-        if (ClientWsaRefs == 0) {
-            (void)WSACleanup();
-        }
-    }
-}
-#else
-bool AcquireClientWsa() {
-    return true;
-}
-void ReleaseClientWsa() {}
-#endif
 
 void CloseClientSocket(NativeClientSocket& Socket) noexcept {
     if (Socket == InvalidClientSocket) {
@@ -78,7 +46,7 @@ struct AgentIpcClient::ImplState {
     NativeClientSocket Socket = InvalidClientSocket;
     std::string ReceiveBuffer;
     u64 NextRequestId = 1;
-    bool WsaAcquired = false;
+    bool SocketSubsystemAcquired = false;
     std::string ExplicitToken;
     std::string TokenDirectory;
     std::string LastError;
@@ -148,10 +116,10 @@ bool AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_view Host) {
         return false;
     }
 
-    if (!AcquireClientWsa()) {
+    if (!AcquireSocketSubsystem()) {
         return false;
     }
-    Impl->WsaAcquired = true;
+    Impl->SocketSubsystemAcquired = true;
 
     Impl->Socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (Impl->Socket == InvalidClientSocket) {
@@ -200,9 +168,9 @@ void AgentIpcClient::Disconnect() {
     }
     CloseClientSocket(Impl->Socket);
     Impl->ReceiveBuffer.clear();
-    if (Impl->WsaAcquired) {
-        ReleaseClientWsa();
-        Impl->WsaAcquired = false;
+    if (Impl->SocketSubsystemAcquired) {
+        ReleaseSocketSubsystem();
+        Impl->SocketSubsystemAcquired = false;
     }
 }
 

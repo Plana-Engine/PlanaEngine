@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Prints the reproduction info inside an engine capture PNG (ARCHITECTURE 3.6, Capture Metadata).
 
-    python scripts/capture_info.py build/captures/screenshot_20261203_183000.png
+    python scripts/capture_info.py scratch/captures/screenshot_20261203_183000.png
 
 Every PNG the engine saves (PrtScr in a window, agent render.capture, plana --capture) holds a `plana_capture`
 iTXt chunk with JSON: build commit/config, scene, frame/sim_tick, the active camera's Transform/Camera, timeline
-times and engine Tuning. To put that view back in a running engine, copy the PNG under build/captures/ and call the
+times and engine Tuning. To put that view back in a running engine, copy the PNG under scratch/captures/ and call the
 agent tool capture_restore with path "captures/<name>.png". Standard library only; exits 1 when the file has no
 capture metadata.
 """
