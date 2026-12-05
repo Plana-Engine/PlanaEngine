@@ -1257,10 +1257,12 @@ struct DevToolsSession::ImplState {
 
                 RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
                     [&](world::EntityId CharacterEntity, const physics::CharacterControllerComponent& Character) {
+                        const std::string_view StateName = core::EnumName(Character.State);
                         ImGui::Text(
-                            "Character #%u : State=%s | HorizontalSpeed=%.2f m/s | Grounded=%s",
+                            "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
                             CharacterEntity.Index,
-                            core::EnumName(Character.State).data(),
+                            static_cast<int>(StateName.size()),
+                            StateName.data(),
                             Character.HorizontalSpeedMps,
                             Character.IsGrounded ? "Yes" : "No"
                         );
