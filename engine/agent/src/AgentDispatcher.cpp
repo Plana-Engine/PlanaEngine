@@ -645,6 +645,14 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "scene.save") {
         return HandleSceneSave(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "replay.save" || Canonical == "replay.play" || Canonical == "replay.status" ||
+        Canonical == "replay.stop") {
+        const bool Ok = HandleReplay(std::string_view{Canonical}.substr(7), Params, OutResult, OutErrorMessage);
+        if (Ok && Canonical == "replay.play" && UndoJournal != nullptr) {
+            UndoJournal->NoteSceneReplaced();
+        }
+        return Ok;
+    }
     if (Canonical == "tuning.get") {
         return HandleTuningGet(Params, OutResult, OutErrorMessage);
     }
@@ -2800,6 +2808,68 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 {"type", "object"},
                 {"properties", {{"path", {{"type", "string"}}}}},
             },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "replay_save",
+            .RpcMethod = "replay.save",
+            .Kind = AgentToolKind::Control,
+            .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
+                           "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
+                           "changes, tuning) and the current simulation state hash as the expected end. Use it when "
+                           "the person says something just looked wrong, then replay_play it to see it again. "
+                           "'path' is a logical path ending in .replay.json (default "
+                           "captures/replays/replay_<time>.replay.json)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "replay_play",
+            .RpcMethod = "replay.play",
+            .Kind = AgentToolKind::Control,
+            .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
+                           "changes are dropped) and feed its recorded input tick by tick instead of live input. "
+                           "watch_last_sec: run everything before the last N seconds fast and play those at the play "
+                           "speed (default: play all). run_to_end: run the whole replay inside this call (no "
+                           "watching) and return the result. At the end the simulation pauses on the last recorded "
+                           "tick; replay_status says whether the state matches the recording (same build and "
+                           "platform only)",
+            .InputSchema = {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties",
+                 {
+                     {"path", {{"type", "string"}}},
+                     {"watch_last_sec", {{"type", "number"}, {"minimum", 0.0}}},
+                     {"run_to_end", {{"type", "boolean"}}},
+                 }},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "replay_status",
+            .RpcMethod = "replay.status",
+            .Kind = AgentToolKind::Query,
+            .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
+                           "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
+                           "changes a replay would not repeat)",
+            .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "replay_stop",
+            .RpcMethod = "replay.stop",
+            .Kind = AgentToolKind::Control,
+            .Description = "Stop a running replay; live input drives the game again from the current state",
+            .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
         }
     );
 

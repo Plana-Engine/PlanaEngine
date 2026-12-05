@@ -25,7 +25,26 @@
 namespace plana::runtime {
 
 bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!world::SceneSerializer::LoadSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    std::string Text;
+    if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
+        OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
+        return false;
+    }
+    const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false);
+    if (Root.is_discarded()) {
+        OutError = std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath);
+        return false;
+    }
+    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text), OutError);
+}
+
+bool Runtime::LoadSceneJson(
+    std::string_view LogicalPath,
+    const nlohmann::json& Root,
+    std::string Text,
+    std::string& OutError
+) {
+    if (!world::SceneSerializer::LoadFromJson(Self->ActiveWorld, Root, OutError)) {
         return false;
     }
 
@@ -38,13 +57,14 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     Self->Latch.Reset();
     Self->Stepper.Reset();
     Self->Pacer.Reset();
-    if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalOrPhysicalPath) {
+    Self->Recording.StartPending = true;
+    if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalPath) {
         Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
     }
-    Self->WatchedSceneLogicalPath = std::string(LogicalOrPhysicalPath);
-    (void)Self->Vfs.ReadText(LogicalOrPhysicalPath, Self->LastLoadedSceneText);
-    if (Self->Config.EnableHotReload) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    Self->WatchedSceneLogicalPath = std::string(LogicalPath);
+    Self->LastLoadedSceneText = std::move(Text);
+    if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath);
         if (!Physical.empty()) {
             (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
         }
@@ -157,6 +177,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->Latch.Reset();
     Self->Stepper.Reset();
     Self->Pacer.Reset();
+    Self->Recording.StartPending = true;
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();

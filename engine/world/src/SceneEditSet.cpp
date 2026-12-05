@@ -23,6 +23,7 @@ namespace {
 }  // namespace
 
 void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
+    ++RecordCount;
     if (!SourceWorld.IsAlive(Entity)) {
         return;
     }
@@ -38,6 +39,7 @@ void SceneEditSet::RecordFields(
     std::string_view Component,
     std::span<const std::string> Fields
 ) {
+    ++RecordCount;
     if (!SourceWorld.IsAlive(Entity)) {
         return;
     }
@@ -65,6 +67,7 @@ void SceneEditSet::RecordFields(
 }
 
 void SceneEditSet::RecordNameAndTag(const World& SourceWorld, EntityId Entity) {
+    ++RecordCount;
     if (!SourceWorld.IsAlive(Entity)) {
         return;
     }
@@ -75,6 +78,7 @@ void SceneEditSet::RecordNameAndTag(const World& SourceWorld, EntityId Entity) {
 }
 
 void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::string_view Component) {
+    ++RecordCount;
     EntityEdits& Edits = Entities[EntityUuid];
     const std::string ComponentName(Component);
     Edits.ChangedFields.erase(ComponentName);
@@ -88,6 +92,7 @@ void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::str
 }
 
 void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid) {
+    ++RecordCount;
     const auto Found = Entities.find(EntityUuid);
     if (Found != Entities.end() && Found->second.Spawned) {
         Entities.erase(Found);  // Spawned and destroyed before saving: the file never had it.

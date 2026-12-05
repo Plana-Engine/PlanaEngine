@@ -1,5 +1,6 @@
 add_library(plana_runtime STATIC
     src/HumanoidRuntimeBridge.cpp
+    src/InputTickLog.cpp
     src/RenderLookTuning.cpp
     src/RenderSync.cpp
     src/Runtime.cpp
@@ -7,6 +8,7 @@ add_library(plana_runtime STATIC
     src/RuntimeCapture.cpp
     src/RuntimeInput.cpp
     src/RuntimeMaterials.cpp
+    src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
     src/RuntimeTimeline.cpp

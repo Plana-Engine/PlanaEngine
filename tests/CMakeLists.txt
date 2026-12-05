@@ -34,6 +34,7 @@ add_executable(plana_tests
     TestVmdCooker.cpp
     TestHumanoidRender.cpp
     TestInputActionAndAnimation.cpp
+    TestInputReplay.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLightUnits.cpp
