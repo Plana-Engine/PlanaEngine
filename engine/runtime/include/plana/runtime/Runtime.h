@@ -19,7 +19,6 @@
 
 namespace plana::core {
 class JobSystem;
-class LinearAllocator;
 class LogHistory;
 }  // namespace plana::core
 
@@ -103,7 +102,6 @@ struct RuntimeConfig {
     f64 FixedTimestepSec = 1.0 / 60.0;
     u64 RandomSeed = DefaultRandomSeed;
     u32 WorkerThreads = 0;
-    usize FrameArenaBytes = 4ULL * 1024ULL * 1024ULL;
     u64 MaxFrames = 0;
     // Leading frames that still execute normally but are excluded from the wall-clock and CPU-stage
     // timing aggregates (total/avg/max), so benchmarks measure steady state instead of startup
@@ -121,7 +119,6 @@ struct RuntimeConfig {
     std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
-    std::string TuningConfigPath;
     // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
     // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;
@@ -182,14 +179,12 @@ struct RuntimeStats {
     // uncapped runs; with FIFO vsync the frame loop blocks in bursts (~3 refreshes every third frame) while the
     // display still updates every refresh, so a window run counts display misses from frames vs elapsed time instead.
     u64 LongFrames = 0;
-    usize LastFrameArenaBytes = 0;
-    usize PeakFrameArenaBytes = 0;
     u64 HotReloadEventsApplied = 0;
     u64 ShaderHotReloadsApplied = 0;
     std::array<StageTimingStats, static_cast<usize>(FrameStage::Count)> StageTimings{};
 };
 
-using StageCallback = std::function<void(const FrameContext&, core::JobSystem&, core::LinearAllocator&)>;
+using StageCallback = std::function<void(const FrameContext&, core::JobSystem&)>;
 using FrameBoundaryHook = std::function<void()>;
 
 class Runtime {
@@ -219,10 +214,8 @@ public:
     [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept;
 
     void SetFreeCameraEnabled(bool Enabled) noexcept;
-    [[nodiscard]] bool IsFreeCameraEnabled() const noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
-    [[nodiscard]] bool IsSimulationInputSuppressed() const noexcept;
 
     // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
     // that snaps to its target at dt 0; tests/TestSimulationStep.cpp). Resuming drops any pending single steps.
@@ -373,7 +366,6 @@ public:
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
 
-    [[nodiscard]] core::LinearAllocator& GetFrameAllocator() noexcept;
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 

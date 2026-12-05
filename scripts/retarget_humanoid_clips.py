@@ -523,6 +523,14 @@ def map_humanoid(take: Take, rest_positions: list[Vec]) -> dict[str, int]:
         mapping["neck"] = neck_chain[0]
         if len(neck_chain) > 1:
             mapping["head"] = neck_chain[1]
+        # Rigs with two neck joints (neck_01, neck_02, head): a joint named head a few levels down is the head.
+        level = [neck_chain[0]]
+        for _ in range(3):
+            level = [c for j in level for c in children[j]]
+            named = [c for c in level if "head" in take.names[c].lower() and children[c]]
+            if named:
+                mapping["head"] = max(named, key=lambda c: subtree[c])
+                break
     for side, prefix in (("left", "left"), ("right", "right")):
         arm_root = max((c for c in children[branch] if side_of(take.names[c]) == side), key=lambda c: subtree[c])
         chain = main_chain(arm_root, 4)
@@ -1073,6 +1081,11 @@ def build_clip(motion: HumanoidMotion, spec: dict, mannequin: Mannequin) -> dict
         strike = max(range(span), key=reach)
         hips = hips[strike:span] + hips[:strike] + [list(hips[strike])]
         locals_ = locals_[strike:span] + locals_[:strike] + [dict(locals_[strike])]
+    if "hips_offset_m" in spec:
+        # Sources whose feet are shaped differently walk a little above the ground: lower the whole take (meters on
+        # the mannequin, before the hips are normalized).
+        for frame in hips:
+            frame[1] += spec["hips_offset_m"]
     if spec.get("ground_feet", False):
         ground_feet(hips, locals_, mannequin, motion.fps, velocity)
     if spec.get("relax_stance", False):

@@ -523,7 +523,7 @@ TEST_CASE(
         WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
         const u64 PinPelvisHook = Engine.RegisterStageCallback(
             runtime::FrameStage::PostPhysics,
-            [&](const runtime::FrameContext&, core::JobSystem&, core::LinearAllocator&) {
+            [&](const runtime::FrameContext&, core::JobSystem&) {
                 if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementComponent>(TurnEntity)) {
                     TurnFoot->PelvisHeightOffsetM = -0.20f;
                 }

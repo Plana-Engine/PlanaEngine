@@ -34,10 +34,6 @@ public:
         return Counter == nullptr || Counter->Remaining.load(std::memory_order_acquire) == 0;
     }
 
-    [[nodiscard]] u32 GetRemainingJobs() const noexcept {
-        return Counter == nullptr ? 0u : Counter->Remaining.load(std::memory_order_acquire);
-    }
-
 private:
     friend class JobSystem;
     std::shared_ptr<JobCounter> Counter;

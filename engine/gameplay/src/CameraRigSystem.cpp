@@ -118,7 +118,6 @@ const core::TypeDescriptor& CameraTuningParams::DescribeType() {
             .Field("LookAheadPerMps", &CameraTuningParams::LookAheadPerMps)
             .Field("ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
             .Field("MinWallClearanceDistanceM", &CameraTuningParams::MinWallClearanceDistanceM)
-            .Field("CollisionPullInRate", &CameraTuningParams::CollisionPullInRate)
             .Field("CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
             .Field("PitchMinDeg", &CameraTuningParams::PitchMinDeg)
             .Field("PitchMaxDeg", &CameraTuningParams::PitchMaxDeg)

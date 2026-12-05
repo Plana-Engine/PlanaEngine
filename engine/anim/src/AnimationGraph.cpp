@@ -27,6 +27,16 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"velocity_half_life_sec", Description.VelocityHalfLifeSec},
         {"turn_half_life_sec", Description.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", Description.AccelerationLookaheadSec},
+        {"root_follow_half_life_sec", Description.RootFollowHalfLifeSec},
+        {"root_yaw_follow_half_life_sec", Description.RootYawFollowHalfLifeSec},
+        {"max_root_offset_m", Description.MaxRootOffsetM},
+        {"max_root_yaw_offset_deg", Description.MaxRootYawOffsetDeg},
+        {"root_pull_ratio", Description.RootPullRatio},
+        {"idle_pull_speed_mps", Description.IdlePullSpeedMps},
+        {"idle_yaw_pull_deg_per_sec", Description.IdleYawPullDegPerSec},
+        {"run_speed_mps", Description.RunSpeedMps},
+        {"predict_from_intent", Description.PredictFromIntent},
+        {"gait_mismatch_cost", Description.GaitMismatchCost},
         {"foot_position_weight", Description.Weights.FootPositionWeight},
         {"foot_velocity_weight", Description.Weights.FootVelocityWeight},
         {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
@@ -63,13 +73,23 @@ bool ParseMotionMatching(
             }
         }
     }
+    Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 10> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 19> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
         {"turn_half_life_sec", &Parsed.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", &Parsed.AccelerationLookaheadSec},
+        {"root_follow_half_life_sec", &Parsed.RootFollowHalfLifeSec},
+        {"root_yaw_follow_half_life_sec", &Parsed.RootYawFollowHalfLifeSec},
+        {"max_root_offset_m", &Parsed.MaxRootOffsetM},
+        {"max_root_yaw_offset_deg", &Parsed.MaxRootYawOffsetDeg},
+        {"root_pull_ratio", &Parsed.RootPullRatio},
+        {"idle_pull_speed_mps", &Parsed.IdlePullSpeedMps},
+        {"idle_yaw_pull_deg_per_sec", &Parsed.IdleYawPullDegPerSec},
+        {"run_speed_mps", &Parsed.RunSpeedMps},
+        {"gait_mismatch_cost", &Parsed.GaitMismatchCost},
         {"foot_position_weight", &Weights.FootPositionWeight},
         {"foot_velocity_weight", &Weights.FootVelocityWeight},
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},

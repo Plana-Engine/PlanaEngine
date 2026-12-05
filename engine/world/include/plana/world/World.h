@@ -195,7 +195,6 @@ public:
     LifecycleHookId AddOnEntityCreated(WorldEntityCallback Callback);
     LifecycleHookId AddOnEntityDestroyed(EntityLifecycleCallback Callback);
     LifecycleHookId AddOnEntityDestroyed(WorldEntityCallback Callback);
-    [[nodiscard]] WorldLifecycleSubscription SubscribeEntityCreated(WorldEntityCallback Callback);
     [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
@@ -324,10 +323,6 @@ public:
     template <typename ResourceType>
     [[nodiscard]] bool RemoveResource() {
         return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
-    }
-
-    [[nodiscard]] usize GetResourceCount() const noexcept {
-        return Resources.size();
     }
 
     [[nodiscard]] bool IsIterating() const noexcept {

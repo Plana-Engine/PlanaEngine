@@ -184,7 +184,6 @@ enum class BindlessDomain : u8 {
     StorageBuffer = 1,
     Cubemap = 2,
     ShadowArray = 3,
-    TextureArray = 4,
 };
 
 struct DeferredBindlessFreeEntry {
@@ -264,11 +263,6 @@ struct DeviceImplState {
     u32 NextBindlessShadowArraySlot = 0;
     std::vector<u32> FreeBindlessShadowArraySlots;
     std::vector<u8> BindlessShadowArrayAlive;
-
-    u32 MaxBindlessTextureArrays = 0;
-    u32 NextBindlessTextureArraySlot = 0;
-    std::vector<u32> FreeBindlessTextureArraySlots;
-    std::vector<u8> BindlessTextureArrayAlive;
 
     std::vector<DeferredDeletionEntry> PendingDeletions;
     std::vector<DeferredBindlessFreeEntry> PendingBindlessFrees;

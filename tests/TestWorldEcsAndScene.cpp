@@ -554,7 +554,7 @@ TEST_CASE(
         bool WasFlushedByPhysicsStage = false;
         const plana::u64 PrePhysicsHook = Engine.RegisterStageCallback(
             plana::runtime::FrameStage::PrePhysics,
-            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
                 if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
                     Engine.GetWorld().QueueDestroyEntity(EphemeralEntity);
                 }
@@ -562,7 +562,7 @@ TEST_CASE(
         );
         const plana::u64 PhysicsHook = Engine.RegisterStageCallback(
             plana::runtime::FrameStage::Physics,
-            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&, plana::core::LinearAllocator&) {
+            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
                 WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEntity);
             }
         );
