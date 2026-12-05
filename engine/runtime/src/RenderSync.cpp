@@ -266,9 +266,26 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .ColorMax = Emitter.Color.Max,
             .AccelerationMps2 = Emitter.AccelerationMps2,
             .DragPerSec = std::max(Emitter.DragPerSec, 0.0f),
+            .RotationRadians =
+                core::Vec2{
+                    core::ToRadians(core::Degrees{Emitter.RotationDeg.Min}).Value,
+                    core::ToRadians(core::Degrees{Emitter.RotationDeg.Max}).Value,
+                },
+            .RotationSpeedRadiansPerSec =
+                core::Vec2{
+                    core::ToRadians(core::Degrees{Emitter.RotationSpeedDegPerSec.Min}).Value,
+                    core::ToRadians(core::Degrees{Emitter.RotationSpeedDegPerSec.Max}).Value,
+                },
             .EmissiveScale = std::max(Emitter.EmissiveNits, 0.0f) * Exposure,
             .Lit = Emitter.Lighting == world::ParticleLighting::Lit,
             .Additive = Emitter.BlendMode == world::ParticleBlendMode::Additive,
+            .TexturePath = Emitter.TexturePath,
+            .FlipbookColumns = Emitter.FlipbookColumns,
+            .FlipbookRows = Emitter.FlipbookRows,
+            .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
+            .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
+            .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
+            .SortPriority = Emitter.SortPriority,
         };
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {

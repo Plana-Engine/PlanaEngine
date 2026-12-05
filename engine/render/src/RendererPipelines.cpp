@@ -312,6 +312,14 @@ using rhi::ShaderStage;
             "ParticleSortMergeCS",
             &Shaders::ParticleSortMergeCs
         ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "RunRangesMain",
+            ShaderStage::Compute,
+            "ParticleRunRangesCS",
+            &Shaders::ParticleRunRangesCs
+        ),
         Stage("Particles", "Particles.slang", "VertexMain", ShaderStage::Vertex, "ParticlesVS", &Shaders::ParticleVs),
         Stage(
             "Particles",
@@ -667,6 +675,13 @@ using rhi::ShaderStage;
             .DebugName = "ParticleSortMergePipeline",
         };
     }));
+    Out.push_back(Compute("ParticleRunRangesPipeline", &Pipes::ParticleRunRangesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleRunRangesCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleRunRangesPipeline",
+        };
+    }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.HistogramBuildCs,
@@ -918,8 +933,9 @@ using rhi::ShaderStage;
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));
-    // Particle sprites: one HDR color target, no vertex input or depth attachment (the shader tests the scene depth
-    // itself), blended as dst * a + src so additive and alpha-blended sprites share the pipeline.
+    // Particle sprites: the HDR color and the TAA reactive mask (R8), no vertex input or depth attachment (the shader
+    // tests the scene depth itself), both blended as dst * a + src so additive and alpha-blended sprites share the
+    // pipeline.
     Out.push_back(Graphics("ParticlePipeline", &Pipes::ParticlePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ParticleVs,
@@ -928,6 +944,7 @@ using rhi::ShaderStage;
             sizeof(ParticlePushConstants),
             "ParticlePipeline"
         );
+        Description.ColorAttachmentFormats.push_back(rhi::Format::R8Unorm);
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));

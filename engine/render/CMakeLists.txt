@@ -12,6 +12,7 @@ add_library(plana_render STATIC
     src/Renderer.cpp
     src/RendererPipelines.cpp
     src/ToneMapLut.cpp
+    src/TransparentOrder.cpp
 )
 add_library(plana::render ALIAS plana_render)
 plana_optimize_in_debug(plana_render)

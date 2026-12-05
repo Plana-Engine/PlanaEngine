@@ -90,7 +90,7 @@ static_assert(
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1088 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1136 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -180,8 +180,14 @@ struct GpuSceneGlobals {
     // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
     // a reflection probe is captured.
     core::Vec4 ShadingEyePosition{0.0f, 0.0f, 0.0f, 0.0f};
+
+    // Volumetric fog block (16 bytes): read by transparent surfaces and particles drawn after the fog apply pass.
+    u32 FogParamsBindless = rhi::Device::InvalidBindlessIndex;
+    u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+    u32 FogReserved0 = 0;
+    u32 FogReserved1 = 0;
 };
-static_assert(sizeof(GpuSceneGlobals) == 1120, "GpuSceneGlobals must be 1120 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1136, "GpuSceneGlobals must be 1136 bytes");
 
 // Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
 struct GpuReflectionProbe {
@@ -384,26 +390,33 @@ struct VolumetricPushConstants {
     u32 RawBindless = 0;
 };
 
-// Matches GpuParticle in Particles.slang (48 bytes). Positions are camera-relative.
+// Matches GpuParticle in Particles.slang (64 bytes). Positions are camera-relative.
 struct GpuParticle {
     core::Vec4 PositionAndSize{0.0f, 0.0f, 0.0f, 0.1f};  // xyz = center, w = diameter in meters
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};  // linear rgb (albedo when lit), a = opacity
-    core::Vec4 EmissiveAndFlags{0.0f, 0.0f, 0.0f, 0.0f};  // rgb = pre-exposed emitted radiance, w = ParticleFlag* bits
+    // rgb = pre-exposed radiance (emitted and reflected light), a = opacity
+    core::Vec4 RadianceAndOpacity{0.0f, 0.0f, 0.0f, 1.0f};
+    // xyz = motion over the stretch time (0 = camera-facing), w = sprite angle (radians)
+    core::Vec4 StretchAndRotation{0.0f, 0.0f, 0.0f, 0.0f};
+    // bindless texture (ParticleNoTexture = round dot), flipbook columns | rows << 16, frame (float bits), flags
+    std::array<u32, 4> Sprite{};
 };
-static_assert(sizeof(GpuParticle) == 48, "GpuParticle must be 48 bytes");
+static_assert(sizeof(GpuParticle) == 64, "GpuParticle must be 64 bytes");
 
-// GpuParticle.EmissiveAndFlags.w bits (stored as a float; GpuParticleEmitter.Keys[3] as a uint; keep in sync with
+// GpuParticleEmitter.Keys[3] and GpuParticle.Sprite[3] bits (keep in sync with ParticleSimulate.slang and
 // Particles.slang).
 inline constexpr u32 ParticleFlagLit = 1u;
 inline constexpr u32 ParticleFlagAdditive = 2u;
+// GpuParticleEmitter.Texture[0] of an untextured emitter.
+inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (384 bytes): one RenderParticleEmitter of this frame.
+// Matches GpuParticleEmitter in ParticleSimulate.slang (432 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
     core::Vec4 AxisAndConeAngle{0.0f, 0.0f, 1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
     core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};  // speed min/max (m/s), lifetime min/max (s)
-    core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};  // size min/max (m), pre-exposed emissive scale, unused
+    // size min/max (m), pre-exposed emissive scale, velocity stretch (s)
+    core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};
     core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 Acceleration{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = m/s^2
@@ -412,14 +425,18 @@ struct GpuParticleEmitter {
     std::array<core::Vec4, 4> SizeKeys{};  // (life fraction, scale) pairs, two per Vec4
     std::array<core::Vec4, 2> ColorKeyLifeFractions{};
     std::array<core::Vec4, 8> ColorKeys{};
+    core::Vec4 Rotation{0.0f, 0.0f, 0.0f, 0.0f};  // angle min/max (radians), turn rate min/max (radians per second)
+    // x = flipbook frames per second (0 = once over the lifetime), y = 1 for a random start frame
+    core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
 };
-static_assert(sizeof(GpuParticleEmitter) == 384, "GpuParticleEmitter must be 384 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 432, "GpuParticleEmitter must be 432 bytes");
 
 // Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
     core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 VelocityAndLifetime{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 SizeAndColorBlend{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 SizeBlendAndRotation{0.0f, 0.0f, 0.0f, 0.0f};  // size at spawn (m), color blend, angle, turn rate
 };
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
 
@@ -435,8 +452,10 @@ struct ParticleSimulatePushConstants {
     u32 SortBlockSize = 0;
     u32 SortCompareDistance = 0;
     f32 DeltaSec = 0.0f;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
+    // Scene globals for the light on lit particles.
+    u32 GlobalsBufferBindless = 0;
+    // Draw runs of this frame's emitters (TransparentOrder.h).
+    u32 RunCount = 0;
 };
 static_assert(sizeof(ParticleSimulatePushConstants) == 48, "ParticleSimulatePushConstants must be 48 bytes");
 
@@ -447,8 +466,9 @@ struct ParticlePushConstants {
     u32 SlotCount = 0;
     u32 SortKeyBufferBindless = 0;
     u32 StatsBufferBindless = 0;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
+    // Stats words of this draw run: its sprite count and its first sorted pair.
+    u32 RunCountWord = 0;
+    u32 RunFirstWord = 0;
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};
@@ -462,7 +482,8 @@ struct TaaPushConstants {
     u32 ResetHistory = 0;
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
-    f32 Reserved0 = 0.0f;
+    // Particle coverage of this frame (Particles.slang output 1); InvalidBindlessIndex = none.
+    u32 ReactiveBindless = 0xFFFFFFFFu;
 };
 
 struct ToneMapPushConstants {

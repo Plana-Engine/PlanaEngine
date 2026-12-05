@@ -76,6 +76,7 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleSortLocalCs{};
     rhi::ShaderHandle ParticleSortStepCs{};
     rhi::ShaderHandle ParticleSortMergeCs{};
+    rhi::ShaderHandle ParticleRunRangesCs{};
     rhi::ShaderHandle ParticleVs{};
     rhi::ShaderHandle ParticleFs{};
 };
@@ -128,6 +129,7 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle ParticleSortLocalPipeline{};
     rhi::ComputePipelineHandle ParticleSortStepPipeline{};
     rhi::ComputePipelineHandle ParticleSortMergePipeline{};
+    rhi::ComputePipelineHandle ParticleRunRangesPipeline{};
 };
 
 // One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.

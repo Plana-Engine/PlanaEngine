@@ -93,6 +93,9 @@ public:
     // Resolves procedural shape slice in the unified geometry arena.
     [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
+    // Bindless index of the cooked texture at LogicalPath (loading and uploading it on first use when WaitIfLoading),
+    // or rhi::Device::InvalidBindlessIndex while it is not resident or when it does not exist.
+    [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
     // Read-only view of the resolved GPU material (shading model, Toon part role & flags).
