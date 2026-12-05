@@ -95,8 +95,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,
         .Writes = {"CharacterController"},
-        .Run = [this, Module, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene() || (Module != nullptr && Module->HandlesCharacterInput())) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
+            if (!IsWorldScene()) {
                 return;
             }
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
