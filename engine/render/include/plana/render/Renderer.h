@@ -29,7 +29,6 @@ namespace plana::render {
 enum class DemoSceneKind : u8 {
     RotatingCube = 0,
     Triangle = 1,
-    CustomScene = 2,
     WorldScene = 2,
 };
 
@@ -64,7 +63,7 @@ struct RenderFrameStats {
     u32 MaxLightsPerCluster = 0;
     f32 AverageLightsPerCluster = 0.0f;
     u32 LocalShadowTiles = 0;
-    // Volumetric fog: froxel cells evaluated and spot beams ray-marched this frame (0 when fog is off).
+    // Volumetric fog: froxel cells evaluated and spot beams drawn this frame (0 when fog is off).
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
     // Particle slots the GPU simulated, sorted and drew this frame (live particles: GetParticleLiveCounts).
@@ -121,19 +120,16 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    void SetAssetManager(asset::AssetManager* InAssetManager) noexcept;
     [[nodiscard]] asset::AssetManager* GetAssetManager() const noexcept;
 
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
     [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
 
     void SetDemoScene(DemoSceneKind Kind) noexcept;
-    [[nodiscard]] DemoSceneKind GetDemoScene() const noexcept;
 
     // Builds deterministic RenderScene snapshot during FrameStage::RenderSync.
     void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec);
     void SetRenderScene(RenderScene Scene);
-    [[nodiscard]] const RenderScene& GetActiveScene() const noexcept;
     // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
@@ -152,7 +148,6 @@ public:
     // Highlights the entity matching EntityId (EntityId::Pack64(), 0 = none) with a silhouette
     // outline in the 3D viewport.
     void SetSelectedEntityId(u64 EntityId) noexcept;
-    [[nodiscard]] u64 GetSelectedEntityId() const noexcept;
 
     // Executes Render Graph v2 and submits Vulkan 1.3 commands (plus Swapchain blit/present or
     // offscreen readback when requested).

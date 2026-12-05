@@ -6,7 +6,7 @@
 //    StableFroxels (Flags bit 2): samples at a per-frame sub-tile XY + slice jitter and writes the raw value;
 //    TemporalFroxels (compute) then blends in the reprojected history clamped to the raw neighborhood's
 //    mean +/- sigma box (and its min / max), so a light change shows within a frame or two while the jitter still
-//    accumulates. Without it (older path) the injection blends the unclamped history itself.
+//    accumulates. Without it the injection blends the unclamped history itself.
 // 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
 // 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
 //    by the beam method in GpuFogParams.Flags:
@@ -280,7 +280,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         return;
     }
 
-    // Older path (StableFroxels off): unclamped reuse of the previous frame's value at the same world position.
+    // StableFroxels off: unclamped reuse of the previous frame's value at the same world position.
     float Blend = Fog.LightScales.z;
     float3 PreviousCoordinate;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0 && ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {

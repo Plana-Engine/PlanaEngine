@@ -122,8 +122,14 @@ u32 PackColorRgba8(const core::Vec4& Color) noexcept {
         (ClampByte(Color.w) << 24u);
 }
 
+// LitCube.slang draw flag bits (DrawFlagSampleTexture / DrawFlagMultiplyPalette there).
+constexpr u32 DrawFlagSampleTexture = 1u;
+constexpr u32 DrawFlagMultiplyPalette = 2u;
+
+// UseBindlessChecker turns on both the checker texture and the palette multiply; bits 8+ carry a non-default UV
+// scale.
 u32 PackDrawFlags(bool UseBindlessChecker, const core::Vec2& UvScale) noexcept {
-    u32 Result = UseBindlessChecker ? 3u : 0u;
+    u32 Result = UseBindlessChecker ? (DrawFlagSampleTexture | DrawFlagMultiplyPalette) : 0u;
     const bool DefaultUv = (std::abs(UvScale.x - 1.0f) < 1e-4f) && (std::abs(UvScale.y - 1.0f) < 1e-4f);
     if (!DefaultUv) {
         const auto Quantize = [](f32 Value) -> u32 {
@@ -1357,13 +1363,13 @@ struct Renderer::ImplState {
         );
     }
 
-    // Beam mode: picks the visible spot lights with VolumetricScale > 0 that get a ray-marched beam this frame
+    // Spot beams: picks the visible spot lights with VolumetricScale > 0 that get a beam (BeamMethod) this frame
     // (by range / distance, up to BeamMaxLights), marks them as type 2 so the froxels skip them, and lists them in
     // CpuFogParams.
     void MarkBeamLights(const CameraData& Camera) {
         CpuFogParams.BeamCount = 0;
         const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
-        if (!Fog.Enabled || !Fog.SpotBeamRaymarch || Fog.BeamMaxLights == 0u) {
+        if (!Fog.Enabled || !Fog.SpotBeamsEnabled || Fog.BeamMaxLights == 0u) {
             return;
         }
         const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
@@ -2340,7 +2346,7 @@ struct Renderer::ImplState {
     // lights does not count (owners bump ReflectionProbeComponent::RecaptureCounter for that).
     void UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
         const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-        const std::array<f32, 15> Values{
+        const std::array<f32, 18> Values{
             SafeSun.x,
             SafeSun.y,
             SafeSun.z,
@@ -2354,6 +2360,9 @@ struct Renderer::ImplState {
             Environment.SkyHorizonColor.x,
             Environment.SkyHorizonColor.y,
             Environment.SkyHorizonColor.z,
+            Environment.GroundColor.x,
+            Environment.GroundColor.y,
+            Environment.GroundColor.z,
             static_cast<f32>(ActiveScene.Objects.size()),
             static_cast<f32>(ActiveScene.LocalLights.size()),
         };
@@ -2623,7 +2632,7 @@ struct Renderer::ImplState {
     void UploadInstanceBuffers(const FrameState& F);
     bool UploadPbrFrameData(FrameState& F);
     // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
-    void AddLegacyScenePasses(FrameState& F);
+    void AddUnlitDemoScenePasses(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
     void ImportPbrResources(FrameState& F);
     // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).
@@ -2934,7 +2943,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Upload static Triangle + Legacy Procedural Geometry Atlas + Legacy Checker/Palette
+    // Upload the unlit demo resources: static triangle, procedural geometry atlas, checker texture and palette
     const std::array<TriangleVertex, 3> TriangleVertices = {{
         {.Position = {-0.62f, -0.55f, 0.0f}, .Color = {0.98f, 0.25f, 0.32f}},
         {.Position = {0.62f, -0.55f, 0.0f}, .Color = {0.22f, 0.92f, 0.48f}},
@@ -3165,12 +3174,6 @@ bool Renderer::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-void Renderer::SetAssetManager(asset::AssetManager* InAssetManager) noexcept {
-    if (Impl) {
-        Impl->Assets = InAssetManager;
-    }
-}
-
 asset::AssetManager* Renderer::GetAssetManager() const noexcept {
     return Impl ? Impl->Assets : nullptr;
 }
@@ -3187,12 +3190,8 @@ void Renderer::SetDemoScene(DemoSceneKind Kind) noexcept {
     Impl->Config.DemoScene = Kind;
 }
 
-DemoSceneKind Renderer::GetDemoScene() const noexcept {
-    return Impl->Config.DemoScene;
-}
-
 void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec) {
-    if (Impl->Config.DemoScene == DemoSceneKind::CustomScene) {
+    if (Impl->Config.DemoScene == DemoSceneKind::WorldScene) {
         Impl->ActiveScene.FrameIndex = FrameIndex;
         Impl->ActiveScene.SimTick = SimTick;
         return;
@@ -3252,10 +3251,6 @@ const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() co
     return Impl->Particles.LiveCounts;
 }
 
-const RenderScene& Renderer::GetActiveScene() const noexcept {
-    return Impl->ActiveScene;
-}
-
 void Renderer::SetOverlayDrawList(OverlayDrawList DrawList) {
     Impl->PendingOverlay = std::move(DrawList);
 }
@@ -3307,10 +3302,6 @@ void Renderer::SetSelectedEntityId(u64 EntityId) noexcept {
     if (Impl) {
         Impl->SelectedEntityId = EntityId;
     }
-}
-
-u64 Renderer::GetSelectedEntityId() const noexcept {
-    return Impl ? Impl->SelectedEntityId : 0ULL;
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -4103,7 +4094,7 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
         State.VisibilityNeedsReset = true;
     }
 
-    // depth pyramid levels down to 1 x 1.
+    // Lay out the depth pyramid levels in one float buffer, from half the view size down to 1 x 1.
     std::array<u32, 2> Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
     usize TotalFloats = 0;
     State.LevelCount = 0;
@@ -4122,7 +4113,7 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
                 State.DepthPyramid,
                 State.DepthPyramidBindless,
                 TotalFloats * sizeof(f32),
-                "DepthPyramidDepthPyramid"
+                "DepthPyramid"
             )) {
             State.DepthPyramidCapacityFloats = 0;
             F.RunOcclusionCulling = false;
@@ -4149,7 +4140,7 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
 }
 
-void Renderer::ImplState::AddLegacyScenePasses(FrameState& F) {
+void Renderer::ImplState::AddUnlitDemoScenePasses(FrameState& F) {
     bool& DoCapture = F.DoCapture;
     DemoSceneKind& Mode = F.Mode;
     bool& HasDebugLines = F.HasDebugLines;
@@ -4463,7 +4454,7 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
         Graph.ImportBuffer("OcclusionVisibility", Occlusion.Visibility, rhi::ResourceState::StorageReadWrite);
     // Each frame ends with the late phase reading the depth pyramid and writing the visibility words.
     F.RenderGraphDepthPyramid =
-        Graph.ImportBuffer("DepthPyramidDepthPyramid", Occlusion.DepthPyramid, rhi::ResourceState::ShaderRead);
+        Graph.ImportBuffer("DepthPyramid", Occlusion.DepthPyramid, rhi::ResourceState::ShaderRead);
     LastStats.OcclusionCullingRan = true;
     LastStats.OcclusionCulledInstances = Occlusion.LastOccluded;
     LastStats.OcclusionLateInstances = Occlusion.LastLateDrawn;
@@ -7008,7 +6999,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     HasSelectionOutline = !SelectedDraws.empty();
 
     if (!UsePbr) {
-        Impl->AddLegacyScenePasses(F);
+        Impl->AddUnlitDemoScenePasses(F);
     } else {
         Impl->ImportPbrResources(F);
         Impl->AddCullPasses(F);
@@ -7285,7 +7276,7 @@ nlohmann::json Renderer::Inspect() const {
              {"froxel_grid", {Impl->CpuFogParams.GridX, Impl->CpuFogParams.GridY, Impl->CpuFogParams.GridZ}},
              {"froxels", Impl->LastStats.VolumetricFroxels},
              {"beams", Impl->LastStats.VolumetricBeams},
-             {"spot_beam_raymarch", Impl->ActiveScene.Volumetrics.SpotBeamRaymarch},
+             {"spot_beams_enabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
              {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
              {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
              {"stable_froxels", (Impl->CpuFogParams.Flags & FogFlagStableFroxels) != 0u},

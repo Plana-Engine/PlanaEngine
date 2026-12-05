@@ -256,7 +256,7 @@ void AddDebugDrawAndLodFields(core::TypeBuilder<EngineTuningParams>& Builder) {
 }  // namespace
 
 const core::TypeDescriptor& EngineTuningParams::DescribeType() {
-    static const core::TypeDescriptor Description = [] {
+    static const core::TypeDescriptor Descriptor = [] {
         core::TypeBuilder<EngineTuningParams> Builder(
             "EngineTuning",
             "Live-tunable simulation, camera, PBR, and post-processing parameters"
@@ -266,7 +266,7 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
         AddDebugDrawAndLodFields(Builder);
         return Builder.Build();
     }();
-    return Description;
+    return Descriptor;
 }
 
 TuningStore::TuningStore() = default;

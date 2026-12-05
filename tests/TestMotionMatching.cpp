@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
@@ -406,11 +407,9 @@ TEST_CASE(
     "Standard animation skeleton: motion matching walks, turns and stops on the capsule's path",
     "[anim][motionmatching][mannequin]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     const MatchedWalk First = RunMatchedWalk();
     const MatchedWalk Second = RunMatchedWalk();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 
     INFO(
         "database frames " << First.DatabaseFrames << ", jumps " << First.JumpCount << ", foot skate "

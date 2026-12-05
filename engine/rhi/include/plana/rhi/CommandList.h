@@ -79,7 +79,6 @@ public:
         u64 SourceOffsetBytes = 0,
         u64 DestinationOffsetBytes = 0
     );
-    void CopyBufferToTexture(BufferHandle SourceBuffer, TextureHandle DestinationTexture);
     void CopyBufferToTextureSubresource(
         BufferHandle SourceBuffer,
         u64 SourceOffsetBytes,
@@ -96,10 +95,6 @@ public:
     // Records Vulkan 1.3 Synchronization2 GPU timestamp scope outside render pass instances.
     void BeginGpuTimestampScope(std::string_view ScopeName);
     void EndGpuTimestampScope();
-
-    [[nodiscard]] void* GetNativeHandle() const noexcept {
-        return NativeCommand;
-    }
 
 private:
     Device* OwnerDevice = nullptr;

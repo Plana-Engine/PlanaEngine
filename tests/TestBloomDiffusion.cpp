@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -94,8 +95,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[render][bloom]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -106,7 +106,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     Config.EnableReadback = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping bloom diffusion test");
     }
 
@@ -159,7 +158,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[runtime][bloom]") {

@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -63,8 +64,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched", "[render][motionblur]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -75,7 +75,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     Config.EnableReadback = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping motion blur test");
     }
 
@@ -107,7 +106,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Post-process profiles validate and apply motion blur settings", "[runtime][motionblur]") {

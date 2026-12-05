@@ -32,5 +32,6 @@ target_link_libraries(plana_render
         plana::asset
         plana::rhi
     PRIVATE
+        plana::platform
         lodepng
 )

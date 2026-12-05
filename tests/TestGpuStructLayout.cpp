@@ -6,6 +6,7 @@
 
 // Private renderer header: the C++ mirrors of the Slang GPU structs (tests add engine/render/src to the include path).
 #include "RendererGpuTypes.h"
+#include "TestConsoleSilence.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/render/GpuAssetCache.h"
@@ -90,8 +91,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         SKIP("Slang shader sources are not available next to the test content directory");
     }
 
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize());
@@ -323,5 +323,4 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     );
 
     Compiler.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
