@@ -673,7 +673,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         const u32 SwapW = Impl->RhiDevice.GetSwapchainWidth();
         const u32 SwapH = Impl->RhiDevice.GetSwapchainHeight();
         if (SwapW > 0 && SwapH > 0 && (SwapW != Impl->TargetWidth || SwapH != Impl->TargetHeight)) {
-            Impl->RecreateRenderTargets(SwapW, SwapH);
+            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
+            // rebuild fails.
+            (void)Impl->RecreateRenderTargets(SwapW, SwapH);
         }
     }
 
@@ -681,10 +683,14 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         const u32 DesiredW = (Impl->RequestedViewportWidth > 0) ? Impl->RequestedViewportWidth : Impl->TargetWidth;
         const u32 DesiredH = (Impl->RequestedViewportHeight > 0) ? Impl->RequestedViewportHeight : Impl->TargetHeight;
         if (DesiredW != Impl->ViewportWidth || DesiredH != Impl->ViewportHeight) {
-            Impl->RecreateViewportTargets(DesiredW, DesiredH);
+            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
+            // rebuild fails.
+            (void)Impl->RecreateViewportTargets(DesiredW, DesiredH);
         }
     } else if (Impl->ViewportWidth != Impl->TargetWidth || Impl->ViewportHeight != Impl->TargetHeight) {
-        Impl->RecreateViewportTargets(Impl->TargetWidth, Impl->TargetHeight);
+        // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the rebuild
+        // fails.
+        (void)Impl->RecreateViewportTargets(Impl->TargetWidth, Impl->TargetHeight);
     }
     Impl->ApplyCameraCutIfNeeded();
 
@@ -749,7 +755,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         const u32 SwapW = Impl->RhiDevice.GetSwapchainWidth();
         const u32 SwapH = Impl->RhiDevice.GetSwapchainHeight();
         if (SwapW > 0 && SwapH > 0 && (SwapW != Impl->TargetWidth || SwapH != Impl->TargetHeight)) {
-            Impl->RecreateRenderTargets(SwapW, SwapH);
+            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
+            // rebuild fails.
+            (void)Impl->RecreateRenderTargets(SwapW, SwapH);
         }
     }
 

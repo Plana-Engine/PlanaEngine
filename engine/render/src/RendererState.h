@@ -48,7 +48,7 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 
 // Visualization modes that show data rather than a lit image. Lit, the tinted CsmCascades and the two lighting modes
 // (lighting on gray surfaces) keep exposure and the post chain.
-inline bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
+[[nodiscard]] inline bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
     return VisualizationMode != interop::VisualizationModeLit &&
         VisualizationMode != interop::VisualizationModeCsmCascades &&
         VisualizationMode != interop::VisualizationModeLightingOnly &&
@@ -315,7 +315,7 @@ struct RingStorageBuffer {
         Bindless.fill(rhi::Device::InvalidBindlessIndex);
     }
 
-    bool Ensure(rhi::Device& Device, usize NeededBytes, const char* DebugName) {
+    [[nodiscard]] bool Ensure(rhi::Device& Device, usize NeededBytes, const char* DebugName) {
         const usize Required = std::max<usize>(NeededBytes, 256u);
         if (Required <= CapacityBytes && Buffers[0].IsValid()) {
             return true;
@@ -881,7 +881,7 @@ struct Renderer::ImplState {
     }
 
     // Replaces a small immutable RGBA8 LUT-style texture, keeping its Bindless slot stable.
-    bool ReplaceLutTexture(
+    [[nodiscard]] bool ReplaceLutTexture(
         rhi::TextureHandle& Texture,
         u32& BindlessSlot,
         u32 Width,
@@ -903,17 +903,17 @@ struct Renderer::ImplState {
     // Uploads the unwrapped color-grading 3D LUT strip when its revision changes.
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
-    bool EnsureDebugLineBufferCapacity(usize NeededVertices);
+    [[nodiscard]] bool EnsureDebugLineBufferCapacity(usize NeededVertices);
 
-    bool EnsureOverlayBufferCapacity(usize NeededVertices, usize NeededIndices);
+    [[nodiscard]] bool EnsureOverlayBufferCapacity(usize NeededVertices, usize NeededIndices);
 
-    bool EnsureInstanceAndIndirectCapacity(usize NeededInstances);
+    [[nodiscard]] bool EnsureInstanceAndIndirectCapacity(usize NeededInstances);
 
-    bool EnsureBonePaletteCapacity(usize NeededMatrices);
+    [[nodiscard]] bool EnsureBonePaletteCapacity(usize NeededMatrices);
 
-    bool EnsureActiveMorphCapacity(usize NeededChannels);
+    [[nodiscard]] bool EnsureActiveMorphCapacity(usize NeededChannels);
 
-    bool EnsureLocalShadowAtlas(u32 Resolution);
+    [[nodiscard]] bool EnsureLocalShadowAtlas(u32 Resolution);
 
     // True when light Index's bounding sphere (CpuLightSpheres, view space) can reach the view frustum.
     [[nodiscard]] bool IsLightSphereInFrustum(u32 Index, const CameraData& Camera) const {
@@ -935,7 +935,7 @@ struct Renderer::ImplState {
     // CpuFogParams.
     void MarkBeamLights(const CameraData& Camera);
 
-    bool EnsureFogVolume(usize Cells);
+    [[nodiscard]] bool EnsureFogVolume(usize Cells);
 
     // Relative change of the lights' fog in-scatter weights since the last call (0 = same lights, 1 = all
     // different or the light list changed), and remembers this frame's weights.
@@ -943,12 +943,12 @@ struct Renderer::ImplState {
 
     // Fills CpuFogParams (grid, medium, temporal reprojection) and uploads it. FogActive stays false when the scene
     // has no volumetric fog.
-    bool PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH);
+    [[nodiscard]] bool PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH);
 
     // Picks the CastShadows spot and point lights that get atlas tiles this frame and builds their view-projections.
     // Fills LocalShadowViews / CpuLocalShadows and writes each light's first tile index into SpotParams.w (a point
     // light's six cube faces follow in LocalShadowPointFaceCount order).
-    bool PrepareLocalShadows(const CameraData& Camera);
+    [[nodiscard]] bool PrepareLocalShadows(const CameraData& Camera);
 
     // Camera-relative view-projection of one shadow tile: the spot cone, or one cube face of a point light. Point
     // faces widen past 90 degrees by PointShadowGuardTexels on each edge so 3x3 PCF near a face edge stays inside
@@ -961,9 +961,9 @@ struct Renderer::ImplState {
 
     // Builds the camera-relative light list and its clusters for this frame and fills the Globals light block.
     // No local lights: LocalLightCount stays 0 and nothing is uploaded.
-    bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
-    bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
+    [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
     void ReadParticleLiveCounts(u32 RingSlot);
     [[nodiscard]] bool LayOutParticleSlots();
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
@@ -972,18 +972,18 @@ struct Renderer::ImplState {
     // cannot be loaded (then it draws round dots).
     [[nodiscard]] u32 ResolveParticleTexture(const RenderParticleEmitter& Emitter);
 
-    bool EnsureShadowMapArray(u32 DesiredResolution);
+    [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
-    bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH);
+    [[nodiscard]] bool RecreateViewportTargets(u32 NewViewW, u32 NewViewH);
 
-    bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
+    [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
 
     void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection, const RenderEnvironmentSettings& Environment);
     // Scratch face targets and the shared capture / source cubes, created with the first probe.
-    bool EnsureReflectionProbeTargets();
+    [[nodiscard]] bool EnsureReflectionProbeTargets();
 
     // The probe slot's own irradiance and GGX prefiltered cubes (same sizes as the sky IBL's).
-    bool EnsureReflectionProbeSlotTextures(ReflectionProbeSlot& Slot);
+    [[nodiscard]] bool EnsureReflectionProbeSlotTextures(ReflectionProbeSlot& Slot);
 
     // Bumps Probes.ContentRevision when something a capture sees changes in a way the renderer can tell: asset
     // uploads, the sky, the sun, the IBL scale, or the number of objects and local lights. Moving static objects or
@@ -1008,7 +1008,12 @@ struct Renderer::ImplState {
     void UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);
 
     // Creates or grows a GPU-only storage buffer and its bindless slot (old contents are lost).
-    bool EnsureGpuStorageBuffer(rhi::BufferHandle& Buffer, u32& Bindless, usize SizeBytes, const char* Name);
+    [[nodiscard]] bool EnsureGpuStorageBuffer(
+        rhi::BufferHandle& Buffer,
+        u32& Bindless,
+        usize SizeBytes,
+        const char* Name
+    );
 
     // Per-frame values RenderFrame's stages share (one instance per RenderFrame call).
     struct FrameState {
@@ -1120,15 +1125,15 @@ struct Renderer::ImplState {
     );
     // Uploads assets / IBL / LUTs and builds the CPU instance list, sorted transparent draws and the prepass /
     // // screen-occlusion decisions (uses ImmediateSubmit, so it runs before BeginFrame).
-    bool PreparePbrFrame(FrameState& F);
+    [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     // Debug line CPU staging and 2D overlay buffer capacity, before BeginFrame.
-    bool PrepareDebugLinesAndOverlay(FrameState& F);
+    [[nodiscard]] bool PrepareDebugLinesAndOverlay(FrameState& F);
     // Copies the debug line and overlay vertices into this frame's ring buffers (after the InFlightFence wait).
     void UploadDebugLinesAndOverlay(FrameState& F);
     // Uploads instances, bone palettes, active morphs and the scene globals (cascades, TAA jitter, Toon look,
     // // local lights) into this frame's ring buffers.
     void UploadInstanceBuffers(const FrameState& F);
-    bool UploadPbrFrameData(FrameState& F);
+    [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
     void AddUnlitDemoScenePasses(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
