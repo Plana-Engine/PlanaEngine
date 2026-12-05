@@ -117,8 +117,8 @@ nlohmann::json ProfileTuningStore<Traits>::ToJson() const {
 
 template <typename Traits>
 bool ProfileTuningStore<Traits>::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = std::format("{} root must be a JSON object", Traits::DomainKey());
+    ProfileTuningFile File;
+    if (!ReadProfileTuningFile(RootJson, Traits::Policy, Traits::DomainKey(), File, OutError)) {
         return false;
     }
     ProfileTuningStore Staged = *this;
@@ -126,15 +126,22 @@ bool ProfileTuningStore<Traits>::LoadFromJson(const nlohmann::json& RootJson, st
     if (Traits::Policy.ResetFallbackOnLoad) {
         Staged.FallbackProfile = ParamsType{};
     }
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
+    if (!File.DefaultProfile.empty()) {
+        Staged.DefaultProfileName = std::move(File.DefaultProfile);
     }
-    if (Staged.Profiles.empty()) {
-        if (Traits::Policy.RequireProfileOnLoad) {
-            OutError = std::format("{} must contain at least one profile", Traits::DomainKey());
+    for (const auto& [ProfileName, ProfileFields] : File.Profiles) {
+        ParamsType Profile = Staged.FallbackProfile;
+        if (!profile_tuning_detail::PatchProfile<Traits>(Profile, *ProfileFields, OutError)) {
+            OutError = std::format("profile '{}': {}", ProfileName, OutError);
             return false;
         }
+        Staged.Profiles[ProfileName] = std::move(Profile);
+    }
+    if (Staged.Profiles.empty()) {
         Staged.Profiles.emplace(Staged.DefaultProfileName, Staged.FallbackProfile);
+    }
+    if (const auto DefaultIt = Staged.Profiles.find(Staged.DefaultProfileName); DefaultIt != Staged.Profiles.end()) {
+        Staged.FallbackProfile = DefaultIt->second;
     }
     Staged.Revision = Revision + 1u;
     *this = std::move(Staged);
@@ -142,71 +149,27 @@ bool ProfileTuningStore<Traits>::LoadFromJson(const nlohmann::json& RootJson, st
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
+bool ProfileTuningStore<Traits>::PatchFromJson(
+    const nlohmann::json& FieldPatch,
+    std::string& OutError,
+    std::string_view ProfileName
+) {
     const std::string_view Label = Traits::DomainKey();
-    if (!PatchJson.is_object()) {
-        OutError = std::format("{} patch must be a JSON object", Label);
+    if (!FieldPatch.is_object()) {
+        OutError = std::format("{} patch must be a JSON object of fields", Label);
         return false;
     }
-
-    std::string NextDefault = DefaultProfileName;
-    auto NextProfiles = Profiles;
-
-    const bool HasEnvelope =
-        PatchJson.contains("schema_version") || PatchJson.contains("default_profile") || PatchJson.contains("profiles");
-
-    if (HasEnvelope) {
-        for (const auto& [Key, Value] : PatchJson.items()) {
-            if (Key == "schema_version") {
-                if (!Value.is_number_integer()) {
-                    OutError = "schema_version must be an integer";
-                    return false;
-                }
-                const i32 Version = Value.get<i32>();
-                if (Traits::Policy.StrictSchemaVersion ? (Version != Traits::Policy.SchemaVersion) : (Version < 1)) {
-                    OutError = std::format("unsupported {} schema_version {}", Label, Version);
-                    return false;
-                }
-            } else if (Key == "default_profile") {
-                if (!Value.is_string() || Value.get_ref<const std::string&>().empty()) {
-                    OutError = "default_profile must be a non-empty string";
-                    return false;
-                }
-                NextDefault = Value.get<std::string>();
-            } else if (Key == "profiles") {
-                if (!Value.is_object()) {
-                    OutError = "'profiles' must be a JSON object";
-                    return false;
-                }
-                for (const auto& [ProfileName, ProfilePatch] : Value.items()) {
-                    ParamsType Base = FallbackProfile;
-                    if (const auto Existing = NextProfiles.find(ProfileName); Existing != NextProfiles.end()) {
-                        Base = Existing->second;
-                    }
-                    if (!profile_tuning_detail::PatchProfile<Traits>(Base, ProfilePatch, OutError)) {
-                        OutError = std::format("profile '{}': {}", ProfileName, OutError);
-                        return false;
-                    }
-                    NextProfiles[ProfileName] = std::move(Base);
-                }
-            } else {
-                OutError = std::format("unknown {} key '{}'", Label, Key);
-                return false;
-            }
-        }
-    } else {
-        // A bare field patch applies to the default profile, for ergonomic live tuning.
-        ParamsType Base = GetProfile(NextDefault);
-        if (!profile_tuning_detail::PatchProfile<Traits>(Base, PatchJson, OutError)) {
-            return false;
-        }
-        NextProfiles[NextDefault] = std::move(Base);
+    const std::string TargetName = ProfileName.empty() ? DefaultProfileName : std::string(ProfileName);
+    const auto Target = Profiles.find(TargetName);
+    if (Target == Profiles.end()) {
+        OutError = std::format("{} has no profile '{}'", Label, TargetName);
+        return false;
     }
-
-    DefaultProfileName = std::move(NextDefault);
-    Profiles = std::move(NextProfiles);
-    if (const auto DefaultIt = Profiles.find(DefaultProfileName); DefaultIt != Profiles.end()) {
-        FallbackProfile = DefaultIt->second;
+    if (!profile_tuning_detail::PatchProfile<Traits>(Target->second, FieldPatch, OutError)) {
+        return false;
+    }
+    if (TargetName == DefaultProfileName) {
+        FallbackProfile = Target->second;
     }
     ++Revision;
     return true;

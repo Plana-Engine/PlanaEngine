@@ -131,7 +131,13 @@ public:
     // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
     [[nodiscard]] nlohmann::json ToJson() const;
 
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
+    // Merges FieldPatch (fields of one profile, never the file format) into the profile ProfileName, or the default
+    // profile when it is empty. The profile must exist. On failure the store is left untouched.
+    [[nodiscard]] bool PatchFromJson(
+        const nlohmann::json& FieldPatch,
+        std::string& OutError,
+        std::string_view ProfileName = {}
+    );
 
     // The profile named ProfileName, else the default profile (else any), else nullptr when nothing is loaded.
     [[nodiscard]] const AnimationGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;

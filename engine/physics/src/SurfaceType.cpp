@@ -204,29 +204,39 @@ nlohmann::json SurfaceMaterialTable::ToJson() const {
 }
 
 bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    SurfaceMaterialTable Staged;
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
+    if (!RootJson.is_object()) {
+        OutError = "physics surfaces root must be a JSON object";
         return false;
+    }
+    SurfaceMaterialTable Staged;
+    for (const auto& [Key, Value] : RootJson.items()) {
+        if (Key == "schema_version") {
+            if (!Value.is_number_integer() || Value.get<i64>() != 1) {
+                OutError = "physics surfaces schema_version must be 1";
+                return false;
+            }
+        } else if (Key == "surfaces") {
+            if (!Staged.PatchFromJson(Value, OutError)) {
+                return false;
+            }
+        } else {
+            OutError = std::format("unknown physics surfaces key '{}' (a file holds schema_version and surfaces)", Key);
+            return false;
+        }
     }
     Entries = std::move(Staged.Entries);
     ++Revision;
     return true;
 }
 
-bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "SurfaceMaterialTable JSON must be an object";
+bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& SurfacePatch, std::string& OutError) {
+    if (!SurfacePatch.is_object()) {
+        OutError = "physics surfaces patch must be a JSON object of surface name -> fields";
         return false;
     }
-    const nlohmann::json& MapObject =
-        (PatchJson.contains("surfaces") && PatchJson["surfaces"].is_object()) ? PatchJson["surfaces"] : PatchJson;
-
     auto Staged = Entries;
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
-    for (auto It = MapObject.begin(); It != MapObject.end(); ++It) {
-        if (It.key() == "schema_version") {
-            continue;
-        }
+    for (auto It = SurfacePatch.begin(); It != SurfacePatch.end(); ++It) {
         const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(It.key());
         if (!Type.has_value()) {
             OutError = std::format("unknown SurfaceType '{}'", It.key());

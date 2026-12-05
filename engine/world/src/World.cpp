@@ -52,30 +52,27 @@ void World::SetDeterministicSeed(u64 InSeed) noexcept {
     DeterministicSeed = InSeed;
 }
 
-EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
+EntityId World::CreateEntity(std::string_view Name) {
+    // Namespace 0 leaves the seed untouched, so single-player Uuids do not depend on the namespace feature.
+    const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
+    core::Uuid AssignedUuid{};
+    do {
+        ++NextUuidCounter;
+        AssignedUuid = core::Uuid::FromSeed(Seed, NextUuidCounter);
+    } while (UuidToEntity.contains(AssignedUuid));
+    return CreateEntityUnchecked(Name, AssignedUuid);
+}
+
+EntityId World::CreateEntityWithUuid(std::string_view Name, core::Uuid Id) {
+    if (!Id.IsValid() || UuidToEntity.contains(Id)) {
+        return EntityId{};
+    }
+    return CreateEntityUnchecked(Name, Id);
+}
+
+EntityId World::CreateEntityUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     if (AccessRecorder != nullptr) {
         AccessRecorder->RecordStructuralChange();
-    }
-    core::Uuid AssignedUuid = ExplicitUuid;
-    if (!AssignedUuid.IsValid()) {
-        do {
-            ++NextUuidCounter;
-            AssignedUuid = core::Uuid::FromSeed(DeterministicSeed, NextUuidCounter);
-        } while (UuidToEntity.contains(AssignedUuid));
-    } else if (const auto Existing = UuidToEntity.find(AssignedUuid); Existing != UuidToEntity.end()) {
-        // Guarantee UUID uniqueness: if already alive, return the existing entity handle.
-        if (IsAlive(Existing->second)) {
-            if (!Name.empty()) {
-                if (auto* ExistingName = TryGet<NameComponent>(Existing->second)) {
-                    ExistingName->Name = std::string(Name);
-                } else {
-                    NameComponent NewName{};
-                    NewName.Name = std::string(Name);
-                    AddOrReplace<NameComponent>(Existing->second, std::move(NewName));
-                }
-            }
-            return Existing->second;
-        }
     }
 
     u32 SlotIndex = 0;
@@ -601,6 +598,8 @@ nlohmann::json World::Inspect() const {
         {"scene_name", SceneName},
         {"required_game_module", RequiredGameModule},
         {"deterministic_seed", DeterministicSeed},
+        {"uuid_namespace", UuidNamespace},
+        {"uuid_counter", NextUuidCounter},
         {"alive_entities", AliveCount},
         {"allocated_entity_slots", Slots.size()},
         {"recycled_entity_slots", FreeIndices.size()},

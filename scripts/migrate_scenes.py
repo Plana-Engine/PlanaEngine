@@ -76,6 +76,31 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
+CURRENT_SCHEMA_VERSION = 3  # world::SceneSerializer::CurrentSchemaVersion
+LIGHT_COMPONENTS = ("DirectionalLight", "PointLight", "SpotLight", "Environment")
+
+
+def set_current_schema_version(scene: dict) -> None:
+    """A scene without schema_version, or a v1/v2 scene whose meaning did not change, becomes v3. v1 cameras faced -Z
+    and v1/v2 lights had unitless values: such scenes cannot be converted and are reported."""
+    version = scene.get("schema_version", CURRENT_SCHEMA_VERSION)
+    if version == CURRENT_SCHEMA_VERSION:
+        scene["schema_version"] = CURRENT_SCHEMA_VERSION
+        return
+    if not isinstance(version, int) or not 1 <= version < CURRENT_SCHEMA_VERSION:
+        raise ValueError(f"unknown scene schema_version {version!r}")
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        if version < 2 and "Camera" in components:
+            raise ValueError("schema_version 1 camera faces -Z; recreate the camera in a current scene")
+        for light in LIGHT_COMPONENTS:
+            if light in components:
+                raise ValueError(
+                    f"schema_version {version} {light} has unitless values; recreate it in a current scene"
+                )
+    scene["schema_version"] = CURRENT_SCHEMA_VERSION
+
+
 # Scene fields that hold an asset key or a content path (snake_case of the reflected *Path fields).
 ASSET_FIELDS = {
     "audio_path",
@@ -143,7 +168,14 @@ def free_fly_camera_flag(scene: dict) -> None:
 
 
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [rename_fields, rename_values, prefix_asset_keys, rename_asset_keys, free_fly_camera_flag]
+STEPS = [
+    set_current_schema_version,
+    rename_fields,
+    rename_values,
+    prefix_asset_keys,
+    rename_asset_keys,
+    free_fly_camera_flag,
+]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:

@@ -684,7 +684,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", -20.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", -20.0f}}}}},
     });
     CHECK(BadRagdollPatch.contains("error"));
 
@@ -692,7 +692,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "ragdoll"}, {"total_mass_kg", 84.0f}}},
+        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
     REQUIRE(GoodRagdollPatch.contains("result"));
     CHECK(Engine.GetPhysics().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
@@ -702,8 +702,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         {"id", 4},
         {"method", "tuning.patch"},
         {"params",
-         {{"domain", "animgraph"},
-          {"profiles", {{"default", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}}}},
+         {{"domain", "animgraph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
     });
     REQUIRE(GoodAnimationPatch.contains("result"));
     CHECK(

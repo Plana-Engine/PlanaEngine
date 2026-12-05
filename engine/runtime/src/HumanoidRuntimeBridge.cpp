@@ -304,7 +304,7 @@ void SolveFootPlacement(
                                              const core::Vec3& Normal,
                                              f32& InOutDeltaY) {
                     constexpr f32 ToeAheadM = 0.15f;
-                    constexpr f32 SwingLookaheadSec = 0.06f;
+                    constexpr f32 SwingLookaheadSec = 0.12f;
                     constexpr f32 MaxSwingAheadM = 0.45f;
                     constexpr f32 FlatNormal = 0.98f;
                     if (Normal.y <= FlatNormal) {

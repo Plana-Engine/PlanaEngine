@@ -1,13 +1,68 @@
 #include "plana/world/ProfileTuningStore.h"
 
+#include <format>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 #include <utility>
 
 #include "plana/core/Log.h"
 
-namespace plana::world::profile_tuning_detail {
+namespace plana::world {
+
+bool ReadProfileTuningFile(
+    const nlohmann::json& RootJson,
+    const ProfileTuningPolicy& Policy,
+    std::string_view Label,
+    ProfileTuningFile& OutFile,
+    std::string& OutError
+) {
+    if (!RootJson.is_object()) {
+        OutError = std::format("{} root must be a JSON object", Label);
+        return false;
+    }
+    ProfileTuningFile File;
+    for (const auto& [Key, Value] : RootJson.items()) {
+        if (Key == "schema_version") {
+            if (!Value.is_number_integer()) {
+                OutError = "schema_version must be an integer";
+                return false;
+            }
+            const i32 Version = Value.get<i32>();
+            if (Policy.StrictSchemaVersion ? (Version != Policy.SchemaVersion) : (Version < 1)) {
+                OutError = std::format("unsupported {} schema_version {}", Label, Version);
+                return false;
+            }
+        } else if (Key == "default_profile") {
+            if (!Value.is_string() || Value.get_ref<const std::string&>().empty()) {
+                OutError = "default_profile must be a non-empty string";
+                return false;
+            }
+            File.DefaultProfile = Value.get<std::string>();
+        } else if (Key == "profiles") {
+            if (!Value.is_object()) {
+                OutError = "'profiles' must be a JSON object";
+                return false;
+            }
+            for (const auto& [ProfileName, ProfileFields] : Value.items()) {
+                File.Profiles.emplace_back(ProfileName, &ProfileFields);
+            }
+        } else {
+            OutError =
+                std::format("unknown {} key '{}' (a file holds schema_version, default_profile, profiles)", Label, Key);
+            return false;
+        }
+    }
+    if (File.Profiles.empty() && Policy.RequireProfileOnLoad) {
+        OutError = std::format("{} must contain at least one profile", Label);
+        return false;
+    }
+    OutFile = std::move(File);
+    return true;
+}
+
+namespace profile_tuning_detail {
 
 void WarnUnknownProfileOnce(
     std::string_view DomainKey,
@@ -32,4 +87,6 @@ void WarnUnknownProfileOnce(
     );
 }
 
-}  // namespace plana::world::profile_tuning_detail
+}  // namespace profile_tuning_detail
+
+}  // namespace plana::world

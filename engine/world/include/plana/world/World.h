@@ -145,6 +145,20 @@ public:
         return DeterministicSeed;
     }
 
+    // Separates the seeded Uuid sequences of worlds that share a seed: 0 = the authoritative world (single player,
+    // server), a peer number for a client's own predicted spawns. Namespace 0 gives the same Uuids as no namespace.
+    void SetUuidNamespace(u32 Namespace) noexcept {
+        UuidNamespace = Namespace;
+    }
+    [[nodiscard]] u32 GetUuidNamespace() const noexcept {
+        return UuidNamespace;
+    }
+    // How many seeded Uuids were handed out since the last Clear(). It is simulation state: a tick snapshot or save
+    // that restores entities must restore it too, so the next spawn gets the same Uuid as in the original run.
+    [[nodiscard]] u64 GetUuidCounter() const noexcept {
+        return NextUuidCounter;
+    }
+
     void SetSceneName(std::string_view Name) {
         SceneName = std::string(Name);
     }
@@ -163,7 +177,13 @@ public:
     }
 
     // --- Entity Lifecycle ---
-    [[nodiscard]] EntityId CreateEntity(std::string_view Name = {}, core::Uuid ExplicitUuid = {});
+    // Entity created by the running game: its Uuid is the next one of the seeded sequence
+    // FromSeed(seed mixed with the Uuid namespace, counter), so a replay with the same seed gets the same Uuids.
+    [[nodiscard]] EntityId CreateEntity(std::string_view Name = {});
+    // Entity with a Uuid chosen by the caller (scene file, undo, agent edit). Returns an invalid EntityId and changes
+    // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
+    // entity is never reused by accident.
+    [[nodiscard]] EntityId CreateEntityWithUuid(std::string_view Name, core::Uuid Id);
     [[nodiscard]] bool DestroyEntity(EntityId Entity);
     void Clear();
 
@@ -499,10 +519,13 @@ private:
         core::Uuid Id{};
     };
 
+    [[nodiscard]] EntityId CreateEntityUnchecked(std::string_view Name, core::Uuid AssignedUuid);
+
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
+    u32 UuidNamespace = 0;
 
     std::vector<EntitySlot> Slots;
     std::vector<u32> FreeIndices;

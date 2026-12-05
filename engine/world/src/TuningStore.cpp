@@ -230,7 +230,6 @@ nlohmann::json TuningStore::ToJson() const {
     return nlohmann::json{
         {"schema_version", 1},
         {"engine", EngineTuningParams::DescribeType().SerializeToJson(&EngineParams)},
-        {"custom", CustomParams},
     };
 }
 
@@ -241,57 +240,38 @@ bool TuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutE
     }
 
     EngineTuningParams NextEngine{};
-    nlohmann::json NextCustom = nlohmann::json::object();
-
-    if (RootJson.contains("engine")) {
-        if (!EngineTuningParams::DescribeType()
-                 .PatchFromJson(&NextEngine, RootJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
+    for (const auto& [Key, Value] : RootJson.items()) {
+        if (Key == "schema_version") {
+            if (!Value.is_number_integer() || Value.get<i64>() != 1) {
+                OutError = "engine tuning schema_version must be 1";
+                return false;
+            }
+        } else if (Key == "engine") {
+            if (!EngineTuningParams::DescribeType()
+                     .PatchFromJson(&NextEngine, Value, OutError, core::FieldFlags::LiveTunable)) {
+                return false;
+            }
+        } else {
+            OutError = std::format("unknown engine tuning key '{}' (a file holds schema_version and engine)", Key);
             return false;
         }
-    }
-    if (RootJson.contains("custom")) {
-        if (!RootJson["custom"].is_object()) {
-            OutError = "'custom' tuning section must be a JSON object";
-            return false;
-        }
-        NextCustom = RootJson["custom"];
     }
 
     EngineParams = NextEngine;
-    CustomParams = std::move(NextCustom);
     ++Revision;
     return true;
 }
 
-bool TuningStore::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "tuning patch must be a JSON object";
+bool TuningStore::PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError) {
+    if (!FieldPatch.is_object()) {
+        OutError = "engine tuning patch must be a JSON object of fields";
         return false;
     }
-
     EngineTuningParams Candidate = EngineParams;
-    if (PatchJson.contains("engine")) {
-        if (!EngineTuningParams::DescribeType()
-                 .PatchFromJson(&Candidate, PatchJson["engine"], OutError, core::FieldFlags::LiveTunable)) {
-            return false;
-        }
-    } else if (!PatchJson.contains("custom")) {
-        if (!EngineTuningParams::DescribeType()
-                 .PatchFromJson(&Candidate, PatchJson, OutError, core::FieldFlags::LiveTunable)) {
-            return false;
-        }
+    if (!EngineTuningParams::DescribeType()
+             .PatchFromJson(&Candidate, FieldPatch, OutError, core::FieldFlags::LiveTunable)) {
+        return false;
     }
-
-    if (PatchJson.contains("custom")) {
-        if (!PatchJson["custom"].is_object()) {
-            OutError = "'custom' tuning patch must be a JSON object";
-            return false;
-        }
-        for (const auto& [Key, Value] : PatchJson["custom"].items()) {
-            CustomParams[Key] = Value;
-        }
-    }
-
     EngineParams = Candidate;
     ++Revision;
     return true;
@@ -333,7 +313,6 @@ nlohmann::json TuningStore::Inspect() const {
         {"subsystem", "plana::world::TuningStore"},
         {"revision", Revision},
         {"engine", EngineTuningParams::DescribeType().SerializeToJson(&EngineParams)},
-        {"custom", CustomParams},
     };
 }
 

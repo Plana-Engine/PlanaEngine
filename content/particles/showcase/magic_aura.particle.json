@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 128,
+      "name": "stars",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.5, 2.5]
+          }
+        },
+        {
+          "radius_m": 0.6,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 10.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.4, 0.9]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.08, 0.16]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-120.0, 120.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 2500.0,
+        "lighting": "Unlit",
+        "sort_priority": 1,
+        "texture": "engine://particles/textures/sparkle_star",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "rate_per_sec": 28.0
+      },
+      "update": [
+        {
+          "per_sec": 0.5,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 0.2],
+              [0.2, 1.0],
+              [1.0, 0.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [0.4, 1.0, 0.7, 1.0]
+              ],
+              [
+                1.0,
+                [0.3, 0.7, 1.0, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 64,
+      "name": "glow",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.2, 2.0]
+          }
+        },
+        {
+          "radius_m": 0.5,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 15.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.2, 0.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.25, 0.45]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 600.0,
+        "lighting": "Unlit",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "rate_per_sec": 16.0
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [0.3, 1.0, 0.6, 0.0]
+              ],
+              [
+                0.3,
+                [0.3, 1.0, 0.6, 0.5]
+              ],
+              [
+                1.0,
+                [0.3, 0.8, 1.0, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
