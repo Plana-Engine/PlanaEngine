@@ -118,7 +118,8 @@ public:
     ScopedReplayFile& operator=(const ScopedReplayFile&) = delete;
 
     std::string Logical;
-    std::string Physical;
+    // A path, not text: removing it in the destructor then converts nothing and cannot throw.
+    std::filesystem::path Physical;
 };
 
 }  // namespace
