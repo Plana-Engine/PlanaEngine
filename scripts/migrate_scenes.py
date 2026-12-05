@@ -30,10 +30,23 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Animator": {
         "anim_graph_profile": "animation_graph_profile",
         "current_time_seconds": "current_time_sec",
+        "idle_clip_path": None,
+        "jump_clip_path": None,
+        "run_clip_path": None,
+        "run_reference_speed_mps": None,
+        "state_blend_duration": None,
+        "transition_mode": None,
+        "walk_clip_path": None,
+        "walk_reference_speed_mps": None,
     },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },
+}
+
+# Component -> {current field key: {old value: new value}}.
+RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
+    "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
 }
 
 
@@ -48,8 +61,16 @@ def rename_fields(scene: dict) -> None:
                     fields.setdefault(new_key, value)
 
 
+def rename_values(scene: dict) -> None:
+    for entity in scene.get("entities", []):
+        for component, fields in entity.get("components", {}).items():
+            for key, values in RENAMED_VALUES.get(component, {}).items():
+                if fields.get(key) in values:
+                    fields[key] = values[fields[key]]
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [rename_fields]
+STEPS = [rename_fields, rename_values]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:

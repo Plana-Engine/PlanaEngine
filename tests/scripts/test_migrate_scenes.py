@@ -31,6 +31,12 @@ class MigrateScenesTest(unittest.TestCase):
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
+    def test_converts_the_removed_locomotion_blend_mode(self):
+        scene = {"entities": [{"components": {"Animator": {"mode": "LocomotionBlend", "idle_clip_path": "x"}}}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["entities"][0]["components"]["Animator"], {"mode": "AnimationGraph"})
+
 
 if __name__ == "__main__":
     unittest.main()
