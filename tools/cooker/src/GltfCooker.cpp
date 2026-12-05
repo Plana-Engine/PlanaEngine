@@ -1442,12 +1442,12 @@ private:
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 
-    // Stage 1: every glTF material (+ a default material when there are none).
+    // Step 1: every glTF material (+ a default material when there are none).
     bool CookMaterials();
     bool CookMaterial(usize MaterialIndex);
     const std::string& EnsureDefaultMaterialPath();
 
-    // Stage 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
+    // Step 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
     bool CookMeshes();
     bool CookMesh(usize MeshIndex);
     // Appends one triangle primitive to MeshIn; returns false to stop the cook.
@@ -1483,7 +1483,7 @@ private:
         std::vector<PendingPrimitiveMorph>& PrimitiveMorphChunks
     ) const;
 
-    // Stage 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
+    // Step 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
     bool CookSkeletonAndAvatar();
     bool CookAnimations();
     bool CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds);
@@ -1502,7 +1502,7 @@ private:
         asset::AnimationAssetData& AnimationData
     );
 
-    // Stage 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
+    // Step 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
     void BuildModelPrefab();
     bool WriteModelEntryAndManifest();
 
@@ -1541,16 +1541,16 @@ private:
     bool SidecarForcesOutlineNormals = false;
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
-    // Stage 1
+    // Step 1
     std::vector<std::string> CookedMaterialPaths;
     std::vector<bool> CookedMaterialIsToon;
     std::string DefaultMaterialPath;
 
-    // Stage 2
+    // Step 2
     std::vector<std::string> CookedMeshPaths;
     std::vector<std::vector<std::string>> CookedMeshMorphNames;
 
-    // Stage 3
+    // Step 3
     std::vector<std::string> CookedSkinPaths;
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
     asset::HumanoidAvatarData CookedAvatar{};

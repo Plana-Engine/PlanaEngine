@@ -169,7 +169,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     }
 }
 
-TEST_CASE("Asset binary format preserves M4/M8 extension headers and Content-Addressed round-trip", "[asset][m3]") {
+TEST_CASE("Asset binary format preserves extension headers and Content-Addressed round-trip", "[asset]") {
     using namespace plana::asset;
 
     STATIC_REQUIRE(sizeof(AssetContainerHeader) == 64);
@@ -207,11 +207,8 @@ TEST_CASE("Asset binary format preserves M4/M8 extension headers and Content-Add
     REQUIRE(Encoded[static_cast<plana::usize>(FoundA->OffsetBytes) + 2u] == 30u);
 }
 
-TEST_CASE(
-    "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
-    "[asset][cooker][m3]"
-) {
-    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
+TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly", "[asset][cooker]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_cooker_test");
     const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
@@ -531,8 +528,8 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
 #endif
 }
 
-TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
-    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
+TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
