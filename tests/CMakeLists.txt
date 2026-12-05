@@ -4,6 +4,10 @@ include(Catch)
 add_executable(plana_test_fake_acp_agent FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
 
+# Crashes on purpose for TestCrashHandler.cpp.
+add_executable(plana_test_crash_probe CrashProbe.cpp)
+target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
+
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
     TestAiChat.cpp
@@ -24,6 +28,7 @@ add_executable(plana_tests
     TestMotionReviewMovies.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
+    TestCrashHandler.cpp
     TestCoreReflection.cpp
     TestFramePacer.cpp
     TestDevToolsOverlay.cpp
@@ -34,6 +39,7 @@ add_executable(plana_tests
     TestVmdCooker.cpp
     TestHumanoidRender.cpp
     TestInputActionAndAnimation.cpp
+    TestInputReplay.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLightUnits.cpp
@@ -90,6 +96,7 @@ target_compile_definitions(plana_tests
         PLANA_TEST_MOTION_BASELINE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/motion_quality_baseline.json"
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
+        PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
@@ -116,7 +123,7 @@ target_link_libraries(plana_tests
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
-add_dependencies(plana_tests plana_test_fake_acp_agent)
+add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
@@ -136,50 +143,26 @@ add_test(
 # standard library only). -B keeps the run from leaving __pycache__ next to the scripts.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    add_test(
-        NAME plana_pmx_converter_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_pmx_converter.py"
-    )
-    add_test(
-        NAME plana_lookdev_scripts_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_lookdev_scripts.py"
-    )
-    add_test(
-        NAME plana_clean_build_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_clean_build.py"
-    )
-    add_test(
-        NAME plana_capture_info_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_capture_info.py"
-    )
-    add_test(
-        NAME plana_encode_movie_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_encode_movie.py"
-    )
-    add_test(
-        NAME plana_x_converter_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
-    )
-    add_test(
-        NAME plana_launcher_projects_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_launcher_projects.py"
-    )
-    add_test(
-        NAME plana_migrate_scenes_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_migrate_scenes.py"
-    )
-    add_test(
-        NAME plana_retarget_clips_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_retarget_humanoid_clips.py"
-    )
-    add_test(
-        NAME plana_gait_clips_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_author_gait_clips.py"
-    )
-    add_test(
-        NAME plana_quality_trend_test
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_quality_trend.py"
-    )
+    # Every script test runs with a Korean Windows console encoding (cp949) on all platforms, so a script that prints
+    # Japanese MMD names it cannot encode fails here instead of only on a Korean Windows PC.
+    function(plana_add_script_test TEST_NAME SCRIPT_FILE)
+        add_test(
+            NAME ${TEST_NAME}
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/${SCRIPT_FILE}"
+        )
+        set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT "PYTHONIOENCODING=cp949;PYTHONUTF8=0")
+    endfunction()
+    plana_add_script_test(plana_pmx_converter_test test_pmx_converter.py)
+    plana_add_script_test(plana_lookdev_scripts_test test_lookdev_scripts.py)
+    plana_add_script_test(plana_clean_build_test test_clean_build.py)
+    plana_add_script_test(plana_capture_info_test test_capture_info.py)
+    plana_add_script_test(plana_encode_movie_test test_encode_movie.py)
+    plana_add_script_test(plana_x_converter_test test_x_converter.py)
+    plana_add_script_test(plana_launcher_projects_test test_launcher_projects.py)
+    plana_add_script_test(plana_migrate_scenes_test test_migrate_scenes.py)
+    plana_add_script_test(plana_retarget_clips_test test_retarget_humanoid_clips.py)
+    plana_add_script_test(plana_gait_clips_test test_author_gait_clips.py)
+    plana_add_script_test(plana_quality_trend_test test_quality_trend.py)
 else()
     message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_encode_movie_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
 endif()

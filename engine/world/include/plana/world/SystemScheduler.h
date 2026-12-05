@@ -113,6 +113,8 @@ public:
 
     // Resolved order of a stage (empty until Build() succeeds).
     [[nodiscard]] std::vector<std::string> GetStageOrder(SystemStage Stage) const;
+    // Sorted, unique Writes of every registered system of a stage, enabled or not (works before Build()).
+    [[nodiscard]] std::vector<std::string> GetStageWrites(SystemStage Stage) const;
 
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] nlohmann::json Inspect() const;

@@ -33,12 +33,48 @@ constexpr f32 OutOfFloorHalfLifeSec = 0.008f;
 // The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
 constexpr f32 LiftLookaheadSec = 0.05f;
 
-// Settling step after a stop: starts once the character stood still this long, and ends this close to its pose.
+// Settling step after a stop: starts once the character stood still this long, takes a base time plus a time per meter
+// it travels, and lifts the foot by the swing clearance.
 constexpr f32 StandingSpeedMps = 0.1f;
-constexpr f32 SettleDelaySec = 0.15f;
-constexpr f32 SettleHalfLifeSec = 0.09f;
-constexpr f32 SettledDistanceM = 0.01f;
-constexpr f32 SettleLiftPerM = 2.0f;
+constexpr f32 SettleDelaySec = 0.1f;
+constexpr f32 SettleBaseSec = 0.24f;
+constexpr f32 SettleSecPerM = 0.6f;
+// The foot rises during the first share of the step and lands during the last; it starts to travel once mostly up and
+// arrives as it touches down.
+constexpr f32 SettleLiftShare = 0.35f;
+constexpr f32 SettleTravelStart = 0.25f;
+
+// 0 to 1 over 0 <= X <= 1, starting and ending at rest with no jolt, and its rate.
+f32 SmoothRamp(f32 X) noexcept {
+    const f32 P = std::clamp(X, 0.0f, 1.0f);
+    return P * P * P * ((P * ((P * 6.0f) - 15.0f)) + 10.0f);
+}
+f32 SmoothRampRate(f32 X) noexcept {
+    const f32 P = std::clamp(X, 0.0f, 1.0f);
+    return 30.0f * P * P * (P - 1.0f) * (P - 1.0f);
+}
+
+// Share of a settling step's travel done at progress P (0 to 1).
+f32 SettleTravel(f32 P) noexcept {
+    return SmoothRamp((P - SettleTravelStart) / (1.0f - SettleTravelStart));
+}
+// Height of a settling step at progress P as a share of its peak, and its rate per unit of progress.
+f32 SettleHeight(f32 P) noexcept {
+    return std::min(SmoothRamp(P / SettleLiftShare), SmoothRamp((1.0f - P) / SettleLiftShare));
+}
+f32 SettleHeightRate(f32 P) noexcept {
+    return P < 0.5f ? SmoothRampRate(P / SettleLiftShare) / SettleLiftShare
+                    : -SmoothRampRate((1.0f - P) / SettleLiftShare) / SettleLiftShare;
+}
+
+// A foot pinned while the body stands turns flat (and back when the body moves) with this half-life.
+constexpr f32 FlattenHalfLifeSec = 0.06f;
+// The hips sink so a leg reaching a foot pinned while the body stands keeps this share of its length (a slightly bent
+// knee), following on a spring with this half-life.
+constexpr f32 PinnedReachRatio = 0.985f;
+constexpr f32 PinnedHipsHalfLifeSec = 0.05f;
+// A foot caught while still moving comes to rest with this half-life instead of stopping in one tick.
+constexpr f32 PinStopHalfLifeSec = 0.025f;
 
 bool IsValidJoint(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
@@ -112,17 +148,17 @@ struct LegJoints {
     i32 Toes = -1;
 };
 
-// Moves the foot to TargetModel, keeping its model-space orientation; the knee points forward (+Z).
+// Moves the foot to TargetModel with the model-space orientation FootModelRotation; the knee points forward (+Z).
 void SolveLegTo(
     const asset::SkeletonAssetData& Skeleton,
     const LegJoints& Leg,
     const core::Vec3& TargetModel,
+    const core::Quat& FootModelRotation,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
     std::vector<core::Mat4>& SkinningMatrices,
     std::vector<u8>& VisitState
 ) {
-    const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
     // A false return only means a limb joint is missing; the pose is then kept as is.
     (void)SolveTwoBoneIk(
         Skeleton,
@@ -145,6 +181,62 @@ void SolveLegTo(
     );
 }
 
+// Moves the foot to TargetModel, keeping its model-space orientation.
+void SolveLegTo(
+    const asset::SkeletonAssetData& Skeleton,
+    const LegJoints& Leg,
+    const core::Vec3& TargetModel,
+    std::vector<JointLocalTransform>& Pose,
+    std::vector<core::Mat4>& ModelMatrices,
+    std::vector<core::Mat4>& SkinningMatrices,
+    std::vector<u8>& VisitState
+) {
+    const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
+    SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
+}
+
+// Model-space rotation of a joint in the bind pose, where the feet stand flat.
+core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 JointIndex) noexcept {
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    i32 Joint = JointIndex;
+    usize Hops = 0;
+    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+        Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
+        Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
+        ++Hops;
+    }
+    return Rotation;
+}
+
+// Rotation about the ball that gives the foot (ankle to ball, AnkleToBall) the pitch it has in the bind pose, keeping
+// its heading.
+core::Quat FlatFootRotation(
+    const asset::SkeletonAssetData& Skeleton,
+    const LegJoints& Leg,
+    const core::Vec3& AnkleToBall
+) noexcept {
+    const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
+    if (!IsValidJoint(Leg.Toes, Skeleton.Joints.size())) {
+        return Identity;
+    }
+    const asset::SkeletonJointDescription& Toes = Skeleton.Joints[static_cast<usize>(Leg.Toes)];
+    if (Toes.ParentIndex != Leg.Foot) {
+        return Identity;
+    }
+    const core::Vec3 BindAnkleToBall = BindModelRotation(Skeleton, Leg.Foot) * Toes.BindTranslation;
+    const core::Vec3 Heading{AnkleToBall.x, 0.0f, AnkleToBall.z};
+    const f32 HeadingM = glm::length(Heading);
+    const f32 BindHeadingM = std::hypot(BindAnkleToBall.x, BindAnkleToBall.z);
+    if (!(HeadingM > 1e-4f) || !(BindHeadingM > 1e-4f)) {
+        return Identity;
+    }
+    const f32 PitchRad = std::atan2(AnkleToBall.y, HeadingM);
+    const f32 BindPitchRad = std::atan2(BindAnkleToBall.y, BindHeadingM);
+    // A positive angle about this axis raises the toes.
+    const core::Vec3 Axis = glm::cross(Heading / HeadingM, core::Vec3{0.0f, 1.0f, 0.0f});
+    return glm::angleAxis(BindPitchRad - PitchRad, Axis);
+}
+
 bool HasLeg(const LegJoints& Leg, usize Count) noexcept {
     return IsValidJoint(Leg.Thigh, Count) && IsValidJoint(Leg.Calf, Count) && IsValidJoint(Leg.Foot, Count);
 }
@@ -155,11 +247,13 @@ void UpdateFootLock(
     const FootLockComponent& Settings,
     const LocomotionFrameInfo& Frame,
     usize Side,
+    bool BodyStanding,
     FootLockFootState& Foot,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
     std::vector<core::Mat4>& SkinningMatrices,
-    std::vector<u8>& VisitState
+    std::vector<u8>& VisitState,
+    f32& OutHipsDropM
 ) {
     const bool HasBall = IsValidJoint(Leg.Toes, ModelMatrices.size());
     const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
@@ -176,11 +270,16 @@ void UpdateFootLock(
         if (Foot.HasPrevious) {
             SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
         }
-        const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
+        // With the body standing, a foot on the floor stays where it touched down however the clip still sweeps it
+        // (a stop blended in late); the settling step closes the stance.
+        const f32 MaxSpeedMps = BodyStanding ? std::numeric_limits<f32>::max()
+                                             : Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
         const bool Contact = Frame.Grounded &&
             (Frame.UsesClipContacts ? Frame.ClipContacts[Side]
                                     : SupportHeightM <= ContactHeightM && SpeedMps <= MaxSpeedMps);
-        const f32 UnlockDistanceM = Settings.UnlockDistanceM * (Frame.UsesClipContacts ? ClipContactReachScale : 1.0f);
+        const f32 UnlockDistanceM = BodyStanding
+            ? std::numeric_limits<f32>::max()
+            : Settings.UnlockDistanceM * (Frame.UsesClipContacts ? ClipContactReachScale : 1.0f);
 
         if (Foot.Locked) {
             const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
@@ -197,14 +296,49 @@ void UpdateFootLock(
         } else if (Contact && !Foot.Settling) {
             Foot.Locked = true;
             Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+            Foot.PinVelocityMps = core::Vec3{0.0f};
+            if (BodyStanding && Foot.HasPrevious) {
+                // The clip's foot can jump when the stop blends in: the pin starts where the shown foot was and drifts
+                // on at its speed (below).
+                Foot.LockWorld = Foot.PreviousShownWorld;
+                Foot.PinVelocityMps = Foot.ShownVelocityMps;
+            }
             Foot.LockFloorWorldY = FloorWorldY + static_cast<f64>(Foot.ReleaseOffsetM.y);
+            Foot.LockHeightM = SupportHeightM;
             Foot.ReleaseOffsetM = core::Vec3{0.0f};
             Foot.ReleaseVelocityMps = core::Vec3{0.0f};
         }
-        if (!Foot.Locked) {
-            const f32 HalfLifeSec = Foot.Settling ? SettleHalfLifeSec : Settings.ReleaseHalfLifeSec;
-            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, HalfLifeSec, Frame.DeltaSec);
-            Foot.Settling = Foot.Settling && glm::length(Foot.ReleaseOffsetM) > SettledDistanceM;
+        if (Foot.Locked) {
+            Foot.PinVelocityMps *= std::exp2(-Frame.DeltaSec / PinStopHalfLifeSec);
+            Foot.LockWorld = Foot.LockWorld.Translated(Foot.PinVelocityMps * Frame.DeltaSec);
+        }
+        const bool SettleStep = !Foot.Locked && Foot.Settling;
+        if (SettleStep) {
+            if (Foot.SettleProgress <= 0.0f) {
+                const f32 DistanceM = glm::length(PlanarOffset(Foot.LockWorld, AnimatedWorld));
+                Foot.SettleDurationSec = SettleBaseSec + (SettleSecPerM * DistanceM);
+                Foot.SettleHeightM = Settings.SwingClearanceM;
+            }
+            Foot.SettleProgress = std::min(1.0f, Foot.SettleProgress + (Frame.DeltaSec / Foot.SettleDurationSec));
+            const f32 Progress = Foot.SettleProgress;
+            // The foot leaves its pin (still held in LockWorld) for the clip's foot, wherever the clip moves it.
+            const core::Vec3 PreviousOffsetM = Foot.ReleaseOffsetM;
+            Foot.ReleaseOffsetM = PlanarOffset(Foot.LockWorld, AnimatedWorld) * (1.0f - SettleTravel(Progress));
+            // Spring velocity that keeps the shown foot's speed if the step is cut short.
+            Foot.ReleaseVelocityMps = (Foot.ReleaseOffsetM - PreviousOffsetM) / Frame.DeltaSec;
+            Foot.Settling = Progress < 1.0f;
+            if (!Foot.Settling) {
+                // Landed on the clip's foot: pinned there at once, so it does not follow the clip's last drift.
+                Foot.Locked = true;
+                Foot.LockWorld = AnimatedWorld;
+                Foot.LockFloorWorldY = FloorWorldY;
+                Foot.LockHeightM = SupportHeightM;
+                Foot.PinVelocityMps = core::Vec3{0.0f};
+                Foot.ReleaseOffsetM = core::Vec3{0.0f};
+                Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+            }
+        } else if (!Foot.Locked) {
+            DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
         }
         f32 LiftGoalM = 0.0f;
         if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
@@ -223,27 +357,37 @@ void UpdateFootLock(
             const f32 HeightAheadM = std::max(0.0f, SupportHeightM + (SinkMps * LiftLookaheadSec));
             LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportHeightM, HeightAheadM));
         }
-        if (Foot.Settling) {
-            const f32 ToGoM = glm::length(Foot.ReleaseOffsetM) - SettledDistanceM;
-            LiftGoalM = std::min(Settings.SwingClearanceM, SettleLiftPerM * ToGoM);
-        }
         if (Frame.Grounded) {
             // A blend between a crouched and an upright pose can push the foot through the floor.
             LiftGoalM = std::max(LiftGoalM, -SupportHeightM);
         }
-        core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
-        core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
-        const bool BelowFloor = Frame.Grounded && SupportHeightM + Foot.LiftM < 0.0f;
-        const f32 LiftRateHalfLifeSec = BelowFloor ? OutOfFloorHalfLifeSec : LiftHalfLifeSec;
-        DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftRateHalfLifeSec, Frame.DeltaSec);
-        Foot.LiftM = std::max(0.0f, Lift.y);
-        Foot.LiftVelocityMps = LiftVelocity.y;
+        if (SettleStep) {
+            Foot.LiftM = std::max(Foot.SettleHeightM * SettleHeight(Foot.SettleProgress), -SupportHeightM);
+            Foot.LiftVelocityMps = Foot.SettleHeightM * SettleHeightRate(Foot.SettleProgress) / Foot.SettleDurationSec;
+        } else {
+            core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
+            core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
+            const bool BelowFloor = Frame.Grounded && SupportHeightM + Foot.LiftM < 0.0f;
+            const f32 LiftRateHalfLifeSec = BelowFloor ? OutOfFloorHalfLifeSec : LiftHalfLifeSec;
+            DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftRateHalfLifeSec, Frame.DeltaSec);
+            Foot.LiftM = std::max(0.0f, Lift.y);
+            Foot.LiftVelocityMps = LiftVelocity.y;
+        }
+        const core::WorldPosition64 ShownWorld =
+            Foot.Locked ? Foot.LockWorld : AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+        Foot.ShownVelocityMps =
+            Foot.HasPrevious ? PlanarOffset(ShownWorld, Foot.PreviousShownWorld) / Frame.DeltaSec : core::Vec3{0.0f};
+        Foot.PreviousShownWorld = ShownWorld;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
         Foot.PreviousHeightM = SupportHeightM;
         Foot.HasPrevious = true;
+        // The clip keeps sweeping a foot pinned by a late stop, toes up: standing, it sets the foot flat instead.
+        const f32 FlattenGoal = Foot.Locked && BodyStanding && HasBall ? 1.0f : 0.0f;
+        Foot.FlattenWeight = glm::mix(FlattenGoal, Foot.FlattenWeight, std::exp2(-Frame.DeltaSec / FlattenHalfLifeSec));
     }
 
-    if (!Foot.Locked && glm::length(Foot.ReleaseOffsetM) < 1e-4f && Foot.LiftM < 1e-4f) {
+    const bool Flattens = HasBall && Foot.FlattenWeight > 1e-3f;
+    if (!Foot.Locked && !Flattens && glm::length(Foot.ReleaseOffsetM) < 1e-4f && Foot.LiftM < 1e-4f) {
         return;
     }
     // Moving the ankle by the support point's offset keeps the foot's orientation, so the ball lands on the pin.
@@ -254,7 +398,30 @@ void UpdateFootLock(
     }
     Offset.y += Foot.LiftM;
     const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
-    SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
+    core::Vec3 AnkleTarget = WorldToModel(Frame, AnkleWorld);
+    core::Quat FootRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
+    if (Flattens) {
+        const core::Vec3 AnkleToBall = SupportModel - AnkleModel;
+        const core::Quat Flat = glm::slerp(
+            core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            FlatFootRotation(Skeleton, Leg, AnkleToBall),
+            std::min(1.0f, Foot.FlattenWeight)
+        );
+        // Turning about the ball keeps it on its pin, at the height it was planted at however the clip lifts it.
+        core::Vec3 BallTarget = AnkleTarget + AnkleToBall;
+        BallTarget.y -= std::min(1.0f, Foot.FlattenWeight) * std::max(0.0f, SupportHeightM - Foot.LockHeightM);
+        AnkleTarget = BallTarget - (Flat * AnkleToBall);
+        FootRotation = Flat * FootRotation;
+    }
+    if (Foot.Locked && BodyStanding) {
+        // How much lower the hips must be for the leg to reach the pin (negative: how much higher they may be).
+        const core::Vec3 Thigh = JointModelPosition(ModelMatrices, Leg.Thigh);
+        const core::Vec3 Calf = JointModelPosition(ModelMatrices, Leg.Calf);
+        const f32 ReachM = (glm::distance(Thigh, Calf) + glm::distance(Calf, AnkleModel)) * PinnedReachRatio;
+        const f32 PlanarM = std::hypot(AnkleTarget.x - Thigh.x, AnkleTarget.z - Thigh.z);
+        OutHipsDropM = (Thigh.y - AnkleTarget.y) - std::sqrt(std::max(0.0f, (ReachM * ReachM) - (PlanarM * PlanarM)));
+    }
+    SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
 }
 
 // Standing still with both feet planted: lifts the foot that is farther from its standing pose, so that a wide stance
@@ -290,6 +457,7 @@ void StartSettlingStep(
     Foot.Locked = false;
     Foot.ReleaseOffsetM = Offset;
     Foot.ReleaseVelocityMps = core::Vec3{0.0f};
+    Foot.SettleProgress = 0.0f;
 }
 
 // Moves the hips by HipsOffset (model space) with the feet where they are, bends the spine forward and lifts the head.
@@ -659,6 +827,22 @@ void ApplyFootLock(
         .Toes = Joints.RightToes
     };
     StartSettlingStep(Settings, Frame, State);
+    const bool BodyStanding = Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
+        glm::length(State.PreviousVelocityMps) < StandingSpeedMps;
+    if (State.PinnedHipsDropM > 1e-4f) {
+        MoveHipsOverFeet(
+            Skeleton,
+            Joints,
+            core::Vec3{0.0f, -State.PinnedHipsDropM, 0.0f},
+            0.0f,
+            0.0f,
+            InOutLocalPoses,
+            InOutModelMatrices,
+            InOutSkinningMatrices,
+            ScratchVisitState
+        );
+    }
+    std::array<f32, 2> HipsDropM{std::numeric_limits<f32>::lowest(), std::numeric_limits<f32>::lowest()};
     if (HasLeg(Left, Count)) {
         UpdateFootLock(
             Skeleton,
@@ -666,11 +850,13 @@ void ApplyFootLock(
             Settings,
             Frame,
             0,
+            BodyStanding,
             State.LeftFoot,
             InOutLocalPoses,
             InOutModelMatrices,
             InOutSkinningMatrices,
-            ScratchVisitState
+            ScratchVisitState,
+            HipsDropM[0]
         );
     }
     if (HasLeg(Right, Count)) {
@@ -680,12 +866,24 @@ void ApplyFootLock(
             Settings,
             Frame,
             1,
+            BodyStanding,
             State.RightFoot,
             InOutLocalPoses,
             InOutModelMatrices,
             InOutSkinningMatrices,
-            ScratchVisitState
+            ScratchVisitState,
+            HipsDropM[1]
         );
+    }
+    if (Frame.DeltaSec > 0.0f) {
+        // Measured with this tick's drop applied, so the goal is that drop plus what the farthest pin still needs.
+        const f32 NeededM = State.PinnedHipsDropM + std::max(HipsDropM[0], HipsDropM[1]);
+        const f32 GoalM = BodyStanding ? std::max(0.0f, NeededM) : 0.0f;
+        core::Vec3 Drop{0.0f, State.PinnedHipsDropM, 0.0f};
+        core::Vec3 Velocity{0.0f, State.PinnedHipsDropVelocityMps, 0.0f};
+        DampSpring(Drop, Velocity, core::Vec3{0.0f, GoalM, 0.0f}, PinnedHipsHalfLifeSec, Frame.DeltaSec);
+        State.PinnedHipsDropM = std::max(0.0f, Drop.y);
+        State.PinnedHipsDropVelocityMps = Velocity.y;
     }
 }
 

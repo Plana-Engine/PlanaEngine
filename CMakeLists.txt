@@ -60,10 +60,22 @@ endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# A compiler cache (CI sets CMAKE_CXX_COMPILER_LAUNCHER=sccache) cannot cache MSVC objects whose debug info goes to a
-# shared PDB (/Zi), so embed it in each object (/Z7) instead.
-if(MSVC AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
-    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+# Every MSVC configuration, Release included, writes a PDB next to each executable, so crash callstacks name functions
+# and lines and minidumps open with symbols (platform/CrashHandler.h). A compiler cache (CI sets
+# CMAKE_CXX_COMPILER_LAUNCHER=sccache) cannot cache objects whose debug info goes to a shared PDB (/Zi), so it embeds
+# the debug info in each object (/Z7) instead; the linker still writes the PDB.
+if(MSVC)
+    if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
+        set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
+    else()
+        set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "ProgramDatabase")
+    endif()
+    # /DEBUG turns off unreferenced-code removal and identical-code folding; keep both on in optimized builds.
+    add_link_options(
+        $<$<CONFIG:Release,MinSizeRel>:/DEBUG>
+        $<$<CONFIG:Release,MinSizeRel>:/OPT:REF>
+        $<$<CONFIG:Release,MinSizeRel>:/OPT:ICF>
+    )
 endif()
 
 # Localized MSVC (e.g. Korean VS): keep Ninja header deps independent of the console code page.
@@ -281,6 +293,8 @@ if(PLANA_ENABLE_COVERAGE)
     endif()
     add_compile_options(--coverage)
     add_link_options(--coverage)
+    # The crash handler flushes coverage counters before a crashing process dies (platform/src/CrashHandler.cpp).
+    add_compile_definitions(PLANA_COVERAGE=1)
 endif()
 
 # Mutation testing (Clang + Mull, CI only: scripts/ci/mutation_changed_lines.py). The Mull plugin plants mutants in

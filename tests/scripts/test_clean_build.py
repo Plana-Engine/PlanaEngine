@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
-worktrees, idle build folders and old scratch/ outputs are listed as leftovers; worktrees in use or with uncommitted
-changes, recent outputs, quick_check and unknown files are kept. Listing never deletes anything.
+worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
+listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, quick_check and unknown files
+are kept. Listing never deletes anything.
 --remove-empty-dirs removes nested empty folders but never enters .git, git-ignored folders or nested repositories.
 Standard library and git only."""
 
@@ -44,22 +45,24 @@ class CleanBuildTest(unittest.TestCase):
     def test_lists_leftovers_without_deleting(self):
         with tempfile.TemporaryDirectory() as temporary:
             # Long path form: on Windows the temp folder can come as an 8.3 short name, git prints long names.
-            repo = os.path.realpath(temporary)
+            repo = os.path.join(os.path.realpath(temporary), "repo")
+            os.makedirs(repo)
             git(repo, "init", "-q", "-b", "main")
             write(os.path.join(repo, ".gitignore"), "build/\n")
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
             build = os.path.join(repo, "build")
             scratch = os.path.join(repo, "scratch")
+            trees = os.path.join(os.path.realpath(temporary), "repo.worktrees")
             # Merged branch: its tip is in main.
             git(repo, "branch", "merged-work")
-            git(repo, "worktree", "add", "-q", os.path.join(build, "wt_merged"), "merged-work")
+            git(repo, "worktree", "add", "-q", os.path.join(trees, "merged"), "merged-work")
             # Branch with a commit main does not have: in use.
-            git(repo, "worktree", "add", "-q", "-b", "active-work", os.path.join(build, "wt_active"))
-            write(os.path.join(build, "wt_active", "new.txt"))
-            git(os.path.join(build, "wt_active"), "add", ".")
-            git(os.path.join(build, "wt_active"), "commit", "-q", "-m", "work")
-            # Merged, but with an uncommitted file: never removed.
+            git(repo, "worktree", "add", "-q", "-b", "active-work", os.path.join(trees, "active"))
+            write(os.path.join(trees, "active", "new.txt"))
+            git(os.path.join(trees, "active"), "add", ".")
+            git(os.path.join(trees, "active"), "commit", "-q", "-m", "work")
+            # Merged, but with an uncommitted file: never removed. Older worktrees in build/ are still listed.
             git(repo, "branch", "dirty-work")
             git(repo, "worktree", "add", "-q", os.path.join(build, "wt_dirty"), "dirty-work")
             write(os.path.join(build, "wt_dirty", "unsaved.txt"))
@@ -78,14 +81,20 @@ class CleanBuildTest(unittest.TestCase):
                 leftovers, kept = clean_build.collect(build, scratch, 14.0, 7.0, time.time())
                 names = sorted(os.path.relpath(item["path"], repo) for item in leftovers)
                 expected = [
-                    os.path.join("build", "wt_merged"),
+                    os.path.join("..", "repo.worktrees", "merged"),
                     os.path.join("build", "old-preset"),
                     os.path.join("scratch", "captures", "old.png"),
                     os.path.join("scratch", "old_note.txt"),
                 ]
                 self.assertEqual(names, sorted(expected))
-                kept_names = {os.path.relpath(item["path"], build) for item in kept}
-                for name in ("wt_active", "wt_dirty", "windows-debug", "quick_check", "notes.txt"):
+                kept_names = {os.path.relpath(item["path"], repo) for item in kept}
+                for name in (
+                    os.path.join("..", "repo.worktrees", "active"),
+                    os.path.join("build", "wt_dirty"),
+                    os.path.join("build", "windows-debug"),
+                    os.path.join("build", "quick_check"),
+                    os.path.join("build", "notes.txt"),
+                ):
                     self.assertIn(name, kept_names)
 
                 with contextlib.redirect_stdout(io.StringIO()) as warning:
@@ -98,11 +107,16 @@ class CleanBuildTest(unittest.TestCase):
             finally:
                 clean_build.REPO_ROOT = original_root
 
-            for name in ("wt_merged", "old-preset", "wt_active", "notes.txt"):
-                self.assertTrue(os.path.exists(os.path.join(build, name)), name)
+            for path in (
+                os.path.join(trees, "merged"),
+                os.path.join(trees, "active"),
+                os.path.join(build, "old-preset"),
+                os.path.join(build, "notes.txt"),
+            ):
+                self.assertTrue(os.path.exists(path), path)
             self.assertTrue(os.path.exists(os.path.join(scratch, "captures", "old.png")))
             worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
-            self.assertIn("wt_merged", worktree_list.stdout)
+            self.assertIn("repo.worktrees", worktree_list.stdout)
 
     def test_remove_empty_dirs_skips_git_and_ignored_folders(self):
         with tempfile.TemporaryDirectory() as temporary:

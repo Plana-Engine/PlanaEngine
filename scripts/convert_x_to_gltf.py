@@ -454,6 +454,8 @@ def convert(input_path, output_dir, name):
 
 
 def main():
+    # A Japanese file name in the log cannot be encoded in a non-UTF-8 code page (cp949 on Korean Windows).
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", required=True, help="Source text .x file")
     parser.add_argument("--output", required=True, help="Output directory (use an ignored content/local/models path)")
