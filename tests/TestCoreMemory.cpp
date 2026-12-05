@@ -23,6 +23,8 @@ struct TrackedObject {
     ~TrackedObject() {
         --LiveInstances;
     }
+    TrackedObject(const TrackedObject&) = delete;
+    TrackedObject& operator=(const TrackedObject&) = delete;
 };
 
 }  // namespace

@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdio>
 #include <filesystem>
 #include <ios>
 #include <random>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace plana::test {
 
@@ -31,5 +33,30 @@ inline std::filesystem::path MakeUniqueTemporaryPath(std::string_view Stem, std:
     FileName += Extension;
     return std::filesystem::temp_directory_path() / FileName;
 }
+
+// A fresh directory at `MakeUniqueTemporaryPath(Name)`, removed again when the scope ends.
+class ScopedTemporaryDirectory {
+public:
+    explicit ScopedTemporaryDirectory(std::string_view Name)
+        : Path(MakeUniqueTemporaryPath(Name)) {
+        std::error_code Ec;
+        std::filesystem::remove_all(Path, Ec);
+        std::filesystem::create_directories(Path, Ec);
+    }
+
+    ~ScopedTemporaryDirectory() {
+        try {
+            std::error_code Ec;
+            std::filesystem::remove_all(Path, Ec);
+        } catch (...) {
+            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
+        }
+    }
+
+    ScopedTemporaryDirectory(const ScopedTemporaryDirectory&) = delete;
+    ScopedTemporaryDirectory& operator=(const ScopedTemporaryDirectory&) = delete;
+
+    std::filesystem::path Path;
+};
 
 }  // namespace plana::test

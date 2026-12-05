@@ -135,11 +135,13 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     return Descriptor;
 }
 
-bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {
-    if (P.CapsuleRadiusM < 0.08f || P.StandingCapsuleHalfHeightM < 0.10f || P.CrouchCapsuleHalfHeightM < 0.05f ||
-        P.CrouchCapsuleHalfHeightM > P.StandingCapsuleHalfHeightM || P.CharacterMassKg < 5.0f ||
-        P.WalkSpeedMps < 0.1f || P.SprintSpeedMps < P.WalkSpeedMps || P.MaxStepHeightM < 0.0f ||
-        P.StickToFloorStepDownM < 0.0f || P.PerchRadiusM < 0.0f || P.PerchRadiusM > P.CapsuleRadiusM) {
+bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+    if (Candidate.CapsuleRadiusM < 0.08f || Candidate.StandingCapsuleHalfHeightM < 0.10f ||
+        Candidate.CrouchCapsuleHalfHeightM < 0.05f ||
+        Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM || Candidate.CharacterMassKg < 5.0f ||
+        Candidate.WalkSpeedMps < 0.1f || Candidate.SprintSpeedMps < Candidate.WalkSpeedMps ||
+        Candidate.MaxStepHeightM < 0.0f || Candidate.StickToFloorStepDownM < 0.0f || Candidate.PerchRadiusM < 0.0f ||
+        Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
         OutError = "character_tuning constraints violated";
         return false;
     }

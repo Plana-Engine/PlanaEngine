@@ -167,10 +167,11 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     return Descriptor;
 }
 
-bool CameraTuningTraits::Validate(const Params& P, std::string& OutError) {
-    if (P.ArmLengthM <= 0.2f || P.ProbeSphereRadiusM <= 0.02f || P.MinWallClearanceDistanceM <= 0.05f ||
-        P.PitchMinDeg >= P.PitchMaxDeg || P.BaseFovDeg < core::Degrees{20.0f} || P.BaseFovDeg > core::Degrees{130.0f} ||
-        P.MaxSpeedFovDeg < P.BaseFovDeg || P.MaxSpeedFovDeg > core::Degrees{140.0f}) {
+bool CameraTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+    if (Candidate.ArmLengthM <= 0.2f || Candidate.ProbeSphereRadiusM <= 0.02f ||
+        Candidate.MinWallClearanceDistanceM <= 0.05f || Candidate.PitchMinDeg >= Candidate.PitchMaxDeg ||
+        Candidate.BaseFovDeg < core::Degrees{20.0f} || Candidate.BaseFovDeg > core::Degrees{130.0f} ||
+        Candidate.MaxSpeedFovDeg < Candidate.BaseFovDeg || Candidate.MaxSpeedFovDeg > core::Degrees{140.0f}) {
         OutError = "camera_tuning constraints violated (arm/probe/pitch/FOV bounds)";
         return false;
     }

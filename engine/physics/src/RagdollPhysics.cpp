@@ -397,10 +397,11 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
     return Descriptor;
 }
 
-bool RagdollTuningTraits::Validate(const Params& P, std::string& OutError) {
-    if (P.TotalMassKg < 10.0f || P.PelvisRadiusM < 0.03f || P.TorsoRadiusM < 0.03f || P.HeadRadiusM < 0.03f ||
-        P.UpperArmRadiusM < 0.02f || P.LowerArmRadiusM < 0.02f || P.UpperLegRadiusM < 0.02f ||
-        P.LowerLegRadiusM < 0.02f || P.SettleLinearSpeedMps <= 0.0f || P.GetUpDurationSec <= 0.0f) {
+bool RagdollTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+    if (Candidate.TotalMassKg < 10.0f || Candidate.PelvisRadiusM < 0.03f || Candidate.TorsoRadiusM < 0.03f ||
+        Candidate.HeadRadiusM < 0.03f || Candidate.UpperArmRadiusM < 0.02f || Candidate.LowerArmRadiusM < 0.02f ||
+        Candidate.UpperLegRadiusM < 0.02f || Candidate.LowerLegRadiusM < 0.02f ||
+        Candidate.SettleLinearSpeedMps <= 0.0f || Candidate.GetUpDurationSec <= 0.0f) {
         OutError = "ragdoll_tuning constraints violated";
         return false;
     }
