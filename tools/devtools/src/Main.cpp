@@ -4,8 +4,10 @@
 #include <vector>
 
 #include "plana/devtools/DevToolsApp.h"
+#include "plana/platform/CrashHandler.h"
 
 int main(int Argc, char** Argv) {
+    plana::platform::InstallCrashHandler();
     try {
         std::vector<std::string_view> Args;
         if (Argc > 1) {

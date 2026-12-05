@@ -4,6 +4,10 @@ include(Catch)
 add_executable(plana_test_fake_acp_agent FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
 
+# Crashes on purpose for TestCrashHandler.cpp.
+add_executable(plana_test_crash_probe CrashProbe.cpp)
+target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
+
 add_executable(plana_tests
     TestAgentIpcAndMcp.cpp
     TestAiChat.cpp
@@ -22,6 +26,7 @@ add_executable(plana_tests
     TestMovieWriter.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
+    TestCrashHandler.cpp
     TestCoreReflection.cpp
     TestFramePacer.cpp
     TestDevToolsOverlay.cpp
@@ -88,6 +93,7 @@ target_compile_definitions(plana_tests
         PLANA_TEST_MOTION_BASELINE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/motion_quality_baseline.json"
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
+        PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
@@ -114,7 +120,7 @@ target_link_libraries(plana_tests
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
-add_dependencies(plana_tests plana_test_fake_acp_agent)
+add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)

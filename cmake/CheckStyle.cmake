@@ -287,6 +287,8 @@ set(EXTERNAL_NAMES
     "TracyCZoneCtx"  # Tracy
     "MultiByteToWideChar" "WideCharToMultiByte" "InitializeProcThreadAttributeList" "UpdateProcThreadAttribute"
     "DeleteProcThreadAttributeList" "WinSock2"  # Win32
+    "DbgHelp" "WinDbg" "SymFromAddr" "SymGetLineFromAddr64" "MaxNameLen" "AddrPC" "AddrFrame" "AddrStack"
+    "AddrModeFlat"  # Win32 debug help library (platform/src/CrashHandler.cpp)
     "RelWithDebInfo"  # CMake build type
     "UniVRM"  # VRM's Unity importer
 )
