@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -552,6 +553,12 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
              "games/third_person_sample/content/particles/goal_sparkles.particle.json",
+             "content/particles/benchmark_fountain.particle.json",
+             "content/particles/showcase/campfire.particle.json",
+             "content/particles/showcase/welding_sparks.particle.json",
+             "content/particles/showcase/magic_aura.particle.json",
+             "content/particles/showcase/steam_vent.particle.json",
+             "content/particles/showcase/dust_motes.particle.json",
          }) {
         INFO(Relative);
         std::ifstream File(GetContentDirectory().parent_path() / Relative);
@@ -1008,4 +1015,40 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+}
+
+TEST_CASE("Particles: the particle showcase scene draws every effect", "[particles][render][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-particle-showcase";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/particle_showcase.scene.json";
+    Config.Window.Width = 640;
+    Config.Window.Height = 360;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    Config.EnableHotReload = false;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
+    }
+    // Two seconds, so the smoke and steam have risen.
+    for (int Frame = 0; Frame < 120; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+    (void)test::SaveTestImage("particle_showcase", Image);
+
+    // Every effect file loaded and its particles are alive on the GPU (counted a few frames late).
+    const nlohmann::json Particles = Engine.Inspect()["particles"];
+    CHECK(Particles["instances"].size() == 5u);
+    for (const nlohmann::json& Instance : Particles["instances"]) {
+        INFO(Instance["effect_path"].get<std::string>());
+        CHECK(Instance["live_particles"].get<u64>() > 0u);
+    }
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }

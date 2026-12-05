@@ -9,6 +9,8 @@ The build cooks every PNG there to the texture key engine://particles/textures/<
 - muzzle_flash.png: a star-shaped flash with a hot core.
 - debris_chunk.png: an irregular rock chip with faceted shading.
 - sparkle_star.png: a four-point glint.
+- flame_4x4.png: 16-frame flipbook (4 x 4) of a flickering flame tongue, white-hot at the base (the particle color
+  tints it).
 
 Run from the repository root: python scripts/build_particle_textures.py
 The output is deterministic (fixed seeds), so running it again rewrites the same files.
@@ -187,12 +189,43 @@ def sparkle_star(size=64):
     return size, size, pixels
 
 
+def flame_flipbook(cell=128, columns=4, rows=4):
+    width = cell * columns
+    height = cell * rows
+    pixels = new_image(width, height)
+    frames = columns * rows
+    for frame in range(frames):
+        # The noise scrolls up by one period over the loop, so the last frame flows into the first.
+        phase = frame / frames
+        origin_x = (frame % columns) * cell
+        origin_y = (frame // columns) * cell
+        for y in range(cell):
+            up = 1.0 - (y + 0.5) / cell  # 0 = bottom, 1 = top
+            for x in range(cell):
+                across = (x + 0.5) / cell * 2.0 - 1.0
+                angle = phase * math.tau
+                wobble = (fbm(31, across * 1.5 + math.cos(angle) * 0.6, up * 2.5 - phase * 2.5, octaves=3) - 0.5) * 0.5
+                bent = across + wobble * up
+                # Teardrop: round base, widest a quarter of the way up, narrowing to a tip at the top.
+                if up < 0.25:
+                    half_width = 0.5 * math.sqrt(max(0.0, 1.0 - ((0.25 - up) / 0.25) ** 2))
+                else:
+                    half_width = 0.5 * ((1.0 - up) / 0.75) ** 0.9
+                body = 1.0 - smoothstep(half_width * 0.35, half_width + 0.02, abs(bent))
+                tongues = fbm(43, across * 3.0 + math.sin(angle) * 0.8, up * 4.0 - phase * 4.0, octaves=3)
+                alpha = body * smoothstep(0.2, 0.6, tongues + 0.7 * (1.0 - up))
+                hot = smoothstep(0.85, 0.05, up) * math.exp(-((bent / (0.6 * half_width + 0.05)) ** 2))
+                put(pixels, width, origin_x + x, origin_y + y, 1.0, 0.75 + 0.25 * hot, 0.45 + 0.55 * hot, alpha)
+    return width, height, pixels
+
+
 TEXTURES = {
     "smoke_puff_4x4.png": smoke_puff_flipbook,
     "spark_streak.png": spark_streak,
     "muzzle_flash.png": muzzle_flash,
     "debris_chunk.png": debris_chunk,
     "sparkle_star.png": sparkle_star,
+    "flame_4x4.png": flame_flipbook,
 }
 
 
