@@ -283,20 +283,6 @@ if(PLANA_ENABLE_COVERAGE)
     add_link_options(--coverage)
 endif()
 
-# Mutation testing (Clang + Mull, CI only: scripts/ci/mutation_changed_lines.py). The Mull plugin plants mutants in
-# Plana's own code (not third-party code), on the lines the pull request changes (mull.yml gitDiffRef); clang's
-# profile coverage lets mull-runner skip mutants no test reaches.
-set(PLANA_MULL_PLUGIN "" CACHE FILEPATH "Mull IR frontend plugin; non-empty builds Plana targets for mutation testing")
-if(NOT PLANA_MULL_PLUGIN STREQUAL "")
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        message(FATAL_ERROR "PLANA_MULL_PLUGIN needs Clang (use the headless-mutation preset).")
-    endif()
-    target_compile_options(plana_compiler_options INTERFACE
-        "-fpass-plugin=${PLANA_MULL_PLUGIN}" -g -grecord-command-line -fprofile-instr-generate -fcoverage-mapping
-    )
-    target_link_options(plana_compiler_options INTERFACE -fprofile-instr-generate)
-endif()
-
 # ------------------------------------------------------------------------------
 # External Dependencies
 # ------------------------------------------------------------------------------
