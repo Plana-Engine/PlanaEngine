@@ -26,6 +26,7 @@ namespace plana::platform {
 class VirtualFileSystem;
 class FileWatcher;
 class InputActionMap;
+struct ResolvedInputActions;
 }  // namespace plana::platform
 
 namespace plana::asset {
@@ -380,6 +381,32 @@ public:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
+    // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
+    // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.
+    [[nodiscard]] bool BuildInputRecording(nlohmann::json& OutRecording, std::string& OutError);
+    // Puts the recording's start state back (tuning, the scene with its unsaved changes as they were, tick number,
+    // world seed; current unsaved scene changes are dropped like scene.reload) and from the next frame feeds the
+    // recorded ticks instead of live input. Ticks before the last WatchLastSec run fast without sound (a negative
+    // value plays everything at the play speed). Live pause and single steps still work. At the end the simulation
+    // pauses and InspectReplay reports whether the state matches the recording's end. OutResult: tick counts and
+    // warnings (e.g. changes made during the recording that a replay does not repeat).
+    [[nodiscard]] bool StartReplay(
+        const nlohmann::json& Recording,
+        f64 WatchLastSec,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    // Stops feeding recorded input; live input drives the following ticks.
+    void StopReplay() noexcept;
+    [[nodiscard]] bool IsReplayActive() const noexcept;
+    // {"phase": "idle" | "playing" | "finished" | "stopped", "tick", "tick_count", "result": {...}}.
+    [[nodiscard]] nlohmann::json InspectReplay() const;
+    // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose, without what changes per
+    // rendered frame instead of per tick (components written by RenderSync systems, the "FreeCamera" viewer).
+    // Equal hashes mean the same simulation state within one build and platform.
+    [[nodiscard]] std::string ComputeSimulationStateHash() const;
+
     // The camera the renderer uses: the first Primary camera, else the first camera (invalid when there is none).
     [[nodiscard]] world::EntityId FindActiveCamera();
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
@@ -429,6 +456,22 @@ private:
     // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
     void StepTimelines();
     void ReleaseTimelines();
+
+    // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
+    [[nodiscard]] bool LoadSceneJson(
+        std::string_view LogicalPath,
+        const nlohmann::json& Root,
+        std::string Text,
+        std::string& OutError
+    );
+    // Input recording and replay steps of the fixed-tick loop (RuntimeReplay.cpp).
+    void BeginInputRecording();
+    void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
+    [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
+    [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
+    // Replaces the tick's actions (keeping KnownNames) and game time with the next recorded tick.
+    void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
+    void FinishReplayIfDone();
 
     // All runtime state lives in Impl (RuntimeImpl.h) so this header does not pull in every subsystem.
     struct Impl;

@@ -46,6 +46,11 @@ public:
     void Clear() noexcept {
         Entities.clear();
     }
+    // Counts every Record* call since construction; Clear() keeps it. A changed count means the world was edited
+    // (the input recording notes it: a replay does not repeat edits made after it started).
+    [[nodiscard]] u64 GetRecordCount() const noexcept {
+        return RecordCount;
+    }
 
     // Applies every change to a parsed .scene.json (entities matched by "uuid"). An edited entity that is
     // neither in the file nor spawned through this set (e.g. spawned by a game system) is left out and
@@ -67,6 +72,7 @@ private:
     };
 
     std::map<core::Uuid, EntityEdits> Entities;
+    u64 RecordCount = 0;
 };
 
 }  // namespace plana::world

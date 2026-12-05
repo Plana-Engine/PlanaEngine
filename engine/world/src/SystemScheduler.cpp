@@ -382,6 +382,19 @@ std::vector<std::string> SystemScheduler::GetStageOrder(SystemStage Stage) const
     return Names;
 }
 
+std::vector<std::string> SystemScheduler::GetStageWrites(SystemStage Stage) const {
+    std::vector<std::string> Writes;
+    for (const SystemEntry& Entry : Systems) {
+        if (Entry.Description.Stage == Stage) {
+            Writes.insert(Writes.end(), Entry.Description.Writes.begin(), Entry.Description.Writes.end());
+        }
+    }
+    std::ranges::sort(Writes);
+    const auto Duplicates = std::ranges::unique(Writes);
+    Writes.erase(Duplicates.begin(), Duplicates.end());
+    return Writes;
+}
+
 nlohmann::json SystemScheduler::Inspect() const {
     nlohmann::json Stages = nlohmann::json::object();
     for (usize StageIndex = 0; StageIndex < StageCount; ++StageIndex) {
