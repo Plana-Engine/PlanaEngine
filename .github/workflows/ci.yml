@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      review_movies: ${{ steps.filter.outputs.review_movies }}
     steps:
       - name: Checkout repository
         if: github.event_name == 'pull_request'
@@ -43,6 +44,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           code=true
+          # Review movies (tests tagged [review_movie], ARCHITECTURE 3.6 Offline Movie Output) take minutes on
+          # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
+          review_movies=false
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            review_movies=true
+          fi
           if [ "$EVENT_NAME" = "pull_request" ]; then
             if changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
               echo "Changed files:"
@@ -51,12 +58,18 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/(TestMotionQuality\.cpp|TestMotionReviewMovies\.cpp|ThirdPersonMotionScenarios\.h|motion_quality_baseline\.json)'
+              if echo "$changed" | grep -Eq "$motion_paths"; then
+                review_movies=true
+              fi
             else
               echo "::warning::git diff failed; running the full build."
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "review_movies=$review_movies" >> "$GITHUB_OUTPUT"
           echo "Run C++ build and tests: $code"
+          echo "Render review movies: $review_movies"
 
   format:
     name: clang-format
@@ -242,6 +255,9 @@ jobs:
       # Visual tests save the frames they compare here (tests/TestGpu.h SaveTestImage); uploaded below for review.
       # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
+      # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
+      # uploaded below.
+      PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-release' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
@@ -408,6 +424,45 @@ jobs:
         with:
           name: test-images
           path: scratch/test-images/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
+      # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines
+      # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
+      - name: Encode review movies
+        id: review-movies
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        run: |
+          root="$PLANA_REVIEW_MOVIE_DIR"
+          if [ ! -d "$root" ]; then
+            echo "No review movies were rendered."
+            exit 0
+          fi
+          sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
+          out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
+          mkdir -p "$out"
+          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
+          fi
+          if [ -f "$root/stage_timeline/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"
+          fi
+          ls -la "$out"
+          for movie in "$out"/*.mp4; do
+            name=$(basename "$movie")
+            echo "::group::base64 $name"
+            base64 -w 60000 "$movie" | sed "s/^/REVIEW_MOVIE64 $name /"
+            echo "::endgroup::"
+          done
+
+      - name: Upload review movies
+        if: ${{ !cancelled() && steps.review-movies.conclusion == 'success' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-movies
+          path: scratch/review-movies-mp4/
           if-no-files-found: ignore
           retention-days: 7
 

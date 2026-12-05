@@ -20,6 +20,7 @@ add_executable(plana_tests
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
     TestMovieWriter.cpp
+    TestMotionReviewMovies.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
     TestCoreReflection.cpp
