@@ -1,5 +1,4 @@
 add_library(plana_runtime STATIC
-    src/CameraRigSystem.cpp
     src/HumanoidRuntimeBridge.cpp
     src/RenderLookTuning.cpp
     src/RenderSync.cpp

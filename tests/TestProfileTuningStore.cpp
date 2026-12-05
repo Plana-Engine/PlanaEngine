@@ -3,9 +3,9 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/VehicleComponents.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 
 // world::ProfileTuningStore is exercised through its real instantiations so each policy knob is
@@ -73,7 +73,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
 }
 
 TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
-    plana::runtime::CameraTuningStore Store;
+    plana::gameplay::CameraTuningStore Store;
     std::string Error;
 
     CHECK(Store.ToJson().at("schema_version") == 2);

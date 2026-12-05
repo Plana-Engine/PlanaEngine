@@ -132,7 +132,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Animator.PlaybackSpeed",
     "Animator.LocalMoveVelocity",
     "Animator.LocalMoveIntent",
-    "Animator.StateBlendDuration",
     "FootPlacement.PelvisInterpSpeed",
     "FootPlacement.BlendOutSpeed",
     "FootPlacement.LeftFootTargetModel",
@@ -155,7 +154,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Expression.Ee",
     "Expression.Oh",
     "SocketAttachment.LocalOffset",
-    "AnimationRuntime.StateTransitionElapsed",
 });
 
 // "MaxSteerAngleDeg" -> {"Max", "Steer", "Angle", "Deg"}; digits stay on their word ("Mps2", "Ev100").

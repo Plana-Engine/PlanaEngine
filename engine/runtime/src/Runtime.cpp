@@ -49,7 +49,7 @@ const char* FrameStageToString(FrameStage Stage) noexcept {
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationSystem::RegisterComponents(TargetWorld);
-    CameraRigSystem::RegisterComponents(TargetWorld);
+    gameplay::CameraRigSystem::RegisterComponents(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -296,7 +296,7 @@ const world::SystemScheduler& Runtime::GetSystems() const noexcept {
     return Self->Systems;
 }
 
-CameraRigSystem& Runtime::GetCameraRig() noexcept {
+gameplay::CameraRigSystem& Runtime::GetCameraRig() noexcept {
     return Self->CameraRig;
 }
 
@@ -324,7 +324,7 @@ const EnvironmentLookStore& Runtime::GetEnvironmentLook() const noexcept {
     return Self->EnvironmentLook;
 }
 
-const CameraRigSystem& Runtime::GetCameraRig() const noexcept {
+const gameplay::CameraRigSystem& Runtime::GetCameraRig() const noexcept {
     return Self->CameraRig;
 }
 

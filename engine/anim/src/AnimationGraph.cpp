@@ -461,6 +461,12 @@ const AnimationGraphProfile* AnimationGraphStore::FindProfile(std::string_view P
     return nullptr;
 }
 
+bool AnimationGraphStore::HasProfile(std::string_view ProfileName) const noexcept {
+    return std::ranges::any_of(Profiles, [&](const auto& Entry) {
+        return Entry.first == ProfileName;
+    });
+}
+
 nlohmann::json AnimationGraphStore::Inspect() const {
     nlohmann::json ProfilesJson = nlohmann::json::object();
     for (const auto& [Key, Profile] : Profiles) {

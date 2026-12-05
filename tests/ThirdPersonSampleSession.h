@@ -14,11 +14,11 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -75,7 +75,7 @@ public:
     // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).
     void SetCamera(f32 YawDeg, f32 PitchDeg) {
         const world::EntityId Camera = Engine.GetWorld().FindEntityByName("PlayerCamera");
-        auto* Rig = Engine.GetWorld().TryGet<runtime::ThirdPersonCameraComponent>(Camera);
+        auto* Rig = Engine.GetWorld().TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
         REQUIRE(Rig != nullptr);
         Rig->OrbitYawDeg = core::Degrees{YawDeg};
         Rig->OrbitPitchDeg = core::Degrees{PitchDeg};

@@ -90,7 +90,7 @@ void Runtime::RegisterCoreTuningDomains() {
         "engine://config/humanoid_ragdoll.ragdoll.json",
         Self->Physics.GetRagdollTuning()
     );
-    world::RegisterProfiledTuningDomain<CameraTuningStore, CameraTuningParams>(
+    world::RegisterProfiledTuningDomain<gameplay::CameraTuningStore, gameplay::CameraTuningParams>(
         Self->TuningRegistry,
         "camera",
         "Camera Rig Tuning",
