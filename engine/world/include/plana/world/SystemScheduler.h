@@ -49,7 +49,7 @@ using SystemFunction = std::function<void(SystemContext&)>;
 // Declarative system registration. Order inside a stage comes only from After/Before (names of
 // other systems); ties keep registration order, so the schedule is deterministic.
 struct SystemDescription {
-    // Unique "<module>.<system>" name, e.g. "physics.step" or "vehicle_sandbox.enter_exit".
+    // Unique "<module>.<system>" name, e.g. "physics.step" or "first_person_sample.fire_projectiles".
     std::string Name{};
     SystemStage Stage = SystemStage::PrePhysics;
     // Systems that must run earlier. A name in an earlier stage is already satisfied; a later stage is an error.
@@ -76,7 +76,7 @@ public:
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
     [[nodiscard]] bool AddSystem(SystemDescription Description, std::string& OutError);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
-    // Removes every system whose name starts with Prefix (e.g. "vehicle_sandbox."). Returns the count.
+    // Removes every system whose name starts with Prefix (e.g. "first_person_sample."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
     [[nodiscard]] bool SetSystemEnabled(std::string_view Name, bool Enabled);
 
