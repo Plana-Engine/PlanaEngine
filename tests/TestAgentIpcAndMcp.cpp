@@ -1481,6 +1481,7 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"][0]["level"] == "WARN");
         CHECK(Result["lines"][0]["category"] == "AgentLogTest");
         CHECK(Result["lines"][0]["message"] == "log read marker 42");
+        CHECK_FALSE(Result["lines"][0].contains("system"));  // logged outside any scheduled system
         CHECK(Result["lines"][0]["source"].get<std::string>().starts_with("TestAgentIpcAndMcp.cpp:"));
         const std::uint64_t Last = Result["last_sequence"].get<std::uint64_t>();
 

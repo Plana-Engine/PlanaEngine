@@ -25,6 +25,12 @@ core::Quat MatrixRotation(const core::Mat4& Matrix) noexcept {
     return core::SafeNormalizeQuat(glm::quat_cast(glm::mat3{X, Y, Z}));
 }
 
+// Angle wrapped into [-pi, pi].
+f32 WrapTurn(f32 AngleRad) noexcept {
+    const f32 TwoPi = 2.0f * std::numbers::pi_v<f32>;
+    return AngleRad - TwoPi * std::round(AngleRad / TwoPi);
+}
+
 core::Vec3 MatrixPosition(const core::Mat4& Matrix) noexcept {
     return core::Vec3{Matrix[3]};
 }
@@ -38,6 +44,60 @@ core::Vec3 ToRootFrame(const MotionRoot& Root, const core::Vec3& ModelVector) no
         ModelVector.y,
         -Sin * ModelVector.x + Cos * ModelVector.z,
     };
+}
+
+// Root path of a clip with the gait wobble filtered out: the hips sway sideways and turn back and forth every step,
+// and a root that followed them would swing the whole body (and the planted foot) around the capsule. Centered
+// Gaussian over SigmaSec (edges repeat the end sample), so the path keeps its timing.
+std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 SampleRateHz) {
+    constexpr f32 PositionSigmaSec = 0.2f;
+    constexpr f32 YawSigmaSec = 0.25f;
+    const usize Count = Roots.size();
+    if (Count < 3) {
+        return Roots;
+    }
+    std::vector<f32> Yaws(Count);
+    Yaws[0] = Roots[0].YawRad;
+    for (usize Sample = 1; Sample < Count; ++Sample) {
+        Yaws[Sample] = Yaws[Sample - 1] + WrapTurn(Roots[Sample].YawRad - Roots[Sample - 1].YawRad);
+    }
+    auto Kernel = [&](f32 SigmaSec) {
+        const f32 SigmaSamples = std::max(0.5f, SigmaSec * SampleRateHz);
+        const auto Radius = static_cast<i64>(std::ceil(SigmaSamples * 3.0f));
+        std::vector<f32> Weights(static_cast<usize>(2 * Radius + 1));
+        f32 Sum = 0.0f;
+        for (i64 Offset = -Radius; Offset <= Radius; ++Offset) {
+            const f32 Ratio = static_cast<f32>(Offset) / SigmaSamples;
+            Weights[static_cast<usize>(Offset + Radius)] = std::exp(-0.5f * Ratio * Ratio);
+            Sum += Weights[static_cast<usize>(Offset + Radius)];
+        }
+        for (f32& Weight : Weights) {
+            Weight /= Sum;
+        }
+        return Weights;
+    };
+    const std::vector<f32> PositionKernel = Kernel(PositionSigmaSec);
+    const std::vector<f32> YawKernel = Kernel(YawSigmaSec);
+    auto At = [&](i64 Index) {
+        return static_cast<usize>(std::clamp<i64>(Index, 0, static_cast<i64>(Count) - 1));
+    };
+    std::vector<MotionRoot> Smoothed(Count);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        const auto Center = static_cast<i64>(Sample);
+        const i64 PositionRadius = static_cast<i64>(PositionKernel.size() / 2);
+        core::Vec3 Position{0.0f, 0.0f, 0.0f};
+        for (i64 Offset = -PositionRadius; Offset <= PositionRadius; ++Offset) {
+            Position +=
+                Roots[At(Center + Offset)].PositionM * PositionKernel[static_cast<usize>(Offset + PositionRadius)];
+        }
+        const i64 YawRadius = static_cast<i64>(YawKernel.size() / 2);
+        f32 Yaw = 0.0f;
+        for (i64 Offset = -YawRadius; Offset <= YawRadius; ++Offset) {
+            Yaw += Yaws[At(Center + Offset)] * YawKernel[static_cast<usize>(Offset + YawRadius)];
+        }
+        Smoothed[Sample] = MotionRoot{.PositionM = core::Vec3{Position.x, 0.0f, Position.z}, .YawRad = Yaw};
+    }
+    return Smoothed;
 }
 
 // Model-space joint positions and roots of one clip at the database rate (plus one trailing sample for velocity).
@@ -75,6 +135,7 @@ SampledClip SampleClipTrack(
         Track.RightFoot.push_back(MatrixPosition(Model[static_cast<usize>(Joints.RightFoot)]));
         Track.Roots.push_back(ComputeMotionRoot(Model[static_cast<usize>(Joints.Hips)], HipsBind));
     }
+    Track.Roots = SmoothRoots(Track.Roots, SampleRateHz);
     return Track;
 }
 
@@ -105,6 +166,45 @@ SampledClip ResampleTrack(const SampledClip& Source, f32 TimeScale) {
         );
     }
     return Track;
+}
+
+// Running gait per sample: both ankles clear of their planted height (5 cm above the clip's lowest) at once
+// somewhere within a quarter second. Walking always keeps one foot down.
+std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
+    const usize Count = Track.Hips.size();
+    std::vector<u8> Running(Count, 0);
+    if (Count == 0) {
+        return Running;
+    }
+    auto Lowest = [](const std::vector<core::Vec3>& Positions) {
+        f32 Value = std::numeric_limits<f32>::infinity();
+        for (const core::Vec3& Position : Positions) {
+            Value = std::min(Value, Position.y);
+        }
+        return Value;
+    };
+    constexpr f32 ClearanceM = 0.05f;
+    const f32 LeftPlanted = Lowest(Track.LeftFoot) + ClearanceM;
+    const f32 RightPlanted = Lowest(Track.RightFoot) + ClearanceM;
+    std::vector<u8> Flight(Count, 0);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        Flight[Sample] = (Track.LeftFoot[Sample].y > LeftPlanted && Track.RightFoot[Sample].y > RightPlanted) ? 1 : 0;
+    }
+    const auto Window = static_cast<usize>(std::lround(0.25f * SampleRateHz));
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        const usize Begin = Sample > Window ? Sample - Window : 0;
+        const usize End = std::min(Count, Sample + Window + 1);
+        Running[Sample] = std::any_of(
+                              Flight.begin() + static_cast<std::ptrdiff_t>(Begin),
+                              Flight.begin() + static_cast<std::ptrdiff_t>(End),
+                              [](u8 Value) {
+                                  return Value != 0;
+                              }
+                          )
+            ? 1
+            : 0;
+    }
+    return Running;
 }
 
 // Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
@@ -300,6 +400,7 @@ MotionDatabase BuildMotionDatabase(
             Database.SampleRateHz,
             Database.HipsBindModelRotation
         );
+        Database.SourceRoots.push_back(Source.Roots);
         for (const MotionPlaybackVariant& Variant : UsedVariants) {
             const auto DatabaseClip = static_cast<u32>(Database.Clips.size());
             Database.Clips.push_back(
@@ -313,7 +414,9 @@ MotionDatabase BuildMotionDatabase(
             if (Track.Hips.size() <= HorizonSamples + 1) {
                 continue;
             }
+            const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
             for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
+                Database.FrameRunning.push_back(Running[Sample]);
                 Database.Frames.push_back(
                     MotionDatabaseFrame{
                         .ClipIndex = DatabaseClip,
@@ -388,12 +491,28 @@ void BuildMotionQuery(
     }
 }
 
-f32 MotionFrameCost(const MotionDatabase& Database, std::span<const f32> Query, usize FrameIndex) noexcept {
+namespace {
+
+f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
+    if (Gait.Running < 0 || FrameIndex >= Database.FrameRunning.size()) {
+        return 0.0f;
+    }
+    return std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running) ? 0.0f : Gait.MismatchCost;
+}
+
+}  // namespace
+
+f32 MotionFrameCost(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex,
+    const MotionGaitQuery& Gait
+) noexcept {
     if (FrameIndex >= Database.Frames.size() || Query.size() != MotionFeatureCount) {
         return std::numeric_limits<f32>::infinity();
     }
     const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
-    f32 Cost = 0.0f;
+    f32 Cost = GaitCost(Database, FrameIndex, Gait);
     for (usize Column = 0; Column < MotionFeatureCount; ++Column) {
         const f32 Delta = Query[Column] - Row[Column];
         Cost += Delta * Delta;
@@ -406,7 +525,8 @@ MotionSearchResult SearchMotionDatabase(
     std::span<const f32> Query,
     i64 ExcludeClipIndex,
     f32 ExcludeTimeSec,
-    f32 ExcludeWindowSec
+    f32 ExcludeWindowSec,
+    const MotionGaitQuery& Gait
 ) {
     MotionSearchResult Best{.FrameIndex = -1, .Cost = std::numeric_limits<f32>::infinity()};
     if (Query.size() != MotionFeatureCount) {
@@ -420,7 +540,7 @@ MotionSearchResult SearchMotionDatabase(
         }
         // Stop summing once this frame cannot win (the result is the same; most frames end early).
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
-        f32 Cost = 0.0f;
+        f32 Cost = GaitCost(Database, Frame, Gait);
         for (usize Column = 0; Column < MotionFeatureCount && Cost < Best.Cost; ++Column) {
             const f32 Delta = Query[Column] - Row[Column];
             Cost += Delta * Delta;
@@ -430,6 +550,21 @@ MotionSearchResult SearchMotionDatabase(
         }
     }
     return Best;
+}
+
+MotionRoot SampleMotionRoot(const MotionDatabase& Database, u32 SourceIndex, f32 TimeSec) noexcept {
+    if (SourceIndex >= Database.SourceRoots.size() || Database.SourceRoots[SourceIndex].empty()) {
+        return MotionRoot{};
+    }
+    const std::vector<MotionRoot>& Roots = Database.SourceRoots[SourceIndex];
+    const f32 At = std::clamp(TimeSec * Database.SampleRateHz, 0.0f, static_cast<f32>(Roots.size() - 1));
+    const usize Low = std::min(Roots.size() - 1, static_cast<usize>(At));
+    const usize High = std::min(Roots.size() - 1, Low + 1);
+    const f32 Alpha = At - static_cast<f32>(Low);
+    return MotionRoot{
+        .PositionM = glm::mix(Roots[Low].PositionM, Roots[High].PositionM, Alpha),
+        .YawRad = Roots[Low].YawRad + WrapTurn(Roots[High].YawRad - Roots[Low].YawRad) * Alpha,
+    };
 }
 
 i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept {

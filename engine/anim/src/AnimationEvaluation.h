@@ -168,6 +168,10 @@ struct EvaluationWorkItem {
     const CrouchPoseComponent* Crouch = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
+    // Motion matching root follow this tick: the shown root's offset from the capsule (model frame) and its turn.
+    bool HasRootOffset = false;
+    core::Vec3 RootOffsetModelM{0.0f, 0.0f, 0.0f};
+    f32 RootYawOffsetRad = 0.0f;
     core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
     LookAtIkComponent* LookAtComponent = nullptr;
     HandIkComponent* HandComponent = nullptr;

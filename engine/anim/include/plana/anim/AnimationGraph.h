@@ -77,6 +77,23 @@ struct MotionMatchingDescription {
     f32 TurnHalfLifeSec = 0.3f;
     // How far ahead the capsule's acceleration is extrapolated to predict where it is heading.
     f32 AccelerationLookaheadSec = 0.3f;
+    // Predict the path toward the input direction (velocity and facing), not only from the capsule's current motion.
+    bool PredictFromIntent = false;
+    // Root follow (0 = off): the character's shown root moves by the clip's own root motion, so a planted foot stays
+    // planted, and is pulled back onto the capsule with these half-lives; it never strays farther than the limits.
+    f32 RootFollowHalfLifeSec = 0.0f;
+    f32 RootYawFollowHalfLifeSec = 0.0f;
+    f32 MaxRootOffsetM = 0.3f;
+    f32 MaxRootYawOffsetDeg = 45.0f;
+    // Pull limit (0 = none): each tick the pull moves the root at most RootPullRatio times the clip's own motion
+    // (travel and turn), plus the idle rates while it barely moves.
+    f32 RootPullRatio = 0.0f;
+    f32 IdlePullSpeedMps = 0.1f;
+    f32 IdleYawPullDegPerSec = 20.0f;
+    // Gait (0 cost = off): wanted speeds above RunSpeedMps ask for running frames, below it for walking ones; a frame
+    // of the other gait costs GaitMismatchCost more.
+    f32 RunSpeedMps = 2.2f;
+    f32 GaitMismatchCost = 0.0f;
     MotionFeatureWeights Weights{};
 
     [[nodiscard]] bool IsEnabled() const noexcept {

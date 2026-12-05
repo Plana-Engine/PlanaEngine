@@ -2082,7 +2082,8 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
     if (!Contains.empty()) {
         std::erase_if(Read.Entries, [&Contains](const core::LogHistoryEntry& Entry) {
             return Entry.Message.find(Contains) == std::string::npos &&
-                Entry.Category.find(Contains) == std::string::npos;
+                Entry.Category.find(Contains) == std::string::npos &&
+                Entry.SystemName.find(Contains) == std::string::npos;
         });
         if (Read.Entries.size() > Limit) {
             Read.OmittedCount = Read.Entries.size() - Limit;
@@ -2102,6 +2103,10 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
         };
         if (!Entry.Source.empty()) {
             Line["source"] = Entry.Source;
+        }
+        if (!Entry.SystemName.empty()) {
+            Line["system"] = Entry.SystemName;
+            Line["tick"] = Entry.SimTick;
         }
         Lines.push_back(std::move(Line));
     }
@@ -2504,8 +2509,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
-                "after changing the game or rebuilding, since problems often show only in the log. contains "
-                "filters by text (message or category)",
+                "after changing the game or rebuilding, since problems often show only in the log. A line logged "
+                "inside a scheduled system also has system (its name) and tick (the simulation tick). contains "
+                "filters by text (message, category or system)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",

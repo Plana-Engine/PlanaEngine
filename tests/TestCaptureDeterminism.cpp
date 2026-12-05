@@ -1,18 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "plana/anim/AnimationSystem.h"
+#include "TestSimulationFingerprint.h"
 #include "plana/core/Log.h"
-#include "plana/core/Reflection.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
@@ -68,26 +65,6 @@ struct CaptureCase {
     return Script;
 }
 
-// Every reflected Inspectable field of every live entity (persistent fields and derived telemetry such as
-// velocities and animator state) plus each entity's evaluated model-space pose, which carries the hidden
-// animation and SpringBone state. nlohmann prints floats as shortest round-trip text, so equal strings mean
-// bit-equal values.
-[[nodiscard]] std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
-    const world::World& SimWorld = Engine.GetWorld();
-    nlohmann::json Entities = nlohmann::json::array();
-    for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
-        const std::span<const core::Mat4> Pose = Engine.GetAnimation().FindModelSpaceMatrices(Entity);
-        if (!Pose.empty()) {
-            std::vector<u32> PoseBits(Pose.size() * 16u);
-            std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntityJson["pose_bits"] = std::move(PoseBits);
-        }
-        Entities.push_back(std::move(EntityJson));
-    }
-    return Entities.dump();
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-capture-determinism";
@@ -136,7 +113,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
             }
         }
         CHECK(Captures == (Capture ? (FrameCount + CaptureEvery - 1u) / CaptureEvery : 0u));
-        OutFingerprint = FingerprintSimulationState(Engine);
+        OutFingerprint = test::FingerprintSimulationState(Engine);
         Engine.Shutdown();
         return true;
     };
@@ -148,17 +125,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     std::string Captured;
     REQUIRE(Run(true, Captured));
 
-    REQUIRE_FALSE(Reference.empty());
-    // Compare as text so a failure names the first differing entity/field instead of a hash.
-    const bool Identical = (Reference == Captured);
-    if (!Identical) {
-        const nlohmann::json RefJson = nlohmann::json::parse(Reference);
-        const nlohmann::json CapJson = nlohmann::json::parse(Captured);
-        const nlohmann::json Patch = nlohmann::json::diff(RefJson, CapJson);
-        const std::string PatchText = Patch.dump();
-        INFO("First differences (JSON Patch, reference -> captured): " << PatchText.substr(0, 2000));
-        CHECK(Identical);
-    }
+    test::CheckFingerprintsEqual(Reference, Captured, "reference -> captured");
 }
 
 }  // namespace

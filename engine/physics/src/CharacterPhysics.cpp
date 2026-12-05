@@ -86,6 +86,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
             .Field("GroundDecelerationMps2", &CharacterTuningParams::GroundDecelerationMps2)
             .Field("AirControlAccelerationMps2", &CharacterTuningParams::AirControlAccelerationMps2)
+            .Field("GroundTurnFrictionPerSec", &CharacterTuningParams::GroundTurnFrictionPerSec)
             .Field("JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
             .Field("CoyoteTimeSec", &CharacterTuningParams::CoyoteTimeSec)
             .Field("JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
@@ -681,6 +682,23 @@ void StepCharacters(
                    SurfaceTraction)
                 : Tuning.AirControlAccelerationMps2;
 
+            const f32 DesiredSpeedMps = glm::length(DesiredHorizontalVelocity);
+            const f32 SpeedMps = glm::length(RelativeHorizontal);
+            if (OnSupportedGround && Tuning.GroundTurnFrictionPerSec > 0.0f && DesiredSpeedMps > 1e-4f &&
+                SpeedMps > 1e-4f) {
+                // Turn the velocity toward the wanted direction at its current speed, so a turn keeps the pace. A
+                // reversal (more than about 100 degrees) is not swung around but braked by the acceleration below.
+                constexpr f32 MaxSwingRad = 1.75f;
+                const f32 TurnRad = std::atan2(
+                    RelativeHorizontal.z * DesiredHorizontalVelocity.x -
+                        RelativeHorizontal.x * DesiredHorizontalVelocity.z,
+                    glm::dot(RelativeHorizontal, DesiredHorizontalVelocity)
+                );
+                if (std::abs(TurnRad) < MaxSwingRad) {
+                    const f32 StepRad = TurnRad * std::min(1.0f, Tuning.GroundTurnFrictionPerSec * DeltaSec);
+                    RelativeHorizontal = glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * RelativeHorizontal;
+                }
+            }
             const core::Vec3 HorizontalDelta = DesiredHorizontalVelocity - RelativeHorizontal;
             const f32 HorizontalDeltaLength = glm::length(HorizontalDelta);
             const f32 MaxStepVelocity = AccelerationRate * DeltaSec;
