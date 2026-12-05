@@ -1040,25 +1040,6 @@
       }
     },
     {
-      "name": "GoalSparkles",
-      "tag": "Effect",
-      "uuid": "00000000-0000-4000-8000-000000000a19",
-      "components": {
-        "ParticleEffect": {
-          "effect_path": "game://particles/goal_sparkles.particle.json",
-          "enabled": true
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [0.0, 2.5, 12.0],
-          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
       "name": "Slope10Deg",
       "tag": "Course",
       "uuid": "00000000-0000-4000-8000-000000000a1a",
