@@ -311,7 +311,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     // Verify the AnimationSystem blend space (idle -> run) & SitDriving state transition.
     world::World World;
     anim::AnimationSystem AnimationSystem;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    std::string GraphError;
+    REQUIRE(AnimationSystem.GetGraphStore()
+                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
@@ -475,7 +477,9 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationSystem AnimationSystem;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    std::string GraphError;
+    REQUIRE(AnimationSystem.GetGraphStore()
+                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 

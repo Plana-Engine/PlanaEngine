@@ -244,6 +244,8 @@ jobs:
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
+      # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
+      PLANA_ENABLE_COVERAGE: ${{ matrix.preset == 'headless-debug' && 'ON' || 'OFF' }}
     steps:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
@@ -252,6 +254,10 @@ jobs:
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the coverage
+          # check compares against.
+          fetch-depth: 2
 
       - name: Read runner image version
         id: runner-image
@@ -384,6 +390,12 @@ jobs:
       - name: Configure, Build, and Test
         if: env.RUN_BUILD == 'true'
         run: cmake --workflow --preset ${{ matrix.preset }}
+
+      # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a
+      # pull request changes. The job summary lists the lines they miss.
+      - name: Changed-line coverage
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && github.event_name == 'pull_request'
+        run: bash scripts/ci/changed_line_coverage.sh build/headless-debug HEAD^1
 
       - name: Build cache statistics
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}

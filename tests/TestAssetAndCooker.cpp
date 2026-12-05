@@ -36,26 +36,6 @@ std::filesystem::path GetContentDirectory() {
 #endif
 }
 
-struct ScopedTemporaryDirectory {
-    std::filesystem::path Path;
-
-    explicit ScopedTemporaryDirectory(const std::string& Name)
-        : Path(plana::test::MakeUniqueTemporaryPath(Name)) {
-        std::error_code Ec;
-        std::filesystem::remove_all(Path, Ec);
-        std::filesystem::create_directories(Path, Ec);
-    }
-
-    ~ScopedTemporaryDirectory() {
-        try {
-            std::error_code Ec;
-            std::filesystem::remove_all(Path, Ec);
-        } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
-        }
-    }
-};
-
 }  // namespace
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
@@ -210,7 +190,7 @@ TEST_CASE(
     "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
     "[asset][cooker][m3]"
 ) {
-    ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
     const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
@@ -406,7 +386,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
 #if defined(PLANA_HAS_COOKER)
-    ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
     const std::filesystem::path Source = GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
     REQUIRE(std::filesystem::exists(Source));
     CHECK(plana::cooker::IsImageSourceExtension(".PNG"));
@@ -461,7 +441,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
     // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
-    ScopedTemporaryDirectory Temporary("plana_big_skeleton_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_big_skeleton_test");
     constexpr plana::u32 JointCount = 1200u;
     WriteJointSkinGltf(Temporary.Path, JointCount, true);
 
@@ -510,7 +490,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
     // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
-    ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");
     const plana::u32 JointCount = static_cast<plana::u32>(plana::asset::MaxSkeletonJoints) + 1u;
     WriteJointSkinGltf(Temporary.Path, JointCount, false);
 
@@ -531,7 +511,7 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
 }
 
 TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
-    ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -777,7 +757,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     using plana::asset::AssetManager;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();

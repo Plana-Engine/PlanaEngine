@@ -12,6 +12,7 @@
 #include "JoltHeaders.h"
 #include "JoltJobSystemAdapter.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Timer.h"
 #include "plana/core/Types.h"
@@ -78,7 +79,8 @@ public:
         : Surface(InSurface) {}
 
     [[nodiscard]] const char* GetDebugName() const override {
-        return SurfaceTypeToString(Surface);
+        // magic_enum names are null-terminated static strings.
+        return core::EnumName(Surface).data();
     }
 
     SurfaceType Surface = SurfaceType::Default;

@@ -698,7 +698,11 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationSystem Animation;
-    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    {
+        std::string GraphError;
+        REQUIRE(Animation.GetGraphStore()
+                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    }
 
     world::World World;
     anim::AnimationSystem::RegisterComponents(World);
@@ -787,7 +791,11 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationSystem Animation;
-    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    {
+        std::string GraphError;
+        REQUIRE(Animation.GetGraphStore()
+                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    }
 
     world::World World;
     anim::AnimationSystem::RegisterComponents(World);
@@ -864,7 +872,11 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationSystem Animation;
-    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    {
+        std::string GraphError;
+        REQUIRE(Animation.GetGraphStore()
+                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    }
     const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);
 

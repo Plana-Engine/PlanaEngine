@@ -35,26 +35,6 @@ namespace {
 #endif
 }
 
-struct ScopedTemporaryDirectory {
-    std::filesystem::path Path;
-
-    explicit ScopedTemporaryDirectory(const std::string& Name)
-        : Path(plana::test::MakeUniqueTemporaryPath(Name)) {
-        std::error_code Ec;
-        std::filesystem::remove_all(Path, Ec);
-        std::filesystem::create_directories(Path, Ec);
-    }
-
-    ~ScopedTemporaryDirectory() {
-        try {
-            std::error_code Ec;
-            std::filesystem::remove_all(Path, Ec);
-        } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
-        }
-    }
-};
-
 #if defined(PLANA_HAS_COOKER)
 void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usize ByteCount, plana::u8 PaddingByte) {
     const plana::usize Offset = Buffer.size();
@@ -607,7 +587,7 @@ TEST_CASE(
 
 #if defined(PLANA_HAS_COOKER)
     // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
-    ScopedTemporaryDirectory Temporary("plana_m5_vrm0_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_m5_vrm0_test");
     const std::filesystem::path Vrm0Path = Temporary.Path / "synthetic_vrm0.vrm";
     const std::filesystem::path CookedOutputDirectory = Temporary.Path / "cooked";
     {

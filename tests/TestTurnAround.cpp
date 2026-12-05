@@ -82,7 +82,11 @@ struct MannequinDriver {
         Jobs.Initialize(2);
         REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
         REQUIRE(Assets.Initialize(Vfs, Jobs));
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+        {
+            std::string GraphError;
+            REQUIRE(Animation.GetGraphStore()
+                        .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+        }
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         Entity = World.CreateEntity("Mannequin");
