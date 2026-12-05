@@ -3,6 +3,7 @@
 #include <string>
 
 #include "plana/core/Angle.h"
+#include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -64,6 +65,9 @@ struct AnimatorComponent {
     core::Vec2 LocalMoveVelocity{0.0f, 0.0f};
     // Direction the character is asked to go, same frame, length 0 (no input) to 1. Telemetry (not saved).
     core::Vec2 LocalMoveIntent{0.0f, 0.0f};
+    // The ground rules the character's mover follows (zero when nothing moves it by them): motion matching steps them
+    // forward to predict the path. Telemetry (not saved).
+    core::GroundMoveLimits LocalMoveLimits{};
     // A LocomotionState change plays the new state at once and fades out the offset to the old pose
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;

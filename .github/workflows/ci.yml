@@ -6,6 +6,10 @@ on:
   pull_request:
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
+  # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
+  # build cache), which also covers any input the clang-tidy cache key cannot see. 18:00 UTC = 03:00 KST.
+  schedule:
+    - cron: '0 18 * * *'
 
 permissions:
   contents: read
@@ -14,14 +18,16 @@ permissions:
 # running is not cancelled, but GitHub keeps only one pending run per group: when several PRs merge while a main
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
+# The nightly run has its own group, so a waiting main push never replaces it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides whether the C++ matrix must build. Only pull requests that touch nothing but docs/ and *.md files
   # skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
-  # skipping, so their required status checks are always reported.
+  # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
+  # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
   changes:
     name: Detect changes
     runs-on: ubuntu-24.04
@@ -163,14 +169,16 @@ jobs:
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs and dispatched runs start
-      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
-      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
+      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
+      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
+      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
+      # of the same runner image.
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -192,7 +200,7 @@ jobs:
         run: bash scripts/ci/build_cache_stats.sh
 
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -201,7 +209,7 @@ jobs:
           key: build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         shell: bash
         env:
@@ -250,6 +258,16 @@ jobs:
       - name: Skip build (docs-only change)
         if: env.RUN_BUILD != 'true'
         run: echo "Only docs/ or *.md files changed; skipping the C++ build and tests."
+
+      # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
+      # documents (doc-paths-exist). Run them here without a build, once, in this required job.
+      - name: Checkout repository (docs-only checks)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        uses: actions/checkout@v4
+
+      - name: Repository checks (docs-only change)
+        if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
+        run: bash scripts/ci/repository_checks.sh
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
@@ -363,14 +381,16 @@ jobs:
         if: env.RUN_BUILD == 'true'
         run: bash scripts/ci/configure_build_cache.sh
 
-      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs and dispatched runs start
-      # from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked again.
-      # Main pushes start empty: every file is compiled and checked from scratch (this also covers any input the
-      # clang-tidy cache key cannot see), and the result replaces the previous main entry of the same runner image.
+      # sccache objects + clang-tidy results (scripts/clang_tidy_cache.py). PRs, dispatched runs and main pushes
+      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
+      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
+      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
+      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
+      # of the same runner image.
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: env.RUN_BUILD == 'true' && github.event_name != 'push'
+        if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -412,7 +432,7 @@ jobs:
           retention-days: 7
 
       - name: Save build cache
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -421,7 +441,7 @@ jobs:
           key: build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && env.RUN_BUILD == 'true' && github.event_name == 'push' }}
+        if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
