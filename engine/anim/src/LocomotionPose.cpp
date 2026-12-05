@@ -642,9 +642,8 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Run.TurnAround.ElapsedSec += SafeDeltaSec;
     if (WasActive) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        const f32 GoalErrorRad = WrapAnglePi(
-            core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
-        );
+        const f32 GoalErrorRad =
+            WrapAnglePi(core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad);
         const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
             Run.TurnAround = TurnAroundState{};

@@ -307,8 +307,7 @@ bool CameraRigSystem::Step(
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.
             if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
-                const core::Degrees DesiredYawDeg =
-                    core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
+                const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
                 const core::Degrees DeltaYaw = WrapSignedDegrees(DesiredYawDeg - Rig.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
                 Rig.OrbitYawDeg = WrapSignedDegrees(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);

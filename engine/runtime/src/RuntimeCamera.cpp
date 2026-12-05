@@ -121,9 +121,8 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                     CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
                 // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
                 // +X (the entity's left), so turning right (mouse right) decreases yaw.
-                const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f)
-                    ? core::YawOf(CurrentForward)
-                    : std::atan2(CurrentRight.z, -CurrentRight.x);
+                const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
+                                                                         : std::atan2(CurrentRight.z, -CurrentRight.x);
 
                 constexpr f32 MaxPitch = glm::radians(89.0f);
                 const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);

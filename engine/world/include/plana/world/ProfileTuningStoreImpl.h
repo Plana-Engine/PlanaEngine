@@ -74,6 +74,8 @@ auto ProfileTuningStore<Traits>::GetProfile(std::string_view ProfileName) const 
         if (Found != Profiles.end()) {
             return Found->second;
         }
+        // An empty name means "the default profile"; any other name that is missing is a mistake worth a warning.
+        profile_tuning_detail::WarnUnknownProfileOnce(Traits::DomainKey(), ProfileName, DefaultProfileName);
     }
     const auto DefaultIt = Profiles.find(DefaultProfileName);
     if (DefaultIt != Profiles.end()) {
