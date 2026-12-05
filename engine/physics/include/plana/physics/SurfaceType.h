@@ -61,8 +61,10 @@ public:
     }
 
     [[nodiscard]] nlohmann::json ToJson() const;
+    // Replaces every surface from the file format (`schema_version` / `surfaces`).
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+    // Patches surfaces: a JSON object of surface name -> fields, never the file format.
+    [[nodiscard]] bool PatchFromJson(const nlohmann::json& SurfacePatch, std::string& OutError);
 
     [[nodiscard]] bool LoadFromFile(
         const platform::VirtualFileSystem& Vfs,

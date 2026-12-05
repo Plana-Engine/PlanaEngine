@@ -333,9 +333,10 @@ bool ReadSpawn(
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
-    static constexpr std::array<std::string_view, 3> Keys = {"rate_per_sec", "burst_count", "duration_sec"};
+    static constexpr std::array<std::string_view, 4> Keys =
+        {"rate_per_sec", "burst_count", "burst_interval_sec", "duration_sec"};
     if (!Spawn.is_object() || !CheckKeys(Context, Spawn, Where, Keys)) {
-        return Context.Fail(Where, R"(expected {"rate_per_sec", "burst_count", "duration_sec"})");
+        return Context.Fail(Where, R"(expected {"rate_per_sec", "burst_count", "burst_interval_sec", "duration_sec"})");
     }
     if (Spawn.contains("rate_per_sec") &&
         !ReadScalar(
@@ -357,8 +358,17 @@ bool ReadSpawn(
         !ReadNumber(Context, Spawn["duration_sec"], std::format("{}.duration_sec", Where), Emitter.DurationSec)) {
         return false;
     }
-    if (Emitter.SpawnRatePerSec < 0.0f || Emitter.DurationSec < 0.0f) {
-        return Context.Fail(Where, "rate_per_sec and duration_sec must be >= 0");
+    if (Spawn.contains("burst_interval_sec") &&
+        !ReadNumber(
+            Context,
+            Spawn["burst_interval_sec"],
+            std::format("{}.burst_interval_sec", Where),
+            Emitter.BurstIntervalSec
+        )) {
+        return false;
+    }
+    if (Emitter.SpawnRatePerSec < 0.0f || Emitter.DurationSec < 0.0f || Emitter.BurstIntervalSec < 0.0f) {
+        return Context.Fail(Where, "rate_per_sec, burst_interval_sec and duration_sec must be >= 0");
     }
     return true;
 }

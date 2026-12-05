@@ -195,6 +195,19 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
+// Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
+void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
+    f32 YawRad = std::atan2(Forward.x, Forward.z);
+    if (Motion.HasRootFollow) {
+        PositionM += Motion.RootOffsetM;
+        YawRad += Motion.RootYawOffsetRad;
+    }
+    RecordMotionRootHistory(Motion.History, PositionM, YawRad, SafeDeltaSec);
+}
+
 // With root follow, the pose is matched from where it is shown: the predicted path is moved into the shown root's
 // frame. Standing still, the shown root stays where the clip stopped: asking it to walk the leftover offset back to
 // the capsule would pick shuffling turn-on-spot frames instead of a calm stance, so the offset fades out as the
@@ -230,6 +243,9 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
     SeeTrajectoryFromShownRoot(Item, Trajectory);
+    if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
+        ReadMotionRootHistory(Motion.History, Trajectory);
+    }
 
     const bool ClipValid =
         Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
@@ -323,6 +339,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     UpdateMotionRootFollow(Item, SafeDeltaSec);
+    RecordShownRoot(Item, SafeDeltaSec);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
@@ -763,6 +780,7 @@ void SampleAnimationGraphPose(
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
         Run.MotionMatching.Active = false;
+        Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
     } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);

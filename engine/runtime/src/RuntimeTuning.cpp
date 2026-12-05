@@ -35,9 +35,10 @@ void Runtime::RegisterCoreTuningDomains() {
         EngineEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
             return Self->Tuning.LoadFromJson(Root, OutError);
         };
-        EngineEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
-            return Self->Tuning.PatchFromJson(Patch, OutError);
-        };
+        EngineEntry.PatchFromJsonFunction =
+            [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
+                return Self->Tuning.PatchFromJson(Patch, OutError);
+            };
         EngineEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->Tuning.LoadFromFile(VfsRef, Path, OutError);
@@ -130,9 +131,11 @@ void Runtime::RegisterCoreTuningDomains() {
         AnimationGraphEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
             return Self->Animation.GetGraphStore().LoadFromJsonString(Root.dump(), OutError);
         };
-        AnimationGraphEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
-            return Self->Animation.GetGraphStore().PatchFromJson(Patch, OutError);
-        };
+        AnimationGraphEntry.HasProfiles = true;
+        AnimationGraphEntry.PatchFromJsonFunction =
+            [this](const nlohmann::json& Patch, std::string_view ProfileName, std::string& OutError) {
+                return Self->Animation.GetGraphStore().PatchFromJson(Patch, OutError, ProfileName);
+            };
         AnimationGraphEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Animation.GetGraphStore().LoadFromFile(VfsRef, Path, OutError)) {
@@ -160,9 +163,10 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
             return Self->Animation.GetSpringBoneTuning().LoadFromJson(Root, OutError);
         };
-        SpringBoneEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
-            return Self->Animation.GetSpringBoneTuning().PatchFromJson(Patch, OutError);
-        };
+        SpringBoneEntry.PatchFromJsonFunction =
+            [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
+                return Self->Animation.GetSpringBoneTuning().PatchFromJson(Patch, OutError);
+            };
         SpringBoneEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Animation.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
@@ -199,9 +203,10 @@ void Runtime::RegisterCoreTuningDomains() {
         SurfacesEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
             return Self->Physics.GetSurfaces().LoadFromJson(Root, OutError);
         };
-        SurfacesEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
-            return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutError);
-        };
+        SurfacesEntry.PatchFromJsonFunction =
+            [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
+                return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutError);
+            };
         SurfacesEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutError);
@@ -233,9 +238,10 @@ void Runtime::RegisterCoreTuningDomains() {
         InputEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
             return Self->InputActions.LoadFromJson(Root, OutError);
         };
-        InputEntry.PatchFromJsonFunction = [this](const nlohmann::json& Patch, std::string& OutError) {
-            return Self->InputActions.PatchFromJson(Patch, OutError);
-        };
+        InputEntry.PatchFromJsonFunction =
+            [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
+                return Self->InputActions.PatchFromJson(Patch, OutError);
+            };
         InputEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 return Self->InputActions.LoadFromFile(VfsRef, Path, OutError);

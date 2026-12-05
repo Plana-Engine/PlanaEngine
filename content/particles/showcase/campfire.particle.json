@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 96,
+      "name": "flames",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.5, 0.8]
+          }
+        },
+        {
+          "radius_m": 0.18,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 10.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.3, 0.6]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.45, 0.7]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [-12.0, 12.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [0.0, 0.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 1200.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/flame_4x4",
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 20.0,
+          "random_start_frame": true,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "rate_per_sec": 40.0
+      },
+      "update": [
+        {
+          "mps2": [0.0, 1.2, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 0.6],
+              [0.3, 1.0],
+              [1.0, 0.35]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.55, 0.2, 0.0]
+              ],
+              [
+                0.15,
+                [1.0, 0.5, 0.15, 1.0]
+              ],
+              [
+                0.7,
+                [1.0, 0.3, 0.08, 0.7]
+              ],
+              [
+                1.0,
+                [0.8, 0.15, 0.05, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 128,
+      "name": "embers",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.2, 2.4]
+          }
+        },
+        {
+          "radius_m": 0.25,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 25.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.8, 2.0]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.02, 0.04]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 3000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/spark_streak",
+        "type": "Sprite",
+        "velocity_stretch_sec": 0.06
+      },
+      "spawn": {
+        "rate_per_sec": 24.0
+      },
+      "update": [
+        {
+          "mps2": [0.0, 0.8, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 0.8,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.6, 0.2, 1.0]
+              ],
+              [
+                1.0,
+                [1.0, 0.25, 0.05, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 96,
+      "name": "smoke",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [3.0, 4.5]
+          }
+        },
+        {
+          "radius_m": 0.2,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 12.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.5, 0.9]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.5, 0.8]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 360.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-25.0, 25.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "texture": "engine://particles/textures/smoke_puff_4x4",
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "rate_per_sec": 12.0
+      },
+      "update": [
+        {
+          "mps2": [0.0, 0.25, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 0.4,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 0.6],
+              [1.0, 2.6]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [0.35, 0.33, 0.32, 0.0]
+              ],
+              [
+                0.15,
+                [0.35, 0.33, 0.32, 0.45]
+              ],
+              [
+                1.0,
+                [0.5, 0.5, 0.5, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

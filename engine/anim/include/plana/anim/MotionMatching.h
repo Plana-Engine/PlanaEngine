@@ -22,16 +22,22 @@ namespace plana::anim {
 
 // Time ahead of the trajectory points (positions and facing directions) in every feature row.
 inline constexpr std::array<f32, 3> MotionTrajectoryTimesSec{0.333333f, 0.666667f, 1.0f};
+// Time back of the past trajectory points: where the character came from over the last 0.7 s (after O3DE's
+// MotionMatching Gem, Apache-2.0 OR MIT: 4 past samples over 0.7 s, the first being now).
+inline constexpr std::array<f32, 3> MotionTrajectoryPastTimesSec{0.233333f, 0.466667f, 0.7f};
 
 // Feature row layout (character frame: origin = hips on the ground, +Z = facing, +X = left):
 // [0..5] left/right foot position, [6..11] left/right foot velocity, [12..14] hips velocity,
-// [15..20] trajectory positions (x, z per point), [21..26] trajectory facing directions (x, z per point).
-inline constexpr usize MotionFeatureCount = 27;
+// [15..20] trajectory positions (x, z per point), [21..26] trajectory facing directions (x, z per point),
+// [27..32] past trajectory positions, [33..38] past trajectory facing directions.
+inline constexpr usize MotionFeatureCount = 39;
 inline constexpr usize MotionFeatureFootPositionOffset = 0;
 inline constexpr usize MotionFeatureFootVelocityOffset = 6;
 inline constexpr usize MotionFeatureHipsVelocityOffset = 12;
 inline constexpr usize MotionFeatureTrajectoryPositionOffset = 15;
 inline constexpr usize MotionFeatureTrajectoryDirectionOffset = 21;
+inline constexpr usize MotionFeaturePastPositionOffset = 27;
+inline constexpr usize MotionFeaturePastDirectionOffset = 33;
 
 struct MotionFeatureWeights {
     f32 FootPositionWeight = 0.75f;
@@ -39,6 +45,8 @@ struct MotionFeatureWeights {
     f32 HipsVelocityWeight = 1.0f;
     f32 TrajectoryPositionWeight = 1.0f;
     f32 TrajectoryDirectionWeight = 1.5f;
+    // Past path (positions and facing). 0 = ignored: the playing frame's own past is copied into the query.
+    f32 PastTrajectoryWeight = 0.0f;
 };
 
 // Joints the features read (-1 = missing: the database is empty).
@@ -130,7 +138,40 @@ using MotionClipSampler =
 struct MotionTrajectoryQuery {
     std::array<core::Vec2, MotionTrajectoryTimesSec.size()> PositionsM{};
     std::array<core::Vec2, MotionTrajectoryTimesSec.size()> Directions{};
+    // Where the character was (MotionTrajectoryPastTimesSec ago); without HasPast the query copies the playing
+    // frame's own past.
+    bool HasPast = false;
+    std::array<core::Vec2, MotionTrajectoryPastTimesSec.size()> PastPositionsM{};
+    std::array<core::Vec2, MotionTrajectoryPastTimesSec.size()> PastDirections{};
 };
+
+// Recent path of the shown character root (world [x, z] and facing yaw), one sample per 1/60 s at most, enough
+// to read MotionTrajectoryPastTimesSec back.
+struct MotionRootHistory {
+    struct Sample {
+        core::Vec2 PositionM{0.0f, 0.0f};
+        f32 YawRad = 0.0f;
+        f32 TimeSec = 0.0f;
+    };
+    static constexpr usize Capacity = 64;
+    std::array<Sample, Capacity> Samples{};
+    usize Count = 0;
+    usize Newest = 0;
+    f32 NowSec = 0.0f;
+};
+
+// Advances the history clock by DeltaSec and records the root there (kept when the newest sample is under
+// 1/60 s old, so any frame rate covers the same time span).
+void RecordMotionRootHistory(
+    MotionRootHistory& History,
+    const core::Vec2& PositionM,
+    f32 YawRad,
+    f32 DeltaSec
+) noexcept;
+
+// Fills Query's past points from History, in the frame of the newest sample (HasPast stays false while the
+// history is empty). Before the oldest sample the character counts as having stood there.
+void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQuery& Query) noexcept;
 
 // Predicts where the character will be: velocity springs from CurrentVelocityMps toward DesiredVelocityMps (both
 // character frame [x, z]) with VelocityHalfLifeSec; facing turns at YawRateRadPerSec, slowing to a stop with
@@ -154,7 +195,7 @@ struct MotionTrajectoryQuery {
 );
 
 // Builds a normalized query: pose features copied from the database row of the frame now playing, trajectory
-// features from Trajectory.
+// features from Trajectory (its past too when HasPast, else the playing row's past).
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
@@ -183,10 +224,13 @@ struct MotionCostBreakdown {
     f32 HipsVelocity = 0.0f;
     f32 TrajectoryPosition = 0.0f;
     f32 TrajectoryDirection = 0.0f;
+    f32 PastTrajectoryPosition = 0.0f;
+    f32 PastTrajectoryDirection = 0.0f;
     f32 GaitMismatch = 0.0f;
 
     [[nodiscard]] f32 Total() const noexcept {
-        return FootPosition + FootVelocity + HipsVelocity + TrajectoryPosition + TrajectoryDirection + GaitMismatch;
+        return FootPosition + FootVelocity + HipsVelocity + TrajectoryPosition + TrajectoryDirection +
+            PastTrajectoryPosition + PastTrajectoryDirection + GaitMismatch;
     }
 };
 
@@ -244,6 +288,8 @@ struct MotionMatchingState {
     f32 RootYawOffsetRad = 0.0f;
     core::Vec2 PreviousEntityPositionM{0.0f, 0.0f};
     f32 PreviousEntityYawRad = 0.0f;
+    // Path the shown root took (past trajectory features).
+    MotionRootHistory History;
     // Telemetry: cost of the frame playing after the last search and how many jumps searches made. At the last
     // search, CurrentBreakdown is the clip playing (all infinite when it could not continue) and BestBreakdown the
     // best other frame; a jump happens when the best is cheaper by MinCostImprovement.

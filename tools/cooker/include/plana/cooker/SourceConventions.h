@@ -14,7 +14,8 @@
 //
 // PMX models reach the cooker as glTF through scripts/convert_pmx_to_gltf.py, which applies the same MMD mirror
 // (`to_gltf_vec`, `mirror_quaternion`); its known answers are in tests/scripts/test_pmx_converter.py
-// (SourceConventionTest).
+// (SourceConventionTest). The runtime half, camera orbit Euler angles to a rotation (Ry * Rx * Rz), is
+// CameraOrbitRotation in engine/runtime/src/RuntimeTimeline.cpp.
 
 #include <array>
 
