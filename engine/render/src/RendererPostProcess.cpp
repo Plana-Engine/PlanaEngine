@@ -59,17 +59,23 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
 
     // Pass 8 (Optional): Temporal Anti-Aliasing (TAA) Resolve Pass
     RenderGraphResolvedHdr = RenderGraphHdrColor;
-    ResolvedHdrBindless = HdrSceneBindless;
+    ResolvedHdrBindless = Targets.HdrSceneBindless;
     AaMode = ActiveScene.PostProcess.AntiAliasing;
 
     if (AaMode == AntiAliasingMode::Taa) {
         const u32 CurrentIndex = static_cast<u32>(RenderedFrames % 2ULL);
         const u32 PreviousIndex = 1u - CurrentIndex;
-        const RenderGraphTextureHandle RenderGraphTaaCurrent =
-            Graph.ImportTexture("TaaHistoryCurrent", this->TaaHistory[CurrentIndex], TaaHistoryStates[CurrentIndex]);
-        const RenderGraphTextureHandle RenderGraphTaaPrevious =
-            Graph.ImportTexture("TaaHistoryPrevious", this->TaaHistory[PreviousIndex], TaaHistoryStates[PreviousIndex]);
-        const bool ResetHistory = !TaaHistoryValid;
+        const RenderGraphTextureHandle RenderGraphTaaCurrent = Graph.ImportTexture(
+            "TaaHistoryCurrent",
+            Targets.TaaHistory[CurrentIndex],
+            Targets.TaaHistoryStates[CurrentIndex]
+        );
+        const RenderGraphTextureHandle RenderGraphTaaPrevious = Graph.ImportTexture(
+            "TaaHistoryPrevious",
+            Targets.TaaHistory[PreviousIndex],
+            Targets.TaaHistoryStates[PreviousIndex]
+        );
+        const bool ResetHistory = !Targets.TaaHistoryValid;
         const bool HasReactive = F.RenderGraphParticleReactive.IsValid();
 
         Graph.AddPass(
@@ -88,30 +94,31 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 PassCommand.BindGraphicsPipeline(Pipelines.TaaPipeline);
 
                 TaaPushConstants Push{};
-                Push.CurrentHdrBindless = HdrSceneBindless;
-                Push.PreviousHistoryBindless = TaaHistoryBindless[PreviousIndex];
-                Push.VelocityBindless = VelocityBindless;
+                Push.CurrentHdrBindless = Targets.HdrSceneBindless;
+                Push.PreviousHistoryBindless = Targets.TaaHistoryBindless[PreviousIndex];
+                Push.VelocityBindless = Targets.VelocityBindless;
                 Push.ResetHistory = ResetHistory ? 1u : 0u;
                 Push.InverseResolution = core::Vec2{
                     1.0f / static_cast<f32>(std::max(1u, ViewW)),
                     1.0f / static_cast<f32>(std::max(1u, ViewH)),
                 };
                 Push.BlendFactor = 0.10f;
-                Push.ReactiveBindless = HasReactive ? ParticleReactiveBindless : rhi::Device::InvalidBindlessIndex;
+                Push.ReactiveBindless =
+                    HasReactive ? Targets.ParticleReactiveBindless : rhi::Device::InvalidBindlessIndex;
                 PassCommand.PushConstants(Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }
         );
 
-        TaaHistoryStates[PreviousIndex] = rhi::ResourceState::ShaderRead;
+        Targets.TaaHistoryStates[PreviousIndex] = rhi::ResourceState::ShaderRead;
         // TaaHistory[CurrentIndex] will be transitioned to ShaderRead by Histogram & ToneMap passes!
-        TaaHistoryStates[CurrentIndex] = rhi::ResourceState::ShaderRead;
-        TaaHistoryValid = true;
+        Targets.TaaHistoryStates[CurrentIndex] = rhi::ResourceState::ShaderRead;
+        Targets.TaaHistoryValid = true;
         RenderGraphResolvedHdr = RenderGraphTaaCurrent;
-        ResolvedHdrBindless = TaaHistoryBindless[CurrentIndex];
+        ResolvedHdrBindless = Targets.TaaHistoryBindless[CurrentIndex];
     } else {
-        TaaHistoryValid = false;
+        Targets.TaaHistoryValid = false;
     }
 
     // Data visualization modes (normals, material, occlusion, Toon terms, ...) show raw shader values: no exposure,
@@ -128,9 +135,9 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
 
     // Pass 8b (Optional): Physically based Bokeh Depth of Field (thin-lens CoC from scene depth)
     const RenderDepthOfFieldSettings& DofConfig = PostConfig.DepthOfField;
-    const u32 DofDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
-    if (DofConfig.Enabled && DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
-        RenderGraphDofColor = Graph.ImportTexture("BokehDofColor", DofColor, DofColorState);
+    const u32 DofDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
+    if (DofConfig.Enabled && Targets.DofColor.IsValid() && DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        RenderGraphDofColor = Graph.ImportTexture("BokehDofColor", Targets.DofColor, Targets.DofColorState);
         LastStats.DepthOfFieldRendered = true;
 
         const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
@@ -171,7 +178,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
             }
         );
         RenderGraphResolvedHdr = RenderGraphDofColor;
-        ResolvedHdrBindless = DofColorBindless;
+        ResolvedHdrBindless = Targets.DofColorBindless;
     }
 }
 
@@ -179,20 +186,22 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
     const RenderMotionBlurSettings& BlurConfig = F.PostConfig.MotionBlur;
-    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
-    if (!BlurConfig.Enabled || BlurConfig.ShutterFraction <= 0.0f || !MotionBlurColor.IsValid() ||
-        DepthBindless == rhi::Device::InvalidBindlessIndex || VelocityBindless == rhi::Device::InvalidBindlessIndex) {
+    const u32 DepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
+    if (!BlurConfig.Enabled || BlurConfig.ShutterFraction <= 0.0f || !Targets.MotionBlurColor.IsValid() ||
+        DepthBindless == rhi::Device::InvalidBindlessIndex ||
+        Targets.VelocityBindless == rhi::Device::InvalidBindlessIndex) {
         return;
     }
 
     // Pass 8c (Optional): motion blur reconstruction along the velocity buffer (MotionBlur.slang).
-    F.RenderGraphMotionBlurColor = Graph.ImportTexture("MotionBlurColor", MotionBlurColor, MotionBlurColorState);
+    F.RenderGraphMotionBlurColor =
+        Graph.ImportTexture("MotionBlurColor", Targets.MotionBlurColor, Targets.MotionBlurColorState);
     LastStats.MotionBlurRendered = true;
 
     const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
     MotionBlurPushConstants Push{};
     Push.HdrTextureBindless = F.ResolvedHdrBindless;
-    Push.VelocityBindless = VelocityBindless;
+    Push.VelocityBindless = Targets.VelocityBindless;
     Push.DepthTextureBindless = DepthBindless;
     Push.SampleCount = std::clamp(BlurConfig.SampleCount, 2u, 32u);
     Push.Resolution = core::Vec2{static_cast<f32>(std::max(1u, ViewW)), ViewHf};
@@ -228,7 +237,7 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
         }
     );
     F.RenderGraphResolvedHdr = F.RenderGraphMotionBlurColor;
-    F.ResolvedHdrBindless = MotionBlurColorBindless;
+    F.ResolvedHdrBindless = Targets.MotionBlurColorBindless;
 }
 
 void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
@@ -241,7 +250,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     RenderPostProcessSettings& PostConfig = F.PostConfig;
 
     // Pass 9 & 10: Auto-Exposure Luminance Histogram + Temporal Adaptation Compute Passes
-    const bool ForceInstant = !ExposureInitialized || PostConfig.ForceInstantExposure;
+    const bool ForceInstant = !AutoExposure.ExposureInitialized || PostConfig.ForceInstantExposure;
     const f32 FrameDeltaSec = std::clamp(ActiveScene.DeltaSec, 1.0f / 240.0f, 0.25f);
 
     Graph.AddPass(
@@ -254,8 +263,8 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             PassCommand.BindComputePipeline(Pipelines.HistogramBuildPipeline);
             ExposurePushConstants Push{};
             Push.HdrTextureBindless = ResolvedHdrBindless;
-            Push.HistogramBufferBindless = HistogramBindless;
-            Push.ExposureBufferBindless = ExposureBindless;
+            Push.HistogramBufferBindless = AutoExposure.HistogramBindless;
+            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
             Push.Width = ViewW;
             Push.Height = ViewH;
             PassCommand.PushComputeConstants(Pipelines.HistogramBuildPipeline, &Push, sizeof(Push), 0);
@@ -272,8 +281,8 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
         [this, ViewW, ViewH, PostConfig, FrameDeltaSec, ForceInstant](rhi::CommandList& PassCommand) {
             PassCommand.BindComputePipeline(Pipelines.ExposureAdaptPipeline);
             ExposurePushConstants Push{};
-            Push.HistogramBufferBindless = HistogramBindless;
-            Push.ExposureBufferBindless = ExposureBindless;
+            Push.HistogramBufferBindless = AutoExposure.HistogramBindless;
+            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
             Push.Width = ViewW;
             Push.Height = ViewH;
             Push.DeltaSec = FrameDeltaSec;
@@ -289,17 +298,17 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             PassCommand.Dispatch(1u, 1u, 1u);
         }
     );
-    ExposureInitialized = true;
+    AutoExposure.ExposureInitialized = true;
 
     // Pass 10b (Optional): Mip-chain Dual-Kawase Bloom (prefilter -> downsample -> upsample)
     const RenderBloomSettings& BloomConfig = PostConfig.Bloom;
     if (!BloomConfig.Enabled) {
         return;
     }
-    if (BloomConfig.Intensity > 0.0f && BloomChain.MipCount > 0u) {
+    if (BloomConfig.Intensity > 0.0f && Targets.BloomChain.MipCount > 0u) {
         AddBloomChainPasses(
             F,
-            BloomChain,
+            Targets.BloomChain,
             F.BloomFrame,
             BloomChainRun{
                 .PassPrefix = "Bloom",
@@ -315,13 +324,13 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     // Pass 10c (Optional): Bloom diffusion, the same chain without a threshold. Tone mapping lightens the frame
     // toward this wide glow, so every lit area gets a soft halo, not only the pixels above the bloom threshold.
     if (BloomConfig.DiffusionStrength > 0.0f) {
-        if (DiffusionChain.MipCount == 0u) {
-            CreateBloomChain(DiffusionChain, "BloomDiffusion", ViewW, ViewH);
+        if (Targets.DiffusionChain.MipCount == 0u) {
+            CreateBloomChain(Targets.DiffusionChain, "BloomDiffusion", ViewW, ViewH);
         }
-        if (DiffusionChain.MipCount > 0u) {
+        if (Targets.DiffusionChain.MipCount > 0u) {
             AddBloomChainPasses(
                 F,
-                DiffusionChain,
+                Targets.DiffusionChain,
                 F.DiffusionFrame,
                 BloomChainRun{
                     .PassPrefix = "BloomDiffusion",
@@ -386,7 +395,7 @@ void Renderer::ImplState::AddBloomChainPasses(
 
     BloomPushConstants Prefilter{};
     Prefilter.SourceTextureBindless = F.ResolvedHdrBindless;
-    Prefilter.ExposureBufferBindless = ExposureBindless;
+    Prefilter.ExposureBufferBindless = AutoExposure.ExposureBindless;
     Prefilter.Mode = 0u;
     Prefilter.SourceTexelSize = core::Vec2{
         1.0f / static_cast<f32>(std::max(1u, ViewW)),
@@ -467,7 +476,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     // Pass 11: Tone Mapping (ACES / AgX / Khronos Neutral / GT) + Bloom composite + Color Grading
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
     RenderGraphLdrTemporary = RunFxaa
-        ? Graph.ImportTexture("LdrToneMappedTemporary", LdrPostTemporary, LdrTemporaryState)
+        ? Graph.ImportTexture("LdrToneMappedTemporary", Targets.LdrPostTemporary, Targets.LdrTemporaryState)
         : RenderGraphViewportColor;
     const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
         !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain();
@@ -501,9 +510,9 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
 
             ToneMapPushConstants Push{};
             Push.HdrTextureBindless = ResolvedHdrBindless;
-            Push.ExposureBufferBindless = ExposureBindless;
+            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
-            Push.TonyLutBindless = TonyLutBindless;
+            Push.TonyLutBindless = LookTextures.TonyLutBindless;
             Push.UseExposureBuffer = RawVisualizationMode ? 0u : 1u;
             Push.ManualExposureScale = RawVisualizationMode ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
             Push.BloomTextureBindless = BloomResultBindless;
@@ -513,7 +522,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 Push.DiffusionStrength = std::clamp(PostConfig.Bloom.DiffusionStrength, 0.0f, 1.0f);
                 Push.DiffusionGlowScale = BloomDiffusionGlowScale(
                     std::clamp(PostConfig.Bloom.DiffusionScatterFraction, 0.0f, 1.0f),
-                    std::clamp(PostConfig.Bloom.MipCount, 1u, DiffusionChain.MipCount)
+                    std::clamp(PostConfig.Bloom.MipCount, 1u, Targets.DiffusionChain.MipCount)
                 );
             }
             const RenderColorGradingSettings& Grading = PostConfig.ColorGrading;
@@ -524,9 +533,10 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 Push.HighlightTintAndSaturation = core::Vec4{Grading.HighlightTint, Grading.Saturation};
                 Push.Contrast = Grading.Contrast;
                 Push.LutStrength = Grading.LutStrength;
-                if (UploadedLutSize >= 2u && ColorLutBindless != rhi::Device::InvalidBindlessIndex) {
-                    Push.LutTextureBindless = ColorLutBindless;
-                    Push.LutSize = static_cast<f32>(UploadedLutSize);
+                if (LookTextures.UploadedLutSize >= 2u &&
+                    LookTextures.ColorLutBindless != rhi::Device::InvalidBindlessIndex) {
+                    Push.LutTextureBindless = LookTextures.ColorLutBindless;
+                    Push.LutSize = static_cast<f32>(LookTextures.UploadedLutSize);
                 }
                 LastStats.ColorGradingApplied = true;
             }
@@ -553,7 +563,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 PassCommand.BindGraphicsPipeline(Pipelines.FxaaPipeline);
 
                 FxaaPushConstants Push{};
-                Push.SourceTextureBindless = LdrPostTemporaryBindless;
+                Push.SourceTextureBindless = Targets.LdrPostTemporaryBindless;
                 Push.Enabled = 1u;
                 Push.InverseResolution = core::Vec2{
                     1.0f / static_cast<f32>(std::max(1u, ViewW)),
@@ -566,9 +576,9 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
         );
     }
 
-    PreviousCameraOrigin = Camera.WorldOrigin;
-    PreviousUnjitteredViewProj = UnjitteredViewProj;
-    HasPreviousCamera = true;
+    CameraHistory.PreviousCameraOrigin = Camera.WorldOrigin;
+    CameraHistory.PreviousUnjitteredViewProj = UnjitteredViewProj;
+    CameraHistory.HasPreviousCamera = true;
 }
 
 }  // namespace plana::render

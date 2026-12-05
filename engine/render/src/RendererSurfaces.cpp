@@ -80,8 +80,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
                 PbrPushConstants PbrPush{};
-                PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-                PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+                PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+                PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 PbrPush.ExplicitInstanceIndex = 0;
                 PbrPush.UseExplicitInstance = 0;
 
@@ -90,9 +90,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 const u64 SingleOffset = static_cast<u64>(interop::IndirectViewMainSingleSided) *
                     IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                 PassCommand.DrawIndexedIndirectCount(
-                    IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot],
                     SingleOffset,
-                    DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot],
                     interop::IndirectViewMainSingleSided * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -105,9 +105,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     const u64 DoubleOffset = static_cast<u64>(interop::IndirectViewMainDoubleSided) *
                         IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCommand.DrawIndexedIndirectCount(
-                        IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot],
                         DoubleOffset,
-                        DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot],
                         interop::IndirectViewMainDoubleSided * sizeof(u32),
                         PbrInstanceCount
                     );
@@ -120,9 +120,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     PassCommand.BindGraphicsPipeline(Pipeline);
                     PassCommand.PushConstants(Pipeline, &PbrPush, sizeof(PbrPush), 0);
                     PassCommand.DrawIndexedIndirectCount(
-                        IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot],
                         static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                        DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot],
                         ViewSlot * sizeof(u32),
                         PbrInstanceCount
                     );
@@ -151,7 +151,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
             SkyboxPushConstants SkyPush{};
-            SkyPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+            SkyPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
             PassCommand.PushConstants(Pipelines.SkyboxPipeline, &SkyPush, sizeof(SkyPush), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
@@ -182,9 +182,9 @@ void Renderer::ImplState::DrawWireframeOverlay(
     for (u32 ViewIndex = 0u; ViewIndex < ViewCount; ++ViewIndex) {
         const u32 View = Views[ViewIndex];
         PassCommand.DrawIndexedIndirectCount(
-            IndirectBuffers[RingSlot],
+            FrameBuffers.IndirectBuffers[RingSlot],
             static_cast<u64>(View) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-            DrawCountBuffers[RingSlot],
+            FrameBuffers.DrawCountBuffers[RingSlot],
             View * sizeof(u32),
             PbrInstanceCount
         );
@@ -234,16 +234,16 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
                 PbrPushConstants Push{};
-                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.PassFlags = interop::PassFlagNoSceneDepth;
                 PassCommand.BindGraphicsPipeline(Pipelines.CharacterOutlinePipeline);
                 PassCommand.PushConstants(Pipelines.CharacterOutlinePipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexedIndirectCount(
-                    IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot],
                     static_cast<u64>(interop::IndirectViewOutline) * IndirectSliceCapacity *
                         sizeof(rhi::DrawIndexedIndirectCommand),
-                    DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot],
                     interop::IndirectViewOutline * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -276,8 +276,8 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
                 PbrPushConstants Push{};
-                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.UseExplicitInstance = 1u;
                 Push.PassFlags =
                     interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenOcclusion;
@@ -352,7 +352,7 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     LastStats.Particles = 0;
     LastStats.ParticleEmitters = 0;
     ParticleGpuState& State = Particles;
-    const u32 DepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    const u32 DepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     const bool DrawParticles = State.FrameEmitterCount > 0u && DepthBindless != rhi::Device::InvalidBindlessIndex;
     if (State.FrameEmitterCount > 0u) {
         AddParticleSimulatePass(F);
@@ -420,8 +420,8 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             bool HasBoundPipeline = false;
 
             PbrPushConstants PbrPush{};
-            PbrPush.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-            PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+            PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             PbrPush.UseExplicitInstance = 1u;
             PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion | interop::PassFlagApplyFog;
 
