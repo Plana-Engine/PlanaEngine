@@ -28,7 +28,7 @@ public:
     // Drops every tick and stops accepting more once MaxTicks are stored (0 = no limit).
     void Reset(u64 MaxTicks);
     // Adds one tick; false (nothing stored) once the log holds MaxTicks.
-    bool Append(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
+    [[nodiscard]] bool Append(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
 
     [[nodiscard]] u64 GetTickCount() const noexcept {
         return TickCount;
