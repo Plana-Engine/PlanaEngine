@@ -25,16 +25,9 @@ if ($Plan.wait_process_id -gt 0) {
     Start-Sleep -Milliseconds 500
 }
 
-# 2. Build inside the Visual Studio developer environment (same rule as scripts/build.ps1).
-if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
-    $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (Test-Path $VsWhere) {
-        $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-        if ($VsPath) {
-            & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-        }
-    }
-}
+# 2. Build inside the Visual Studio developer environment (scripts/build_helpers.ps1, shared with build.ps1).
+. (Join-Path $PSScriptRoot "build_helpers.ps1")
+try { Enter-VsDevShellIfNeeded } catch { Write-Host "$_ Building with the current environment." }
 
 $BuildArguments = @("--build", $Plan.build_directory)
 if ($Plan.targets.Count -gt 0) {

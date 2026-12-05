@@ -161,12 +161,6 @@ struct ShaderCompileEnvironment {
     std::vector<std::string> SearchPaths;
 };
 
-// A pipeline handle replaced by RebuildPipeline(); the caller destroys it once no frame uses it.
-struct RetiredPipeline {
-    rhi::GraphicsPipelineHandle Graphics{};
-    rhi::ComputePipelineHandle Compute{};
-};
-
 class PipelineRegistry {
 public:
     PipelineRegistry();
@@ -177,7 +171,6 @@ public:
     [[nodiscard]] std::span<const PipelineRecipe> GetPipelineRecipes() const noexcept {
         return Pipelines;
     }
-    [[nodiscard]] const PipelineRecipe* FindPipeline(std::string_view Name) const noexcept;
 
     // Compiles every shader recipe into OutShaders. Logs each failure (and appends it to OutDiagnostics when
     // given) and returns false if any stage failed.
@@ -202,16 +195,6 @@ public:
     // Queues every valid handle of the set for deferred deletion and resets the slots.
     void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;
     void DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const;
-
-    // Runs one pipeline recipe again from the current shaders and swaps it into InOutPipelines. The previous
-    // handle is appended to OutRetired. Returns false (and changes nothing) for an unknown name or a failure.
-    [[nodiscard]] bool RebuildPipeline(
-        std::string_view Name,
-        rhi::Device& Device,
-        const RendererShaders& Shaders,
-        RendererPipelines& InOutPipelines,
-        std::vector<RetiredPipeline>& OutRetired
-    ) const;
 
 private:
     std::vector<ShaderRecipe> Shaders;

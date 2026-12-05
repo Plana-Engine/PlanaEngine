@@ -51,9 +51,6 @@ struct AiChatCodeUndoResult {
     bool NeedsRebuild = false;
 };
 
-// Content hash used to tell whether a file changed (FNV-1a 64 of the bytes, hex). Empty for a missing file.
-[[nodiscard]] std::string HashFileForCheckpoint(const std::string& PhysicalPath);
-
 // True for files whose change needs a C++ rebuild: .cpp .h .hpp .inl .ixx, CMakeLists.txt, .cmake, CMakePresets.json,
 // vcpkg.json.
 [[nodiscard]] bool IsRebuildFile(std::string_view RepositoryRelativePath);

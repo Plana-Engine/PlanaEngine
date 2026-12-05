@@ -14,6 +14,7 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $BuildScript = Join-Path $PSScriptRoot "build.ps1"
+. (Join-Path $PSScriptRoot "build_helpers.ps1")
 $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
 $EngineOutLog = Join-Path $LogDir "engine_live.log"
@@ -718,40 +719,6 @@ function Stop-RunningEngine {
     $Script:EngineSceneRaw = ""
 }
 
-# Newest write time of any file the executables are built from (C++/Slang sources, CMake files,
-# vcpkg manifest, game descriptors). A `git pull` stamps every changed file with the pull time,
-# so an executable older than this was built before the pulled changes and must be rebuilt;
-# launching it anyway runs old code against new content (e.g. scene paths it cannot resolve).
-$Script:SourceExtensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
-function Get-NewestSourceTime {
-    $Newest = [datetime]::MinValue
-    $Files = @(Get-ChildItem -File -Path $RepoRoot -Filter "*.json" |
-        Where-Object { $_.Name -in @("CMakePresets.json", "vcpkg.json") })
-    $Files += @(Get-ChildItem -File -Path $RepoRoot -Filter "CMakeLists.txt")
-    foreach ($Dir in @("engine", "tools", "games", "cmake")) {
-        $Path = Join-Path $RepoRoot $Dir
-        if (-not (Test-Path $Path)) { continue }
-        $Files += @(Get-ChildItem -File -Recurse -Path $Path |
-            Where-Object {
-                $Script:SourceExtensions -contains $_.Extension -and
-                ($_.Extension -ne ".json" -or $_.Name -eq "plana_project.json") -and
-                ($_.Extension -ne ".txt" -or $_.Name -eq "CMakeLists.txt") -and
-                # Game content (scenes, tuning) is data, read at run time; never a reason to rebuild.
-                $_.FullName -notmatch '\\games\\[^\\]+\\content\\'
-            })
-    }
-    foreach ($File in $Files) {
-        if ($File.LastWriteTime -gt $Newest) { $Newest = $File.LastWriteTime }
-    }
-    return $Newest
-}
-
-function Test-ExeStale {
-    param([string]$Exe)
-    if (-not (Test-Path $Exe)) { return $true }
-    return (Get-Item $Exe).LastWriteTime -lt (Get-NewestSourceTime)
-}
-
 # Builds $Preset when $Exe is missing or older than the sources. A running engine holds the
 # executable open, so it is closed first.
 # Runs scripts/build.ps1 attached straight to this console and returns its exit code. Calling it with `&` inside a
@@ -772,7 +739,7 @@ function Invoke-BuildScript {
 
 function Invoke-BuildIfStale {
     param([string]$Exe, [string]$Preset, [string]$What)
-    if (-not (Test-ExeStale -Exe $Exe)) { return $true }
+    if (-not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) { return $true }
     if (Test-Path $Exe) {
         Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
         if (Test-EngineAlive) { Stop-RunningEngine }

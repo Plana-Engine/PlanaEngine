@@ -245,14 +245,9 @@ public:
 
     [[nodiscard]] bool Add(GameSystemDescription Description, std::string& OutError);
 
-    // "<project_name>." that every system name must start with.
-    [[nodiscard]] const std::string& GetNamePrefix() const noexcept {
-        return NamePrefix;
-    }
-
 private:
     world::SystemScheduler* Systems = nullptr;
-    std::string NamePrefix;
+    std::string NamePrefix;  // "<project_name>." that every system name must start with.
 };
 
 // Engine systems game systems order against (After/Before), per stage, in their default order:

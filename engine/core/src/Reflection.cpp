@@ -119,10 +119,6 @@ nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags 
     return Result;
 }
 
-bool TypeDescriptor::DeserializeFromJson(void* Instance, const nlohmann::json& Json, std::string& OutError) const {
-    return PatchFromJson(Instance, Json, OutError, FieldFlags::None);
-}
-
 bool TypeDescriptor::PatchFromJson(
     void* Instance,
     const nlohmann::json& PatchJson,

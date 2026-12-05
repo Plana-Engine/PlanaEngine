@@ -1,0 +1,14 @@
+# ThreadSanitizer suppressions for the headless-sanitize-thread preset (CMakePresets.json sets TSAN_OPTIONS).
+# Only third-party code that is not built with -fsanitize=thread (Vulkan loader, Mesa's Lavapipe driver and its
+# LLVM JIT) belongs here: TSan cannot see their synchronization, so it can report races inside them.
+# Never add engine code here: fix the race instead.
+race:libvulkan.so
+race:libvulkan_lvp.so
+race:libLLVM
+# Jolt is a vcpkg library built without -fsanitize=thread: its job reference count (Ref<Job>::Release) synchronizes
+# the worker that ran a job with the thread that frees it, but TSan cannot see that, so freeing a finished job looks
+# like a race with its Execute().
+race:JPH::JobSystem::Job::
+# Inside one PhysicsSystem::Update, Jolt orders the jobs that share its TempAllocator through job dependency counters
+# in that same uninstrumented code, so consecutive Allocate/Free calls from different workers look like races.
+race:JPH::TempAllocatorImpl::

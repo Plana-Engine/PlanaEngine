@@ -43,11 +43,9 @@ if (-not (Test-Path $Exe)) {
     exit 2
 }
 
-$SourceDirs = @("engine", "tools", "games", "cmake") | ForEach-Object { Join-Path $RepoRoot $_ } | Where-Object { Test-Path $_ }
-$NewestSource = Get-ChildItem -File -Recurse -Path $SourceDirs -Include "*.cpp", "*.h", "*.hpp", "*.inl", "*.slang", "*.cmake", "CMakeLists.txt", "plana_project.json" |
-    Where-Object { $_.FullName -notmatch '\\games\\[^\\]+\\content\\' } |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $AfterBuild -and $null -ne $NewestSource -and (Get-Item $Exe).LastWriteTime -lt $NewestSource.LastWriteTime) {
+. (Join-Path $PSScriptRoot "build_helpers.ps1")
+if (-not $AfterBuild -and (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) {
+    $NewestSource = Get-NewestSourceFile -RepoRoot $RepoRoot
     Write-Host "[오류] $Preset 빌드가 소스보다 오래되었습니다 (가장 최근 변경: $($NewestSource.FullName))." -ForegroundColor Red
     Write-Host "       먼저 다시 빌드하세요: scripts/build.ps1 -Preset $Preset -SkipTests" -ForegroundColor Red
     exit 2

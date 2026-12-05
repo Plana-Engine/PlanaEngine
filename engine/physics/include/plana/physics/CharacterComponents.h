@@ -44,6 +44,10 @@ struct CharacterTuningParams {
     f32 GroundAccelerationMps2 = 34.0f;
     f32 GroundDecelerationMps2 = 28.0f;
     f32 AirControlAccelerationMps2 = 10.0f;
+    // How fast ground velocity turns toward the input direction keeping its speed (share of the angle per second,
+    // turns up to about 100 degrees; 0 = off: velocity only accelerates straight at the wanted velocity, so turning
+    // slows the character down). A reversal still brakes and accelerates back.
+    f32 GroundTurnFrictionPerSec = 0.0f;
 
     f32 JumpVelocityMps = 5.4f;
     f32 CoyoteTimeSec = 0.12f;

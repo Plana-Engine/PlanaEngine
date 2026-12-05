@@ -66,38 +66,6 @@ const char* AssetKindToString(AssetKind Kind) noexcept {
     }
 }
 
-const char* CookedPixelFormatToString(CookedPixelFormat PixelFormat) noexcept {
-    switch (PixelFormat) {
-        case CookedPixelFormat::RGBA8Unorm:
-            return "RGBA8Unorm";
-        case CookedPixelFormat::RGBA8Srgb:
-            return "RGBA8Srgb";
-        case CookedPixelFormat::RG16Float:
-            return "RG16Float";
-        case CookedPixelFormat::RGBA16Float:
-            return "RGBA16Float";
-        case CookedPixelFormat::RGBA32Float:
-            return "RGBA32Float";
-        case CookedPixelFormat::BC1Unorm:
-            return "BC1Unorm";
-        case CookedPixelFormat::BC1Srgb:
-            return "BC1Srgb";
-        case CookedPixelFormat::BC3Unorm:
-            return "BC3Unorm";
-        case CookedPixelFormat::BC3Srgb:
-            return "BC3Srgb";
-        case CookedPixelFormat::BC5Unorm:
-            return "BC5Unorm";
-        case CookedPixelFormat::BC7Unorm:
-            return "BC7Unorm";
-        case CookedPixelFormat::BC7Srgb:
-            return "BC7Srgb";
-        case CookedPixelFormat::Undefined:
-        default:
-            return "Undefined";
-    }
-}
-
 u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept {
     switch (PixelFormat) {
         case CookedPixelFormat::RGBA8Unorm:

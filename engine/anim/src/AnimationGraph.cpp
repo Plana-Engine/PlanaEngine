@@ -24,6 +24,16 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"velocity_half_life_sec", Description.VelocityHalfLifeSec},
         {"turn_half_life_sec", Description.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", Description.AccelerationLookaheadSec},
+        {"root_follow_half_life_sec", Description.RootFollowHalfLifeSec},
+        {"root_yaw_follow_half_life_sec", Description.RootYawFollowHalfLifeSec},
+        {"max_root_offset_m", Description.MaxRootOffsetM},
+        {"max_root_yaw_offset_deg", Description.MaxRootYawOffsetDeg},
+        {"root_pull_ratio", Description.RootPullRatio},
+        {"idle_pull_speed_mps", Description.IdlePullSpeedMps},
+        {"idle_yaw_pull_deg_per_sec", Description.IdleYawPullDegPerSec},
+        {"run_speed_mps", Description.RunSpeedMps},
+        {"predict_from_intent", Description.PredictFromIntent},
+        {"gait_mismatch_cost", Description.GaitMismatchCost},
         {"foot_position_weight", Description.Weights.FootPositionWeight},
         {"foot_velocity_weight", Description.Weights.FootVelocityWeight},
         {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
@@ -71,13 +81,32 @@ bool ParseMotionMatching(const nlohmann::json& Object, MotionMatchingDescription
     Parsed.VelocityHalfLifeSec = Object.value("velocity_half_life_sec", Parsed.VelocityHalfLifeSec);
     Parsed.TurnHalfLifeSec = Object.value("turn_half_life_sec", Parsed.TurnHalfLifeSec);
     Parsed.AccelerationLookaheadSec = Object.value("acceleration_lookahead_sec", Parsed.AccelerationLookaheadSec);
+    Parsed.RootFollowHalfLifeSec = Object.value("root_follow_half_life_sec", Parsed.RootFollowHalfLifeSec);
+    Parsed.RootYawFollowHalfLifeSec = Object.value("root_yaw_follow_half_life_sec", Parsed.RootYawFollowHalfLifeSec);
+    Parsed.MaxRootOffsetM = Object.value("max_root_offset_m", Parsed.MaxRootOffsetM);
+    Parsed.MaxRootYawOffsetDeg = Object.value("max_root_yaw_offset_deg", Parsed.MaxRootYawOffsetDeg);
+    Parsed.RootPullRatio = Object.value("root_pull_ratio", Parsed.RootPullRatio);
+    Parsed.PredictFromIntent = Object.value("predict_from_intent", Parsed.PredictFromIntent);
+    Parsed.IdlePullSpeedMps = Object.value("idle_pull_speed_mps", Parsed.IdlePullSpeedMps);
+    Parsed.IdleYawPullDegPerSec = Object.value("idle_yaw_pull_deg_per_sec", Parsed.IdleYawPullDegPerSec);
+    Parsed.RunSpeedMps = Object.value("run_speed_mps", Parsed.RunSpeedMps);
+    Parsed.GaitMismatchCost = Object.value("gait_mismatch_cost", Parsed.GaitMismatchCost);
     MotionFeatureWeights& Weights = Parsed.Weights;
     Weights.FootPositionWeight = Object.value("foot_position_weight", Weights.FootPositionWeight);
     Weights.FootVelocityWeight = Object.value("foot_velocity_weight", Weights.FootVelocityWeight);
     Weights.HipsVelocityWeight = Object.value("hips_velocity_weight", Weights.HipsVelocityWeight);
     Weights.TrajectoryPositionWeight = Object.value("trajectory_position_weight", Weights.TrajectoryPositionWeight);
     Weights.TrajectoryDirectionWeight = Object.value("trajectory_direction_weight", Weights.TrajectoryDirectionWeight);
-    const std::array<f32, 10> Values{
+    const std::array<f32, 19> Values{
+        Parsed.RootPullRatio,
+        Parsed.IdlePullSpeedMps,
+        Parsed.IdleYawPullDegPerSec,
+        Parsed.RunSpeedMps,
+        Parsed.GaitMismatchCost,
+        Parsed.RootFollowHalfLifeSec,
+        Parsed.RootYawFollowHalfLifeSec,
+        Parsed.MaxRootOffsetM,
+        Parsed.MaxRootYawOffsetDeg,
         Parsed.SearchIntervalSec,
         Parsed.MinCostImprovement,
         Parsed.VelocityHalfLifeSec,
