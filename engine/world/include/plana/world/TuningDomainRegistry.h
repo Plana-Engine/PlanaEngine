@@ -29,6 +29,10 @@ struct TuningDomainEntry {
     std::function<bool(const platform::VirtualFileSystem&, std::string_view, std::string&)> LoadFromFileFunction;
     std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFunction;
     std::function<u64()> GetRevisionFunction;
+    // Required: puts the domain back to its code defaults. Runtime calls it for every core domain before loading the
+    // config files, so a missing or invalid file never leaves values from an earlier run. RegisterDomain aborts
+    // without it.
+    std::function<void()> ResetToDefaultsFunction;
     // Whole domain state in its file format; LoadFromJsonFunction takes it back (undo of an AI chat turn). Optional:
     // a domain without it cannot be undone.
     std::function<nlohmann::json()> SnapshotFunction;
@@ -100,6 +104,9 @@ void RegisterProfiledTuningDomain(
         [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
             return Store.SaveToFile(Vfs, Path, OutError);
         };
+    Entry.ResetToDefaultsFunction = [&Store]() {
+        Store.ResetDefaults();
+    };
     Entry.GetRevisionFunction = [&Store]() {
         return Store.GetRevision();
     };

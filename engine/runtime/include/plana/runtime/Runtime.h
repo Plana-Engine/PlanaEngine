@@ -198,6 +198,10 @@ public:
     Runtime();
     ~Runtime();
 
+    // Registers the component types of the modules the runtime owns (physics, anim, camera rig) on a world. The
+    // runtime's own world and the agent's schema-only world both call it, so they always list the same components.
+    static void RegisterEngineComponents(world::World& TargetWorld);
+
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 

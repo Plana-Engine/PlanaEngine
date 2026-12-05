@@ -2,6 +2,8 @@
 
 #include <format>
 
+#include "plana/core/Assert.h"
+
 namespace plana::world {
 
 void TuningDomainRegistry::Clear() {
@@ -13,6 +15,11 @@ void TuningDomainRegistry::RegisterDomain(TuningDomainEntry Entry) {
     if (Entry.Name.empty()) {
         return;
     }
+    PLANA_VERIFY(
+        static_cast<bool>(Entry.ResetToDefaultsFunction),
+        "Tuning domain '{}' has no ResetToDefaultsFunction",
+        Entry.Name
+    );
     const auto It = NameToIndex.find(Entry.Name);
     if (It != NameToIndex.end()) {
         Entries[It->second] = std::move(Entry);
