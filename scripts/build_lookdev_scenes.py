@@ -337,7 +337,7 @@ def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
     )
     name = f"lookdev_{preset}"
     path = os.path.join(out_dir, f"{name}.scene.json")
-    write_canonical(path, {"schema_version": 3, "scene_name": name, "entities": entities})
+    write_canonical(path, {"schema_version": 4, "scene_name": name, "entities": entities})
     print(f"[build_lookdev_scenes] wrote {path}")
 
 

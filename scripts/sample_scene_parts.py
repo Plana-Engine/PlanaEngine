@@ -1,6 +1,6 @@
 """Scene JSON building blocks shared by the sample game scene scripts (build_*_sample_scene.py).
 
-Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 3).
+Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 4).
 """
 
 import math
@@ -52,8 +52,6 @@ def rotation_x(degrees):
 
 def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     return {
-        "local_offset": [0.0, 0.0, 0.0],
-        "local_rotation": [1.0, 0.0, 0.0, 0.0],
         "parent_uuid": ZERO_UUID,
         "position": [round(c, 4) for c in position],
         "rotation": list(rotation),
@@ -61,12 +59,10 @@ def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     }
 
 
-def child_transform(parent_uuid, local_offset, local_rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
-    """Transform that follows parent_uuid at local_offset (parent axes: +Z forward, -X right, +Y up)."""
-    value = transform((0.0, 0.0, 0.0), IDENTITY, scale)
+def child_transform(parent_uuid, position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
+    """Transform relative to parent_uuid (parent axes: +Z forward, -X right, +Y up; scale multiplies the parent's)."""
+    value = transform(position, rotation, scale)
     value["parent_uuid"] = parent_uuid
-    value["local_offset"] = [round(c, 4) for c in local_offset]
-    value["local_rotation"] = list(local_rotation)
     return value
 
 

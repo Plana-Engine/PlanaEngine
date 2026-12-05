@@ -1,6 +1,6 @@
 {
   "scene_name": "volumetric_beams",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "MainCamera",
@@ -15,8 +15,6 @@
           "primary": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.6, 7.2],
           "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
@@ -63,8 +61,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -89,8 +85,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 4.5, 0.0],
           "rotation": [0.7071068, 0.7071068, 0.0, 0.0],

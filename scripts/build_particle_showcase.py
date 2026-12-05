@@ -267,7 +267,7 @@ def build_scene():
         point_light(42, "DummyLight", (8.0, 2.2, -2.3), (1.0, 0.9, 0.8), 1500.0, 6.0),
         point_light(43, "CraterLight", (6.0, 2.0, 5.5), (1.0, 0.9, 0.75), 1200.0, 6.0),
     ]
-    scene = {"scene_name": "particle_showcase", "schema_version": 3, "entities": entities}
+    scene = {"scene_name": "particle_showcase", "schema_version": 4, "entities": entities}
     with open(SCENE_PATH, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(scene, handle, indent=2)
         handle.write("\n")

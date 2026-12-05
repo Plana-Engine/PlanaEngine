@@ -55,7 +55,7 @@ struct CaptureSceneFixture {
         std::filesystem::remove_all(TemporaryRoot, Ec);
         std::filesystem::create_directories(TemporaryRoot / "content" / "scenes", Ec);
         const nlohmann::json SceneJson = {
-            {"schema_version", 3},
+            {"schema_version", 4},
             {"scene_name", "capture"},
             {"entities",
              {

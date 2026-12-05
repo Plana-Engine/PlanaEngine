@@ -463,9 +463,9 @@ void EmitHumanoidSkeletonDebugDraw(
     asset::AssetManager& Assets
 ) {
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
-    ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
+    ActiveWorld.EachDeterministic<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const anim::SkeletalMeshComponent& SkeletonComponent) {
             if (!SkeletonComponent.Visible) {
                 return;

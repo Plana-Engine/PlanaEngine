@@ -30,33 +30,61 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
-            "64-bit open-world position (WorldPosition64), orientation, and scale"
+            "Placement relative to the parent (parent_uuid), or world placement without one: 64-bit position "
+            "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
             .Field(
                 "Position",
                 &TransformComponent::Position,
                 ReplicatedDefault,
-                "WorldPosition64 [x, y, z] coordinates in meters (float64)"
+                "[x, y, z] in meters (float64), in the parent's space when parent_uuid is set"
             )
-            .Field("Rotation", &TransformComponent::Rotation, ReplicatedDefault, "Unit quaternion [w, x, y, z]")
-            .Field("Scale", &TransformComponent::Scale, ReplicatedDefault, "Non-uniform scale [x, y, z]")
+            .Field(
+                "Rotation",
+                &TransformComponent::Rotation,
+                ReplicatedDefault,
+                "Unit quaternion [w, x, y, z], relative to the parent when parent_uuid is set"
+            )
+            .Field(
+                "Scale",
+                &TransformComponent::Scale,
+                ReplicatedDefault,
+                "Non-uniform scale [x, y, z], multiplied by the parent's when parent_uuid is set"
+            )
             .Field(
                 "ParentUuid",
                 &TransformComponent::ParentUuid,
                 ReplicatedDefault,
-                "Optional parent entity UUID for hierarchical transform sync"
+                "Optional parent entity UUID; position, rotation and scale are then relative to it"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GlobalTransformComponent>(
+            "GlobalTransform",
+            "World pose computed from Transform and its parents by World::SyncTransforms (runtime only, read-only)"
+        )
+            .MarkRuntimeOnly()
+            .Field(
+                "Position",
+                &GlobalTransformComponent::Position,
+                core::FieldFlags::Inspectable,
+                "World [x, y, z] in meters (float64)"
             )
             .Field(
-                "LocalOffset",
-                &TransformComponent::LocalOffset,
-                ReplicatedDefault,
-                "Local offset relative to parent when parent_uuid is valid"
+                "Rotation",
+                &GlobalTransformComponent::Rotation,
+                core::FieldFlags::Inspectable,
+                "World unit quaternion [w, x, y, z]"
             )
             .Field(
-                "LocalRotation",
-                &TransformComponent::LocalRotation,
-                ReplicatedDefault,
-                "Local rotation relative to parent when parent_uuid is valid"
+                "Scale",
+                &GlobalTransformComponent::Scale,
+                core::FieldFlags::Inspectable,
+                "World scale [x, y, z] (per-axis product with the parents')"
             )
             .Build();
     return Description;

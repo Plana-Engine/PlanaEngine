@@ -272,7 +272,11 @@ public:
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
         RecordTypedWrite<ComponentType>();
-        return Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Added;
     }
 
     // The entity's component, added with default values first when it has none (an existing one is kept as is).
@@ -309,7 +313,11 @@ public:
     [[nodiscard]] bool Remove(EntityId Entity) {
         RecordTypedWrite<ComponentType>();
         auto* Pool = FindPool<ComponentType>();
-        return Pool != nullptr && Pool->Remove(Entity);
+        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Removed;
     }
 
     // --- Resources ---
@@ -482,9 +490,20 @@ public:
     // --- Deterministic Simulation Stages ---
     // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
     void StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale = 1.0);
+    // Writes GlobalTransformComponent (adding it where missing) for every entity with a TransformComponent: roots copy
+    // their Transform, children combine it with their parent's GlobalTransform.
     void SyncTransforms();
-    // Longest parent chain SyncTransforms resolves; deeper ancestors are ignored, so the agent rejects such parents.
+    // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
+    // True when Entity (invalid = a new entity) may take ParentUuid as its parent: the parent is alive, the chain has
+    // no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
+    [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
+    // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
+    // have a parent_uuid.
+    [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
+    // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
+    // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
+    void MatchGlobalTransform(EntityId Entity);
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
         return DebugDraws;

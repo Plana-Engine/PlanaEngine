@@ -128,6 +128,7 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             "CharacterController",
             "3rd-person Jolt CharacterVirtual locomotion controller."
         )
+            .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
             .Field("PlayerControlled", &CharacterControllerComponent::PlayerControlled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)

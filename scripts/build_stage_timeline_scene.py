@@ -399,7 +399,7 @@ def build_tone():
 
 
 def build_scene():
-    scene = {"schema_version": 3, "scene_name": "stage_timeline", "entities": build_stage_entities()}
+    scene = {"schema_version": 4, "scene_name": "stage_timeline", "entities": build_stage_entities()}
     camera = next(entity for entity in scene["entities"] if entity["uuid"] == CAMERA_UUID)
     # The timeline owns this camera; the free-fly camera (tag FreeCamera) would fight it.
     camera["name"] = "TimelineCamera"

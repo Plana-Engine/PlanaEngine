@@ -798,7 +798,7 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
 
     // "Mover" drifts +X under KinematicMotion; "Post" stands still; "Crate" will lose a component.
     const nlohmann::json SceneJson = {
-        {"schema_version", 3},
+        {"schema_version", 4},
         {"scene_name", "agent_edits"},
         {"entities",
          {
@@ -942,29 +942,27 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         {{"name", "Parent"}, {"uuid", ParentUuid}, {"components", {{"Transform", nlohmann::json::object()}}}},
         Error
     ));
-    // A child is placed with local_offset; its world position follows the parent.
+    // A child's Transform is relative to its parent; its world pose (GlobalTransform) follows the parent.
     REQUIRE(Invoke(
         "entity.spawn",
         {{"name", "Child"},
          {"uuid", ChildUuid},
-         {"components", {{"Transform", {{"parent_uuid", ParentUuid}, {"local_offset", {0.0, 1.0, 0.0}}}}}}},
+         {"components", {{"Transform", {{"parent_uuid", ParentUuid}, {"position", {0.0, 1.0, 0.0}}}}}}},
         Error
     ));
     INFO(Error);
-
-    // World position / rotation / look_at of a parented entity would be overwritten next tick: refused.
-    CHECK_FALSE(Invoke(
-        "entity.patch",
-        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}}},
-        Error
-    ));
-    CHECK(Error.find("local_offset") != std::string::npos);
-    CHECK_FALSE(Invoke("entity.patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
     CHECK(Invoke(
         "entity.patch",
-        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"local_offset", {0.0, 2.0, 0.0}}}}}}},
+        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}},
         Error
     ));
+
+    // look_at aims in world space, so it is refused on a child; a root-only component refuses the parent.
+    CHECK_FALSE(Invoke("entity.patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
+    CHECK_FALSE(
+        Invoke("entity.patch", {{"uuid", ChildUuid}, {"components", {{"RigidBody", nlohmann::json::object()}}}}, Error)
+    );
+    CHECK(Error.find("RigidBody") != std::string::npos);
 
     // A parent nobody has, the entity itself, or a cycle are refused.
     CHECK_FALSE(Invoke(
@@ -1130,7 +1128,7 @@ struct AgentSceneFixture {
         std::filesystem::remove_all(TemporaryContent, Ec);
         std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
         const nlohmann::json SceneJson = {
-            {"schema_version", 3},
+            {"schema_version", 4},
             {"scene_name", "agent"},
             {"entities",
              {

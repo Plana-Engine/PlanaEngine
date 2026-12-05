@@ -193,6 +193,32 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
     }
 
+    // Parents: a root-only component (physics body, socket, camera rig...) cannot have one, and a chain must end
+    // within World::MaxTransformParentDepth without a cycle. A parent nobody has only warns (below).
+    std::string HierarchyError;
+    Staging.EachDeterministic<TransformComponent>([&](EntityId Entity, const TransformComponent& Transform) {
+        if (!HierarchyError.empty() || !Transform.ParentUuid.IsValid()) {
+            return;
+        }
+        if (const std::string RootOnly = Staging.FindRootOnlyComponent(Entity); !RootOnly.empty()) {
+            HierarchyError = std::format(
+                "entity {} has parent_uuid but its {} component only works on an entity without a parent",
+                Staging.GetUuid(Entity).ToString(),
+                RootOnly
+            );
+            return;
+        }
+        std::string ParentError;
+        if (Staging.FindEntityByUuid(Transform.ParentUuid).IsValid() &&
+            !Staging.ValidateParent(Entity, Transform.ParentUuid, ParentError)) {
+            HierarchyError = std::format("entity {}: {}", Staging.GetUuid(Entity).ToString(), ParentError);
+        }
+    });
+    if (!HierarchyError.empty()) {
+        OutError = HierarchyError;
+        return false;
+    }
+
     // Commit validated scene into TargetWorld.
     TargetWorld.Clear();
     TargetWorld.SetSceneName(Header.SceneName);
@@ -216,7 +242,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable);
     }
-    // A parent_uuid nobody has is silently ignored by SyncTransforms (the child keeps its stored position), so say so.
+    // A parent_uuid nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
     TargetWorld.EachDeterministic<TransformComponent>(
         [&TargetWorld](EntityId Entity, const TransformComponent& Transform) {
             if (Transform.ParentUuid.IsValid() && !TargetWorld.FindEntityByUuid(Transform.ParentUuid).IsValid()) {
@@ -373,10 +399,8 @@ bool SceneSerializer::HotReloadFromJson(
                 continue;
             }
             if (!Components->contains(Description->Name)) {
-                IComponentPool* Pool = TargetWorld.FindPoolByName(Description->Name);
-                if (Pool != nullptr) {
-                    (void)Pool->Remove(Entity);
-                }
+                std::string RemoveError;
+                (void)TargetWorld.RemoveEntityComponentsByName(Entity, {Description->Name}, RemoveError);
             }
         }
     }

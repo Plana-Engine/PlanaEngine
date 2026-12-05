@@ -97,11 +97,13 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto Child = SourceWorld.CreateEntity("RoofBeacon");
     auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
     ChildTransform.ParentUuid = ParentUuid;
-    ChildTransform.LocalOffset = plana::core::Vec3{0.0f, 2.5f, 0.0f};
+    ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};  // Relative to the parent.
     SourceWorld.SyncTransforms();
-    REQUIRE(ChildTransform.Position.X == Catch::Approx(250000.0));
-    REQUIRE(ChildTransform.Position.Y == Catch::Approx(122.5));
-    REQUIRE(ChildTransform.Position.Z == Catch::Approx(-180000.0));
+    const auto* ChildGlobal = SourceWorld.TryGet<plana::world::GlobalTransformComponent>(Child);
+    REQUIRE(ChildGlobal != nullptr);
+    REQUIRE(ChildGlobal->Position.X == Catch::Approx(250000.0));
+    REQUIRE(ChildGlobal->Position.Y == Catch::Approx(122.5));
+    REQUIRE(ChildGlobal->Position.Z == Catch::Approx(-180000.0));
 
     // Save -> Load -> Save produces byte-identical diff-friendly JSON.
     const nlohmann::json FirstSave = plana::world::SceneSerializer::SaveToJson(SourceWorld);
@@ -239,7 +241,7 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     }
 
     // Cameras face +Z: a camera rotated half a turn about +Y looks down world -Z.
-    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
+    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 4, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, CurrentCamera, Error));
@@ -251,6 +253,72 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
         plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") ==
         plana::world::SceneSerializer::CurrentSchemaVersion
     );
+}
+
+TEST_CASE("Child Transform is relative to the parent in position, rotation and scale", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    const world::EntityId Parent = TestWorld.CreateEntity("Parent");
+    world::TransformComponent ParentTransform{};
+    ParentTransform.Position = core::WorldPosition64{10.0, 0.0, 0.0};
+    ParentTransform.Rotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
+    ParentTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    TestWorld.AddOrReplace<world::TransformComponent>(Parent, ParentTransform);
+
+    // GlobalTransform comes with Transform and holds the values it was added with until the next sync.
+    const auto* ParentGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Parent);
+    REQUIRE(ParentGlobal != nullptr);
+    CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
+
+    const world::EntityId Child = TestWorld.CreateEntity("Child");
+    auto& ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
+    ChildTransform.ParentUuid = TestWorld.GetUuid(Parent);
+    ChildTransform.Position = core::WorldPosition64{0.0, 0.0, 1.0};
+    ChildTransform.Scale = core::Vec3{0.5f, 1.0f, 3.0f};
+    TestWorld.SyncTransforms();
+
+    // Offset +Z scaled by 2 and turned 90 degrees about +Y lands on +X.
+    const auto* ChildGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Child);
+    REQUIRE(ChildGlobal != nullptr);
+    CHECK(ChildGlobal->Position.X == Catch::Approx(12.0).margin(1e-5));
+    CHECK(ChildGlobal->Position.Z == Catch::Approx(0.0).margin(1e-5));
+    CHECK(ChildGlobal->Scale.x == Catch::Approx(1.0f));
+    CHECK(ChildGlobal->Scale.z == Catch::Approx(6.0f));
+    CHECK(glm::dot(ChildGlobal->GetForward(), core::Vec3{1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
+
+    // Scenes save only Transform; GlobalTransform is runtime state.
+    const nlohmann::json Saved = world::SceneSerializer::SaveToJson(TestWorld);
+    for (const nlohmann::json& Entry : Saved.at("entities")) {
+        CHECK_FALSE(Entry.at("components").contains("GlobalTransform"));
+    }
+
+    // Removing Transform removes GlobalTransform with it.
+    REQUIRE(TestWorld.Remove<world::TransformComponent>(Child));
+    CHECK_FALSE(TestWorld.Has<world::GlobalTransformComponent>(Child));
+}
+
+TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    physics::PhysicsWorld::RegisterComponents(TestWorld);
+    const nlohmann::json Scene = nlohmann::json::parse(R"({"schema_version": 4, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
+        {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Crate", "components": {
+            "Transform": {"parent_uuid": "00000000-0000-4000-8000-00000000e001"},
+            "RigidBody": {}}}]})");
+    std::string Error;
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(TestWorld, Scene, Error));
+    CHECK(Error.find("RigidBody") != std::string::npos);
+
+    // A v3 scene with a parent must go through the migrator (its child positions were world values).
+    const nlohmann::json OldScene = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
+        {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Flag", "components": {
+            "Transform": {"parent_uuid": "00000000-0000-4000-8000-00000000e001", "local_offset": [0, 1, 0]}}}]})");
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(TestWorld, OldScene, Error));
+    CHECK(Error.find("migrate_scenes.py") != std::string::npos);
 }
 
 TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {
@@ -265,19 +333,21 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
 
     auto& T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
     T1.ParentUuid = TestWorld.GetUuid(Root);
-    T1.LocalOffset = plana::core::Vec3{1.0f, 0.0f, 0.0f};
+    T1.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0};
 
     auto& T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
     T2.ParentUuid = TestWorld.GetUuid(Child1);
-    T2.LocalOffset = plana::core::Vec3{2.0f, 0.0f, 0.0f};
+    T2.Position = plana::core::WorldPosition64{2.0, 0.0, 0.0};
 
     auto& T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
     T3.ParentUuid = TestWorld.GetUuid(Child2);
-    T3.LocalOffset = plana::core::Vec3{4.0f, 0.0f, 0.0f};
+    T3.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0};
 
     // Single SyncTransforms call must resolve depth-3 chain cleanly
     TestWorld.SyncTransforms();
-    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(17.0));
+    REQUIRE(TestWorld.TryGet<plana::world::GlobalTransformComponent>(Child3)->Position.X == Catch::Approx(17.0));
+    // Transform keeps the parent-relative value; only GlobalTransform is the world pose.
+    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(4.0));
 
     // Cascading QueueDestroyEntity inside OnEntityDestroyed must not invalidate PendingDestroys
     const plana::world::WorldLifecycleSubscription CascadeSubscription = TestWorld.SubscribeEntityDestroyed(

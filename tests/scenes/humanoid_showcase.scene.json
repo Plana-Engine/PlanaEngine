@@ -1,6 +1,6 @@
 {
   "scene_name": "humanoid_showcase",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -16,8 +16,6 @@
           "primary": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.48, 3.35],
           "rotation": [0.0, 0.0, 0.9969173, -0.0784591],
@@ -77,8 +75,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -116,8 +112,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [1.08, 0.1, -0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -155,8 +149,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-3.2, 0.22, -1.0],
           "rotation": [0.99254615, -0.12186934, 0.0, 0.0],
@@ -180,8 +172,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.48, 1.55],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -265,8 +255,6 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.82, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -326,8 +314,6 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.8, 0.2, -0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -357,8 +343,6 @@
           "motion_kind": "Dynamic"
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.75, 0.66, -5.3],
           "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
@@ -390,11 +374,9 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.36, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-4000-8000-000000000520",
-          "position": [-2.75, 1.02, -5.3],
-          "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
+          "position": [0.0, 0.36, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.22, 0.48, 3.18]
         }
       }

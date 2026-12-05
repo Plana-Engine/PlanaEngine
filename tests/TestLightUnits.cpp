@@ -40,7 +40,7 @@ TEST_CASE("Light units: EV100 exposure and lumen conversions", "[world][lights]"
 TEST_CASE("Light units: the old unitless light fields are gone", "[world][scene][lights]") {
     world::World SceneWorld;
     std::string Error;
-    const nlohmann::json OldField = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
+    const nlohmann::json OldField = nlohmann::json::parse(R"({"schema_version": 4, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d004", "name": "Lamp",
          "components": {"PointLight": {"intensity": 10.0}}}]})");
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, OldField, Error));

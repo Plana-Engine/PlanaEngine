@@ -200,7 +200,7 @@ flowchart TB
     - 변경 세트는 항목별 저장·폐기를 지원하고, 저장하지 않고 씬을 다시 불러오면 모두 사라집니다. 씬 전환·종료 시 미저장 변경 개수를 경고합니다.
     - 엔진이 직접 쓴 파일 변경은 파일 감시가 전체 씬 `Hot Reload`로 처리하지 않습니다(자기 쓰기 무시 또는 바뀐 필드만 적용). 플레이가 끊기지 않아야 합니다.
   - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: DevTools는 엔티티·컴포넌트 생성/삭제 UI를 두지 않고 월드 편집을 에이전트가 맡으므로, 현재 `entity.spawn`/`entity.patch`만 있는 명령 세트를 `entity.destroy`, `component.add`, `component.remove`, `prefab.spawn`까지 확장하고 MCP 도구로 1:1 노출합니다. 또한 `render.capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다. 모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
-    - **부모 삭제 시 자식 처리**: 지금 `World::DestroyEntity`는 자식(`TransformComponent::ParentUuid`로 이 엔티티를 가리키는 엔티티)에 전파되지 않아 자식이 고아로 남아 마지막 위치에 멈춥니다. `entity.destroy`는 하위 트리 전체를 함께 삭제하고, 응답에 삭제된 엔티티 UUID 목록을 돌려줍니다(Bevy `ChildOf`/`Children` despawn 전파와 같은 규칙).
+    - **부모 삭제 시 자식 처리**: 지금 `World::DestroyEntity`는 자식(`TransformComponent::ParentUuid`로 이 엔티티를 가리키는 엔티티)에 전파되지 않아 자식이 고아로 남고, 부모 기준 값이던 `Transform`이 월드 값으로 쓰여 엉뚱한 곳으로 튑니다. `entity.destroy`는 하위 트리 전체를 함께 삭제하고, 응답에 삭제된 엔티티 UUID 목록을 돌려줍니다(Bevy `ChildOf`/`Children` despawn 전파와 같은 규칙).
     - **컴포넌트 교체 시 반영 규칙**: `component.add`·`entity.patch`가 이미 있는 컴포넌트를 바꾸면 지금은 값만 대입되고(`ComponentPool::EmplaceOrReplace`, 훅 없음) 서브시스템이 다시 만들지 않습니다. 서브시스템마다 컴포넌트 값으로 외부 상태(GPU 리소스, 애니메이션 캐시 등)를 만드는 곳이 교체를 감지하는지 점검해 목록으로 정리하고, 감지하지 못하는 곳은 교체 시 외부 상태를 다시 만들도록 합니다. 물리는 이미 셰이프·설정 해시 비교로 바디를 다시 만들므로 같은 방식을 기준으로 삼습니다.
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
     - **플레이 모드(Play)**: 일반 창 실행(`--window`) 중 `F1`로 토글하는 인게임 오버레이. 게임이 계속 돌고 게임 카메라를 유지하며 Inspector·`Tuning` 슬라이더·Diagnostics로 실시간 조정합니다. 기즈모는 쓰지 않습니다.

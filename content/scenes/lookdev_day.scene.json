@@ -1,6 +1,6 @@
 {
   "scene_name": "lookdev_day",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "Shot_Full",
@@ -22,8 +22,6 @@
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.95, 1.05, 3.7],
           "rotation": [-0.0841871, -0.0025771, 0.9959801, -0.0304883],
@@ -51,8 +49,6 @@
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.24, 1.42, 0.72],
           "rotation": [-0.1600956, -0.0052679, 0.9865535, -0.0324623],
@@ -80,8 +76,6 @@
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.42, 1.55],
           "rotation": [-0.140289, -0.0120786, 0.9863877, -0.084926],
@@ -109,8 +103,6 @@
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.87, 1.0, 1.25],
           "rotation": [-0.0477139, -0.0034023, 0.9963255, -0.0710441],
@@ -159,8 +151,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -184,8 +174,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -231,8 +219,6 @@
           "wind_scale": 0.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],

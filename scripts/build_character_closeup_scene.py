@@ -52,8 +52,6 @@ def look_at_quat(eye, target):
 
 def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
     return {
-        "local_offset": [0.0, 0.0, 0.0],
-        "local_rotation": [1.0, 0.0, 0.0, 0.0],
         "parent_uuid": ZERO_UUID,
         "position": list(position),
         "rotation": list(rotation),
@@ -208,7 +206,7 @@ def build_scene(
             },
         },
     ]
-    scene = {"schema_version": 3, "scene_name": name, "entities": entities}
+    scene = {"schema_version": 4, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
     write_canonical(path, scene)
     print(f"[build_character_closeup_scene] wrote {path}")

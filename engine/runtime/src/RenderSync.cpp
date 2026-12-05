@@ -169,9 +169,9 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(EngineParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
-    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::PointLightComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const world::PointLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
@@ -194,9 +194,9 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::SpotLightComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::SpotLightComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const world::SpotLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
@@ -222,9 +222,9 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::ReflectionProbeComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::ReflectionProbeComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const world::ReflectionProbeComponent& Probe) {
             const core::Vec3 HalfExtents = glm::max(Probe.HalfExtentsM, core::Vec3{0.0f});
             if (!Probe.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
@@ -325,9 +325,9 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
     };
 
     std::vector<render::RenderObject> CookedMeshObjects;
-    Context.ActiveWorld.EachDeterministic<world::TransformComponent, world::StaticMeshComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::StaticMeshComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const world::StaticMeshComponent& Mesh) {
             if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
@@ -455,7 +455,7 @@ bool ResolveSkinnedPoseOwner(
     world::EntityId Entity,
     const anim::SkeletalMeshComponent& SkeletonMesh,
     world::EntityId& PoseOwner,
-    const world::TransformComponent*& EffectiveTransform
+    const world::GlobalTransformComponent*& EffectiveTransform
 ) {
     if (SkeletonMesh.MasterPose.IsSet()) {
         const world::EntityId MasterEntity = Context.ActiveWorld.Resolve(SkeletonMesh.MasterPose);
@@ -474,7 +474,8 @@ bool ResolveSkinnedPoseOwner(
             }
             if (CompatibleMaster) {
                 PoseOwner = MasterEntity;
-                if (const auto* MasterTransform = Context.ActiveWorld.TryGet<world::TransformComponent>(MasterEntity)) {
+                if (const auto* MasterTransform =
+                        Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(MasterEntity)) {
                     EffectiveTransform = MasterTransform;
                 }
             } else {
@@ -499,7 +500,7 @@ void ComputeFaceFrame(
     RenderExtractContext& Context,
     const ToonLookParams& ToonParams,
     world::EntityId PoseOwner,
-    const world::TransformComponent* EffectiveTransform,
+    const world::GlobalTransformComponent* EffectiveTransform,
     bool& HasFaceFrame,
     core::WorldPosition64& FaceCenterWorld,
     core::Vec3& FaceForward,
@@ -619,7 +620,7 @@ void AppendSkeletalMeshObjects(
     const ToonLookParams& ToonParams,
     std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
     world::EntityId Entity,
-    const world::TransformComponent& Transform,
+    const world::GlobalTransformComponent& Transform,
     const anim::SkeletalMeshComponent& SkeletonMesh
 ) {
     render::RenderScene& Scene = Context.Scene;
@@ -638,7 +639,7 @@ void AppendSkeletalMeshObjects(
     }
 
     world::EntityId PoseOwner = Entity;
-    const world::TransformComponent* EffectiveTransform = &Transform;
+    const world::GlobalTransformComponent* EffectiveTransform = &Transform;
     if (!ResolveSkinnedPoseOwner(Context, Entity, SkeletonMesh, PoseOwner, EffectiveTransform)) {
         return;
     }
@@ -760,9 +761,9 @@ void ExtractSkeletalMeshes(
     const ToonLookParams& ToonParams
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
-    Context.ActiveWorld.EachDeterministic<world::TransformComponent, anim::SkeletalMeshComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
+            const world::GlobalTransformComponent& Transform,
             const anim::SkeletalMeshComponent& SkeletonMesh) {
             AppendSkeletalMeshObjects(
                 Context,
@@ -885,8 +886,10 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
     f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Transform, const world::CameraComponent& Camera) {
+    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& Transform,
+            const world::CameraComponent& Camera) {
             if (FoundPrimaryCamera) {
                 return;
             }

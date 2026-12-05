@@ -372,6 +372,7 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             "Ragdoll",
             "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."
         )
+            .MarkRootOnly()
             .Field("Enabled", &RagdollComponent::Enabled)
             .Field("TuningProfile", &RagdollComponent::TuningProfile)
             .Field("AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)

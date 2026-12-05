@@ -245,7 +245,7 @@ def main():
         "entities": entities,
         "required_game_module": "FirstPersonSample",
         "scene_name": "first_person_sample",
-        "schema_version": 3,
+        "schema_version": 4,
     }
     os.makedirs(os.path.dirname(SCENE_PATH), exist_ok=True)
     write_canonical(SCENE_PATH, scene)
