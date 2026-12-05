@@ -16,6 +16,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
@@ -37,6 +38,26 @@ std::filesystem::path GetContentDirectory() {
 }
 
 }  // namespace
+
+TEST_CASE("Cooked pixel sizes: block-compressed and undefined formats have no per-pixel size", "[asset]") {
+    using plana::asset::CookedPixelFormat;
+    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA8Srgb) == 4u);
+    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA16Float) == 8u);
+    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA32Float) == 16u);
+    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::BC7Srgb) == 0u);
+    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::Undefined) == 0u);
+}
+
+TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[asset][humanoid]") {
+    using plana::asset::ExpressionPresetId;
+    using plana::asset::HumanoidBoneId;
+    CHECK(plana::asset::IsUpperBodyHumanoidBone(HumanoidBoneId::RightLittleDistal));
+    CHECK_FALSE(plana::asset::IsUpperBodyHumanoidBone(HumanoidBoneId::LeftUpperLeg));
+    CHECK(std::string_view{plana::asset::ExpressionPresetIdToString(ExpressionPresetId::LookRight)} == "lookRight");
+    CHECK(std::string_view{plana::asset::ExpressionPresetIdToString(ExpressionPresetId::Invalid)} == "invalid");
+    CHECK(std::string_view{plana::asset::ExpressionPresetIdToString(ExpressionPresetId::Count)} == "invalid");
+    CHECK(plana::asset::ParseExpressionPresetId("lookRight") == ExpressionPresetId::LookRight);
+}
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
