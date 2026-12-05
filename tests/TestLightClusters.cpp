@@ -8,7 +8,7 @@
 #include "plana/core/Math.h"
 #include "plana/render/LightClusters.h"
 
-// M7 W5: CPU clustered light binning. The fragment shaders pick their cluster with the same formula as
+// CPU clustered light binning. The fragment shaders pick their cluster with the same formula as
 // render::ComputeLightClusterIndex, so every point a light reaches must find that light in its cluster.
 
 namespace {
@@ -47,7 +47,7 @@ using namespace plana;
     return true;
 }
 
-// The M7 full scan: every light tests every tile of each slice it spans against the cluster's view-space box.
+// The full scan: every light tests every tile of each slice it spans against the cluster's view-space box.
 // BuildLightClusters must produce exactly this result while testing far fewer tiles.
 [[nodiscard]] std::vector<std::vector<u32>> ReferenceBin(
     const render::LightClusterGrid& Grid,
@@ -129,7 +129,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights][m7]") {
+TEST_CASE("Light clusters bin a point light only where it reaches", "[render][lights]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
         .HalfFovSlopeY = 0.5f,
@@ -164,7 +164,7 @@ TEST_CASE("Light clusters bin a point light only where it reaches", "[render][li
     CHECK_FALSE(ClusterHasLight(Result, Corner, 0u));
 }
 
-TEST_CASE("Light clusters cap the lights per cluster and keep them in input order", "[render][lights][m7]") {
+TEST_CASE("Light clusters cap the lights per cluster and keep them in input order", "[render][lights]") {
     render::LightClusterGrid Grid{};
     Grid.MaxLightsPerCluster = 3;
     const render::LightClusterView View{};
@@ -181,7 +181,7 @@ TEST_CASE("Light clusters cap the lights per cluster and keep them in input orde
     CHECK(Result.LightIndices[Offset + 2u] == 2u);
 }
 
-TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
+TEST_CASE("Spot bounding spheres contain the cone", "[render][lights]") {
     const core::Vec3 Apex{1.0f, 2.0f, -3.0f};
     const core::Vec3 Direction = glm::normalize(core::Vec3{0.3f, -1.0f, 0.2f});
     for (const f32 AngleDeg : {5.0f, 25.0f, 44.0f, 60.0f, 85.0f}) {
@@ -197,7 +197,7 @@ TEST_CASE("Spot bounding spheres contain the cone", "[render][lights][m7]") {
     }
 }
 
-TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights][m7]") {
+TEST_CASE("Every point inside a light's sphere finds the light in its cluster", "[render][lights]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
         .HalfFovSlopeY = 0.47f,
@@ -243,7 +243,7 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
     CHECK(Result.Stats.AverageLightsPerNonEmptyCluster >= 1.0f);
 }
 
-TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights][m8]") {
+TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View{
         .HalfFovSlopeY = 0.55f,

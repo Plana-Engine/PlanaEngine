@@ -17,10 +17,10 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// M7 Exit criterion: an offscreen capture (`render.capture` -> Runtime::RenderAndCaptureOffscreen) and render
+// An offscreen capture (`render.capture` -> Runtime::RenderAndCaptureOffscreen) and render
 // extraction only read the world. A run that captures every few frames must end in the bit-identical simulation
-// state of a run that never captures. Written before the M7 Runtime split so the split is checked against it.
-// The stage scene (m8_stage_timeline) also runs its timeline, which keys the camera and moon light.
+// state of a run that never captures. Written before the Runtime was split into files so the split is checked against
+// it. The stage scene (stage_timeline) also runs its timeline, which keys the camera and moon light.
 
 namespace {
 
@@ -133,7 +133,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
 // One test case per scene so CTest runs the four scenes in parallel.
 TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: third person sample",
-    "[runtime][render][determinism][m7]"
+    "[runtime][render][determinism]"
 ) {
     CheckCaptureLeavesSimulationIdentical(
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true}
@@ -142,19 +142,16 @@ TEST_CASE(
 
 TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
-    "[runtime][render][determinism][m7]"
+    "[runtime][render][determinism]"
 ) {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"});
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
 }
 
-TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism][m7]") {
+TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism]") {
     CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
 }
 
 // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
-TEST_CASE(
-    "Offscreen capture leaves the simulation bit-identical: stage timeline",
-    "[runtime][render][determinism][m7]"
-) {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"});
+TEST_CASE("Offscreen capture leaves the simulation bit-identical: stage timeline", "[runtime][render][determinism]") {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json"});
 }

@@ -30,27 +30,24 @@ namespace {
 
 }  // namespace
 
-TEST_CASE(
-    "M5 Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts, & VVL=0",
-    "[render][humanoid][m5]"
-) {
+TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts, & VVL=0", "[render][humanoid]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-render-test";
+    Config.InstanceName = "plana-render-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M5 render test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless render test");
     }
 
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -188,7 +185,7 @@ TEST_CASE(
     CHECK(ChangedBytes > 25u);
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
-    INFO("M5 Render Validation Errors=" << Value.ErrorCount << " Warnings=" << Value.WarningCount);
+    INFO("Render Validation Errors=" << Value.ErrorCount << " Warnings=" << Value.WarningCount);
     REQUIRE(Value.ErrorCount == 0u);
     REQUIRE(Value.WarningCount == 0u);
 
@@ -196,15 +193,15 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M5 Crowd Skinning + Distance Mesh/Animation LOD Benchmark (56 simultaneous humanoids)",
-    "[render][humanoid][benchmark][m5]"
+    "Crowd Skinning + Distance Mesh/Animation LOD Benchmark (56 simultaneous humanoids)",
+    "[render][humanoid][benchmark]"
 ) {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-crowd-lod";
+    Config.InstanceName = "plana-crowd-lod";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -215,7 +212,7 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M5 56-humanoid crowd test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping 56-humanoid crowd test");
     }
     Engine.ClearWorldScene("empty");
 
@@ -235,7 +232,7 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 
     constexpr int Cols = 8;
-    constexpr int Rows = 7;  // 56 simultaneous animated humanoids (>= 50 M5 exit gate!)
+    constexpr int Rows = 7;  // 56 simultaneous animated humanoids (budget: at least 50)
     for (int R = 0; R < Rows; ++R) {
         for (int C = 0; C < Cols; ++C) {
             const int Index = R * Cols + C;
@@ -302,7 +299,7 @@ TEST_CASE(
 
 #if defined(NDEBUG)
     if (!TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer) {
-        // M5 Exit Criterion: 50+ simultaneous humanoid skinning + LOD maintains 60 FPS (< 16.67 ms) on hardware GPUs.
+        // Budget: 50+ simultaneous humanoid skinning + LOD maintains 60 FPS (< 16.67 ms) on hardware GPUs.
         CHECK(AverageGpuMs < 16.67);
     }
 #endif

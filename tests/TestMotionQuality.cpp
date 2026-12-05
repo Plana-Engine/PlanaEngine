@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/CanonicalJson.h"
 
@@ -33,6 +34,7 @@ namespace {
 using namespace plana;
 using test::ThirdPersonSampleSession;
 using Bone = asset::HumanoidBoneId;
+using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
 // A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on
@@ -47,17 +49,6 @@ constexpr f64 MinFootLengthM = 0.04;
 // The body faces the new way once the pelvis is within this angle of it.
 constexpr f64 FacingToleranceDeg = 15.0;
 constexpr f64 StoppedSpeedMps = 0.05;
-
-// An open, flat lane of the sample scene (scripts/build_third_person_sample_scene.py keeps x < -12 empty).
-constexpr f64 LaneXM = -20.0;
-constexpr f64 LaneStartZM = -24.0;
-// Must match the side stations in scripts/build_third_person_sample_scene.py (build_side_stations: 0.2 m steps from
-// z = 3 to the landing at 1.2 m; build_slope_station: the 20 degree slope at x = 15 up to 1.5 m at z = 12).
-constexpr f64 StairsXM = 7.0;
-constexpr f64 StairsLandingTopM = 1.2;
-constexpr f64 SlopeXM = 15.0;
-constexpr f64 SlopeTopM = 1.5;
-constexpr f64 SlopeTopZM = 12.0;
 
 constexpr std::array<std::string_view, 2> SideNames = {"left", "right"};
 
@@ -423,13 +414,6 @@ private:
     int PalmTicks = 0;
 };
 
-// Stick input held for a number of ticks.
-struct StickHold {
-    int Ticks = 0;
-    core::Vec2 MoveAxis{0.0f, 0.0f};
-    bool Sprint = false;
-};
-
 // Drives the sample through one scenario and keeps every tick's body.
 class ScenarioRun final {
 public:
@@ -438,9 +422,7 @@ public:
 
     // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second.
     void Start(const glm::dvec3& Position, f32 YawDeg) {
-        Session.SetCamera(YawDeg, 15.0f);
-        Session.PlacePlayer(core::WorldPosition64{Position.x, Position.y, Position.z}, YawDeg);
-        Session.Step(60);
+        StartScenario(Session, Position, YawDeg);
         Bodies.clear();
         Bodies.push_back(ReadBody(Session));
     }
@@ -539,10 +521,6 @@ private:
     REQUIRE(Settled < Bodies.size());
     return static_cast<f64>(Settled - First) * TickSec;
 }
-
-constexpr core::Vec2 StickForward{0.0f, 1.0f};
-constexpr core::Vec2 StickBack{0.0f, -1.0f};
-constexpr core::Vec2 StickRight{1.0f, 0.0f};
 
 [[nodiscard]] RestHeights MeasureRestHeights(ThirdPersonSampleSession& Session) {
     ScenarioRun Run(Session);

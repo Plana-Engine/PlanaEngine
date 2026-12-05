@@ -38,7 +38,7 @@ using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeShowcaseConfig(std::string_view SceneName, u32 Width, u32 Height) {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m6-character-test";
+    Config.InstanceName = "plana-character-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
@@ -64,20 +64,20 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("M6 Exit Gate: close-up character schedules every Toon / post pass with VVL=0", "[render][toon][m6]") {
+TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[render][toon]") {
     // Lighting / shading pixels are guarded by the look-dev goldens (TestLookDevScenes.cpp); this checks the passes.
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 pass test");
+    if (!Engine.Initialize(MakeShowcaseConfig("character_closeup", 320, 240))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless pass test");
     }
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
-    // 1. Every M6 character / post pass is scheduled by RenderGraph v2.
+    // 1. Every character / post pass is scheduled by RenderGraph v2.
     CHECK(GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
     CHECK(GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
     CHECK(GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
@@ -119,7 +119,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
+    if (!Engine.Initialize(MakeShowcaseConfig("character_closeup", 320, 240))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Toon visualization mode test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -209,14 +209,14 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M6 Toon look profiles drive RenderScene extraction, disable cleanly, and hot-patch through the tuning registry",
-    "[render][toon][tuning][m6]"
+    "Toon look profiles drive RenderScene extraction, disable cleanly, and hot-patch through the tuning registry",
+    "[render][toon][tuning]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeShowcaseConfig("m6_character_closeup", 320, 240))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 tuning test");
+    if (!Engine.Initialize(MakeShowcaseConfig("character_closeup", 320, 240))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless tuning test");
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -289,12 +289,12 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M6 camera lens: TrackTarget focus follows the humanoid face with a smoothed focus pull",
-    "[runtime][camera][focus][m6]"
+    "Camera lens: TrackTarget focus follows the humanoid face with a smoothed focus pull",
+    "[runtime][camera][focus]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
+    runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -356,7 +356,7 @@ TEST_CASE(
     CHECK(LensScene.PostProcess.DepthOfField.SensorHeightMm == Catch::Approx(36.0f));
 
     // 4. A missing target falls back to the manual distance; Manual mode snaps without smoothing.
-    Camera->FocusTargetUuid = core::Uuid::FromName("m6-missing-focus-target");
+    Camera->FocusTargetUuid = core::Uuid::FromName("missing-focus-target");
     Camera->FocusDistanceM = 3.0f;
     Camera->FocusSmoothingSpeed = 0.0f;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -377,7 +377,7 @@ TEST_CASE(
 TEST_CASE("material.get / material.patch / material.reset override cooked looks live", "[runtime][toon][material]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
+    runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -452,10 +452,10 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     Engine.Shutdown();
 }
 
-TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline normals", "[asset][cooker][toon][m6]") {
+TEST_CASE("Cooked Toon materials carry part roles, LUT textures, and outline normals", "[asset][cooker][toon]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 64, 64);
+    runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
     Config.Graphics = runtime::GraphicsMode::Disabled;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -465,7 +465,7 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
         return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
     };
 
-    // toon_test_kit material order matches scripts/build_m6_toon_kit.py MATERIALS.
+    // toon_test_kit material order matches scripts/build_toon_test_kit.py MATERIALS.
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
@@ -532,7 +532,7 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     Engine.Shutdown();
 }
 
-TEST_CASE("M6 cooker part-role inference, octahedral encoding, and welded outline normals", "[cooker][toon][m6]") {
+TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline normals", "[cooker][toon]") {
     using asset::MaterialPartRole;
     CHECK(cooker::InferMaterialPartRole("F00_000_00_Face_00_SKIN") == MaterialPartRole::Face);
     CHECK(cooker::InferMaterialPartRole("F00_000_00_Body_00_SKIN") == MaterialPartRole::Skin);
@@ -594,7 +594,7 @@ TEST_CASE("M6 cooker part-role inference, octahedral encoding, and welded outlin
     CHECK(Mesh.Vertices[2].Normal[1] == Catch::Approx(1.0f));  // Shading normals are not modified.
 }
 
-TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[runtime][tuning][toon][m6]") {
+TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[runtime][tuning][toon]") {
     runtime::ToonLookStore Toon;
     std::string Error;
     const u64 Revision0 = Toon.GetRevision();
@@ -703,7 +703,7 @@ TEST_CASE("M6 look tuning stores validate, patch atomically, and parse .cube 3D 
     CHECK_FALSE(runtime::ParseCubeLutToStrip("0 0 0\n", LutSize, Strip, Error));
 }
 
-TEST_CASE("M6 RHI exposes the combined depth/stencil format and stencil pipeline state", "[rhi][stencil][m6]") {
+TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[rhi][stencil]") {
     CHECK(rhi::IsDepthFormat(rhi::Format::D32FloatS8Uint));
     CHECK(rhi::HasStencilAspect(rhi::Format::D32FloatS8Uint));
     CHECK_FALSE(rhi::HasStencilAspect(rhi::Format::D32Float));
@@ -715,7 +715,7 @@ TEST_CASE("M6 RHI exposes the combined depth/stencil format and stencil pipeline
 
     rhi::Device Device;
     rhi::DeviceConfig Config{};
-    Config.ApplicationName = "plana-m6-stencil-test";
+    Config.ApplicationName = "plana-stencil-test";
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     if (!Device.Initialize(Config)) {
@@ -739,17 +739,14 @@ TEST_CASE("M6 RHI exposes the combined depth/stencil format and stencil pipeline
     Device.Shutdown();
 }
 
-TEST_CASE(
-    "M6 Exit Gate: 1080p character close-up with DoF + Bloom + grading holds the 60 FPS GPU budget",
-    "[render][toon][perf][m6]"
-) {
+TEST_CASE("1080p character close-up with DoF + Bloom + grading holds the 60 FPS GPU budget", "[render][toon][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    runtime::RuntimeConfig Config = MakeShowcaseConfig("m6_character_closeup", 1920, 1080);
+    runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 1920, 1080);
     Config.EnableGpuValidation = false;
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 perf test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless perf test");
     }
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
@@ -765,12 +762,12 @@ TEST_CASE(
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }
     const f64 AverageGpuMs = TotalGpuMs / 16.0;
-    INFO("M6 1080p close-up AverageGpuMs=" << AverageGpuMs);
+    INFO("1080p close-up AverageGpuMs=" << AverageGpuMs);
     CHECK(TargetRenderer->GetLastFrameStats().DepthOfFieldRendered);
     CHECK(TargetRenderer->GetLastFrameStats().BloomMipsRendered >= 4u);
 
 #if defined(NDEBUG)
-    // M6 Exit Criterion: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
+    // Budget: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
     CHECK(AverageGpuMs < 16.67);
 #endif
 

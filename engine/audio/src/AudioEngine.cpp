@@ -16,6 +16,14 @@
 #include "PaudioSource.h"
 #include "plana/asset/AssetFormat.h"
 
+// AudioEngine reads and writes miniaudio's private ma_sound fields processingCacheFramesRemaining and seekTarget
+// (SeekToFrame, GetStreamCursorFrames, the mix loop): no public API exposes them. A miniaudio update can rename them
+// or change what they mean, so a version change stops here: check those three places, then update the version.
+static_assert(
+    MA_VERSION_MAJOR == 0 && MA_VERSION_MINOR == 11 && MA_VERSION_REVISION == 26,
+    "miniaudio version changed: re-check the private ma_sound fields AudioEngine.cpp uses"
+);
+
 namespace plana::audio {
 
 namespace {

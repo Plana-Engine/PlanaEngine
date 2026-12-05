@@ -12,7 +12,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M8 A1: the runtime's `audio.update` system and the world::AudioClock resource. Headless, no GPU, no sound card.
+// The runtime's `audio.update` system and the world::AudioClock resource. Headless, no GPU, no sound card.
 
 namespace {
 
@@ -46,7 +46,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio][m8]") {
+TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio]") {
     world::AudioClock Clock{};
     u64 Total = 0;
     for (u32 Tick = 0; Tick < 14400u; ++Tick) {
@@ -68,7 +68,7 @@ TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio][m8]")
     CHECK(Odd.TakeTickFrames(0.0) == 0u);
 }
 
-TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", "[runtime][audio][m8]") {
+TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", "[runtime][audio]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
@@ -123,7 +123,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(Engine.GetWorld().TryGetResource<world::AudioClock>() == nullptr);
 }
 
-TEST_CASE("Two identical runs end on the same audio clock and stream position", "[runtime][audio][m8]") {
+TEST_CASE("Two identical runs end on the same audio clock and stream position", "[runtime][audio]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const auto Run = [](u64& OutClock, u64& OutCursor) {
