@@ -195,10 +195,10 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     }
 
     SECTION("hand-written ticks are checked") {
-        const auto ErrorFor = [&](const nlohmann::json& Ticks) {
+        const auto ErrorFor = [&](const nlohmann::json& TicksJson) {
             runtime::InputTickLog Rejected;
             std::string Message;
-            CHECK_FALSE(Rejected.FromJson(Ticks, TickSec, Message));
+            CHECK_FALSE(Rejected.FromJson(TicksJson, TickSec, Message));
             return Message;
         };
         CHECK(ErrorFor(nlohmann::json::object()).find("must be an array") != std::string::npos);
