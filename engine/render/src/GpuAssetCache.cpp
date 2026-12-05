@@ -1624,6 +1624,13 @@ u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
     return Impl ? Impl->MaterialBindlessIndex : rhi::Device::InvalidBindlessIndex;
 }
 
+u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading) {
+    if (!Impl) {
+        return rhi::Device::InvalidBindlessIndex;
+    }
+    return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
+}
+
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
     return Impl ? Impl->DefaultWhiteBindless : rhi::Device::InvalidBindlessIndex;
 }

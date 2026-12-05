@@ -39,6 +39,10 @@ namespace plana::test {
 // path written, or empty when the variable is unset or the save failed. Never affects the test result.
 std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image);
 
+// True when `PLANA_TEST_IMAGE_DIR` names a directory. Tests whose only job is to render frames for a reviewer skip
+// when it is unset: nobody would see their frames (CI sets it only in the job that uploads `test-images`).
+[[nodiscard]] bool IsTestImageDirectorySet();
+
 // Failure message for a GPU test that could not initialize while `PLANA_REQUIRE_GPU` is set: the reason plus the
 // warning/error log lines recorded since the test case started (newest last, capped), so the failure explains
 // itself even though the tests silence console logging.

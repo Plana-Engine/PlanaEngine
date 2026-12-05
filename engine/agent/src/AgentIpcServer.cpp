@@ -40,6 +40,16 @@ namespace plana::agent {
 
 namespace {
 
+// Ends both directions of a connected socket, which wakes a thread blocked in recv() on it, but leaves the handle
+// open: only the thread that owns the socket closes it, so no thread ever uses a closed (and maybe reused) handle.
+void ShutdownSocket(NativeSocket Socket) noexcept {
+#if defined(_WIN32)
+    (void)shutdown(Socket, SD_BOTH);
+#else
+    (void)shutdown(Socket, SHUT_RDWR);
+#endif
+}
+
 void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
     if (Socket == InvalidNativeSocket) {
         return;
@@ -322,6 +332,10 @@ struct AgentIpcServer::ImplState {
     }
 
     void AcceptLoop() {
+        // On Windows Stop() closes ListenSocket and resets the member while this thread may be in accept(); read
+        // the handle once here (it is set before the thread starts) so the two threads never touch the same
+        // variable.
+        const NativeSocket Listener = ListenSocket;
         while (Running.load(std::memory_order_acquire)) {
             sockaddr_in ClientAddress{};
 #if defined(_WIN32)
@@ -329,8 +343,7 @@ struct AgentIpcServer::ImplState {
 #else
             socklen_t AddressLength = sizeof(ClientAddress);
 #endif
-            const NativeSocket Accepted =
-                accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
+            const NativeSocket Accepted = accept(Listener, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
             if (Accepted == InvalidNativeSocket) {
                 if (!Running.load(std::memory_order_acquire)) {
                     break;
@@ -499,12 +512,21 @@ void AgentIpcServer::Stop() {
         Impl->FrameHookId = 0ULL;
     }
 
+#if defined(_WIN32)
+    // Winsock wakes a blocked accept() only when the socket is closed.
     ShutdownAndCloseSocket(Impl->ListenSocket);
+#else
+    // shutdown() wakes the accept thread; the socket is closed below, once that thread has left accept().
+    ShutdownSocket(Impl->ListenSocket);
+#endif
 
     {
+        // Each client thread closes its own socket on the way out; here they are only woken.
         std::scoped_lock Lock(Impl->ClientsMutex);
-        for (NativeSocket& ClientSocket : Impl->ClientSockets) {
-            ShutdownAndCloseSocket(ClientSocket);
+        for (const NativeSocket ClientSocket : Impl->ClientSockets) {
+            if (ClientSocket != InvalidNativeSocket) {
+                ShutdownSocket(ClientSocket);
+            }
         }
         Impl->ClientSockets.clear();
     }
@@ -524,6 +546,7 @@ void AgentIpcServer::Stop() {
     if (Impl->AcceptThread.joinable()) {
         Impl->AcceptThread.join();
     }
+    ShutdownAndCloseSocket(Impl->ListenSocket);
 
     std::vector<ImplState::ClientWorkerEntry> ThreadsToJoin;
     {

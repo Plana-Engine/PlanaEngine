@@ -782,9 +782,6 @@ u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, boo
             case BindlessDomain::ShadowArray:
                 State.FreeBindlessShadowArraySlots.push_back(Item.SlotIndex);
                 break;
-            case BindlessDomain::TextureArray:
-                State.FreeBindlessTextureArraySlots.push_back(Item.SlotIndex);
-                break;
         }
         ++Reclaimed;
         return true;
@@ -1311,7 +1308,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     // Global Bindless Descriptor Set (Set 0):
     // Binding 0 = Sampler2D[], Binding 1 = StorageBuffer[], Binding 2 = SamplerCube[],
-    // Binding 3 = Sampler2DArrayShadow[], Binding 4 = Sampler2DArray[].
+    // Binding 3 = Sampler2DArrayShadow[].
     const u32 TotalSafeSamplers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindSamplers / 2u);
     const u32 MaxSafeBuffers = std::max<u32>(64u, Props12.maxPerStageDescriptorUpdateAfterBindStorageBuffers / 2u);
 
@@ -1319,12 +1316,11 @@ bool Device::Initialize(const DeviceConfig& Config) {
     const u32 RemainingSamplers = std::max<u32>(16u, TotalSafeSamplers - Impl->MaxBindlessTextures);
     Impl->MaxBindlessCubemaps = std::min<u32>(256u, std::max<u32>(8u, RemainingSamplers / 2u));
     Impl->MaxBindlessShadowArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
-    Impl->MaxBindlessTextureArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
     Impl->MaxBindlessBuffers = std::min<u32>(2048u, MaxSafeBuffers);
 
     const VkShaderStageFlags AllBindlessStages = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
 
-    std::array<VkDescriptorSetLayoutBinding, 5> BindlessBindings{};
+    std::array<VkDescriptorSetLayoutBinding, 4> BindlessBindings{};
     BindlessBindings[0] = {
         .binding = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -1349,17 +1345,10 @@ bool Device::Initialize(const DeviceConfig& Config) {
         .descriptorCount = Impl->MaxBindlessShadowArrays,
         .stageFlags = AllBindlessStages,
     };
-    BindlessBindings[4] = {
-        .binding = 4,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = Impl->MaxBindlessTextureArrays,
-        .stageFlags = AllBindlessStages,
-    };
 
     const VkDescriptorBindingFlags BindlessFlags =
         VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-    const std::array<VkDescriptorBindingFlags, 5> BindingFlagsArray = {
-        BindlessFlags,
+    const std::array<VkDescriptorBindingFlags, 4> BindingFlagsArray = {
         BindlessFlags,
         BindlessFlags,
         BindlessFlags,
@@ -1384,8 +1373,8 @@ bool Device::Initialize(const DeviceConfig& Config) {
         return false;
     }
 
-    const u32 CombinedSamplerPoolTotal = Impl->MaxBindlessTextures + Impl->MaxBindlessCubemaps +
-        Impl->MaxBindlessShadowArrays + Impl->MaxBindlessTextureArrays;
+    const u32 CombinedSamplerPoolTotal =
+        Impl->MaxBindlessTextures + Impl->MaxBindlessCubemaps + Impl->MaxBindlessShadowArrays;
 
     const std::array<VkDescriptorPoolSize, 2> PoolSizes = {
         VkDescriptorPoolSize{
@@ -1621,9 +1610,6 @@ void Device::Shutdown() {
     Impl->NextBindlessShadowArraySlot = 0;
     Impl->FreeBindlessShadowArraySlots.clear();
     Impl->BindlessShadowArrayAlive.clear();
-    Impl->NextBindlessTextureArraySlot = 0;
-    Impl->FreeBindlessTextureArraySlots.clear();
-    Impl->BindlessTextureArrayAlive.clear();
     Impl->PendingDeletions.clear();
     Impl->PendingBindlessFrees.clear();
     Impl->NextTimelineValue = 0;
@@ -2935,65 +2921,6 @@ void Device::UnregisterBindlessShadowArray(u32 BindlessIndex) {
             DeferredBindlessFreeEntry{
                 .RetireTimelineValue = RetireValue,
                 .Domain = BindlessDomain::ShadowArray,
-                .SlotIndex = BindlessIndex,
-            }
-        );
-    }
-}
-
-u32 Device::RegisterBindlessTextureArray(TextureHandle ArrayTexture, SamplerHandle Sampler) {
-    const TextureSlot* FoundTexture = Impl->FindTexture(ArrayTexture);
-    const SamplerSlot* FoundSampler = Impl->FindSampler(Sampler);
-    if (FoundTexture == nullptr || FoundSampler == nullptr) {
-        return InvalidBindlessIndex;
-    }
-
-    u32 Index = InvalidBindlessIndex;
-    if (!Impl->FreeBindlessTextureArraySlots.empty()) {
-        Index = Impl->FreeBindlessTextureArraySlots.back();
-        Impl->FreeBindlessTextureArraySlots.pop_back();
-    } else if (Impl->NextBindlessTextureArraySlot < Impl->MaxBindlessTextureArrays) {
-        Index = Impl->NextBindlessTextureArraySlot++;
-        Impl->BindlessTextureArrayAlive.resize(Impl->NextBindlessTextureArraySlot, 0u);
-    } else {
-        return InvalidBindlessIndex;
-    }
-    Impl->BindlessTextureArrayAlive[Index] = 1u;
-
-    VkDescriptorImageInfo ImageInfo{};
-    ImageInfo.sampler = FoundSampler->Sampler;
-    ImageInfo.imageView = FoundTexture->GetSampledView();
-    ImageInfo.imageLayout = FoundTexture->GetSampledLayout();
-
-    VkWriteDescriptorSet Write{};
-    Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    Write.dstSet = Impl->BindlessSet;
-    Write.dstBinding = 4;
-    Write.dstArrayElement = Index;
-    Write.descriptorCount = 1;
-    Write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    Write.pImageInfo = &ImageInfo;
-
-    vkUpdateDescriptorSets(Impl->LogicalDevice, 1, &Write, 0, nullptr);
-    return Index;
-}
-
-void Device::UnregisterBindlessTextureArray(u32 BindlessIndex) {
-    if (!IsInitialized() || BindlessIndex >= Impl->NextBindlessTextureArraySlot ||
-        BindlessIndex >= Impl->BindlessTextureArrayAlive.size() ||
-        Impl->BindlessTextureArrayAlive[BindlessIndex] == 0u) {
-        return;
-    }
-    Impl->BindlessTextureArrayAlive[BindlessIndex] = 0u;
-    const u64 RetireValue = Impl->GetSafeRetireTimelineValue();
-    if (!Impl->FrameActive && GetCompletedTimelineValue() >= RetireValue) {
-        Impl->FreeBindlessTextureArraySlots.push_back(BindlessIndex);
-        ++Impl->TotalGarbageCollected;
-    } else {
-        Impl->PendingBindlessFrees.push_back(
-            DeferredBindlessFreeEntry{
-                .RetireTimelineValue = RetireValue,
-                .Domain = BindlessDomain::TextureArray,
                 .SlotIndex = BindlessIndex,
             }
         );

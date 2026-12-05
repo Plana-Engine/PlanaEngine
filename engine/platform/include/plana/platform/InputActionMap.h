@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -29,47 +30,11 @@ struct GamepadCurveParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Input binding referencing either a generic InputButton (keyboard and gamepad) or a raw physical KeyCode.
-struct InputBinding {
-    InputButton Button = InputButton::Count;
-    KeyCode Key = KeyCode::Count;
-
-    constexpr InputBinding() noexcept = default;
-    constexpr InputBinding(InputButton InButton) noexcept
-        : Button(InButton) {}
-    constexpr InputBinding(KeyCode InKey) noexcept
-        : Key(InKey) {}
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Button != InputButton::Count || Key != KeyCode::Count;
-    }
-
-    [[nodiscard]] constexpr bool IsDown(const InputFrame& Frame) const noexcept {
-        return (Button != InputButton::Count && Frame.IsDown(Button)) ||
-            (Key != KeyCode::Count && Frame.IsKeyDown(Key));
-    }
-
-    [[nodiscard]] constexpr bool WasPressed(const InputFrame& Frame) const noexcept {
-        return (Button != InputButton::Count && Frame.WasPressed(Button)) ||
-            (Key != KeyCode::Count && Frame.WasKeyPressed(Key));
-    }
-
-    [[nodiscard]] constexpr const char* ToString() const noexcept {
-        if (Button != InputButton::Count) {
-            return InputButtonToString(Button);
-        }
-        if (Key != KeyCode::Count) {
-            return KeyCodeToString(Key);
-        }
-        return "Unknown";
-    }
-};
-
-// Declarative 1D axis binding combining optional digital buttons/keys, synthetic triggers/MoveAxis,
-// and shaped gamepad analog channels.
+// A 1D axis: digital keys (PositiveKeys add +1, NegativeKeys -1) combined with analog channels (synthetic
+// triggers and MoveAxis, shaped gamepad stick and trigger values); the largest magnitude wins.
 struct InputAxisBinding {
-    InputBinding PositiveButton{};
-    InputBinding NegativeButton{};
+    std::vector<KeyCode> PositiveKeys;
+    std::vector<KeyCode> NegativeKeys;
     bool UseMoveAxisX = false;
     bool UseMoveAxisY = false;
     bool UseLeftTrigger = false;
@@ -81,12 +46,23 @@ struct InputAxisBinding {
     f32 MaxValue = 1.0f;
 };
 
+// Keys of the 2D move vector (ResolvedInputActions::MoveVector). The analog sources (InputFrame::MoveAxis, the
+// shaped left stick) always count; a context without a move binding has no move vector.
+struct InputMoveBinding {
+    std::vector<KeyCode> Forward;
+    std::vector<KeyCode> Backward;
+    std::vector<KeyCode> Left;
+    std::vector<KeyCode> Right;
+};
+
 // Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCamera", or any
 // game-defined context such as "Vehicle").
 struct InputContextBindings {
-    bool BlocksGameplayContexts = false;
-    bool EvaluateMoveVector = true;
-    std::unordered_map<std::string, std::vector<InputBinding>> Actions;
+    // False for a context that does not turn the camera (e.g. "Ui"): ResolvedInputActions::LookDelta stays zero.
+    bool CameraLook = true;
+    // Empty when the context has no move vector (e.g. "Ui").
+    std::optional<InputMoveBinding> Move;
+    std::unordered_map<std::string, std::vector<KeyCode>> Actions;
     std::unordered_map<std::string, InputAxisBinding> Axes;
 };
 
@@ -100,24 +76,11 @@ struct ResolvedInputActions {
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
 
-    // Generic movement, camera, and UI controls
+    // Move vector of the active context (length <= 1) and the camera look delta (mouse + shaped right stick).
     core::Vec2 MoveVector{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
-    bool JumpPressed = false;
-    bool JumpHeld = false;
-    bool SprintHeld = false;
-    bool CrouchPressed = false;
-    bool CrouchHeld = false;
-    bool InteractPressed = false;
-    bool CameraTogglePressed = false;
 
-    // UI navigation ("Ui" context / overlay)
-    bool UiConfirmPressed = false;
-    bool UiCancelPressed = false;
-    core::IVec2 UiNavigationStep{0, 0};
-    bool PausePressed = false;
-
-    // Dynamic context-evaluated actions and 1D axes
+    // Actions and 1D axes of the active context ("Ui" while the UI overlay is up), by name.
     std::unordered_map<std::string, bool> ActionDown;
     std::unordered_map<std::string, bool> ActionPressed;
     std::unordered_map<std::string, f32> Axes;
@@ -176,13 +139,14 @@ public:
     void RegisterContext(std::string Name, InputContextBindings Bindings);
     [[nodiscard]] bool HasContext(std::string_view Name) const;
     [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
-    // Queries one action of a specific context without changing the active context or LastResolved
-    // (e.g. the runtime free camera reads "FreeCamera" fly_up/fly_down while "Default" drives gameplay).
+    // Query one context without changing the active context or LastResolved (the runtime free camera reads
+    // "FreeCamera" while "Default" drives gameplay). An unknown context or action reads as released / zero.
     [[nodiscard]] bool IsContextActionDown(
         std::string_view ContextName,
         std::string_view ActionName,
         const InputFrame& Frame
     ) const;
+    [[nodiscard]] core::Vec2 EvaluateContextMoveVector(std::string_view ContextName, const InputFrame& Frame) const;
 
     [[nodiscard]] const GamepadCurveParams& GetGamepadCurve() const noexcept {
         return GamepadCurve;

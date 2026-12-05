@@ -168,6 +168,10 @@ struct EvaluationWorkItem {
     const CrouchPoseComponent* Crouch = nullptr;
     // Planar speed the blended locomotion clips represent this tick (0 = not a locomotion pose).
     f32 ClipSpeedMps = 0.0f;
+    // Motion matching root follow this tick: the shown root's offset from the capsule (model frame) and its turn.
+    bool HasRootOffset = false;
+    core::Vec3 RootOffsetModelM{0.0f, 0.0f, 0.0f};
+    f32 RootYawOffsetRad = 0.0f;
     core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
     LookAtIkComponent* LookAtComponent = nullptr;
     HandIkComponent* HandComponent = nullptr;
@@ -216,11 +220,13 @@ struct EvaluationWorkItem {
     f64 SpringSimTimeSec = 0.0;
 };
 
-// Worker-thread scratch (defined in PoseSampling.cpp).
-extern thread_local AnimationWorkerScratch WorkerScratch;
-extern thread_local MmdSolveScratch MmdWorkerScratch;
+// This worker thread's scratch (defined in PoseSampling.cpp). Functions, not extern thread_local variables: a
+// thread_local shared across translation units goes through compiler-generated TLS wrappers that UBSan reports as
+// null member access.
+[[nodiscard]] AnimationWorkerScratch& WorkerScratch() noexcept;
+[[nodiscard]] MmdSolveScratch& MmdWorkerScratch() noexcept;
 // Per-chain IK on / off of the evaluated clip (empty = every chain on).
-extern thread_local std::vector<u8> MmdIkEnabledScratch;
+[[nodiscard]] std::vector<u8>& MmdIkEnabledScratch() noexcept;
 
 // True when both refer to the same shared object (or are both empty); never compares raw addresses.
 template <typename T>

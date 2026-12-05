@@ -28,47 +28,28 @@ struct VolumetricPushConstants {
     uint RawBindless;
 };
 
-// Matches GpuFogParams in RendererGpuTypes.h.
-struct GpuFogParams {
-    float4x4 ViewToCameraRelative;
-    float4x4 PreviousViewProjFromCurrent;
-    uint GridX;
-    uint GridY;
-    uint GridZ;
-    uint TilePixels;
-    float4 DepthParams;      // near, far, log(far / near), 1 / log(far / near)
-    float4 AlbedoAndDensity; // scattering albedo rgb, uniform extinction per meter
-    float4 HeightFog;        // density, camera-relative base y, falloff, anisotropy g
-    float4 LightScales;      // sun scale, local light scale, temporal blend, history valid (0 / 1)
-    float4 AmbientAndJitter; // ambient in-scatter radiance rgb, slice jitter [0, 1)
-    uint BeamCount;
-    uint BeamSteps;
-    uint FrameIndex;
-    uint Flags; // bits 0..1: beam method, bit 2: StableFroxels, bit 3: XY jitter
-    uint4 BeamLightIndices[16];
-};
-
 // Beam methods (render::SpotBeamMethod).
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
-static const uint FogFlagStableFroxels = 1u << 2u;
 static const uint FogFlagXyJitter = 1u << 3u;
 // History clamp box: raw neighborhood mean +/- HistoryClampSigma standard deviations (within its min / max).
 static const float HistoryClampSigma = 1.25;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+#include "FogVolume.slang"
+[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
 
 #include "LocalLighting.slang"
+#include "PointShadows.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -76,19 +57,6 @@ GpuSceneGlobals LoadGlobals() {
 
 GpuFogParams LoadFogParams() {
     return FogParamsBuffers[NonUniformResourceIndex(Push.FogParamsBindless)][0];
-}
-
-uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
-    return (Z * Fog.GridY + Y) * Fog.GridX + X;
-}
-
-// View depth of a continuous slice coordinate (0 = near, GridZ = far).
-float SliceToDepth(GpuFogParams Fog, float Slice) {
-    return Fog.DepthParams.x * exp(Slice / float(Fog.GridZ) * Fog.DepthParams.z);
-}
-
-float DepthToSlice(GpuFogParams Fog, float Depth) {
-    return log(max(Depth, Fog.DepthParams.x) / Fog.DepthParams.x) * Fog.DepthParams.w * float(Fog.GridZ);
 }
 
 float FogDensityAt(GpuFogParams Fog, float3 P) {
@@ -109,77 +77,6 @@ float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
     float HalfFovSlopeY = Globals.CameraParams.z;
     float HalfFovSlopeX = HalfFovSlopeY * Globals.CameraParams.w;
     return float3(Ndc.x * HalfFovSlopeX, Ndc.y * HalfFovSlopeY, -1.0);
-}
-
-// Single-tap sun shadow for scattering (cascade by distance, 1 = lit).
-float SampleSunShadowVolume(GpuSceneGlobals Globals, float3 P) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
-        return 1.0;
-    }
-    float ViewDistance = length(P);
-    uint CascadeIndex = Globals.CascadeCount;
-    for (uint Index = 0u; Index < Globals.CascadeCount; ++Index) {
-        if (ViewDistance < Globals.CascadeSplitsViewZ[Index]) {
-            CascadeIndex = Index;
-            break;
-        }
-    }
-    if (CascadeIndex >= Globals.CascadeCount) {
-        return 1.0;
-    }
-    float4 Clip = mul(Globals.CascadeViewProj[CascadeIndex], float4(P, 1.0));
-    float3 Ndc = Clip.xyz / max(Clip.w, 1e-6);
-    float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-    if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z < 0.0 || Ndc.z >= 1.0) {
-        return 1.0;
-    }
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
-        .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
-}
-
-// Single-tap spot or point light shadow from the atlas (1 = lit, lights without tiles are lit).
-float SampleLocalShadowVolume(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P) {
-    uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
-    if (Tile == 0xFFFFFFFFu) {
-        return 1.0;
-    }
-    GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
-    float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(P, 1.0));
-    if (Clip.w <= 1e-5) {
-        return 1.0;
-    }
-    float3 Ndc = Clip.xyz / Clip.w;
-    float2 Uv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-    if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z <= 0.0 || Ndc.z >= 1.0) {
-        return 1.0;
-    }
-    float Texel = Globals.LocalShadowAtlasTexel;
-    float2 AtlasUv = clamp(Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw, Shadow.AtlasRect.xy + Texel,
-                           Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel);
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
-        .SampleCmpLevelZero(float3(AtlasUv, 0.0), saturate(Ndc.z - 0.0002));
-}
-
-// Trilinear read of a froxel buffer. Coordinate is in froxel units with cell centers at i + 0.5.
-float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coordinate) {
-    float3 C = Coordinate - 0.5;
-    float3 MaxC = float3(float(Fog.GridX - 1u), float(Fog.GridY - 1u), float(Fog.GridZ - 1u));
-    C = clamp(C, float3(0.0, 0.0, 0.0), MaxC);
-    uint3 I0 = uint3(floor(C));
-    uint3 I1 = min(I0 + 1u, uint3(Fog.GridX - 1u, Fog.GridY - 1u, Fog.GridZ - 1u));
-    float3 F = C - float3(I0);
-    float4 R = float4(0.0, 0.0, 0.0, 0.0);
-    [unroll]
-    for (uint Corner = 0u; Corner < 8u; ++Corner) {
-        uint3 CornerBits = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
-        uint3 I =
-            uint3(CornerBits.x != 0u ? I1.x : I0.x, CornerBits.y != 0u ? I1.y : I0.y, CornerBits.z != 0u ? I1.z : I0.z);
-        float3 W3 = float3(CornerBits.x != 0u ? F.x : 1.0 - F.x, CornerBits.y != 0u ? F.y : 1.0 - F.y,
-                           CornerBits.z != 0u ? F.z : 1.0 - F.z);
-        R += FroxelReadBuffers[NonUniformResourceIndex(BufferBindless)][FroxelIndex(Fog, I.x, I.y, I.z)] *
-             (W3.x * W3.y * W3.z);
-    }
-    return R;
 }
 
 float HaltonValue(uint Index, uint Base) {
@@ -245,7 +142,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
-        Lighting += SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowVolume(Globals, P);
+        Lighting +=
+            SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowAtPoint(Globals, P);
     }
 
     // Clustered local lights (spot lights drawn as ray-marched beams are skipped here).
@@ -264,7 +162,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
             if (!EvaluateLocalLight(Light, P, L, Radiance)) {
                 continue;
             }
-            Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowVolume(Globals, Light, P);
+            Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowAtPoint(Globals, Light, P);
             Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
         }
     }
@@ -432,7 +330,7 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
             continue;
         }
         float Density = FogDensityAt(Fog, P);
-        float Shadow = SampleLocalShadowVolume(Globals, Light, P);
+        float Shadow = SampleLocalShadowAtPoint(Globals, Light, P);
         Sum +=
             Radiance * (Density * Shadow * exp(-Density * T)
                         * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w));
@@ -577,7 +475,7 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
             Shadow = 0.0;
             for (uint Tap = 0u; Tap < AnalyticShadowTaps; ++Tap) {
                 float Ts = Ta + StepLength * ((float(Tap) + Offset) / float(AnalyticShadowTaps));
-                Shadow += SampleLocalShadowVolume(Globals, Light, RayDirection * Ts);
+                Shadow += SampleLocalShadowAtPoint(Globals, Light, RayDirection * Ts);
             }
             Shadow /= float(AnalyticShadowTaps);
         }
@@ -619,16 +517,6 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
     return Scatter;
 }
 
-// Integrated (in-scatter, transmittance) in front of a continuous slice coordinate; Xy in froxel units.
-float4 SampleIntegratedVolume(GpuFogParams Fog, float2 Xy, float Slice) {
-    // Integrated value z holds the column up to slice boundary z + 1.
-    if (Slice < 1.0) {
-        float4 First = SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, 0.5));
-        return lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice);
-    }
-    return SampleFroxels(Fog, Push.IntegratedBindless, float3(Xy, Slice - 0.5));
-}
-
 [shader("fragment")]
 float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     GpuSceneGlobals Globals = LoadGlobals();
@@ -637,18 +525,7 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     float ViewDepth = LoadViewDepth(Globals, Fog, Input.Uv);
 
     float2 PixelPosition = Input.Position.xy;
-    float Slice = clamp(DepthToSlice(Fog, ViewDepth), 0.0, float(Fog.GridZ));
-    float2 Xy = PixelPosition / float(Fog.TilePixels);
-    float4 Volume;
-    if ((Fog.Flags & FogFlagStableFroxels) != 0u) {
-        // Rotated 4-tap box about half a tile wide, all at this pixel's slice: hides the trilinear tile grid.
-        Volume = 0.25 * (SampleIntegratedVolume(Fog, Xy + float2(0.375, 0.125), Slice) +
-                         SampleIntegratedVolume(Fog, Xy + float2(-0.125, 0.375), Slice) +
-                         SampleIntegratedVolume(Fog, Xy + float2(-0.375, -0.125), Slice) +
-                         SampleIntegratedVolume(Fog, Xy + float2(0.125, -0.375), Slice));
-    } else {
-        Volume = SampleIntegratedVolume(Fog, Xy, Slice);
-    }
+    float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
     float Transmittance = saturate(Volume.a);
 

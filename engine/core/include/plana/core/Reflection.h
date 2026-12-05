@@ -494,8 +494,6 @@ public:
         FieldFlags RequiredFlag = FieldFlags::Serializable
     ) const;
 
-    [[nodiscard]] bool DeserializeFromJson(void* Instance, const nlohmann::json& Json, std::string& OutError) const;
-
     [[nodiscard]] bool PatchFromJson(
         void* Instance,
         const nlohmann::json& PatchJson,

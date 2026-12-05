@@ -123,10 +123,6 @@ bool AgentUndoJournal::EndTurn() {
     return Kept;
 }
 
-bool AgentUndoJournal::IsRecording() const noexcept {
-    return Impl->Current.has_value();
-}
-
 void AgentUndoJournal::BeforeComponentFields(
     const world::World& SourceWorld,
     world::EntityId Entity,

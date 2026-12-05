@@ -6,7 +6,6 @@ add_library(plana_core STATIC
     src/JobSystem.cpp
     src/Log.cpp
     src/LogHistory.cpp
-    src/Memory.cpp
     src/Profiler.cpp
     src/Reflection.cpp
     src/Timer.cpp

@@ -712,10 +712,6 @@ void PhysicsWorld::SetGravity(const core::Vec3& Gravity) {
     }
 }
 
-core::Vec3 PhysicsWorld::GetGravity() const noexcept {
-    return Impl ? Impl->Config.Gravity : core::Vec3{0.0f, -9.81f, 0.0f};
-}
-
 SurfaceMaterialTable& PhysicsWorld::GetSurfaces() noexcept {
     return Impl->Surfaces;
 }

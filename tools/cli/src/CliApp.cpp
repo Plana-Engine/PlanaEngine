@@ -56,21 +56,6 @@ bool ParseUnsigned(std::string_view Text, IntType& OutValue) {
     return true;
 }
 
-bool ParseDouble(std::string_view Text, f64& OutValue) {
-    if (Text.empty()) {
-        return false;
-    }
-    f64 Value = 0.0;
-    const auto* Begin = Text.data();
-    const auto* End = Text.data() + Text.size();
-    const auto [Ptr, ErrorCode] = std::from_chars(Begin, End, Value);
-    if (ErrorCode != std::errc{} || Ptr != End) {
-        return false;
-    }
-    OutValue = Value;
-    return true;
-}
-
 bool LoadScriptLines(const std::string& ScriptPath, std::vector<std::string>& OutLines) {
     std::ifstream Input(ScriptPath);
     if (!Input.is_open()) {
@@ -147,7 +132,6 @@ std::string GetUsageText() {
            "  --content-root <DIR>       Override VFS logical content root directory\n"
            "  --capture-dir <DIR>        Directory behind the writable 'captures' VFS mount\n"
            "                             (agent render.capture output; default <repo>/scratch/captures)\n"
-           "  --tuning <PATH>            Load declarative Tuning JSON file (Hot Reload supported)\n"
            "  --no-hot-reload            Do not watch scene/Tuning files (benchmarks)\n"
            "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
            "                             (default: every frame headless, 100 window)\n"
@@ -161,7 +145,6 @@ std::string GetUsageText() {
            "                             (--frames N stays the measured count)\n"
            "  --seed <U64>              Deterministic simulation seed (decimal or 0x hex)\n"
            "  --threads <N>              Worker thread count for JobSystem (0 = auto)\n"
-           "  --hz <HZ>                  Fixed simulation tick frequency (default: 60)\n"
            "  --width <PX>               Viewport/offscreen width (default: 1280)\n"
            "  --height <PX>              Viewport/offscreen height (default: 720)\n"
            "  --maximized                Open window maximized (default for --devtools)\n"
@@ -169,7 +152,6 @@ std::string GetUsageText() {
            "Agent Control Plane (JSON-RPC IPC & MCP):\n"
            "  --agent-port <PORT>        Start loopback JSON-RPC IPC server on 127.0.0.1:<PORT> "
            "(0=auto)\n"
-           "  --agent-serve              Block and serve IPC requests until engine.quit\n"
            "  --connect-port <PORT>      Attach CLI/MCP client to running instance on <PORT>\n"
            "  --agent-token <TOKEN>      Token for --connect-port (default: PLANA_AGENT_TOKEN or the\n"
            "                             token file for that port, written when its IPC server starts)\n"
@@ -254,12 +236,6 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.ContentRootDirectory = std::string(Value);
-        } else if (Arg == "--tuning") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            Result.Options.TuningConfigPath = std::string(Value);
         } else if (Arg == "--scene") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -326,9 +302,6 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.EnableAgentIpc = true;
-        } else if (Arg == "--agent-serve") {
-            Result.Options.EnableAgentIpc = true;
-            Result.Options.AgentServeBlocking = true;
         } else if (Arg == "--connect-port") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -396,16 +369,6 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 Result.ErrorMessage = std::format("Invalid integer for --threads: '{}'", Value);
                 return Result;
             }
-        } else if (Arg == "--hz") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            if (!ParseDouble(Value, Result.Options.TickHz) || Result.Options.TickHz <= 0.0) {
-                Result.Ok = false;
-                Result.ErrorMessage = std::format("Invalid positive number for --hz: '{}'", Value);
-                return Result;
-            }
         } else if (Arg == "--width") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -454,7 +417,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
 
     if (!Result.Options.FramesExplicit) {
         const bool HasRpcBatch = !Result.Options.InlineRpcCommands.empty() || !Result.Options.RpcScriptPath.empty();
-        if (Result.Options.RunMcpStdio || Result.Options.AgentServeBlocking || HasRpcBatch) {
+        if (Result.Options.RunMcpStdio || HasRpcBatch) {
             Result.Options.Frames = 0u;
         } else {
             Result.Options.Frames = (Result.Options.Mode == runtime::RuntimeMode::Headless) ? 1u : 0u;
@@ -619,7 +582,6 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.DemoScene = Parsed.Options.DemoScene;
     Config.ContentRootDirectory = Parsed.Options.ContentRootDirectory;
     Config.InitialScenePath = Parsed.Options.SceneFilePath;
-    Config.TuningConfigPath = Parsed.Options.TuningConfigPath;
     Config.CaptureDirectory = Parsed.Options.CaptureDirectory;
     Config.EnableHotReload = Parsed.Options.EnableHotReload;
     Config.HotReloadPollIntervalMs = Parsed.Options.HotReloadPollIntervalMs;
@@ -628,7 +590,6 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.Window.Width = Parsed.Options.Width;
     Config.Window.Height = Parsed.Options.Height;
     Config.Window.Maximized = Parsed.Options.Maximized;
-    Config.FixedTimestepSec = 1.0 / Parsed.Options.TickHz;
     Config.RandomSeed = Parsed.Options.Seed;
     Config.WorkerThreads = Parsed.Options.WorkerThreads;
     // --frames is the measured frame count; warm-up frames run first and are excluded from timing stats.
@@ -652,7 +613,11 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
     if (Parsed.Options.LaunchDevTools) {
         ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
-        if (!ActiveDevTools->Initialize(EngineRuntime)) {
+        devtools::DevToolsConfig ToolsConfig{};
+        // A person is at the window: the AI chat connects right away. Headless runs (captures, scripts) do not start
+        // an agent.
+        ToolsConfig.ConnectAiChatAtStart = Parsed.Options.Mode == runtime::RuntimeMode::Window;
+        if (!ActiveDevTools->Initialize(EngineRuntime, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
@@ -711,8 +676,6 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             agent::AgentDispatcher Dispatcher(EngineRuntime);
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
-        } else if (Parsed.Options.AgentServeBlocking && IpcServer != nullptr) {
-            IpcServer->ServeUntilShutdown();
         } else if (
             Parsed.Options.Frames > 0 || (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())
         ) {

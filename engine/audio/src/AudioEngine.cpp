@@ -186,10 +186,6 @@ u32 AudioEngine::GetSampleRate() const noexcept {
     return Self->Config.SampleRate;
 }
 
-u32 AudioEngine::GetChannels() const noexcept {
-    return Self->Config.Channels;
-}
-
 AudioStreamHandle AudioEngine::OpenStreamFromMemory(
     std::vector<u8> EncodedBytes,
     std::string_view DebugName,
@@ -398,10 +394,6 @@ void AudioEngine::EnableOutputRing(u32 CapacityFrames) {
 void AudioEngine::DisableOutputRing() {
     StopDevice();
     Self->RingEnabled = false;
-}
-
-bool AudioEngine::IsOutputRingEnabled() const noexcept {
-    return Self->RingEnabled;
 }
 
 u64 AudioEngine::PullOutputFrames(u32 FrameCount, std::span<f32> Out) {

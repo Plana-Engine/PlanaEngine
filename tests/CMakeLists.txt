@@ -21,7 +21,6 @@ add_executable(plana_tests
     TestCaptureMetadata.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
-    TestCoreMemory.cpp
     TestCoreReflection.cpp
     TestFramePacer.cpp
     TestDevToolsOverlay.cpp
@@ -63,6 +62,7 @@ add_executable(plana_tests
     TestSharedHelpers.cpp
     TestSpringBone.cpp
     TestSourceConventions.cpp
+    TestSystemOrderShuffle.cpp
     TestSystemScheduler.cpp
     TestTurnAround.cpp
     TestUnitSuffixes.cpp
@@ -169,8 +169,12 @@ if(Python3_Interpreter_FOUND)
         NAME plana_gait_clips_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_author_gait_clips.py"
     )
+    add_test(
+        NAME plana_quality_trend_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_quality_trend.py"
+    )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test and plana_gait_clips_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.

@@ -79,21 +79,28 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
     Frame1.MoveAxis = core::Vec2{0.0f, 1.0f};
-    Frame1.DownMask =
-        platform::ButtonBit(platform::InputButton::Jump) | platform::ButtonBit(platform::InputButton::Interact);
-    Frame1.PressedMask = Frame1.DownMask;
+    Frame1.SetKeyDown(platform::KeyCode::Space, true);
+    Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
+    Frame1.ComputeKeyTransitions({});
 
     const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Frame1);
     CHECK(FootResolved.ActiveContext == "Default");
     CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
-    CHECK(FootResolved.JumpPressed);
-    CHECK(FootResolved.InteractPressed);
+    CHECK(FootResolved.WasActionPressed("jump"));
+    CHECK(FootResolved.WasActionPressed("interact"));
+
+    // Move keys alone produce the move vector (no analog input).
+    platform::InputFrame KeyMoveFrame{};
+    KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyW, true);
+    KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyD, true);
+    const platform::ResolvedInputActions KeyMoveResolved = ActionMap.Evaluate(KeyMoveFrame);
+    CHECK(KeyMoveResolved.MoveVector.x == Catch::Approx(0.70710678f));
+    CHECK(KeyMoveResolved.MoveVector.y == Catch::Approx(0.70710678f));
     CHECK(FootResolved.Axes.empty());  // No custom axis is defined yet.
 
     // 3. Register a custom game-defined context ("CustomMount") via data-driven API & evaluate axes/actions.
     platform::InputContextBindings CustomContext{};
-    CustomContext.EvaluateMoveVector = false;
-    CustomContext.Actions["boost"] = {platform::InputButton::AuxiliaryAction1};
+    CustomContext.Actions["boost"] = {platform::KeyCode::KeyB, platform::KeyCode::GamepadEast};
     platform::InputAxisBinding ForwardAxis{};
     ForwardAxis.UseRightTrigger = true;
     ForwardAxis.MinValue = 0.0f;
@@ -114,8 +121,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame2.HasGamepadAnalog = true;
     Frame2.RawRightTrigger = 0.85f;
     Frame2.RawLeftStick = core::Vec2{-0.75f, 0.0f};
-    Frame2.DownMask = platform::ButtonBit(platform::InputButton::AuxiliaryAction1);
-    Frame2.PressedMask = platform::ButtonBit(platform::InputButton::AuxiliaryAction1);
+    Frame2.SetKeyDown(platform::KeyCode::GamepadEast, true);
+    Frame2.ComputeKeyTransitions({});
 
     const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Frame2);
     CHECK(CustomResolved.ActiveContext == "CustomMount");
@@ -124,15 +131,19 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(CustomResolved.IsActionDown("boost"));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
 
-    // 4. UI overlay blocks gameplay axes while routing UiConfirm.
+    // 4. The UI overlay switches evaluation to "Ui": gameplay axes and the camera stop, ui_confirm routes.
     ActionMap.SetUiOverlayActive(true);
     platform::InputFrame Frame3 = Frame2;
-    Frame3.DownMask |= platform::ButtonBit(platform::InputButton::UiConfirm);
-    Frame3.PressedMask = platform::ButtonBit(platform::InputButton::UiConfirm);
+    Frame3.LookDelta = core::Vec2{4.0f, 2.0f};
+    Frame3.SetKeyDown(platform::KeyCode::Enter, true);
+    Frame3.ComputeKeyTransitions({});
     const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Frame3);
+    CHECK(UiBlocked.ActiveContext == "Ui");
     CHECK(UiBlocked.GetAxis("throttle") == 0.0f);
     CHECK(UiBlocked.GetAxis("turn") == 0.0f);
-    CHECK(UiBlocked.UiConfirmPressed);
+    CHECK_FALSE(UiBlocked.IsActionDown("boost"));
+    CHECK(UiBlocked.WasActionPressed("ui_confirm"));
+    CHECK(UiBlocked.LookDelta.x == 0.0f);
     ActionMap.SetUiOverlayActive(false);
 
     // 5. Transactional live JSON patch & invalid rollback.
@@ -146,13 +157,12 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
         {"gamepad", {{"radial_deadzone", 0.18f}}},
         {"contexts",
          {{"RpgMenu",
-           {{"blocks_gameplay_contexts", false},
-            {"evaluate_move_vector", true},
-            {"actions", {{"inventory", "KeyI"}, {"choice_1", "Digit1"}, {"quick_menu", {"Tab", "KeyM"}}}},
+           {{"camera_look", false},
+            {"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}, {"quick_menu", {"Tab", "KeyM"}}}},
             {"axes",
              {{"zoom",
-               {{"positive_button", "Equals"},
-                {"negative_button", "Minus"},
+               {{"positive_keys", {"Equals"}},
+                {"negative_keys", {"Minus"}},
                 {"min_value", -1.0f},
                 {"max_value", 1.0f}}}}}}}}},
     };
@@ -189,17 +199,16 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
 
     platform::InputActionMap ActionMap;
     platform::InputContextBindings VehicleContext{};
-    VehicleContext.EvaluateMoveVector = false;
-    VehicleContext.Actions["handbrake"] = {platform::InputButton::AuxiliaryAction1};
+    VehicleContext.Actions["handbrake"] = {platform::KeyCode::Space, platform::KeyCode::GamepadEast};
     platform::InputAxisBinding Throttle{};
-    Throttle.PositiveButton = platform::InputButton::MoveForward;
+    Throttle.PositiveKeys = {platform::KeyCode::KeyW};
     Throttle.UseRightTrigger = true;
     Throttle.MinValue = 0.0f;
     Throttle.MaxValue = 1.0f;
     VehicleContext.Axes["throttle"] = Throttle;
     platform::InputAxisBinding Steer{};
-    Steer.PositiveButton = platform::InputButton::MoveRight;
-    Steer.NegativeButton = platform::InputButton::MoveLeft;
+    Steer.PositiveKeys = {platform::KeyCode::KeyD};
+    Steer.NegativeKeys = {platform::KeyCode::KeyA};
     VehicleContext.Axes["steer"] = Steer;
     ActionMap.RegisterContext("Vehicle", std::move(VehicleContext));
 
@@ -210,12 +219,12 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     platform::InputFrame Frame{};
     REQUIRE(ActionMap.ApplyActionToFrame("jump", Frame, Context, Error));
     CHECK(Context == "Default");
-    CHECK(Frame.IsDown(platform::InputButton::Jump));
+    CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // A name only another context defines still resolves (staged before a context switch).
     REQUIRE(ActionMap.ApplyActionToFrame("handbrake", Frame, Context, Error));
     CHECK(Context == "Vehicle");
-    CHECK(Frame.IsDown(platform::InputButton::AuxiliaryAction1));
+    CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // Analog channel keeps fractional values; values are clamped to the axis range.
     REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 0.4f, Frame, Context, Error));
@@ -224,11 +233,11 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 3.0f, Clamped, Context, Error));
     CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
 
-    // Digital-only axis falls back to the positive / negative button.
+    // Digital-only axis falls back to the first positive / negative key.
     platform::InputFrame SteerFrame{};
     REQUIRE(ActionMap.ApplyAxisToFrame("steer", -0.7f, SteerFrame, Context, Error));
-    CHECK(SteerFrame.IsDown(platform::InputButton::MoveLeft));
-    CHECK_FALSE(SteerFrame.IsDown(platform::InputButton::MoveRight));
+    CHECK(SteerFrame.IsKeyDown(platform::KeyCode::KeyA));
+    CHECK_FALSE(SteerFrame.IsKeyDown(platform::KeyCode::KeyD));
 
     ActionMap.SetActiveContext("Vehicle");
     const platform::ResolvedInputActions Resolved = ActionMap.Evaluate(Frame);
@@ -497,7 +506,7 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
     plana::platform::InputActionMap ActionMap;
     plana::platform::InputContextBindings Mount{};
-    Mount.Actions["boost"] = {plana::platform::InputButton::AuxiliaryAction1};
+    Mount.Actions["boost"] = {plana::platform::KeyCode::KeyB};
     plana::platform::InputAxisBinding Throttle{};
     Throttle.UseRightTrigger = true;
     Mount.Axes["throttle"] = Throttle;

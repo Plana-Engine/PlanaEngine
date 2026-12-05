@@ -127,7 +127,7 @@ try {
 "@
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputScenePath) | Out-Null
     Set-Content -Path $OutputScenePath -Value $SceneJson -Encoding UTF8
-    Write-Host "[fetch_sponza] Ready! Run scripts/benchmark_m3.ps1 to benchmark 1080p PBR." -ForegroundColor Green
+    Write-Host "[fetch_sponza] Ready! Run scripts/benchmark.ps1 -Benchmark Pbr to benchmark 1080p PBR." -ForegroundColor Green
 } finally {
     Pop-Location
 }

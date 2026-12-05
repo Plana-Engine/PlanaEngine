@@ -27,10 +27,7 @@ void SampleMotionMatchingClip(
         Item.State->SkinningMatrices,
         Scratch.VisitState
     );
-    const MotionRoot Root = ComputeMotionRoot(
-        Scratch.SourceModelMatrices[static_cast<usize>(Hips)],
-        Item.MotionDatabasePtr->HipsBindModelRotation
-    );
+    const MotionRoot Root = SampleMotionRoot(*Item.MotionDatabasePtr, static_cast<u32>(Source), TimeSec);
     RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
 }
 
@@ -53,14 +50,34 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
         Motion.PreviousYawRad = YawRad;
         Motion.HasPrevious = true;
     }
-    const core::Vec2 Goal = Velocity + Acceleration * Settings.AccelerationLookaheadSec;
-    return PredictMotionTrajectory(
+    core::Vec2 Goal = Velocity + Acceleration * Settings.AccelerationLookaheadSec;
+    const core::Vec2 Intent = Item.Animator->LocalMoveIntent;
+    const f32 IntentLength = glm::length(Intent);
+    if (Settings.PredictFromIntent && IntentLength > 0.1f) {
+        // Head where the input points (at the speed the capsule is reaching for), not along the current velocity.
+        Goal = Intent / IntentLength * std::max(glm::length(Velocity), glm::length(Goal));
+    } else if (Settings.PredictFromIntent) {
+        Goal = core::Vec2{0.0f, 0.0f};
+    }
+    MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
         Goal,
         Settings.VelocityHalfLifeSec,
         Motion.YawRateRadPerSec,
         Settings.TurnHalfLifeSec
     );
+    if (Settings.PredictFromIntent && IntentLength > 0.1f) {
+        // The capsule turns to face where it is asked to go: facing springs to the input direction.
+        const f32 TargetYawRad = std::atan2(Intent.x, Intent.y);
+        const f32 Damping = HalfLifeToDamping(Settings.TurnHalfLifeSec) * 0.5f;
+        for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
+            const f32 TimeSec = MotionTrajectoryTimesSec[Point];
+            const f32 Reached = 1.0f - (1.0f + Damping * TimeSec) * std::exp(-Damping * TimeSec);
+            const f32 PointYawRad = TargetYawRad * Reached;
+            Query.Directions[Point] = core::Vec2{std::sin(PointYawRad), std::cos(PointYawRad)};
+        }
+    }
+    return Query;
 }
 
 // Motion matching has no cycle phase: a footstep is the other foot becoming the lower one (by more than 1 cm), which
@@ -111,15 +128,115 @@ void EmitMotionMatchingFootsteps(
     }
 }
 
+// Root follow: moves the shown root by the playing clip's own root motion over this tick, takes off the capsule's
+// motion, and eases what is left back toward the capsule (clamped). Writes the offset Item applies after blending.
+void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const f32 EntityYawRad = std::atan2(Forward.x, Forward.z);
+    const core::Vec2 EntityPositionM{
+        static_cast<f32>(Item.EntityWorldPosition.X),
+        static_cast<f32>(Item.EntityWorldPosition.Z),
+    };
+    if (Settings.RootFollowHalfLifeSec <= 0.0f || Motion.ClipIndex < 0) {
+        Motion.HasRootFollow = false;
+        return;
+    }
+    if (!Motion.HasRootFollow) {
+        Motion.HasRootFollow = true;
+        Motion.RootOffsetM = core::Vec2{0.0f, 0.0f};
+        Motion.RootYawOffsetRad = 0.0f;
+    } else if (SafeDeltaSec > 0.0f) {
+        const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+        const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * Playing.Variant.TimeScale);
+        const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
+        const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
+        // Clip travel in the clip root's own frame, then turned to the shown facing.
+        const core::Vec3 Travel = To.PositionM - From.PositionM;
+        const f32 FromCos = std::cos(From.YawRad);
+        const f32 FromSin = std::sin(From.YawRad);
+        const f32 Side = (FromCos * Travel.x - FromSin * Travel.z) * Playing.Variant.StrideScale();
+        const f32 Ahead = (FromSin * Travel.x + FromCos * Travel.z) * Playing.Variant.StrideScale();
+        const f32 ShownYawRad = Motion.PreviousEntityYawRad + Motion.RootYawOffsetRad;
+        const core::Vec2 Step{
+            std::cos(ShownYawRad) * Side + std::sin(ShownYawRad) * Ahead,
+            -std::sin(ShownYawRad) * Side + std::cos(ShownYawRad) * Ahead,
+        };
+        Motion.RootOffsetM += Step - (EntityPositionM - Motion.PreviousEntityPositionM);
+        Motion.RootYawOffsetRad = WrapAnglePi(
+            Motion.RootYawOffsetRad + WrapAnglePi(To.YawRad - From.YawRad) -
+            WrapAnglePi(EntityYawRad - Motion.PreviousEntityYawRad)
+        );
+        // Pull back toward the capsule, but (when limited) only a share of the clip's own motion this tick: a fast
+        // pull would drag a planted foot. Standing still pulls slowly.
+        const core::Vec2 Pull = Motion.RootOffsetM * (1.0f - std::exp2(-SafeDeltaSec / Settings.RootFollowHalfLifeSec));
+        f32 YawPull = Motion.RootYawOffsetRad *
+            (1.0f - std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec)));
+        core::Vec2 LimitedPull = Pull;
+        if (Settings.RootPullRatio > 0.0f) {
+            const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) + Settings.IdlePullSpeedMps * SafeDeltaSec;
+            const f32 PullLength = glm::length(Pull);
+            if (PullLength > MaxPullM && PullLength > 1e-7f) {
+                LimitedPull = Pull * (MaxPullM / PullLength);
+            }
+            const f32 MaxYawPullRad = Settings.RootPullRatio * std::abs(WrapAnglePi(To.YawRad - From.YawRad)) +
+                glm::radians(Settings.IdleYawPullDegPerSec) * SafeDeltaSec;
+            YawPull = std::clamp(YawPull, -MaxYawPullRad, MaxYawPullRad);
+        }
+        Motion.RootOffsetM -= LimitedPull;
+        Motion.RootYawOffsetRad -= YawPull;
+        const f32 Length = glm::length(Motion.RootOffsetM);
+        if (Length > Settings.MaxRootOffsetM && Length > 1e-6f) {
+            Motion.RootOffsetM *= Settings.MaxRootOffsetM / Length;
+        }
+        const f32 MaxYawRad = glm::radians(Settings.MaxRootYawOffsetDeg);
+        Motion.RootYawOffsetRad = std::clamp(Motion.RootYawOffsetRad, -MaxYawRad, MaxYawRad);
+    }
+    Motion.PreviousEntityPositionM = EntityPositionM;
+    Motion.PreviousEntityYawRad = EntityYawRad;
+    Item.HasRootOffset = true;
+    Item.RootOffsetModelM =
+        glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y};
+    Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
+}
+
+// With root follow, the pose is matched from where it is shown: the predicted path is moved into the shown root's
+// frame. Standing still, the shown root stays where the clip stopped: asking it to walk the leftover offset back to
+// the capsule would pick shuffling turn-on-spot frames instead of a calm stance, so the offset fades out as the
+// predicted path shortens.
+void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectoryQuery& Trajectory) {
+    // Predicted travel over the whole path below which the character counts as coming to rest.
+    constexpr f32 RestingTravelM = 0.5f;
+    const MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    if (!Motion.HasRootFollow || Item.MotionSettings->RootFollowHalfLifeSec <= 0.0f) {
+        return;
+    }
+    const f32 Moving = std::clamp(glm::length(Trajectory.PositionsM.back()) / RestingTravelM, 0.0f, 1.0f);
+    const core::Vec3 Offset =
+        glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y} * Moving;
+    const core::Quat UndoYaw = glm::angleAxis(-Motion.RootYawOffsetRad * Moving, core::Vec3{0.0f, 1.0f, 0.0f});
+    for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
+        const core::Vec3 Position =
+            UndoYaw * (core::Vec3{Trajectory.PositionsM[Point].x, 0.0f, Trajectory.PositionsM[Point].y} - Offset);
+        const core::Vec3 Direction =
+            UndoYaw * core::Vec3{Trajectory.Directions[Point].x, 0.0f, Trajectory.Directions[Point].y};
+        Trajectory.PositionsM[Point] = core::Vec2{Position.x, Position.z};
+        Trajectory.Directions[Point] = core::Vec2{Direction.x, Direction.z};
+    }
+}
+
 // Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
 // the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
-    const MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
+    MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
+    SeeTrajectoryFromShownRoot(Item, Trajectory);
 
     const bool ClipValid =
         Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
@@ -142,11 +259,21 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Trajectory,
             Query
         );
+        // Wanted gait from the speed the capsule is heading for (end of the predicted path).
+        MotionGaitQuery Gait{};
+        if (Settings.GaitMismatchCost > 0.0f) {
+            const core::Vec2 Last =
+                Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
+            const f32 Span =
+                MotionTrajectoryTimesSec.back() - MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2];
+            Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps ? 1 : 0;
+            Gait.MismatchCost = Settings.GaitMismatchCost;
+        }
         const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
-            ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame))
+            ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame), Gait)
             : std::numeric_limits<f32>::infinity();
         const MotionSearchResult Best =
-            SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f);
+            SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
         Motion.SinceSearchSec = 0.0f;
         Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
         if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
@@ -196,6 +323,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
+    UpdateMotionRootFollow(Item, SafeDeltaSec);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
@@ -208,7 +336,8 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Row[X] * Database.Scale[X] + Database.Offset[X],
             Row[Z] * Database.Scale[Z] + Database.Offset[Z]
         );
-        Item.ClipSpeedMps = FeatureSpeedMps / Playing.Variant.StrideScale();
+        // With root follow the pose keeps its own stride (the shown root travels with it): no stride warping.
+        Item.ClipSpeedMps = Item.HasRootOffset ? 0.0f : FeatureSpeedMps / Playing.Variant.StrideScale();
     }
 }
 
@@ -293,7 +422,7 @@ FootPoseFeature MeasureFootPose(
 void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     constexpr f32 EntryWindowSec = 0.3f;
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
     const FootPoseFeature Shown =
@@ -358,7 +487,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
         Run.PreviousLocalPoses.size() != JointCount) {
         return -1;
     }
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     const FootPoseFeature Shown =
         MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
     i32 Best = -1;
@@ -399,7 +528,7 @@ core::Vec2 BlendSpaceVelocity(const AnimatorComponent& Animation) {
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
     constexpr f32 TurningStartRad = 0.35f;
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimationRuntimeComponent& Run = *Item.Carried;
     usize Strongest = Item.GraphSamples2D.size();
     for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
@@ -581,7 +710,7 @@ std::array<bool, 2> FindClipContacts(
 
 // Replaces the blend space pose while a turn-around plays.
 void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     const TurnAroundState& Turn = Item.Carried->TurnAround;
     if (!Turn.Active) {
         if (Turn.OwnsTransition) {
@@ -626,7 +755,7 @@ void SampleAnimationGraphPose(
     bool& RootLooping,
     bool& CheckStateOnFinish
 ) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;

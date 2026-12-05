@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,23 +34,28 @@ struct AiChatContextInfo {
 // One line, e.g. `[Plana DevTools] game=third_person_sample; scene=game://scenes/main.scene.json; ...`.
 [[nodiscard]] std::string BuildAiChatContextHeader(const AiChatContextInfo& Info);
 
+// `<executable directory>/ai_chat`: agents.json, the saved conversation, undo copies and restart files.
+[[nodiscard]] std::filesystem::path GetDefaultAiChatStateDirectory();
+
 // The "AI Chat" DevTools window: a conversation with a local AI coding agent (Claude Code, Codex, Gemini CLI or one
 // listed in ai_chat/agents.json, all over the Agent Client Protocol) that reaches this running engine through its
-// MCP bridge. Started on the first message; the agent and conversation id are kept next to the executable so the
-// next DevTools run continues it until "New Chat" or another agent is picked. It also carries out
+// MCP bridge. With ConnectAtStart the agent starts as soon as DevTools opens (and again after "New Chat" or picking
+// another agent); otherwise on the first message or the Connect button. An agent that is missing or fails shows its
+// setup hint in the window and the game keeps running. The agent and conversation id are kept in the state directory
+// so the next DevTools run continues it until "New Chat" or another agent is picked. It also carries out
 // `engine.rebuild_restart`: once the AI's reply ends it starts scripts/rebuild_and_restart.* and quits; the restarted
 // engine tells the AI the build result. Every AI reply is recorded (world edits through the chat's agent server, and
 // the repository files it changed) so the Undo button can take the last reply back.
 class AiChatPanel {
 public:
-    explicit AiChatPanel(runtime::Runtime& TargetRuntime);
+    AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path ChatStateDirectory, bool ConnectAtStart);
     ~AiChatPanel();
 
     AiChatPanel(const AiChatPanel&) = delete;
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
-    // Shows the window and puts the keyboard focus in its input line (the Enter shortcut).
-    void RequestInputFocus() noexcept;
+    // The agent is running and its conversation is open.
+    [[nodiscard]] bool IsConnected() const noexcept;
     // Reads new AI output and draws the window. Visible is the window's close flag.
     void Draw(bool& Visible, const AiChatContextInfo& Info);
     // Stops the CLI and the agent server it talks to.
@@ -58,6 +64,8 @@ public:
 private:
     void LoadAgents();
     [[nodiscard]] bool StartChat();
+    // Starts the agent once per chat when ConnectAtStart was given.
+    void ConnectIfWanted();
     void SendInput(const AiChatContextInfo& Info);
     void StartNewChat();
     void SelectAgent(std::size_t Index);
@@ -89,6 +97,9 @@ private:
     };
 
     runtime::Runtime* RuntimePtr = nullptr;
+    std::filesystem::path StateDirectory;
+    bool AutoConnect = false;
+    bool AutoConnectDone = false;
     // Declared before IpcServer: the agent server's dispatcher points at it.
     agent::AgentUndoJournal UndoJournal;
     std::vector<UndoTurn> UndoTurns;

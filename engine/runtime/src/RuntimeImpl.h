@@ -14,7 +14,6 @@
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/LogHistory.h"
-#include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -89,7 +88,6 @@ struct Runtime::Impl {
     world::SceneEditSet SceneEdits;
 
     std::unique_ptr<render::Renderer> RendererLayer;
-    std::unique_ptr<core::LinearAllocator> FrameAllocator;
     core::FixedTimestepStepper Stepper;
     core::FramePacer Pacer;
     core::Timer WallTimer;
@@ -108,8 +106,6 @@ struct Runtime::Impl {
     // Edge-triggered input (presses, releases, scroll, rig look) gathered over rendered frames until the next
     // fixed tick consumes it, so an edge that lands on a frame without a tick is never lost (RuntimeInput.cpp).
     struct InputLatch {
-        u64 PressedMask = 0;
-        u64 ReleasedMask = 0;
         std::array<u64, platform::KeyBitWordCount> KeysPressedMask{};
         std::array<u64, platform::KeyBitWordCount> KeysReleasedMask{};
         f32 ScrollDelta = 0.0f;

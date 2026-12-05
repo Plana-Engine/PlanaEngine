@@ -11,18 +11,6 @@ namespace plana::core {
 using NetId = u64;
 inline constexpr NetId InvalidNetId = 0;
 
-[[nodiscard]] constexpr u64 HashBytes64(const void* Data, usize Length) noexcept {
-    constexpr u64 OffsetBasis = 14695981039346656037ULL;
-    constexpr u64 Prime = 1099511628211ULL;
-    const auto* Bytes = static_cast<const u8*>(Data);
-    u64 Hash = OffsetBasis;
-    for (usize Index = 0; Index < Length; ++Index) {
-        Hash ^= static_cast<u64>(Bytes[Index]);
-        Hash *= Prime;
-    }
-    return Hash;
-}
-
 [[nodiscard]] constexpr u64 HashString64(std::string_view Text) noexcept {
     constexpr u64 OffsetBasis = 14695981039346656037ULL;
     constexpr u64 Prime = 1099511628211ULL;

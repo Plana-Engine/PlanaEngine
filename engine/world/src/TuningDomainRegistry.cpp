@@ -30,20 +30,6 @@ void TuningDomainRegistry::RegisterDomain(TuningDomainEntry Entry) {
     Entries.push_back(std::move(Entry));
 }
 
-bool TuningDomainRegistry::UnregisterDomain(std::string_view Name) {
-    const auto It = NameToIndex.find(std::string(Name));
-    if (It == NameToIndex.end()) {
-        return false;
-    }
-    const usize RemoveIndex = It->second;
-    Entries.erase(Entries.begin() + static_cast<std::ptrdiff_t>(RemoveIndex));
-    NameToIndex.clear();
-    for (usize Index = 0; Index < Entries.size(); ++Index) {
-        NameToIndex.emplace(Entries[Index].Name, Index);
-    }
-    return true;
-}
-
 const TuningDomainEntry* TuningDomainRegistry::Find(std::string_view Name) const {
     const auto It = NameToIndex.find(std::string(Name));
     if (It == NameToIndex.end()) {
@@ -66,15 +52,6 @@ const TuningDomainEntry* TuningDomainRegistry::FindByConfigPath(std::string_view
 
 bool TuningDomainRegistry::HasDomain(std::string_view Name) const {
     return Find(Name) != nullptr;
-}
-
-std::vector<std::string> TuningDomainRegistry::GetDomainNames() const {
-    std::vector<std::string> Names;
-    Names.reserve(Entries.size());
-    for (const TuningDomainEntry& Entry : Entries) {
-        Names.push_back(Entry.Name);
-    }
-    return Names;
 }
 
 bool TuningDomainRegistry::InspectDomain(

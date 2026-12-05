@@ -312,6 +312,14 @@ using rhi::ShaderStage;
             "ParticleSortMergeCS",
             &Shaders::ParticleSortMergeCs
         ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "RunRangesMain",
+            ShaderStage::Compute,
+            "ParticleRunRangesCS",
+            &Shaders::ParticleRunRangesCs
+        ),
         Stage("Particles", "Particles.slang", "VertexMain", ShaderStage::Vertex, "ParticlesVS", &Shaders::ParticleVs),
         Stage(
             "Particles",
@@ -667,6 +675,13 @@ using rhi::ShaderStage;
             .DebugName = "ParticleSortMergePipeline",
         };
     }));
+    Out.push_back(Compute("ParticleRunRangesPipeline", &Pipes::ParticleRunRangesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleRunRangesCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleRunRangesPipeline",
+        };
+    }));
     Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.HistogramBuildCs,
@@ -918,8 +933,9 @@ using rhi::ShaderStage;
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));
-    // Particle sprites: one HDR color target, no vertex input or depth attachment (the shader tests the scene depth
-    // itself), blended as dst * a + src so additive and alpha-blended sprites share the pipeline.
+    // Particle sprites: the HDR color and the TAA reactive mask (R8), no vertex input or depth attachment (the shader
+    // tests the scene depth itself), both blended as dst * a + src so additive and alpha-blended sprites share the
+    // pipeline.
     Out.push_back(Graphics("ParticlePipeline", &Pipes::ParticlePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ParticleVs,
@@ -928,6 +944,7 @@ using rhi::ShaderStage;
             sizeof(ParticlePushConstants),
             "ParticlePipeline"
         );
+        Description.ColorAttachmentFormats.push_back(rhi::Format::R8Unorm);
         Description.TransmittanceBlendEnable = true;
         return Description;
     }));
@@ -1013,11 +1030,6 @@ using rhi::ShaderStage;
 PipelineRegistry::PipelineRegistry()
     : Shaders(BuildShaderRecipes())
     , Pipelines(BuildPipelineRecipes()) {}
-
-const PipelineRecipe* PipelineRegistry::FindPipeline(std::string_view Name) const noexcept {
-    const auto Found = std::ranges::find(Pipelines, Name, &PipelineRecipe::Name);
-    return (Found != Pipelines.end()) ? &*Found : nullptr;
-}
 
 bool PipelineRegistry::CompileShaders(
     rhi::Device& Device,
@@ -1123,40 +1135,6 @@ void PipelineRegistry::DestroyPipelines(rhi::Device& Device, RendererPipelines& 
             Slot = {};
         }
     }
-}
-
-bool PipelineRegistry::RebuildPipeline(
-    std::string_view Name,
-    rhi::Device& Device,
-    const RendererShaders& ShaderSet,
-    RendererPipelines& InOutPipelines,
-    std::vector<RetiredPipeline>& OutRetired
-) const {
-    const PipelineRecipe* Recipe = FindPipeline(Name);
-    if (Recipe == nullptr) {
-        return false;
-    }
-    if (Recipe->GraphicsSlot != nullptr) {
-        const rhi::GraphicsPipelineHandle Fresh =
-            Device.CreateGraphicsPipeline(Recipe->MakeGraphicsDescription(ShaderSet));
-        if (!Fresh.IsValid()) {
-            return false;
-        }
-        OutRetired.push_back(RetiredPipeline{.Graphics = InOutPipelines.*Recipe->GraphicsSlot});
-        InOutPipelines.*Recipe->GraphicsSlot = Fresh;
-        return true;
-    }
-    if (Recipe->ComputeSlot != nullptr) {
-        const rhi::ComputePipelineHandle Fresh =
-            Device.CreateComputePipeline(Recipe->MakeComputeDescription(ShaderSet));
-        if (!Fresh.IsValid()) {
-            return false;
-        }
-        OutRetired.push_back(RetiredPipeline{.Compute = InOutPipelines.*Recipe->ComputeSlot});
-        InOutPipelines.*Recipe->ComputeSlot = Fresh;
-        return true;
-    }
-    return false;
 }
 
 }  // namespace plana::render

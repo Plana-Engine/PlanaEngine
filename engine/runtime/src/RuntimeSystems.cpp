@@ -95,8 +95,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.player_character_input",
         .Stage = world::SystemStage::Input,
         .Writes = {"CharacterController"},
-        .Run = [this, Module, IsWorldScene](world::SystemContext& /*Context*/) {
-            if (!IsWorldScene() || (Module != nullptr && Module->HandlesCharacterInput())) {
+        .Run = [this, IsWorldScene](world::SystemContext& /*Context*/) {
+            if (!IsWorldScene()) {
                 return;
             }
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
@@ -106,13 +106,13 @@ bool Runtime::RegisterEngineSystems() {
                         return;
                     }
                     Character.MoveInput = Resolved.MoveVector;
-                    Character.SprintHeld = Resolved.SprintHeld;
-                    Character.CrouchHeld = Resolved.CrouchHeld;
-                    Character.JumpHeld = Resolved.JumpHeld;
-                    if (Resolved.JumpPressed) {
+                    Character.SprintHeld = Resolved.IsActionDown("sprint");
+                    Character.CrouchHeld = Resolved.IsActionDown("crouch");
+                    Character.JumpHeld = Resolved.IsActionDown("jump");
+                    if (Resolved.WasActionPressed("jump")) {
                         Character.JumpRequested = true;
                     }
-                    if (Resolved.InteractPressed) {
+                    if (Resolved.WasActionPressed("interact")) {
                         Character.InteractRequested = true;
                     }
                 }

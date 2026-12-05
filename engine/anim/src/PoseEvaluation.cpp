@@ -35,7 +35,7 @@ void EvaluateAnimatedPose(
     f32 PreviousGlobalTime,
     f32 PreviousNormalizedPhase
 ) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -52,13 +52,13 @@ void EvaluateAnimatedPose(
     State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
-    MmdIkEnabledScratch.clear();
+    MmdIkEnabledScratch().clear();
     if (Animation.Mode == AnimationPlaybackMode::SingleClip) {
         // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
         if (!Skeleton.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
             const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
             const f32 IkTime = ResolveClipTime(Clip, Animation.CurrentTimeSec, Animation.Looping);
-            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
+            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch());
         }
         SampleResolvedClip(
             Skeleton,
@@ -132,13 +132,33 @@ void EvaluateAnimatedPose(
     }
 
     BlendStateTransition(Item, SafeDeltaSec);
+    // Transitions start from the pose before the root follow offset (motion matching samples its clips without it).
     Run.BasePoses = Run.LocalPoses;
+    if (Item.HasRootOffset && State.Joints.Hips >= 0) {
+        // Motion matching root follow: the whole pose moves to where the clip's own root motion put it.
+        ComputeModelAndSkinningMatrices(
+            Skeleton,
+            Run.LocalPoses,
+            Scratch.SourceModelMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+        const f32 Yaw = Item.RootYawOffsetRad;
+        const core::Vec3 Offset = Item.RootOffsetModelM;
+        // RemoveMotionRoot(root) maps P to R(-root yaw) (P - root position): pick the root that gives R(Yaw) P +
+        // Offset.
+        const MotionRoot Shift{
+            .PositionM = glm::angleAxis(-Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * -Offset,
+            .YawRad = -Yaw,
+        };
+        RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Run.LocalPoses);
+    }
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
     // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
     if (!Skeleton.MmdRig.IsEmpty()) {
-        SolveMmdRig(Skeleton, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
+        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
 
     ApplyLocomotionAdjustments(Item);
@@ -149,7 +169,7 @@ void EvaluateAnimatedPose(
 // Advances the animator clock, tracks locomotion state changes (snapshotting the pose the transition starts from) and
 // evaluates the pose; a settled ragdoll state only refreshes the matrices.
 void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -290,7 +310,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
 
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
@@ -373,7 +393,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 }  // namespace
 
 void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;

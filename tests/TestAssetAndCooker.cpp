@@ -404,6 +404,55 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 }  // namespace
 #endif
 
+TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
+#if defined(PLANA_HAS_COOKER)
+    ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
+    const std::filesystem::path Source = GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
+    REQUIRE(std::filesystem::exists(Source));
+    CHECK(plana::cooker::IsImageSourceExtension(".PNG"));
+    CHECK_FALSE(plana::cooker::IsImageSourceExtension(".gltf"));
+
+    const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
+    const plana::cooker::ImageCookSummary Cooked = plana::cooker::CookImageFile(
+        Source.string(),
+        CookedDirectory.string(),
+        "particles/textures/sparkle_star",
+        true,
+        false
+    );
+    INFO(Cooked.ErrorMessage);
+    REQUIRE(Cooked.Success);
+    CHECK(Cooked.Width == 64u);
+    CHECK(Cooked.Height == 64u);
+    const plana::cooker::ImageCookSummary Again =
+        plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "", true, false);
+    REQUIRE(Again.Success);
+    CHECK(Again.LogicalKey == "textures/sparkle_star");
+    CHECK(Again.SkippedUpToDate);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const plana::asset::TextureAssetHandle Texture = Assets.LoadTextureSync("particles/textures/sparkle_star");
+    REQUIRE(Assets.GetTextureState(Texture) == plana::asset::AssetLoadState::Ready);
+    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
+    REQUIRE(Loaded != nullptr);
+    CHECK(Loaded->Header.Width == 64u);
+    CHECK(Loaded->Header.MipLevels > 1u);
+    Assets.ReleaseTexture(Texture);
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left

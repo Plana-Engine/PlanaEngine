@@ -409,9 +409,29 @@ bool ReadStartModule(
     if (Type == "Color") {
         return Fields({"color"}) && ReadColorRange(Context, Module["color"], At("color"), Emitter);
     }
+    if (Type == "Rotation") {
+        return Fields({"angle_deg", "speed_deg_per_sec"}) &&
+            ReadRange(
+                   Context,
+                   Module["angle_deg"],
+                   At("angle_deg"),
+                   &ParticleEmitterDescription::RotationDeg,
+                   Emitter
+            ) &&
+            ReadRange(
+                   Context,
+                   Module["speed_deg_per_sec"],
+                   At("speed_deg_per_sec"),
+                   &ParticleEmitterDescription::RotationSpeedDegPerSec,
+                   Emitter
+            );
+    }
     return Context.Fail(
         std::format("{}.type", Where),
-        std::format("unknown init module '{}' (known: Lifetime, SpawnSphere, ConeVelocity, Size, Color)", Type)
+        std::format(
+            "unknown init module '{}' (known: Lifetime, SpawnSphere, ConeVelocity, Size, Color, Rotation)",
+            Type
+        )
     );
 }
 
@@ -481,17 +501,74 @@ bool ReadStage(
     return true;
 }
 
+// `"flipbook": {"columns", "rows", "frames_per_sec", "random_start_frame"}`.
+bool ReadFlipbook(
+    ParseContext& Context,
+    const nlohmann::json& Flipbook,
+    std::string_view Where,
+    ParticleEmitterDescription& Emitter
+) {
+    static constexpr std::array<std::string_view, 4> Keys = {
+        "columns",
+        "rows",
+        "frames_per_sec",
+        "random_start_frame",
+    };
+    if (!Flipbook.is_object() || !CheckKeys(Context, Flipbook, Where, Keys)) {
+        return Context.Fail(Where, R"(expected {"columns", "rows", "frames_per_sec", "random_start_frame"})");
+    }
+    for (const auto& [Key, Field] : {
+             std::pair{"columns", &ParticleEmitterDescription::FlipbookColumns},
+             std::pair{"rows", &ParticleEmitterDescription::FlipbookRows},
+         }) {
+        if (!Flipbook.contains(Key)) {
+            return Context.Fail(Where, std::format(R"(missing "{}")", Key));
+        }
+        const nlohmann::json& Count = Flipbook[Key];
+        if (!Count.is_number_integer() || Count.get<i64>() < 1 || Count.get<i64>() > ParticleFlipbookMaxSide) {
+            return Context.Fail(
+                std::format("{}.{}", Where, Key),
+                std::format("expected a whole number from 1 to {}", ParticleFlipbookMaxSide)
+            );
+        }
+        Emitter.*Field = Count.get<u32>();
+    }
+    if (Flipbook.contains("frames_per_sec")) {
+        if (!ReadNumber(
+                Context,
+                Flipbook["frames_per_sec"],
+                std::format("{}.frames_per_sec", Where),
+                Emitter.FlipbookFramesPerSec
+            )) {
+            return false;
+        }
+        if (Emitter.FlipbookFramesPerSec < 0.0f) {
+            return Context.Fail(std::format("{}.frames_per_sec", Where), "expected >= 0");
+        }
+    }
+    if (Flipbook.contains("random_start_frame")) {
+        if (!Flipbook["random_start_frame"].is_boolean()) {
+            return Context.Fail(std::format("{}.random_start_frame", Where), "expected true or false");
+        }
+        Emitter.FlipbookRandomStartFrame = Flipbook["random_start_frame"].get<bool>();
+    }
+    return true;
+}
+
 bool ReadRender(
     ParseContext& Context,
     const nlohmann::json& Render,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
-    static constexpr std::array<std::string_view, 5> Keys = {
+    static constexpr std::array<std::string_view, 8> Keys = {
         "type",
         "blend_mode",
         "lighting",
         "emissive_nits",
+        "texture",
+        "flipbook",
+        "velocity_stretch_sec",
         "sort_priority",
     };
     if (!Render.is_object() || !CheckKeys(Context, Render, Where, Keys)) {
@@ -529,6 +606,37 @@ bool ReadRender(
             Emitter
         )) {
         return false;
+    }
+    if (Render.contains("texture")) {
+        if (!Render["texture"].is_string() || Render["texture"].get<std::string>().empty()) {
+            return Context.Fail(
+                std::format("{}.texture", Where),
+                R"(expected a cooked texture key such as "particles/textures/smoke_puff")"
+            );
+        }
+        Emitter.TexturePath = Render["texture"].get<std::string>();
+    }
+    if (Render.contains("flipbook")) {
+        if (Emitter.TexturePath.empty()) {
+            return Context.Fail(std::format("{}.flipbook", Where), R"(needs a "texture")");
+        }
+        if (!ReadFlipbook(Context, Render["flipbook"], std::format("{}.flipbook", Where), Emitter)) {
+            return false;
+        }
+    }
+    if (Render.contains("velocity_stretch_sec")) {
+        if (!ReadScalar(
+                Context,
+                Render["velocity_stretch_sec"],
+                std::format("{}.velocity_stretch_sec", Where),
+                &ParticleEmitterDescription::VelocityStretchSec,
+                Emitter
+            )) {
+            return false;
+        }
+        if (Emitter.VelocityStretchSec < 0.0f) {
+            return Context.Fail(std::format("{}.velocity_stretch_sec", Where), "expected >= 0");
+        }
     }
     if (Render.contains("sort_priority")) {
         if (!Render["sort_priority"].is_number_integer()) {

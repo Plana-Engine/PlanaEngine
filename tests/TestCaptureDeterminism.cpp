@@ -1,19 +1,15 @@
-#include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "plana/anim/AnimationSystem.h"
+#include "TestSimulationFingerprint.h"
 #include "plana/core/Log.h"
-#include "plana/core/Reflection.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
@@ -57,36 +53,16 @@ struct CaptureCase {
         if (Index < 35u) {
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
             if (Index == 10u) {
-                Frame.SetButtonDown(platform::InputButton::Jump, true);
+                Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index == 45u) {
-            Frame.SetButtonDown(platform::InputButton::Interact, true);
+            Frame.SetKeyDown(platform::KeyCode::KeyE, true);
         } else if (Index >= 65u) {
             Frame.RightTrigger = 1.0f;
-            Frame.SetButtonDown(platform::InputButton::MoveForward, true);
+            Frame.SetKeyDown(platform::KeyCode::KeyW, true);
         }
     }
     return Script;
-}
-
-// Every reflected Inspectable field of every live entity (persistent fields and derived telemetry such as
-// velocities and animator state) plus each entity's evaluated model-space pose, which carries the hidden
-// animation and SpringBone state. nlohmann prints floats as shortest round-trip text, so equal strings mean
-// bit-equal values.
-[[nodiscard]] std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
-    const world::World& SimWorld = Engine.GetWorld();
-    nlohmann::json Entities = nlohmann::json::array();
-    for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
-        const std::span<const core::Mat4> Pose = Engine.GetAnimation().FindModelSpaceMatrices(Entity);
-        if (!Pose.empty()) {
-            std::vector<u32> PoseBits(Pose.size() * 16u);
-            std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntityJson["pose_bits"] = std::move(PoseBits);
-        }
-        Entities.push_back(std::move(EntityJson));
-    }
-    return Entities.dump();
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
@@ -108,73 +84,78 @@ struct CaptureCase {
     return Config;
 }
 
-}  // namespace
-
-TEST_CASE(
-    "Offscreen capture and render extraction leave the simulation bit-identical",
-    "[runtime][render][determinism][m7]"
-) {
+// Runs the scripted frames twice, once without and once with captures, and checks both runs end in the same
+// simulation state.
+void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const std::vector<platform::InputFrame> Script = BuildInputScript();
 
-    static constexpr std::array<CaptureCase, 4> Cases = {{
-        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true},
-        {.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"},
-        {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
-        // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
-        {.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"},
-    }};
-
-    for (const CaptureCase& Case : Cases) {
-        DYNAMIC_SECTION("Scene " << Case.ScenePath) {
-            const std::vector<platform::InputFrame> Script = BuildInputScript();
-
-            // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
-            const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-                std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
-                if (Case.WithThirdPersonSample) {
-                    Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
-                }
-                runtime::Runtime Engine;
-                if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
-                    return false;
-                }
-                for (const platform::InputFrame& Frame : Script) {
-                    Engine.GetPlatform().InjectInput(Frame);
-                }
-                u64 Captures = 0;
-                for (u64 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex) {
-                    REQUIRE(Engine.StepFrame());
-                    if (Capture && (FrameIndex % CaptureEvery) == 0u) {
-                        render::ImageRgba8 Image{};
-                        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-                        REQUIRE(Image.Width == 160u);
-                        ++Captures;
-                    }
-                }
-                CHECK(Captures == (Capture ? (FrameCount + CaptureEvery - 1u) / CaptureEvery : 0u));
-                OutFingerprint = FingerprintSimulationState(Engine);
-                Engine.Shutdown();
-                return true;
-            };
-
-            std::string Reference;
-            if (!Run(false, Reference)) {
-                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
-            }
-            std::string Captured;
-            REQUIRE(Run(true, Captured));
-
-            REQUIRE_FALSE(Reference.empty());
-            // Compare as text so a failure names the first differing entity/field instead of a hash.
-            const bool Identical = (Reference == Captured);
-            if (!Identical) {
-                const nlohmann::json RefJson = nlohmann::json::parse(Reference);
-                const nlohmann::json CapJson = nlohmann::json::parse(Captured);
-                const nlohmann::json Patch = nlohmann::json::diff(RefJson, CapJson);
-                const std::string PatchText = Patch.dump();
-                INFO("First differences (JSON Patch, reference -> captured): " << PatchText.substr(0, 2000));
-                CHECK(Identical);
+    // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
+    const auto Run = [&](bool Capture, std::string& OutFingerprint) {
+        std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
+        if (Case.WithThirdPersonSample) {
+            Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
+        }
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
+            return false;
+        }
+        for (const platform::InputFrame& Frame : Script) {
+            Engine.GetPlatform().InjectInput(Frame);
+        }
+        u64 Captures = 0;
+        for (u64 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex) {
+            REQUIRE(Engine.StepFrame());
+            if (Capture && (FrameIndex % CaptureEvery) == 0u) {
+                render::ImageRgba8 Image{};
+                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+                REQUIRE(Image.Width == 160u);
+                ++Captures;
             }
         }
+        CHECK(Captures == (Capture ? (FrameCount + CaptureEvery - 1u) / CaptureEvery : 0u));
+        OutFingerprint = test::FingerprintSimulationState(Engine);
+        Engine.Shutdown();
+        return true;
+    };
+
+    std::string Reference;
+    if (!Run(false, Reference)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
     }
+    std::string Captured;
+    REQUIRE(Run(true, Captured));
+
+    test::CheckFingerprintsEqual(Reference, Captured, "reference -> captured");
+}
+
+}  // namespace
+
+// One test case per scene so CTest runs the four scenes in parallel.
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: third person sample",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical(
+        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true}
+    );
+}
+
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"});
+}
+
+TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism][m7]") {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
+}
+
+// The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: stage timeline",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"});
 }
