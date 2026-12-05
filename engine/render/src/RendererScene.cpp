@@ -1,0 +1,870 @@
+#include "RendererState.h"
+
+namespace plana::render {
+
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+void Renderer::ImplState::AppendObjectInstances(
+    FrameState& F,
+    usize ObjectIndex,
+    const core::WorldPosition64& EffectivePreviousCameraOrigin,
+    const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
+    std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
+) {
+    u32& TotalPbrTriangles = F.TotalPbrTriangles;
+    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
+    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
+    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& OutlineInstanceCount = F.OutlineInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    RenderToonSettings& ToonConfig = F.ToonConfig;
+
+    const RenderObject& Object = ActiveScene.Objects[ObjectIndex];
+    SubmeshSlices.clear();
+    if (!Object.CookedMeshPath.empty() && Assets != nullptr) {
+        const bool Ready = AssetCache.ResolveCookedMesh(
+            *Assets,
+            Object.CookedMeshPath,
+            Object.MaterialOverridePath,
+            Object.WaitForAssetLoad,
+            SubmeshSlices
+        );
+        if (!Ready) {
+            return;
+        }
+    } else {
+        GpuSubmeshDrawSlice ProceduralSlice = AssetCache.GetProceduralSlice(Object.MeshKind, Object.UseBindlessChecker);
+        if (!Object.MaterialOverridePath.empty() && Assets != nullptr) {
+            ProceduralSlice.MaterialIndex =
+                AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath, Object.WaitForAssetLoad);
+            ProceduralSlice.DoubleSided = AssetCache.IsMaterialDoubleSided(ProceduralSlice.MaterialIndex);
+            ProceduralSlice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(ProceduralSlice.MaterialIndex);
+        }
+        SubmeshSlices.push_back(ProceduralSlice);
+    }
+
+    const core::Mat4 CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(ActiveScene.Camera.WorldOrigin);
+    const core::Mat4 PreviousCameraRelativeModel =
+        Object.BuildPreviousCameraRelativeModelMatrix(EffectivePreviousCameraOrigin);
+    const core::Vec3 ObjectRootCameraRelative{CameraRelativeModel[3]};
+    const f32 ScaleX = glm::length(core::Vec3{CameraRelativeModel[0]});
+    const f32 ScaleY = glm::length(core::Vec3{CameraRelativeModel[1]});
+    const f32 ScaleZ = glm::length(core::Vec3{CameraRelativeModel[2]});
+    const f32 MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+
+    // Resolve sparse active morph channels once per RenderObject (including glTF default
+    // morph weights and deduplicating repeated target indices).
+    u32 ObjectActiveMorphOffset = 0;
+    u32 ObjectActiveMorphCount = 0;
+    bool ResolvedObjectMorphs = false;
+    const auto ResolveObjectMorphSlice = [&](u32 MeshMorphTargetCount) {
+        if (ResolvedObjectMorphs) {
+            return;
+        }
+        ResolvedObjectMorphs = true;
+        if (MeshMorphTargetCount == 0u) {
+            return;
+        }
+        const auto DefaultWeights = AssetCache.FindMeshDefaultMorphWeights(Object.CookedMeshPath);
+        const bool HasSceneMorphs = Object.MorphChannelCount > 0u &&
+            (static_cast<usize>(Object.MorphChannelOffset) + Object.MorphChannelCount <=
+             ActiveScene.MorphChannels.size());
+        if (DefaultWeights.empty() && !HasSceneMorphs) {
+            return;
+        }
+
+        const auto MorphNames = AssetCache.FindMeshMorphTargetNames(Object.CookedMeshPath);
+        std::vector<GpuActiveMorphChannel> Deduped;
+        Deduped.reserve(std::min<usize>(MeshMorphTargetCount, DefaultWeights.size() + Object.MorphChannelCount));
+
+        const usize DefaultCount = std::min<usize>(DefaultWeights.size(), MeshMorphTargetCount);
+        for (usize DefaultIndex = 0; DefaultIndex < DefaultCount; ++DefaultIndex) {
+            const f32 DefaultWeight = DefaultWeights[DefaultIndex];
+            if (std::isfinite(DefaultWeight) && std::abs(DefaultWeight) > 1e-4f) {
+                Deduped.push_back(
+                    GpuActiveMorphChannel{
+                        .TargetIndex = static_cast<u32>(DefaultIndex),
+                        .Weight = DefaultWeight,
+                        .PreviousWeight = DefaultWeight,
+                    }
+                );
+            }
+        }
+
+        if (HasSceneMorphs) {
+            for (u32 ChOffset = 0; ChOffset < Object.MorphChannelCount; ++ChOffset) {
+                const RenderMorphWeight& Source = ActiveScene.MorphChannels[Object.MorphChannelOffset + ChOffset];
+                if (!std::isfinite(Source.Weight) || !std::isfinite(Source.PreviousWeight)) {
+                    continue;
+                }
+                i32 ResolvedTarget = -1;
+                if (!Source.TargetName.empty()) {
+                    for (usize NameIndex = 0; NameIndex < MorphNames.size(); ++NameIndex) {
+                        if (MorphNames[NameIndex] == Source.TargetName) {
+                            ResolvedTarget = static_cast<i32>(NameIndex);
+                            break;
+                        }
+                    }
+                }
+                if (ResolvedTarget < 0 && Source.TargetIndex >= 0 &&
+                    std::cmp_less(Source.TargetIndex, MeshMorphTargetCount)) {
+                    ResolvedTarget = Source.TargetIndex;
+                }
+                if (ResolvedTarget < 0 || std::cmp_greater_equal(ResolvedTarget, MeshMorphTargetCount)) {
+                    continue;
+                }
+                const auto TargetIndexU32 = static_cast<u32>(ResolvedTarget);
+                bool MergedExisting = false;
+                for (GpuActiveMorphChannel& Existing : Deduped) {
+                    if (Existing.TargetIndex == TargetIndexU32) {
+                        Existing.Weight = std::clamp(Source.Weight, -2.0f, 2.0f);
+                        Existing.PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f);
+                        MergedExisting = true;
+                        break;
+                    }
+                }
+                if (!MergedExisting && (std::abs(Source.Weight) > 1e-4f || std::abs(Source.PreviousWeight) > 1e-4f)) {
+                    Deduped.push_back(
+                        GpuActiveMorphChannel{
+                            .TargetIndex = TargetIndexU32,
+                            .Weight = std::clamp(Source.Weight, -2.0f, 2.0f),
+                            .PreviousWeight = std::clamp(Source.PreviousWeight, -2.0f, 2.0f),
+                        }
+                    );
+                }
+            }
+        }
+
+        ObjectActiveMorphOffset = static_cast<u32>(CpuActiveMorphs.size());
+        for (const GpuActiveMorphChannel& Entry : Deduped) {
+            if (std::abs(Entry.Weight) > 1e-4f || std::abs(Entry.PreviousWeight) > 1e-4f) {
+                CpuActiveMorphs.push_back(Entry);
+                ++ObjectActiveMorphCount;
+            }
+        }
+    };
+
+    for (usize SubIndex = 0; SubIndex < SubmeshSlices.size(); ++SubIndex) {
+        const GpuSubmeshDrawSlice& Slice = SubmeshSlices[SubIndex];
+        if (Slice.IndexCount == 0u) {
+            continue;
+        }
+        const core::Vec3 RestWorldCenter = core::Vec3{CameraRelativeModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
+        const f32 RestWorldRadius = Slice.LocalSphereRadius * MaxScale;
+        core::Vec3 WorldCenter = RestWorldCenter;
+        f32 WorldRadius = RestWorldRadius;
+        if (Object.BoundsRadiusOverride > 0.0f) {
+            WorldCenter = ObjectRootCameraRelative;
+            WorldRadius = std::max(
+                Object.BoundsRadiusOverride * MaxScale,
+                glm::length(RestWorldCenter - ObjectRootCameraRelative) + RestWorldRadius
+            );
+        } else if (Object.HasSkinning) {
+            WorldRadius = std::max(
+                RestWorldRadius * 1.25f,
+                glm::length(RestWorldCenter - ObjectRootCameraRelative) + 0.55f * MaxScale
+            );
+        }
+
+        // Select mesh LOD [0..LodCount-1] from camera distance and LodBias (using character
+        // root distance on skinned/modular parts so all outfit slots transition in
+        // lockstep; other submeshes use the distance to their bounds, see MeshLodDistance).
+        u32 ChosenLod = 0u;
+        if (Object.ForcedLodLevel >= 0) {
+            ChosenLod = std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
+        } else if (Slice.LodCount > 1u) {
+            const f32 LodDistance =
+                Object.HasSkinning ? glm::length(ObjectRootCameraRelative) : MeshLodDistance(WorldCenter, WorldRadius);
+            ChosenLod = SelectMeshLod(LodDistance, Object.LodBias, Slice.LodCount);
+        }
+        const u32 LodFirstIndex = Slice.Lods[ChosenLod].FirstIndex;
+        const u32 LodIndexCount = Slice.Lods[ChosenLod].IndexCount;
+        if (LodIndexCount == 0u) {
+            continue;
+        }
+
+        u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+        InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
+        InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
+        if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
+            const u32 OverrideModel = static_cast<u32>(Object.ShadingOverride) - 1u;
+            InstanceFlags |= interop::InstanceFlagOverrideShading |
+                ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
+        }
+        if (Slice.DoubleSided) {
+            InstanceFlags |= interop::InstanceFlagDoubleSided;
+            if (!Slice.AlphaBlend) {
+                HasDoubleSidedInstances = true;
+            }
+        }
+        if (Slice.AlphaBlend) {
+            InstanceFlags |= interop::InstanceFlagAlphaBlend;
+        }
+
+        // Toon sub-profile routing (outline hull, hair stencil, eye / brow see-through).
+        const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
+        u32 EffectiveShadingModel = (MaterialData != nullptr) ? MaterialData->ShadingModel : 0u;
+        if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
+            EffectiveShadingModel = static_cast<u32>(Object.ShadingOverride) - 1u;
+        }
+        const bool IsToon = EffectiveShadingModel == static_cast<u32>(asset::ShadingModelId::Toon);
+        const auto PartRole = (MaterialData != nullptr) ? static_cast<asset::MaterialPartRole>(MaterialData->PartRole)
+                                                        : asset::MaterialPartRole::None;
+        const u32 MaterialToonFlags = (MaterialData != nullptr) ? MaterialData->ToonFlags : 0u;
+        const bool IsEyeOrBrow = PartRole == asset::MaterialPartRole::Eye || PartRole == asset::MaterialPartRole::Brow;
+        if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
+            InstanceFlags |= interop::InstanceFlagOutlineNormal;
+        }
+        if (IsToon) {
+            ++ToonInstanceCount;
+            if (ToonConfig.Shading.OutlineEnabled && !Slice.AlphaBlend && !IsEyeOrBrow &&
+                (MaterialToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
+                InstanceFlags |= interop::InstanceFlagOutline;
+                ++OutlineInstanceCount;
+            }
+            if (PartRole == asset::MaterialPartRole::Hair && !Slice.AlphaBlend) {
+                InstanceFlags |= interop::InstanceFlagHairStencil;
+                ++HairStencilInstanceCount;
+            }
+        }
+
+        const bool HasValidCurrentPalette = Object.HasSkinning && Object.BoneCount > 0u &&
+            (static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.BoneMatrices.size());
+        const bool UseMeshSkinning =
+            HasValidCurrentPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
+        if (UseMeshSkinning) {
+            InstanceFlags |= interop::InstanceFlagHasSkinning;
+        }
+        const auto PreviousPaletteBase = static_cast<u32>(ActiveScene.BoneMatrices.size());
+        const bool HasValidPreviousPalette = UseMeshSkinning &&
+            (static_cast<usize>(Object.PreviousBonePaletteOffset) + Object.BoneCount <=
+             ActiveScene.PreviousBoneMatrices.size());
+        const u32 EffectivePreviousOffset = HasValidPreviousPalette
+            ? (PreviousPaletteBase + Object.PreviousBonePaletteOffset)
+            : Object.BonePaletteOffset;
+
+        // Skip morph vertex accumulation on distant LOD2/LOD3 characters (>= 26m).
+        u32 SubActiveMorphOffset = 0u;
+        u32 SubActiveMorphCount = 0u;
+        if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
+            ResolveObjectMorphSlice(Slice.MorphTargetCount);
+            SubActiveMorphOffset = ObjectActiveMorphOffset;
+            SubActiveMorphCount = ObjectActiveMorphCount;
+            if (SubActiveMorphCount > 0u) {
+                InstanceFlags |= interop::InstanceFlagHasMorph;
+            }
+        }
+
+        const auto CurrentInstanceIndex = static_cast<u32>(CpuInstances.size());
+        GpuInstanceData Instance{};
+        Instance.CameraRelativeModel = CameraRelativeModel;
+        Instance.PreviousCameraRelativeModel = PreviousCameraRelativeModel;
+        Instance.BoundingSphere = core::Vec4{WorldCenter, WorldRadius};
+        Instance.TintColor = Object.TintColor;
+        Instance.FirstIndex = LodFirstIndex;
+        Instance.IndexCount = LodIndexCount;
+        Instance.BaseVertex = Slice.BaseVertex;
+        Instance.MaterialIndex = Slice.MaterialIndex;
+        Instance.UvScale = Object.UvScale;
+        Instance.Flags = InstanceFlags;
+        Instance.ExtraVertexBase = Slice.ExtraVertexBase;
+        Instance.SkinVertexBase = Slice.SkinVertexBase;
+        Instance.BonePaletteOffset = Object.BonePaletteOffset;
+        Instance.PreviousBonePaletteOffset = EffectivePreviousOffset;
+        Instance.BoneCount = UseMeshSkinning ? Object.BoneCount : 0u;
+        Instance.MorphDeltaBase = Slice.MorphDeltaBase;
+        Instance.MorphVertexStride = Slice.MorphVertexStride;
+        Instance.ActiveMorphOffset = SubActiveMorphOffset;
+        Instance.ActiveMorphCount = SubActiveMorphCount;
+        if (IsToon) {
+            // Head frame: explicit (humanoid head bone) or derived from the object transform
+            // (+Z = face forward, +X = face right, origin = head center).
+            core::Vec3 FaceCenter = ObjectRootCameraRelative;
+            core::Vec3 FaceForward = core::Vec3{CameraRelativeModel[2]};
+            core::Vec3 FaceRight = core::Vec3{CameraRelativeModel[0]};
+            f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
+            if (Object.HasFaceFrame) {
+                FaceCenter = Object.FaceCenterWorld.ToCameraRelative(ActiveScene.Camera.WorldOrigin);
+                FaceForward = Object.FaceForward;
+                FaceRight = Object.FaceRight;
+                FaceRadius = std::max(Object.FaceRadius, 0.01f);
+            }
+            const auto SafeNormalize = [](const core::Vec3& Direction, const core::Vec3& Fallback) {
+                const f32 LengthSquared = glm::dot(Direction, Direction);
+                return (LengthSquared > 1e-10f && std::isfinite(LengthSquared)) ? (Direction / std::sqrt(LengthSquared))
+                                                                                : Fallback;
+            };
+            Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
+            Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Vec3{0.0f, 0.0f, 1.0f}), 0.0f};
+            Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Vec3{1.0f, 0.0f, 0.0f}), 0.0f};
+        }
+        CpuInstances.push_back(Instance);
+        TotalPbrTriangles += LodIndexCount / 3u;
+
+        if (Slice.AlphaBlend) {
+            if (!ActiveScene.PostProcess.GpuCullingEnabled ||
+                IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere)) {
+                TransparentDraws.push_back(
+                    TransparentDrawItem{
+                        .InstanceIndex = CurrentInstanceIndex,
+                        .FirstIndex = LodFirstIndex,
+                        .IndexCount = LodIndexCount,
+                        .BaseVertex = Slice.BaseVertex,
+                        .DoubleSided = Slice.DoubleSided,
+                        .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
+                        .TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL),
+                    }
+                );
+            }
+        }
+
+        if (IsToon && IsEyeOrBrow && ToonConfig.Shading.SeeThroughEnabled &&
+            (MaterialToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u &&
+            (!ActiveScene.PostProcess.GpuCullingEnabled ||
+             IsSphereInCpuFrustum(PreparedFrustumPlanes, Instance.BoundingSphere))) {
+            SeeThroughDraws.push_back(
+                TransparentDrawItem{
+                    .InstanceIndex = CurrentInstanceIndex,
+                    .FirstIndex = LodFirstIndex,
+                    .IndexCount = LodIndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .DoubleSided = Slice.DoubleSided,
+                    .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
+                    .TieKey = (static_cast<u64>(ObjectIndex) << 16u) | (static_cast<u64>(SubIndex) & 0xFFFFULL),
+                }
+            );
+        }
+
+        if (SelectedEntityId != 0ULL && Object.EntityId == SelectedEntityId) {
+            SelectedDraws.push_back(
+                SelectedOutlineDrawItem{
+                    .CameraRelativeModel = CameraRelativeModel,
+                    .FirstIndex = LodFirstIndex,
+                    .IndexCount = LodIndexCount,
+                    .BaseVertex = Slice.BaseVertex,
+                    .MaterialIndex = Slice.MaterialIndex,
+                    .UvScale = Object.UvScale,
+                    .TintAlpha = Object.TintColor.w,
+                    .InstanceIndex = CurrentInstanceIndex,
+                }
+            );
+        }
+    }
+}
+
+bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    std::vector<TransparentDrawItem>& TransparentDraws = F.TransparentDraws;
+    std::vector<TransparentDrawItem>& SeeThroughDraws = F.SeeThroughDraws;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunSeeThrough = F.RunSeeThrough;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    RenderToonSettings& ToonConfig = F.ToonConfig;
+
+    PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
+    AssetCache.BeginFrameUploads();
+    AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
+    if (Assets != nullptr) {
+        (void)AssetCache.EvictUnreferenced(*Assets);
+    }
+
+    if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
+        return false;
+    }
+    BakeIblEnvironmentIfNeeded(SafeSun, ActiveScene.Environment);
+    UpdateToonRampAtlas(ToonConfig);
+    EnsureToonMatCap();
+    UpdateColorLut(ActiveScene.PostProcess.ColorGrading);
+    if (ActiveScene.PostProcess.ToneMapper == ToneMapOperator::TonyMcMapface) {
+        EnsureTonyLut();
+    }
+
+    const core::WorldPosition64 EffectivePreviousCameraOrigin =
+        HasPreviousCamera ? PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin;
+    CameraData PreparedCamera = ActiveScene.Camera;
+    const u32 PreparedWidth = ViewportCompositionMode ? ViewportWidth : TargetWidth;
+    const u32 PreparedHeight = ViewportCompositionMode ? ViewportHeight : TargetHeight;
+    if (PreparedHeight > 0) {
+        PreparedCamera.AspectRatio = static_cast<f32>(PreparedWidth) / static_cast<f32>(PreparedHeight);
+    }
+    const std::array<core::Vec4, 6> PreparedFrustumPlanes =
+        ExtractFrustumPlanesZo(PreparedCamera.ComputeCameraRelativeViewProj());
+
+    CpuInstances.reserve(ActiveScene.Objects.size() * 2u + 1u);
+    std::vector<GpuSubmeshDrawSlice> SubmeshSlices;
+
+    for (usize ObjectIndex = 0; ObjectIndex < ActiveScene.Objects.size(); ++ObjectIndex) {
+        AppendObjectInstances(F, ObjectIndex, EffectivePreviousCameraOrigin, PreparedFrustumPlanes, SubmeshSlices);
+    }
+
+    PLANA_PROFILE_SCOPE("Renderer::FinalizePbrInstances");
+    const auto BackToFront = [](const TransparentDrawItem& Lhs, const TransparentDrawItem& Rhs) {
+        const f32 DepthL = std::isfinite(Lhs.CameraDepthSquared) ? Lhs.CameraDepthSquared : 0.0f;
+        const f32 DepthR = std::isfinite(Rhs.CameraDepthSquared) ? Rhs.CameraDepthSquared : 0.0f;
+        if (DepthL != DepthR) {
+            return DepthL > DepthR;
+        }
+        return Lhs.TieKey < Rhs.TieKey;
+    };
+    std::ranges::sort(TransparentDraws, BackToFront);
+    std::ranges::sort(SeeThroughDraws, BackToFront);
+
+    const bool WantsSeeThrough = ToonConfig.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
+        !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
+        Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
+    const bool PrepassAvailable = PrepassDepth.IsValid() && PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
+        Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
+    const bool WantsScreenOcclusion = !CpuInstances.empty() &&
+        (ActiveScene.PostProcess.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
+        Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
+        ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
+        ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+    RunDepthPrepass = PrepassAvailable &&
+        ((ToonInstanceCount > 0u &&
+          (ToonConfig.Shading.RimEnabled || ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough)) ||
+         WantsScreenOcclusion);
+    RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
+    RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
+    F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
+        ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
+        Pipelines.DepthPyramidBuildPipeline.IsValid();
+
+    AssetCache.SyncMaterialBuffer();
+    PbrInstanceCount = static_cast<u32>(CpuInstances.size());
+    const usize TotalBoneMatrices = ActiveScene.BoneMatrices.size() + ActiveScene.PreviousBoneMatrices.size();
+    if (!EnsureInstanceAndIndirectCapacity(PbrInstanceCount) || !EnsureBonePaletteCapacity(TotalBoneMatrices) ||
+        !EnsureActiveMorphCapacity(CpuActiveMorphs.size())) {
+        return false;
+    }
+    return true;
+}
+
+// Copies this frame's instances, bone palettes (current then previous) and active morph channels into the
+// ring slot's upload buffers.
+void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
+    const std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
+    const std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
+    const u32 RingSlot = F.RingSlot;
+    if (!CpuInstances.empty()) {
+        if (void* MappedInstance = RhiDevice.MapBuffer(InstanceBuffers[RingSlot]); MappedInstance != nullptr) {
+            std::memcpy(MappedInstance, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
+            RhiDevice.UnmapBuffer(InstanceBuffers[RingSlot]);
+        }
+    }
+    const usize CurrentBoneCount = ActiveScene.BoneMatrices.size();
+    const usize PreviousBoneCount = ActiveScene.PreviousBoneMatrices.size();
+    if (CurrentBoneCount + PreviousBoneCount > 0u) {
+        if (void* MappedBones = RhiDevice.MapBuffer(BonePaletteBuffers[RingSlot]); MappedBones != nullptr) {
+            auto* DestinationMatrices = static_cast<core::Mat4*>(MappedBones);
+            if (CurrentBoneCount > 0u) {
+                std::memcpy(
+                    DestinationMatrices,
+                    ActiveScene.BoneMatrices.data(),
+                    CurrentBoneCount * sizeof(core::Mat4)
+                );
+            }
+            if (PreviousBoneCount > 0u) {
+                std::memcpy(
+                    DestinationMatrices + CurrentBoneCount,
+                    ActiveScene.PreviousBoneMatrices.data(),
+                    PreviousBoneCount * sizeof(core::Mat4)
+                );
+            }
+            RhiDevice.UnmapBuffer(BonePaletteBuffers[RingSlot]);
+        }
+    }
+    if (!CpuActiveMorphs.empty()) {
+        if (void* MappedMorphs = RhiDevice.MapBuffer(ActiveMorphBuffers[RingSlot]); MappedMorphs != nullptr) {
+            std::memcpy(MappedMorphs, CpuActiveMorphs.data(), CpuActiveMorphs.size() * sizeof(GpuActiveMorphChannel));
+            RhiDevice.UnmapBuffer(ActiveMorphBuffers[RingSlot]);
+        }
+    }
+}
+
+bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
+    core::Vec3& SafeSun = F.SafeSun;
+    bool& RunDepthPrepass = F.RunDepthPrepass;
+    bool& RunScreenOcclusion = F.RunScreenOcclusion;
+    core::Vec2& ScreenJitterNdc = F.ScreenJitterNdc;
+    RenderToonSettings& ToonConfig = F.ToonConfig;
+    u32& RingSlot = F.RingSlot;
+    u32& ViewW = F.ViewW;
+    u32& ViewH = F.ViewH;
+    CameraData& Camera = F.Camera;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
+    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
+
+    UploadInstanceBuffers(F);
+
+    core::Vec4 CascadeSplits{};
+    ComputeCascadedShadowMatrices(
+        Camera,
+        SafeSun,
+        ActiveScene.Environment,
+        ShadowMapResolution,
+        ActiveCascadeCount,
+        CascadeSplits,
+        CascadeMatrices
+    );
+    LastCascadeSplits = {CascadeSplits.x, CascadeSplits.y, CascadeSplits.z, CascadeSplits.w};
+
+    core::Mat4 JitteredProj = Camera.ComputeProjection();
+    if (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa) {
+        const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
+        const f32 JitterX = (HaltonSequence(SampleIndex, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
+        const f32 JitterY = (HaltonSequence(SampleIndex, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
+        JitteredProj[2][0] += JitterX;
+        JitteredProj[2][1] += JitterY;
+        // Clip x/y gain Jitter * viewZ while clip w = -viewZ, so NDC moves by -Jitter.
+        ScreenJitterNdc = core::Vec2{-JitterX, -JitterY};
+    }
+    const core::Mat4 JitteredViewProj = JitteredProj * Camera.ComputeCameraRelativeView();
+
+    // PreviousCameraRelativeModel in GpuInstanceData already subtracts PreviousCameraOrigin, and
+    // CameraData::ComputeCameraRelativeView() is pure rotation around (0,0,0), so
+    // PreviousUnjitteredViewProj requires no extra camera-origin translation!
+    const core::Mat4 PreviousAdjustedViewProj =
+        HasPreviousCamera ? this->PreviousUnjitteredViewProj : UnjitteredViewProj;
+
+    GpuSceneGlobals Globals{};
+    Globals.CameraRelativeViewProj = JitteredViewProj;
+    Globals.UnjitteredViewProj = UnjitteredViewProj;
+    Globals.PreviousUnjitteredViewProj = PreviousAdjustedViewProj;
+    Globals.InverseViewProj = glm::inverse(UnjitteredViewProj);
+    Globals.CascadeViewProj = CascadeMatrices;
+    Globals.CascadeSplitsViewZ = CascadeSplits;
+    Globals.SunDirectionAndIntensity = core::Vec4{SafeSun, ActiveScene.Environment.SunIntensity};
+    Globals.SunColorAndIblIntensity = core::Vec4{
+        ActiveScene.Environment.SunColor,
+        ActiveScene.Environment.IblIntensity,
+    };
+    Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
+    Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
+    Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
+    Globals.IrradianceCubeBindless = IrradianceCubeBindless;
+    Globals.PrefilteredCubeBindless = PrefilteredCubeBindless;
+    Globals.SkyCubeBindless = SkyCubeBindless;
+    Globals.BrdfLutBindless = BrdfLutBindless;
+    Globals.ShadowArrayBindless = ShadowArrayBindless;
+    Globals.CascadeCount = ActiveCascadeCount;
+    Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
+    Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
+    Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
+    Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, ShadowMapResolution));
+    Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
+    Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
+    Globals.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+    Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
+    Globals.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+
+    // Camera + Toon look block. Pixel-authored widths scale with the viewport height.
+    const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
+    const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
+    const f32 PixelScale = ViewHf / std::max(1.0f, ToonConfig.OutlineReferenceHeightPixels);
+    Globals.CameraRelativeView = Camera.ComputeCameraRelativeView();
+    Globals.ViewportSizeAndInverse = core::Vec4{ViewWf, ViewHf, 1.0f / ViewWf, 1.0f / ViewHf};
+    Globals.CameraParams = core::Vec4{
+        Camera.NearPlane,
+        Camera.FarPlane,
+        std::tan(Camera.FovYRadians * 0.5f),
+        Camera.AspectRatio,
+    };
+    Globals.ToonLightParams = core::Vec4{
+        ToonConfig.Shading.DirectLightScale,
+        ToonConfig.Shading.AmbientScale,
+        ToonConfig.Shading.IblFlatten,
+        ToonConfig.Shading.MinShadowLight,
+    };
+    Globals.ToonIndirectParams = core::Vec4{
+        ToonConfig.Shading.IndirectCameraPull,
+        ToonConfig.Shading.IndirectHeadSpherical,
+        ToonConfig.Shading.IndirectMaxSaturation,
+        ToonConfig.Shading.IndirectSkinSaturation,
+    };
+    Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
+        ToonConfig.Shading.IndirectMinValueRatio,
+        ToonConfig.Shading.IndirectMaxValueRatio,
+        ToonConfig.Shading.SelfShadowSkipM,
+        0.0f,
+    };
+    Globals.ToonLightLimitParams =
+        core::Vec4{ToonConfig.Shading.LightMax, ToonConfig.Shading.RimLightFacing, 0.0f, 0.0f};
+    Globals.ToonSssTintAndStrength = core::Vec4{ToonConfig.Shading.SssTint, ToonConfig.Shading.SssStrength};
+    Globals.ToonRimColorAndStrength = core::Vec4{ToonConfig.Shading.RimColor, ToonConfig.Shading.RimStrength};
+    Globals.ToonRimParams = core::Vec4{
+        ToonConfig.Shading.RimWidthPixels * PixelScale,
+        ToonConfig.Shading.RimDepthThresholdM,
+        ToonConfig.Shading.RimShadowSideScale,
+        ToonConfig.Shading.RimEnabled ? 1.0f : 0.0f,
+    };
+    Globals.ToonFaceParams =
+        core::Vec4{ToonConfig.Shading.FaceSdfSoftness, ToonConfig.Shading.FaceSphericalNormalBlend, 0.0f, 0.0f};
+    Globals.ToonHairShadowParams = core::Vec4{
+        ToonConfig.Shading.HairShadowOffsetPixels * PixelScale,
+        ToonConfig.Shading.HairShadowStrength,
+        ToonConfig.Shading.HairShadowMaxDepthM,
+        ToonConfig.Shading.HairShadowEnabled ? 1.0f : 0.0f,
+    };
+    Globals.ToonHairSpecularParams = core::Vec4{
+        ToonConfig.Shading.HairSpecularStrength,
+        ToonConfig.Shading.HairSpecularExponent,
+        ToonConfig.Shading.HairSpecularShift,
+        0.0f,
+    };
+    Globals.ToonHairSpecularParams2 = core::Vec4{
+        ToonConfig.Shading.HairSecondaryStrength,
+        ToonConfig.Shading.HairSecondaryExponent,
+        ToonConfig.Shading.HairSecondaryShift,
+        0.0f,
+    };
+    Globals.ToonEyeParams = core::Vec4{
+        ToonConfig.Shading.EyeParallaxDepth,
+        ToonConfig.Shading.EyeHighlightStrength,
+        ToonConfig.Shading.EyeHighlightExponent,
+        ToonConfig.Shading.SeeThroughOpacity,
+    };
+    Globals.ToonSpecularParams =
+        core::Vec4{ToonConfig.Shading.SpecularStrength, ToonConfig.Shading.MatCapStrength, 0.0f, 0.0f};
+    Globals.ToonOutlineParams = core::Vec4{
+        ToonConfig.Shading.OutlineWidthPixels * PixelScale,
+        ToonConfig.Shading.OutlineMaxWidthM,
+        ToonConfig.Shading.OutlineFadeStartM,
+        ToonConfig.Shading.OutlineFadeEndM,
+    };
+    Globals.ToonOutlineColorAndBias =
+        core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBias};
+    Globals.ToonRampAtlasBindless = ToonRampAtlasBindless;
+    Globals.ToonMatCapBindless = ToonMatCapBindless;
+    Globals.PrepassDepthBindless = RunDepthPrepass ? PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
+    Globals.ScreenOcclusionBindless =
+        RunScreenOcclusion ? ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+    Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
+    OrderTransparentRuns(F);
+    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
+        !PrepareParticles(Camera, RingSlot)) {
+        return false;
+    }
+    // Transparent surfaces and particles are drawn after the fog apply pass and fog themselves at their own depth.
+    const u32 FogDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    if (FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        Globals.FogParamsBindless = FogParamsRing.Bindless[RingSlot];
+        Globals.FogIntegratedBindless = FogIntegratedBindless;
+    }
+    PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
+    PrepareOcclusionCulling(F);
+
+    if (void* MappedGlobals = RhiDevice.MapBuffer(GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
+        std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
+        RhiDevice.UnmapBuffer(GlobalsBuffers[RingSlot]);
+    }
+    return true;
+}
+
+void Renderer::ImplState::ImportPbrResources(FrameState& F) {
+    u32& PbrInstanceCount = F.PbrInstanceCount;
+    u32& TotalPbrTriangles = F.TotalPbrTriangles;
+    u32& ToonInstanceCount = F.ToonInstanceCount;
+    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
+    u32& RingSlot = F.RingSlot;
+    u32& ActiveCascadeCount = F.ActiveCascadeCount;
+    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
+    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
+    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
+    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
+    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
+    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
+    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
+    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
+    RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
+    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
+    RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
+    RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
+    RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
+    RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
+    RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
+
+    RenderGraphHdrColor = Graph.ImportTexture("HdrSceneColor", this->HdrSceneColor, HdrColorState);
+    RenderGraphVelocity = Graph.ImportTexture("VelocityBuffer", VelocityTexture, VelocityState);
+    RenderGraphShadowArray =
+        Graph.ImportTexture("CsmShadowArray", ShadowArrayTexture, ShadowArrayState, 1u, ImplState::MaxShadowCascades);
+    RenderGraphGlobals = Graph.ImportBuffer("PbrGlobals", GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphInstances =
+        Graph.ImportBuffer("PbrInstances", InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphIndirect =
+        Graph.ImportBuffer("PbrIndirectCommands", IndirectBuffers[RingSlot], rhi::ResourceState::Undefined);
+    RenderGraphCounts = Graph.ImportBuffer("PbrDrawCounts", DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
+    RenderGraphMaterials =
+        Graph.ImportBuffer("GlobalMaterialTable", AssetCache.GetMaterialBuffer(), rhi::ResourceState::ShaderRead);
+    RenderGraphExtraVertex =
+        Graph.ImportBuffer("GlobalExtraVertexArena", AssetCache.GetExtraVertexBuffer(), rhi::ResourceState::ShaderRead);
+    RenderGraphSkinVertex =
+        Graph.ImportBuffer("GlobalSkinVertexArena", AssetCache.GetSkinVertexBuffer(), rhi::ResourceState::ShaderRead);
+    RenderGraphBones =
+        Graph.ImportBuffer("PbrBonePalettes", BonePaletteBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphMorphDeltas =
+        Graph.ImportBuffer("GlobalMorphDeltaArena", AssetCache.GetMorphDeltaBuffer(), rhi::ResourceState::ShaderRead);
+    RenderGraphActiveMorphs =
+        Graph.ImportBuffer("PbrActiveMorphs", ActiveMorphBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphHistogram =
+        Graph.ImportBuffer("LuminanceHistogram", LuminanceHistogramBuffer, rhi::ResourceState::StorageReadWrite);
+    RenderGraphExposure = Graph.ImportBuffer("ExposureState", ExposureStateBuffer, rhi::ResourceState::ShaderRead);
+
+    LastStats.InstancesSubmitted = PbrInstanceCount;
+    LastStats.TrianglesSubmitted = TotalPbrTriangles;
+    LastStats.ShadowCascadesRendered = ActiveCascadeCount;
+    LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
+    LastStats.ToonInstances = ToonInstanceCount;
+    LastStats.HairStencilInstances = HairStencilInstanceCount;
+}
+
+void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const {
+    Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+}
+
+void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
+    CpuFogParams.BeamCount = 0;
+    const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
+    if (!Fog.Enabled || !Fog.SpotBeamsEnabled || Fog.BeamMaxLights == 0u) {
+        return;
+    }
+    const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+    BeamCandidates.clear();
+    for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
+        const RenderLocalLight& Light = Lights[Index];
+        if (Light.Type != RenderLocalLightType::Spot || Light.VolumetricScale <= 0.0f ||
+            !IsLightSphereInFrustum(Index, Camera)) {
+            continue;
+        }
+        const f32 Distance = std::max(glm::length(core::Vec3(CpuLocalLights[Index].PositionAndRange)), 0.5f);
+        BeamCandidates.push_back(
+            LocalShadowCandidate{.LightIndex = Index, .Priority = std::max(Light.RangeM, 0.01f) / Distance}
+        );
+    }
+    std::ranges::stable_sort(BeamCandidates, [](const LocalShadowCandidate& Lhs, const LocalShadowCandidate& Rhs) {
+        return Lhs.Priority > Rhs.Priority;
+    });
+    const u32 MaxBeams = std::min<u32>(Fog.BeamMaxLights, static_cast<u32>(CpuFogParams.BeamLightIndices.size()));
+    for (const LocalShadowCandidate& Candidate : BeamCandidates) {
+        if (CpuFogParams.BeamCount >= MaxBeams) {
+            break;
+        }
+        CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
+        CpuFogParams.BeamLightIndices[CpuFogParams.BeamCount++] = Candidate.LightIndex;
+    }
+}
+
+bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
+    const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+    LastToonKeyLightIndex = 0xFFFFFFFFu;
+    CpuFogParams.BeamCount = 0;
+    CpuLocalLights.clear();
+    CpuLightSpheres.clear();
+    const core::Mat4 View = Camera.ComputeCameraRelativeView();
+    for (const RenderLocalLight& Light : Lights) {
+        const core::Vec3 Position = Light.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
+        const f32 Range = std::max(Light.RangeM, 0.01f);
+        const f32 LengthSquared = glm::dot(Light.Direction, Light.Direction);
+        const core::Vec3 Direction =
+            (LengthSquared > 1e-8f) ? (Light.Direction / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 0.0f, 1.0f};
+        const bool IsSpot = Light.Type == RenderLocalLightType::Spot;
+        const f32 CosOuter = IsSpot ? std::cos(Light.OuterConeRadians) : -1.0f;
+        const f32 CosInner = IsSpot ? std::cos(Light.InnerConeRadians) : 1.0f;
+        if (IsSpot && Light.ToonKeyLight && LastToonKeyLightIndex == 0xFFFFFFFFu) {
+            LastToonKeyLightIndex = static_cast<u32>(CpuLocalLights.size());
+        }
+        CpuLocalLights.push_back(
+            GpuLocalLight{
+                .PositionAndRange = core::Vec4{Position, Range},
+                .RadianceAndType = core::Vec4{Light.Color * std::max(Light.Intensity, 0.0f), IsSpot ? 1.0f : 0.0f},
+                .DirectionAndCosOuter = core::Vec4{Direction, CosOuter},
+                .SpotParams = core::Vec4{
+                    CosInner,
+                    1.0f / std::max(CosInner - CosOuter, 1.0e-4f),
+                    Light.VolumetricScale,
+                    -1.0f,
+                },
+            }
+        );
+        LightClusterSphere Sphere{.ViewCenter = Position, .Radius = Range};
+        if (IsSpot) {
+            Sphere = ComputeSpotBoundingSphere(Position, Direction, Range, Light.OuterConeRadians);
+        }
+        Sphere.ViewCenter = core::Vec3(View * core::Vec4{Sphere.ViewCenter, 1.0f});
+        CpuLightSpheres.push_back(Sphere);
+    }
+
+    const LightClusterView ClusterView{
+        .HalfFovSlopeY = std::tan(Camera.FovYRadians * 0.5f),
+        .AspectRatio = Camera.AspectRatio,
+        .NearPlane = Camera.NearPlane,
+        .FarPlane = Camera.FarPlane,
+    };
+    BuildLightClusters(ClusterGrid, ClusterView, CpuLightSpheres, ClusterScratch);
+    LastClusterStats = ClusterScratch.Stats;
+
+    Globals.ClusterTilesX = ClusterGrid.TilesX;
+    Globals.ClusterTilesY = ClusterGrid.TilesY;
+    Globals.ClusterSlices = ClusterGrid.Slices;
+    Globals.ClusterZParams = core::Vec4{ClusterScratch.ZScale, ClusterScratch.ZBias, 0.0f, 0.0f};
+    if (CpuLocalLights.empty()) {
+        LocalShadowViews.clear();
+        return true;
+    }
+    if (!PrepareLocalShadows(Camera)) {
+        return false;
+    }
+    if (!LocalShadowViews.empty()) {
+        const usize ShadowBytes = CpuLocalShadows.size() * sizeof(GpuLocalShadow);
+        if (!LocalShadowRing.Ensure(RhiDevice, ShadowBytes, "LocalShadowBuffer")) {
+            return false;
+        }
+        LocalShadowRing.Upload(RhiDevice, RingSlot, CpuLocalShadows.data(), ShadowBytes);
+        Globals.LocalShadowBufferBindless = LocalShadowRing.Bindless[RingSlot];
+        Globals.LocalShadowAtlasBindless = LocalShadowAtlasBindless;
+        Globals.LocalShadowCount = static_cast<u32>(LocalShadowViews.size());
+        Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(LocalShadowAtlasResolution);
+    }
+
+    MarkBeamLights(Camera);
+    const usize LightBytes = CpuLocalLights.size() * sizeof(GpuLocalLight);
+    const usize GridBytes = ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
+    const usize IndexBytes = std::max<usize>(ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
+    if (!LocalLightRing.Ensure(RhiDevice, LightBytes, "LocalLightBuffer") ||
+        !ClusterGridRing.Ensure(RhiDevice, GridBytes, "LightClusterGrid") ||
+        !ClusterIndexRing.Ensure(RhiDevice, IndexBytes, "LightClusterIndices")) {
+        return false;
+    }
+    LocalLightRing.Upload(RhiDevice, RingSlot, CpuLocalLights.data(), LightBytes);
+    ClusterGridRing.Upload(RhiDevice, RingSlot, ClusterScratch.ClusterOffsetCount.data(), GridBytes);
+    ClusterIndexRing.Upload(
+        RhiDevice,
+        RingSlot,
+        ClusterScratch.LightIndices.data(),
+        ClusterScratch.LightIndices.size() * sizeof(u32)
+    );
+
+    Globals.LocalLightBufferBindless = LocalLightRing.Bindless[RingSlot];
+    Globals.ClusterGridBindless = ClusterGridRing.Bindless[RingSlot];
+    Globals.ClusterLightIndexBindless = ClusterIndexRing.Bindless[RingSlot];
+    Globals.LocalLightCount = static_cast<u32>(CpuLocalLights.size());
+    Globals.ToonKeyLightIndex = LastToonKeyLightIndex;
+    return true;
+}
+
+}  // namespace plana::render
