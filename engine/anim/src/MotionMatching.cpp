@@ -450,6 +450,45 @@ MotionTrajectoryQuery PredictMotionTrajectory(
     return Query;
 }
 
+MotionTrajectoryQuery PredictGroundTrajectory(
+    core::Vec2 Velocity,
+    core::Vec2 Intent,
+    f32 GoalSpeedMps,
+    const core::GroundMoveLimits& Limits
+) {
+    constexpr f32 StepSec = 1.0f / 60.0f;
+    MotionTrajectoryQuery Query;
+    const f32 IntentLength = glm::length(Intent);
+    const bool HasInput = IntentLength > 0.1f;
+    const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
+    const f32 TargetYawRad = HasInput ? std::atan2(Intent.x, Intent.y) : 0.0f;
+    core::Vec2 PositionM{0.0f, 0.0f};
+    f32 YawRad = 0.0f;
+    f32 TimeSec = 0.0f;
+    for (usize Point = 0; Point < MotionTrajectoryTimesSec.size();) {
+        Velocity = core::StepGroundVelocity(
+            Velocity,
+            Desired,
+            core::Vec2{std::sin(YawRad), std::cos(YawRad)},
+            HasInput,
+            Limits,
+            StepSec
+        );
+        if (HasInput) {
+            const f32 RemainingRad = std::atan2(std::sin(TargetYawRad - YawRad), std::cos(TargetYawRad - YawRad));
+            YawRad += core::FacingTurnStepRad(RemainingRad, Limits.TurnRateRadPerSec, StepSec);
+        }
+        PositionM += Velocity * StepSec;
+        TimeSec += StepSec;
+        if (TimeSec >= MotionTrajectoryTimesSec[Point] - 1e-4f) {
+            Query.PositionsM[Point] = PositionM;
+            Query.Directions[Point] = core::Vec2{std::sin(YawRad), std::cos(YawRad)};
+            ++Point;
+        }
+    }
+    return Query;
+}
+
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
@@ -508,6 +547,42 @@ f32 MotionFrameCost(
         Cost += Delta * Delta;
     }
     return Cost;
+}
+
+MotionCostBreakdown MotionFrameCostBreakdown(
+    const MotionDatabase& Database,
+    std::span<const f32> Query,
+    usize FrameIndex,
+    const MotionGaitQuery& Gait
+) noexcept {
+    if (FrameIndex >= Database.Frames.size() || Query.size() != MotionFeatureCount) {
+        const f32 Infinite = std::numeric_limits<f32>::infinity();
+        return MotionCostBreakdown{
+            .FootPosition = Infinite,
+            .FootVelocity = Infinite,
+            .HipsVelocity = Infinite,
+            .TrajectoryPosition = Infinite,
+            .TrajectoryDirection = Infinite,
+            .GaitMismatch = Infinite,
+        };
+    }
+    const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
+    const auto GroupCost = [&](usize Begin, usize End) {
+        f32 Cost = 0.0f;
+        for (usize Column = Begin; Column < End; ++Column) {
+            const f32 Delta = Query[Column] - Row[Column];
+            Cost += Delta * Delta;
+        }
+        return Cost;
+    };
+    return MotionCostBreakdown{
+        .FootPosition = GroupCost(MotionFeatureFootPositionOffset, MotionFeatureFootVelocityOffset),
+        .FootVelocity = GroupCost(MotionFeatureFootVelocityOffset, MotionFeatureHipsVelocityOffset),
+        .HipsVelocity = GroupCost(MotionFeatureHipsVelocityOffset, MotionFeatureTrajectoryPositionOffset),
+        .TrajectoryPosition = GroupCost(MotionFeatureTrajectoryPositionOffset, MotionFeatureTrajectoryDirectionOffset),
+        .TrajectoryDirection = GroupCost(MotionFeatureTrajectoryDirectionOffset, MotionFeatureCount),
+        .GaitMismatch = GaitCost(Database, FrameIndex, Gait),
+    };
 }
 
 MotionSearchResult SearchMotionDatabase(

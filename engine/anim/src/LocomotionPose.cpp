@@ -59,6 +59,10 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     } else if (Settings.PredictFromIntent) {
         Goal = core::Vec2{0.0f, 0.0f};
     }
+    const core::GroundMoveLimits& Limits = Item.Animator->LocalMoveLimits;
+    if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
+        return PredictGroundTrajectory(Velocity, Intent, glm::length(Goal), Limits);
+    }
     MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
         Goal,
@@ -66,17 +70,6 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
         Motion.YawRateRadPerSec,
         Settings.TurnHalfLifeSec
     );
-    if (Settings.PredictFromIntent && IntentLength > 0.1f) {
-        // The capsule turns to face where it is asked to go: facing springs to the input direction.
-        const f32 TargetYawRad = std::atan2(Intent.x, Intent.y);
-        const f32 Damping = HalfLifeToDamping(Settings.TurnHalfLifeSec) * 0.5f;
-        for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
-            const f32 TimeSec = MotionTrajectoryTimesSec[Point];
-            const f32 Reached = 1.0f - (1.0f + Damping * TimeSec) * std::exp(-Damping * TimeSec);
-            const f32 PointYawRad = TargetYawRad * Reached;
-            Query.Directions[Point] = core::Vec2{std::sin(PointYawRad), std::cos(PointYawRad)};
-        }
-    }
     return Query;
 }
 
@@ -276,6 +269,12 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
         Motion.SinceSearchSec = 0.0f;
         Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
+        Motion.CurrentBreakdown = (CurrentFrame >= 0 && !OutOfFrames)
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(CurrentFrame), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
+        Motion.BestBreakdown = Best.FrameIndex >= 0
+            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Best.FrameIndex), Gait)
+            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
         if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
             const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
             if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {

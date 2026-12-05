@@ -470,8 +470,8 @@ TEST_CASE(
     const f32 Swung = SlowestTurnSpeed(8.0f);
     INFO("slowest speed without friction " << Plain << ", with " << Swung);
     CHECK(Plain < 1.5f * 0.8f);
-    // Turning the velocity keeps most of it (the acceleration still pulls a little across the corner).
-    CHECK(Swung > 1.5f * 0.88f);
+    // Turning the velocity keeps all of it.
+    CHECK(Swung > 1.5f * 0.98f);
 }
 
 TEST_CASE(

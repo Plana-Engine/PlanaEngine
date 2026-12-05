@@ -93,6 +93,8 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                     core::YawForward(ReferenceYaw) * Character.MoveInput.y;
                 const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
                 Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
+                Animator.LocalMoveLimits =
+                    physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
                 if (auto* Crouch = ActiveWorld.TryGet<anim::CrouchPoseComponent>(Entity); Crouch != nullptr) {
                     Crouch->Crouching = Character.State == physics::CharacterMovementState::Crouching;
                 }
