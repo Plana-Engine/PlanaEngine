@@ -46,18 +46,24 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Body mass in kilograms (> 0 for Dynamic bodies)"
             )
+            .AtLeast(0.0)
+            .Step(0.1)
             .Field(
                 "LinearDamping",
                 &RigidBodyComponent::LinearDamping,
                 core::FieldFlags::Default,
                 "Linear velocity damping factor"
             )
+            .Range(0.0, 1.0)
+            .Step(0.01)
             .Field(
                 "AngularDamping",
                 &RigidBodyComponent::AngularDamping,
                 core::FieldFlags::Default,
                 "Angular velocity damping factor"
             )
+            .Range(0.0, 1.0)
+            .Step(0.01)
             .Field(
                 "GravityFactor",
                 &RigidBodyComponent::GravityFactor,
@@ -148,18 +154,24 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)"
             )
+            .AtLeast(0.0)
+            .Step(0.01)
             .Field(
                 "Radius",
                 &ColliderComponent::Radius,
                 core::FieldFlags::Default,
                 "Sphere, Capsule, or Cylinder radius in meters"
             )
+            .AtLeast(0.0)
+            .Step(0.01)
             .Field(
                 "HalfHeight",
                 &ColliderComponent::HalfHeight,
                 core::FieldFlags::Default,
                 "Capsule cylindrical segment half-height or Cylinder half-height in meters"
             )
+            .AtLeast(0.0)
+            .Step(0.01)
             .Field(
                 "LocalOffset",
                 &ColliderComponent::LocalOffset,
@@ -185,12 +197,16 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Explicit friction (>= 0) or -1.0 to inherit from SurfaceMaterialTable"
             )
+            .AtLeast(-1.0)
+            .Step(0.01)
             .Field(
                 "RestitutionOverride",
                 &ColliderComponent::RestitutionOverride,
                 core::FieldFlags::Default,
                 "Explicit restitution [0..1] or -1.0 to inherit from SurfaceMaterialTable"
             )
+            .Range(-1.0, 1.0)
+            .Step(0.01)
             .Field(
                 "IsTrigger",
                 &ColliderComponent::IsTrigger,

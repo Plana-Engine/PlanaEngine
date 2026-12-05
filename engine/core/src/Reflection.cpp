@@ -63,11 +63,83 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
         }
     }
 
+    if (HasRange()) {
+        nlohmann::json& Target = (Schema["type"] == "array") ? Schema["items"] : Schema;
+        if (Minimum.has_value()) {
+            Target["minimum"] = *Minimum;
+        }
+        if (Maximum.has_value()) {
+            Target["maximum"] = *Maximum;
+        }
+    }
+    if (Step > 0.0) {
+        Schema["x_step"] = Step;
+    }
     Schema["readOnly"] = !HasFieldFlag(Flags, FieldFlags::LiveTunable);
     Schema["x_serializable"] = HasFieldFlag(Flags, FieldFlags::Serializable);
     Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
     Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
     return Schema;
+}
+
+bool FieldDescriptor::SupportsRange() const noexcept {
+    switch (Kind) {
+        case FieldKind::Int32:
+        case FieldKind::UInt32:
+        case FieldKind::Int64:
+        case FieldKind::UInt64:
+        case FieldKind::Float32:
+        case FieldKind::Float64:
+        case FieldKind::Vector2:
+        case FieldKind::Vector3:
+        case FieldKind::Vector4:
+            return true;
+        case FieldKind::Bool:
+        case FieldKind::String:
+        case FieldKind::Quaternion:
+        case FieldKind::WorldPosition64:
+        case FieldKind::Uuid:
+        case FieldKind::Enum:
+            return false;
+    }
+    return false;
+}
+
+bool FieldDescriptor::CheckLimits(
+    std::optional<f64> Min,
+    std::optional<f64> Max,
+    const nlohmann::json& Json,
+    std::string& OutError
+) {
+    const auto Describe = [&Min, &Max]() {
+        if (Min.has_value() && Max.has_value()) {
+            return std::format("allowed range is {} to {}", *Min, *Max);
+        }
+        if (Min.has_value()) {
+            return std::format("allowed values are {} or more", *Min);
+        }
+        return std::format("allowed values are {} or less", *Max);
+    };
+    const auto CheckOne = [&](const nlohmann::json& Value) {
+        if (!Value.is_number()) {
+            return true;  // the field codec reports the wrong type
+        }
+        const f64 Number = Value.get<f64>();
+        if ((Min.has_value() && !(Number >= *Min)) || (Max.has_value() && !(Number <= *Max))) {
+            OutError = std::format("value {} is out of range: {}", Value.dump(), Describe());
+            return false;
+        }
+        return true;
+    };
+    if (Json.is_array()) {
+        for (const nlohmann::json& Item : Json) {
+            if (!CheckOne(Item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return CheckOne(Json);
 }
 
 std::string JsonKeyFromCppName(std::string_view CppName) {

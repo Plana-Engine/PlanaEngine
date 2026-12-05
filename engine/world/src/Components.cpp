@@ -197,8 +197,14 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Vertical field of view in degrees"
             )
+            .Range(1.0, 179.0)
+            .Step(0.5)
             .Field("NearPlane", &CameraComponent::NearPlane, core::FieldFlags::Default, "Near clip distance in meters")
+            .AtLeast(0.0001)
+            .Step(0.01)
             .Field("FarPlane", &CameraComponent::FarPlane, core::FieldFlags::Default, "Far clip distance in meters")
+            .AtLeast(0.0001)
+            .Step(1.0)
             .Field(
                 "Primary",
                 &CameraComponent::Primary,
@@ -225,18 +231,24 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Manual focus distance along the view axis in meters (TrackTarget fallback)"
             )
+            .AtLeast(0.0)
+            .Step(0.05)
             .Field(
                 "ApertureFStop",
                 &CameraComponent::ApertureFStop,
                 LensFlags,
                 "Lens aperture f-number (smaller = shallower depth of field)"
             )
+            .AtLeast(0.1)
+            .Step(0.1)
             .Field(
                 "SensorHeightMm",
                 &CameraComponent::SensorHeightMm,
                 LensFlags,
                 "Sensor height in millimeters (24 = full frame)"
             )
+            .AtLeast(0.1)
+            .Step(0.5)
             .Field(
                 "FocusTargetUuid",
                 &CameraComponent::FocusTargetUuid,
@@ -249,6 +261,8 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)"
             )
+            .AtLeast(0.0)
+            .Step(0.1)
             .Field(
                 "CurrentFocusDistanceM",
                 &CameraComponent::CurrentFocusDistanceM,
@@ -275,6 +289,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 "Normalized vector pointing toward the sun"
             )
             .Field("Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .AtLeast(0.0)
             .Field(
                 "IlluminanceLux",
                 &DirectionalLightComponent::IlluminanceLux,
@@ -282,12 +297,16 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 "Illuminance in lux on a surface facing the light (direct sun ~ 100000, overcast ~ 1000, "
                 "full moon ~ 0.3)"
             )
+            .AtLeast(0.0)
+            .Step(100.0)
             .Field(
                 "ShadowMaxDistance",
                 &DirectionalLightComponent::ShadowMaxDistance,
                 core::FieldFlags::Default,
                 "Maximum view distance covered by CSM cascades in meters"
             )
+            .AtLeast(0.0)
+            .Step(1.0)
             .Field(
                 "ShadowNormalBias",
                 &DirectionalLightComponent::ShadowNormalBias,
@@ -300,6 +319,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Active CSM cascade count (1..4)"
             )
+            .Range(1.0, 4.0)
             .Field(
                 "ShadowMapResolution",
                 &DirectionalLightComponent::ShadowMapResolution,
@@ -313,6 +333,8 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
                 "Screen-space contact shadow ray length in meters toward the sun (0 = off, 0.1..0.2 typical for "
                 "characters)"
             )
+            .AtLeast(0.0)
+            .Step(0.01)
             .Build();
     return Description;
 }
@@ -322,18 +344,23 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
         core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
             .Field("Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .AtLeast(0.0)
             .Field(
                 "IntensityLm",
                 &PointLightComponent::IntensityLm,
                 core::FieldFlags::Default,
                 "Luminous power in lumens, emitted in all directions (60 W bulb ~ 800, stage wash ~ 1000)"
             )
+            .AtLeast(0.0)
+            .Step(10.0)
             .Field(
                 "RangeM",
                 &PointLightComponent::RangeM,
                 core::FieldFlags::Default,
                 "Distance in meters where the light fades to zero"
             )
+            .AtLeast(0.0)
+            .Step(0.1)
             .Field(
                 "CastShadows",
                 &PointLightComponent::CastShadows,
@@ -346,6 +373,8 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Multiplier for volumetric scattering (0 = no beam)"
             )
+            .AtLeast(0.0)
+            .Step(0.05)
             .Build();
     return Description;
 }
@@ -363,18 +392,24 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Half size of the influence box in meters (world axes; rotation and scale are ignored)"
             )
+            .AtLeast(0.0)
+            .Step(0.1)
             .Field(
                 "BlendDistanceM",
                 &ReflectionProbeComponent::BlendDistanceM,
                 core::FieldFlags::Default,
                 "Distance inside the box faces over which the probe fades into the sky light or a larger probe"
             )
+            .AtLeast(0.0)
+            .Step(0.05)
             .Field(
                 "IntensityScale",
                 &ReflectionProbeComponent::IntensityScale,
                 core::FieldFlags::Default,
                 "Multiplier for the captured light (1 = as captured)"
             )
+            .AtLeast(0.0)
+            .Step(0.05)
             .Field(
                 "RecaptureCounter",
                 &ReflectionProbeComponent::RecaptureCounter,
@@ -390,6 +425,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
         core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's local +Z")
             .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .AtLeast(0.0)
             .Field(
                 "IntensityLm",
                 &SpotLightComponent::IntensityLm,
@@ -397,24 +433,32 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Lumens of an equivalent point light (cone angles do not change brightness, as in Unreal and "
                 "Bevy); a fixture's datasheet lumens convert with SpotLumensFromFixtureLumens"
             )
+            .AtLeast(0.0)
+            .Step(10.0)
             .Field(
                 "RangeM",
                 &SpotLightComponent::RangeM,
                 core::FieldFlags::Default,
                 "Distance in meters where the light fades to zero"
             )
+            .AtLeast(0.0)
+            .Step(0.1)
             .Field(
                 "InnerConeDeg",
                 &SpotLightComponent::InnerConeDeg,
                 core::FieldFlags::Default,
                 "Half-angle in degrees with full intensity"
             )
+            .Range(0.0, 90.0)
+            .Step(0.5)
             .Field(
                 "OuterConeDeg",
                 &SpotLightComponent::OuterConeDeg,
                 core::FieldFlags::Default,
                 "Half-angle in degrees where the cone fades to zero"
             )
+            .Range(0.0, 90.0)
+            .Step(0.5)
             .Field(
                 "CastShadows",
                 &SpotLightComponent::CastShadows,
@@ -427,6 +471,8 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Multiplier for volumetric scattering (0 = no beam)"
             )
+            .AtLeast(0.0)
+            .Step(0.05)
             .Field(
                 "ToonKeyLight",
                 &SpotLightComponent::ToonKeyLight,
