@@ -343,7 +343,7 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
 # Offline movie (deterministic clock, every frame + exact audio, no GPU needed on CI) -> scratch/video/<name>/ frames + audio.wav, then MP4 (needs ffmpeg)
-.\build\windows-debug\bin\plana.exe --scene tests/scenes/m8_stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
+.\build\windows-debug\bin\plana.exe --scene tests/scenes/stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
 python scripts/encode_movie.py scratch/video/stage_clip
 
 # Real-time window recording with system audio -> scratch/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
