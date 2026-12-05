@@ -434,6 +434,29 @@ TEST_CASE("A pose that pushes a planted foot through the floor is raised back on
     CHECK(ModelPosition(Model, 5).y == Catch::Approx(0.0f).margin(0.002f));
 }
 
+TEST_CASE("A fast foot swept through the floor is out of it on the first tick", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+    // The clip swings the feet at 12 m/s (a pivot); for three ticks it sweeps them 5 cm under the floor.
+    for (int Tick = 0; Tick < 12; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.z = 12.0f * DeltaSec * static_cast<f32>(Tick);
+        const bool Under = Tick >= 8 && Tick < 11;
+        Pose[0].Translation.y -= Under ? 0.15f : 0.0f;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        if (Under) {
+            CHECK(ModelPosition(Model, 5).y > 0.0f);
+        }
+    }
+}
+
 TEST_CASE("A pinned foot stays on the tread it was planted on while the character steps up", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::FootLockComponent Settings{};

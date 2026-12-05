@@ -27,6 +27,9 @@ constexpr f32 FullSwingSpeedRatio = 3.0f;
 // The stride length follows the speed with this half-life.
 constexpr f32 StrideHalfLifeSec = 0.06f;
 constexpr f32 LiftHalfLifeSec = 0.025f;
+// A foot under the floor rises out of it this fast: a fast foot swept through the floor (a pivot) is only a few ticks
+// low, too short for the lift spring.
+constexpr f32 OutOfFloorHalfLifeSec = 0.008f;
 // The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
 constexpr f32 LiftLookaheadSec = 0.05f;
 
@@ -230,7 +233,9 @@ void UpdateFootLock(
         }
         core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
         core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
-        DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftHalfLifeSec, Frame.DeltaSec);
+        const bool BelowFloor = Frame.Grounded && SupportHeightM + Foot.LiftM < 0.0f;
+        const f32 LiftRateHalfLifeSec = BelowFloor ? OutOfFloorHalfLifeSec : LiftHalfLifeSec;
+        DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, LiftGoalM, 0.0f}, LiftRateHalfLifeSec, Frame.DeltaSec);
         Foot.LiftM = std::max(0.0f, Lift.y);
         Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
