@@ -657,6 +657,11 @@ public:
         return SetLimits(Min, std::nullopt);
     }
 
+    // Limits the last added field to values <= Max (every component of a vector field).
+    TypeBuilder& AtMost(f64 Max) {
+        return SetLimits(std::nullopt, Max);
+    }
+
     // DevTools drag step of the last added number or vector field.
     TypeBuilder& Step(f64 DragStep) {
         PLANA_ASSERT(!Descriptor.Fields.empty() && DragStep > 0.0, "Step() needs a field before it and a step > 0");
@@ -671,15 +676,15 @@ public:
     }
 
 private:
-    TypeBuilder& SetLimits(f64 Min, std::optional<f64> Max) {
-        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast() needs a field before it");
+    TypeBuilder& SetLimits(std::optional<f64> Min, std::optional<f64> Max) {
+        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast()/AtMost() needs a field before it");
         if (Descriptor.Fields.empty()) {
             return *this;
         }
         FieldDescriptor& Last = Descriptor.Fields.back();
         PLANA_ASSERT(
             Last.SupportsRange(),
-            "{}.{}: Range()/AtLeast() needs a number or vector field",
+            "{}.{}: Range()/AtLeast()/AtMost() needs a number or vector field",
             Descriptor.Name,
             Last.CppName
         );

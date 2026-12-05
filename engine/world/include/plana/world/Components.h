@@ -126,6 +126,11 @@ enum class CameraFocusMode : u8 {
     TrackTarget = 1,
 };
 
+// Vertical field of view a Camera may have (its FovYDegrees range). Code that sets the field from outside data, such
+// as a camera clip, clamps to these.
+inline constexpr core::Degrees CameraMinFovYDeg{5.0f};
+inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
+
 struct CameraComponent {
     core::Degrees FovYDegrees{55.0f};
     f32 NearPlane = 0.1f;

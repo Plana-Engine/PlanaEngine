@@ -314,37 +314,69 @@ const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
             "thresholds."
         )
             .Field("TotalMassKg", &RagdollTuningParams::TotalMassKg)
+            .AtLeast(10.0)
             .Field("LinearDamping", &RagdollTuningParams::LinearDamping)
+            .AtLeast(0.0)
             .Field("AngularDamping", &RagdollTuningParams::AngularDamping)
+            .AtLeast(0.0)
             .Field("Friction", &RagdollTuningParams::Friction)
+            .AtLeast(0.0)
             .Field("Restitution", &RagdollTuningParams::Restitution)
+            .Range(0.0, 1.0)
             .Field("JointMaxFrictionTorqueNm", &RagdollTuningParams::JointMaxFrictionTorqueNm)
+            .AtLeast(0.0)
             .Field("PelvisRadiusM", &RagdollTuningParams::PelvisRadiusM)
+            .AtLeast(0.03)
             .Field("TorsoRadiusM", &RagdollTuningParams::TorsoRadiusM)
+            .AtLeast(0.03)
             .Field("HeadRadiusM", &RagdollTuningParams::HeadRadiusM)
+            .AtLeast(0.03)
             .Field("UpperArmRadiusM", &RagdollTuningParams::UpperArmRadiusM)
+            .AtLeast(0.02)
             .Field("LowerArmRadiusM", &RagdollTuningParams::LowerArmRadiusM)
+            .AtLeast(0.02)
             .Field("UpperLegRadiusM", &RagdollTuningParams::UpperLegRadiusM)
+            .AtLeast(0.02)
             .Field("LowerLegRadiusM", &RagdollTuningParams::LowerLegRadiusM)
+            .AtLeast(0.02)
             .Field("SpineConeDeg", &RagdollTuningParams::SpineConeDeg)
+            .Range(5.0, 120.0)
             .Field("SpineTwistDeg", &RagdollTuningParams::SpineTwistDeg)
+            .Range(2.0, 90.0)
             .Field("NeckConeDeg", &RagdollTuningParams::NeckConeDeg)
+            .Range(5.0, 120.0)
             .Field("NeckTwistDeg", &RagdollTuningParams::NeckTwistDeg)
+            .Range(2.0, 90.0)
             .Field("ShoulderConeDeg", &RagdollTuningParams::ShoulderConeDeg)
+            .Range(5.0, 120.0)
             .Field("ShoulderTwistDeg", &RagdollTuningParams::ShoulderTwistDeg)
+            .Range(2.0, 90.0)
             .Field("ElbowMaxBendDeg", &RagdollTuningParams::ElbowMaxBendDeg)
+            .Range(15.0, 160.0)
             .Field("HipConeDeg", &RagdollTuningParams::HipConeDeg)
+            .Range(5.0, 120.0)
             .Field("HipTwistDeg", &RagdollTuningParams::HipTwistDeg)
+            .Range(2.0, 90.0)
             .Field("KneeMaxBendDeg", &RagdollTuningParams::KneeMaxBendDeg)
+            .Range(15.0, 160.0)
             .Field("HingeMinAngleDeg", &RagdollTuningParams::HingeMinAngleDeg)
+            .Range(-20.0, 0.0)
             .Field("HingeFrictionScale", &RagdollTuningParams::HingeFrictionScale)
+            .Range(0.0, 2.0)
             .Field("TorsoImpulseFraction", &RagdollTuningParams::TorsoImpulseFraction)
+            .Range(0.0, 1.0)
             .Field("FallbackGroundOffsetM", &RagdollTuningParams::FallbackGroundOffsetM)
+            .AtLeast(0.0)
             .Field("MinActiveDurationSec", &RagdollTuningParams::MinActiveDurationSec)
+            .AtLeast(0.1)
             .Field("SettleLinearSpeedMps", &RagdollTuningParams::SettleLinearSpeedMps)
+            .AtLeast(0.05)
             .Field("SettleAngularSpeedRad", &RagdollTuningParams::SettleAngularSpeedRad)
+            .AtLeast(0.1)
             .Field("SettleRequiredDurationSec", &RagdollTuningParams::SettleRequiredDurationSec)
+            .AtLeast(0.05)
             .Field("GetUpDurationSec", &RagdollTuningParams::GetUpDurationSec)
+            .AtLeast(0.1)
             .Build();
     return Descriptor;
 }
@@ -374,13 +406,9 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
 }
 
 bool RagdollTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
-    if (Candidate.TotalMassKg < 10.0f || Candidate.PelvisRadiusM < 0.03f || Candidate.TorsoRadiusM < 0.03f ||
-        Candidate.HeadRadiusM < 0.03f || Candidate.UpperArmRadiusM < 0.02f || Candidate.LowerArmRadiusM < 0.02f ||
-        Candidate.UpperLegRadiusM < 0.02f || Candidate.LowerLegRadiusM < 0.02f ||
-        Candidate.SettleLinearSpeedMps <= 0.0f || Candidate.GetUpDurationSec <= 0.0f) {
-        OutError = "ragdoll_tuning constraints violated";
-        return false;
-    }
+    // Every bound is a single-field .Range / .AtLeast declaration above; no relations between fields to check.
+    (void)Candidate;
+    (void)OutError;
     return true;
 }
 
@@ -596,9 +624,9 @@ bool PhysicsWorld::ActivateRagdoll(
         Part.mObjectLayer = ToObjectLayer(PhysicsLayer::Ragdoll);
         Part.mUserData = EntityKey;
         Part.mFriction = Tuning.Friction;
-        Part.mRestitution = std::clamp(Tuning.Restitution, 0.0f, 1.0f);
-        Part.mLinearDamping = std::max(0.0f, Tuning.LinearDamping);
-        Part.mAngularDamping = std::max(0.0f, Tuning.AngularDamping);
+        Part.mRestitution = Tuning.Restitution;
+        Part.mLinearDamping = Tuning.LinearDamping;
+        Part.mAngularDamping = Tuning.AngularDamping;
         Part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         Part.mMassPropertiesOverride.mMass = std::max(0.5f, Tuning.TotalMassKg * BroadPhase.MassFraction);
         Part.mCollisionGroup =
@@ -636,15 +664,13 @@ bool PhysicsWorld::ActivateRagdoll(
                 St->mTwistAxis2 = ToJoltVec3(Axis2);
                 St->mPlaneAxis1 = ToJoltVec3(Sec1);
                 St->mPlaneAxis2 = ToJoltVec3(Sec2);
-                const f32 ConeRad =
-                    core::ToRadians(std::clamp(ConeDeg, core::Degrees{5.0f}, core::Degrees{120.0f})).Value;
-                const f32 TwistRad =
-                    core::ToRadians(std::clamp(TwistDeg, core::Degrees{2.0f}, core::Degrees{90.0f})).Value;
+                const f32 ConeRad = core::ToRadians(ConeDeg).Value;
+                const f32 TwistRad = core::ToRadians(TwistDeg).Value;
                 St->mNormalHalfConeAngle = ConeRad;
                 St->mPlaneHalfConeAngle = ConeRad;
                 St->mTwistMinAngle = -TwistRad;
                 St->mTwistMaxAngle = TwistRad;
-                St->mMaxFrictionTorque = std::max(0.0f, Tuning.JointMaxFrictionTorqueNm);
+                St->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm;
                 Part.mToParent = St;
             } else {
                 JPH::Ref<JPH::HingeConstraintSettings> Hinge = new JPH::HingeConstraintSettings();
@@ -661,13 +687,9 @@ bool PhysicsWorld::ActivateRagdoll(
                 Hinge->mHingeAxis2 = ToJoltVec3(Axis2);
                 Hinge->mNormalAxis1 = ToJoltVec3(Sec1);
                 Hinge->mNormalAxis2 = ToJoltVec3(Sec2);
-                Hinge->mLimitsMin =
-                    core::ToRadians(std::clamp(Tuning.HingeMinAngleDeg, core::Degrees{-20.0f}, core::Degrees{0.0f}))
-                        .Value;
-                Hinge->mLimitsMax =
-                    core::ToRadians(std::clamp(MaxBendDeg, core::Degrees{15.0f}, core::Degrees{160.0f})).Value;
-                Hinge->mMaxFrictionTorque =
-                    std::max(0.0f, Tuning.JointMaxFrictionTorqueNm * std::clamp(Tuning.HingeFrictionScale, 0.0f, 2.0f));
+                Hinge->mLimitsMin = core::ToRadians(Tuning.HingeMinAngleDeg).Value;
+                Hinge->mLimitsMax = core::ToRadians(MaxBendDeg).Value;
+                Hinge->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale;
                 // Elbows and knees take hard hits on landing: more position solver steps than the world default keep
                 // them from bending backwards past the limit for a tick.
                 Hinge->mNumPositionStepsOverride = 16;
@@ -688,7 +710,7 @@ bool PhysicsWorld::ActivateRagdoll(
     Instance->AddToPhysicsSystem(JPH::EActivation::Activate);
     Instance->SetLinearAndAngularVelocity(ToJoltVec3(InheritedVelocity), JPH::Vec3::sZero());
     if (glm::dot(InitialImpulseNs, InitialImpulseNs) > 1e-6f) {
-        const f32 TorsoFraction = std::clamp(Tuning.TorsoImpulseFraction, 0.0f, 1.0f);
+        const f32 TorsoFraction = Tuning.TorsoImpulseFraction;
         const f32 LimbTotalFraction = 1.0f - TorsoFraction;
         JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
         const JPH::Vec3 TorsoImpulse = ToJoltVec3(InitialImpulseNs * (0.5f * TorsoFraction));
@@ -753,7 +775,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
     const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
 
     // Snap upright root to supporting floor beneath settled pelvis.
-    const f64 GroundFallbackOffset = static_cast<f64>(std::max(0.0f, Record.ActiveTuning.FallbackGroundOffsetM));
+    const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
     core::WorldPosition64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
     RaycastQuery FloorRay{};
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
@@ -767,7 +789,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         GroundOrigin = FloorHit.Position;
     }
 
-    const f32 GetUpDuration = std::max(0.10f, Record.ActiveTuning.GetUpDurationSec);
+    const f32 GetUpDuration = Record.ActiveTuning.GetUpDurationSec;
 
     DestroyTrackedRagdoll(Sim, Entity);
 
@@ -886,10 +908,10 @@ void SyncRagdollsFromWorld(
                         if (Lock.Succeeded()) {
                             JPH::Body& Body = Lock.GetBody();
                             Body.SetFriction(T.Friction);
-                            Body.SetRestitution(std::clamp(T.Restitution, 0.0f, 1.0f));
+                            Body.SetRestitution(T.Restitution);
                             if (JPH::MotionProperties* Mp = Body.GetMotionProperties()) {
-                                Mp->SetLinearDamping(std::max(0.0f, T.LinearDamping));
-                                Mp->SetAngularDamping(std::max(0.0f, T.AngularDamping));
+                                Mp->SetLinearDamping(T.LinearDamping);
+                                Mp->SetAngularDamping(T.AngularDamping);
                                 const f32 LimbMass =
                                     std::max(0.5f, T.TotalMassKg * RagdollBlueprints[Index].MassFraction);
                                 if (Body.GetShape() != nullptr) {
@@ -914,8 +936,7 @@ void SyncRagdollsFromWorld(
         } else if (Ragdoll.IsRecovering() && DeltaSec > 0.0f) {
             Ragdoll.ActiveTimerSec = std::max(0.0f, Ragdoll.ActiveTimerSec - DeltaSec);
             Ragdoll.RecoveryTimerSec += DeltaSec;
-            const f32 GetUpDuration =
-                std::max(0.10f, State.RagdollTuning.GetProfile(Ragdoll.TuningProfile).GetUpDurationSec);
+            const f32 GetUpDuration = State.RagdollTuning.GetProfile(Ragdoll.TuningProfile).GetUpDurationSec;
             if (Ragdoll.RecoveryTimerSec >= GetUpDuration) {
                 Ragdoll.State = RagdollState::Inactive;
                 Ragdoll.RecoveryTimerSec = 0.0f;
@@ -989,7 +1010,7 @@ void SyncRagdollsToWorld(
 
         // Keep ECS Transform upright under the ragdoll pelvis so CameraRig, LOD, and frustum
         // culling follow the tumbling ragdoll without wild camera roll/pitch!
-        const f64 GroundFallbackOffset = static_cast<f64>(std::max(0.0f, Record.ActiveTuning.FallbackGroundOffsetM));
+        const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
         core::WorldPosition64 GroundedOrigin{
             PelvisPosition.X,
             PelvisPosition.Y - GroundFallbackOffset,
@@ -1058,8 +1079,8 @@ void SyncRagdollsToWorld(
             Ragdoll->MaxLimbLinearSpeedMps = MaxLinearSpeed;
             Ragdoll->CurrentBoundsRadiusM = DynamicBoundsRadius;
 
-            const f32 SettleLinearThreshold = std::max(0.05f, Record.ActiveTuning.SettleLinearSpeedMps);
-            const f32 SettleAngularThreshold = std::max(0.10f, Record.ActiveTuning.SettleAngularSpeedRad);
+            const f32 SettleLinearThreshold = Record.ActiveTuning.SettleLinearSpeedMps;
+            const f32 SettleAngularThreshold = Record.ActiveTuning.SettleAngularSpeedRad;
             const bool BelowThreshold =
                 (MaxLinearSpeed <= SettleLinearThreshold && MaxAngularSpeed <= SettleAngularThreshold) ||
                 !Instance.IsActive();
@@ -1070,8 +1091,8 @@ void SyncRagdollsToWorld(
                 Ragdoll->SettledTimerSec = 0.0f;
             }
 
-            const f32 MinActive = std::max(0.10f, Record.ActiveTuning.MinActiveDurationSec);
-            const f32 SettleDuration = std::max(0.05f, Record.ActiveTuning.SettleRequiredDurationSec);
+            const f32 MinActive = Record.ActiveTuning.MinActiveDurationSec;
+            const f32 SettleDuration = Record.ActiveTuning.SettleRequiredDurationSec;
             if (Ragdoll->AutoRecoverWhenSettled && Ragdoll->ActiveTimerSec >= MinActive &&
                 Ragdoll->SettledTimerSec >= SettleDuration) {
                 PendingRecoveries.push_back(Record.Entity);

@@ -165,15 +165,16 @@ TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volume
     Params.ApplyTo(Settings);
     CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
-    runtime::EnvironmentLookParams Bad = Params;
-    Bad.FroxelSlices = 4u;
-    CHECK_FALSE(runtime::EnvironmentLookParams::Validate(Bad, Error));
-    Bad = Params;
-    Bad.Anisotropy = 0.99f;
-    CHECK_FALSE(runtime::EnvironmentLookParams::Validate(Bad, Error));
-    Bad = Params;
-    Bad.TemporalBlend = 1.0f;
-    CHECK_FALSE(runtime::EnvironmentLookParams::Validate(Bad, Error));
+    // Out-of-range values are refused when written (the field ranges), whoever writes them.
+    const core::TypeDescriptor& Descriptor = runtime::EnvironmentLookParams::DescribeType();
+    for (const nlohmann::json& BadPatch : {
+             nlohmann::json{{"froxel_slices", 4}},
+             nlohmann::json{{"anisotropy", 0.99}},
+             nlohmann::json{{"temporal_blend", 1.0}},
+         }) {
+        runtime::EnvironmentLookParams Bad = Params;
+        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, Error));
+    }
 }
 
 TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", "[render][volumetrics][m7]") {

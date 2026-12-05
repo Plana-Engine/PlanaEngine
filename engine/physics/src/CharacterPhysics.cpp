@@ -18,16 +18,15 @@ namespace plana::physics {
 
 namespace {
 
+// Radius and HalfHeight come from CharacterTuningParams, whose declared ranges keep them above Jolt's minimum.
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
-    const f32 SafeR = std::max(0.08f, Radius);
-    const f32 SafeHh = std::max(0.05f, HalfHeight);
     const SurfacePhysicsMaterial* CharacterMaterial =
         Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
 
-    JPH::CapsuleShapeSettings CapSettings(SafeHh, SafeR, CharacterMaterial);
+    JPH::CapsuleShapeSettings CapSettings(HalfHeight, Radius, CharacterMaterial);
     auto CapResult = CapSettings.Create();
     JPH::RotatedTranslatedShapeSettings OffsetSettings(
-        JPH::Vec3(0.0f, SafeHh + SafeR, 0.0f),
+        JPH::Vec3(0.0f, HalfHeight + Radius, 0.0f),
         JPH::Quat::sIdentity(),
         CapResult.Get()
     );
@@ -43,22 +42,22 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             "Declarative Jolt CharacterVirtual locomotion tuning."
         )
             .Field("CapsuleRadiusM", &CharacterTuningParams::CapsuleRadiusM)
-            .Range(0.05, 2.0)
+            .Range(0.08, 2.0)
             .Step(0.01)
             .Field("StandingCapsuleHalfHeightM", &CharacterTuningParams::StandingCapsuleHalfHeightM)
-            .Range(0.0, 3.0)
+            .Range(0.1, 3.0)
             .Step(0.01)
             .Field("CrouchCapsuleHalfHeightM", &CharacterTuningParams::CrouchCapsuleHalfHeightM)
-            .Range(0.0, 3.0)
+            .Range(0.05, 3.0)
             .Step(0.01)
             .Field("CharacterMassKg", &CharacterTuningParams::CharacterMassKg)
-            .AtLeast(0.1)
+            .AtLeast(5.0)
             .Step(1.0)
             .Field("MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
-            .AtLeast(0.0)
+            .AtLeast(10.0)
             .Step(10.0)
             .Field("WalkSpeedMps", &CharacterTuningParams::WalkSpeedMps)
-            .AtLeast(0.0)
+            .AtLeast(0.1)
             .Step(0.05)
             .Field("SprintSpeedMps", &CharacterTuningParams::SprintSpeedMps)
             .AtLeast(0.0)
@@ -91,7 +90,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field("MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
-            .Range(0.0, 90.0)
+            .Range(15.0, 80.0)
             .Step(0.5)
             .Field("MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
             .AtLeast(0.0)
@@ -141,13 +140,17 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
 }
 
 bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
-    if (Candidate.CapsuleRadiusM < 0.08f || Candidate.StandingCapsuleHalfHeightM < 0.10f ||
-        Candidate.CrouchCapsuleHalfHeightM < 0.05f ||
-        Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM || Candidate.CharacterMassKg < 5.0f ||
-        Candidate.WalkSpeedMps < 0.1f || Candidate.SprintSpeedMps < Candidate.WalkSpeedMps ||
-        Candidate.MaxStepHeightM < 0.0f || Candidate.StickToFloorStepDownM < 0.0f || Candidate.PerchRadiusM < 0.0f ||
-        Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
-        OutError = "character_tuning constraints violated";
+    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are checked here.
+    if (Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM) {
+        OutError = "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m";
+        return false;
+    }
+    if (Candidate.SprintSpeedMps < Candidate.WalkSpeedMps) {
+        OutError = "sprint_speed_mps must be at least walk_speed_mps";
+        return false;
+    }
+    if (Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
+        OutError = "perch_radius_m must not exceed capsule_radius_m";
         return false;
     }
     return true;
@@ -164,7 +167,7 @@ namespace {
 }
 
 [[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
-    return core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f})).Value;
+    return core::ToRadians(Tuning.MaxSlopeAngleDeg).Value;
 }
 
 // True when the character stands only on a ledge edge under the rim of its round capsule bottom, with its axis more
@@ -364,8 +367,8 @@ void SyncCharactersFromWorld(
                     (Character.State != CharacterMovementState::Ragdoll);
                 CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
                 CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
-                CharacterSettings.mMass = std::max(5.0f, Tuning.CharacterMassKg);
-                CharacterSettings.mMaxStrength = std::max(10.0f, Tuning.MaxPushStrengthN);
+                CharacterSettings.mMass = Tuning.CharacterMassKg;
+                CharacterSettings.mMaxStrength = Tuning.MaxPushStrengthN;
                 CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
                 CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
                 CharacterSettings.mEnhancedInternalEdgeRemoval = true;
@@ -432,12 +435,9 @@ void SyncCharactersFromWorld(
                 Record.CrouchingShape =
                     BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
                 if (Record.Character != nullptr) {
-                    Record.Character->SetMass(std::max(5.0f, Tuning.CharacterMassKg));
-                    Record.Character->SetMaxStrength(std::max(10.0f, Tuning.MaxPushStrengthN));
-                    Record.Character->SetMaxSlopeAngle(
-                        core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f}))
-                            .Value
-                    );
+                    Record.Character->SetMass(Tuning.CharacterMassKg);
+                    Record.Character->SetMaxStrength(Tuning.MaxPushStrengthN);
+                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Tuning));
                     Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
                     const JPH::Shape* TargetShape =
                         Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();

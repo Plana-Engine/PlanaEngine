@@ -24,24 +24,28 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
                 core::FieldFlags::Default,
                 "Coulomb friction coefficient (>= 0)"
             )
+            .AtLeast(0.0)
             .Field(
                 "Restitution",
                 &SurfaceMaterialParams::Restitution,
                 core::FieldFlags::Default,
                 "Elastic bounce restitution [0..1]"
             )
+            .Range(0.0, 1.0)
             .Field(
                 "RollingResistance",
                 &SurfaceMaterialParams::RollingResistance,
                 core::FieldFlags::Default,
                 "Wheel rolling drag factor"
             )
+            .AtLeast(0.0)
             .Field(
                 "TireGripMultiplier",
                 &SurfaceMaterialParams::TireGripMultiplier,
                 core::FieldFlags::Default,
                 "Lateral and longitudinal tire grip scale"
             )
+            .AtLeast(0.01)
             .Field(
                 "AudioTag",
                 &SurfaceMaterialParams::AudioTag,
@@ -186,19 +190,6 @@ const SurfaceMaterialParams& SurfaceMaterialTable::Get(SurfaceType Type) const n
     return Entries[Index];
 }
 
-void SurfaceMaterialTable::Set(SurfaceType Type, SurfaceMaterialParams Params) {
-    const auto Index = static_cast<usize>(Type);
-    if (Index >= Entries.size()) {
-        return;
-    }
-    Params.Friction = std::max(0.0f, Params.Friction);
-    Params.Restitution = std::clamp(Params.Restitution, 0.0f, 1.0f);
-    Params.RollingResistance = std::max(0.0f, Params.RollingResistance);
-    Params.TireGripMultiplier = std::max(0.01f, Params.TireGripMultiplier);
-    Entries[Index] = std::move(Params);
-    ++Revision;
-}
-
 nlohmann::json SurfaceMaterialTable::ToJson() const {
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
     nlohmann::json SurfacesObject = nlohmann::json::object();
@@ -251,10 +242,6 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
             OutError = std::format("surface '{}': {}", It.key(), FieldError);
             return false;
         }
-        Candidate.Friction = std::max(0.0f, Candidate.Friction);
-        Candidate.Restitution = std::clamp(Candidate.Restitution, 0.0f, 1.0f);
-        Candidate.RollingResistance = std::max(0.0f, Candidate.RollingResistance);
-        Candidate.TireGripMultiplier = std::max(0.01f, Candidate.TireGripMultiplier);
         Staged[static_cast<usize>(*Type)] = std::move(Candidate);
     }
 

@@ -439,7 +439,7 @@ void ApplyLocomotionLean(
         glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
     const bool HasChest = IsValidJoint(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
-    const f32 SpineShare = HasChest ? std::clamp(Settings.SpineFraction, 0.0f, 1.0f) : 1.0f;
+    const f32 SpineShare = HasChest ? Settings.SpineFraction : 1.0f;
     RotateJointInModelSpace(Skeleton, Joints.Spine, core::SlerpShortest(Identity, Lean, SpineShare), InOutLocalPoses);
     if (HasChest) {
         RotateJointInModelSpace(
@@ -471,23 +471,19 @@ void ApplyLandingAbsorption(
             State.Airborne = false;
             // A critically damped spring kicked at speed v peaks at v / (e * damping): cap v so the drop stays in
             // range.
-            const f32 HalfLifeSec = std::max(0.02f, Settings.RecoverHalfLifeSec);
+            const f32 HalfLifeSec = Settings.RecoverHalfLifeSec;
             const f32 DampingPerSec = 2.0f * std::numbers::ln2_v<f32> / HalfLifeSec;
-            const f32 MaxKickMps = std::max(0.0f, Settings.MaxDropM) * std::numbers::e_v<f32> * DampingPerSec;
-            const f32 Running = std::clamp(
-                std::hypot(VelocityMps.x, VelocityMps.z) / std::max(0.1f, Settings.RunningSpeedMps),
-                0.0f,
-                1.0f
-            );
+            const f32 MaxKickMps = Settings.MaxDropM * std::numbers::e_v<f32> * DampingPerSec;
+            const f32 Running =
+                std::clamp(std::hypot(VelocityMps.x, VelocityMps.z) / Settings.RunningSpeedMps, 0.0f, 1.0f);
             const f32 KickMps = std::min(State.FallSpeedMps * Settings.FallSpeedFraction, MaxKickMps);
-            const f32 Hard =
-                std::clamp(2.0f * State.FallSpeedMps / std::max(0.1f, Settings.HardLandingSpeedMps) - 1.0f, 0.0f, 1.0f);
+            const f32 Hard = std::clamp(2.0f * State.FallSpeedMps / Settings.HardLandingSpeedMps - 1.0f, 0.0f, 1.0f);
             State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running * (1.0f - Hard));
             State.FallSpeedMps = 0.0f;
         }
         core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
         core::Vec3 DropVelocity{0.0f, State.LandingDropVelocityMps, 0.0f};
-        DecaySpring(Drop, DropVelocity, std::max(0.02f, Settings.RecoverHalfLifeSec), Frame.DeltaSec);
+        DecaySpring(Drop, DropVelocity, Settings.RecoverHalfLifeSec, Frame.DeltaSec);
         State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
         State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
     }
@@ -751,6 +747,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
             )
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }
@@ -813,6 +810,7 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Planar speed at which the drop has shrunk to RunningScale"
             )
+            .AtLeast(0.1)
             .Field(
                 "RunningScale",
                 &LandingAbsorptionComponent::RunningScale,
@@ -825,13 +823,16 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Hard landing speed"
             )
+            .AtLeast(0.1)
             .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
+            .AtLeast(0.0)
             .Field(
                 "RecoverHalfLifeSec",
                 &LandingAbsorptionComponent::RecoverHalfLifeSec,
                 core::FieldFlags::Default,
                 "The drop halves every this many seconds once it has peaked"
             )
+            .AtLeast(0.02)
             .Field(
                 "SpineBendDegPerM",
                 &LandingAbsorptionComponent::SpineBendDegPerM,

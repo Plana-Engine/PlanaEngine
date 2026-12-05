@@ -96,6 +96,7 @@ void AddRenderFields(core::TypeBuilder<EngineTuningParams>& Builder) {
             core::FieldFlags::Default,
             "Temporal auto-exposure adaptation rate"
         )
+        .AtLeast(0.1)
         .Field(
             "GpuCullingEnabled",
             &EngineTuningParams::GpuCullingEnabled,
@@ -180,6 +181,7 @@ void AddDebugDrawAndLodFields(core::TypeBuilder<EngineTuningParams>& Builder) {
             core::FieldFlags::Default,
             "Viewer distance in meters where crowd animation steps at 1/2 rate"
         )
+        .AtLeast(1.0)
         .Field(
             "AnimationLodQuarterRateDistanceM",
             &EngineTuningParams::AnimationLodQuarterRateDistanceM,

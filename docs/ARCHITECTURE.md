@@ -444,7 +444,7 @@ PlanaEngine/
 ### `ecs-state-placement`: ECS 상태 배치
 - **원본**: 숨은 상태 금지, 서브시스템 표에 둘 수 있는 것(버려도 결과가 같은 캐시), `EntityRef`는 3.3 "상태 배치 규칙"에 있습니다. SDK 핸들 표는 `EntityId`로 키잉하고 `WorldLifecycleSubscription`으로 파괴를 구독합니다(3.3 "단일 원본 & 자동 수명 동기화"). 엔티티를 이름으로 잇지 않는 이유는 이름이 겹치거나 바뀔 수 있어서입니다.
 - **`FieldFlags`**: 저장되는 영속 필드는 `FieldFlags::Default`, 명령 입력은 `Inspectable | LiveTunable`(`LiveTunable` = DevTools·에이전트가 실행 중 수정 가능), 계산된 텔레메트리는 `Inspectable`로 표시합니다.
-- **필드 범위**: 넘으면 말이 안 되는 값(음수 질량·반지름, 90도를 넘는 원뿔 각, 0 이하 시야각)이 있는 숫자·벡터 필드는 등록 줄에 `.Range(최소, 최대)` 또는 `.AtLeast(최소)`를, DevTools 드래그 단위가 기본값(0.02)과 맞지 않으면 `.Step(단위)`를 붙입니다. 범위는 `FieldDescriptor::WriteJson` 안에서 검사되므로 에이전트 패치·DevTools Inspector·씬과 튜닝 파일 읽기가 모두 같은 규칙으로 거절하고, 오류에 허용 범위가 들어갑니다. 스키마(`world.query`의 `include_schemas`)에는 `minimum`·`maximum`(벡터는 `items` 안)·`x_step`으로 나옵니다. 취향에 따른 권장 범위는 넣지 않습니다.
+- **필드 범위**: 넘으면 말이 안 되는 값(음수 질량·반지름, 90도를 넘는 원뿔 각, 0 이하 시야각)이 있는 숫자·벡터 필드는 등록 줄에 `.Range(최소, 최대)`·`.AtLeast(최소)`·`.AtMost(최대)`를, DevTools 드래그 단위가 기본값(0.02)과 맞지 않으면 `.Step(단위)`를 붙입니다. 범위는 `FieldDescriptor::WriteJson` 안에서 검사되므로 에이전트 패치·DevTools Inspector·씬과 튜닝 파일 읽기가 모두 같은 규칙으로 거절하고, 오류에 허용 범위가 들어갑니다. 스키마(`world.query`의 `include_schemas`)에는 `minimum`·`maximum`(벡터는 `items` 안)·`x_step`으로 나옵니다. 취향에 따른 권장 범위는 넣지 않습니다. 범위는 이 선언 한 곳에만 둡니다: 값을 쓰는 코드에서 `std::max`·`std::clamp`로 다시 자르지 않고, 튜닝 `Validate`에는 필드끼리의 관계(예: 웅크린 키 ≤ 선 키)만 둡니다.
 - **순회 중 구조 변경 금지**: `EachDeterministic` 안에서는 컴포넌트 추가·제거 같은 구조 변경을 하지 않고, 엔티티 삭제는 `QueueDestroyEntity`로 미룹니다(어서트 빌드에서 구조 변경은 어서트 실패).
 
 ### `local-only-content`: 로컬 전용 콘텐츠

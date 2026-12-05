@@ -68,7 +68,7 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/, const world::TransformComponent& Transform, world::CameraComponent& Camera) {
-            f32 Desired = std::max(0.05f, Camera.FocusDistanceM);
+            f32 Desired = Camera.FocusDistanceM;
             if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
                 (void)ComputeCameraFocusTargetDistance(Transform, Camera, Desired);
             }

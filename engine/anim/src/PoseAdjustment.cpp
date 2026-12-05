@@ -408,8 +408,8 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
-    const f32 LowestM = -(std::max(0.0f, Foot->MaxPelvisDropM) + 0.17f);
-    const f32 HighestM = std::max(0.0f, Foot->MaxPelvisRaiseM);
+    const f32 LowestM = -(Foot->MaxPelvisDropM + 0.17f);
+    const f32 HighestM = Foot->MaxPelvisRaiseM;
     f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
@@ -454,7 +454,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         // The probe only decides the height: the planar position follows this tick's animated foot (the probed one is
         // last tick's shown foot, and chasing it drags the foot behind the clip).
         const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
-        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - std::max(0.0f, Foot.SoleHeightM));
+        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - Foot.SoleHeightM);
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
     const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
