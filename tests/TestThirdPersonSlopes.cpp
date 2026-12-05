@@ -159,6 +159,9 @@ TEST_CASE(
 }
 
 TEST_CASE("Third Person Sample: slope station frames for review", "[game_project][third_person_sample][render][gpu]") {
+    if (!test::IsTestImageDirectorySet()) {
+        SKIP("Review frames are rendered only when PLANA_TEST_IMAGE_DIR collects them");
+    }
     struct SlopeShot {
         std::string Name;
         usize SlopeIndex = 0;

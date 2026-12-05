@@ -35,7 +35,7 @@ void EvaluateAnimatedPose(
     f32 PreviousGlobalTime,
     f32 PreviousNormalizedPhase
 ) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -52,13 +52,13 @@ void EvaluateAnimatedPose(
     State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
-    MmdIkEnabledScratch.clear();
+    MmdIkEnabledScratch().clear();
     if (Animation.Mode == AnimationPlaybackMode::SingleClip) {
         // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
         if (!Skeleton.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
             const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
             const f32 IkTime = ResolveClipTime(Clip, Animation.CurrentTimeSec, Animation.Looping);
-            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch);
+            SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch());
         }
         SampleResolvedClip(
             Skeleton,
@@ -138,7 +138,7 @@ void EvaluateAnimatedPose(
 
     // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
     if (!Skeleton.MmdRig.IsEmpty()) {
-        SolveMmdRig(Skeleton, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
+        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
 
     ApplyLocomotionAdjustments(Item);
@@ -149,7 +149,7 @@ void EvaluateAnimatedPose(
 // Advances the animator clock, tracks locomotion state changes (snapshotting the pose the transition starts from) and
 // evaluates the pose; a settled ragdoll state only refreshes the matrices.
 void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -290,7 +290,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
 
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
@@ -373,7 +373,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 }  // namespace
 
 void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;

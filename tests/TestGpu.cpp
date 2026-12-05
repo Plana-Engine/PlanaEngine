@@ -146,6 +146,10 @@ std::filesystem::path SaveTestImage(std::string_view FileStem, const render::Ima
     return render::SavePng(FilePath, Image) ? FilePath : std::filesystem::path{};
 }
 
+bool IsTestImageDirectorySet() {
+    return !ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR").empty();
+}
+
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {
     std::string Result = "PLANA_REQUIRE_GPU is set but GPU initialization failed: ";
     Result += Reason;

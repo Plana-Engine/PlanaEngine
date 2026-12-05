@@ -216,11 +216,13 @@ struct EvaluationWorkItem {
     f64 SpringSimTimeSec = 0.0;
 };
 
-// Worker-thread scratch (defined in PoseSampling.cpp).
-extern thread_local AnimationWorkerScratch WorkerScratch;
-extern thread_local MmdSolveScratch MmdWorkerScratch;
+// This worker thread's scratch (defined in PoseSampling.cpp). Functions, not extern thread_local variables: a
+// thread_local shared across translation units goes through compiler-generated TLS wrappers that UBSan reports as
+// null member access.
+[[nodiscard]] AnimationWorkerScratch& WorkerScratch() noexcept;
+[[nodiscard]] MmdSolveScratch& MmdWorkerScratch() noexcept;
 // Per-chain IK on / off of the evaluated clip (empty = every chain on).
-extern thread_local std::vector<u8> MmdIkEnabledScratch;
+[[nodiscard]] std::vector<u8>& MmdIkEnabledScratch() noexcept;
 
 // True when both refer to the same shared object (or are both empty); never compares raw addresses.
 template <typename T>

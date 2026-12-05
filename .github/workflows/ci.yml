@@ -239,7 +239,8 @@ jobs:
       # test that cannot initialize fails instead of being skipped (tests/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
       # Visual tests save the frames they compare here (tests/TestGpu.h SaveTestImage); uploaded below for review.
-      PLANA_TEST_IMAGE_DIR: ${{ github.workspace }}/scratch/test-images
+      # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
+      PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
     steps:

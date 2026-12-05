@@ -42,13 +42,16 @@ ARGS = [
 MAX_LISTED = 40
 
 
-def run_jscpd(out_dir: Path) -> dict | None:
+def run_jscpd(out_dir: Path, root: Path = ROOT) -> dict | None:
+    """Scans `root` (the repository, or an extracted older snapshot of it; scripts/ci/quality_trend.py passes one)."""
     npx = shutil.which("npx")
     if npx is None:
         print("duplicate report: npx not found; install Node.js to run it.")
         return None
-    cmd = [npx, "--yes", JSCPD, *SCAN_DIRS, *ARGS, "--output", str(out_dir)]
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # An older snapshot may lack some folders (games/ is newer than engine/); jscpd stops on a missing path.
+    scan_dirs = [name for name in SCAN_DIRS if (root / name).is_dir()]
+    cmd = [npx, "--yes", JSCPD, *scan_dirs, *ARGS, "--output", str(out_dir)]
+    proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     report = out_dir / "jscpd-report.json"
     if not report.is_file():
         print(f"duplicate report: jscpd failed (exit {proc.returncode})\n{proc.stdout}\n{proc.stderr}")

@@ -1,4 +1,3 @@
-#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
@@ -108,73 +107,88 @@ struct CaptureCase {
     return Config;
 }
 
-}  // namespace
-
-TEST_CASE(
-    "Offscreen capture and render extraction leave the simulation bit-identical",
-    "[runtime][render][determinism][m7]"
-) {
+// Runs the scripted frames twice, once without and once with captures, and checks both runs end in the same
+// simulation state.
+void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const std::vector<platform::InputFrame> Script = BuildInputScript();
 
-    static constexpr std::array<CaptureCase, 4> Cases = {{
-        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true},
-        {.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"},
-        {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
-        // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
-        {.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"},
-    }};
-
-    for (const CaptureCase& Case : Cases) {
-        DYNAMIC_SECTION("Scene " << Case.ScenePath) {
-            const std::vector<platform::InputFrame> Script = BuildInputScript();
-
-            // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
-            const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-                std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
-                if (Case.WithThirdPersonSample) {
-                    Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
-                }
-                runtime::Runtime Engine;
-                if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
-                    return false;
-                }
-                for (const platform::InputFrame& Frame : Script) {
-                    Engine.GetPlatform().InjectInput(Frame);
-                }
-                u64 Captures = 0;
-                for (u64 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex) {
-                    REQUIRE(Engine.StepFrame());
-                    if (Capture && (FrameIndex % CaptureEvery) == 0u) {
-                        render::ImageRgba8 Image{};
-                        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-                        REQUIRE(Image.Width == 160u);
-                        ++Captures;
-                    }
-                }
-                CHECK(Captures == (Capture ? (FrameCount + CaptureEvery - 1u) / CaptureEvery : 0u));
-                OutFingerprint = FingerprintSimulationState(Engine);
-                Engine.Shutdown();
-                return true;
-            };
-
-            std::string Reference;
-            if (!Run(false, Reference)) {
-                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
-            }
-            std::string Captured;
-            REQUIRE(Run(true, Captured));
-
-            REQUIRE_FALSE(Reference.empty());
-            // Compare as text so a failure names the first differing entity/field instead of a hash.
-            const bool Identical = (Reference == Captured);
-            if (!Identical) {
-                const nlohmann::json RefJson = nlohmann::json::parse(Reference);
-                const nlohmann::json CapJson = nlohmann::json::parse(Captured);
-                const nlohmann::json Patch = nlohmann::json::diff(RefJson, CapJson);
-                const std::string PatchText = Patch.dump();
-                INFO("First differences (JSON Patch, reference -> captured): " << PatchText.substr(0, 2000));
-                CHECK(Identical);
+    // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
+    const auto Run = [&](bool Capture, std::string& OutFingerprint) {
+        std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
+        if (Case.WithThirdPersonSample) {
+            Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
+        }
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
+            return false;
+        }
+        for (const platform::InputFrame& Frame : Script) {
+            Engine.GetPlatform().InjectInput(Frame);
+        }
+        u64 Captures = 0;
+        for (u64 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex) {
+            REQUIRE(Engine.StepFrame());
+            if (Capture && (FrameIndex % CaptureEvery) == 0u) {
+                render::ImageRgba8 Image{};
+                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+                REQUIRE(Image.Width == 160u);
+                ++Captures;
             }
         }
+        CHECK(Captures == (Capture ? (FrameCount + CaptureEvery - 1u) / CaptureEvery : 0u));
+        OutFingerprint = FingerprintSimulationState(Engine);
+        Engine.Shutdown();
+        return true;
+    };
+
+    std::string Reference;
+    if (!Run(false, Reference)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture determinism test");
     }
+    std::string Captured;
+    REQUIRE(Run(true, Captured));
+
+    REQUIRE_FALSE(Reference.empty());
+    // Compare as text so a failure names the first differing entity/field instead of a hash.
+    const bool Identical = (Reference == Captured);
+    if (!Identical) {
+        const nlohmann::json RefJson = nlohmann::json::parse(Reference);
+        const nlohmann::json CapJson = nlohmann::json::parse(Captured);
+        const nlohmann::json Patch = nlohmann::json::diff(RefJson, CapJson);
+        const std::string PatchText = Patch.dump();
+        INFO("First differences (JSON Patch, reference -> captured): " << PatchText.substr(0, 2000));
+        CHECK(Identical);
+    }
+}
+
+}  // namespace
+
+// One test case per scene so CTest runs the four scenes in parallel.
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: third person sample",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical(
+        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true}
+    );
+}
+
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"});
+}
+
+TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism][m7]") {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
+}
+
+// The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
+TEST_CASE(
+    "Offscreen capture leaves the simulation bit-identical: stage timeline",
+    "[runtime][render][determinism][m7]"
+) {
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"});
 }

@@ -11,7 +11,7 @@ void ExtractRootMotion(
     f32& RootCurrentEvaluationTime,
     bool& RootLooping
 ) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -130,7 +130,7 @@ void ExtractRootMotion(
 // Upper-body masked or additive layer blend (e.g. waving / aiming / hit recoil while moving), including
 // automatic action-change reset and one-shot completion.
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -285,7 +285,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
         Item.State->SkinningMatrices,
-        WorkerScratch.VisitState
+        WorkerScratch().VisitState
     );
 }
 
@@ -306,7 +306,7 @@ void ApplyFootLockStep(EvaluationWorkItem& Item) {
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
         Item.State->SkinningMatrices,
-        WorkerScratch.VisitState
+        WorkerScratch().VisitState
     );
 }
 
@@ -423,7 +423,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
             Item.State->SkinningMatrices,
-            WorkerScratch.VisitState
+            WorkerScratch().VisitState
         );
         OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
     }
@@ -475,7 +475,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
         },
-        &WorkerScratch.VisitState
+        &WorkerScratch().VisitState
     );
 }
 
@@ -485,7 +485,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 // landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
 // The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -552,7 +552,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
+    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;

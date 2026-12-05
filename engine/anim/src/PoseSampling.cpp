@@ -2,9 +2,20 @@
 
 namespace plana::anim {
 
-thread_local AnimationWorkerScratch WorkerScratch;
-thread_local MmdSolveScratch MmdWorkerScratch;
-thread_local std::vector<u8> MmdIkEnabledScratch;
+AnimationWorkerScratch& WorkerScratch() noexcept {
+    thread_local AnimationWorkerScratch Scratch;
+    return Scratch;
+}
+
+MmdSolveScratch& MmdWorkerScratch() noexcept {
+    thread_local MmdSolveScratch Scratch;
+    return Scratch;
+}
+
+std::vector<u8>& MmdIkEnabledScratch() noexcept {
+    thread_local std::vector<u8> Enabled;
+    return Enabled;
+}
 
 namespace {
 
