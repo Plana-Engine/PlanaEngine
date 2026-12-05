@@ -6,7 +6,7 @@ humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camer
 0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
 ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
 camera in. Further left are a row of ledges at and around the step-up limit, drop platforms of 1, 2 and 3 m and a
-50 degree slope steeper than the walkable limit; behind the start is a patch of uneven ground.
+50 degree slope steeper than the walkable limit; behind the start is a patch of uneven ground: slabs and pebbles.
 
 Usage: python scripts/build_third_person_sample_scene.py
 """
@@ -510,6 +510,35 @@ def build_uneven_ground(new_uuid):
     return entities
 
 
+def build_gravel(new_uuid):
+    """Pebbles over the uneven ground: spheres 10-30 cm across, sunk so 3-12 cm of each sticks out (seeded)."""
+    generator = random.Random(UNEVEN_SEED + 1)
+    entities = []
+    for index in range(140):
+        x_m = generator.uniform(UNEVEN_MIN_X_M, UNEVEN_MAX_X_M)
+        z_m = generator.uniform(UNEVEN_MIN_Z_M, UNEVEN_MAX_Z_M)
+        radius_m = generator.uniform(0.05, 0.15)
+        above_ground_m = generator.uniform(0.03, min(0.12, radius_m * 1.6))
+        diameter_m = radius_m * 2.0
+        tint = GRAY_MID if generator.random() < 0.6 else GRAY_LIGHT
+        collider = dict(box_collider(), shape="Sphere")
+        entities.append(
+            {
+                "name": f"Pebble{index + 1}",
+                "tag": "Course",
+                "uuid": new_uuid(),
+                "components": {
+                    "Collider": collider,
+                    "StaticMesh": static_mesh("sphere", tint),
+                    "Transform": transform(
+                        (x_m, above_ground_m - radius_m, z_m), IDENTITY, (diameter_m, diameter_m, diameter_m)
+                    ),
+                },
+            }
+        )
+    return entities
+
+
 def build_effects(new_uuid):
     """Particle effect: sparkles rising from the goal platform."""
     goal_top_m = RISER_M * RISER_COUNT
@@ -540,6 +569,7 @@ def main():
     entities += build_drop_platforms(new_uuid)
     entities += build_steep_slope(new_uuid)
     entities += build_uneven_ground(new_uuid)
+    entities += build_gravel(new_uuid)
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",
