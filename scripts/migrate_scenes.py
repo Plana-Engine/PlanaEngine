@@ -139,8 +139,24 @@ def prefix_asset_keys(scene: dict) -> None:
                     fields[key] = prefixed_asset_key(fields[key])
 
 
+# Old asset key -> new asset key, for engine content files that were renamed.
+RENAMED_ASSET_KEYS = {
+    "engine://audio/m8_stage_tone.wav": "engine://audio/stage_timeline_tone.wav",
+    "engine://music/m8_stage_tone": "engine://music/stage_timeline_tone",
+    "engine://motions/m8_stage_camera": "engine://motions/stage_timeline_camera",
+}
+
+
+def rename_asset_keys(scene: dict) -> None:
+    for entity in scene.get("entities", []):
+        for fields in entity.get("components", {}).values():
+            for key in ASSET_FIELDS & fields.keys():
+                if isinstance(fields[key], str):
+                    fields[key] = RENAMED_ASSET_KEYS.get(fields[key], fields[key])
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [set_current_schema_version, rename_fields, rename_values, prefix_asset_keys]
+STEPS = [set_current_schema_version, rename_fields, rename_values, prefix_asset_keys, rename_asset_keys]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:
@@ -165,7 +181,13 @@ def migrate_generator(path: Path, backup_dir: Path) -> bool:
     with path.open(encoding="utf-8", newline="") as handle:
         text = handle.read()
     updated = GENERATOR_FIELD_PATTERN.sub(
-        lambda match: match.group(1) + match.group(2) + prefixed_asset_key(match.group(3)) + match.group(2), text
+        lambda match: (
+            match.group(1)
+            + match.group(2)
+            + RENAMED_ASSET_KEYS.get(prefixed_asset_key(match.group(3)), prefixed_asset_key(match.group(3)))
+            + match.group(2)
+        ),
+        text,
     )
     if updated == text:
         return False

@@ -266,7 +266,7 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
 #if defined(PLANA_TEST_CONTENT_DIR)
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
     Config.Window.Width = 480;
     Config.Window.Height = 270;
     if (!EngineRuntime.Initialize(Config) || !EngineRuntime.IsGraphicsActive()) {

@@ -38,7 +38,7 @@ namespace {
 #endif
 }
 
-constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
     plana::runtime::RuntimeConfig Config{};
@@ -779,10 +779,7 @@ TEST_CASE("Engine without a game module never puts a character into a car", "[ga
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE(
-    "Parked vehicles settle onto 4 wheels and sleep without rattling or lateral creep",
-    "[physics][vehicle][m5]"
-) {
+TEST_CASE("Parked vehicles settle onto 4 wheels and sleep without rattling or lateral creep", "[physics][vehicle]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -873,7 +870,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.GameModule = &Module;
 
     runtime::Runtime Engine;

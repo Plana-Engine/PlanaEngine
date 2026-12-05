@@ -240,13 +240,13 @@ struct SolverHarness {
     return Hash;
 }
 
-[[nodiscard]] runtime::RuntimeConfig MakeM5SceneConfig(const char* InstanceName, u32 WorkerThreads) {
+[[nodiscard]] runtime::RuntimeConfig MakeHumanoidShowcaseConfig(const char* InstanceName, u32 WorkerThreads) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.RandomSeed = 0x504C414E415F4D36ULL;
     Config.DeterministicClock = true;
@@ -259,8 +259,8 @@ struct SolverHarness {
 
 #if defined(PLANA_HAS_COOKER)
 TEST_CASE(
-    "M6 SpringBone cooker normalizes VRM 1.0 VRMC_springBone and VRM 0.x secondaryAnimation",
-    "[asset][cooker][springbone][m6]"
+    "SpringBone cooker normalizes VRM 1.0 VRMC_springBone and VRM 0.x secondaryAnimation",
+    "[asset][cooker][springbone]"
 ) {
     // Skeleton: Root -> Head -> HairA -> { HairB -> HairC, HairSide }. glTF node 6 (tail end) is not skinned.
     asset::SkeletonAssetData Skeleton{};
@@ -381,7 +381,7 @@ TEST_CASE(
         CHECK(Parsed["spring_bones"]["colliders"].size() == 2u);
         CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
-        // Unlimited joints keep the pre-M8 avatar JSON (no "max_angle_rad" key).
+        // Unlimited joints keep the older avatar JSON (no "max_angle_rad" key).
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("max_angle_rad"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"] == Catch::Approx(0.5f));
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("pose_pull"));
@@ -408,7 +408,7 @@ TEST_CASE(
         CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].Rigid);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
-        // Avatars cooked before M6 (no "spring_bones" key) still load.
+        // Avatars cooked without spring bones (no "spring_bones" key) still load.
         asset::HumanoidAvatarData Legacy{};
         nlohmann::json LegacyJson = Parsed;
         LegacyJson.erase("spring_bones");
@@ -489,8 +489,8 @@ TEST_CASE(
 #endif
 
 TEST_CASE(
-    "M6 cooked VRoid VRM 0.x sample carries normalized spring bone chains and colliders",
-    "[asset][cooker][vrm][springbone][m6]"
+    "Cooked VRoid VRM 0.x sample carries normalized spring bone chains and colliders",
+    "[asset][cooker][vrm][springbone]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -589,7 +589,7 @@ TEST_CASE(
     Jobs.Shutdown();
 }
 
-TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "[anim][springbone][m6]") {
+TEST_CASE("SpringBone solver preserves bone lengths and converges to rest", "[anim][springbone]") {
     asset::SpringBoneSetDescription Description{};
     Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.4f));
     Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.4f, 0.0f));
@@ -641,7 +641,7 @@ TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "
     }
 }
 
-TEST_CASE("M6 SpringBone gravity and deterministic wind field displace chains", "[anim][springbone][m6]") {
+TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[anim][springbone]") {
     SECTION("Gravity droops a horizontal ribbon") {
         asset::SpringBoneSetDescription Description{};
         Description.Springs.push_back(MakeRibbonSpring(0.2f, 1.0f, 0.4f, 0.0f));
@@ -720,7 +720,7 @@ TEST_CASE("M6 SpringBone gravity and deterministic wind field displace chains", 
     }
 }
 
-TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[anim][springbone][collision][m6]") {
+TEST_CASE("SpringBone tails never end inside sphere or capsule colliders", "[anim][springbone][collision]") {
     constexpr f32 HitRadius = 0.02f;
     constexpr f32 ColliderRadius = 0.1f;
     constexpr f32 Tolerance = 1.5e-3f;
@@ -789,7 +789,7 @@ TEST_CASE("M6 SpringBone tails never end inside sphere or capsule colliders", "[
     }
 }
 
-TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone max angle cone and quality counters", "[anim][springbone]") {
     // A horizontal ribbon under strong gravity droops far below its rest direction ...
     constexpr f32 MaxAngle = 0.35f;
     const auto MaxSwing = [](const SolverHarness& Harness) {
@@ -873,7 +873,7 @@ TEST_CASE("M8 SpringBone max angle cone and quality counters", "[anim][springbon
     CHECK(Clamped.State.LastAngleClamps == Clamps);
 }
 
-TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone substeps follow the animated pose through the tick", "[anim][springbone]") {
     // The head shakes, then stops, swinging a hair chain against its angle limits. Substeps must move the joints
     // along the head's path: if the first substep took the whole tick's motion, the tails would get several times
     // the real velocity and the chain would whip harder the more substeps run (3.6x tip speed at 4 substeps).
@@ -927,7 +927,7 @@ TEST_CASE("M8 SpringBone substeps follow the animated pose through the tick", "[
     CHECK(SpeedFour < 1.25f * SpeedOne);
 }
 
-TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia share", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share", "[anim][springbone]") {
     // The head shakes with a hair chain hanging from it (no gravity, so only the head motion swings it). With
     // anchor inertia 0 the chain rides the head rigidly; at 0.2 only a fifth of the head motion is left behind.
     asset::SpringBoneSetDescription Description{};
@@ -971,7 +971,7 @@ TEST_CASE("M8 SpringBone chains ride their anchor bone by the anchor inertia sha
     CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
 }
 
-TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone]") {
     // KawaiiPhysics-style pull: with no VRM stiffness a shoved chain only comes back through PosePull, which moves
     // the tail a fixed share of the way to its animated position each 60 Hz step (rate-independent under substeps).
     const auto ShoveAndSettle = [](f32 PosePull, f32& OutPeak) {
@@ -1018,7 +1018,7 @@ TEST_CASE("M8 SpringBone pose pull returns soft chains to the animated pose", "[
     CHECK(Clamped.Rig.SimJoints[1].PosePull == 0.0f);
 }
 
-TEST_CASE("M8 SpringBone linked strands clear a collider together", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springbone]") {
     // A leg sphere behind the hair's first tail. Linked strands clear it even past their swing limit, and the strand
     // next to the one it touches swings along (MMD's sideways skirt joints).
     const core::Vec3 Center{0.0f, 1.45f, -0.13f};
@@ -1069,7 +1069,7 @@ TEST_CASE("M8 SpringBone linked strands clear a collider together", "[anim][spri
     CHECK(Store.GetParams().SideShare == Catch::Approx(1.0f));
 }
 
-TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone]") {
     // A body sphere already holds the hanging hair's tip in the bind pose (an MMD thigh body around a skirt). The
     // chain must not flip away from it on the first tick, yet the sphere must still push the hair once the body
     // moves further into it.
@@ -1107,7 +1107,7 @@ TEST_CASE("M8 SpringBone colliders only push out penetration beyond the bind-pos
     CHECK(Pushed < 0.1f);
 }
 
-TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone locked rigid chains only move for colliders", "[anim][springbone]") {
     // An all-rigid hair chain (an MMD skirt strip on locked joints) with a body sphere: it becomes one locked rod
     // that holds its animated pose, gets pushed aside when the sphere moves into its tip, and snaps back after.
     asset::SpringBoneSetDescription Description{};
@@ -1146,7 +1146,7 @@ TEST_CASE("M8 SpringBone locked rigid chains only move for colliders", "[anim][s
     CHECK(Harness.MaxDeviationFromRest() < 1e-5f);
 }
 
-TEST_CASE("M8 SpringBone locked rods collide along their length and carry their colliders", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone locked rods collide along their length and carry their colliders", "[anim][springbone]") {
     // A locked hair rod hangs from (0, 1.6, -0.1) to (0, 1.15, -0.1). A sphere on RibA moves into the middle of the
     // rod (far from its tip), and a collider on HairD (the rod's end) follows the solved rod.
     asset::SpringBoneSetDescription Description{};
@@ -1210,7 +1210,7 @@ TEST_CASE("M8 SpringBone locked rods collide along their length and carry their 
     );
 }
 
-TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][springbone][m8]") {
+TEST_CASE("SpringBone rigid joints swing with the joint above them", "[anim][springbone]") {
     // HairB and HairC are rigid (MMD joints with no rotation range): HairA aims at HairD, and the three
     // bones stay a straight rod while sideways gravity swings it.
     asset::SpringBoneSetDescription Description{};
@@ -1263,7 +1263,7 @@ TEST_CASE("M8 SpringBone rigid joints swing with the joint above them", "[anim][
     CHECK(Tailed.Rig.SimJoints[2].VirtualTailLocal.y == Catch::Approx(-0.1f));
 }
 
-TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[anim][springbone][m6]") {
+TEST_CASE("SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[anim][springbone]") {
     // Zero stiffness / gravity and full drag: after one tick the tail is exactly the world-anchored
     // previous tail re-projected onto the bone, which isolates the root-motion inertia handling.
     asset::SpringBoneSetDescription Description{};
@@ -1359,7 +1359,7 @@ TEST_CASE("M6 SpringBone inertia clamp, teleport reset, and anim LOD catch-up", 
     }
 }
 
-TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][springbone][m7]") {
+TEST_CASE("SpringBone zero-dt evaluations never change later ticks", "[anim][springbone]") {
     // Offscreen capture and paused frames evaluate the pose with dt = 0. Those evaluations must be
     // read-only, otherwise capturing a frame changes the swing of every following frame.
     asset::SpringBoneSetDescription Description{};
@@ -1399,10 +1399,7 @@ TEST_CASE("M7 SpringBone zero-dt evaluations never change later ticks", "[anim][
     CHECK_FALSE(Early.State.SimInitialized);
 }
 
-TEST_CASE(
-    "M6 SpringBoneTuningStore load, patch, validation, and shipped config defaults",
-    "[anim][springbone][tuning][m6]"
-) {
+TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config defaults", "[anim][springbone][tuning]") {
     anim::SpringBoneTuningStore Store;
     const anim::SpringBoneTuningParams Defaults{};
     const u64 InitialRevision = Store.GetRevision();
@@ -1477,13 +1474,12 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M6 SpringBone 'springbone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
-    "[anim][springbone][tuning][agent][hotreload][m6]"
+    "SpringBone 'springbone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
+    "[anim][springbone][tuning][agent][hotreload]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::filesystem::path TemporaryContent =
-        plana::test::MakeUniqueTemporaryPath("plana_m6_springbone_hotreload");
+    const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_springbone_hotreload");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
@@ -1497,7 +1493,7 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m6-springbone-tuning";
+    Config.InstanceName = "plana-springbone-tuning";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
@@ -1585,8 +1581,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M6 SpringBoneComponent is opt-in: M5 showcase pose unchanged unless a scene adds the component",
-    "[anim][springbone][scene][m6]"
+    "SpringBoneComponent is opt-in: humanoid showcase pose unchanged unless a scene adds the component",
+    "[anim][springbone][scene]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -1599,11 +1595,11 @@ TEST_CASE(
     constexpr int FrameCount = 90;
     const auto RunVariant = [&](Variant Mode, nlohmann::json& OutAnimationInspect, nlohmann::json& OutEntityInspect) {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeM5SceneConfig("plana-m6-springbone-optin", 2u)));
+        REQUIRE(Engine.Initialize(MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
         world::World& W = Engine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
-        // The committed M5 scene must not opt in on its own.
+        // The committed humanoid showcase scene must not opt in on its own.
         REQUIRE(W.TryGet<anim::SpringBoneComponent>(Hero) == nullptr);
         if (Mode != Variant::SceneAsAuthored) {
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Hero);
@@ -1650,7 +1646,7 @@ TEST_CASE(
     CHECK(DisabledAnimation["spring_bones"]["last_simulated_entities"] == 0u);
     CHECK(DisabledEntity["spring_bones"]["has_component"] == true);
     CHECK(DisabledEntity["spring_bones"]["enabled"] == false);
-    CHECK(DisabledHash == BaseHash);  // bit-identical palettes to the untouched M5 scene
+    CHECK(DisabledHash == BaseHash);  // bit-identical palettes to the untouched humanoid showcase scene
 
     // Scene opt-in JSON shape (what a .scene.json entity must carry).
     world::World Authoring(0x5B0BULL);
@@ -1683,9 +1679,9 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "M6 Exit Gate: 1000-frame multithreaded headless deterministic SpringBone + wind + collider replay "
+    "1000-frame multithreaded headless deterministic SpringBone + wind + collider replay "
     "(0.0 error)",
-    "[anim][springbone][determinism][m6]"
+    "[anim][springbone][determinism]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -1697,7 +1693,7 @@ TEST_CASE(
                                  runtime::Runtime& OutEngine,
                                  std::vector<u64>& OutFrameHashes,
                                  u32& OutMaxSimulatedJoints) {
-        REQUIRE(OutEngine.Initialize(MakeM5SceneConfig(InstanceName, WorkerThreads)));
+        REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
 
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
         std::string PatchError;
@@ -1824,8 +1820,8 @@ TEST_CASE(
     std::vector<u64> HashesB;
     u32 MaxJointsA = 0;
     u32 MaxJointsB = 0;
-    RunScenario("plana-m6-springbone-det-1T", 1u, EngineA, HashesA, MaxJointsA);
-    RunScenario("plana-m6-springbone-det-4T", 4u, EngineB, HashesB, MaxJointsB);
+    RunScenario("plana-springbone-det-1T", 1u, EngineA, HashesA, MaxJointsA);
+    RunScenario("plana-springbone-det-4T", 4u, EngineB, HashesB, MaxJointsB);
 
     // The scenario really exercised the solver: 8 simulated characters, resets, and moving hair.
     CHECK(MaxJointsA >= 8u * 30u);

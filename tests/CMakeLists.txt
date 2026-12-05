@@ -14,9 +14,10 @@ add_executable(plana_tests
     TestAudioRuntime.cpp
     TestBuiltinPrimitives.cpp
     TestTimeline.cpp
-    TestStageM8.cpp
+    TestStageTimeline.cpp
     TestPaudio.cpp
     TestCanonicalJson.cpp
+    TestGroundMotion.cpp
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
     TestMovieWriter.cpp
@@ -30,17 +31,17 @@ add_executable(plana_tests
     TestGpuStructLayout.cpp
     TestHumanoidAndVrmCooker.cpp
     TestVmdCooker.cpp
-    TestHumanoidRenderM5.cpp
+    TestHumanoidRender.cpp
     TestInputActionAndAnimation.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLightUnits.cpp
-    TestLocalLightsM7.cpp
-    TestLocalShadowsM7.cpp
+    TestLocalLights.cpp
+    TestLocalShadows.cpp
     TestLocomotionQuality.cpp
     TestLookDevScenes.cpp
-    TestVolumetricsM7.cpp
-    TestStageLightingM7.cpp
+    TestVolumetrics.cpp
+    TestStageLighting.cpp
     TestMmdRig.cpp
     TestBloomDiffusion.cpp
     TestMotionBlur.cpp
@@ -49,13 +50,13 @@ add_executable(plana_tests
     TestMotionQuality.cpp
     TestOcclusionCulling.cpp
     TestParticles.cpp
-    TestPbrAndRenderM3.cpp
+    TestPbrAndRender.cpp
     TestPhysicsJolt.cpp
     TestReflectionProbes.cpp
     TestProfileTuningStore.cpp
     TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
-    TestRhiM3Features.cpp
+    TestRhiFeatures.cpp
     TestRuntimeAndCli.cpp
     TestSimulationStep.cpp
     TestShaderHotReload.cpp
@@ -67,7 +68,7 @@ add_executable(plana_tests
     TestSystemScheduler.cpp
     TestTurnAround.cpp
     TestUnitSuffixes.cpp
-    TestCharacterRenderM6.cpp
+    TestCharacterRender.cpp
     TestCharacterAndVehiclePhysics.cpp
     TestThirdPersonSample.cpp
     TestThirdPersonSlopes.cpp

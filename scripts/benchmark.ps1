@@ -136,7 +136,7 @@ $Benchmarks = @(
         Frames = 180
         # The close-up is a test-only scene (tests/scenes/), loaded by its physical path.
         Scenes = { @("engine://scenes/lookdev_day.scene.json", "engine://scenes/lookdev_night.scene.json",
-                (Join-Path $RepoRoot "tests/scenes/m6_character_closeup.scene.json")) }
+                (Join-Path $RepoRoot "tests/scenes/character_closeup.scene.json")) }
         Stats = @("toon_instances", "outline_instances", "see_through_draws", "bloom_mips_rendered", "depth_of_field_rendered")
         Check = {
             param($Stats, $ScenePath)
@@ -149,7 +149,7 @@ $Benchmarks = @(
         Name = "Stage"
         Title = "night stage timeline"
         Frames = 2400
-        Scenes = { @((Join-Path $RepoRoot "tests/scenes/m8_stage_timeline.scene.json")) }
+        Scenes = { @((Join-Path $RepoRoot "tests/scenes/stage_timeline.scene.json")) }
         Stats = @("local_lights", "local_shadow_tiles", "volumetric_froxels", "volumetric_beams", "toon_instances", "bloom_mips_rendered", "depth_of_field_rendered")
         Check = {
             param($Stats, $ScenePath)
