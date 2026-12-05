@@ -136,6 +136,15 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE_FALSE(CyclicGraph.Compile());
 }
 
+TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
+    using plana::rhi::Format;
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA8Unorm) == 4u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA16Float) == 8u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGB32Float) == 12u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA32Float) == 16u);
+    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::Undefined) == 0u);
+}
+
 TEST_CASE("Mesh LOD uses the distance to a submesh's bounds, not its centre", "[render][lod]") {
     using plana::render::MeshLodDistance;
     using plana::render::SelectMeshLod;
@@ -205,6 +214,10 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(!Compiled.Reflection.Bindings.empty());
     REQUIRE(Compiled.Reflection.Bindings[0].Set == 0);
     REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
+    // The JSON form names enum values by their enumerator.
+    const nlohmann::json ReflectionJson = Compiled.Reflection.ToJson();
+    CHECK(ReflectionJson["stage"] == "Compute");
+    CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
     // Invalid shader should fail cleanly with diagnostic text
     const auto Invalid = Compiler.Compile(

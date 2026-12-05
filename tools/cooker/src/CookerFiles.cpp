@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 
 namespace plana::cooker {
 
@@ -87,7 +88,7 @@ nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKin
     return {
         {"cooked_path", "cooked/" + CookedFileName(ContentHash)},
         {"content_hash", ContentHash.ToString()},
-        {"kind", asset::AssetKindToString(Kind)},
+        {"kind", core::EnumName(Kind)},
     };
 }
 

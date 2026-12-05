@@ -9,6 +9,7 @@
 
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::platform {
@@ -30,12 +31,13 @@ inline constexpr int InputBindingsSchemaVersion = 3;
         return false;
     }
     for (const nlohmann::json& Item : Value) {
-        KeyCode Parsed{};
-        if (!Item.is_string() || !TryParseKeyCode(Item.get_ref<const std::string&>(), Parsed)) {
+        const std::optional<KeyCode> Parsed =
+            Item.is_string() ? core::EnumFromName<KeyCode>(Item.get_ref<const std::string&>()) : std::nullopt;
+        if (!Parsed) {
             OutError = std::format("{}: unknown KeyCode {}", Where, Item.dump());
             return false;
         }
-        OutKeys.push_back(Parsed);
+        OutKeys.push_back(*Parsed);
     }
     return true;
 }
@@ -43,7 +45,7 @@ inline constexpr int InputBindingsSchemaVersion = 3;
 [[nodiscard]] nlohmann::json SerializeKeyList(const std::vector<KeyCode>& Keys) {
     nlohmann::json Array = nlohmann::json::array();
     for (const KeyCode Key : Keys) {
-        Array.push_back(KeyCodeToString(Key));
+        Array.push_back(core::EnumName(Key));
     }
     return Array;
 }
