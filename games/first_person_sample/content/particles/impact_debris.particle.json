@@ -37,7 +37,7 @@
       "render": {
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "particles/textures/debris_chunk",
+        "texture": "engine://particles/textures/debris_chunk",
         "type": "Sprite"
       },
       "spawn": {
@@ -113,7 +113,7 @@
       "render": {
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "particles/textures/smoke_puff_4x4",
+        "texture": "engine://particles/textures/smoke_puff_4x4",
         "type": "Sprite",
         "flipbook": {
           "columns": 4,

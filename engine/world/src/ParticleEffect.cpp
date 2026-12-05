@@ -611,7 +611,7 @@ bool ReadRender(
         if (!Render["texture"].is_string() || Render["texture"].get<std::string>().empty()) {
             return Context.Fail(
                 std::format("{}.texture", Where),
-                R"(expected a cooked texture key such as "particles/textures/smoke_puff")"
+                R"(expected a cooked texture key such as "engine://particles/textures/smoke_puff")"
             );
         }
         Emitter.TexturePath = Render["texture"].get<std::string>();

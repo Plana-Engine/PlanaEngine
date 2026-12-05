@@ -152,12 +152,12 @@ def build_player(player_uuid):
             },
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {
-                "avatar_asset_path": "ual_mannequin/avatar",
+                "avatar_asset_path": "engine://models/ual_mannequin/avatar",
                 "cast_shadows": True,
                 "master_pose": ZERO_UUID,
                 "material_override_path": "",
-                "mesh_asset_path": "ual_mannequin/mesh_0",
-                "skeleton_asset_path": "ual_mannequin/skeleton",
+                "mesh_asset_path": "engine://models/ual_mannequin/mesh_0",
+                "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
                 "tint_color": [1.0, 1.0, 1.0, 1.0],
                 "uv_scale": [1.0, 1.0],
                 "visible": True,

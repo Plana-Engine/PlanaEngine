@@ -552,6 +552,10 @@ ImageCookSummary CookImageFile(
     bool ForceRecook
 ) {
     ImageCookSummary Summary{};
+    if (!LogicalKey.empty() && !HasContentRoot(LogicalKey)) {
+        Summary.ErrorMessage = MissingContentRootError(LogicalKey);
+        return Summary;
+    }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     std::vector<u8> Source;
     {
@@ -572,7 +576,8 @@ ImageCookSummary CookImageFile(
         Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Cooked.ErrorMessage;
         return Summary;
     }
-    Summary.LogicalKey = LogicalKey.empty() ? ("textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
+    Summary.LogicalKey =
+        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
     Summary.Width = Cooked.Header.Width;
     Summary.Height = Cooked.Header.Height;
     const CookedFileResult Written = WriteCookedAsset(

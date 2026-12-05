@@ -96,8 +96,8 @@ TEST_CASE(
     {
         World.AddOrReplace<world::TransformComponent>(MpfbEntity);
         auto& MpfbMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(MpfbEntity);
-        MpfbMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-        MpfbMesh.AvatarAssetPath = "mpfb2_human/avatar";
+        MpfbMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+        MpfbMesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
         auto& InitialMpfbAnimator = World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
         InitialMpfbAnimator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
         InitialMpfbAnimator.AnimationGraphProfile = "default";
@@ -107,9 +107,9 @@ TEST_CASE(
     {
         World.AddOrReplace<world::TransformComponent>(VroidEntity);
         auto& VroidMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(VroidEntity);
-        VroidMesh.MeshAssetPath = "vroid_sample_a";
-        VroidMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
-        VroidMesh.AvatarAssetPath = "vroid_sample_a/avatar";
+        VroidMesh.MeshAssetPath = "engine://models/vroid_sample_a";
+        VroidMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
+        VroidMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
         auto& InitialVroidAnimator = World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
         InitialVroidAnimator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
         InitialVroidAnimator.AnimationGraphProfile = "default";
@@ -461,10 +461,10 @@ TEST_CASE(
                 .BindRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
             }
         );
-        (void)Engine.GetAssetManager().RegisterMemorySkeleton("test_scaled_rig/skeleton", ScaledRootSkeleton);
+        (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_scaled_rig/skeleton", ScaledRootSkeleton);
 
         asset::HumanoidAvatarData ScaledAvatar{};
-        ScaledAvatar.SkeletonLogicalPath = "test_scaled_rig/skeleton";
+        ScaledAvatar.SkeletonLogicalPath = "engine://test_scaled_rig/skeleton";
         ScaledAvatar.ReferenceHipsHeightM = 0.94f;
         {
             asset::HumanoidBoneMapping HipsMap{};
@@ -474,7 +474,7 @@ TEST_CASE(
             HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
             ScaledAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
         }
-        Engine.GetAssetManager().RegisterMemoryAvatar("test_scaled_rig/avatar", ScaledAvatar);
+        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_scaled_rig/avatar", ScaledAvatar);
 
         // Clip rotates Pelvis by +90 deg around model +Y over 1.0s!
         asset::AnimationAssetData TurnClip{};
@@ -506,16 +506,16 @@ TEST_CASE(
             RotationChannel.SampleCount = 2u;
             TurnClip.Channels.push_back(RotationChannel);
         }
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_scaled_rig/anim_Turn90", TurnClip);
+        (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
 
         const world::EntityId TurnEntity = WorldRef.CreateEntity("ScaledRootTurnEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
         auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(TurnEntity);
-        TurnSkeleton.SkeletonAssetPath = "test_scaled_rig/skeleton";
-        TurnSkeleton.AvatarAssetPath = "test_scaled_rig/avatar";
+        TurnSkeleton.SkeletonAssetPath = "engine://test_scaled_rig/skeleton";
+        TurnSkeleton.AvatarAssetPath = "engine://test_scaled_rig/avatar";
         auto& TurnAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity);
         TurnAnimation.Mode = anim::AnimationPlaybackMode::SingleClip;
-        TurnAnimation.ClipAssetPath = "test_scaled_rig/anim_Turn90";
+        TurnAnimation.ClipAssetPath = "engine://test_scaled_rig/anim_Turn90";
         TurnAnimation.Looping = false;
         TurnAnimation.EnableRootMotion = true;
         // Pelvis offset is FootPlacement telemetry: pin it after the runtime ground probe (PostPhysics), before
@@ -557,10 +557,10 @@ TEST_CASE(
                 .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
             }
         );
-        (void)Engine.GetAssetManager().RegisterMemorySkeleton("test_turn_walk_rig/skeleton", TurnWalkSkeleton);
+        (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_turn_walk_rig/skeleton", TurnWalkSkeleton);
 
         asset::HumanoidAvatarData TurnWalkAvatar{};
-        TurnWalkAvatar.SkeletonLogicalPath = "test_turn_walk_rig/skeleton";
+        TurnWalkAvatar.SkeletonLogicalPath = "engine://test_turn_walk_rig/skeleton";
         TurnWalkAvatar.ReferenceHipsHeightM = 0.94f;
         {
             asset::HumanoidBoneMapping HipsMap{};
@@ -570,7 +570,7 @@ TEST_CASE(
             HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
             TurnWalkAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
         }
-        Engine.GetAssetManager().RegisterMemoryAvatar("test_turn_walk_rig/avatar", TurnWalkAvatar);
+        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar", TurnWalkAvatar);
 
         const core::Quat Yaw0{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Quat Yaw90 = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
@@ -622,17 +622,20 @@ TEST_CASE(
             PositionChannel.SampleCount = 3u;
             TurnWalkClip.Channels.push_back(PositionChannel);
         }
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation("test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
+        (void)Engine.GetAssetManager().RegisterMemoryAnimation(
+            "engine://test_turn_walk_rig/anim_TurnThenWalk",
+            TurnWalkClip
+        );
 
         const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
         const world::EntityId WalkEntity = WorldRef.CreateEntity("TurnThenWalkEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
-        WalkSkeleton.SkeletonAssetPath = "test_turn_walk_rig/skeleton";
-        WalkSkeleton.AvatarAssetPath = "test_turn_walk_rig/avatar";
+        WalkSkeleton.SkeletonAssetPath = "engine://test_turn_walk_rig/skeleton";
+        WalkSkeleton.AvatarAssetPath = "engine://test_turn_walk_rig/avatar";
         auto& WalkAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity);
         WalkAnimation.Mode = anim::AnimationPlaybackMode::SingleClip;
-        WalkAnimation.ClipAssetPath = "test_turn_walk_rig/anim_TurnThenWalk";
+        WalkAnimation.ClipAssetPath = "engine://test_turn_walk_rig/anim_TurnThenWalk";
         WalkAnimation.Looping = false;
         WalkAnimation.EnableRootMotion = true;
 
@@ -654,13 +657,13 @@ TEST_CASE(
             HipsMap.BindModelRotation = Yaw90;
             HipsMap.TPoseModelRotation = Yaw90;
         }
-        Engine.GetAssetManager().RegisterMemoryAvatar("test_turn_walk_rig/avatar_turned", TurnedAvatar);
+        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar_turned", TurnedAvatar);
 
         auto* SwapSkeleton = WorldRef.TryGet<anim::SkeletalMeshComponent>(WalkEntity);
         auto* SwapAnimation = WorldRef.TryGet<anim::AnimatorComponent>(WalkEntity);
         REQUIRE(SwapSkeleton != nullptr);
         REQUIRE(SwapAnimation != nullptr);
-        SwapSkeleton->AvatarAssetPath = "test_turn_walk_rig/avatar_turned";
+        SwapSkeleton->AvatarAssetPath = "engine://test_turn_walk_rig/avatar_turned";
         SwapAnimation->CurrentTimeSec = 0.0f;
         const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
 

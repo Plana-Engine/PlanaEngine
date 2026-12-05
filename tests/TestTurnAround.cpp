@@ -92,8 +92,8 @@ struct MannequinDriver {
         Entity = World.CreateEntity("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-        Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+        Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+        Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
         World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
         World.AddOrReplace<anim::FootLockComponent>(Entity);
         World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);

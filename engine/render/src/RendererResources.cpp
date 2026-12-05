@@ -1,0 +1,711 @@
+#include "RendererState.h"
+
+namespace plana::render {
+
+bool Renderer::ImplState::ReplaceLutTexture(
+    rhi::TextureHandle& Texture,
+    u32& BindlessSlot,
+    u32 Width,
+    u32 Height,
+    const std::vector<u8>& PixelsRgba8,
+    const char* DebugName
+) {
+    if (PixelsRgba8.size() != static_cast<usize>(Width) * Height * 4ULL || Width == 0u || Height == 0u) {
+        return false;
+    }
+    const rhi::TextureHandle NewTexture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = Width,
+            .Height = Height,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = DebugName,
+        }
+    );
+    if (!NewTexture.IsValid() ||
+        !RhiDevice
+             .UploadTextureData(NewTexture, PixelsRgba8.data(), PixelsRgba8.size(), rhi::ResourceState::ShaderRead)) {
+        if (NewTexture.IsValid()) {
+            RhiDevice.DestroyTexture(NewTexture);
+        }
+        return false;
+    }
+    if (BindlessSlot == rhi::Device::InvalidBindlessIndex) {
+        BindlessSlot = RhiDevice.RegisterBindlessTexture(NewTexture, LinearClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(BindlessSlot, NewTexture, LinearClampSampler);
+    }
+    if (Texture.IsValid()) {
+        RhiDevice.DestroyTexture(Texture);
+    }
+    Texture = NewTexture;
+    return BindlessSlot != rhi::Device::InvalidBindlessIndex;
+}
+
+void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
+    if (ToonRampAtlasTexture.IsValid() && UploadedToonRampRevision == Toon.RampRevision) {
+        return;
+    }
+    const auto SmoothStep = [](f32 Edge0, f32 Edge1, f32 Value) {
+        const f32 Range = std::max(Edge1 - Edge0, 1e-5f);
+        const f32 T = std::clamp((Value - Edge0) / Range, 0.0f, 1.0f);
+        return T * T * (3.0f - 2.0f * T);
+    };
+    const auto ToByte = [](f32 Value) {
+        return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
+    };
+    std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampRowCount * 4ULL, 255u);
+    for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
+        const RenderToonRampRow& RampRow = Toon.RampRows[Row];
+        const f32 Soft = std::max(RampRow.ShadowSoftness, 1e-3f);
+        const f32 DeepSoft = std::max(RampRow.DeepShadowSoftness, 1e-3f);
+        for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
+            const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
+            const f32 Lit = SmoothStep(RampRow.ShadowThreshold - Soft, RampRow.ShadowThreshold + Soft, U);
+            const f32 Deep =
+                SmoothStep(RampRow.DeepShadowThreshold - DeepSoft, RampRow.DeepShadowThreshold + DeepSoft, U);
+            const core::Vec3 ShadowMix = glm::mix(RampRow.DeepShadowTint, RampRow.ShadowTint, Deep);
+            const core::Vec3 Tint = glm::mix(ShadowMix, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
+            const usize Base = (static_cast<usize>(Row) * ToonRampAtlasWidth + Px) * 4ULL;
+            Pixels[Base + 0] = ToByte(Tint.x);
+            Pixels[Base + 1] = ToByte(Tint.y);
+            Pixels[Base + 2] = ToByte(Tint.z);
+            Pixels[Base + 3] = ToByte(Lit);
+        }
+    }
+    if (ReplaceLutTexture(
+            ToonRampAtlasTexture,
+            ToonRampAtlasBindless,
+            ToonRampAtlasWidth,
+            ToonRampRowCount,
+            Pixels,
+            "ToonRampLutAtlas"
+        )) {
+        UploadedToonRampRevision = Toon.RampRevision;
+    }
+}
+
+void Renderer::ImplState::EnsureToonMatCap() {
+    if (ToonMatCapTexture.IsValid()) {
+        return;
+    }
+    const core::Vec3 KeyLight = glm::normalize(core::Vec3{-0.45f, 0.55f, 0.70f});
+    std::vector<u8> Pixels(static_cast<usize>(ToonMatCapDimension) * ToonMatCapDimension * 4ULL, 255u);
+    for (u32 Py = 0; Py < ToonMatCapDimension; ++Py) {
+        for (u32 Px = 0; Px < ToonMatCapDimension; ++Px) {
+            const f32 Nx = ((static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonMatCapDimension)) * 2.0f - 1.0f;
+            const f32 Ny = 1.0f - ((static_cast<f32>(Py) + 0.5f) / static_cast<f32>(ToonMatCapDimension)) * 2.0f;
+            const f32 RadiusSquared = std::min(Nx * Nx + Ny * Ny, 1.0f);
+            const core::Vec3 Normal{Nx, Ny, std::sqrt(1.0f - RadiusSquared)};
+            const f32 Diffuse = std::max(glm::dot(Normal, KeyLight), 0.0f);
+            const core::Vec3 Reflected = glm::reflect(core::Vec3{0.0f, 0.0f, -1.0f}, Normal);
+            const f32 Highlight = std::pow(std::max(glm::dot(Reflected, KeyLight), 0.0f), 24.0f);
+            const f32 Fresnel = std::pow(1.0f - Normal.z, 3.0f);
+            const f32 Value = std::clamp(0.16f + 0.34f * Diffuse + 0.55f * Highlight + 0.22f * Fresnel, 0.0f, 1.0f);
+            const auto Byte = static_cast<u8>(std::lround(Value * 255.0f));
+            const usize Base = (static_cast<usize>(Py) * ToonMatCapDimension + Px) * 4ULL;
+            Pixels[Base + 0] = Byte;
+            Pixels[Base + 1] = Byte;
+            Pixels[Base + 2] = Byte;
+        }
+    }
+    (void)ReplaceLutTexture(
+        ToonMatCapTexture,
+        ToonMatCapBindless,
+        ToonMatCapDimension,
+        ToonMatCapDimension,
+        Pixels,
+        "ToonProceduralMatCap"
+    );
+}
+
+void Renderer::ImplState::EnsureTonyLut() {
+    if (TonyLutAttempted) {
+        return;
+    }
+    TonyLutAttempted = true;
+    const std::filesystem::path LutPath = ShaderEnvironment.ShaderDirectory / TonyMcMapfaceLutFileName;
+    std::vector<u8> Bytes;
+    if (std::ifstream File(LutPath, std::ios::binary); File) {
+        Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
+    }
+    DecodedLut3D Lut;
+    std::string Error;
+    if (Bytes.empty()) {
+        Error = "file not found";
+    } else if (DecodeRgb9e5DdsLut(Bytes, Lut, Error)) {
+        const std::vector<u16> Strip = BuildLutStripRgba16F(Lut);
+        const rhi::TextureHandle NewTexture = RhiDevice.CreateTexture(
+            rhi::TextureDescription{
+                .Width = Lut.Size * Lut.Size,
+                .Height = Lut.Size,
+                .PixelFormat = rhi::Format::RGBA16Float,
+                .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+                .DebugName = "TonyMcMapfaceLutStrip",
+            }
+        );
+        if (NewTexture.IsValid() &&
+            RhiDevice.UploadTextureData(
+                NewTexture,
+                Strip.data(),
+                Strip.size() * sizeof(u16),
+                rhi::ResourceState::ShaderRead
+            )) {
+            TonyLutTexture = NewTexture;
+            TonyLutBindless = RhiDevice.RegisterBindlessTexture(NewTexture, LinearClampSampler);
+            return;
+        }
+        if (NewTexture.IsValid()) {
+            RhiDevice.DestroyTexture(NewTexture);
+        }
+        Error = "GPU upload failed";
+    }
+    PLANA_LOG_WARN(
+        "Renderer",
+        "Tony McMapface LUT '{}' unavailable ({}); TonyMcMapface falls back to Neutral",
+        LutPath.generic_string(),
+        Error
+    );
+}
+
+void Renderer::ImplState::UpdateColorLut(const RenderColorGradingSettings& Grading) {
+    const bool HasLut = Grading.Enabled && Grading.LutSize >= 2u && Grading.LutStripRgba8 != nullptr &&
+        Grading.LutStripRgba8->size() == static_cast<usize>(Grading.LutSize) * Grading.LutSize * Grading.LutSize * 4ULL;
+    if (!HasLut) {
+        UploadedLutSize = 0;
+        return;
+    }
+    if (ColorLutTexture.IsValid() && UploadedLutRevision == Grading.LutRevision && UploadedLutSize == Grading.LutSize) {
+        return;
+    }
+    if (ReplaceLutTexture(
+            ColorLutTexture,
+            ColorLutBindless,
+            Grading.LutSize * Grading.LutSize,
+            Grading.LutSize,
+            *Grading.LutStripRgba8,
+            "ColorGradingLutStrip"
+        )) {
+        UploadedLutRevision = Grading.LutRevision;
+        UploadedLutSize = Grading.LutSize;
+    } else {
+        UploadedLutSize = 0;
+    }
+}
+
+bool Renderer::ImplState::EnsureDebugLineBufferCapacity(usize NeededVertices) {
+    if (NeededVertices <= DebugLineVertexCapacity && DebugLineBuffers[0].IsValid()) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureDebugLineBufferCapacity::Grow");
+
+    if (DebugLineBuffers[0].IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    const usize NewCap = std::max<usize>(NeededVertices * 2ULL, InitialMaxDebugLineVertices);
+    for (rhi::BufferHandle& Buffer : DebugLineBuffers) {
+        if (Buffer.IsValid()) {
+            RhiDevice.DestroyBuffer(Buffer);
+            Buffer = {};
+        }
+        Buffer = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewCap * sizeof(DebugLineGpuVertex),
+                .Usage = rhi::BufferUsage::Vertex,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "DebugLineDynamicVB",
+            }
+        );
+        if (!Buffer.IsValid()) {
+            return false;
+        }
+    }
+    DebugLineVertexCapacity = NewCap;
+    return true;
+}
+
+bool Renderer::ImplState::EnsureOverlayBufferCapacity(usize NeededVertices, usize NeededIndices) {
+    if (NeededVertices <= OverlayVertexCapacity && NeededIndices <= OverlayIndexCapacity &&
+        OverlayVertexBuffers[0].IsValid() && OverlayIndexBuffers[0].IsValid()) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureOverlayBufferCapacity::Grow");
+
+    if (OverlayVertexBuffers[0].IsValid() || OverlayIndexBuffers[0].IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    const usize NewVertexCap = std::max<usize>(NeededVertices * 2ULL, InitialOverlayVertices);
+    const usize NewIndexCap = std::max<usize>(NeededIndices * 2ULL, InitialOverlayIndices);
+    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+        if (OverlayVertexBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(OverlayVertexBuffers[Slot]);
+        }
+        if (OverlayIndexBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(OverlayIndexBuffers[Slot]);
+        }
+        OverlayVertexBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewVertexCap * sizeof(OverlayVertex),
+                .Usage = rhi::BufferUsage::Vertex,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "OverlayDynamicVB",
+            }
+        );
+        OverlayIndexBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewIndexCap * sizeof(u32),
+                .Usage = rhi::BufferUsage::Index,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "OverlayDynamicIB",
+            }
+        );
+        if (!OverlayVertexBuffers[Slot].IsValid() || !OverlayIndexBuffers[Slot].IsValid()) {
+            return false;
+        }
+    }
+    OverlayVertexCapacity = NewVertexCap;
+    OverlayIndexCapacity = NewIndexCap;
+    return true;
+}
+
+bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstances) {
+    const usize Required = std::max<usize>(NeededInstances, 1u);
+    if (Required <= InstanceCapacity && InstanceBuffers[0].IsValid() && IndirectBuffers[0].IsValid()) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureInstanceAndIndirectCapacity::Grow");
+
+    if (InstanceBuffers[0].IsValid() || IndirectBuffers[0].IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    const usize NewCap = std::max<usize>(Required * 2ULL, InitialMaxInstances);
+    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+        if (InstanceBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+            RhiDevice.UnregisterBindlessStorageBuffer(InstanceBindless[Slot]);
+            InstanceBindless[Slot] = rhi::Device::InvalidBindlessIndex;
+        }
+        if (IndirectBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+            RhiDevice.UnregisterBindlessStorageBuffer(IndirectBindless[Slot]);
+            IndirectBindless[Slot] = rhi::Device::InvalidBindlessIndex;
+        }
+        if (InstanceBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(InstanceBuffers[Slot]);
+        }
+        if (IndirectBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(IndirectBuffers[Slot]);
+        }
+
+        InstanceBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewCap * sizeof(GpuInstanceData),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "PbrInstanceBuffer",
+            }
+        );
+        IndirectBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::GpuOnly,
+                .DebugName = "PbrIndirectCommandBuffer",
+            }
+        );
+        if (!InstanceBuffers[Slot].IsValid() || !IndirectBuffers[Slot].IsValid()) {
+            return false;
+        }
+
+        InstanceBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(InstanceBuffers[Slot]);
+        IndirectBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(IndirectBuffers[Slot]);
+    }
+
+    InstanceCapacity = NewCap;
+    return true;
+}
+
+bool Renderer::ImplState::EnsureBonePaletteCapacity(usize NeededMatrices) {
+    const usize Required = std::max<usize>(NeededMatrices, 64u);
+    if (Required <= BonePaletteCapacity && BonePaletteBuffers[0].IsValid()) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureBonePaletteCapacity::Grow");
+    if (BonePaletteBuffers[0].IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    const usize NewCap = std::max<usize>(Required * 2ULL, 512ULL);
+    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+        if (BonePaletteBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+            RhiDevice.UnregisterBindlessStorageBuffer(BonePaletteBindless[Slot]);
+            BonePaletteBindless[Slot] = rhi::Device::InvalidBindlessIndex;
+        }
+        if (BonePaletteBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(BonePaletteBuffers[Slot]);
+        }
+        BonePaletteBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewCap * sizeof(core::Mat4),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "PbrBonePaletteBuffer",
+            }
+        );
+        if (!BonePaletteBuffers[Slot].IsValid()) {
+            return false;
+        }
+        BonePaletteBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(BonePaletteBuffers[Slot]);
+    }
+    BonePaletteCapacity = NewCap;
+    return true;
+}
+
+bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
+    const usize Required = std::max<usize>(NeededChannels, 64u);
+    if (Required <= ActiveMorphCapacity && ActiveMorphBuffers[0].IsValid()) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureActiveMorphCapacity::Grow");
+    if (ActiveMorphBuffers[0].IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    const usize NewCap = std::max<usize>(Required * 2ULL, 256ULL);
+    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+        if (ActiveMorphBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
+            RhiDevice.UnregisterBindlessStorageBuffer(ActiveMorphBindless[Slot]);
+            ActiveMorphBindless[Slot] = rhi::Device::InvalidBindlessIndex;
+        }
+        if (ActiveMorphBuffers[Slot].IsValid()) {
+            RhiDevice.DestroyBuffer(ActiveMorphBuffers[Slot]);
+        }
+        ActiveMorphBuffers[Slot] = RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = NewCap * sizeof(GpuActiveMorphChannel),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::CpuToGpu,
+                .DebugName = "PbrActiveMorphBuffer",
+            }
+        );
+        if (!ActiveMorphBuffers[Slot].IsValid()) {
+            return false;
+        }
+        ActiveMorphBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(ActiveMorphBuffers[Slot]);
+    }
+    ActiveMorphCapacity = NewCap;
+    return true;
+}
+
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
+    NewViewW = std::max(1u, NewViewW);
+    NewViewH = std::max(1u, NewViewH);
+    if (HdrSceneColor.IsValid() && ViewportWidth == NewViewW && ViewportHeight == NewViewH) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::RecreateViewportTargets");
+
+    if (ViewportColor.IsValid() || HdrSceneColor.IsValid()) {
+        RhiDevice.WaitIdle();
+    }
+    // Keep ViewportColorBindless stable across docked viewport resizes so UI draw commands
+    // recorded during RenderSync never sample a swapped Bindless slot.
+    if (ViewportColor.IsValid()) {
+        RhiDevice.DestroyTexture(ViewportColor);
+        ViewportColor = {};
+    }
+    if (ViewportDepth.IsValid()) {
+        RhiDevice.DestroyTexture(ViewportDepth);
+        ViewportDepth = {};
+    }
+    UnregisterAndDestroyTexture(HdrSceneColor, HdrSceneBindless);
+    UnregisterAndDestroyTexture(VelocityTexture, VelocityBindless);
+    UnregisterAndDestroyTexture(LdrPostTemporary, LdrPostTemporaryBindless);
+    UnregisterAndDestroyTexture(SelectionMaskTexture, SelectionMaskBindless);
+    UnregisterAndDestroyTexture(ParticleReactiveTexture, ParticleReactiveBindless);
+    for (u32 Index = 0; Index < 2u; ++Index) {
+        UnregisterAndDestroyTexture(TaaHistory[Index], TaaHistoryBindless[Index]);
+        TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
+    }
+    UnregisterAndDestroyTexture(PrepassDepth, PrepassDepthBindless);
+    for (u32 Index = 0; Index < 2u; ++Index) {
+        UnregisterAndDestroyTexture(ScreenOcclusion[Index], ScreenOcclusionBindless[Index]);
+        ScreenOcclusionStates[Index] = rhi::ResourceState::Undefined;
+    }
+    UnregisterAndDestroyTexture(DofColor, DofColorBindless);
+    UnregisterAndDestroyTexture(MotionBlurColor, MotionBlurColorBindless);
+    DestroyBloomChain(BloomChain);
+    DestroyBloomChain(DiffusionChain);
+    PrepassDepthState = rhi::ResourceState::Undefined;
+    DofColorState = rhi::ResourceState::Undefined;
+    MotionBlurColorState = rhi::ResourceState::Undefined;
+    ViewportColorState = rhi::ResourceState::Undefined;
+    ViewportDepthState = rhi::ResourceState::Undefined;
+    HdrColorState = rhi::ResourceState::Undefined;
+    VelocityState = rhi::ResourceState::Undefined;
+    LdrTemporaryState = rhi::ResourceState::Undefined;
+    SelectionMaskState = rhi::ResourceState::Undefined;
+    ParticleReactiveState = rhi::ResourceState::Undefined;
+    TaaHistoryValid = false;
+    HasPreviousCamera = false;
+
+    ViewportColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage =
+                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferSource,
+            .DebugName = "ViewportColorTarget",
+        }
+    );
+    ViewportDepth = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ViewportDepthTarget",
+        }
+    );
+    if (ViewportDepthBindless == rhi::Device::InvalidBindlessIndex) {
+        ViewportDepthBindless = RhiDevice.RegisterBindlessTexture(ViewportDepth, NearestClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(ViewportDepthBindless, ViewportDepth, NearestClampSampler);
+    }
+
+    // Optional targets: failure only disables the dependent effect, never the renderer.
+    PrepassDepth = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::D32FloatS8Uint,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "DepthStencilPrepassTarget",
+        }
+    );
+    if (PrepassDepth.IsValid()) {
+        PrepassDepthBindless = RhiDevice.RegisterBindlessTexture(PrepassDepth, NearestClampSampler);
+    }
+    for (u32 Index = 0; Index < 2u; ++Index) {
+        ScreenOcclusion[Index] = RhiDevice.CreateTexture(
+            rhi::TextureDescription{
+                .Width = NewViewW,
+                .Height = NewViewH,
+                .PixelFormat = rhi::Format::RG16Float,
+                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                .DebugName = (Index == 0u) ? "ScreenOcclusionRawTarget" : "ScreenOcclusionTarget",
+            }
+        );
+        if (ScreenOcclusion[Index].IsValid()) {
+            ScreenOcclusionBindless[Index] =
+                RhiDevice.RegisterBindlessTexture(ScreenOcclusion[Index], NearestClampSampler);
+        }
+    }
+    DofColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "BokehDofColorTarget",
+        }
+    );
+    if (DofColor.IsValid()) {
+        DofColorBindless = RhiDevice.RegisterBindlessTexture(DofColor, LinearClampSampler);
+    }
+    MotionBlurColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "MotionBlurColorTarget",
+        }
+    );
+    if (MotionBlurColor.IsValid()) {
+        MotionBlurColorBindless = RhiDevice.RegisterBindlessTexture(MotionBlurColor, LinearClampSampler);
+    }
+    CreateBloomChain(BloomChain, "Bloom", NewViewW, NewViewH);
+    HdrSceneColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "HdrSceneColorTarget",
+        }
+    );
+    VelocityTexture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RG16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "VelocityBufferTarget",
+        }
+    );
+    LdrPostTemporary = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "LdrToneMappedTemporary",
+        }
+    );
+    SelectionMaskTexture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::R8Unorm,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "SelectionMaskTarget",
+        }
+    );
+    ParticleReactiveTexture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = rhi::Format::R8Unorm,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ParticleReactiveTarget",
+        }
+    );
+
+    for (u32 Index = 0; Index < 2u; ++Index) {
+        TaaHistory[Index] = RhiDevice.CreateTexture(
+            rhi::TextureDescription{
+                .Width = NewViewW,
+                .Height = NewViewH,
+                .PixelFormat = rhi::Format::RGBA16Float,
+                .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+                .DebugName = Index == 0u ? "TaaHistoryA" : "TaaHistoryB",
+            }
+        );
+        TaaHistoryBindless[Index] = RhiDevice.RegisterBindlessTexture(TaaHistory[Index], LinearClampSampler);
+    }
+
+    if (ViewportColorBindless == rhi::Device::InvalidBindlessIndex) {
+        ViewportColorBindless = RhiDevice.RegisterBindlessTexture(ViewportColor, LinearClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(ViewportColorBindless, ViewportColor, LinearClampSampler);
+    }
+    HdrSceneBindless = RhiDevice.RegisterBindlessTexture(HdrSceneColor, LinearClampSampler);
+    VelocityBindless = RhiDevice.RegisterBindlessTexture(VelocityTexture, LinearClampSampler);
+    LdrPostTemporaryBindless = RhiDevice.RegisterBindlessTexture(LdrPostTemporary, LinearClampSampler);
+    SelectionMaskBindless = RhiDevice.RegisterBindlessTexture(SelectionMaskTexture, LinearClampSampler);
+    ParticleReactiveBindless = RhiDevice.RegisterBindlessTexture(ParticleReactiveTexture, LinearClampSampler);
+
+    ViewportWidth = NewViewW;
+    ViewportHeight = NewViewH;
+
+    return ViewportColor.IsValid() && ViewportDepth.IsValid() && HdrSceneColor.IsValid() && VelocityTexture.IsValid() &&
+        LdrPostTemporary.IsValid() && SelectionMaskTexture.IsValid() && ParticleReactiveTexture.IsValid() &&
+        TaaHistory[0].IsValid() && TaaHistory[1].IsValid();
+}
+
+bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
+    if (NewWidth == 0 || NewHeight == 0) {
+        return false;
+    }
+    if (SceneColor.IsValid() && TargetWidth == NewWidth && TargetHeight == NewHeight) {
+        return true;
+    }
+
+    RhiDevice.WaitIdle();
+    if (SceneColor.IsValid()) {
+        RhiDevice.DestroyTexture(SceneColor);
+        SceneColor = {};
+    }
+    if (SceneDepth.IsValid()) {
+        RhiDevice.DestroyTexture(SceneDepth);
+        SceneDepth = {};
+    }
+    if (ReadbackBuffer.IsValid()) {
+        RhiDevice.DestroyBuffer(ReadbackBuffer);
+        ReadbackBuffer = {};
+    }
+    SceneColorState = rhi::ResourceState::Undefined;
+    SceneDepthState = rhi::ResourceState::Undefined;
+
+    SceneColor = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewWidth,
+            .Height = NewHeight,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage =
+                rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSource | rhi::TextureUsage::Sampled,
+            .DebugName = "SceneColorTarget",
+        }
+    );
+    SceneDepth = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewWidth,
+            .Height = NewHeight,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "SceneDepthTarget",
+        }
+    );
+    if (SceneDepthBindless == rhi::Device::InvalidBindlessIndex) {
+        SceneDepthBindless = RhiDevice.RegisterBindlessTexture(SceneDepth, NearestClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(SceneDepthBindless, SceneDepth, NearestClampSampler);
+    }
+    if (SceneColorBindless == rhi::Device::InvalidBindlessIndex) {
+        SceneColorBindless = RhiDevice.RegisterBindlessTexture(SceneColor, LinearClampSampler);
+    } else {
+        RhiDevice.UpdateBindlessTexture(SceneColorBindless, SceneColor, LinearClampSampler);
+    }
+
+    const u64 ReadbackBytes = static_cast<u64>(NewWidth) * static_cast<u64>(NewHeight) * 4ULL;
+    ReadbackBuffer = RhiDevice.CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = ReadbackBytes,
+            .Usage = rhi::BufferUsage::StagingDestination,
+            .Memory = rhi::MemoryUsage::GpuToCpu,
+            .DebugName = "SceneReadbackBuffer",
+        }
+    );
+
+    TargetWidth = NewWidth;
+    TargetHeight = NewHeight;
+
+    const u32 DesiredViewW =
+        (ViewportCompositionMode && RequestedViewportWidth > 0) ? RequestedViewportWidth : NewWidth;
+    const u32 DesiredViewH =
+        (ViewportCompositionMode && RequestedViewportHeight > 0) ? RequestedViewportHeight : NewHeight;
+    if (!RecreateViewportTargets(DesiredViewW, DesiredViewH)) {
+        return false;
+    }
+
+    return SceneColor.IsValid() && SceneDepth.IsValid() && ReadbackBuffer.IsValid();
+}
+
+bool Renderer::ImplState::EnsureGpuStorageBuffer(
+    rhi::BufferHandle& Buffer,
+    u32& Bindless,
+    usize SizeBytes,
+    const char* Name
+) {
+    if (Buffer.IsValid()) {
+        RhiDevice.WaitIdle();
+        RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
+        RhiDevice.DestroyBuffer(Buffer);
+        Bindless = rhi::Device::InvalidBindlessIndex;
+    }
+    Buffer = RhiDevice.CreateBuffer(
+        rhi::BufferDescription{
+            .SizeBytes = SizeBytes,
+            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
+                rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = rhi::MemoryUsage::GpuOnly,
+            .DebugName = Name,
+        }
+    );
+    if (!Buffer.IsValid()) {
+        return false;
+    }
+    Bindless = RhiDevice.RegisterBindlessStorageBuffer(Buffer);
+    return true;
+}
+
+}  // namespace plana::render

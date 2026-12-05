@@ -440,13 +440,13 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     // 1. Verify cooked official VRoid Studio female humanoid (vroid_sample_a)
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
-    CHECK(VroidPrefab->SkeletonLogicalPath == "vroid_sample_a/skeleton");
-    CHECK(VroidPrefab->AvatarLogicalPath == "vroid_sample_a/avatar");
+    CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
+    CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/avatar");
     CHECK_FALSE(VroidPrefab->Nodes.empty());
 
-    const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("vroid_sample_a/avatar");
+    const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
     REQUIRE(VroidAvatar != nullptr);
     CHECK(VroidAvatar->MappedBoneCount() == 54u);
     CHECK(VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftThumbMetacarpal) >= 0);
@@ -461,7 +461,7 @@ TEST_CASE(
     // Verify all 5 standard humanoid sockets resolved valid joint indices and BackSocket sits
     // behind the spine (-Z in normalized character model space) despite non-identity joint frames.
     const asset::SkeletonLease VroidSkeletonLease =
-        Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
+        Assets.AdoptLease(Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton"));
     const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease);
     REQUIRE(VroidSkeleton != nullptr);
     std::vector<core::Mat4> VroidBindModelMatrices;
@@ -526,13 +526,13 @@ TEST_CASE(
 
     // 2. Verify the MPFB2 53-bone A-pose animation skeleton (mpfb2_human, no meshes): auto-mapping, T-pose delta,
     // and the humanoid clips.
-    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("mpfb2_human");
+    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
-    CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "mpfb2_human/skeleton");
-    CHECK(CookedMpfbPrefab->AvatarLogicalPath == "mpfb2_human/avatar");
+    CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
+    CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/avatar");
     CHECK(CookedMpfbPrefab->Nodes.empty());
 
-    const asset::HumanoidAvatarPtr CookedMpfbAvatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr CookedMpfbAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(CookedMpfbAvatar != nullptr);
     CHECK(CookedMpfbAvatar->MappedBoneCount() == 52u);
     CHECK(CookedMpfbAvatar->HasRequiredHumanoidBones());
@@ -569,7 +569,8 @@ TEST_CASE(
     }
 
     // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
-    const asset::AnimationLease IdleLease = Assets.AdoptLease(Assets.LoadAnimationSync("mpfb2_human/anim_Idle"));
+    const asset::AnimationLease IdleLease =
+        Assets.AdoptLease(Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle"));
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease);
     REQUIRE(IdleClip != nullptr);
     CHECK_FALSE(IdleClip->ChannelTargetNames.empty());
@@ -597,7 +598,7 @@ TEST_CASE(
     }
 
     cooker::GltfCookOptions Options{};
-    Options.LogicalPrefix = "vrm0_unit";
+    Options.LogicalPrefix = "engine://models/vrm0_unit";
     Options.ForceRecook = true;
     const cooker::GltfCookSummary Summary =
         cooker::CookGltfFile(Vrm0Path.string(), CookedOutputDirectory.string(), Options);
@@ -609,14 +610,14 @@ TEST_CASE(
     asset::AssetManager TemporaryAssets;
     REQUIRE(TemporaryAssets.Initialize(TemporaryVfs, Jobs));
 
-    const asset::HumanoidAvatarPtr Vrm0Avatar = TemporaryAssets.FindOrLoadAvatar("vrm0_unit/avatar");
+    const asset::HumanoidAvatarPtr Vrm0Avatar = TemporaryAssets.FindOrLoadAvatar("engine://models/vrm0_unit/avatar");
     REQUIRE(Vrm0Avatar != nullptr);
     CHECK(Vrm0Avatar->HasRequiredHumanoidBones());
     CHECK(Vrm0Avatar->NormalizedFromNegativeZ);
 
     // Verify 180-degree Y normalization flipped LeftUpperArm from -X (VRM 0.x -Z space) to +X!
     const asset::SkeletonLease Vrm0SkeletonLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadSkeletonSync("vrm0_unit/skeleton"));
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadSkeletonSync("engine://models/vrm0_unit/skeleton"));
     const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.GetSkeleton(Vrm0SkeletonLease);
     REQUIRE(Vrm0Skeleton != nullptr);
     std::vector<core::Mat4> BindModelMatrices;
@@ -633,7 +634,7 @@ TEST_CASE(
     CHECK(Vrm0Happy->MorphBinds[0].MorphTargetIndex == 0);
 
     const asset::MaterialLease Vrm0MaterialLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadMaterialSync("vrm0_unit/mat_0"));
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadMaterialSync("engine://models/vrm0_unit/mat_0"));
     const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease);
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
@@ -641,7 +642,7 @@ TEST_CASE(
     // Verify a glTF morph `weights` animation channel cooks into a MorphWeights channel on the mesh, one value per
     // morph target, keeping its keys.
     const asset::AnimationLease MorphClipLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadAnimationSync("vrm0_unit/anim_FaceSmilePulse"));
+        TemporaryAssets.AdoptLease(TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse"));
     const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease);
     REQUIRE(MorphClip != nullptr);
     bool SawMorphChannel = false;
@@ -782,10 +783,10 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
 
     // Standard mannequin (ual_mannequin, Quaternius UAL1, UE bone names): stands on Y = 0, 1.75 m tall (built by
     // scripts/build_ual_mannequin.py).
-    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("ual_mannequin/avatar");
+    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/ual_mannequin/avatar");
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");
-    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("ual_mannequin/mesh_0"));
+    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0"));
     const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease);
     REQUIRE(Mesh != nullptr);
     CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
@@ -795,16 +796,19 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
     CHECK(std::abs(HeightM - 1.75f) < 0.02f);
 
     // Animation skeleton (mpfb2_human, MPFB2 rig): holds the clips and no meshes, so it is never a second mannequin.
-    const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
-    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("mpfb2_human");
+    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 
     // Base clip set.
     for (const char* Clip :
-         {"mpfb2_human/anim_Idle", "mpfb2_human/anim_WalkFwd", "mpfb2_human/anim_RunFwd", "mpfb2_human/anim_Jump"}) {
+         {"engine://models/mpfb2_human/anim_Idle",
+          "engine://models/mpfb2_human/anim_WalkFwd",
+          "engine://models/mpfb2_human/anim_RunFwd",
+          "engine://models/mpfb2_human/anim_Jump"}) {
         INFO("clip " << Clip);
         const asset::AnimationAssetHandle ClipHandle = Assets.LoadAnimationSync(Clip);
         CHECK(ClipHandle.IsValid());

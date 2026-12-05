@@ -38,7 +38,7 @@ try {
     }
 
     Write-Host "[fetch_sponza] Cooking Sponza.gltf into $CookedOutDir..." -ForegroundColor Cyan
-    & $CookerExe --input $GltfFile --output $CookedOutDir --prefix "sponza"
+    & $CookerExe --input $GltfFile --output $CookedOutDir --prefix "engine://models/sponza"
     if ($LASTEXITCODE -ne 0) {
         throw "plana_cooker failed with exit code $LASTEXITCODE"
     }
@@ -106,7 +106,7 @@ try {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
-          "mesh_asset_path": "sponza",
+          "mesh_asset_path": "engine://models/sponza",
           "shading_override": "FromMaterial",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],

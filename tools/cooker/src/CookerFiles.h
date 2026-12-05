@@ -22,8 +22,15 @@ using platform::PathToUtf8;
 using platform::Utf8ToPath;
 using platform::WriteFileAtomic;
 
-// Logical key prefix of a cooked model: Requested with '\\' turned into '/' and trailing '/' removed, or
-// "models/<file stem>" when Requested is empty. The glTF cooker names the model's assets with it and the VMD cooker
+// True when Key names its content root ("engine://..." or "game://..."). Every cooked asset key does; the cookers
+// refuse any other prefix or key.
+[[nodiscard]] bool HasContentRoot(std::string_view Key) noexcept;
+
+// The error for a --prefix / logical key that does not name its content root.
+[[nodiscard]] std::string MissingContentRootError(std::string_view Key);
+
+// Logical key prefix of a cooked model: Requested with trailing '/' removed, or "engine://models/<file stem>" when
+// Requested is empty. The glTF cooker names the model's assets with it and the VMD cooker
 // finds the model's meshes with it, so both must resolve it the same way.
 [[nodiscard]] std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath);
 

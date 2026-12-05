@@ -28,10 +28,11 @@ std::string GetCookerUsageText() {
            "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
-           "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>, music/<stem> for audio,\n"
-           "                             motions/<stem> for .vmd, textures/<stem> for an image)\n"
+           "  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<stem>,\n"
+           "                             engine://music/<stem> for audio, engine://motions/<stem> for .vmd,\n"
+           "                             engine://textures/<stem> for an image)\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/convert_pmx_to_gltf.py\n"
-           "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: models/<model stem>)\n"
+           "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model stem>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
@@ -176,7 +177,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
 
     const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
 
-    // A single audio source becomes a .paudio stream keyed by --prefix (default music/<stem>).
+    // A single audio source becomes a .paudio stream keyed by --prefix (default engine://music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
         AudioCookOptions AudioOptions{};
         AudioOptions.ForceRecook = Parsed.Options.ForceRecook;
@@ -211,7 +212,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
         }
         return 0;
     }
-    // A single image becomes a color texture keyed by --prefix (default textures/<stem>).
+    // A single image becomes a color texture keyed by --prefix (default engine://textures/<stem>).
     if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
         return RunImageCook(Parsed.Options, InPath);
     }
@@ -312,7 +313,7 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             RelativePath.replace_extension();
             const std::string RelativeNoExtension = PathToUtf8(RelativePath);
             const std::string BasePrefix =
-                Parsed.Options.LogicalPrefix.empty() ? std::string("models") : Parsed.Options.LogicalPrefix;
+                Parsed.Options.LogicalPrefix.empty() ? std::string("engine://models") : Parsed.Options.LogicalPrefix;
             Options.LogicalPrefix = BasePrefix;
             Options.LogicalPrefix += '/';
             Options.LogicalPrefix += RelativeNoExtension;
