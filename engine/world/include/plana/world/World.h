@@ -258,7 +258,7 @@ public:
     // The entity's component, added with default values first when it has none (an existing one is kept as is).
     template <ReflectableComponent ComponentType>
     ComponentType& GetOrAdd(EntityId Entity) {
-        if (ComponentType* Existing = TryGet<ComponentType>(Entity)) {
+        if (auto* Existing = TryGet<ComponentType>(Entity)) {
             RecordTypedWrite<ComponentType>();
             return *Existing;
         }
