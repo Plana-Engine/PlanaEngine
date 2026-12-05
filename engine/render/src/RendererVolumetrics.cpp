@@ -105,10 +105,10 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     const bool SameLayout =
         FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} && FogHistoryDepthParams == DepthParams;
     bool HistoryValid = FogHistoryValid && SameLayout && HasPreviousCamera && Fog.TemporalBlend > 0.0f;
-    // StableFroxels: a light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
+    // A light switched, flashed or dimmed this frame (a stage cue) drops the history outright.
     // The neighborhood clamp alone leaves a tail where the beam's spatial gradient widens the clamp box.
     const f32 LightChange = FogLightChange(Fog);
-    if (Fog.StableFroxels && LightChange > FogLightResetThreshold) {
+    if (LightChange > FogLightResetThreshold) {
         HistoryValid = false;
     }
 
@@ -143,11 +143,8 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         core::Vec4{Fog.AmbientRadiance, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
     CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
     CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
-    if (Fog.StableFroxels) {
-        CpuFogParams.Flags |= FogFlagStableFroxels;
-        if (Fog.TemporalBlend > 0.0f) {
-            CpuFogParams.Flags |= FogFlagXyJitter;
-        }
+    if (Fog.TemporalBlend > 0.0f) {
+        CpuFogParams.Flags |= FogFlagXyJitter;
     }
     CpuFogParams.FrameIndex = static_cast<u32>(TemporalFrame() & 0xFFFFFFFFULL);
     if (!FogParamsRing.Ensure(RhiDevice, sizeof(GpuFogParams), "FogParams")) {
@@ -194,10 +191,8 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         FogPush.ScatterPreviousBindless = FogScatterBindless[PreviousIndex];
         FogPush.IntegratedBindless = FogIntegratedBindless;
         FogPush.DepthTextureBindless = FogDepthBindless;
-        const bool StableFroxels = (FogParams.Flags & FogFlagStableFroxels) != 0u;
-        FogPush.RawBindless = StableFroxels ? FogRawBindless : rhi::Device::InvalidBindlessIndex;
-        const RenderGraphBufferHandle RenderGraphFogRaw =
-            StableFroxels ? Graph.ImportBuffer("FogRaw", this->FogRaw, FogRawState) : RenderGraphBufferHandle{};
+        FogPush.RawBindless = FogRawBindless;
+        const RenderGraphBufferHandle RenderGraphFogRaw = Graph.ImportBuffer("FogRaw", this->FogRaw, FogRawState);
         const u32 GridX = FogParams.GridX;
         const u32 GridY = FogParams.GridY;
         const u32 GridZ = FogParams.GridZ;
@@ -211,12 +206,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 if (RenderGraphLocalShadowAtlas.IsValid()) {
                     Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
                 }
-                if (StableFroxels) {
-                    Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
-                } else {
-                    Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
-                    Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
-                }
+                Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
             },
             [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
                 PassCommand.BindComputePipeline(Pipelines.FogInjectPipeline);
@@ -224,25 +214,23 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
             }
         );
-        // StableFroxels: blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
-        if (StableFroxels) {
-            Graph.AddPass(
-                "FogTemporalPass",
-                [&](RenderGraph::PassBuilder& Builder) {
-                    Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogRaw, rhi::ResourceState::ShaderRead);
-                    Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
-                    Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
-                },
-                [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
-                    PassCommand.BindComputePipeline(Pipelines.FogTemporalPipeline);
-                    PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
-                    PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
-                }
-            );
-            FogRawState = rhi::ResourceState::ShaderRead;
-        }
+        // Blend the reprojected history, clamped to the raw neighborhood, into the current froxels.
+        Graph.AddPass(
+            "FogTemporalPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogRaw, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
+                Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
+            },
+            [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
+                PassCommand.BindComputePipeline(Pipelines.FogTemporalPipeline);
+                PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
+            }
+        );
+        FogRawState = rhi::ResourceState::ShaderRead;
         Graph.AddPass(
             "FogIntegratePass",
             [&](RenderGraph::PassBuilder& Builder) {

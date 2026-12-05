@@ -31,7 +31,6 @@
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ParticleSlots.h"
-#include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ShaderInterop.h"
@@ -56,9 +55,8 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 }
 
 // GpuFogParams.Flags bits above the beam method (keep in sync with Volumetrics.slang).
-inline constexpr u32 FogFlagStableFroxels = 1u << 2u;
-inline constexpr u32 FogFlagXyJitter = 1u << 3u;
-// StableFroxels: a frame whose lights' fog in-scatter changed by more than this fraction drops the froxel history.
+inline constexpr u32 FogFlagXyJitter = 1u << 2u;
+// A frame whose lights' fog in-scatter changed by more than this fraction drops the froxel history.
 // Smooth fades and sweeps stay well below it per frame and keep the temporal accumulation.
 inline constexpr f32 FogLightResetThreshold = 0.1f;
 
@@ -93,8 +91,6 @@ struct SelectedOutlineDrawItem {
     core::Vec2 UvScale{1.0f, 1.0f};
     f32 TintAlpha = 1.0f;
     u32 InstanceIndex = 0;
-    bool UsePbrInstance = false;
-    bool UseMaterialAlphaMask = false;
 };
 
 struct TransparentDrawItem {
@@ -118,34 +114,6 @@ struct TransparentDrawItem {
         }
     }
     return true;
-}
-
-inline u32 PackColorRgba8(const core::Vec4& Color) noexcept {
-    const auto ClampByte = [](f32 Value) -> u32 {
-        const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
-        return static_cast<u32>(std::lround(Clamped * 255.0f));
-    };
-    return (ClampByte(Color.x) << 0u) | (ClampByte(Color.y) << 8u) | (ClampByte(Color.z) << 16u) |
-        (ClampByte(Color.w) << 24u);
-}
-
-// LitCube.slang draw flag bits (DrawFlagSampleTexture / DrawFlagMultiplyPalette there).
-inline constexpr u32 DrawFlagSampleTexture = 1u;
-inline constexpr u32 DrawFlagMultiplyPalette = 2u;
-
-// UseBindlessChecker turns on both the checker texture and the palette multiply; bits 8+ carry a non-default UV
-// scale.
-inline u32 PackDrawFlags(bool UseBindlessChecker, const core::Vec2& UvScale) noexcept {
-    u32 Result = UseBindlessChecker ? (DrawFlagSampleTexture | DrawFlagMultiplyPalette) : 0u;
-    const bool DefaultUv = (std::abs(UvScale.x - 1.0f) < 1e-4f) && (std::abs(UvScale.y - 1.0f) < 1e-4f);
-    if (!DefaultUv) {
-        const auto Quantize = [](f32 Value) -> u32 {
-            const f32 Scaled = std::clamp(Value * 16.0f, 1.0f, 4095.0f);
-            return static_cast<u32>(std::lround(Scaled)) & 0xFFFu;
-        };
-        Result |= (Quantize(UvScale.x) << 8u) | (Quantize(UvScale.y) << 20u);
-    }
-    return Result;
 }
 
 inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
@@ -290,13 +258,7 @@ inline std::filesystem::path ResolveShaderDirectory(const std::string& Configure
     };
 
     for (const auto& Directory : Candidates) {
-        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec) &&
-            std::filesystem::exists(Directory / "PbrLit.slang", Ec)) {
-            return Directory;
-        }
-    }
-    for (const auto& Directory : Candidates) {
-        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec)) {
+        if (!Directory.empty() && std::filesystem::exists(Directory / "PbrCommon.slang", Ec)) {
             return Directory;
         }
     }
@@ -611,22 +573,10 @@ struct Renderer::ImplState {
     ReflectionProbeState Probes{};
 
     // Samplers
-    rhi::SamplerHandle NearestRepeatSampler{};
     rhi::SamplerHandle MaterialAnisotropySampler{};
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
-
-    // Procedural triangle / cube resources (kept bit-exact for the triangle and cube golden tests)
-    rhi::BufferHandle TriangleVertexBuffer{};
-
-    ProceduralGeometryAtlas GeometryAtlas{};
-    rhi::BufferHandle MeshVertexBuffer{};
-    rhi::BufferHandle MeshIndexBuffer{};
-    rhi::TextureHandle CheckerTexture{};
-    rhi::BufferHandle PaletteStorageBuffer{};
-    u32 CheckerBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 PaletteBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     // Debug Line pipelines & buffers
     std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
@@ -735,7 +685,7 @@ struct Renderer::ImplState {
     rhi::BufferHandle FogIntegrated{};
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
-    // StableFroxels: raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
+    // Raw (unfiltered) injection, read by the temporal pass as the neighborhood for the clamp.
     rhi::BufferHandle FogRaw{};
     u32 FogRawBindless = rhi::Device::InvalidBindlessIndex;
     rhi::ResourceState FogRawState = rhi::ResourceState::Undefined;
@@ -792,7 +742,7 @@ struct Renderer::ImplState {
     u32 FogCurrentIndex = 0;
     bool FogActive = false;
     bool FogHistoryValid = false;
-    // StableFroxels: in-scatter weight of the sun and each local light last frame (FogLightChange).
+    // In-scatter weight of the sun and each local light last frame (FogLightChange).
     std::vector<f32> FogLightSignature;
     core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
@@ -1018,8 +968,6 @@ struct Renderer::ImplState {
     // Per-frame values RenderFrame's stages share (one instance per RenderFrame call).
     struct FrameState {
         bool DoCapture{false};
-        DemoSceneKind Mode{};
-        bool UsePbr{false};
         u32 DepthLineVertexCount{0};
         u32 OverlayLineVertexCount{0};
         std::vector<DebugLineGpuVertex> DepthVertices{};
@@ -1134,8 +1082,6 @@ struct Renderer::ImplState {
     // // local lights) into this frame's ring buffers.
     void UploadInstanceBuffers(const FrameState& F);
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
-    // Triangle / LitCube scene without the PBR pipeline (bit-exact with the Triangle and LitCube goldens).
-    void AddUnlitDemoScenePasses(FrameState& F);
     // Imports the PBR frame resources into the render graph and records the frame stats.
     void ImportPbrResources(FrameState& F);
     // Pass 1-2: reset the indirect draw counts, then GPU frustum culling (CSM cascades, main view, local shadow tiles).

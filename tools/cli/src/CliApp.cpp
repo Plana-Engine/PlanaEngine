@@ -127,8 +127,7 @@ std::string GetUsageText() {
            "  --render                   Enable Vulkan 1.3 offscreen rendering in headless mode\n"
            "  --no-render                Disable GPU rendering subsystem\n"
            "  --no-validation            Disable Vulkan Validation Layers\n"
-           "  --scene <NAME|PATH>        'cube' (default), 'triangle', 'empty', 'sandbox', or "
-           ".scene.json\n"
+           "  --scene <NAME|PATH>        'empty' (default), 'sandbox', or .scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
            "  --capture-dir <DIR>        Directory behind the writable 'captures' VFS mount\n"
            "                             (agent render.capture output; default <repo>/scratch/captures)\n"
@@ -241,26 +240,11 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
-            Result.Options.SceneExplicit = true;
-            if (Value == "cube") {
-                Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
-                Result.Options.StartEmptyWorldScene = false;
-                Result.Options.SceneFilePath.clear();
-            } else if (Value == "triangle") {
-                Result.Options.DemoScene = render::DemoSceneKind::Triangle;
-                Result.Options.StartEmptyWorldScene = false;
-                Result.Options.SceneFilePath.clear();
-            } else if (Value == "empty") {
-                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
-                Result.Options.StartEmptyWorldScene = true;
+            if (Value == "empty") {
                 Result.Options.SceneFilePath.clear();
             } else if (Value == "sandbox") {
-                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
-                Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath = "engine://scenes/default_sandbox.scene.json";
             } else if (Value.ends_with(".json")) {
-                Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
-                Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath = std::string(Value);
             } else {
                 Result.Ok = false;
@@ -406,12 +390,6 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
         if (Result.Options.Mode == runtime::RuntimeMode::Window && !Result.Options.WindowSizeExplicit) {
             Result.Options.Maximized = true;
-        }
-        if (!Result.Options.SceneExplicit) {
-            // DevTools opens on an empty world; scenes are picked from "Scene > Load Scene" or via --scene.
-            Result.Options.DemoScene = render::DemoSceneKind::WorldScene;
-            Result.Options.StartEmptyWorldScene = true;
-            Result.Options.SceneFilePath.clear();
         }
     }
 
@@ -579,7 +557,6 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.Mode = Parsed.Options.Mode;
     Config.Graphics = Parsed.Options.Graphics;
     Config.EnableGpuValidation = Parsed.Options.EnableValidation;
-    Config.DemoScene = Parsed.Options.DemoScene;
     Config.ContentRootDirectory = Parsed.Options.ContentRootDirectory;
     Config.InitialScenePath = Parsed.Options.SceneFilePath;
     Config.CaptureDirectory = Parsed.Options.CaptureDirectory;
@@ -605,7 +582,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         return 1;
     }
 
-    if (Parsed.Options.StartEmptyWorldScene) {
+    if (Parsed.Options.SceneFilePath.empty()) {
         EngineRuntime.ClearWorldScene("empty");
     }
 

@@ -31,7 +31,6 @@ using namespace plana;
     Config.InstanceName = "plana-audio-clock-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;

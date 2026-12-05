@@ -41,7 +41,6 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/") + std::string(SceneName) + ".scene.json";
     Config.Window.Width = Width;

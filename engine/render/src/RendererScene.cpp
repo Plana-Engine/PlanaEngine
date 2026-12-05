@@ -349,8 +349,6 @@ void Renderer::ImplState::AppendObjectInstances(
                     .UvScale = Object.UvScale,
                     .TintAlpha = Object.TintColor.w,
                     .InstanceIndex = CurrentInstanceIndex,
-                    .UsePbrInstance = true,
-                    .UseMaterialAlphaMask = true,
                 }
             );
         }

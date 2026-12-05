@@ -34,7 +34,6 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
     Self->Particles.Clear();
     Self->InputActions.SetActiveContext("Default");
     Self->SceneEdits.Clear();
-    SetSceneMode(render::DemoSceneKind::WorldScene);
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();
@@ -166,7 +165,6 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
-    SetSceneMode(render::DemoSceneKind::WorldScene);
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {

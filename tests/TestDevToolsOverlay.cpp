@@ -43,7 +43,6 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
@@ -185,7 +184,6 @@ TEST_CASE("plana::devtools starts with a glyph font merged into the default UI f
     Config.InstanceName = "plana-devtools-font-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 640;
@@ -210,7 +208,6 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath.clear();
     Config.Window.Width = 320;
@@ -297,7 +294,6 @@ plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceN
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 1280;

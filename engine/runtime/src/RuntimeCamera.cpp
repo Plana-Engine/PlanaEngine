@@ -86,10 +86,6 @@ void Runtime::UpdateCameraFocus(f32 DeltaSec) {
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
-    if (Self->Config.DemoScene != render::DemoSceneKind::WorldScene) {
-        return;
-    }
-
     // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
     // data-driven "FreeCamera" input context (content/config/input_bindings.json, Hot Reload).
     const bool RightMouseHeld = Self->InputActions.IsContextActionDown("FreeCamera", "look", Input);

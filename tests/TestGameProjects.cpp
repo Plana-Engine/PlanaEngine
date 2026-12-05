@@ -81,7 +81,6 @@ namespace {
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = ScenePath.generic_string();
     Config.DeterministicClock = true;
@@ -169,8 +168,6 @@ TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a 
         CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Window);
         CHECK(Parsed.Options.Maximized);
         CHECK_FALSE(Parsed.Options.LaunchDevTools);
-        CHECK(Parsed.Options.DemoScene == plana::render::DemoSceneKind::WorldScene);
-        CHECK(Parsed.Options.StartEmptyWorldScene);
         CHECK(Parsed.Options.SceneFilePath.empty());
         CHECK(Parsed.Options.Frames == 0u);
     }
@@ -183,13 +180,13 @@ TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a 
     }
     SECTION("each option has one spelling") {
         for (const std::vector<std::string_view>& Args : std::vector<std::vector<std::string_view>>{
-                 {"--scene", "rotating_cube"},
-                 {"--scene", "tri"},
+                 {"--scene", "cube"},
+                 {"--scene", "triangle"},
                  {"--json"},
              }) {
             CHECK_FALSE(plana::cli::ParseArgs(Args).Ok);
         }
-        const std::vector<std::string_view> Canonical{"--scene", "triangle", "--inspect"};
+        const std::vector<std::string_view> Canonical{"--scene", "empty", "--inspect"};
         CHECK(plana::cli::ParseArgs(Canonical).Ok);
     }
 }
