@@ -143,7 +143,7 @@ flowchart TD
 | `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host, offline movie output |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
@@ -305,6 +305,7 @@ flowchart TD
 - **시각 검증 파이프라인** `[완료 M1]`: 지정된 테스트 씬을 Headless로 렌더링해 PNG(`lodepng`)로 저장하고(필요 시 추후 HDR 버퍼 검증용 EXR 확장), 기준 이미지(Golden Image)와의 RMSE/SSIM 차이를 계산해 CI에서 자동 판정합니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 `content/scenes/`가 아니라 [tests/scenes/](../tests/scenes)에 둡니다. 런처와 DevTools 씬 목록에 나오지 않고, 테스트는 `PLANA_TEST_SCENE_DIR`로 물리 경로를 넘겨 엽니다. 엔진 씬과 같은 규칙(접두어, `game://` 금지, 정규 JSON, 시스템 접근 감사)을 적용받습니다. `content/scenes/`에는 사람이 열어 보는 씬(`default_sandbox`, look-dev)만 둡니다.
 - **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG(창에서 `PrtScr` 키, 에이전트 `render.capture`, `plana --capture`)에는 화면을 다시 띄우는 데 필요한 정보가 PNG `iTXt` 청크 `plana_capture`(`render::CaptureMetadataPngKey`)에 UTF-8 JSON으로 들어갑니다. 이미지 위에 글자를 찍지 않으므로 화면은 그대로이고, 형식은 `Runtime::BuildCaptureMetadata`가 정합니다(`version`, 뜻이 바뀌면 `runtime::CaptureMetadataVersion`을 올림): `build`(빌드한 git 커밋, 커밋 안 된 변경 여부 `dirty`, 빌드 구성 `Debug`/`Release`; `core::GetBuildInfo`, 빌드마다 `cmake/WriteBuildCommit.cmake`가 갱신), `game_module`, `scene`(불러온 씬 경로), `frame`·`sim_tick`·`sim_paused`, `camera`(렌더에 쓰인 카메라의 `uuid`·`name`과 직렬화된 `Transform`·`Camera` 컴포넌트), `timelines`(각 타임라인 `uuid`·`time_sec`·`playing`), `tuning.engine`(톤매퍼 `tone_mapper`, Visualization mode `visualization_mode`, 노출, AA 등 엔진 Tuning 전체), 그리고 파일에 없는 실행 중 변경의 개수(`unsaved_scene_edit_entities`, `material_overrides`). 에이전트는 `capture.read`(`capture_read`)로 내용을 읽고, `capture.restore`(`capture_restore`)로 같은 화면을 다시 만듭니다: 씬을 다시 불러오고(`load_scene=false`면 지금 씬 유지) → 엔진 Tuning 적용 → 타임라인을 찍힌 시간으로 seek 후 일시정지(클립이 로드될 때까지 최대 120프레임 진행) → 마지막으로 카메라를 옮깁니다. 복원은 실행 중 상태일 뿐이라 `scene.save` 변경 세트에 기록되지 않습니다. 응답의 `same_commit`·`same_config`로 같은 코드·빌드인지 확인하고, 물리·SpringBone 상태, `material.patch` 값, 저장 안 한 엔티티 편집은 되살리지 않고 `warnings`로만 알립니다. 엔진 없이 읽을 때는 `python scripts/capture_info.py <png>`를 씁니다. 창 모드(일반·DevTools)에서 `PrtScr`을 누르면 다음 프레임 경계에서 지금 화면을 오프스크린으로 다시 그려(UI 제외) `captures/screenshot_<로컬 시각>.png`(기본 `scratch/captures/`)로 저장하고 클립보드에도 복사합니다(Windows는 비트맵 `CF_DIB`, 다른 OS는 `image/png`도 제공; `tools/cli` `ScreenshotKey`). Windows 11에서 `PrtScr`이 캡처 도구를 열도록 설정돼 있으면 OS가 키를 가로채므로 설정 > 접근성 > 키보드의 "Print Screen 키를 사용하여 화면 캡처 열기"를 꺼야 엔진에 키가 옵니다.
+- **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`(게임 실행 파일도 같음)은 Headless + 렌더링 + 결정적 클럭으로 실행해 한 프레임에 고정 틱 하나씩 진행하며, 렌더한 프레임을 모두 읽어 `<DIR>/frame_000000.png`…로 저장하고, 같은 틱이 믹싱한 소리를 `audio.wav`(16비트 PCM, 엔진 샘플레이트·채널)로, 프레임 수·프레임레이트·크기를 `movie.json`으로 씁니다(`tools/cli` `MovieWriter`). 실시간이 아니라 기계 속도와 무관하게 프레임이 빠지지 않고, 프레임마다 정확히 한 프레임 길이의 소리를 꺼내므로(일시정지·슬로모로 덜 믹싱된 틱은 무음으로 채움) 소리와 화면이 어긋나지 않으며, GPU 없는 CI(Lavapipe)에서도 돕니다. `--frames` 기본값은 900(60 Hz로 15초), `--warmup-frames`는 진행·렌더하되 저장하지 않으며(노출·히스토리 안정) 그 소리도 버립니다. 이미 파일이 있는 폴더는 거부합니다. 첫 프레임 PNG에만 캡처 메타데이터가 들어가고 `movie.json`에도 같은 내용이 있습니다. `--rpc`/`--script` 명령(타임라인 재생, 카메라 등)은 첫 프레임 전에 실행됩니다. MP4는 `python scripts/encode_movie.py <DIR>`(ffmpeg H.264 + AAC, 기본 출력 `<DIR>.mp4`)로 만듭니다. 런타임 쪽은 `RuntimeConfig::EnableFrameReadback`(프레임마다 GPU를 기다려 읽기 버퍼에 복사)만 씁니다. 실시간 끊김을 보는 녹화는 `scripts/record_realtime.ps1`입니다.
 
 ---
 
@@ -342,6 +343,10 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 # Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
+
+# Offline movie (deterministic clock, every frame + exact audio, no GPU needed on CI) -> scratch/video/<name>/ frames + audio.wav, then MP4 (needs ffmpeg)
+.\build\windows-debug\bin\plana.exe --scene tests/scenes/m8_stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
+python scripts/encode_movie.py scratch/video/stage_clip
 
 # Real-time window recording with system audio -> scratch/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/m8_stage_timeline.scene.json

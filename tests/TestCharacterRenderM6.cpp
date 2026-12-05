@@ -12,6 +12,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -706,7 +707,7 @@ TEST_CASE("M6 RHI exposes the combined depth/stencil format and stencil pipeline
     CHECK(rhi::IsDepthFormat(rhi::Format::D32FloatS8Uint));
     CHECK(rhi::HasStencilAspect(rhi::Format::D32FloatS8Uint));
     CHECK_FALSE(rhi::HasStencilAspect(rhi::Format::D32Float));
-    CHECK(std::string_view(rhi::FormatToString(rhi::Format::D32FloatS8Uint)) == "D32FloatS8Uint");
+    CHECK(plana::core::EnumName(rhi::Format::D32FloatS8Uint) == "D32FloatS8Uint");
 
     const rhi::GraphicsPipelineDescription Default{};
     CHECK_FALSE(Default.Stencil.Enable);

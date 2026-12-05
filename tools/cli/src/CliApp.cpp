@@ -17,6 +17,7 @@
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/McpServerBridge.h"
+#include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
@@ -111,6 +112,31 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
     return CheckSingle(Response);
 }
 
+// --write-movie: steps the frames itself instead of Runtime::Run.
+int RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
+    const MovieWriteResult Movie = WriteMovie(
+        EngineRuntime,
+        MovieWriteOptions{
+            .Directory = Options.MovieDirectory,
+            .Frames = Options.Frames,
+            .WarmupFrames = Options.WarmupFrames,
+        }
+    );
+    if (!Movie.Ok) {
+        PLANA_LOG_ERROR("CLI", "{}", Movie.ErrorMessage);
+        return 1;
+    }
+    PLANA_LOG_INFO(
+        "CLI",
+        "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
+        Movie.FramesWritten,
+        Movie.AudioFramesWritten,
+        Options.MovieDirectory,
+        Options.MovieDirectory
+    );
+    return 0;
+}
+
 }  // namespace
 
 std::string GetUsageText() {
@@ -138,6 +164,10 @@ std::string GetUsageText() {
            "  --capture <PNG>            Save final rendered frame to PNG (implies --render)\n"
            "  --golden <PNG>             Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
            "  --diff-out <PNG>           Save visual diff heatmap PNG when --golden is used\n"
+           "  --write-movie <DIR>        Offline movie: step the deterministic clock, save every frame as\n"
+           "                             <DIR>/frame_NNNNNN.png + audio.wav + movie.json (implies --render;\n"
+           "                             --frames default 900 = 15 s; --warmup-frames are not saved).\n"
+           "                             MP4: python scripts/encode_movie.py <DIR>\n"
            "  --frames <N>               Execute N frames and exit (default: 1 headless, 0 "
            "window)\n"
            "  --warmup-frames <N>        Run N extra leading frames excluded from timing stats\n"
@@ -269,6 +299,15 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
                 Result.Options.Graphics = runtime::GraphicsMode::Enabled;
             }
+        } else if (Arg == "--write-movie") {
+            const auto Value = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            Result.Options.MovieDirectory = std::string(Value);
+            if (Result.Options.Graphics == runtime::GraphicsMode::Auto) {
+                Result.Options.Graphics = runtime::GraphicsMode::Enabled;
+            }
         } else if (Arg == "--diff-out") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -390,6 +429,26 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
         }
         if (Result.Options.Mode == runtime::RuntimeMode::Window && !Result.Options.WindowSizeExplicit) {
             Result.Options.Maximized = true;
+        }
+    }
+
+    if (!Result.Options.MovieDirectory.empty()) {
+        if (Result.Options.Mode != runtime::RuntimeMode::Headless || Result.Options.LaunchDevTools ||
+            Result.Options.RunMcpStdio || Result.Options.Graphics == runtime::GraphicsMode::Disabled) {
+            Result.Ok = false;
+            Result.ErrorMessage =
+                "--write-movie runs headless with rendering; drop --window, --devtools, --mcp and "
+                "--no-render";
+            return Result;
+        }
+        if (!Result.Options.FramesExplicit) {
+            Result.Options.Frames = DefaultMovieFrames;
+            Result.Options.FramesExplicit = true;
+        }
+        if (Result.Options.Frames == 0u) {
+            Result.Ok = false;
+            Result.ErrorMessage = "--write-movie needs --frames of at least 1";
+            return Result;
         }
     }
 
@@ -574,6 +633,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     Config.MaxFrames = (Parsed.Options.Frames > 0) ? Parsed.Options.Frames + Parsed.Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Parsed.Options.WarmupFrames;
     Config.GameModule = GameModule;
+    Config.EnableFrameReadback = !Parsed.Options.MovieDirectory.empty();
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
@@ -653,6 +713,8 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             agent::AgentDispatcher Dispatcher(EngineRuntime);
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
+        } else if (!Parsed.Options.MovieDirectory.empty()) {
+            ExitCode = RunMovieWrite(EngineRuntime, Parsed.Options);
         } else if (
             Parsed.Options.Frames > 0 || (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())
         ) {
