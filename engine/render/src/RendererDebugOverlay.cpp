@@ -32,9 +32,12 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
     }
 
     // 3. Ensure 2D Overlay dynamic buffer capacity BEFORE BeginFrame
-    HasOverlay = !PendingOverlay.IsEmpty();
+    HasOverlay = !Overlay.PendingOverlay.IsEmpty();
     if (HasOverlay) {
-        if (!EnsureOverlayBufferCapacity(PendingOverlay.Vertices.size(), PendingOverlay.Indices.size())) {
+        if (!EnsureOverlayBufferCapacity(
+                Overlay.PendingOverlay.Vertices.size(),
+                Overlay.PendingOverlay.Indices.size()
+            )) {
             return false;
         }
     }
@@ -52,7 +55,7 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
     rhi::BufferHandle& ActiveOverlayIb = F.ActiveOverlayIb;
 
     if (HasDebugLines) {
-        ActiveLineBuffer = DebugLineBuffers[RingSlot];
+        ActiveLineBuffer = Overlay.DebugLineBuffers[RingSlot];
         if (void* Mapped = RhiDevice.MapBuffer(ActiveLineBuffer); Mapped != nullptr) {
             auto* OutBytes = static_cast<u8*>(Mapped);
             if (!DepthVertices.empty()) {
@@ -70,18 +73,22 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
     }
 
     if (HasOverlay) {
-        ActiveOverlayVb = OverlayVertexBuffers[RingSlot];
-        ActiveOverlayIb = OverlayIndexBuffers[RingSlot];
+        ActiveOverlayVb = Overlay.OverlayVertexBuffers[RingSlot];
+        ActiveOverlayIb = Overlay.OverlayIndexBuffers[RingSlot];
         if (void* MappedVb = RhiDevice.MapBuffer(ActiveOverlayVb); MappedVb != nullptr) {
             std::memcpy(
                 MappedVb,
-                PendingOverlay.Vertices.data(),
-                PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
+                Overlay.PendingOverlay.Vertices.data(),
+                Overlay.PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
             );
             RhiDevice.UnmapBuffer(ActiveOverlayVb);
         }
         if (void* MappedIb = RhiDevice.MapBuffer(ActiveOverlayIb); MappedIb != nullptr) {
-            std::memcpy(MappedIb, PendingOverlay.Indices.data(), PendingOverlay.Indices.size() * sizeof(u32));
+            std::memcpy(
+                MappedIb,
+                Overlay.PendingOverlay.Indices.data(),
+                Overlay.PendingOverlay.Indices.size() * sizeof(u32)
+            );
             RhiDevice.UnmapBuffer(ActiveOverlayIb);
         }
     }
@@ -106,7 +113,8 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphTextureHandle& RenderGraphSelectionMask = F.RenderGraphSelectionMask;
 
-    RenderGraphSelectionMask = Graph.ImportTexture("SelectionMask", SelectionMaskTexture, SelectionMaskState);
+    RenderGraphSelectionMask =
+        Graph.ImportTexture("SelectionMask", Targets.SelectionMaskTexture, Targets.SelectionMaskState);
 
     Graph.AddPass(
         "SelectionMaskPass",
@@ -141,8 +149,8 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
             const u32 MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-            const u32 GlobalsBufferBindless = GlobalsBindless[RingSlot];
-            const u32 InstanceBufferBindless = InstanceBindless[RingSlot];
+            const u32 GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            const u32 InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
                 SelectionOutlinePushConstants Push{};
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
@@ -179,7 +187,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 1.0f / static_cast<f32>(std::max(1u, ViewW)),
                 1.0f / static_cast<f32>(std::max(1u, ViewH)),
             };
-            Push.MaskTextureBindless = SelectionMaskBindless;
+            Push.MaskTextureBindless = Targets.SelectionMaskBindless;
             Push.ThicknessPixels = 2.25f;
             PassCommand.PushConstants(Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -250,11 +258,11 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
     const u32 OutW = TargetWidth;
     const u32 OutH = TargetHeight;
     const bool ClearBg = ViewportCompositionMode;
-    const u64 UploadedOverlayIndexCount = PendingOverlay.Indices.size();
-    ActiveOverlayDisplayW = PendingOverlay.DisplayWidth;
-    ActiveOverlayDisplayH = PendingOverlay.DisplayHeight;
-    ActiveOverlayCommands = std::move(PendingOverlay.Commands);
-    PendingOverlay.Clear();
+    const u64 UploadedOverlayIndexCount = Overlay.PendingOverlay.Indices.size();
+    Overlay.ActiveOverlayDisplayW = Overlay.PendingOverlay.DisplayWidth;
+    Overlay.ActiveOverlayDisplayH = Overlay.PendingOverlay.DisplayHeight;
+    Overlay.ActiveOverlayCommands = std::move(Overlay.PendingOverlay.Commands);
+    Overlay.PendingOverlay.Clear();
 
     RenderGraphBufferHandle RenderGraphOverlayVb{};
     RenderGraphBufferHandle RenderGraphOverlayIb{};
@@ -292,16 +300,18 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             PassCommand.BindVertexBuffer(ActiveOverlayVb);
             PassCommand.BindIndexBufferU32(ActiveOverlayIb);
 
-            const f32 DisplayWidth =
-                static_cast<f32>(std::max(1u, ActiveOverlayDisplayW > 0 ? ActiveOverlayDisplayW : OutW));
-            const f32 DisplayHeight =
-                static_cast<f32>(std::max(1u, ActiveOverlayDisplayH > 0 ? ActiveOverlayDisplayH : OutH));
+            const f32 DisplayWidth = static_cast<f32>(
+                std::max(1u, Overlay.ActiveOverlayDisplayW > 0 ? Overlay.ActiveOverlayDisplayW : OutW)
+            );
+            const f32 DisplayHeight = static_cast<f32>(
+                std::max(1u, Overlay.ActiveOverlayDisplayH > 0 ? Overlay.ActiveOverlayDisplayH : OutH)
+            );
 
             OverlayPushConstants Push{};
             Push.Scale = core::Vec2{2.0f / DisplayWidth, 2.0f / DisplayHeight};
             Push.Translate = core::Vec2{-1.0f, -1.0f};
 
-            for (const OverlayDrawCommand& CommandItem : ActiveOverlayCommands) {
+            for (const OverlayDrawCommand& CommandItem : Overlay.ActiveOverlayCommands) {
                 if (CommandItem.IndexCount == 0 || CommandItem.ScissorWidth == 0 || CommandItem.ScissorHeight == 0) {
                     continue;
                 }

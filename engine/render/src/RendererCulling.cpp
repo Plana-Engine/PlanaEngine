@@ -117,18 +117,23 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             }
         },
         [this, RingSlot, NeedsZeroIndirect, PbrInstanceCount](rhi::CommandList& PassCommand) {
-            PassCommand.FillBufferU32(DrawCountBuffers[RingSlot], 0, interop::IndirectViewCount * sizeof(u32), 0u);
+            PassCommand.FillBufferU32(
+                FrameBuffers.DrawCountBuffers[RingSlot],
+                0,
+                interop::IndirectViewCount * sizeof(u32),
+                0u
+            );
             if (NeedsZeroIndirect && PbrInstanceCount > 0u) {
                 const u64 IndirectBytes = static_cast<u64>(PbrInstanceCount) * interop::IndirectViewCount *
                     sizeof(rhi::DrawIndexedIndirectCommand);
-                PassCommand.FillBufferU32(IndirectBuffers[RingSlot], 0, IndirectBytes, 0u);
+                PassCommand.FillBufferU32(FrameBuffers.IndirectBuffers[RingSlot], 0, IndirectBytes, 0u);
             }
         }
     );
 
     // Pass 2: GPU Frustum Culling Compute Pass (CSM Cascades + Main Camera Views + local light shadow tiles)
     IndirectSliceCapacity = std::max(1u, PbrInstanceCount);
-    FrameLocalShadowViews = LocalShadowViews;
+    FrameLocalShadowViews = Shadows.LocalShadowViews;
     GpuCullOn = ActiveScene.PostProcess.GpuCullingEnabled;
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
@@ -165,9 +170,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 CullPushConstants Push{};
                 Push.FrustumPlanes = ExtractFrustumPlanesZo(ProbeCapture.FaceViewProj[Face]);
                 Push.InstanceCount = PbrInstanceCount;
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
-                Push.IndirectBufferBindless = IndirectBindless[RingSlot];
-                Push.CountBufferBindless = DrawCountBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+                Push.IndirectBufferBindless = FrameBuffers.IndirectBindless[RingSlot];
+                Push.CountBufferBindless = FrameBuffers.DrawCountBindless[RingSlot];
                 Push.CountElementIndex = Slot;
                 Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
                 Push.FilterFlags = interop::CullFilterStaticOnly;
@@ -183,9 +188,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 // to clamp tall/distant sunward shadow casters to z=0.0.
                 Push.FrustumPlanes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
                 Push.InstanceCount = PbrInstanceCount;
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
-                Push.IndirectBufferBindless = IndirectBindless[RingSlot];
-                Push.CountBufferBindless = DrawCountBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+                Push.IndirectBufferBindless = FrameBuffers.IndirectBindless[RingSlot];
+                Push.CountBufferBindless = FrameBuffers.DrawCountBindless[RingSlot];
                 Push.CountElementIndex = CascadeIndex;
                 Push.IndirectBaseOffset = CascadeIndex * IndirectSliceCapacity;
                 Push.FilterFlags = interop::CullFilterShadowCasters;
@@ -200,9 +205,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 CullPushConstants Push{};
                 Push.FrustumPlanes = ExtractFrustumPlanesZo(FrameLocalShadowViews[TileIndex].ViewProj);
                 Push.InstanceCount = PbrInstanceCount;
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
-                Push.IndirectBufferBindless = IndirectBindless[RingSlot];
-                Push.CountBufferBindless = DrawCountBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+                Push.IndirectBufferBindless = FrameBuffers.IndirectBindless[RingSlot];
+                Push.CountBufferBindless = FrameBuffers.DrawCountBindless[RingSlot];
                 Push.CountElementIndex = Slot;
                 Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
                 Push.FilterFlags = interop::CullFilterShadowCasters;
@@ -216,9 +221,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             CullPushConstants MainPush{};
             MainPush.FrustumPlanes = ExtractFrustumPlanesZo(UnjitteredViewProj);
             MainPush.InstanceCount = PbrInstanceCount;
-            MainPush.InstanceBufferBindless = InstanceBindless[RingSlot];
-            MainPush.IndirectBufferBindless = IndirectBindless[RingSlot];
-            MainPush.CountBufferBindless = DrawCountBindless[RingSlot];
+            MainPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+            MainPush.IndirectBufferBindless = FrameBuffers.IndirectBindless[RingSlot];
+            MainPush.CountBufferBindless = FrameBuffers.DrawCountBindless[RingSlot];
             MainPush.CountElementIndex = interop::IndirectViewMainSingleSided;
             MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
             MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
@@ -288,9 +293,9 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
 
     OcclusionCullPushConstants Push{};
     Push.ParamsBufferBindless = Occlusion.Params.Bindless[F.RingSlot];
-    Push.InstanceBufferBindless = InstanceBindless[F.RingSlot];
-    Push.IndirectBufferBindless = IndirectBindless[F.RingSlot];
-    Push.CountBufferBindless = DrawCountBindless[F.RingSlot];
+    Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[F.RingSlot];
+    Push.IndirectBufferBindless = FrameBuffers.IndirectBindless[F.RingSlot];
+    Push.CountBufferBindless = FrameBuffers.DrawCountBindless[F.RingSlot];
     Push.VisibilityBufferBindless = Occlusion.VisibilityBindless;
     Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
     Push.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
@@ -318,7 +323,7 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
 void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     for (u32 Level = 0; Level < Occlusion.LevelCount; ++Level) {
         DepthPyramidBuildPushConstants Push{};
-        Push.SourceDepthBindless = PrepassDepthBindless;
+        Push.SourceDepthBindless = Targets.PrepassDepthBindless;
         Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
         Push.Mode = (Level == 0u) ? 0u : 1u;
         Push.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
@@ -344,9 +349,9 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
 
     OcclusionCullPushConstants CullPush{};
     CullPush.ParamsBufferBindless = Occlusion.Params.Bindless[F.RingSlot];
-    CullPush.InstanceBufferBindless = InstanceBindless[F.RingSlot];
-    CullPush.IndirectBufferBindless = IndirectBindless[F.RingSlot];
-    CullPush.CountBufferBindless = DrawCountBindless[F.RingSlot];
+    CullPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[F.RingSlot];
+    CullPush.IndirectBufferBindless = FrameBuffers.IndirectBindless[F.RingSlot];
+    CullPush.CountBufferBindless = FrameBuffers.DrawCountBindless[F.RingSlot];
     CullPush.VisibilityBufferBindless = Occlusion.VisibilityBindless;
     CullPush.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
     CullPush.StatsBufferBindless = Occlusion.Stats.Bindless[F.RingSlot];
@@ -390,16 +395,16 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
             PbrPushConstants Push{};
-            Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-            Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+            Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             Push.PassFlags = interop::PassFlagNoSceneDepth;
             const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
                 PassCommand.BindGraphicsPipeline(Pipeline);
                 PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexedIndirectCount(
-                    IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot],
                     static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                    DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot],
                     ViewSlot * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -441,7 +446,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     // same jittered view-projection, so rim-light / bangs-shadow lookups align per pixel.
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
     if (RunDepthPrepass || RunOcclusionCulling) {
-        RenderGraphPrepassDepth = Graph.ImportTexture("DepthStencilPrepass", PrepassDepth, PrepassDepthState);
+        RenderGraphPrepassDepth =
+            Graph.ImportTexture("DepthStencilPrepass", Targets.PrepassDepth, Targets.PrepassDepthState);
         LastStats.DepthPrepassRendered = true;
         Graph.AddPass(
             "DepthStencilPrepass",
@@ -468,17 +474,17 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
                 PbrPushConstants Push{};
-                Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.PassFlags = interop::PassFlagNoSceneDepth;
 
                 const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
                     PassCommand.BindGraphicsPipeline(Pipeline);
                     PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
                     PassCommand.DrawIndexedIndirectCount(
-                        IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot],
                         static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                        DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot],
                         ViewSlot * sizeof(u32),
                         PbrInstanceCount
                     );
@@ -509,15 +515,15 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         for (u32 Index = 0; Index < 2u; ++Index) {
             RenderGraphScreenOcclusion[Index] = Graph.ImportTexture(
                 (Index == 0u) ? "ScreenOcclusionRaw" : "ScreenOcclusion",
-                this->ScreenOcclusion[Index],
-                ScreenOcclusionStates[Index]
+                Targets.ScreenOcclusion[Index],
+                Targets.ScreenOcclusionStates[Index]
             );
         }
         LastStats.ScreenOcclusionRendered = true;
 
         ScreenOcclusionPushConstants OcclusionPush{};
-        OcclusionPush.DepthBindless = PrepassDepthBindless;
-        OcclusionPush.SourceBindless = ScreenOcclusionBindless[0];
+        OcclusionPush.DepthBindless = Targets.PrepassDepthBindless;
+        OcclusionPush.SourceBindless = Targets.ScreenOcclusionBindless[0];
         OcclusionPush.Flags =
             (AoConfig.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
         // A moving sample pattern only helps when TAA averages frames; otherwise it would flicker.
