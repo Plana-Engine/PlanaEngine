@@ -441,6 +441,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
                                             "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
                                             "run_speed_mps": 2.0, "predict_from_intent": true,
+                                            "phase_mismatch_cost": 3.0,
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         },
         "default_profile": "default"
@@ -458,6 +459,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.MaxRootYawOffsetDeg == Approx(150.0f));
     CHECK(Matched->MotionMatching.GaitMismatchCost == Approx(5.0f));
     CHECK(Matched->MotionMatching.RunSpeedMps == Approx(2.0f));
+    CHECK(Matched->MotionMatching.PhaseMismatchCost == Approx(3.0f));
     CHECK(Matched->MotionMatching.PredictFromIntent);
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
@@ -764,4 +766,66 @@ TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motion
     CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
     CHECK(Pivot.Directions[0].y < 0.6f);
     CHECK(Pivot.PositionsM[2].y < -0.05f);
+}
+
+TEST_CASE("Motion database labels standing, setting off and stopping from the root path", "[anim][motionmatching]") {
+    // 1 s standing, 2 s walking at 1.2 m/s, 1 s standing, sampled at 30 Hz.
+    constexpr f32 RateHz = 30.0f;
+    std::vector<anim::MotionRoot> Roots;
+    f32 Z = 0.0f;
+    for (int Sample = 0; Sample < 120; ++Sample) {
+        const f32 TimeSec = static_cast<f32>(Sample) / RateHz;
+        if (TimeSec >= 1.0f && TimeSec < 3.0f) {
+            Z += 1.2f / RateHz;
+        }
+        Roots.push_back(anim::MotionRoot{.PositionM = core::Vec3{0.0f, 0.0f, Z}});
+    }
+    const std::vector<anim::MotionPhase> Phases = anim::LabelMotionPhases(Roots, RateHz);
+    REQUIRE(Phases.size() == Roots.size());
+    const auto At = [&](f32 TimeSec) {
+        return Phases[static_cast<usize>(std::lround(TimeSec * RateHz))];
+    };
+    CHECK(At(0.5f) == anim::MotionPhase::Idle);
+    CHECK(At(1.3f) == anim::MotionPhase::Starting);
+    CHECK(At(2.0f) == anim::MotionPhase::Moving);
+    CHECK(At(2.7f) == anim::MotionPhase::Stopping);
+    CHECK(At(3.5f) == anim::MotionPhase::Idle);
+    CHECK(anim::LabelMotionPhases(std::span<const anim::MotionRoot>{}, RateHz).empty());
+
+    // The wanted phase comes from the predicted path: standing, speeding up from rest, slowing to a stop, cruising.
+    const auto Wanted = [](core::Vec2 Current, core::Vec2 Desired) {
+        return anim::WantedMotionPhase(anim::PredictMotionTrajectory(Current, Desired, 0.25f, 0.0f, 0.3f));
+    };
+    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Idle);
+    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.5f}) == anim::MotionPhase::Starting);
+    CHECK(Wanted(core::Vec2{0.0f, 1.5f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Stopping);
+    CHECK_FALSE(Wanted(core::Vec2{0.0f, 1.5f}, core::Vec2{0.0f, 1.5f}).has_value());
+
+    // A database frame of another phase costs PhaseMismatchCost more (the walker clips walk from their first frame).
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.0f}});
+    REQUIRE(Database.FramePhases.size() == Database.Frames.size());
+    CHECK(Database.FramePhases[20] == anim::MotionPhase::Moving);
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(
+        Database,
+        20,
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 1.0f}, core::Vec2{0.0f, 1.0f}, 0.25f, 0.0f, 0.3f),
+        Query
+    );
+    const f32 Plain = anim::MotionFrameCost(Database, Query, 20);
+    const f32 Mismatched = anim::MotionFrameCost(
+        Database,
+        Query,
+        20,
+        anim::MotionGaitQuery{.Phase = anim::MotionPhase::Idle, .PhaseMismatchCost = 7.0f}
+    );
+    const f32 Matched = anim::MotionFrameCost(
+        Database,
+        Query,
+        20,
+        anim::MotionGaitQuery{.Phase = anim::MotionPhase::Moving, .PhaseMismatchCost = 7.0f}
+    );
+    CHECK(Mismatched == Approx(Plain + 7.0f));
+    CHECK(Matched == Approx(Plain));
 }

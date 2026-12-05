@@ -625,3 +625,77 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
     }
     Jobs.Shutdown();
 }
+
+TEST_CASE("A character's facing follows the animation's own turn as far as its tuning says", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Walks forward, then the input turns 90 degrees right while the animation reports a slow turn of AnimationDeg
+    // per tick: returns how far the body turned in the first ten ticks (degrees).
+    static constexpr f64 TickSec = 1.0 / 60.0;
+    const auto TurnAfterTenTicks = [](f32 Blend, f32 AnimationDeg) {
+        core::JobSystem Jobs;
+        Jobs.Initialize(2);
+        world::World SimWorld;
+        physics::PhysicsWorld::RegisterComponents(SimWorld);
+        physics::PhysicsWorld Physics;
+        REQUIRE(Physics.Initialize(Jobs));
+        Physics.BindWorldLifecycle(SimWorld);
+        physics::CharacterTuningParams Tuning{};
+        Tuning.TurnSpeedDegPerSec = 540.0f;
+        Tuning.TurnFollowsAnimationBlend = Blend;
+        Physics.GetCharacterTuning().SetProfile("following", Tuning);
+
+        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+        auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
+        FloorCollider.Shape = physics::ColliderShapeKind::Box;
+        FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "following";
+
+        const auto StepTicks = [&](int Ticks, f32 TurnDeg, bool Report) {
+            for (int Tick = 0; Tick < Ticks; ++Tick) {
+                if (Report) {
+                    auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+                    Character->HasPendingAnimationTurn = true;
+                    Character->PendingAnimationTurnYawDeltaRad = glm::radians(TurnDeg);
+                }
+                Physics.SyncFromWorld(SimWorld, TickSec);
+                Physics.Step(SimWorld, TickSec);
+                Physics.SyncToWorld(SimWorld);
+            }
+        };
+        StepTicks(30, 0.0f, false);
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        StepTicks(60, 0.0f, true);
+        const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        // Right is -X at yaw 0: the animation turns that way (negative yaw).
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        StepTicks(10, -AnimationDeg, true);
+        const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        Physics.Shutdown();
+        Jobs.Shutdown();
+        return glm::degrees(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)));
+    };
+
+    // Blend 0: the capsule turns itself at its own pace whatever the animation reports (the same as no report).
+    const f32 OwnDeg = TurnAfterTenTicks(0.0f, 1.0f);
+    CHECK(OwnDeg > 45.0f);
+    CHECK(TurnAfterTenTicks(0.0f, 0.0f) == Catch::Approx(OwnDeg).margin(0.01f));
+    // Blend 1: exactly the animation's 1 degree per tick.
+    CHECK(TurnAfterTenTicks(1.0f, 1.0f) == Catch::Approx(10.0f).margin(0.5f));
+    // Halfway: between the two.
+    const f32 HalfDeg = TurnAfterTenTicks(0.5f, 1.0f);
+    CHECK(HalfDeg > 12.0f);
+    CHECK(HalfDeg < OwnDeg - 2.0f);
+    // The animation never carries the body past the input direction; an animation turning the other way (or not at
+    // all) leaves only a slow turn toward the input, a tenth of the capsule's own pace.
+    CHECK(TurnAfterTenTicks(1.0f, 20.0f) == Catch::Approx(90.0f).margin(1.0f));
+    const f32 AwayDeg = TurnAfterTenTicks(1.0f, -5.0f);
+    CHECK(AwayDeg > 0.5f);
+    CHECK(AwayDeg < OwnDeg * 0.15f);
+    CHECK(TurnAfterTenTicks(1.0f, 0.0f) == Catch::Approx(AwayDeg).margin(0.01f));
+}

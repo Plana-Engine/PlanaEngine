@@ -37,6 +37,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"run_speed_mps", Description.RunSpeedMps},
         {"predict_from_intent", Description.PredictFromIntent},
         {"gait_mismatch_cost", Description.GaitMismatchCost},
+        {"phase_mismatch_cost", Description.PhaseMismatchCost},
         {"foot_position_weight", Description.Weights.FootPositionWeight},
         {"foot_velocity_weight", Description.Weights.FootVelocityWeight},
         {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
@@ -76,7 +77,7 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 20> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 21> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
@@ -91,6 +92,7 @@ bool ParseMotionMatching(
         {"idle_yaw_pull_deg_per_sec", &Parsed.IdleYawPullDegPerSec},
         {"run_speed_mps", &Parsed.RunSpeedMps},
         {"gait_mismatch_cost", &Parsed.GaitMismatchCost},
+        {"phase_mismatch_cost", &Parsed.PhaseMismatchCost},
         {"foot_position_weight", &Weights.FootPositionWeight},
         {"foot_velocity_weight", &Weights.FootVelocityWeight},
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},

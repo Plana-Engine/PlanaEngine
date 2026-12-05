@@ -2,6 +2,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -76,6 +77,15 @@ struct MotionDatabaseClip {
     MotionPlaybackVariant Variant{};
 };
 
+// What a frame of a whole take is doing, labeled from its root path when the database is built: standing, setting
+// off from standing, coming to a stop, or anything else (walking, running, turning on the move).
+enum class MotionPhase : u8 {
+    Moving,
+    Idle,
+    Starting,
+    Stopping,
+};
+
 // One searchable frame: which database clip, at which time of its source clip.
 struct MotionDatabaseFrame {
     u32 ClipIndex = 0;
@@ -104,6 +114,8 @@ struct MotionDatabase {
     std::vector<std::vector<MotionRoot>> SourceRoots;
     // Per frame: 1 = a running gait (both feet leave the ground within a quarter second), 0 = walking or standing.
     std::vector<u8> FrameRunning;
+    // Per frame: its MotionPhase.
+    std::vector<MotionPhase> FramePhases;
     // Hips joint bind rotation in model space: its forward axis is the character's facing.
     core::Quat HipsBindModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
@@ -208,7 +220,18 @@ void BuildMotionQuery(
 struct MotionGaitQuery {
     i32 Running = -1;
     f32 MismatchCost = 0.0f;
+    // Wanted phase (none = any): a frame of another phase costs PhaseMismatchCost more, so a start or a stop plays
+    // a take's own start or stop instead of a walking frame that happens to fit the trajectory.
+    std::optional<MotionPhase> Phase;
+    f32 PhaseMismatchCost = 0.0f;
 };
+
+// Phase the character is in from its predicted path (speed over its first and last segments), or none while it
+// simply moves.
+[[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept;
+
+// Labels every sample of a root path (SampleRateHz) with its MotionPhase.
+[[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz);
 
 struct MotionSearchResult {
     i64 FrameIndex = -1;

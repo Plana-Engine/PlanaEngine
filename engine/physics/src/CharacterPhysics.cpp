@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <numbers>
 
 #include "PhysicsWorldInternal.h"
 #include "plana/core/EnumNames.h"
@@ -116,6 +117,9 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
             .AtLeast(0.0)
             .Step(5.0)
+            .Field("TurnFollowsAnimationBlend", &CharacterTuningParams::TurnFollowsAnimationBlend)
+            .Range(0.0, 1.0)
+            .Step(0.05)
             .Build();
     return Descriptor;
 }
@@ -177,6 +181,45 @@ namespace {
     constexpr f32 MaxSeparationSpeedMps = 0.1f;  // Rounding noise, the same tolerance as Jolt's character sample.
     return Character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround &&
         Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
+}
+
+// Facing step of a character whose facing follows the animation by Blend: the animation's own turn mixed with the
+// capsule's own step. The animation never carries the facing past the target, and turns away from it only in a
+// near reversal (either way round is then fair); whatever the animation does, the facing keeps turning toward the
+// target at MinOwnTurnShare of its own pace, so a clip that never turns cannot hold the character facing the wrong way.
+[[nodiscard]] f32 FacingStepFollowingAnimation(f32 RemainingRad, f32 OwnStepRad, f32 AnimationTurnRad, f32 Blend) {
+    constexpr f32 MinOwnTurnShare = 0.1f;
+    constexpr f32 ReversalRad = std::numbers::pi_v<f32> * 0.75f;
+    f32 AnimationStepRad = AnimationTurnRad;
+    if (AnimationTurnRad * RemainingRad >= 0.0f) {
+        AnimationStepRad = std::clamp(AnimationTurnRad, std::min(0.0f, RemainingRad), std::max(0.0f, RemainingRad));
+    } else if (std::abs(RemainingRad) < ReversalRad) {
+        AnimationStepRad = 0.0f;
+    }
+    const f32 StepRad = OwnStepRad + (AnimationStepRad - OwnStepRad) * std::clamp(Blend, 0.0f, 1.0f);
+    const f32 FloorRad = OwnStepRad * MinOwnTurnShare;
+    if (StepRad * RemainingRad >= 0.0f && std::abs(StepRad) < std::abs(FloorRad)) {
+        return FloorRad;
+    }
+    return StepRad;
+}
+
+// Where a character whose facing follows the animation by Blend heads: it walks where its body faces (Blend 1) or
+// where the input points (0). A reversal (input more than a right angle off the facing) keeps the input, so the
+// character brakes into the turn instead of walking off the wrong way.
+[[nodiscard]] core::Vec3 MoveDirectionFollowingFacing(
+    const core::Vec3& MoveDirection,
+    const core::Quat& Rotation,
+    f32 Blend
+) {
+    const core::Vec3 LocalInput = glm::inverse(SafeNormalizeQuat(Rotation)) * MoveDirection;
+    const f32 OffRad = std::atan2(LocalInput.x, LocalInput.z);
+    if (std::abs(OffRad) > std::numbers::pi_v<f32> * 0.5f) {
+        return MoveDirection;
+    }
+    const f32 KeptRad = OffRad * (1.0f - std::clamp(Blend, 0.0f, 1.0f));
+    const f32 Length = glm::length(core::Vec2{MoveDirection.x, MoveDirection.z});
+    return SafeNormalizeQuat(Rotation) * core::Vec3{std::sin(KeptRad) * Length, 0.0f, std::cos(KeptRad) * Length};
 }
 
 [[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
@@ -529,6 +572,8 @@ void StepCharacters(
             Character->HasPendingRootMotion = false;
             Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
             Character->PendingRootMotionYawDeltaRad = 0.0f;
+            Character->HasPendingAnimationTurn = false;
+            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -570,6 +615,8 @@ void StepCharacters(
             Character->HasPendingRootMotion = false;
             Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
             Character->PendingRootMotionYawDeltaRad = 0.0f;
+            Character->HasPendingAnimationTurn = false;
+            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -663,7 +710,11 @@ void StepCharacters(
         }
 
         bool UsedRootMotionStep = false;
-        core::Vec3 DesiredHorizontalVelocity = MoveDirection * (TargetSpeed * ClampedMagnitude);
+        core::Vec3 DesiredHorizontalVelocity =
+            (Character->HasPendingAnimationTurn
+                 ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
+                 : MoveDirection) *
+            (TargetSpeed * ClampedMagnitude);
         if (Character->HasPendingRootMotion && DeltaSec > 1e-5f) {
             if (std::abs(Character->PendingRootMotionYawDeltaRad) > 1e-6f) {
                 const core::Quat YawDelta =
@@ -763,11 +814,21 @@ void StepCharacters(
         if (ClampedMagnitude > 0.05f) {
             const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
             const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
-            const f32 StepRad =
-                core::FacingTurnStepRad(core::YawOf(LocalTarget), glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
+            const f32 RemainingRad = core::YawOf(LocalTarget);
+            const f32 OwnStepRad =
+                core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
+            const f32 StepRad = Character->HasPendingAnimationTurn ? FacingStepFollowingAnimation(
+                                                                         RemainingRad,
+                                                                         OwnStepRad,
+                                                                         Character->PendingAnimationTurnYawDeltaRad,
+                                                                         Tuning.TurnFollowsAnimationBlend
+                                                                     )
+                                                                   : OwnStepRad;
             Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }
+        Character->HasPendingAnimationTurn = false;
+        Character->PendingAnimationTurnYawDeltaRad = 0.0f;
 
         Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
 

@@ -233,6 +233,22 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
     }
 }
 
+// The playing clip's own root turn over this tick, for a character whose facing follows the animation.
+void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    const MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    if (SafeDeltaSec <= 0.0f || Motion.ClipIndex < 0) {
+        return;
+    }
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * Playing.Variant.TimeScale);
+    const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
+    const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
+    RootMotionDelta& Pending = Item.Carried->PendingRootMotion;
+    Pending.TurnActive = true;
+    Pending.TurnYawDeltaRad += core::WrapSignedRad(To.YawRad - From.YawRad);
+}
+
 // Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
 // the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -277,6 +293,10 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                 MotionTrajectoryTimesSec.back() - MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2];
             Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps ? 1 : 0;
             Gait.MismatchCost = Settings.GaitMismatchCost;
+        }
+        if (Settings.PhaseMismatchCost > 0.0f) {
+            Gait.Phase = WantedMotionPhase(Trajectory);
+            Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
         }
         const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
             ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame), Gait)
@@ -337,6 +357,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
+    ReportMotionTurn(Item, SafeDeltaSec);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     UpdateMotionRootFollow(Item, SafeDeltaSec);
     RecordShownRoot(Item, SafeDeltaSec);
