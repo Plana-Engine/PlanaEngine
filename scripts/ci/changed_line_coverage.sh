@@ -16,10 +16,12 @@ mkdir -p "${REPORT_DIR}"
 python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
 
 # --gcov-ignore-parse-errors: gcov sometimes reports negative hit counts for lines run by several test processes at
-# once; the line is still counted as run.
+# once, and hit counts above gcovr's "suspicious" threshold for tight loops run very often (Uuid.h parsing); either
+# line is still counted as run.
 gcovr --root . \
     --filter 'engine/' --filter 'tools/' --filter 'games/' \
     --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+    --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
     --cobertura "${REPORT_DIR}/coverage.xml" \
     "${BUILD_DIR}"
 
