@@ -685,15 +685,19 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     return Out;
 }
 
+std::vector<std::string> InputActionMap::ListContextNames() const {
+    std::vector<std::string> Names;
+    Names.reserve(Contexts.size());
+    for (const auto& [Name, _] : Contexts) {
+        Names.push_back(Name);
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
 nlohmann::json InputActionMap::ToJson() const {
     nlohmann::json ContextsJson = nlohmann::json::object();
-    std::vector<std::string> ContextNames;
-    ContextNames.reserve(Contexts.size());
-    for (const auto& [Name, _] : Contexts) {
-        ContextNames.push_back(Name);
-    }
-    std::ranges::sort(ContextNames);
-    for (const std::string& Name : ContextNames) {
+    for (const std::string& Name : ListContextNames()) {
         ContextsJson[Name] = SerializeContextBindings(Contexts.at(Name));
     }
 

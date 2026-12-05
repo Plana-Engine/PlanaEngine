@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "AiChatPanel.h"
+#include "Shortcuts.h"
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
@@ -377,7 +378,10 @@ struct DevToolsSession::ImplState {
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
-    bool PendingInjectedSaveKeyRelease = false;
+    // Key a test pressed through Inject*; released on the next frame.
+    std::optional<KeyChord> PendingInjectedKeyRelease;
+    // Shortcuts window (Ctrl+/, Help > Shortcuts).
+    bool ShowShortcuts = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
@@ -973,6 +977,63 @@ struct DevToolsSession::ImplState {
         ImGui::EndMenu();
     }
 
+    // Presses Chord as a user would; OnRenderSyncStage releases it on the next frame.
+    void InjectKeyPress(KeyChord Chord) {
+        if (Context == nullptr) {
+            return;
+        }
+        ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
+        ImGui::SetCurrentContext(Context);
+        ImGuiIO& Io = ImGui::GetIO();
+        if (Chord.Ctrl) {
+            Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        }
+        if (Chord.Alt) {
+            Io.AddKeyEvent(ImGuiMod_Alt, true);
+        }
+        Io.AddKeyEvent(Chord.Key, true);
+        PendingInjectedKeyRelease = Chord;
+        if (PreviousContext != nullptr && PreviousContext != Context) {
+            ImGui::SetCurrentContext(PreviousContext);
+        }
+    }
+
+    void RunCommand(DevToolsCommand Command) {
+        switch (Command) {
+            case DevToolsCommand::ShowShortcuts:
+                ShowShortcuts = !ShowShortcuts;
+                return;
+            case DevToolsCommand::SaveScene:
+                (void)SaveSceneAndModifiedTuning();
+                return;
+            case DevToolsCommand::TogglePause:
+                RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
+                return;
+            case DevToolsCommand::StepOneTick:
+                StepOneTick();
+                return;
+            case DevToolsCommand::PlaySlower:
+                ChangePlaySpeed(false);
+                return;
+            case DevToolsCommand::PlayFaster:
+                ChangePlaySpeed(true);
+                return;
+            case DevToolsCommand::NewAiChat:
+                if (ChatPanel != nullptr) {
+                    Config.ShowAiChat = true;
+                    ChatPanel->StartNewChatAndFocus();
+                }
+                return;
+        }
+    }
+
+    // A menu item that runs Command, labelled with its key from the shortcut table.
+    void CommandMenuItem(const char* Label, DevToolsCommand Command) {
+        if (ImGui::MenuItem(Label, ShortcutLabel(Command).c_str())) {
+            RunCommand(Command);
+        }
+    }
+
     void DrawMainMenuBar() {
         if (!ImGui::BeginMainMenuBar()) {
             return;
@@ -989,28 +1050,17 @@ struct DevToolsSession::ImplState {
             DrawLoadSceneMenu();
             ImGui::Separator();
             ImGui::InputText("Save Path", ScenePathBuffer.data(), ScenePathBuffer.size());
-            if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                (void)SaveSceneAndModifiedTuning();
-            }
+            CommandMenuItem("Save Scene", DevToolsCommand::SaveScene);
             ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu("Simulation")) {
-            const bool Paused = RuntimePtr->IsSimulationPaused();
-            if (ImGui::MenuItem(Paused ? "Resume" : "Pause", "F9")) {
-                RuntimePtr->SetSimulationPaused(!Paused);
-            }
+            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Resume" : "Pause", DevToolsCommand::TogglePause);
             // Pauses first when running, so the first press freezes the frame and later presses advance it.
-            if (ImGui::MenuItem("Step 1 Tick", "F10")) {
-                StepOneTick();
-            }
+            CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
             ImGui::Separator();
-            if (ImGui::MenuItem("Slower", "F7")) {
-                ChangePlaySpeed(false);
-            }
-            if (ImGui::MenuItem("Faster", "F8")) {
-                ChangePlaySpeed(true);
-            }
+            CommandMenuItem("Slower", DevToolsCommand::PlaySlower);
+            CommandMenuItem("Faster", DevToolsCommand::PlayFaster);
             if (ImGui::MenuItem("Normal Speed", nullptr, false, RuntimePtr->GetPlaySpeed() != 1.0)) {
                 RuntimePtr->SetPlaySpeed(1.0);
             }
@@ -1025,6 +1075,13 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
             ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
+            ImGui::Separator();
+            CommandMenuItem("New AI Chat", DevToolsCommand::NewAiChat);
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Help")) {
+            CommandMenuItem("Shortcuts", DevToolsCommand::ShowShortcuts);
             ImGui::EndMenu();
         }
 
@@ -1040,7 +1097,13 @@ struct DevToolsSession::ImplState {
         }
         if (RuntimePtr->GetPlaySpeed() != 1.0) {
             ImGui::Separator();
-            ImGui::TextColored(ImVec4{0.55f, 0.85f, 1.0f, 1.0f}, "Speed %.2gx (F7/F8)", RuntimePtr->GetPlaySpeed());
+            ImGui::TextColored(
+                ImVec4{0.55f, 0.85f, 1.0f, 1.0f},
+                "Speed %.2gx (%s/%s)",
+                RuntimePtr->GetPlaySpeed(),
+                ShortcutLabel(DevToolsCommand::PlaySlower).c_str(),
+                ShortcutLabel(DevToolsCommand::PlayFaster).c_str()
+            );
         }
         if (RuntimePtr->IsSceneGameModuleMismatched()) {
             ImGui::Separator();
@@ -1389,28 +1452,24 @@ struct DevToolsSession::ImplState {
 
         ImGui::NewFrame();
 
-        if (!Io.WantTextInput && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-            (void)SaveSceneAndModifiedTuning();
-        }
-        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
-            RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
-        }
-        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, true)) {
-            StepOneTick();
+        for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
+            const bool Allowed = !Io.WantTextInput || Shortcut.Chord.Ctrl;
+            if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
+                RunCommand(Shortcut.Command);
+            }
         }
         if (!Io.WantTextInput) {
             HandleViewHotkeys(RuntimePtr->GetTuning());
         }
-        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F7, false)) {
-            ChangePlaySpeed(false);
-        }
-        if (!Io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
-            ChangePlaySpeed(true);
-        }
-        if (PendingInjectedSaveKeyRelease) {
-            Io.AddKeyEvent(ImGuiKey_S, false);
-            Io.AddKeyEvent(ImGuiMod_Ctrl, false);
-            PendingInjectedSaveKeyRelease = false;
+        if (PendingInjectedKeyRelease.has_value()) {
+            Io.AddKeyEvent(PendingInjectedKeyRelease->Key, false);
+            if (PendingInjectedKeyRelease->Ctrl) {
+                Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+            }
+            if (PendingInjectedKeyRelease->Alt) {
+                Io.AddKeyEvent(ImGuiMod_Alt, false);
+            }
+            PendingInjectedKeyRelease.reset();
         }
 
         DrawMainMenuBar();
@@ -1447,6 +1506,7 @@ struct DevToolsSession::ImplState {
         DrawTuningWindow();
         DrawDiagnosticsWindow();
         DrawAiChatWindow();
+        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActions());
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
@@ -1544,7 +1604,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->Config = Config;
     Impl->BuiltFrames = 0;
     Impl->SavedOperationsCount = 0;
-    Impl->PendingInjectedSaveKeyRelease = false;
+    Impl->PendingInjectedKeyRelease.reset();
+    Impl->ShowShortcuts = false;
     Impl->DirtyTuningDomains.clear();
     Impl->DockLayoutBuilt = false;
 
@@ -1746,18 +1807,26 @@ bool DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath, std::str
 }
 
 void DevToolsSession::InjectSaveShortcutInput() noexcept {
-    if (!Impl || !Impl->Initialized || Impl->Context == nullptr) {
-        return;
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::SaveScene).Chord);
     }
-    ImGuiContext* PreviousContext = ImGui::GetCurrentContext();
-    ImGui::SetCurrentContext(Impl->Context);
-    ImGuiIO& Io = ImGui::GetIO();
-    Io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    Io.AddKeyEvent(ImGuiKey_S, true);
-    Impl->PendingInjectedSaveKeyRelease = true;
-    if (PreviousContext != nullptr && PreviousContext != Impl->Context) {
-        ImGui::SetCurrentContext(PreviousContext);
+}
+
+void DevToolsSession::InjectShortcutsWindowKey() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ShowShortcuts).Chord);
     }
+}
+
+bool DevToolsSession::IsShortcutsWindowOpen() const noexcept {
+    return Impl && Impl->ShowShortcuts;
+}
+
+std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
+    if (!Impl || Impl->RuntimePtr == nullptr) {
+        return {};
+    }
+    return CollectShortcuts(Impl->RuntimePtr->GetInputActions());
 }
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {
