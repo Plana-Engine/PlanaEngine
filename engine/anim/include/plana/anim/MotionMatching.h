@@ -8,6 +8,7 @@
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -140,6 +141,16 @@ struct MotionTrajectoryQuery {
     f32 VelocityHalfLifeSec,
     f32 YawRateRadPerSec,
     f32 TurnHalfLifeSec
+);
+
+// Predicts where the character will be by stepping its mover's own ground rules forward (core::StepGroundVelocity,
+// facing eased toward the input) from Velocity toward the input direction at GoalSpeedMps, all in the
+// character frame [x, z]. The predicted path is then the one the mover will take.
+[[nodiscard]] MotionTrajectoryQuery PredictGroundTrajectory(
+    core::Vec2 Velocity,
+    core::Vec2 Intent,
+    f32 GoalSpeedMps,
+    const core::GroundMoveLimits& Limits
 );
 
 // Builds a normalized query: pose features copied from the database row of the frame now playing, trajectory

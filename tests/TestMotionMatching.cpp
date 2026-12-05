@@ -618,3 +618,25 @@ TEST_CASE(
 }
 
 #endif
+
+TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motionmatching]") {
+    const core::GroundMoveLimits Limits{
+        .AccelerationMps2 = 3.5f,
+        .DecelerationMps2 = 2.0f,
+        .TurnRateRadPerSec = std::numbers::pi_v<f32>,
+        .TurnFrictionPerSec = 3.0f,
+        .FaceBeforeAccelerating = true,
+    };
+    // Walking ahead, asked to go left: the path bends round at walking pace instead of cutting the corner.
+    const anim::MotionTrajectoryQuery Turn =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 1.25f}, core::Vec2{1.0f, 0.0f}, 1.25f, Limits);
+    CHECK(Turn.PositionsM[0].y > 0.25f);
+    CHECK(Turn.PositionsM[2].x > 0.6f);
+    CHECK(Turn.Directions[2].x > 0.95f);
+    // Standing, asked to go back: it turns on the spot first, then walks off the other way.
+    const anim::MotionTrajectoryQuery Pivot =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, 1.25f, Limits);
+    CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
+    CHECK(Pivot.Directions[0].y < 0.6f);
+    CHECK(Pivot.PositionsM[2].y < -0.05f);
+}

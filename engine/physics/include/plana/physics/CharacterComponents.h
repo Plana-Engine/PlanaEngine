@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "plana/core/Angle.h"
+#include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -48,6 +49,8 @@ struct CharacterTuningParams {
     // turns up to about 100 degrees; 0 = off: velocity only accelerates straight at the wanted velocity, so turning
     // slows the character down). A reversal still brakes and accelerates back.
     f32 GroundTurnFrictionPerSec = 0.0f;
+    // Speed up only as far as the body faces the input, so a start away from the facing turns first (pivot start).
+    bool FaceBeforeAccelerating = false;
 
     f32 JumpVelocityMps = 5.4f;
     f32 CoyoteTimeSec = 0.12f;
@@ -80,6 +83,9 @@ struct CharacterTuningTraits {
 
 // Named-profile `Tuning` store for CharacterTuningParams (see world::ProfileTuningStore).
 using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
+
+// The ground rules a character with this tuning moves by (on full-grip ground).
+[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning);
 
 struct CharacterControllerComponent {
     bool Enabled = true;

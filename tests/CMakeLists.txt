@@ -17,6 +17,7 @@ add_executable(plana_tests
     TestStageM8.cpp
     TestPaudio.cpp
     TestCanonicalJson.cpp
+    TestGroundMotion.cpp
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
     TestVisualizationModes.cpp
