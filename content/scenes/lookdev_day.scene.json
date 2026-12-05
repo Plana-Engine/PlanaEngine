@@ -1,11 +1,11 @@
 {
   "scene_name": "lookdev_day",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "Shot_Full",
-      "tag": "FreeCamera",
-      "uuid": "00000000-0000-4000-8000-000000001700",
+      "tag": "",
+      "uuid": "203310cc-6a5b-5ea4-86d6-38107b755e92",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -14,15 +14,14 @@
           "focus_distance_m": 3.76,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": true,
           "near_plane": 0.05,
           "primary": true,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.95, 1.05, 3.7],
           "rotation": [-0.0841871, -0.0025771, 0.9959801, -0.0304883],
@@ -33,7 +32,7 @@
     {
       "name": "Shot_Face",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001701",
+      "uuid": "f3be6f01-85ea-5f8f-9e63-83b4d32cc72c",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -42,15 +41,14 @@
           "focus_distance_m": 0.761,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.24, 1.42, 0.72],
           "rotation": [-0.1600956, -0.0052679, 0.9865535, -0.0324623],
@@ -61,7 +59,7 @@
     {
       "name": "Shot_Feet",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001702",
+      "uuid": "e1976fe9-c6ad-523d-b0a5-168ecf8ae5a1",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -70,15 +68,14 @@
           "focus_distance_m": 1.638,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 36.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.42, 1.55],
           "rotation": [-0.140289, -0.0120786, 0.9863877, -0.084926],
@@ -89,7 +86,7 @@
     {
       "name": "Shot_Kit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001703",
+      "uuid": "f0806002-47b0-55ba-bbdd-74bf0b5eb663",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -98,15 +95,14 @@
           "focus_distance_m": 1.269,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.87, 1.0, 1.25],
           "rotation": [-0.0477139, -0.0034023, 0.9963255, -0.0710441],
@@ -117,7 +113,7 @@
     {
       "name": "SunAndSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000001708",
+      "uuid": "ec63648c-34f5-5d88-91c6-69b3d2651034",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
@@ -142,7 +138,7 @@
     {
       "name": "Floor",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000170d",
+      "uuid": "5086ac3d-ec10-5af3-90f3-f7caa16426b8",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -155,8 +151,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -167,7 +161,7 @@
     {
       "name": "LookDevKit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000170e",
+      "uuid": "96c2abad-63a0-58d9-81a9-7402326e4924",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -180,8 +174,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -192,7 +184,7 @@
     {
       "name": "Character",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001710",
+      "uuid": "58dc54fa-d374-5b56-afc9-620b42ce76e3",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
@@ -227,8 +219,6 @@
           "wind_scale": 0.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],

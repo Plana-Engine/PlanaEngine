@@ -1,0 +1,836 @@
+// Motion quality of the Third Person Sample player, measured on the CPU with no window: the player is driven with
+// stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
+// bones are read after animation and IK. The numbers (foot slide, feet in or above the ground, joint jerk, response
+// times, knee/foot/palm directions and left/right symmetry) are compared with
+// tests/games/third_person_sample/motion_quality_baseline.json: a number worse than its baseline by more than the
+// tolerance fails the test. Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull
+// request shows the numbers before and after its change. An intended change records new baselines: run the test with
+// PLANA_UPDATE_MOTION_BASELINE=1 and commit the file.
+
+#include <algorithm>
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TestGpu.h"
+#include "ThirdPersonMotionScenarios.h"
+#include "ThirdPersonSampleSession.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/platform/Process.h"
+
+#if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
+
+namespace {
+
+using namespace plana;
+using test::ThirdPersonSampleSession;
+using Bone = asset::HumanoidBoneId;
+using namespace test::motion_scenarios;
+
+constexpr f64 TickSec = 1.0 / 60.0;
+// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps and along
+// the ground slower than ContactPlanarMps, is on the ground; a contact shorter than MinContactTicks is a touch, not a
+// step. Captured walks swing the foot past the other a centimeter or two above the floor at 3 to 5 m/s: that is a
+// swing, not a slide.
+constexpr f64 ContactHeightM = 0.025;
+constexpr f64 ContactVerticalMps = 0.8;
+constexpr f64 ContactPlanarMps = 2.5;
+constexpr int MinContactTicks = 3;
+// A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
+constexpr f64 MinKneeBendM = 0.02;
+// A foot shorter than this seen from above (pointing at the ground) has no direction worth measuring.
+constexpr f64 MinFootLengthM = 0.04;
+// Nor has a foot pitched steeper than about 45 degrees (pushing off on its toes, seen from above less than this share
+// of its length): its heading flips as it passes upright, which is no twist of the leg.
+constexpr f64 MinFootFlatShare = 0.7;
+// The body faces the new way once the pelvis is within this angle of it.
+constexpr f64 FacingToleranceDeg = 15.0;
+constexpr f64 StoppedSpeedMps = 0.05;
+
+constexpr std::array<std::string_view, 2> SideNames = {"left", "right"};
+
+[[nodiscard]] glm::dvec3 ToVector(const core::WorldPosition64& Position) {
+    return {Position.X, Position.Y, Position.Z};
+}
+
+[[nodiscard]] glm::dvec3 Flat(const glm::dvec3& Vector) {
+    return {Vector.x, 0.0, Vector.z};
+}
+
+// Angle in degrees from A to B seen from above, positive turning toward +X from +Z (counterclockwise from above).
+[[nodiscard]] f64 SignedYawDeg(const glm::dvec3& A, const glm::dvec3& B) {
+    const f64 Cross = A.z * B.x - A.x * B.z;
+    return glm::degrees(std::atan2(Cross, A.x * B.x + A.z * B.z));
+}
+
+[[nodiscard]] f64 AngleBetweenDeg(const glm::dvec3& A, const glm::dvec3& B) {
+    const f64 Lengths = glm::length(A) * glm::length(B);
+    if (Lengths <= 0.0) {
+        return 0.0;
+    }
+    return glm::degrees(std::acos(std::clamp(glm::dot(A, B) / Lengths, -1.0, 1.0)));
+}
+
+struct LegPoints {
+    glm::dvec3 UpperLeg{0.0};
+    glm::dvec3 Knee{0.0};
+    glm::dvec3 Ankle{0.0};
+    glm::dvec3 Toes{0.0};
+    // Heights above the ground right under the ankle (the higher of the ground under ankle and toes, as a foot rests
+    // on the highest ground under it) and under the toes.
+    f64 AnkleAboveGroundM = 0.0;
+    f64 ToesAboveGroundM = 0.0;
+};
+
+struct PalmPoints {
+    glm::dvec3 Hand{0.0};
+    glm::dvec3 IndexProximal{0.0};
+    glm::dvec3 MiddleProximal{0.0};
+    glm::dvec3 LittleProximal{0.0};
+};
+
+// The player's bones in world space after animation and IK, one tick.
+struct BodyFrame {
+    glm::dvec3 Hips{0.0};
+    glm::dvec3 Head{0.0};
+    std::array<glm::dvec3, 2> Hands{};
+    std::array<LegPoints, 2> Legs{};
+    std::array<std::optional<PalmPoints>, 2> Palms{};
+    glm::dvec3 CapsuleVelocityMps{0.0};
+    bool Grounded = false;
+
+    // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the +X side of a body
+    // facing +Z).
+    [[nodiscard]] glm::dvec3 PelvisForward() const {
+        const glm::dvec3 ToLeft = Flat(Legs[0].UpperLeg - Legs[1].UpperLeg);
+        return glm::normalize(glm::cross(ToLeft, glm::dvec3{0.0, 1.0, 0.0}));
+    }
+
+    [[nodiscard]] f64 CapsuleSpeedMps() const {
+        return glm::length(Flat(CapsuleVelocityMps));
+    }
+};
+
+[[nodiscard]] glm::dvec3 RequireBone(const ThirdPersonSampleSession& Session, Bone Id) {
+    const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Id);
+    if (!Position.has_value()) {
+        FAIL_CHECK("the avatar maps no " << asset::HumanoidBoneIdToPascalName(Id) << " bone");
+        return glm::dvec3{0.0};
+    }
+    return ToVector(*Position);
+}
+
+[[nodiscard]] f64 GroundBelow(const ThirdPersonSampleSession& Session, const glm::dvec3& Position) {
+    const std::optional<f64> GroundY =
+        Session.GroundHeightBelow(core::WorldPosition64{Position.x, Position.y, Position.z});
+    if (!GroundY.has_value()) {
+        FAIL_CHECK("no ground under " << Position.x << ", " << Position.z);
+        return 0.0;
+    }
+    return *GroundY;
+}
+
+[[nodiscard]] LegPoints ReadLeg(const ThirdPersonSampleSession& Session, std::array<Bone, 4> Bones) {
+    LegPoints Leg;
+    Leg.UpperLeg = RequireBone(Session, Bones[0]);
+    Leg.Knee = RequireBone(Session, Bones[1]);
+    Leg.Ankle = RequireBone(Session, Bones[2]);
+    Leg.Toes = RequireBone(Session, Bones[3]);
+    const f64 ToesGroundM = GroundBelow(Session, Leg.Toes);
+    Leg.AnkleAboveGroundM = Leg.Ankle.y - std::max(GroundBelow(Session, Leg.Ankle), ToesGroundM);
+    Leg.ToesAboveGroundM = Leg.Toes.y - ToesGroundM;
+    return Leg;
+}
+
+[[nodiscard]] std::optional<PalmPoints> ReadPalm(const ThirdPersonSampleSession& Session, std::array<Bone, 4> Bones) {
+    std::array<glm::dvec3, 4> Positions{};
+    for (usize Index = 0; Index < Bones.size(); ++Index) {
+        const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Bones[Index]);
+        if (!Position.has_value()) {
+            return std::nullopt;
+        }
+        Positions[Index] = ToVector(*Position);
+    }
+    return PalmPoints{
+        .Hand = Positions[0],
+        .IndexProximal = Positions[1],
+        .MiddleProximal = Positions[2],
+        .LittleProximal = Positions[3],
+    };
+}
+
+[[nodiscard]] BodyFrame ReadBody(const ThirdPersonSampleSession& Session) {
+    BodyFrame Body;
+    Body.Hips = RequireBone(Session, Bone::Hips);
+    Body.Head = RequireBone(Session, Bone::Head);
+    Body.Hands = {RequireBone(Session, Bone::LeftHand), RequireBone(Session, Bone::RightHand)};
+    Body.Legs = {
+        ReadLeg(Session, {Bone::LeftUpperLeg, Bone::LeftLowerLeg, Bone::LeftFoot, Bone::LeftToes}),
+        ReadLeg(Session, {Bone::RightUpperLeg, Bone::RightLowerLeg, Bone::RightFoot, Bone::RightToes}),
+    };
+    Body.Palms = {
+        ReadPalm(
+            Session,
+            {Bone::LeftHand, Bone::LeftIndexProximal, Bone::LeftMiddleProximal, Bone::LeftLittleProximal}
+        ),
+        ReadPalm(
+            Session,
+            {Bone::RightHand, Bone::RightIndexProximal, Bone::RightMiddleProximal, Bone::RightLittleProximal}
+        ),
+    };
+    const physics::CharacterControllerComponent& Character = Session.PlayerCharacter();
+    Body.CapsuleVelocityMps = glm::dvec3{Character.Velocity};
+    Body.Grounded = Character.IsGrounded;
+    return Body;
+}
+
+// Palm normal pointing out of the palm. In a T-pose the left fingers point +X with the index finger in front (+Z),
+// so (fingers x index-to-little) points down out of the palm; the right hand is the mirror image, so the order flips.
+[[nodiscard]] glm::dvec3 PalmNormal(const PalmPoints& Palm, usize Side) {
+    const glm::dvec3 Fingers = Palm.MiddleProximal - Palm.Hand;
+    const glm::dvec3 Across = Palm.IndexProximal - Palm.LittleProximal;
+    return Side == 0 ? glm::cross(Fingers, Across) : glm::cross(Across, Fingers);
+}
+
+// How far each foot rests above the ground (ankle and toes) while standing still on flat ground; foot heights in
+// every scenario are measured from these.
+struct RestHeights {
+    std::array<f64, 2> AnkleM{};
+    std::array<f64, 2> ToesM{};
+};
+
+// Height of a foot's lowest point (ankle or ball) above where it rests, and how deep it is below that.
+struct FootContact {
+    f64 HeightM = 0.0;
+    f64 SinkM = 0.0;
+};
+
+[[nodiscard]] FootContact MeasureFoot(const LegPoints& Leg, const RestHeights& Rest, usize Side) {
+    const f64 AnkleM = Leg.AnkleAboveGroundM - Rest.AnkleM[Side];
+    const f64 ToesM = Leg.ToesAboveGroundM - Rest.ToesM[Side];
+    FootContact Contact;
+    Contact.HeightM = std::min(AnkleM, ToesM);
+    Contact.SinkM = std::max(0.0, -Contact.HeightM);
+    return Contact;
+}
+
+// What a scenario measures beyond the common numbers.
+struct ScenarioOptions {
+    // Both feet leave the ground in a running stride, so a floating support foot is only measured without flight.
+    bool MeasureFloat = true;
+    // Palms and left/right symmetry are measured standing still.
+    bool MeasureStandingPose = false;
+};
+
+// Accumulates the per-tick numbers of one scenario.
+class MotionMeasure final {
+public:
+    MotionMeasure(const RestHeights& FootRest, ScenarioOptions MeasureOptions)
+        : Rest(FootRest)
+        , Options(MeasureOptions) {}
+
+    void Add(const BodyFrame& Body) {
+        AddFeet(Body);
+        AddJerk(Body);
+        AddOrientation(Body);
+        ++Ticks;
+    }
+
+    // Writes the scenario's numbers as "<Scenario>.<name>_<unit>".
+    void Report(std::string_view Scenario, std::map<std::string, f64>& Metrics) {
+        const auto Put = [&](std::string_view Name, f64 Value) {
+            Metrics[std::format("{}.{}", Scenario, Name)] = Value;
+        };
+        for (usize Side = 0; Side < 2; ++Side) {
+            EndContact(Side);
+        }
+        f64 SlideSumM = 0.0;
+        f64 SlideMaxM = 0.0;
+        for (const f64 SlideM : StepSlidesM) {
+            SlideSumM += SlideM;
+            SlideMaxM = std::max(SlideMaxM, SlideM);
+        }
+        const f64 SlideMeanM = StepSlidesM.empty() ? 0.0 : SlideSumM / static_cast<f64>(StepSlidesM.size());
+        Put("foot_slide_per_step_cm", SlideMeanM * 100.0);
+        Put("foot_slide_max_step_cm", SlideMaxM * 100.0);
+        Put("foot_sink_max_cm", MaxSinkM * 100.0);
+        if (Options.MeasureFloat) {
+            Put("support_foot_float_max_cm", MaxFloatM * 100.0);
+        }
+        const f64 JerkRms = JerkSamples > 0 ? std::sqrt(JerkSquaredSum / static_cast<f64>(JerkSamples)) : 0.0;
+        Put("jerk_rms_mps3", JerkRms);
+        Put("jerk_max_mps3", MaxJerk);
+        Put("knee_off_toe_direction_max_deg", MaxKneeOffToeDeg);
+        Put("toe_out_max_deg", MaxToeOutDeg);
+        if (Options.MeasureStandingPose && Ticks > 0) {
+            const f64 Count = static_cast<f64>(Ticks);
+            for (usize Side = 0; Side < 2; ++Side) {
+                Put(std::format("{}_toe_out_deg", SideNames[Side]), std::abs(ToeOutSumDeg[Side] / Count));
+                Put(std::format("{}_ankle_above_rest_cm", SideNames[Side]), std::abs(HeightSumM[Side] / Count) * 100.0);
+            }
+            Put("toe_out_left_right_difference_deg", std::abs(ToeOutSumDeg[0] - ToeOutSumDeg[1]) / Count);
+            if (PalmTicks > 0) {
+                const f64 PalmCount = static_cast<f64>(PalmTicks);
+                for (usize Side = 0; Side < 2; ++Side) {
+                    Put(std::format("{}_palm_off_thigh_deg", SideNames[Side]), PalmSumDeg[Side] / PalmCount);
+                }
+                Put("palm_left_right_difference_deg", std::abs(PalmSumDeg[0] - PalmSumDeg[1]) / PalmCount);
+            }
+        }
+    }
+
+private:
+    struct ContactSpan {
+        bool Active = false;
+        int Ticks = 0;
+        f64 SlideM = 0.0;
+    };
+
+    // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
+    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps
+    // (and along the ground slower than ContactPlanarMps);
+    // each tick of contact slides by the smaller of the ankle's and the ball's ground travel (a heel or toe pivot is
+    // not a slide); a step is a contact of at least MinContactTicks ticks, and its slide is the sum over its ticks.
+    void AddFeet(const BodyFrame& Body) {
+        f64 LowestM = 1.0e9;
+        for (usize Side = 0; Side < 2; ++Side) {
+            const LegPoints& Leg = Body.Legs[Side];
+            const FootContact Foot = MeasureFoot(Leg, Rest, Side);
+            MaxSinkM = std::max(MaxSinkM, Foot.SinkM);
+            LowestM = std::min(LowestM, Foot.HeightM);
+            HeightSumM[Side] += Foot.HeightM;
+            if (Ticks == 0) {
+                continue;
+            }
+            const LegPoints& Previous = PreviousLegs[Side];
+            const f64 BallVerticalMps = std::abs(Leg.Toes.y - Previous.Toes.y) / TickSec;
+            const f64 BallAboveRestM = Leg.ToesAboveGroundM - Rest.ToesM[Side];
+            const f64 BallPlanarMps = glm::length(Flat(Leg.Toes - Previous.Toes)) / TickSec;
+            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps ||
+                BallPlanarMps >= ContactPlanarMps) {
+                EndContact(Side);
+                continue;
+            }
+            ContactSpan& Span = Contacts[Side];
+            Span.Active = true;
+            ++Span.Ticks;
+            Span.SlideM +=
+                std::min(glm::length(Flat(Leg.Ankle - Previous.Ankle)), glm::length(Flat(Leg.Toes - Previous.Toes)));
+        }
+        if (Body.Grounded) {
+            MaxFloatM = std::max(MaxFloatM, LowestM);
+        }
+        PreviousLegs = Body.Legs;
+    }
+
+    void EndContact(usize Side) {
+        ContactSpan& Span = Contacts[Side];
+        if (Span.Active && Span.Ticks >= MinContactTicks) {
+            StepSlidesM.push_back(Span.SlideM);
+        }
+        Span = ContactSpan{};
+    }
+
+    // Jerk (third derivative of position) of the hips, head, hands and feet in world space: pops and shakes.
+    void AddJerk(const BodyFrame& Body) {
+        const std::array<glm::dvec3, 6> Points = {
+            Body.Hips,
+            Body.Head,
+            Body.Hands[0],
+            Body.Hands[1],
+            Body.Legs[0].Ankle,
+            Body.Legs[1].Ankle,
+        };
+        History[0] = History[1];
+        History[1] = History[2];
+        History[2] = History[3];
+        History[3] = Points;
+        if (Ticks < 3) {
+            return;
+        }
+        const f64 TickCubedSec = TickSec * TickSec * TickSec;
+        for (usize Joint = 0; Joint < Points.size(); ++Joint) {
+            const glm::dvec3 Difference =
+                History[3][Joint] - 3.0 * History[2][Joint] + 3.0 * History[1][Joint] - History[0][Joint];
+            const f64 Jerk = glm::length(Difference) / TickCubedSec;
+            JerkSquaredSum += Jerk * Jerk;
+            MaxJerk = std::max(MaxJerk, Jerk);
+            ++JerkSamples;
+        }
+    }
+
+    // Knees of planted feet bend toward the toes, planted feet point roughly where the pelvis faces, and palms face the
+    // thighs.
+    void AddOrientation(const BodyFrame& Body) {
+        const glm::dvec3 Forward = Body.PelvisForward();
+        for (usize Side = 0; Side < 2; ++Side) {
+            const LegPoints& Leg = Body.Legs[Side];
+            const glm::dvec3 FootForward = Flat(Leg.Toes - Leg.Ankle);
+            if (glm::length(FootForward) < MinFootLengthM ||
+                glm::length(FootForward) < MinFootFlatShare * glm::length(Leg.Toes - Leg.Ankle)) {
+                continue;
+            }
+            const glm::dvec3 HipToAnkle = Leg.Ankle - Leg.UpperLeg;
+            const f64 Along = glm::dot(Leg.Knee - Leg.UpperLeg, HipToAnkle) / glm::dot(HipToAnkle, HipToAnkle);
+            const glm::dvec3 KneeBend = Flat(Leg.Knee - (Leg.UpperLeg + Along * HipToAnkle));
+            // Only on the ground: a swinging leg kicked back points its toes backward behind a forward knee.
+            if (Contacts[Side].Active && glm::length(KneeBend) >= MinKneeBendM) {
+                MaxKneeOffToeDeg = std::max(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward));
+            }
+            // Toe-out turns the left foot toward +X (its outside) and the right foot toward -X.
+            const f64 YawDeg = SignedYawDeg(Forward, FootForward);
+            const f64 ToeOutDeg = Side == 0 ? YawDeg : -YawDeg;
+            ToeOutSumDeg[Side] += ToeOutDeg;
+            if (Contacts[Side].Active) {
+                MaxToeOutDeg = std::max(MaxToeOutDeg, std::abs(ToeOutDeg));
+            }
+        }
+        const std::optional<PalmPoints>& LeftPalm = Body.Palms[0];
+        const std::optional<PalmPoints>& RightPalm = Body.Palms[1];
+        if (LeftPalm.has_value() && RightPalm.has_value()) {
+            const glm::dvec3 ToLeft = glm::cross(glm::dvec3{0.0, 1.0, 0.0}, Forward);
+            PalmSumDeg[0] += AngleBetweenDeg(PalmNormal(*LeftPalm, 0), -ToLeft);
+            PalmSumDeg[1] += AngleBetweenDeg(PalmNormal(*RightPalm, 1), ToLeft);
+            ++PalmTicks;
+        }
+    }
+
+    RestHeights Rest;
+    ScenarioOptions Options;
+    int Ticks = 0;
+    std::array<ContactSpan, 2> Contacts{};
+    std::array<LegPoints, 2> PreviousLegs{};
+    std::vector<f64> StepSlidesM;
+    f64 MaxSinkM = 0.0;
+    f64 MaxFloatM = 0.0;
+    std::array<std::array<glm::dvec3, 6>, 4> History{};
+    f64 JerkSquaredSum = 0.0;
+    f64 MaxJerk = 0.0;
+    int JerkSamples = 0;
+    f64 MaxKneeOffToeDeg = 0.0;
+    f64 MaxToeOutDeg = 0.0;
+    std::array<f64, 2> ToeOutSumDeg{};
+    std::array<f64, 2> HeightSumM{};
+    std::array<f64, 2> PalmSumDeg{};
+    int PalmTicks = 0;
+};
+
+// Drives the sample through one scenario and keeps every tick's body.
+class ScenarioRun final {
+public:
+    explicit ScenarioRun(ThirdPersonSampleSession& Sample)
+        : Session(Sample) {}
+
+    // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second.
+    void Start(const glm::dvec3& Position, f32 YawDeg) {
+        StartScenario(Session, Position, YawDeg);
+        Bodies.clear();
+        Bodies.push_back(ReadBody(Session));
+    }
+
+    // Holds the stick; returns the index of the first body recorded under this input.
+    usize Hold(const StickHold& Input) {
+        const usize First = Bodies.size();
+        for (int Tick = 0; Tick < Input.Ticks; ++Tick) {
+            Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
+            Bodies.push_back(ReadBody(Session));
+        }
+        return First;
+    }
+
+    // Holds the stick until the player reaches TargetZM (going +Z when Increasing, else -Z), at most MaxTicks.
+    void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, int MaxTicks) {
+        for (int Tick = 0; Tick < MaxTicks; ++Tick) {
+            const f64 ZM = Session.PlayerTransform().Position.Z;
+            if (Increasing ? ZM >= TargetZM : ZM <= TargetZM) {
+                return;
+            }
+            Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
+            Bodies.push_back(ReadBody(Session));
+        }
+        FAIL(std::format("the player did not reach z = {} m in {} ticks", TargetZM, MaxTicks));
+    }
+
+    // Measures the bodies from index First on.
+    [[nodiscard]] MotionMeasure Measure(usize First, const RestHeights& Rest, ScenarioOptions Options) const {
+        MotionMeasure Result(Rest, Options);
+        for (usize Index = First; Index < Bodies.size(); ++Index) {
+            Result.Add(Bodies[Index]);
+        }
+        return Result;
+    }
+
+    std::vector<BodyFrame> Bodies;
+
+private:
+    ThirdPersonSampleSession& Session;
+};
+
+// Time in seconds from body First until the capsule first reaches 90 % of its speed at the end of the run.
+[[nodiscard]] f64 TimeToSpeedSec(const std::vector<BodyFrame>& Bodies, usize First) {
+    const f64 TargetMps = Bodies.back().CapsuleSpeedMps() * 0.9;
+    for (usize Index = First; Index < Bodies.size(); ++Index) {
+        if (Bodies[Index].CapsuleSpeedMps() >= TargetMps) {
+            return static_cast<f64>(Index - First + 1) * TickSec;
+        }
+    }
+    FAIL_CHECK("the capsule never reached its final speed");
+    return 0.0;
+}
+
+// Time in seconds from body First until the capsule stops.
+[[nodiscard]] f64 TimeToStopSec(const std::vector<BodyFrame>& Bodies, usize First) {
+    for (usize Index = First; Index < Bodies.size(); ++Index) {
+        if (Bodies[Index].CapsuleSpeedMps() < StoppedSpeedMps) {
+            return static_cast<f64>(Index - First + 1) * TickSec;
+        }
+    }
+    FAIL_CHECK("the capsule did not stop");
+    return 0.0;
+}
+
+// Time in seconds from body First until the pelvis faces where the capsule moves at the end of the run (within 15
+// degrees).
+[[nodiscard]] f64 TimeToFaceSec(const std::vector<BodyFrame>& Bodies, usize First) {
+    const glm::dvec3 Target = Flat(Bodies.back().CapsuleVelocityMps);
+    REQUIRE(glm::length(Target) > 0.5);
+    for (usize Index = First; Index < Bodies.size(); ++Index) {
+        if (AngleBetweenDeg(Bodies[Index].PelvisForward(), Target) <= FacingToleranceDeg) {
+            return static_cast<f64>(Index - First + 1) * TickSec;
+        }
+    }
+    FAIL_CHECK("the body never faced the new direction");
+    return 0.0;
+}
+
+// Time in seconds from body First until the body has settled: from then on both feet stay on the ground and the hips
+// stop.
+[[nodiscard]] f64 TimeToSettleSec(const std::vector<BodyFrame>& Bodies, usize First, const RestHeights& Rest) {
+    usize Settled = Bodies.size();
+    for (usize Index = Bodies.size() - 1; Index > First; --Index) {
+        const BodyFrame& Body = Bodies[Index];
+        const f64 HipsSpeedMps = glm::length(Flat(Body.Hips - Bodies[Index - 1].Hips)) / TickSec;
+        bool FeetDown = true;
+        for (usize Side = 0; Side < 2; ++Side) {
+            FeetDown = FeetDown && MeasureFoot(Body.Legs[Side], Rest, Side).HeightM <= ContactHeightM;
+        }
+        if (!FeetDown || HipsSpeedMps >= StoppedSpeedMps) {
+            break;
+        }
+        Settled = Index;
+    }
+    if (Settled >= Bodies.size()) {
+        // Never settled within the run: the whole window after First.
+        return static_cast<f64>(Bodies.size() - First) * TickSec;
+    }
+    return static_cast<f64>(Settled - First) * TickSec;
+}
+
+[[nodiscard]] RestHeights MeasureRestHeights(ThirdPersonSampleSession& Session) {
+    ScenarioRun Run(Session);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+    const BodyFrame& Body = Run.Bodies.back();
+    RestHeights Rest;
+    for (usize Side = 0; Side < 2; ++Side) {
+        Rest.AnkleM[Side] = Body.Legs[Side].AnkleAboveGroundM;
+        Rest.ToesM[Side] = Body.Legs[Side].ToesAboveGroundM;
+    }
+    return Rest;
+}
+
+void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
+    ScenarioRun Run(Session);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+    const usize First = Run.Hold({.Ticks = 180});
+    Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Metrics);
+}
+
+// Starts from standing, holds the stick forward for 4 s and lets go for 2 s on the flat lane.
+void MeasureGait(
+    ThirdPersonSampleSession& Session,
+    const RestHeights& Rest,
+    std::string_view Name,
+    bool Sprint,
+    std::map<std::string, f64>& Metrics
+) {
+    ScenarioRun Run(Session);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+    const usize StartIndex = Run.Hold({.Ticks = 60, .MoveAxis = StickForward, .Sprint = Sprint});
+    const usize SteadyIndex = Run.Hold({.Ticks = 180, .MoveAxis = StickForward, .Sprint = Sprint});
+    Metrics[std::format("{}.start_to_speed_sec", Name)] = TimeToSpeedSec(Run.Bodies, StartIndex);
+    const ScenarioOptions Moving{.MeasureFloat = !Sprint};
+    Run.Measure(SteadyIndex, Rest, Moving).Report(Name, Metrics);
+    Run.Measure(StartIndex, Rest, Moving).Report(std::format("{}_start", Name), Metrics);
+
+    const usize StopIndex = Run.Hold({.Ticks = 120});
+    const std::string StopName = std::format("{}_stop", Name);
+    Metrics[StopName + ".capsule_stop_sec"] = TimeToStopSec(Run.Bodies, StopIndex);
+    Metrics[StopName + ".settle_sec"] = TimeToSettleSec(Run.Bodies, StopIndex, Rest);
+    Run.Measure(StopIndex, Rest, {}).Report(StopName, Metrics);
+}
+
+// Moves forward for 1.5 s, then turns the stick to Stick and keeps it there for 2 s.
+void MeasureTurn(
+    ThirdPersonSampleSession& Session,
+    const RestHeights& Rest,
+    std::string_view Name,
+    core::Vec2 Stick,
+    bool Sprint,
+    std::map<std::string, f64>& Metrics
+) {
+    ScenarioRun Run(Session);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM + 10.0}, 0.0f);
+    Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = Sprint});
+    const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
+    Metrics[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
+    Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Metrics);
+}
+
+// Walks or sprints up the 0.2 m stairs to the landing, and walks back down them.
+void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
+    for (const bool Sprint : {false, true}) {
+        ScenarioRun Run(Session);
+        Run.Start(glm::dvec3{StairsXM, 0.05, 1.0}, 0.0f);
+        Run.HoldUntilZ({.MoveAxis = StickForward, .Sprint = Sprint}, 7.0, true, 600);
+        REQUIRE(Session.PlayerTransform().Position.Y > StairsLandingTopM - 0.1);
+        Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Sprint ? "stairs_up_sprint" : "stairs_up_walk", Metrics);
+    }
+    ScenarioRun Run(Session);
+    Run.Start(glm::dvec3{StairsXM, StairsLandingTopM + 0.05, 7.0}, 180.0f);
+    Run.HoldUntilZ({.MoveAxis = StickForward}, 1.0, false, 600);
+    Run.Measure(1, Rest, {}).Report("stairs_down_walk", Metrics);
+}
+
+// Walks up the 20 degree slope to its platform and back down.
+void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
+    ScenarioRun Up(Session);
+    Up.Start(glm::dvec3{SlopeXM, 0.05, 6.0}, 0.0f);
+    Up.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM + 0.5, true, 600);
+    Up.Measure(1, Rest, {}).Report("slope20_up_walk", Metrics);
+
+    ScenarioRun Down(Session);
+    Down.Start(glm::dvec3{SlopeXM, SlopeTopM + 0.05, SlopeTopZM + 1.5}, 180.0f);
+    Down.HoldUntilZ({.MoveAxis = StickForward}, 6.0, false, 600);
+    Down.Measure(1, Rest, {}).Report("slope20_down_walk", Metrics);
+}
+
+// One measured setup: the character's animation graph and tuning profiles (empty = the scene's own) and the baseline
+// file next to tests/games/third_person_sample/motion_quality_baseline.json.
+struct MotionQualitySetup {
+    std::string_view Title;
+    std::string_view GraphProfile;
+    std::string_view TuningProfile;
+    std::string_view BaselineFileName;
+    // Stairs and slopes are measured only for the scene's own setup.
+    bool FlatOnly = false;
+};
+
+constexpr MotionQualitySetup SceneSetup{
+    .Title = "Third Person Sample",
+    .BaselineFileName = "motion_quality_baseline.json",
+};
+// Motion matching on the O3DE takes, the capsule turning itself (turn_follows_animation_blend 0) or following the
+// animation's own turn (1).
+constexpr MotionQualitySetup MotionMatchingSetup{
+    .Title = "O3DE motion matching, capsule turns itself",
+    .GraphProfile = "motion_matching_o3de",
+    .TuningProfile = "motion_matching_o3de",
+    .BaselineFileName = "motion_quality_baseline_o3de.json",
+    .FlatOnly = true,
+};
+constexpr MotionQualitySetup MotionMatchingFollowSetup{
+    .Title = "O3DE motion matching, capsule follows the animation's turn",
+    .GraphProfile = "motion_matching_o3de",
+    .TuningProfile = "motion_matching_o3de_follow",
+    .BaselineFileName = "motion_quality_baseline_o3de_follow.json",
+    .FlatOnly = true,
+};
+
+[[nodiscard]] std::map<std::string, f64> MeasureAll(const MotionQualitySetup& Setup) {
+    ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    REQUIRE(Session.Player.IsValid());
+    Session.Step(10);
+    // Rest heights come from the scene's own setup, so every setup is measured against the same flat stance.
+    const RestHeights Rest = MeasureRestHeights(Session);
+    world::World& World = Session.Engine.GetWorld();
+    if (!Setup.GraphProfile.empty()) {
+        auto* Animator = World.TryGet<anim::AnimatorComponent>(Session.Player);
+        REQUIRE(Animator != nullptr);
+        Animator->AnimationGraphProfile = std::string(Setup.GraphProfile);
+    }
+    if (!Setup.TuningProfile.empty()) {
+        auto* Character = World.TryGet<physics::CharacterControllerComponent>(Session.Player);
+        REQUIRE(Character != nullptr);
+        Character->TuningProfile = std::string(Setup.TuningProfile);
+    }
+    std::map<std::string, f64> Metrics;
+    MeasureIdle(Session, Rest, Metrics);
+    MeasureGait(Session, Rest, "walk", false, Metrics);
+    MeasureGait(Session, Rest, "sprint", true, Metrics);
+    MeasureTurn(Session, Rest, "walk_turn90", StickRight, false, Metrics);
+    MeasureTurn(Session, Rest, "walk_turn180", StickBack, false, Metrics);
+    MeasureTurn(Session, Rest, "sprint_turn180", StickBack, true, Metrics);
+    if (!Setup.FlatOnly) {
+        MeasureStairs(Session, Rest, Metrics);
+        MeasureSlope(Session, Rest, Metrics);
+    }
+    return Metrics;
+}
+
+// How much worse than its baseline a number may get, by its unit: a share of the baseline plus a fixed amount that
+// covers rounding and small platform differences (Windows and Linux floating point).
+struct Tolerance {
+    f64 Share = 0.0;
+    f64 Fixed = 0.0;
+};
+
+[[nodiscard]] Tolerance ToleranceFor(std::string_view Name) {
+    if (Name.ends_with("_cm")) {
+        return {.Share = 0.1, .Fixed = 0.5};
+    }
+    if (Name.ends_with("_deg")) {
+        return {.Share = 0.1, .Fixed = 3.0};
+    }
+    if (Name.ends_with("_sec")) {
+        return {.Share = 0.1, .Fixed = 2.0 * TickSec};
+    }
+    if (Name.ends_with("_mps3")) {
+        return {.Share = 0.15, .Fixed = 5.0};
+    }
+    FAIL_CHECK(std::format("motion metric {} has no known unit suffix (_cm, _deg, _sec, _mps3)", Name));
+    return {};
+}
+
+[[nodiscard]] f64 Rounded(f64 Value) {
+    return std::round(Value * 1000.0) / 1000.0;
+}
+
+[[nodiscard]] nlohmann::json ReadBaseline(const std::filesystem::path& Path) {
+    std::ifstream File(Path);
+    if (!File) {
+        return nlohmann::json::object();
+    }
+    return nlohmann::json::parse(File, nullptr, false);
+}
+
+void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string, f64>& Metrics) {
+    nlohmann::json Values = nlohmann::json::object();
+    for (const auto& [Name, Value] : Metrics) {
+        Values[Name] = Rounded(Value);
+    }
+    std::ofstream File(Path, std::ios::binary | std::ios::trunc);
+    REQUIRE(File);
+    File << core::ToCanonicalJsonText({{"metrics", std::move(Values)}});
+}
+
+// Every number with its baseline as a Markdown table: printed, and added to the GitHub job summary in CI.
+void PublishTable(const std::string& Table) {
+    std::cout << Table << '\n';
+    const std::string SummaryPath = platform::ReadEnvironmentVariable("GITHUB_STEP_SUMMARY");
+    if (!SummaryPath.empty()) {
+        std::ofstream Summary(SummaryPath, std::ios::app);
+        Summary << Table << '\n';
+    }
+}
+
+// The motion matching setups take minutes: they run when PLANA_MOTION_MATCHING_QUALITY is set (CI sets it for pull
+// requests that touch animation, character tuning or motion capture, the same paths as the review movies).
+void SkipUnlessMotionMatchingQualityAsked() {
+    const std::string Value = platform::ReadEnvironmentVariable("PLANA_MOTION_MATCHING_QUALITY");
+    if (Value.empty() || Value == "0") {
+        SKIP("set PLANA_MOTION_MATCHING_QUALITY=1 to measure the motion matching setups");
+    }
+}
+
+// Measures Setup and compares every number with its baseline file.
+void CheckMotionQuality(const MotionQualitySetup& Setup) {
+    const std::map<std::string, f64> Metrics = MeasureAll(Setup);
+    const std::filesystem::path BaselinePath =
+        std::filesystem::path{PLANA_TEST_MOTION_BASELINE_PATH}.parent_path() / Setup.BaselineFileName;
+    const std::string UpdateValue = platform::ReadEnvironmentVariable("PLANA_UPDATE_MOTION_BASELINE");
+    if (!UpdateValue.empty() && UpdateValue != "0") {
+        WriteBaseline(BaselinePath, Metrics);
+        WARN("recorded motion quality baselines in " << BaselinePath.string());
+    }
+    const nlohmann::json Baseline = ReadBaseline(BaselinePath).value("metrics", nlohmann::json::object());
+
+    std::ostringstream Table;
+    Table << "### Motion quality (Third Person Sample)\n\n"
+          << "| metric | baseline | now | limit | |\n|---|---:|---:|---:|---|\n";
+    std::vector<std::string> Failures;
+    for (const auto& [Name, Value] : Metrics) {
+        if (!Baseline.contains(Name)) {
+            Table << std::format("| {} | none | {:.3f} | | NEW |\n", Name, Value);
+            Failures.push_back(std::format("{} = {:.3f} has no baseline", Name, Value));
+            continue;
+        }
+        const f64 BaselineValue = Baseline[Name].get<f64>();
+        const Tolerance Allowed = ToleranceFor(Name);
+        const f64 Limit = BaselineValue + std::abs(BaselineValue) * Allowed.Share + Allowed.Fixed;
+        const f64 Better = BaselineValue - std::abs(BaselineValue) * Allowed.Share - Allowed.Fixed;
+        std::string_view Status = "";
+        if (Value > Limit) {
+            Status = "WORSE";
+            Failures.push_back(
+                std::format("{} = {:.3f} (baseline {:.3f}, limit {:.3f})", Name, Value, BaselineValue, Limit)
+            );
+        } else if (Value < Better) {
+            Status = "better";
+        }
+        Table << std::format("| {} | {:.3f} | {:.3f} | {:.3f} | {} |\n", Name, BaselineValue, Value, Limit, Status);
+    }
+    for (const auto& [Name, Value] : Baseline.items()) {
+        if (!Metrics.contains(Name)) {
+            Failures.push_back(std::format("baseline {} is no longer measured", Name));
+        }
+    }
+    Table
+        << "\nA number marked better can become the new baseline: run the test with "
+           "PLANA_UPDATE_MOTION_BASELINE=1 and commit tests/games/third_person_sample/motion_quality_baseline.json.\n";
+    PublishTable(Table.str());
+
+    for (const std::string& Failure : Failures) {
+        FAIL_CHECK(Failure << " (an intended change records new baselines with PLANA_UPDATE_MOTION_BASELINE=1)");
+    }
+    CHECK(Failures.empty());
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Third Person Sample: motion quality stays within its baselines",
+    "[game_project][third_person_sample][anim][motion_quality]"
+) {
+    CheckMotionQuality(SceneSetup);
+}
+
+TEST_CASE(
+    "Third Person Sample: motion matching quality stays within its baselines, capsule turning itself",
+    "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
+) {
+    SkipUnlessMotionMatchingQualityAsked();
+    CheckMotionQuality(MotionMatchingSetup);
+}
+
+TEST_CASE(
+    "Third Person Sample: motion matching quality stays within its baselines, capsule following the animation",
+    "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
+) {
+    SkipUnlessMotionMatchingQualityAsked();
+    CheckMotionQuality(MotionMatchingFollowSetup);
+}
+
+#endif

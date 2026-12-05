@@ -35,7 +35,7 @@ void ComputeModelMatricesScratch(
         ScratchVisit[Index] = 1u;
         const i32 ParentIndex = Skeleton.Joints[Index].ParentIndex;
         const core::Mat4 LocalMatrix = LocalPoses[Index].ToMatrix();
-        if (ParentIndex >= 0 && std::cmp_less(ParentIndex, JointCount)) {
+        if (IsValidJointIndex(ParentIndex, JointCount)) {
             Self(Self, static_cast<usize>(ParentIndex));
             OutModelMatrices[Index] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
         } else {
@@ -127,7 +127,7 @@ RetargetRigPair BuildRetargetRigPair(
     std::vector<core::Mat4> TargetBindMatrices;
     asset::ComputeSkeletonBindModelMatrices(TargetSkeleton, TargetBindMatrices);
     if (const i32 TargetHips = TargetAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-        TargetHips >= 0 && std::cmp_less(TargetHips, TargetBindMatrices.size())) {
+        IsValidJointIndex(TargetHips, TargetBindMatrices.size())) {
         Pair.TargetHipsBindModelPosition = core::Vec3{TargetBindMatrices[static_cast<usize>(TargetHips)][3]};
     } else {
         Pair.TargetHipsBindModelPosition = core::Vec3{0.0f, SafeTargetHips, 0.0f};
@@ -137,7 +137,7 @@ RetargetRigPair BuildRetargetRigPair(
         std::vector<core::Mat4> SourceBindMatrices;
         asset::ComputeSkeletonBindModelMatrices(*OptionalSourceSkeleton, SourceBindMatrices);
         if (const i32 SourceHips = SourceAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-            SourceHips >= 0 && std::cmp_less(SourceHips, SourceBindMatrices.size())) {
+            IsValidJointIndex(SourceHips, SourceBindMatrices.size())) {
             Pair.SourceHipsBindModelPosition = core::Vec3{SourceBindMatrices[static_cast<usize>(SourceHips)][3]};
         } else {
             Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
@@ -155,7 +155,7 @@ RetargetRigPair BuildRetargetRigPair(
         }
         Emitted[JIndex] = 1u;
         const i32 PIndex = TargetSkeleton.Joints[JIndex].ParentIndex;
-        if (PIndex >= 0 && std::cmp_less(PIndex, TargetJointCount)) {
+        if (IsValidJointIndex(PIndex, TargetJointCount)) {
             Self(Self, static_cast<usize>(PIndex));
         }
         Pair.TargetEvaluationOrder.push_back(static_cast<u32>(JIndex));
@@ -233,7 +233,7 @@ void SampleClipRetargeted(
 
     for (const u32 JIndex : OptionalRigPair->TargetEvaluationOrder) {
         const asset::SkeletonJointDescription& TargetJoint = TargetSkeleton.Joints[JIndex];
-        const bool HasParent = TargetJoint.ParentIndex >= 0 && std::cmp_less(TargetJoint.ParentIndex, TargetJointCount);
+        const bool HasParent = IsValidJointIndex(TargetJoint.ParentIndex, TargetJointCount);
         const core::Quat ParentModelRotation = HasParent
             ? Scratch.TargetModelRotations[static_cast<usize>(TargetJoint.ParentIndex)]
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -8,6 +9,11 @@
 #include "plana/world/Entity.h"
 
 namespace plana::anim {
+
+// True when Index names one of Count joints (-1 is the "no joint / no parent" value).
+[[nodiscard]] constexpr bool IsValidJointIndex(i32 Index, usize Count) noexcept {
+    return Index >= 0 && std::cmp_less(Index, Count);
+}
 
 struct JointLocalTransform {
     core::Vec3 Translation{0.0f, 0.0f, 0.0f};
@@ -71,6 +77,10 @@ struct RootMotionDelta {
     bool Active = false;
     core::Vec3 LocalTranslationDelta{0.0f, 0.0f, 0.0f};
     f32 YawDeltaRad = 0.0f;
+    // How far the pose itself turned (a motion matching clip's own root turn), apart from Active root motion: a
+    // character whose facing follows the animation (CharacterTuningParams::TurnFollowsAnimationBlend) turns by it.
+    bool TurnActive = false;
+    f32 TurnYawDeltaRad = 0.0f;
 };
 
 struct AnimationNotifyEvent {

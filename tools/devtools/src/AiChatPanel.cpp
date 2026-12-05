@@ -532,6 +532,11 @@ void AiChatPanel::StartNewChat() {
     AutoConnectDone = false;  // the window stays connected: the new chat starts right away
 }
 
+void AiChatPanel::StartNewChatAndFocus() {
+    StartNewChat();
+    FocusInput = true;
+}
+
 void AiChatPanel::SelectAgent(std::size_t Index) {
     if (Index >= Agents.size() || Index == SelectedAgent) {
         return;

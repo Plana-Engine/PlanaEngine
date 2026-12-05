@@ -45,7 +45,7 @@ try {
 
     $SceneJson = @"
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "scene_name": "sponza_benchmark",
   "entities": [
     {
@@ -63,8 +63,6 @@ try {
           "tag": "FreeCamera"
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-8.5, 2.2, 0.0],
           "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
@@ -113,8 +111,6 @@ try {
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],

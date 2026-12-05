@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <numbers>
 
 #include "PhysicsWorldInternal.h"
 #include "plana/core/EnumNames.h"
@@ -29,16 +30,15 @@ core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning) {
 
 namespace {
 
+// Radius and HalfHeight come from CharacterTuningParams, whose declared ranges keep them above Jolt's minimum.
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
-    const f32 SafeR = std::max(0.08f, Radius);
-    const f32 SafeHh = std::max(0.05f, HalfHeight);
     const SurfacePhysicsMaterial* CharacterMaterial =
         Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
 
-    JPH::CapsuleShapeSettings CapSettings(SafeHh, SafeR, CharacterMaterial);
+    JPH::CapsuleShapeSettings CapSettings(HalfHeight, Radius, CharacterMaterial);
     auto CapResult = CapSettings.Create();
     JPH::RotatedTranslatedShapeSettings OffsetSettings(
-        JPH::Vec3(0.0f, SafeHh + SafeR, 0.0f),
+        JPH::Vec3(0.0f, HalfHeight + Radius, 0.0f),
         JPH::Quat::sIdentity(),
         CapResult.Get()
     );
@@ -54,22 +54,22 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             "Declarative Jolt CharacterVirtual locomotion tuning."
         )
             .Field("CapsuleRadiusM", &CharacterTuningParams::CapsuleRadiusM)
-            .Range(0.05, 2.0)
+            .Range(0.08, 2.0)
             .Step(0.01)
             .Field("StandingCapsuleHalfHeightM", &CharacterTuningParams::StandingCapsuleHalfHeightM)
-            .Range(0.0, 3.0)
+            .Range(0.1, 3.0)
             .Step(0.01)
             .Field("CrouchCapsuleHalfHeightM", &CharacterTuningParams::CrouchCapsuleHalfHeightM)
-            .Range(0.0, 3.0)
+            .Range(0.05, 3.0)
             .Step(0.01)
             .Field("CharacterMassKg", &CharacterTuningParams::CharacterMassKg)
-            .AtLeast(0.1)
+            .AtLeast(5.0)
             .Step(1.0)
             .Field("MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
-            .AtLeast(0.0)
+            .AtLeast(10.0)
             .Step(10.0)
             .Field("WalkSpeedMps", &CharacterTuningParams::WalkSpeedMps)
-            .AtLeast(0.0)
+            .AtLeast(0.1)
             .Step(0.05)
             .Field("SprintSpeedMps", &CharacterTuningParams::SprintSpeedMps)
             .AtLeast(0.0)
@@ -103,7 +103,7 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field("MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
-            .Range(0.0, 90.0)
+            .Range(15.0, 80.0)
             .Step(0.5)
             .Field("MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
             .AtLeast(0.0)
@@ -117,6 +117,9 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
             .AtLeast(0.0)
             .Step(5.0)
+            .Field("TurnFollowsAnimationBlend", &CharacterTuningParams::TurnFollowsAnimationBlend)
+            .Range(0.0, 1.0)
+            .Step(0.05)
             .Build();
     return Descriptor;
 }
@@ -129,6 +132,7 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             "CharacterController",
             "3rd-person Jolt CharacterVirtual locomotion controller."
         )
+            .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
             .Field("PlayerControlled", &CharacterControllerComponent::PlayerControlled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
@@ -153,13 +157,17 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
 }
 
 bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
-    if (Candidate.CapsuleRadiusM < 0.08f || Candidate.StandingCapsuleHalfHeightM < 0.10f ||
-        Candidate.CrouchCapsuleHalfHeightM < 0.05f ||
-        Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM || Candidate.CharacterMassKg < 5.0f ||
-        Candidate.WalkSpeedMps < 0.1f || Candidate.SprintSpeedMps < Candidate.WalkSpeedMps ||
-        Candidate.MaxStepHeightM < 0.0f || Candidate.StickToFloorStepDownM < 0.0f || Candidate.PerchRadiusM < 0.0f ||
-        Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
-        OutError = "character_tuning constraints violated";
+    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are checked here.
+    if (Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM) {
+        OutError = "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m";
+        return false;
+    }
+    if (Candidate.SprintSpeedMps < Candidate.WalkSpeedMps) {
+        OutError = "sprint_speed_mps must be at least walk_speed_mps";
+        return false;
+    }
+    if (Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
+        OutError = "perch_radius_m must not exceed capsule_radius_m";
         return false;
     }
     return true;
@@ -175,8 +183,47 @@ namespace {
         Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
 }
 
+// Facing step of a character whose facing follows the animation by Blend: the animation's own turn mixed with the
+// capsule's own step. The animation never carries the facing past the target, and turns away from it only in a
+// near reversal (either way round is then fair); whatever the animation does, the facing keeps turning toward the
+// target at MinOwnTurnShare of its own pace, so a clip that never turns cannot hold the character facing the wrong way.
+[[nodiscard]] f32 FacingStepFollowingAnimation(f32 RemainingRad, f32 OwnStepRad, f32 AnimationTurnRad, f32 Blend) {
+    constexpr f32 MinOwnTurnShare = 0.1f;
+    constexpr f32 ReversalRad = std::numbers::pi_v<f32> * 0.75f;
+    f32 AnimationStepRad = AnimationTurnRad;
+    if (AnimationTurnRad * RemainingRad >= 0.0f) {
+        AnimationStepRad = std::clamp(AnimationTurnRad, std::min(0.0f, RemainingRad), std::max(0.0f, RemainingRad));
+    } else if (std::abs(RemainingRad) < ReversalRad) {
+        AnimationStepRad = 0.0f;
+    }
+    const f32 StepRad = OwnStepRad + (AnimationStepRad - OwnStepRad) * std::clamp(Blend, 0.0f, 1.0f);
+    const f32 FloorRad = OwnStepRad * MinOwnTurnShare;
+    if (StepRad * RemainingRad >= 0.0f && std::abs(StepRad) < std::abs(FloorRad)) {
+        return FloorRad;
+    }
+    return StepRad;
+}
+
+// Where a character whose facing follows the animation by Blend heads: it walks where its body faces (Blend 1) or
+// where the input points (0). A reversal (input more than a right angle off the facing) keeps the input, so the
+// character brakes into the turn instead of walking off the wrong way.
+[[nodiscard]] core::Vec3 MoveDirectionFollowingFacing(
+    const core::Vec3& MoveDirection,
+    const core::Quat& Rotation,
+    f32 Blend
+) {
+    const core::Vec3 LocalInput = glm::inverse(SafeNormalizeQuat(Rotation)) * MoveDirection;
+    const f32 OffRad = std::atan2(LocalInput.x, LocalInput.z);
+    if (std::abs(OffRad) > std::numbers::pi_v<f32> * 0.5f) {
+        return MoveDirection;
+    }
+    const f32 KeptRad = OffRad * (1.0f - std::clamp(Blend, 0.0f, 1.0f));
+    const f32 Length = glm::length(core::Vec2{MoveDirection.x, MoveDirection.z});
+    return SafeNormalizeQuat(Rotation) * core::Vec3{std::sin(KeptRad) * Length, 0.0f, std::cos(KeptRad) * Length};
+}
+
 [[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
-    return core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f})).Value;
+    return core::ToRadians(Tuning.MaxSlopeAngleDeg).Value;
 }
 
 // True when the character stands only on a ledge edge under the rim of its round capsule bottom, with its axis more
@@ -376,8 +423,8 @@ void SyncCharactersFromWorld(
                     (Character.State != CharacterMovementState::Ragdoll);
                 CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
                 CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
-                CharacterSettings.mMass = std::max(5.0f, Tuning.CharacterMassKg);
-                CharacterSettings.mMaxStrength = std::max(10.0f, Tuning.MaxPushStrengthN);
+                CharacterSettings.mMass = Tuning.CharacterMassKg;
+                CharacterSettings.mMaxStrength = Tuning.MaxPushStrengthN;
                 CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
                 CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
                 CharacterSettings.mEnhancedInternalEdgeRemoval = true;
@@ -444,12 +491,9 @@ void SyncCharactersFromWorld(
                 Record.CrouchingShape =
                     BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
                 if (Record.Character != nullptr) {
-                    Record.Character->SetMass(std::max(5.0f, Tuning.CharacterMassKg));
-                    Record.Character->SetMaxStrength(std::max(10.0f, Tuning.MaxPushStrengthN));
-                    Record.Character->SetMaxSlopeAngle(
-                        core::ToRadians(std::clamp(Tuning.MaxSlopeAngleDeg, core::Degrees{15.0f}, core::Degrees{80.0f}))
-                            .Value
-                    );
+                    Record.Character->SetMass(Tuning.CharacterMassKg);
+                    Record.Character->SetMaxStrength(Tuning.MaxPushStrengthN);
+                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Tuning));
                     Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
                     const JPH::Shape* TargetShape =
                         Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
@@ -528,6 +572,8 @@ void StepCharacters(
             Character->HasPendingRootMotion = false;
             Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
             Character->PendingRootMotionYawDeltaRad = 0.0f;
+            Character->HasPendingAnimationTurn = false;
+            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -569,6 +615,8 @@ void StepCharacters(
             Character->HasPendingRootMotion = false;
             Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
             Character->PendingRootMotionYawDeltaRad = 0.0f;
+            Character->HasPendingAnimationTurn = false;
+            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -603,8 +651,8 @@ void StepCharacters(
 
         // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
         const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
-        const core::Vec3 ForwardBasis{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)};
-        const core::Vec3 RightBasis{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)};
+        const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
+        const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
         const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
         core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
         const f32 InputMagnitude = glm::length(MoveDirection);
@@ -662,7 +710,11 @@ void StepCharacters(
         }
 
         bool UsedRootMotionStep = false;
-        core::Vec3 DesiredHorizontalVelocity = MoveDirection * (TargetSpeed * ClampedMagnitude);
+        core::Vec3 DesiredHorizontalVelocity =
+            (Character->HasPendingAnimationTurn
+                 ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
+                 : MoveDirection) *
+            (TargetSpeed * ClampedMagnitude);
         if (Character->HasPendingRootMotion && DeltaSec > 1e-5f) {
             if (std::abs(Character->PendingRootMotionYawDeltaRad) > 1e-6f) {
                 const core::Quat YawDelta =
@@ -762,14 +814,21 @@ void StepCharacters(
         if (ClampedMagnitude > 0.05f) {
             const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
             const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
-            const f32 StepRad = core::FacingTurnStepRad(
-                std::atan2(LocalTarget.x, LocalTarget.z),
-                glm::radians(Tuning.TurnSpeedDegPerSec),
-                DeltaSec
-            );
+            const f32 RemainingRad = core::YawOf(LocalTarget);
+            const f32 OwnStepRad =
+                core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
+            const f32 StepRad = Character->HasPendingAnimationTurn ? FacingStepFollowingAnimation(
+                                                                         RemainingRad,
+                                                                         OwnStepRad,
+                                                                         Character->PendingAnimationTurnYawDeltaRad,
+                                                                         Tuning.TurnFollowsAnimationBlend
+                                                                     )
+                                                                   : OwnStepRad;
             Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }
+        Character->HasPendingAnimationTurn = false;
+        Character->PendingAnimationTurnYawDeltaRad = 0.0f;
 
         Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
 

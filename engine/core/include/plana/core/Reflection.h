@@ -509,6 +509,9 @@ public:
     // Runtime-only component (carried simulation state): never written to scene files and kept when a scene
     // hot reload omits it; still visible to Inspect / agents through its Inspectable fields.
     bool RuntimeOnly = false;
+    // Root-only component: its systems write the entity's world pose into TransformComponent (physics bodies, bone
+    // sockets, wheel visuals), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
+    bool RootOnly = false;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
@@ -552,6 +555,11 @@ public:
 
     TypeBuilder& MarkRuntimeOnly() {
         Descriptor.RuntimeOnly = true;
+        return *this;
+    }
+
+    TypeBuilder& MarkRootOnly() {
+        Descriptor.RootOnly = true;
         return *this;
     }
 
@@ -646,7 +654,8 @@ public:
 
     // Limits the last added field to [Min, Max] (every component of a vector field). Writes outside it fail with
     // the allowed range in the error. Use it for limits a value can never sensibly cross (a negative mass, a cone
-    // wider than 90 degrees), not for taste.
+    // wider than 90 degrees), not for taste. This declaration is the only place the bound lives: code that reads the
+    // field uses it as is (no std::max / std::clamp again), and a tuning Validate checks only relations between fields.
     TypeBuilder& Range(f64 Min, f64 Max) {
         PLANA_ASSERT(Min <= Max, "Range({}, {}): minimum above maximum", Min, Max);
         return SetLimits(Min, Max);
@@ -655,6 +664,11 @@ public:
     // Limits the last added field to values >= Min (every component of a vector field).
     TypeBuilder& AtLeast(f64 Min) {
         return SetLimits(Min, std::nullopt);
+    }
+
+    // Limits the last added field to values <= Max (every component of a vector field).
+    TypeBuilder& AtMost(f64 Max) {
+        return SetLimits(std::nullopt, Max);
     }
 
     // DevTools drag step of the last added number or vector field.
@@ -671,15 +685,15 @@ public:
     }
 
 private:
-    TypeBuilder& SetLimits(f64 Min, std::optional<f64> Max) {
-        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast() needs a field before it");
+    TypeBuilder& SetLimits(std::optional<f64> Min, std::optional<f64> Max) {
+        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast()/AtMost() needs a field before it");
         if (Descriptor.Fields.empty()) {
             return *this;
         }
         FieldDescriptor& Last = Descriptor.Fields.back();
         PLANA_ASSERT(
             Last.SupportsRange(),
-            "{}.{}: Range()/AtLeast() needs a number or vector field",
+            "{}.{}: Range()/AtLeast()/AtMost() needs a number or vector field",
             Descriptor.Name,
             Last.CppName
         );

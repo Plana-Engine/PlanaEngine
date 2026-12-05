@@ -7,6 +7,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::world {
 
@@ -17,17 +18,18 @@ struct NameComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// World-space transform anchored in 64-bit WorldPosition64 coordinates to prevent float32 precision
-// degradation in multi-kilometer open worlds.
+// The entity's own placement, the only transform saved in scenes. With a parent (ParentUuid) Position, Rotation and
+// Scale are relative to the parent; without one they are world values. Systems that move an entity write this.
+// The world pose of every entity is GlobalTransformComponent, computed from this by World::SyncTransforms().
+// Position stays 64-bit (WorldPosition64) so roots keep full precision in multi-kilometer worlds.
 struct TransformComponent {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
-    // Optional parent hierarchy binding resolved in World::SyncTransforms().
+    // Optional parent entity. Components marked root-only (TypeBuilder::MarkRootOnly: physics bodies, sockets...)
+    // refuse a parent because their systems write world values here.
     core::Uuid ParentUuid{};
-    core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
-    core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     // Engine-wide convention (AGENTS.md): right-handed, +Y up, every entity (cameras included) faces local +Z,
     // local -X is its right, units are meters. Only the renderer's view matrix flips to the -Z view space.
@@ -49,6 +51,7 @@ struct TransformComponent {
         return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{-1.0f, 0.0f, 0.0f};
     }
 
+    // Target is in the same space as Position (world for a root entity, the parent's space for a child).
     void SetLookAt(
         const core::WorldPosition64& Target,
         const core::Vec3& WorldUp = core::Vec3{0.0f, 1.0f, 0.0f}
@@ -74,9 +77,30 @@ struct TransformComponent {
         const core::Vec3 Left = glm::normalize(glm::cross(SafeUp, Forward));
         const core::Vec3 Up = glm::cross(Forward, Left);
         Rotation = glm::normalize(glm::quat_cast(core::Mat3{Left, Up, Forward}));
-        if (ParentUuid.IsValid()) {
-            LocalRotation = Rotation;
-        }
+    }
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// World pose of an entity: TransformComponent combined with every parent's. Runtime only (never saved or replicated)
+// and written only by World::SyncTransforms(), which also adds it to every entity with a TransformComponent. Read this
+// for where an entity is in the world (rendering, audio, particles, cameras looking at targets); write
+// TransformComponent to move it.
+// Scale combines per axis; a child rotated under a non-uniformly scaled parent gets no shear (like Unity lossyScale).
+struct GlobalTransformComponent {
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+
+    // Same axes as TransformComponent: +Z forward, +Y up, -X right.
+    [[nodiscard]] core::Vec3 GetForward() const noexcept {
+        return glm::normalize(Rotation * core::Vec3{0.0f, 0.0f, 1.0f});
+    }
+    [[nodiscard]] core::Vec3 GetUp() const noexcept {
+        return glm::normalize(Rotation * core::Vec3{0.0f, 1.0f, 0.0f});
+    }
+    [[nodiscard]] core::Vec3 GetRight() const noexcept {
+        return glm::normalize(Rotation * core::Vec3{-1.0f, 0.0f, 0.0f});
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -126,23 +150,31 @@ enum class CameraFocusMode : u8 {
     TrackTarget = 1,
 };
 
+// Vertical field of view a Camera may have (its FovYDegrees range). Code that sets the field from outside data, such
+// as a camera clip, clamps to these.
+inline constexpr core::Degrees CameraMinFovYDeg{5.0f};
+inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
+
 struct CameraComponent {
     core::Degrees FovYDegrees{55.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
+    // Moved by the free-fly controls (right mouse + WASD, the "FreeCamera" input context) while it is the primary
+    // camera and the free camera is enabled.
+    bool FreeFly = false;
     // Physical exposure (ARCHITECTURE 3.3): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
     // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
     f32 ExposureEv100 = 14.5f;
 
     // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
-    // TrackTarget keeps FocusTargetUuid in focus (humanoids: face center) while the camera or the
+    // TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
     // target moves; it falls back to FocusDistanceM when the target is missing.
     CameraFocusMode FocusMode = CameraFocusMode::Manual;
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;
     f32 SensorHeightMm = 24.0f;
-    core::Uuid FocusTargetUuid{};
+    EntityRef FocusTarget{};
     // Exponential focus-pull rate in 1/s. 0 (default) snaps every frame, which is what a freely
     // moved camera needs; set ~4..10 for a cinematic rack focus between targets.
     f32 FocusSmoothingSpeed = 0.0f;

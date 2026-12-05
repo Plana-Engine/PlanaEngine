@@ -29,6 +29,7 @@ World::World(u64 InDeterministicSeed)
     // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
+    RegisterComponent<GlobalTransformComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
@@ -103,12 +104,6 @@ EntityId World::CreateEntityUnchecked(std::string_view Name, core::Uuid Assigned
         AddOrReplace<NameComponent>(Handle, std::move(InitialName));
     }
 
-    if (!OnCreatedCallbacks.empty()) {
-        const std::vector<LifecycleHookEntry> HooksSnapshot = OnCreatedCallbacks;
-        for (const LifecycleHookEntry& Entry : HooksSnapshot) {
-            Entry.Callback(*this, Handle, AssignedUuid);
-        }
-    }
     return Handle;
 }
 
@@ -298,60 +293,19 @@ void World::FlushCommands() {
     }
 }
 
-LifecycleHookId World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
+WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
     if (!Callback) {
-        return 0;
-    }
-    return AddOnEntityCreated([Function =
-                                   std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-        Function(Entity, Id);
-    });
-}
-
-LifecycleHookId World::AddOnEntityCreated(WorldEntityCallback Callback) {
-    if (!Callback) {
-        return 0;
-    }
-    const LifecycleHookId AssignedId = NextHookId++;
-    OnCreatedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
-    return AssignedId;
-}
-
-LifecycleHookId World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
-    if (!Callback) {
-        return 0;
-    }
-    return AddOnEntityDestroyed(
-        [Function = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-            Function(Entity, Id);
-        }
-    );
-}
-
-LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
-    if (!Callback) {
-        return 0;
+        return {};
     }
     const LifecycleHookId AssignedId = NextHookId++;
     OnDestroyedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
-    return AssignedId;
-}
-
-WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
-    const LifecycleHookId Id = AddOnEntityDestroyed(std::move(Callback));
-    if (Id == 0) {
-        return {};
-    }
-    return {AliveToken, Id};
+    return {AliveToken, AssignedId};
 }
 
 void World::RemoveLifecycleHook(LifecycleHookId HookId) noexcept {
     if (HookId == 0) {
         return;
     }
-    std::erase_if(OnCreatedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
-        return Entry.Id == HookId;
-    });
     std::erase_if(OnDestroyedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
         return Entry.Id == HookId;
     });
@@ -520,6 +474,7 @@ bool World::ApplyEntityComponentsJson(
             return false;
         }
     }
+    MatchGlobalTransform(Entity);
     return true;
 }
 
@@ -547,7 +502,25 @@ bool World::RemoveEntityComponentsByName(
     for (IComponentPool* Pool : ResolvedPools) {
         (void)Pool->Remove(Entity);
     }
+    MatchGlobalTransform(Entity);
     return true;
+}
+
+void World::MatchGlobalTransform(EntityId Entity) {
+    const TransformComponent* Transform = TryGet<TransformComponent>(Entity);
+    const bool HasGlobal = Has<GlobalTransformComponent>(Entity);
+    if (Transform != nullptr && !HasGlobal) {
+        RegisterComponent<GlobalTransformComponent>().EmplaceOrReplace(
+            Entity,
+            GlobalTransformComponent{
+                .Position = Transform->Position,
+                .Rotation = Transform->Rotation,
+                .Scale = Transform->Scale,
+            }
+        );
+    } else if (Transform == nullptr && HasGlobal) {
+        (void)FindPool<GlobalTransformComponent>()->Remove(Entity);
+    }
 }
 
 void World::StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale) {
@@ -570,22 +543,15 @@ void World::StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale) {
             static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDeltaSec,
             static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDeltaSec,
         };
-        if (Transform.ParentUuid.IsValid()) {
-            Transform.LocalOffset += Motion.LinearVelocity * static_cast<f32>(EffectiveDeltaSec);
-        } else {
-            Transform.Position = Transform.Position.Translated(WorldDelta);
-        }
+        // Velocities are in the space Transform lives in: the parent's for a child, the world's for a root.
+        Transform.Position = Transform.Position.Translated(WorldDelta);
 
         const f32 AngularSpeed = glm::length(Motion.AngularVelocityRad);
         if (AngularSpeed > 1e-7f) {
             const core::Vec3 Axis = Motion.AngularVelocityRad / AngularSpeed;
             const f32 Angle = AngularSpeed * static_cast<f32>(EffectiveDeltaSec);
             const core::Quat DeltaRotation = glm::angleAxis(Angle, Axis);
-            if (Transform.ParentUuid.IsValid()) {
-                Transform.LocalRotation = glm::normalize(DeltaRotation * Transform.LocalRotation);
-            } else {
-                Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);
-            }
+            Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);
         }
     });
 }
@@ -596,42 +562,92 @@ void World::SyncTransforms() {
     if (TransformPool == nullptr || TransformPool->Size() == 0) {
         return;
     }
+    ComponentPool<GlobalTransformComponent>& GlobalPool = RegisterComponent<GlobalTransformComponent>();
 
-    // Resolve parent-child chains up to MaxTransformParentDepth deterministically, evaluating each parent once
-    // before its children and guarding against cycles.
+    // Resolve parent chains up to MaxTransformParentDepth deterministically, each parent before its children. An
+    // entity whose parent is missing, too deep or part of a cycle is placed as a root (its Transform is world).
     const std::vector<EntityId> Ordered = GetAliveEntitiesSorted();
     std::vector<u8> VisitState(Slots.size(), 0u);  // 0 = unvisited, 1 = visiting, 2 = resolved
 
     const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
-        if (!Entity.IsValid() || Entity.Index >= Slots.size() || Depth > MaxTransformParentDepth) {
+        if (!Entity.IsValid() || Entity.Index >= Slots.size() || VisitState[Entity.Index] != 0u) {
             return;
         }
-        if (VisitState[Entity.Index] != 0u) {
+        const TransformComponent* Local = TransformPool->TryGet(Entity);
+        if (Local == nullptr) {
+            VisitState[Entity.Index] = 2u;
             return;
         }
         VisitState[Entity.Index] = 1u;
 
-        TransformComponent* Child = TransformPool->TryGet(Entity);
-        if (Child != nullptr && Child->ParentUuid.IsValid()) {
-            const EntityId ParentEntity = FindEntityByUuid(Child->ParentUuid);
+        GlobalTransformComponent Result{
+            .Position = Local->Position,
+            .Rotation = Local->Rotation,
+            .Scale = Local->Scale,
+        };
+        if (Local->ParentUuid.IsValid() && Depth < MaxTransformParentDepth) {
+            const EntityId ParentEntity = FindEntityByUuid(Local->ParentUuid);
             if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < Slots.size() &&
                 VisitState[ParentEntity.Index] != 1u) {
                 Self(Self, ParentEntity, Depth + 1u);
-                if (const TransformComponent* Parent = TransformPool->TryGet(ParentEntity); Parent != nullptr) {
-                    const core::Vec3 ScaledOffset = Parent->Scale * Child->LocalOffset;
-                    const core::Vec3 RotatedOffset = Parent->Rotation * ScaledOffset;
-                    Child->Position = Parent->Position.Translated(RotatedOffset);
-                    Child->Rotation = glm::normalize(Parent->Rotation * Child->LocalRotation);
+                if (const GlobalTransformComponent* Parent = GlobalPool.TryGet(ParentEntity); Parent != nullptr) {
+                    // A child's Position is an offset in the parent's space: small, so float math is exact enough.
+                    const core::Vec3 LocalOffset{Local->Position.OffsetFrom(core::WorldPosition64{})};
+                    Result.Position = Parent->Position.Translated(Parent->Rotation * (Parent->Scale * LocalOffset));
+                    Result.Rotation = glm::normalize(Parent->Rotation * Local->Rotation);
+                    Result.Scale = Parent->Scale * Local->Scale;
                 }
             }
         }
-
+        if (GlobalTransformComponent* Existing = GlobalPool.TryGet(Entity); Existing != nullptr) {
+            *Existing = Result;
+        } else {
+            GlobalPool.EmplaceOrReplace(Entity, Result);  // Only for a Transform added straight into its pool.
+        }
         VisitState[Entity.Index] = 2u;
     };
 
     for (const EntityId Entity : Ordered) {
         ResolveEntity(ResolveEntity, Entity, 0u);
     }
+}
+
+bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const {
+    if (!ParentUuid.IsValid()) {
+        return true;
+    }
+    const core::Uuid SelfId = GetUuid(Entity);
+    core::Uuid Walk = ParentUuid;
+    for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
+        if (SelfId.IsValid() && Walk == SelfId) {
+            OutError = "parent_uuid would make the entity its own ancestor (cycle)";
+            return false;
+        }
+        if (Depth > MaxTransformParentDepth) {
+            OutError = std::format(
+                "parent_uuid chain is deeper than {} levels (World::SyncTransforms stops there)",
+                MaxTransformParentDepth
+            );
+            return false;
+        }
+        const EntityId WalkEntity = FindEntityByUuid(Walk);
+        if (!WalkEntity.IsValid()) {
+            OutError = std::format("parent_uuid '{}' is not an alive entity", Walk.ToString());
+            return false;
+        }
+        const auto* WalkTransform = TryGet<TransformComponent>(WalkEntity);
+        Walk = WalkTransform != nullptr ? WalkTransform->ParentUuid : core::Uuid{};
+    }
+    return true;
+}
+
+std::string World::FindRootOnlyComponent(EntityId Entity) const {
+    for (const auto& Pool : Pools) {
+        if (Pool->GetTypeDescriptor().RootOnly && Pool->Contains(Entity)) {
+            return Pool->GetTypeDescriptor().Name;
+        }
+    }
+    return {};
 }
 
 nlohmann::json World::Inspect() const {

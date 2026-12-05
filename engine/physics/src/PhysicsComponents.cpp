@@ -9,6 +9,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
+            .MarkRootOnly()
             .EnumField(
                 "MotionKind",
                 &RigidBodyComponent::MotionKind,
@@ -16,13 +17,8 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "Static, Kinematic, or Dynamic simulation behavior"
             )
             .EnumField("Layer", &RigidBodyComponent::Layer, ReplicatedDefault, "Collision filtering layer")
-            .Field(
-                "MassKg",
-                &RigidBodyComponent::MassKg,
-                core::FieldFlags::Default,
-                "Body mass in kilograms (> 0 for Dynamic bodies)"
-            )
-            .AtLeast(0.0)
+            .Field("MassKg", &RigidBodyComponent::MassKg, core::FieldFlags::Default, "Body mass in kilograms")
+            .AtLeast(0.05)
             .Step(0.1)
             .Field(
                 "LinearDamping",
@@ -108,6 +104,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             "Collider",
             "Collision shape, SurfaceType material tag, and trigger sensor settings"
         )
+            .MarkRootOnly()
             .EnumField("Shape", &ColliderComponent::Shape, core::FieldFlags::Default, "Geometric collision shape")
             .Field(
                 "HalfExtents",

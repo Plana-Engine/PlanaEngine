@@ -14,23 +14,6 @@ namespace plana::anim {
 
 namespace {
 
-bool IsValidJoint(i32 Index, usize Count) noexcept {
-    return Index >= 0 && std::cmp_less(Index, Count);
-}
-
-core::Quat MatrixRotation(const core::Mat4& Matrix) noexcept {
-    const core::Vec3 X = glm::normalize(core::Vec3{Matrix[0]});
-    const core::Vec3 Y = glm::normalize(core::Vec3{Matrix[1]});
-    const core::Vec3 Z = glm::normalize(core::Vec3{Matrix[2]});
-    return core::SafeNormalizeQuat(glm::quat_cast(glm::mat3{X, Y, Z}));
-}
-
-// Angle wrapped into [-pi, pi].
-f32 WrapTurn(f32 AngleRad) noexcept {
-    const f32 TwoPi = 2.0f * std::numbers::pi_v<f32>;
-    return AngleRad - TwoPi * std::round(AngleRad / TwoPi);
-}
-
 core::Vec3 MatrixPosition(const core::Mat4& Matrix) noexcept {
     return core::Vec3{Matrix[3]};
 }
@@ -59,7 +42,7 @@ std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 Sa
     std::vector<f32> Yaws(Count);
     Yaws[0] = Roots[0].YawRad;
     for (usize Sample = 1; Sample < Count; ++Sample) {
-        Yaws[Sample] = Yaws[Sample - 1] + WrapTurn(Roots[Sample].YawRad - Roots[Sample - 1].YawRad);
+        Yaws[Sample] = Yaws[Sample - 1] + core::WrapSignedRad(Roots[Sample].YawRad - Roots[Sample - 1].YawRad);
     }
     auto Kernel = [&](f32 SigmaSec) {
         const f32 SigmaSamples = std::max(0.5f, SigmaSec * SampleRateHz);
@@ -206,6 +189,9 @@ std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     }
     return Running;
 }
+
+// Below this planar root speed a take stands (labels and wanted phase alike).
+constexpr f32 StandingSpeedMps = 0.2f;
 
 // Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
 // positions) the way stride warping will when the variant plays.
@@ -365,7 +351,7 @@ core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 Half
 core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     usize Hops = 0;
-    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
         ++Hops;
@@ -374,12 +360,12 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
 }
 
 MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat& HipsBindModelRotation) noexcept {
-    const core::Quat Facing = MatrixRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);
+    const core::Quat Facing = core::ExtractRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);
     const core::Vec3 Forward = Facing * core::Vec3{0.0f, 0.0f, 1.0f};
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
     Root.PositionM = core::Vec3{Position.x, 0.0f, Position.z};
-    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? std::atan2(Forward.x, Forward.z) : 0.0f;
+    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawOf(Forward) : 0.0f;
     return Root;
 }
 
@@ -400,8 +386,9 @@ MotionDatabase BuildMotionDatabase(
         return std::isfinite(Variant.TimeScale) && std::isfinite(Variant.SpeedScale) && Variant.TimeScale > 0.0f &&
             Variant.SpeedScale > 0.0f;
     });
-    if (!IsValidJoint(Joints.Hips, JointCount) || !IsValidJoint(Joints.LeftFoot, JointCount) ||
-        !IsValidJoint(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() || !VariantsValid) {
+    if (!IsValidJointIndex(Joints.Hips, JointCount) || !IsValidJointIndex(Joints.LeftFoot, JointCount) ||
+        !IsValidJointIndex(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() ||
+        !VariantsValid) {
         return Database;
     }
     const std::array<MotionPlaybackVariant, 1> PlainVariant{};
@@ -436,8 +423,10 @@ MotionDatabase BuildMotionDatabase(
                 continue;
             }
             const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
+            const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz);
             for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
                 Database.FrameRunning.push_back(Running[Sample]);
+                Database.FramePhases.push_back(Phases[Sample]);
                 Database.Frames.push_back(
                     MotionDatabaseFrame{
                         .ClipIndex = DatabaseClip,
@@ -457,6 +446,69 @@ MotionDatabase BuildMotionDatabase(
     }
     NormalizeFeatures(Database, Weights);
     return Database;
+}
+
+std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz) {
+    // A take sets off for this long after standing and comes to a stop over this long before it.
+    constexpr f32 PhaseWindowSec = 0.8f;
+    const usize Count = Roots.size();
+    std::vector<MotionPhase> Phases(Count, MotionPhase::Moving);
+    if (Count < 2 || SampleRateHz <= 0.0f) {
+        return Phases;
+    }
+    std::vector<u8> Standing(Count, 0);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        const usize Before = Sample > 0 ? Sample - 1 : 0;
+        const usize After = std::min(Count - 1, Sample + 1);
+        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
+        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
+        Standing[Sample] = SpeedMps < StandingSpeedMps ? 1 : 0;
+    }
+    const auto Window = static_cast<usize>(std::lround(PhaseWindowSec * SampleRateHz));
+    // Samples since the last standing sample (forward pass) and until the next one (backward pass).
+    constexpr usize Never = std::numeric_limits<usize>::max();
+    std::vector<usize> SinceStanding(Count, Never);
+    std::vector<usize> UntilStanding(Count, Never);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        if (Standing[Sample] != 0) {
+            SinceStanding[Sample] = 0;
+        } else if (Sample > 0 && SinceStanding[Sample - 1] != Never) {
+            SinceStanding[Sample] = SinceStanding[Sample - 1] + 1;
+        }
+    }
+    for (usize Sample = Count; Sample-- > 0;) {
+        if (Standing[Sample] != 0) {
+            UntilStanding[Sample] = 0;
+        } else if (Sample + 1 < Count && UntilStanding[Sample + 1] != Never) {
+            UntilStanding[Sample] = UntilStanding[Sample + 1] + 1;
+        }
+    }
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        if (Standing[Sample] != 0) {
+            Phases[Sample] = MotionPhase::Idle;
+        } else if (UntilStanding[Sample] <= Window && UntilStanding[Sample] <= SinceStanding[Sample]) {
+            Phases[Sample] = MotionPhase::Stopping;
+        } else if (SinceStanding[Sample] <= Window) {
+            Phases[Sample] = MotionPhase::Starting;
+        }
+    }
+    return Phases;
+}
+
+std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept {
+    // Setting off: the first segment is slower than this share of the last one.
+    constexpr f32 StartingSpeedShare = 0.6f;
+    constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
+    const f32 FirstSpeedMps = glm::length(Trajectory.PositionsM[0]) / MotionTrajectoryTimesSec[0];
+    const f32 LastSpeedMps = glm::length(Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1]) /
+        (MotionTrajectoryTimesSec[Last] - MotionTrajectoryTimesSec[Last - 1]);
+    if (LastSpeedMps < StandingSpeedMps) {
+        return FirstSpeedMps < StandingSpeedMps ? MotionPhase::Idle : MotionPhase::Stopping;
+    }
+    if (FirstSpeedMps < StartingSpeedShare * LastSpeedMps) {
+        return MotionPhase::Starting;
+    }
+    return std::nullopt;
 }
 
 MotionTrajectoryQuery PredictMotionTrajectory(
@@ -624,7 +676,7 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
                 const f32 Span = Newer.TimeSec - Older.TimeSec;
                 const f32 Alpha = Span > 1e-6f ? std::clamp((WantedSec - Older.TimeSec) / Span, 0.0f, 1.0f) : 0.0f;
                 Found.PositionM = glm::mix(Older.PositionM, Newer.PositionM, Alpha);
-                Found.YawRad = Older.YawRad + WrapTurn(Newer.YawRad - Older.YawRad) * Alpha;
+                Found.YawRad = Older.YawRad + core::WrapSignedRad(Newer.YawRad - Older.YawRad) * Alpha;
                 break;
             }
         }
@@ -641,10 +693,16 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 namespace {
 
 f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
-    if (Gait.Running < 0 || FrameIndex >= Database.FrameRunning.size()) {
-        return 0.0f;
+    f32 Cost = 0.0f;
+    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size() &&
+        !std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running)) {
+        Cost += Gait.MismatchCost;
     }
-    return std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running) ? 0.0f : Gait.MismatchCost;
+    if (Gait.Phase.has_value() && FrameIndex < Database.FramePhases.size() &&
+        Database.FramePhases[FrameIndex] != *Gait.Phase) {
+        Cost += Gait.PhaseMismatchCost;
+    }
+    return Cost;
 }
 
 }  // namespace
@@ -750,7 +808,7 @@ MotionRoot SampleMotionRoot(const MotionDatabase& Database, u32 SourceIndex, f32
     const f32 Alpha = At - static_cast<f32>(Low);
     return MotionRoot{
         .PositionM = glm::mix(Roots[Low].PositionM, Roots[High].PositionM, Alpha),
-        .YawRad = Roots[Low].YawRad + WrapTurn(Roots[High].YawRad - Roots[Low].YawRad) * Alpha,
+        .YawRad = Roots[Low].YawRad + core::WrapSignedRad(Roots[High].YawRad - Roots[Low].YawRad) * Alpha,
     };
 }
 
@@ -778,22 +836,22 @@ void RemoveMotionRoot(
     std::vector<JointLocalTransform>& InOutLocalPoses
 ) {
     const usize JointCount = std::min({Skeleton.Joints.size(), ModelMatrices.size(), InOutLocalPoses.size()});
-    if (!IsValidJoint(HipsJoint, JointCount)) {
+    if (!IsValidJointIndex(HipsJoint, JointCount)) {
         return;
     }
     const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
     const core::Mat4& Hips = ModelMatrices[static_cast<usize>(HipsJoint)];
     const core::Vec3 NewPosition = UndoYaw * (MatrixPosition(Hips) - Root.PositionM);
-    const core::Quat NewRotation = UndoYaw * MatrixRotation(Hips);
+    const core::Quat NewRotation = UndoYaw * core::ExtractRotation(Hips);
     const i32 Parent = Skeleton.Joints[static_cast<usize>(HipsJoint)].ParentIndex;
     core::Mat4 ParentModel{1.0f};
-    if (IsValidJoint(Parent, JointCount)) {
+    if (IsValidJointIndex(Parent, JointCount)) {
         ParentModel = ModelMatrices[static_cast<usize>(Parent)];
     }
     const core::Mat4 InverseParent = glm::inverse(ParentModel);
     JointLocalTransform& Local = InOutLocalPoses[static_cast<usize>(HipsJoint)];
     Local.Translation = core::Vec3{InverseParent * core::Vec4{NewPosition, 1.0f}};
-    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(MatrixRotation(ParentModel)) * NewRotation);
+    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
 }
 
 }  // namespace plana::anim

@@ -1,11 +1,11 @@
 {
   "scene_name": "volumetric_beams",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "MainCamera",
       "tag": "Camera",
-      "uuid": "018f3a72-0000-4000-8000-000000000001",
+      "uuid": "54efecc3-2715-5351-a5e8-235c01eea831",
       "components": {
         "Camera": {
           "exposure_ev100": 5.0,
@@ -15,8 +15,6 @@
           "primary": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.6, 7.2],
           "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
@@ -27,7 +25,7 @@
     {
       "name": "NightSky",
       "tag": "Lighting",
-      "uuid": "018f3a72-0000-4000-8000-000000000002",
+      "uuid": "570d4d4c-1ea1-5c6b-ae35-8b9e1ecfb50a",
       "components": {
         "DirectionalLight": {
           "color": [0.55, 0.62, 0.85],
@@ -50,7 +48,7 @@
     {
       "name": "StageFloor",
       "tag": "Environment",
-      "uuid": "018f3a72-0000-4000-8000-000000000003",
+      "uuid": "83edb48f-426d-5df9-8fde-f8de21ae13a5",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -63,8 +61,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -75,7 +71,7 @@
     {
       "name": "BeamSpot",
       "tag": "Lighting",
-      "uuid": "018f3a72-0000-4000-8000-000000000005",
+      "uuid": "d8306a6c-edd8-57f1-8a84-8e587d7c570e",
       "components": {
         "SpotLight": {
           "cast_shadows": true,
@@ -89,8 +85,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 4.5, 0.0],
           "rotation": [0.7071068, 0.7071068, 0.0, 0.0],

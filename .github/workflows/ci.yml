@@ -86,7 +86,7 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
-              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/(TestMotionQuality\.cpp|TestMotionReviewMovies\.cpp|ThirdPersonMotionScenarios\.h|motion_quality_baseline\.json)'
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               if echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
@@ -350,14 +350,17 @@ jobs:
     env:
       RUN_BUILD: ${{ needs.changes.outputs.code != 'false' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
-      # test that cannot initialize fails instead of being skipped (tests/TestGpu.h).
+      # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
-      # Visual tests save the frames they compare here (tests/TestGpu.h SaveTestImage); uploaded below for review.
+      # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review.
       # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
       # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
       # uploaded below.
       PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-release' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
+      # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes minutes: measured on the same
+      # pull requests as the review movies (animation, character tuning, motion capture), in every build job.
+      PLANA_MOTION_MATCHING_QUALITY: ${{ needs.changes.outputs.review_movies == 'true' && '1' || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.

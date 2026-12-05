@@ -69,12 +69,21 @@ namespace {
         }
     }
 
-    if (Staged.ChassisMassKg < 50.0f || Staged.WheelRadiusM < 0.08f || Staged.WheelWidthM < 0.04f ||
-        Staged.MinEngineRpm < 100.0f || Staged.MaxEngineRpm <= Staged.MinEngineRpm ||
-        Staged.ShiftUpRpm <= Staged.ShiftDownRpm || Staged.DifferentialRatio <= 0.05f ||
-        Staged.SuspensionMaxLengthM <= Staged.SuspensionMinLengthM || Staged.FrontSpringFrequencyHz <= 0.05f ||
-        Staged.RearSpringFrequencyHz <= 0.05f || Staged.FrontSpringDamping < 0.0f || Staged.RearSpringDamping < 0.0f) {
-        OutError = "vehicle tuning constraints violated (mass/wheel/RPM/suspension bounds)";
+    // Single-field bounds are the .Range / .AtLeast / .AtMost declarations; only relations between fields are here.
+    if (Staged.MaxEngineRpm < Staged.MinEngineRpm + 200.0f) {
+        OutError = "max_engine_rpm must be at least min_engine_rpm + 200";
+        return false;
+    }
+    if (Staged.ShiftDownRpm < Staged.MinEngineRpm) {
+        OutError = "shift_down_rpm must be at least min_engine_rpm";
+        return false;
+    }
+    if (Staged.ShiftUpRpm < Staged.ShiftDownRpm + 100.0f) {
+        OutError = "shift_up_rpm must be at least shift_down_rpm + 100";
+        return false;
+    }
+    if (Staged.SuspensionMaxLengthM < Staged.SuspensionMinLengthM + 0.02f) {
+        OutError = "suspension_max_length_m must be at least suspension_min_length_m + 0.02";
         return false;
     }
 
@@ -154,31 +163,49 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
         )
             .EnumField("DriveType", &VehicleTuningParams::DriveType)
             .Field("ChassisMassKg", &VehicleTuningParams::ChassisMassKg)
+            .AtLeast(50.0)
             .Field("ChassisHalfExtents", &VehicleTuningParams::ChassisHalfExtents)
             .Field("ChassisShapeLocalOffset", &VehicleTuningParams::ChassisShapeLocalOffset)
             .Field("CenterOfMassOffset", &VehicleTuningParams::CenterOfMassOffset)
             .Field("MaxPitchRollAngleDeg", &VehicleTuningParams::MaxPitchRollAngleDeg)
+            .Range(15.0, 179.0)
             .Field("LinearDamping", &VehicleTuningParams::LinearDamping)
+            .AtLeast(0.0)
             .Field("AngularDamping", &VehicleTuningParams::AngularDamping)
+            .AtLeast(0.0)
             .Field("AeroDragCoefficient", &VehicleTuningParams::AeroDragCoefficient)
             .Field("AeroDownforceCoefficient", &VehicleTuningParams::AeroDownforceCoefficient)
             .Field("MaxEngineTorqueNm", &VehicleTuningParams::MaxEngineTorqueNm)
+            .AtLeast(10.0)
             .Field("MinEngineRpm", &VehicleTuningParams::MinEngineRpm)
+            .AtLeast(100.0)
             .Field("MaxEngineRpm", &VehicleTuningParams::MaxEngineRpm)
             .Field("EngineInertia", &VehicleTuningParams::EngineInertia)
+            .AtLeast(0.05)
             .Field("EngineDamping", &VehicleTuningParams::EngineDamping)
+            .AtLeast(0.0)
             .Field("ShiftUpRpm", &VehicleTuningParams::ShiftUpRpm)
             .Field("ShiftDownRpm", &VehicleTuningParams::ShiftDownRpm)
             .Field("ClutchStrength", &VehicleTuningParams::ClutchStrength)
+            .AtLeast(1.0)
             .Field("GearSwitchTimeSec", &VehicleTuningParams::GearSwitchTimeSec)
+            .AtLeast(0.0)
             .Field("ClutchReleaseTimeSec", &VehicleTuningParams::ClutchReleaseTimeSec)
+            .AtLeast(0.0)
             .Field("GearSwitchLatencySec", &VehicleTuningParams::GearSwitchLatencySec)
+            .AtLeast(0.0)
             .Field("ReverseTransitionSpeedMps", &VehicleTuningParams::ReverseTransitionSpeedMps)
+            .AtLeast(0.2)
             .Field("DifferentialRatio", &VehicleTuningParams::DifferentialRatio)
+            .AtLeast(0.05)
             .Field("LimitedSlipRatio", &VehicleTuningParams::LimitedSlipRatio)
+            .AtLeast(1.05)
             .Field("AllWheelFrontTorqueSplit", &VehicleTuningParams::AllWheelFrontTorqueSplit)
+            .Range(0.1, 0.9)
             .Field("ReverseGearRatio", &VehicleTuningParams::ReverseGearRatio)
+            .AtMost(-0.2)
             .Field("MaxSteerAngleDeg", &VehicleTuningParams::MaxSteerAngleDeg)
+            .Range(1.0, 75.0)
             .Field("HighSpeedSteerAngleDeg", &VehicleTuningParams::HighSpeedSteerAngleDeg)
             .Field("HighSpeedSteerThresholdKmh", &VehicleTuningParams::HighSpeedSteerThresholdKmh)
             .Field("SteerRateDegPerSec", &VehicleTuningParams::SteerRateDegPerSec)
@@ -187,20 +214,31 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
             .Field("TrackHalfWidthX", &VehicleTuningParams::TrackHalfWidthX)
             .Field("WheelMountHeightY", &VehicleTuningParams::WheelMountHeightY)
             .Field("WheelRadiusM", &VehicleTuningParams::WheelRadiusM)
+            .AtLeast(0.08)
             .Field("WheelWidthM", &VehicleTuningParams::WheelWidthM)
+            .AtLeast(0.04)
             .Field("WheelMassKg", &VehicleTuningParams::WheelMassKg)
             .Field("SuspensionMinLengthM", &VehicleTuningParams::SuspensionMinLengthM)
+            .AtLeast(0.02)
             .Field("SuspensionMaxLengthM", &VehicleTuningParams::SuspensionMaxLengthM)
             .Field("SuspensionPreloadM", &VehicleTuningParams::SuspensionPreloadM)
+            .AtLeast(0.0)
             .Field("FrontSpringFrequencyHz", &VehicleTuningParams::FrontSpringFrequencyHz)
+            .AtLeast(0.05)
             .Field("FrontSpringDamping", &VehicleTuningParams::FrontSpringDamping)
+            .AtLeast(0.0)
             .Field("RearSpringFrequencyHz", &VehicleTuningParams::RearSpringFrequencyHz)
+            .AtLeast(0.05)
             .Field("RearSpringDamping", &VehicleTuningParams::RearSpringDamping)
+            .AtLeast(0.0)
             .Field("FrontAntiRollStiffness", &VehicleTuningParams::FrontAntiRollStiffness)
             .Field("RearAntiRollStiffness", &VehicleTuningParams::RearAntiRollStiffness)
             .Field("FrontBrakeTorqueNm", &VehicleTuningParams::FrontBrakeTorqueNm)
+            .AtLeast(0.0)
             .Field("RearBrakeTorqueNm", &VehicleTuningParams::RearBrakeTorqueNm)
+            .AtLeast(0.0)
             .Field("HandbrakeTorqueNm", &VehicleTuningParams::HandbrakeTorqueNm)
+            .AtLeast(0.0)
             .Field("FrontLongitudinalGrip", &VehicleTuningParams::FrontLongitudinalGrip)
             .Field("RearLongitudinalGrip", &VehicleTuningParams::RearLongitudinalGrip)
             .Field("FrontLateralGrip", &VehicleTuningParams::FrontLateralGrip)
@@ -216,6 +254,7 @@ const core::TypeDescriptor& VehicleComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<VehicleComponent>("Vehicle", "4-wheel Jolt vehicle physics constraint & wheel telemetry.")
+            .MarkRootOnly()
             .Field("Enabled", &VehicleComponent::Enabled)
             .Field("TuningProfile", &VehicleComponent::TuningProfile)
             .Field("ThrottleInput", &VehicleComponent::ThrottleInput)
@@ -240,6 +279,7 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
             "VehicleWheelVisual",
             "Synchronizes a visual wheel mesh entity with a simulated Jolt wheel."
         )
+            .MarkRootOnly()
             .Field(
                 "Vehicle",
                 &VehicleWheelVisualComponent::Vehicle,
@@ -307,19 +347,17 @@ bool ConfigureVehicleConstraintOnBody(
         }
         JPH::Body& ChassisBody = Lock.GetBody();
         JPH::MassProperties MassProps = ChassisShape->GetMassProperties();
-        MassProps.ScaleToMass(std::max(50.0f, Tuning.ChassisMassKg));
+        MassProps.ScaleToMass(Tuning.ChassisMassKg);
         ChassisBody.GetMotionProperties()->SetMassProperties(JPH::EAllowedDOFs::All, MassProps);
-        ChassisBody.GetMotionProperties()->SetLinearDamping(std::max(0.0f, Tuning.LinearDamping));
-        ChassisBody.GetMotionProperties()->SetAngularDamping(std::max(0.0f, Tuning.AngularDamping));
+        ChassisBody.GetMotionProperties()->SetLinearDamping(Tuning.LinearDamping);
+        ChassisBody.GetMotionProperties()->SetAngularDamping(Tuning.AngularDamping);
 
         JPH::VehicleConstraintSettings VehicleSettings;
         VehicleSettings.mUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
         VehicleSettings.mForward = JPH::Vec3(0.0f, 0.0f, 1.0f);
-        VehicleSettings.mMaxPitchRollAngle =
-            core::ToRadians(std::clamp(Tuning.MaxPitchRollAngleDeg, core::Degrees{15.0f}, core::Degrees{179.0f})).Value;
+        VehicleSettings.mMaxPitchRollAngle = core::ToRadians(Tuning.MaxPitchRollAngleDeg).Value;
 
-        const f32 MaxSteerRad =
-            core::ToRadians(std::clamp(Tuning.MaxSteerAngleDeg, core::Degrees{1.0f}, core::Degrees{75.0f})).Value;
+        const f32 MaxSteerRad = core::ToRadians(Tuning.MaxSteerAngleDeg).Value;
         const f32 WheelInertia = std::max(0.05f, 0.5f * Tuning.WheelMassKg * Tuning.WheelRadiusM * Tuning.WheelRadiusM);
 
         // 4 wheels: 0=FrontRight (-X,+Z), 1=FrontLeft (+X,+Z), 2=RearRight (-X,-Z), 3=RearLeft (+X,-Z); local -X
@@ -341,21 +379,19 @@ bool ConfigureVehicleConstraintOnBody(
             Ws->mSteeringAxis = JPH::Vec3(0.0f, 1.0f, 0.0f);
             Ws->mWheelUp = JPH::Vec3(0.0f, 1.0f, 0.0f);
             Ws->mWheelForward = JPH::Vec3(0.0f, 0.0f, 1.0f);
-            Ws->mSuspensionMinLength = std::max(0.02f, Tuning.SuspensionMinLengthM);
-            Ws->mSuspensionMaxLength = std::max(Ws->mSuspensionMinLength + 0.02f, Tuning.SuspensionMaxLengthM);
-            Ws->mSuspensionPreloadLength = std::max(0.0f, Tuning.SuspensionPreloadM);
+            Ws->mSuspensionMinLength = Tuning.SuspensionMinLengthM;
+            Ws->mSuspensionMaxLength = Tuning.SuspensionMaxLengthM;
+            Ws->mSuspensionPreloadLength = Tuning.SuspensionPreloadM;
             Ws->mSuspensionSpring.mMode = JPH::ESpringMode::FrequencyAndDamping;
-            Ws->mSuspensionSpring.mFrequency =
-                std::max(0.05f, IsFront ? Tuning.FrontSpringFrequencyHz : Tuning.RearSpringFrequencyHz);
-            Ws->mSuspensionSpring.mDamping =
-                std::max(0.0f, IsFront ? Tuning.FrontSpringDamping : Tuning.RearSpringDamping);
-            Ws->mRadius = std::max(0.08f, Tuning.WheelRadiusM);
-            Ws->mWidth = std::max(0.04f, Tuning.WheelWidthM);
+            Ws->mSuspensionSpring.mFrequency = IsFront ? Tuning.FrontSpringFrequencyHz : Tuning.RearSpringFrequencyHz;
+            Ws->mSuspensionSpring.mDamping = IsFront ? Tuning.FrontSpringDamping : Tuning.RearSpringDamping;
+            Ws->mRadius = Tuning.WheelRadiusM;
+            Ws->mWidth = Tuning.WheelWidthM;
             Ws->mInertia = WheelInertia;
             Ws->mAngularDamping = 0.20f;
             Ws->mMaxSteerAngle = IsFront ? MaxSteerRad : 0.0f;
-            Ws->mMaxBrakeTorque = std::max(0.0f, IsFront ? Tuning.FrontBrakeTorqueNm : Tuning.RearBrakeTorqueNm);
-            Ws->mMaxHandBrakeTorque = IsFront ? 0.0f : std::max(0.0f, Tuning.HandbrakeTorqueNm);
+            Ws->mMaxBrakeTorque = IsFront ? Tuning.FrontBrakeTorqueNm : Tuning.RearBrakeTorqueNm;
+            Ws->mMaxHandBrakeTorque = IsFront ? 0.0f : Tuning.HandbrakeTorqueNm;
 
             PopulateTireFrictionCurves(
                 *Ws,
@@ -367,12 +403,11 @@ bool ConfigureVehicleConstraintOnBody(
         }
 
         auto* ControllerSettings = new JPH::WheeledVehicleControllerSettings();
-        ControllerSettings->mEngine.mMaxTorque = std::max(10.0f, Tuning.MaxEngineTorqueNm);
-        ControllerSettings->mEngine.mMinRPM = std::max(100.0f, Tuning.MinEngineRpm);
-        ControllerSettings->mEngine.mMaxRPM =
-            std::max(ControllerSettings->mEngine.mMinRPM + 200.0f, Tuning.MaxEngineRpm);
-        ControllerSettings->mEngine.mInertia = std::max(0.05f, Tuning.EngineInertia);
-        ControllerSettings->mEngine.mAngularDamping = std::max(0.0f, Tuning.EngineDamping);
+        ControllerSettings->mEngine.mMaxTorque = Tuning.MaxEngineTorqueNm;
+        ControllerSettings->mEngine.mMinRPM = Tuning.MinEngineRpm;
+        ControllerSettings->mEngine.mMaxRPM = Tuning.MaxEngineRpm;
+        ControllerSettings->mEngine.mInertia = Tuning.EngineInertia;
+        ControllerSettings->mEngine.mAngularDamping = Tuning.EngineDamping;
         ControllerSettings->mEngine.mNormalizedTorque.Clear();
         ControllerSettings->mEngine.mNormalizedTorque.AddPoint(0.0f, 0.86f);
         ControllerSettings->mEngine.mNormalizedTorque.AddPoint(0.30f, 0.98f);
@@ -389,40 +424,37 @@ bool ConfigureVehicleConstraintOnBody(
         if (ControllerSettings->mTransmission.mGearRatios.empty()) {
             ControllerSettings->mTransmission.mGearRatios.push_back(2.66f);
         }
-        ControllerSettings->mTransmission.mReverseGearRatios = {std::min(-0.2f, Tuning.ReverseGearRatio)};
-        ControllerSettings->mTransmission.mSwitchTime = std::max(0.0f, Tuning.GearSwitchTimeSec);
-        ControllerSettings->mTransmission.mClutchReleaseTime = std::max(0.0f, Tuning.ClutchReleaseTimeSec);
-        ControllerSettings->mTransmission.mSwitchLatency = std::max(0.0f, Tuning.GearSwitchLatencySec);
-        ControllerSettings->mTransmission.mShiftDownRPM =
-            std::max(ControllerSettings->mEngine.mMinRPM, Tuning.ShiftDownRpm);
-        ControllerSettings->mTransmission.mShiftUpRPM =
-            std::max(ControllerSettings->mTransmission.mShiftDownRPM + 100.0f, Tuning.ShiftUpRpm);
-        ControllerSettings->mTransmission.mClutchStrength = std::max(1.0f, Tuning.ClutchStrength);
-        ControllerSettings->mDifferentialLimitedSlipRatio = std::max(1.05f, Tuning.LimitedSlipRatio);
+        ControllerSettings->mTransmission.mReverseGearRatios = {Tuning.ReverseGearRatio};
+        ControllerSettings->mTransmission.mSwitchTime = Tuning.GearSwitchTimeSec;
+        ControllerSettings->mTransmission.mClutchReleaseTime = Tuning.ClutchReleaseTimeSec;
+        ControllerSettings->mTransmission.mSwitchLatency = Tuning.GearSwitchLatencySec;
+        ControllerSettings->mTransmission.mShiftDownRPM = Tuning.ShiftDownRpm;
+        ControllerSettings->mTransmission.mShiftUpRPM = Tuning.ShiftUpRpm;
+        ControllerSettings->mTransmission.mClutchStrength = Tuning.ClutchStrength;
+        ControllerSettings->mDifferentialLimitedSlipRatio = Tuning.LimitedSlipRatio;
 
-        const f32 SafeDiffRatio = std::max(0.05f, Tuning.DifferentialRatio);
         if (Tuning.DriveType == VehicleDriveType::FrontWheelDrive) {
             JPH::VehicleDifferentialSettings Diff{};
             Diff.mLeftWheel = 0;
             Diff.mRightWheel = 1;
-            Diff.mDifferentialRatio = SafeDiffRatio;
-            Diff.mLimitedSlipRatio = std::max(1.05f, Tuning.LimitedSlipRatio);
+            Diff.mDifferentialRatio = Tuning.DifferentialRatio;
+            Diff.mLimitedSlipRatio = Tuning.LimitedSlipRatio;
             Diff.mEngineTorqueRatio = 1.0f;
             ControllerSettings->mDifferentials.push_back(Diff);
         } else if (Tuning.DriveType == VehicleDriveType::AllWheelDrive) {
-            const f32 FrontSplit = std::clamp(Tuning.AllWheelFrontTorqueSplit, 0.1f, 0.9f);
+            const f32 FrontSplit = Tuning.AllWheelFrontTorqueSplit;
             JPH::VehicleDifferentialSettings FrontDiff{};
             FrontDiff.mLeftWheel = 0;
             FrontDiff.mRightWheel = 1;
-            FrontDiff.mDifferentialRatio = SafeDiffRatio;
-            FrontDiff.mLimitedSlipRatio = std::max(1.05f, Tuning.LimitedSlipRatio);
+            FrontDiff.mDifferentialRatio = Tuning.DifferentialRatio;
+            FrontDiff.mLimitedSlipRatio = Tuning.LimitedSlipRatio;
             FrontDiff.mEngineTorqueRatio = FrontSplit;
 
             JPH::VehicleDifferentialSettings RearDiff{};
             RearDiff.mLeftWheel = 2;
             RearDiff.mRightWheel = 3;
-            RearDiff.mDifferentialRatio = SafeDiffRatio;
-            RearDiff.mLimitedSlipRatio = std::max(1.05f, Tuning.LimitedSlipRatio);
+            RearDiff.mDifferentialRatio = Tuning.DifferentialRatio;
+            RearDiff.mLimitedSlipRatio = Tuning.LimitedSlipRatio;
             RearDiff.mEngineTorqueRatio = 1.0f - FrontSplit;
 
             ControllerSettings->mDifferentials.push_back(FrontDiff);
@@ -431,8 +463,8 @@ bool ConfigureVehicleConstraintOnBody(
             JPH::VehicleDifferentialSettings RearDiff{};
             RearDiff.mLeftWheel = 2;
             RearDiff.mRightWheel = 3;
-            RearDiff.mDifferentialRatio = SafeDiffRatio;
-            RearDiff.mLimitedSlipRatio = std::max(1.05f, Tuning.LimitedSlipRatio);
+            RearDiff.mDifferentialRatio = Tuning.DifferentialRatio;
+            RearDiff.mLimitedSlipRatio = Tuning.LimitedSlipRatio;
             RearDiff.mEngineTorqueRatio = 1.0f;
             ControllerSettings->mDifferentials.push_back(RearDiff);
         }
@@ -611,12 +643,12 @@ void SyncVehiclesFromWorld(
                 BodySettings.mUserData = Key;
                 BodySettings.mFriction = State.Surfaces.Get(SurfaceType::Metal).Friction;
                 BodySettings.mRestitution = State.Surfaces.Get(SurfaceType::Metal).Restitution;
-                BodySettings.mLinearDamping = std::max(0.0f, Tuning.LinearDamping);
-                BodySettings.mAngularDamping = std::max(0.0f, Tuning.AngularDamping);
+                BodySettings.mLinearDamping = Tuning.LinearDamping;
+                BodySettings.mAngularDamping = Tuning.AngularDamping;
                 BodySettings.mMotionQuality = JPH::EMotionQuality::LinearCast;
                 BodySettings.mAllowSleeping = true;
                 BodySettings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-                BodySettings.mMassPropertiesOverride.mMass = std::max(50.0f, Tuning.ChassisMassKg);
+                BodySettings.mMassPropertiesOverride.mMass = Tuning.ChassisMassKg;
 
                 if (const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
                     BodySettings.mLinearVelocity = ToJoltVec3(RigidBody->LinearVelocity);
@@ -644,11 +676,7 @@ void SyncVehiclesFromWorld(
                     CarriedAngles[Index] = Vehicle.Wheels[Index].SpinAngleRad;
                     CarriedAngularVelocity[Index] = Vehicle.Wheels[Index].AngularVelocityRad;
                 }
-                const f32 CarriedRpm = std::clamp(
-                    Vehicle.EngineRpm,
-                    Tuning.MinEngineRpm,
-                    std::max(Tuning.MinEngineRpm, Tuning.MaxEngineRpm)
-                );
+                const f32 CarriedRpm = std::clamp(Vehicle.EngineRpm, Tuning.MinEngineRpm, Tuning.MaxEngineRpm);
                 if (!ConfigureVehicleConstraintOnBody(
                         State,
                         Sim,
@@ -785,11 +813,8 @@ void StepVehiclesPreUpdate(
         const f32 SpeedRatio = (Tuning.HighSpeedSteerThresholdKmh > 1.0f)
             ? std::clamp(SpeedKmh / Tuning.HighSpeedSteerThresholdKmh, 0.0f, 1.0f)
             : 0.0f;
-        const f32 HighSpeedScale = std::clamp(
-            Tuning.HighSpeedSteerAngleDeg.Value / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value),
-            0.10f,
-            1.0f
-        );
+        const f32 HighSpeedScale =
+            std::clamp(Tuning.HighSpeedSteerAngleDeg.Value / Tuning.MaxSteerAngleDeg.Value, 0.10f, 1.0f);
         const f32 EffectiveSteerScale = glm::mix(1.0f, HighSpeedScale, SpeedRatio);
         Vehicle->EffectiveSteerScale = EffectiveSteerScale;
         const f32 DesiredSteer = std::clamp(Vehicle->SteerInput, -1.0f, 1.0f) * EffectiveSteerScale;
@@ -798,14 +823,14 @@ void StepVehiclesPreUpdate(
         const f32 EffectiveRateDegPerSec = IsReturningOrCounterSteering
             ? std::max(Tuning.SteerRateDegPerSec, Tuning.SteerReturnRateDegPerSec)
             : Tuning.SteerRateDegPerSec;
-        const f32 MaxSteerStep = (EffectiveRateDegPerSec / std::max(1.0f, Tuning.MaxSteerAngleDeg.Value)) * DeltaSec;
+        const f32 MaxSteerStep = (EffectiveRateDegPerSec / Tuning.MaxSteerAngleDeg.Value) * DeltaSec;
         // CurrentSteerInput is the carried smoothing state (runtime only), not just telemetry.
         const f32 SteerDelta = std::clamp(DesiredSteer - Vehicle->CurrentSteerInput, -MaxSteerStep, MaxSteerStep);
         Vehicle->CurrentSteerInput = std::clamp(Vehicle->CurrentSteerInput + SteerDelta, -1.0f, 1.0f);
 
         const f32 RawThrottle = std::clamp(Vehicle->ThrottleInput, 0.0f, 1.0f);
         const f32 RawBrake = std::clamp(Vehicle->BrakeInput, 0.0f, 1.0f);
-        const f32 ReverseThresholdMps = std::max(0.2f, Tuning.ReverseTransitionSpeedMps);
+        const f32 ReverseThresholdMps = Tuning.ReverseTransitionSpeedMps;
 
         f32 ForwardCommand = 0.0f;
         f32 BrakeCommand = 0.0f;

@@ -1,11 +1,11 @@
 {
   "scene_name": "lookdev_indoor",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "Shot_Full",
-      "tag": "FreeCamera",
-      "uuid": "00000000-0000-4000-8000-000000001780",
+      "tag": "",
+      "uuid": "87787085-b2c6-5f8b-b573-f69353cc1fed",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -14,15 +14,14 @@
           "focus_distance_m": 3.76,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": true,
           "near_plane": 0.05,
           "primary": true,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.95, 1.05, 3.7],
           "rotation": [-0.0841871, -0.0025771, 0.9959801, -0.0304883],
@@ -33,7 +32,7 @@
     {
       "name": "Shot_Face",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001781",
+      "uuid": "4a69037d-0d0a-54fe-86ae-fe3f118eeb18",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -42,15 +41,14 @@
           "focus_distance_m": 0.761,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.24, 1.42, 0.72],
           "rotation": [-0.1600956, -0.0052679, 0.9865535, -0.0324623],
@@ -61,7 +59,7 @@
     {
       "name": "Shot_Feet",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001782",
+      "uuid": "076e1f80-071e-5a3a-ac32-e97ac7ac3250",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -70,15 +68,14 @@
           "focus_distance_m": 1.638,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 36.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.42, 1.55],
           "rotation": [-0.140289, -0.0120786, 0.9863877, -0.084926],
@@ -89,7 +86,7 @@
     {
       "name": "Shot_Kit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001783",
+      "uuid": "f4f61680-73b3-5fb3-abd1-97d8e9e6c4c3",
       "components": {
         "Camera": {
           "aperture_f_stop": 8.0,
@@ -98,15 +95,14 @@
           "focus_distance_m": 1.269,
           "focus_mode": "Manual",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-0000-0000-000000000000",
+          "focus_target": "00000000-0000-0000-0000-000000000000",
           "fov_y_degrees": 30.0,
+          "free_fly": false,
           "near_plane": 0.05,
           "primary": false,
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.87, 1.0, 1.25],
           "rotation": [-0.0477139, -0.0034023, 0.9963255, -0.0710441],
@@ -117,7 +113,7 @@
     {
       "name": "SunAndSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000001788",
+      "uuid": "0aecd1a1-0a91-559e-96ac-4ac5960ad6b8",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 1.0, 1.0],
@@ -142,7 +138,7 @@
     {
       "name": "CeilingSpot",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001789",
+      "uuid": "ccdc517d-6b9c-52f6-9e07-c08da2c70976",
       "components": {
         "SpotLight": {
           "cast_shadows": true,
@@ -156,8 +152,6 @@
           "volumetric_scale": 0.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.9, 2.8, 1.6],
           "rotation": [-0.2372961, -0.0888975, 0.9058796, -0.3393669],
@@ -168,7 +162,7 @@
     {
       "name": "TableLamp",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178a",
+      "uuid": "81b140be-1a78-5fab-a697-03fa8b41d78d",
       "components": {
         "PointLight": {
           "cast_shadows": false,
@@ -179,8 +173,6 @@
           "volumetric_scale": 0.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-1.4, 1.5, 0.8],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -191,7 +183,7 @@
     {
       "name": "BackWall",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178b",
+      "uuid": "52e045aa-efbf-5c1d-b76f-152dc87522c9",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -204,8 +196,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.6, -2.2],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -216,7 +206,7 @@
     {
       "name": "SideWall",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178c",
+      "uuid": "004fa141-f223-5a7b-a447-f9677f5a0a1b",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -229,8 +219,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.6, 1.6, 0.6],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -241,7 +229,7 @@
     {
       "name": "Floor",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178d",
+      "uuid": "d1284de5-d116-5269-81a0-4195b3fc6d28",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -254,8 +242,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -266,7 +252,7 @@
     {
       "name": "LookDevKit",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-00000000178e",
+      "uuid": "6d1536e7-9b77-5c39-953a-d914e854633e",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -279,8 +265,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.75, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -291,7 +275,7 @@
     {
       "name": "Character",
       "tag": "",
-      "uuid": "00000000-0000-4000-8000-000000001790",
+      "uuid": "daf37d1e-889f-5752-bf69-7594d5f3aefc",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
@@ -326,8 +310,6 @@
           "wind_scale": 0.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],

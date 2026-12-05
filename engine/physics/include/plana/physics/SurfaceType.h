@@ -54,7 +54,6 @@ public:
     void ResetDefaults();
 
     [[nodiscard]] const SurfaceMaterialParams& Get(SurfaceType Type) const noexcept;
-    void Set(SurfaceType Type, SurfaceMaterialParams Params);
 
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;

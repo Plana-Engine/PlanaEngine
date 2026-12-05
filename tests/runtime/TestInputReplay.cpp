@@ -1,0 +1,460 @@
+#include <algorithm>
+#include <bit>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <format>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "TestConsoleSilence.h"
+#include "TestTemporaryPath.h"
+#include "ThirdPersonSampleSession.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/runtime/InputTickLog.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/TuningStore.h"
+
+// Input recording and replay (ARCHITECTURE 3.6, Input Replay): the per-tick log and its file form, and a replay of
+// the Third Person Sample ending in the recorded state, in the same engine and in a new one.
+
+namespace {
+
+using namespace plana;
+
+[[nodiscard]] platform::ResolvedInputActions MakeWalk(f32 ForwardAxis) {
+    platform::ResolvedInputActions Actions{};
+    Actions.MoveVector = core::Vec2{0.0f, ForwardAxis};
+    Actions.LookDelta = core::Vec2{0.25f, -0.1f};
+    Actions.ActionDown["sprint"] = true;
+    Actions.ActionDown["crouch"] = false;
+    Actions.Axes["throttle"] = 0.3f;
+    return Actions;
+}
+
+[[nodiscard]] bool SameBits(core::Vec2 Lhs, core::Vec2 Rhs) {
+    return std::bit_cast<u32>(Lhs.x) == std::bit_cast<u32>(Rhs.x) &&
+        std::bit_cast<u32>(Lhs.y) == std::bit_cast<u32>(Rhs.y);
+}
+
+// Held actions only: the log keeps the true entries, which is all IsActionDown can tell apart.
+[[nodiscard]] std::vector<std::string> TrueNames(const std::unordered_map<std::string, bool>& Map) {
+    std::vector<std::string> Names;
+    for (const auto& [Name, Value] : Map) {
+        if (Value) {
+            Names.push_back(Name);
+        }
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
+void CheckSameTick(const platform::ResolvedInputActions& Expected, const platform::ResolvedInputActions& Actual) {
+    CHECK(Actual.ActiveContext == Expected.ActiveContext);
+    CHECK(Actual.UiOverlayActive == Expected.UiOverlayActive);
+    CHECK(SameBits(Actual.MoveVector, Expected.MoveVector));
+    CHECK(SameBits(Actual.LookDelta, Expected.LookDelta));
+    CHECK(TrueNames(Actual.ActionDown) == TrueNames(Expected.ActionDown));
+    CHECK(TrueNames(Actual.ActionPressed) == TrueNames(Expected.ActionPressed));
+    CHECK(Actual.Axes == Expected.Axes);
+}
+
+// Runs one agent command and returns its result; REQUIREs success.
+nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
+    nlohmann::json Result;
+    int ErrorCode = 0;
+    std::string Error;
+    const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+    INFO(Method << " " << Params.dump() << " -> " << Error);
+    REQUIRE(Ok);
+    return Result;
+}
+
+// Runs one agent command that must fail; returns its error message.
+std::string InvokeError(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
+    nlohmann::json Result;
+    int ErrorCode = 0;
+    std::string Error;
+    INFO(Method << " " << Params.dump());
+    CHECK_FALSE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+    return Error;
+}
+
+// Walks forward, looks around, jumps and sprints, one injected frame per tick (deterministic clock).
+void PlayScript(runtime::Runtime& Engine, u64 Frames) {
+    for (u64 Index = 0; Index < Frames; ++Index) {
+        platform::InputFrame Frame{};
+        Frame.Tick = Index;
+        Frame.DeltaSec = 1.0f / 60.0f;
+        Frame.LookDelta = (Index < 40u) ? core::Vec2{0.8f, -0.2f} : core::Vec2{0.0f, 0.0f};
+        Frame.SetKeyDown(platform::KeyCode::KeyW, Index >= 20u);
+        Frame.SetKeyDown(platform::KeyCode::LeftShift, Index >= 70u);
+        Frame.SetKeyDown(platform::KeyCode::Space, Index == 90u);
+        Engine.GetPlatform().InjectInput(Frame);
+    }
+    REQUIRE(Engine.StepFrames(Frames) == Frames);
+}
+
+// A replay file path in the writable captures mount, removed again when the test ends.
+class ScopedReplayFile final {
+public:
+    ScopedReplayFile(const runtime::Runtime& Engine, std::string_view Stem)
+        : Logical(std::format("captures/replays/{}_{}.replay.json", Stem, test::GetProcessTemporaryToken()))
+        , Physical(Engine.GetVfs().ResolveMountedWritePath(Logical)) {}
+    ~ScopedReplayFile() {
+        std::error_code Ec;
+        std::filesystem::remove(Physical, Ec);
+    }
+    ScopedReplayFile(const ScopedReplayFile&) = delete;
+    ScopedReplayFile& operator=(const ScopedReplayFile&) = delete;
+
+    std::string Logical;
+    // A path, not text: removing it in the destructor then converts nothing and cannot throw.
+    std::filesystem::path Physical;
+};
+
+}  // namespace
+
+TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for bit", "[replay][runtime]") {
+    runtime::InputTickLog Log;
+    Log.Reset(0);
+    const platform::ResolvedInputActions Walk = MakeWalk(1.0f);
+    platform::ResolvedInputActions Jump = MakeWalk(0.7f);
+    Jump.ActionPressed["jump"] = true;
+    Jump.ActiveContext = "Vehicle";
+    Jump.UiOverlayActive = true;
+    // JSON numbers cannot keep -0, so the log stores +0 (the runtime clears -0 from live ticks too).
+    platform::ResolvedInputActions NegativeZero{};
+    NegativeZero.MoveVector = core::Vec2{-0.0f, 0.0f};
+    const platform::ResolvedInputActions Idle{};
+
+    const f64 TickSec = 1.0 / 60.0;
+    const std::vector<std::pair<const platform::ResolvedInputActions*, f64>> Ticks = {
+        {&Walk, TickSec},
+        {&Walk, TickSec},
+        {&Walk, TickSec},
+        {&Jump, 0.0},
+        {&Idle, TickSec},
+        {&NegativeZero, TickSec},
+        {&Walk, TickSec * 0.25},
+    };
+    for (const auto& [Actions, DeltaSec] : Ticks) {
+        REQUIRE(Log.Append(*Actions, DeltaSec));
+    }
+    REQUIRE(Log.GetTickCount() == Ticks.size());
+
+    platform::ResolvedInputActions Cleared = NegativeZero;
+    runtime::InputTickLog::ClearNegativeZeros(Cleared);
+    CHECK(SameBits(Cleared.MoveVector, core::Vec2{0.0f, 0.0f}));
+
+    const nlohmann::json Json = Log.ToJson(TickSec);
+    REQUIRE(Json.size() == 4u);
+    CHECK(Json[0]["count"] == 3);
+    CHECK(Json[0]["down"] == nlohmann::json{"sprint"});
+    CHECK_FALSE(Json[0].contains("sim_delta_sec"));
+    CHECK_FALSE(Json[0].contains("context"));
+    CHECK(Json[1]["context"] == "Vehicle");
+    CHECK(Json[1]["ui_overlay"] == true);
+    CHECK(Json[1]["pressed"] == nlohmann::json{"jump"});
+    CHECK(Json[1]["sim_delta_sec"] == 0.0);
+    CHECK(Json[2] == nlohmann::json{{"count", 2}});
+    CHECK(Json[3]["move"].is_array());
+    CHECK(Json[3].contains("sim_delta_sec"));
+
+    // Through the file's text form, as replay.save writes and replay.play reads it.
+    const nlohmann::json Reread = nlohmann::json::parse(core::ToCanonicalJsonText(Json));
+    runtime::InputTickLog Loaded;
+    std::string Error;
+    REQUIRE(Loaded.FromJson(Reread, TickSec, Error));
+    REQUIRE(Loaded.GetTickCount() == Ticks.size());
+    for (usize Index = 0; Index < Ticks.size(); ++Index) {
+        INFO("tick " << Index);
+        platform::ResolvedInputActions Read{};
+        f64 DeltaSec = -1.0;
+        Loaded.ReadTick(Index, Read, DeltaSec);
+        CheckSameTick((Ticks[Index].first == &NegativeZero) ? Idle : *Ticks[Index].first, Read);
+        CHECK(std::bit_cast<u64>(DeltaSec) == std::bit_cast<u64>(Ticks[Index].second));
+    }
+    platform::ResolvedInputActions PastEnd = MakeWalk(1.0f);
+    f64 PastEndDeltaSec = 1.0;
+    Loaded.ReadTick(Ticks.size(), PastEnd, PastEndDeltaSec);
+    CHECK(PastEnd.ActionDown.empty());
+    CHECK(PastEndDeltaSec == 0.0);
+
+    SECTION("a full log refuses more ticks") {
+        Log.Reset(2);
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.Append(Jump, TickSec));
+        CHECK(Log.IsFull());
+        CHECK_FALSE(Log.Append(Walk, TickSec));
+        CHECK(Log.GetTickCount() == 2u);
+    }
+
+    SECTION("hand-written ticks are checked") {
+        const auto ErrorFor = [&](const nlohmann::json& TicksJson) {
+            runtime::InputTickLog Rejected;
+            std::string Message;
+            CHECK_FALSE(Rejected.FromJson(TicksJson, TickSec, Message));
+            return Message;
+        };
+        const auto ErrorForText = [&](std::string_view Text) {
+            return ErrorFor(nlohmann::json::parse(Text));
+        };
+        CHECK(ErrorFor(nlohmann::json::object()).find("must be an array") != std::string::npos);
+        CHECK(ErrorForText("[1]").find("ticks[0]") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "jump": true}])").find("unknown key") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 0}])").find("count") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "sim_delta_sec": -1.0}])").find("sim_delta_sec") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "ui_overlay": 1}])").find("ui_overlay") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "move": [1.0]}])").find("move") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "look": "left"}])").find("look") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "down": [1]}])").find("down") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "pressed": "jump"}])").find("pressed") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "axes": [1.0]}])").find("axes") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "axes": {"throttle": "full"}}])").find("throttle") != std::string::npos);
+
+        // A hand-written input script: two seconds forward, then a jump.
+        runtime::InputTickLog Script;
+        std::string Message;
+        REQUIRE(Script.FromJson(
+            nlohmann::json::parse(R"([{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}])"),
+            TickSec,
+            Message
+        ));
+        CHECK(Script.GetTickCount() == 121u);
+        platform::ResolvedInputActions Read{};
+        f64 DeltaSec = 0.0;
+        Script.ReadTick(120, Read, DeltaSec);
+        CHECK(Read.ActionPressed.at("jump"));
+        CHECK(DeltaSec == TickSec);
+    }
+}
+
+TEST_CASE("Scheduler lists the components a stage writes", "[replay][world]") {
+    world::SystemScheduler Scheduler;
+    std::string Error;
+    const auto Noop = [](world::SystemContext& /*Context*/) {};
+    REQUIRE(Scheduler.AddSystem(
+        {.Name = "test.a", .Stage = world::SystemStage::RenderSync, .Writes = {"Camera", "Transform"}, .Run = Noop},
+        Error
+    ));
+    REQUIRE(Scheduler.AddSystem(
+        {.Name = "test.b", .Stage = world::SystemStage::RenderSync, .Writes = {"Camera"}, .Run = Noop},
+        Error
+    ));
+    REQUIRE(Scheduler.AddSystem(
+        {.Name = "test.c", .Stage = world::SystemStage::Physics, .Writes = {"RigidBody"}, .Run = Noop},
+        Error
+    ));
+    CHECK(Scheduler.GetStageWrites(world::SystemStage::RenderSync) == std::vector<std::string>{"Camera", "Transform"});
+    CHECK(Scheduler.GetStageWrites(world::SystemStage::Physics) == std::vector<std::string>{"RigidBody"});
+    CHECK(Scheduler.GetStageWrites(world::SystemStage::Animation).empty());
+}
+
+TEST_CASE("Scene edit set counts every recorded change", "[replay][world]") {
+    world::SceneEditSet Edits;
+    CHECK(Edits.GetRecordCount() == 0u);
+    const core::Uuid Entity = core::Uuid::FromName("replay-test-entity");
+    Edits.RecordComponentRemoved(Entity, "Transform");
+    Edits.RecordDestroyed(Entity);
+    CHECK(Edits.GetRecordCount() == 2u);
+    Edits.Clear();
+    CHECK(Edits.GetRecordCount() == 2u);
+}
+
+TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded state", "[replay][runtime][agent]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr u64 Frames = 150;
+    std::string RecordedHash;
+    nlohmann::json Saved;
+    std::string RecordingText;
+    {
+        test::ThirdPersonSampleSession Session(false);
+        REQUIRE(Session.Initialized);
+        agent::AgentDispatcher Dispatcher(Session.Engine);
+        const ScopedReplayFile File(Session.Engine, "third_person_replay");
+
+        CHECK(
+            InvokeError(Dispatcher, "replay.save", {{"path", File.Logical}}).find("nothing recorded") !=
+            std::string::npos
+        );
+        // An edit before the first tick belongs to the start state; the replay starts from it.
+        const world::EntityId Player = Session.Engine.GetWorld().FindEntityByName("PlayerMannequin");
+        REQUIRE(Player.IsValid());
+        (void)Invoke(
+            Dispatcher,
+            "entity.patch",
+            {{"name", "PlayerMannequin"}, {"components", {{"CharacterController", {{"enabled", true}}}}}}
+        );
+
+        PlayScript(Session.Engine, Frames);
+        const nlohmann::json Status = Invoke(Dispatcher, "replay.status", nlohmann::json::object());
+        CHECK(Status["phase"] == "idle");
+        CHECK(Status["recording"]["tick_count"] == Frames);
+        CHECK(Status["recording"]["unrepeated_changes"].empty());
+
+        CHECK(
+            InvokeError(Dispatcher, "replay.save", {{"path", "captures/replays/x.json"}}).find(".replay.json") !=
+            std::string::npos
+        );
+        CHECK(
+            InvokeError(Dispatcher, "replay.save", {{"path", "C:/x.replay.json"}}).find("writable") != std::string::npos
+        );
+        Saved = Invoke(Dispatcher, "replay.save", {{"path", File.Logical}});
+        CHECK(Saved["tick_count"] == Frames);
+        CHECK(Saved["scene_path"] == "game://scenes/third_person_sample.scene.json");
+        CHECK(Saved["truncated"] == false);
+        RecordedHash = Saved["end_state_hash"].get<std::string>();
+        CHECK(RecordedHash == Session.Engine.ComputeSimulationStateHash());
+        CHECK(RecordedHash.starts_with("fnv1a64:"));
+        REQUIRE(Session.Engine.GetVfs().ReadText(File.Logical, RecordingText));
+
+        const nlohmann::json Recording = nlohmann::json::parse(RecordingText);
+        CHECK(Recording["schema_version"] == 1);
+        CHECK(Recording["ticks"].is_array());
+        CHECK(Recording["tuning"].contains("engine"));
+        CHECK(Recording["start_scene"]["entities"].is_array());
+
+        // Replayed in the same engine after the player has moved on.
+        PlayScript(Session.Engine, 30);
+        CHECK(Session.Engine.ComputeSimulationStateHash() != RecordedHash);
+        const nlohmann::json Played = Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"run_to_end", true}});
+        CHECK(Played["tick_count"] == Frames);
+        CHECK(Played["warnings"].empty());
+        CHECK(Played["status"]["phase"] == "finished");
+        CHECK(Played["status"]["result"]["matches"] == true);
+        CHECK(Session.Engine.ComputeSimulationStateHash() == RecordedHash);
+        CHECK(Session.Engine.IsSimulationPaused());
+        CHECK(Session.Engine.GetStats().SimTicksExecuted == Saved["start_tick"].get<u64>() + Frames);
+
+        // Watching: the ticks before the last half second run fast, the rest one per frame (deterministic clock).
+        Session.Engine.SetSimulationPaused(false);
+        const nlohmann::json Watched =
+            Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
+        CHECK(Watched["watch_from_tick"] == Watched["start_tick"].get<u64>() + Frames - 30u);
+        CHECK(Session.Engine.IsReplayActive());
+        REQUIRE(Session.Engine.StepFrame());
+        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 30u);
+        // Paused: no tick runs; a single step runs one recorded tick.
+        Session.Engine.SetSimulationPaused(true);
+        REQUIRE(Session.Engine.StepFrame());
+        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 30u);
+        Session.Engine.RequestSimulationStep(1);
+        REQUIRE(Session.Engine.StepFrame());
+        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 29u);
+        Session.Engine.SetSimulationPaused(false);
+        (void)Session.Engine.StepFrames(40);
+        const nlohmann::json Finished = Invoke(Dispatcher, "replay.status", nlohmann::json::object());
+        CHECK(Finished["phase"] == "finished");
+        CHECK(Finished["result"]["matches"] == true);
+
+        // Stopping hands the game back to live input.
+        Session.Engine.SetSimulationPaused(false);
+        (void)Invoke(Dispatcher, "replay.play", {{"path", File.Logical}});
+        CHECK(Invoke(Dispatcher, "replay.stop", nlohmann::json::object())["stopped"] == true);
+        CHECK_FALSE(Session.Engine.IsReplayActive());
+        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["phase"] == "stopped");
+        CHECK(Invoke(Dispatcher, "replay.stop", nlohmann::json::object())["stopped"] == false);
+
+        CHECK(
+            InvokeError(
+                Dispatcher,
+                "replay.play",
+                {{"path", File.Logical}, {"run_to_end", true}, {"watch_last_sec", 1.0}}
+            )
+                .find("not both") != std::string::npos
+        );
+        CHECK(
+            InvokeError(Dispatcher, "replay.play", {{"path", "captures/replays/missing.replay.json"}})
+                .find("not an existing file") != std::string::npos
+        );
+    }
+
+    // A new engine replays the file to the same end state.
+    {
+        test::ThirdPersonSampleSession Session(false);
+        REQUIRE(Session.Initialized);
+        agent::AgentDispatcher Dispatcher(Session.Engine);
+        const ScopedReplayFile File(Session.Engine, "third_person_replay_copy");
+        REQUIRE(Session.Engine.GetVfs().WriteTextAtomic(File.Logical, RecordingText));
+        const nlohmann::json Played = Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"run_to_end", true}});
+        CHECK(Played["status"]["result"]["matches"] == true);
+        CHECK(Played["status"]["result"]["actual_state_hash"] == RecordedHash);
+
+        // Saving again during or after a replay gives the same recording.
+        const nlohmann::json Resaved = Invoke(Dispatcher, "replay.save", {{"path", File.Logical}});
+        CHECK(Resaved["end_state_hash"] == RecordedHash);
+        CHECK(Resaved["tick_count"] == Frames);
+    }
+}
+
+TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[replay][runtime]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+
+    PlayScript(Engine, 10);
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams&) {});
+    Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
+    PlayScript(Engine, 10);
+
+    nlohmann::json Recording;
+    std::string Error;
+    REQUIRE(Engine.BuildInputRecording(Recording, Error));
+    const nlohmann::json& Changes = Recording["unrepeated_changes"];
+    REQUIRE(Changes.size() == 2u);
+    CHECK(Changes[0]["change"] == "scene_edit");
+    CHECK(Changes[1]["change"] == "tuning:engine");
+    CHECK(Changes[0]["tick"] == Recording["start_tick"].get<u64>() + 10u);
+
+    nlohmann::json Result;
+    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
+    CHECK_FALSE(Result["warnings"].empty());
+    CHECK(Result["watch_from_tick"] == Result["start_tick"]);
+    Engine.StopReplay();
+
+    const auto RefusalFor = [&](const nlohmann::json& File) {
+        nlohmann::json Ignored;
+        std::string Message;
+        CHECK_FALSE(Engine.StartReplay(File, -1.0, Ignored, Message));
+        return Message;
+    };
+    CHECK(RefusalFor(nlohmann::json::array()).find("JSON object") != std::string::npos);
+    nlohmann::json Broken = Recording;
+    Broken.erase("start_scene");
+    CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
+    Broken = Recording;
+    Broken["schema_version"] = 99;
+    CHECK(RefusalFor(Broken).find("schema_version 99") != std::string::npos);
+    Broken = Recording;
+    Broken["fixed_timestep_sec"] = 0.01;
+    CHECK(RefusalFor(Broken).find("fixed tick") != std::string::npos);
+    Broken = Recording;
+    Broken["ticks"] = nlohmann::json::array();
+    CHECK(RefusalFor(Broken).find("no ticks") != std::string::npos);
+    Broken = Recording;
+    Broken["ticks"] = nlohmann::json::parse(R"([{"count": 0}])");
+    CHECK(RefusalFor(Broken).find("ticks[0].count") != std::string::npos);
+    Broken = Recording;
+    Broken["start_scene"] = nlohmann::json{{"entities", "none"}};
+    CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
+
+    // An unknown tuning domain or another game module only warns.
+    nlohmann::json Foreign = Recording;
+    Foreign["tuning"]["no_such_domain"] = nlohmann::json::object();
+    Foreign["game_module"] = "other_game";
+    REQUIRE(Engine.StartReplay(Foreign, 0.0, Result, Error));
+    const std::string Warnings = Result["warnings"].dump();
+    CHECK(Warnings.find("no_such_domain") != std::string::npos);
+    CHECK(Warnings.find("other_game") != std::string::npos);
+}

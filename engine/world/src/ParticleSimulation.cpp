@@ -18,11 +18,6 @@ namespace {
 // High word of the generated Ids of played effects ("PARTICLE"); entity Uuids are random version-4 values.
 constexpr u64 PlayedInstanceIdHigh = 0x5041525449434C45ULL;
 
-[[nodiscard]] core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) noexcept {
-    const f32 LengthSquared = glm::dot(Direction, Direction);
-    return (LengthSquared > 1e-8f) ? (Direction / std::sqrt(LengthSquared)) : Fallback;
-}
-
 // Adds Count particles to this frame's spawn of the emitter (the renderer replaces the oldest when the emitter is
 // full).
 void AddSpawn(ParticleEmitterState& State, u32 Count) {
@@ -209,28 +204,29 @@ void ParticleSimulation::Step(World& TargetWorld) {
 
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<core::Uuid> Bursts = std::exchange(PendingBursts, {});
-    TargetWorld.EachDeterministic<TransformComponent, ParticleEffectComponent>([&](EntityId Entity,
-                                                                                   const TransformComponent& Transform,
-                                                                                   ParticleEffectComponent& Component) {
-        const core::Uuid Id = TargetWorld.GetUuid(Entity);
-        ParticleEffectInstance& Instance = EntityInstances[Id];
-        if (Instance.EffectPath != Component.EffectPath) {
-            Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
+    TargetWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
+        [&](EntityId Entity, const GlobalTransformComponent& Transform, ParticleEffectComponent& Component) {
+            const core::Uuid Id = TargetWorld.GetUuid(Entity);
+            ParticleEffectInstance& Instance = EntityInstances[Id];
+            if (Instance.EffectPath != Component.EffectPath) {
+                Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
+            }
+            Instance.Detached = false;
+            Instance.DetachedAgeSec = 0.0f;
+            Instance.Enabled = Component.Enabled;
+            Instance.Origin = Transform.Position;
+            Instance.Axis = Transform.GetForward();
+            RefreshInstance(Instance);
+            if (Component.Enabled && Instance.Source != nullptr) {
+                // count_if, not count: MSVC's vectorized count rejects 16-byte values.
+                Instance.PendingBursts +=
+                    static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const core::Uuid& Burst) {
+                        return Burst == Id;
+                    }));
+            }
+            Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
         }
-        Instance.Detached = false;
-        Instance.DetachedAgeSec = 0.0f;
-        Instance.Enabled = Component.Enabled;
-        Instance.Origin = Transform.Position;
-        Instance.Axis = Transform.GetForward();
-        RefreshInstance(Instance);
-        if (Component.Enabled && Instance.Source != nullptr) {
-            // count_if, not count: MSVC's vectorized count rejects 16-byte values.
-            Instance.PendingBursts += static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const core::Uuid& Burst) {
-                return Burst == Id;
-            }));
-        }
-        Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
-    });
+    );
 
     // Effects played this tick: one burst of every emitter on the next frame, continuous emission from then on.
     for (ParticlePlayRequest& Request : std::exchange(PendingPlays, {})) {
@@ -243,7 +239,7 @@ void ParticleSimulation::Step(World& TargetWorld) {
             .EffectPath = std::move(Request.EffectPath),
             .Overrides = std::move(Request.Parameters),
             .Origin = Request.Position,
-            .Axis = SafeDirection(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
+            .Axis = core::SafeNormalize(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
             .PendingBursts = 1u,
         };
         ResolveInstance(Instance, std::move(Source));

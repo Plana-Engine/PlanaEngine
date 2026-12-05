@@ -38,7 +38,7 @@ class World;
 class SceneEditSet;
 class TuningStore;
 class TuningDomainRegistry;
-struct TransformComponent;
+struct GlobalTransformComponent;
 struct CameraComponent;
 }  // namespace plana::world
 
@@ -216,7 +216,7 @@ public:
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
 
     // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
-    // that snaps to its target at dt 0; tests/TestSimulationStep.cpp). Resuming drops any pending single steps.
+    // that snaps to its target at dt 0; tests/runtime/TestSimulationStep.cpp). Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
     // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
@@ -447,7 +447,7 @@ private:
     void UpdateMouseLock(platform::InputFrame& Input);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
-        const world::TransformComponent& CameraTransform,
+        const world::GlobalTransformComponent& CameraTransform,
         const world::CameraComponent& Camera,
         f32& OutDistanceM
     ) const;

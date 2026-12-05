@@ -28,7 +28,7 @@ bool Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     // Builds with asserts verify every system's declared Reads/Writes against the components it
-    // actually touches. Violations: Inspect() systems.*.undeclared_access; tests/TestGameProjects.cpp
+    // actually touches. Violations: Inspect() systems.*.undeclared_access; tests/games/TestGameProjects.cpp
     // runs every shipped scene with the check on.
     Self->Systems.SetAccessCheckEnabled(true);
 #endif
@@ -179,7 +179,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
-        .Writes = {"Transform"},
+        .Reads = {"Transform"},
+        .Writes = {"GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.SyncTransforms();
         },
@@ -189,7 +190,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh"},
+        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform"},
         .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement", "CrouchPose"},
         .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
@@ -208,7 +209,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
         .Reads = {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "RigidBody"},
-        .Writes = {"Transform", "Camera"},
+        .Writes = {"Transform", "Camera", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,
@@ -226,6 +227,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Animation,
         .Reads =
             {"Transform",
+             "GlobalTransform",
              "Camera",
              "SkeletalMesh",
              "SocketAttachment",
@@ -238,13 +240,13 @@ bool Runtime::RegisterEngineSystems() {
              "LookAtIk",
              "HandIk",
              "Expression"},
-        .Writes = {"Animator", "AnimationRuntime", "SpringBone"},
+        .Writes = {"Animator", "AnimationRuntime", "SpringBone", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
-            Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+            Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
                 [&](world::EntityId /*CameraEntity*/,
-                    const world::TransformComponent& CameraTransform,
+                    const world::GlobalTransformComponent& CameraTransform,
                     const world::CameraComponent& CameraComponent) {
                     if (!FoundViewer || CameraComponent.Primary) {
                         ViewerPosition = CameraTransform.Position;
@@ -259,7 +261,7 @@ bool Runtime::RegisterEngineSystems() {
             Self->Animation.SetLodThrottleConfig(
                 anim::AnimationLodThrottleConfig{
                     .Enabled = EngParams.EnableAnimationLodThrottling,
-                    .HalfRateDistanceM = std::max(1.0f, EngParams.AnimationLodHalfRateDistanceM),
+                    .HalfRateDistanceM = EngParams.AnimationLodHalfRateDistanceM,
                     .QuarterRateDistanceM = std::max(
                         EngParams.AnimationLodHalfRateDistanceM + 1.0f,
                         EngParams.AnimationLodQuarterRateDistanceM
@@ -281,7 +283,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.particles",
         .Stage = world::SystemStage::Animation,
         .After = {"anim.step"},
-        .Reads = {"Transform"},
+        .Reads = {"GlobalTransform"},
         .Writes = {"ParticleEffect"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Particles.Step(Self->ActiveWorld);
@@ -294,7 +296,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = {"Transform", "AnimationRuntime"},
+        .Reads = {"GlobalTransform", "AnimationRuntime"},
         .Writes = {"Camera"},
         .Run = [this](world::SystemContext& Context) {
             UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
@@ -322,6 +324,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.camera_focus", "world.particle_frame"},
         .Reads =
             {"Transform",
+             "GlobalTransform",
              "Camera",
              "StaticMesh",
              "SkeletalMesh",
@@ -333,6 +336,7 @@ bool Runtime::RegisterEngineSystems() {
              "Ragdoll",
              "AnimationRuntime",
              "FootPlacement"},
+        .Writes = {"GlobalTransform"},
         .Run = [this](world::SystemContext& Context) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);

@@ -39,6 +39,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
+from sample_scene_parts import write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GLASS_DIR = os.path.join(ROOT, "content", "models", "particle_showcase_glass")
@@ -195,12 +196,13 @@ def build_scene():
         {
             "uuid": uuid(1),
             "name": "MainCamera",
-            "tag": "FreeCamera",
+            "tag": "",
             "components": {
                 "Camera": {
                     "exposure_ev100": 5.5,
                     "far_plane": 300.0,
                     "fov_y_degrees": 55.0,
+                    "free_fly": True,
                     "near_plane": 0.1,
                     "primary": True,
                 },
@@ -266,10 +268,8 @@ def build_scene():
         point_light(42, "DummyLight", (8.0, 2.2, -2.3), (1.0, 0.9, 0.8), 1500.0, 6.0),
         point_light(43, "CraterLight", (6.0, 2.0, 5.5), (1.0, 0.9, 0.75), 1200.0, 6.0),
     ]
-    scene = {"scene_name": "particle_showcase", "schema_version": 3, "entities": entities}
-    with open(SCENE_PATH, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(scene, handle, indent=2)
-        handle.write("\n")
+    scene = {"scene_name": "particle_showcase", "schema_version": 4, "entities": entities}
+    write_scene(SCENE_PATH, scene)
 
 
 def main():

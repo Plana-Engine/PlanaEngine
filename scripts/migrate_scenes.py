@@ -43,6 +43,9 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
     },
+    "Camera": {
+        "focus_target_uuid": "focus_target",
+    },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },
@@ -73,29 +76,58 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
-CURRENT_SCHEMA_VERSION = 3  # world::SceneSerializer::CurrentSchemaVersion
+CURRENT_SCHEMA_VERSION = 4  # world::SceneSerializer::CurrentSchemaVersion
 LIGHT_COMPONENTS = ("DirectionalLight", "PointLight", "SpotLight", "Environment")
 
 
 def set_current_schema_version(scene: dict) -> None:
-    """A scene without schema_version, or a v1/v2 scene whose meaning did not change, becomes v3. v1 cameras faced -Z
-    and v1/v2 lights had unitless values: such scenes cannot be converted and are reported."""
-    version = scene.get("schema_version", CURRENT_SCHEMA_VERSION)
+    """Brings a scene to the current schema_version one version at a time. No schema_version means v3 (written before
+    v4). v1/v2 -> v3 changes nothing, but v1 cameras faced -Z and v1/v2 lights had unitless values: such scenes cannot
+    be converted and are reported. v3 -> v4: transform_local_only."""
+    version = scene.get("schema_version", 3)
     if version == CURRENT_SCHEMA_VERSION:
-        scene["schema_version"] = CURRENT_SCHEMA_VERSION
         return
     if not isinstance(version, int) or not 1 <= version < CURRENT_SCHEMA_VERSION:
         raise ValueError(f"unknown scene schema_version {version!r}")
-    for entity in scene.get("entities", []):
-        components = entity.get("components", {})
-        if version < 2 and "Camera" in components:
-            raise ValueError("schema_version 1 camera faces -Z; recreate the camera in a current scene")
-        for light in LIGHT_COMPONENTS:
-            if light in components:
-                raise ValueError(
-                    f"schema_version {version} {light} has unitless values; recreate it in a current scene"
-                )
+    if version < 3:
+        for entity in scene.get("entities", []):
+            components = entity.get("components", {})
+            if version < 2 and "Camera" in components:
+                raise ValueError("schema_version 1 camera faces -Z; recreate the camera in a current scene")
+            for light in LIGHT_COMPONENTS:
+                if light in components:
+                    raise ValueError(
+                        f"schema_version {version} {light} has unitless values; recreate it in a current scene"
+                    )
+    transform_local_only(scene)
     scene["schema_version"] = CURRENT_SCHEMA_VERSION
+
+
+def transform_local_only(scene: dict) -> None:
+    """v3 -> v4: a child's Transform holds its pose relative to the parent. v3 stored the world pose in
+    position / rotation / scale plus local_offset / local_rotation, and did not inherit scale."""
+    transforms = {}
+    for entity in scene.get("entities", []):
+        transform = entity.get("components", {}).get("Transform")
+        if isinstance(transform, dict):
+            transforms[entity.get("uuid")] = transform
+    old_scales = {uuid: list(transform.get("scale", [1.0, 1.0, 1.0])) for uuid, transform in transforms.items()}
+    for transform in transforms.values():
+        offset = transform.pop("local_offset", [0.0, 0.0, 0.0])
+        rotation = transform.pop("local_rotation", [1.0, 0.0, 0.0, 0.0])
+        parent = transform.get("parent_uuid", "")
+        if not parent or parent.strip("0-") == "":
+            continue
+        transform["position"] = offset
+        transform["rotation"] = rotation
+        # v3 scaled the offset by the parent's scale but never the child; v4 multiplies down the chain, and a v3 scale
+        # was already the world scale.
+        parent_scale = old_scales.get(parent)
+        if parent_scale is not None:
+            scale = transform.get("scale", [1.0, 1.0, 1.0])
+            transform["scale"] = [
+                value / divisor if divisor != 0.0 else value for value, divisor in zip(scale, parent_scale, strict=True)
+            ]
 
 
 # Scene fields that hold an asset key or a content path (snake_case of the reflected *Path fields).
@@ -155,8 +187,24 @@ def rename_asset_keys(scene: dict) -> None:
                     fields[key] = RENAMED_ASSET_KEYS.get(fields[key], fields[key])
 
 
+def free_fly_camera_flag(scene: dict) -> None:
+    """The free-fly camera used to be found by the entity tag "FreeCamera"; it is now the Camera field free_fly."""
+    for entity in scene.get("entities", []):
+        camera = entity.get("components", {}).get("Camera")
+        if entity.get("tag") == "FreeCamera" and camera is not None:
+            camera["free_fly"] = True
+            entity["tag"] = ""
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [set_current_schema_version, rename_fields, rename_values, prefix_asset_keys, rename_asset_keys]
+STEPS = [
+    set_current_schema_version,
+    rename_fields,
+    rename_values,
+    prefix_asset_keys,
+    rename_asset_keys,
+    free_fly_camera_flag,
+]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:

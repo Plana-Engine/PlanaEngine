@@ -113,7 +113,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContex
                 {"grounded", Character.IsGrounded},
                 {"finished", Runner.Finished},
                 {"finished_sim_tick", Runner.Finished ? nlohmann::json(Runner.FinishedSimTick) : nlohmann::json()},
-                {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, Runner.FinishedGoal.Entity)},
+                {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Runner.FinishedGoal))},
             });
         }
     );

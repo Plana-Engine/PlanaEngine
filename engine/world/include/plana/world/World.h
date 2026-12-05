@@ -132,7 +132,6 @@ private:
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
 class World {
 public:
-    using EntityLifecycleCallback = std::function<void(EntityId, const core::Uuid&)>;
     using WorldEntityCallback = std::function<void(World&, EntityId, const core::Uuid&)>;
 
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
@@ -211,12 +210,8 @@ public:
     void QueueDestroyEntity(EntityId Entity);
     void FlushCommands();
 
-    LifecycleHookId AddOnEntityCreated(EntityLifecycleCallback Callback);
-    LifecycleHookId AddOnEntityCreated(WorldEntityCallback Callback);
-    LifecycleHookId AddOnEntityDestroyed(EntityLifecycleCallback Callback);
-    LifecycleHookId AddOnEntityDestroyed(WorldEntityCallback Callback);
+    // Calls Callback after each entity is destroyed, until the returned subscription is reset or destroyed.
     [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
-    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     // --- Access Recording (SystemScheduler access check) ---
     // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
@@ -277,7 +272,21 @@ public:
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
         RecordTypedWrite<ComponentType>();
-        return Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Added;
+    }
+
+    // The entity's component, added with default values first when it has none (an existing one is kept as is).
+    template <ReflectableComponent ComponentType>
+    ComponentType& GetOrAdd(EntityId Entity) {
+        if (auto* Existing = TryGet<ComponentType>(Entity)) {
+            RecordTypedWrite<ComponentType>();
+            return *Existing;
+        }
+        return AddOrReplace<ComponentType>(Entity);
     }
 
     template <ReflectableComponent ComponentType>
@@ -286,6 +295,8 @@ public:
         return Pool != nullptr && Pool->Contains(Entity);
     }
 
+    // nullptr when the entity is invalid, destroyed (stale generation) or has no such component, so callers need no
+    // IsValid()/IsAlive() check first.
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
         auto* Pool = FindPool<ComponentType>();
@@ -302,7 +313,11 @@ public:
     [[nodiscard]] bool Remove(EntityId Entity) {
         RecordTypedWrite<ComponentType>();
         auto* Pool = FindPool<ComponentType>();
-        return Pool != nullptr && Pool->Remove(Entity);
+        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Removed;
     }
 
     // --- Resources ---
@@ -475,9 +490,20 @@ public:
     // --- Deterministic Simulation Stages ---
     // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
     void StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale = 1.0);
+    // Writes GlobalTransformComponent (adding it where missing) for every entity with a TransformComponent: roots copy
+    // their Transform, children combine it with their parent's GlobalTransform.
     void SyncTransforms();
-    // Longest parent chain SyncTransforms resolves; deeper ancestors are ignored, so the agent rejects such parents.
+    // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
+    // True when Entity (invalid = a new entity) may take ParentUuid as its parent: the parent is alive, the chain has
+    // no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
+    [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
+    // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
+    // have a parent_uuid.
+    [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
+    // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
+    // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
+    void MatchGlobalTransform(EntityId Entity);
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
         return DebugDraws;
@@ -489,6 +515,10 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    friend class WorldLifecycleSubscription;
+
+    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
+
     template <ReflectableComponent ComponentType>
     void RecordTypedAccess() const {
         if (AccessRecorder != nullptr) {
@@ -536,7 +566,6 @@ private:
     std::shared_ptr<World*> AliveToken;
     LifecycleHookId NextHookId = 1;
     std::vector<EntityId> PendingDestroys;
-    std::vector<LifecycleHookEntry> OnCreatedCallbacks;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     u32 IterationLockDepth = 0;
     WorldAccessRecorder* AccessRecorder = nullptr;

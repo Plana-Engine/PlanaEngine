@@ -1,9 +1,13 @@
 """Scene JSON building blocks shared by the sample game scene scripts (build_*_sample_scene.py).
 
-Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 3).
+Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 4).
 """
 
 import math
+import uuid
+from pathlib import Path
+
+from format_json import write_canonical
 
 ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 IDENTITY = (1.0, 0.0, 0.0, 0.0)
@@ -15,15 +19,60 @@ ACCENT_ORANGE = (0.95, 0.55, 0.18, 1.0)
 GOAL_GREEN = (0.3, 0.85, 0.45, 1.0)
 
 
+# Every entity in a committed scene has uuid = entity_uuid(scene_name, entity_name): the same each time a script runs,
+# and different from every entity of every other scene, so scenes can later be mixed (prefabs, streamed cells).
+SCENE_ENTITY_NAMESPACE = uuid.UUID("6f1d2b1e-4c1a-5d0e-9a57-91a2c3e4f5a6")
+
+
+def entity_uuid(scene_name, entity_name):
+    return str(uuid.uuid5(SCENE_ENTITY_NAMESPACE, f"{scene_name}/{entity_name}"))
+
+
+def assign_entity_uuids(scene):
+    """Gives every entity its entity_uuid and rewrites every reference to its old uuid (parent_uuid, camera targets,
+    timeline tracks...). Entity names must be unique within the scene."""
+    names = [entity["name"] for entity in scene["entities"]]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f"scene {scene['scene_name']}: entity names must be unique, repeated: {repeated}")
+    renamed = {entity["uuid"]: entity_uuid(scene["scene_name"], entity["name"]) for entity in scene["entities"]}
+
+    def rewrite(value):
+        if isinstance(value, dict):
+            return {key: rewrite(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [rewrite(item) for item in value]
+        return renamed.get(value, value) if isinstance(value, str) else value
+
+    scene["entities"] = rewrite(scene["entities"])
+    return scene
+
+
+def write_scene(path, scene):
+    """Writes a generated scene file. The uuids a script gives its entities only link them to each other; this replaces
+    each one with entity_uuid(scene_name, entity_name)."""
+    write_canonical(Path(path), assign_entity_uuids(scene))
+
+
+def stable_uuid(base, index):
+    """A placeholder uuid a scene script uses to link entities before write_scene names them."""
+    return f"00000000-0000-4000-8000-{base + index:012x}"
+
+
+def normalize(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return [c / length for c in v]
+
+
 class UuidAllocator:
-    """Stable uuids 00000000-0000-4000-8000-<base + n>, so regenerating a scene keeps every entity's uuid."""
+    """Hands out placeholder uuids (stable_uuid) in order; write_scene replaces them."""
 
     def __init__(self, base):
         self.base = base
         self.next_index = 1
 
     def __call__(self):
-        value = f"00000000-0000-4000-8000-{self.base + self.next_index:012x}"
+        value = stable_uuid(self.base, self.next_index)
         self.next_index += 1
         return value
 
@@ -42,8 +91,6 @@ def rotation_x(degrees):
 
 def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     return {
-        "local_offset": [0.0, 0.0, 0.0],
-        "local_rotation": [1.0, 0.0, 0.0, 0.0],
         "parent_uuid": ZERO_UUID,
         "position": [round(c, 4) for c in position],
         "rotation": list(rotation),
@@ -51,12 +98,10 @@ def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     }
 
 
-def child_transform(parent_uuid, local_offset, local_rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
-    """Transform that follows parent_uuid at local_offset (parent axes: +Z forward, -X right, +Y up)."""
-    value = transform((0.0, 0.0, 0.0), IDENTITY, scale)
+def child_transform(parent_uuid, position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
+    """Transform relative to parent_uuid (parent axes: +Z forward, -X right, +Y up; scale multiplies the parent's)."""
+    value = transform(position, rotation, scale)
     value["parent_uuid"] = parent_uuid
-    value["local_offset"] = [round(c, 4) for c in local_offset]
-    value["local_rotation"] = list(local_rotation)
     return value
 
 

@@ -27,10 +27,9 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from build_character_closeup_scene import look_at_quat, transform  # noqa: E402
-from format_json import write_canonical  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("Full", "Face", "Feet", "Kit")
 KIT_POSITION = (0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
@@ -38,12 +37,7 @@ SUN_DIRECTION = [0.5503027497914861, 0.600330272499803, 0.5803192634164761]  # s
 
 
 def uuid(preset_index, n):
-    return f"00000000-0000-4000-8000-{0x1700 + preset_index * 0x40 + n:012x}"
-
-
-def normalize(v):
-    length = math.sqrt(sum(c * c for c in v))
-    return [c / length for c in v]
+    return stable_uuid(0x1700 + preset_index * 0x40, n)
 
 
 def spot_lumens_from_fixture(fixture_lm, outer_deg):
@@ -67,7 +61,7 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
         entities.append(
             {
                 "name": f"Shot_{name}",
-                "tag": "FreeCamera" if name == "Full" else "",
+                "tag": "",
                 "uuid": uuid(preset_index, index),
                 "components": {
                     "Camera": {
@@ -77,10 +71,11 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                         "focus_distance_m": round(focus, 3),
                         "focus_mode": "Manual",
                         "focus_smoothing_speed": 0.0,
-                        "focus_target_uuid": ZERO_UUID,
+                        "focus_target": ZERO_UUID,
                         "fov_y_degrees": fov,
                         "near_plane": 0.05,
                         "primary": name == "Full",
+                        "free_fly": name == "Full",
                         "sensor_height_mm": 24.0,
                     },
                     "Transform": transform(eye, look_at_quat(eye, target)),
@@ -341,7 +336,7 @@ def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
     )
     name = f"lookdev_{preset}"
     path = os.path.join(out_dir, f"{name}.scene.json")
-    write_canonical(path, {"schema_version": 3, "scene_name": name, "entities": entities})
+    write_scene(path, {"schema_version": 4, "scene_name": name, "entities": entities})
     print(f"[build_lookdev_scenes] wrote {path}")
 
 

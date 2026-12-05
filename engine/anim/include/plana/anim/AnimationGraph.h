@@ -94,6 +94,9 @@ struct MotionMatchingDescription {
     // of the other gait costs GaitMismatchCost more.
     f32 RunSpeedMps = 2.2f;
     f32 GaitMismatchCost = 0.0f;
+    // Starting, stopping and standing (MotionPhase, from the predicted path) prefer a take's frames of that phase:
+    // another phase costs this much more (0 = off).
+    f32 PhaseMismatchCost = 0.0f;
     MotionFeatureWeights Weights{};
 
     [[nodiscard]] bool IsEnabled() const noexcept {

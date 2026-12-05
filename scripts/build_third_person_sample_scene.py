@@ -17,7 +17,6 @@ import random
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from format_json import write_canonical  # noqa: E402
 from sample_scene_parts import (  # noqa: E402
     ACCENT_BLUE,
     ACCENT_ORANGE,
@@ -31,13 +30,13 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
-    particle_effect,
     rotation_x,
     rotation_y,
     solid_box,
     static_mesh,
     sun_and_sky,
     transform,
+    write_scene,
 )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -347,7 +346,8 @@ def build_slope_station(new_uuid):
     return entities
 
 
-# Movement test stations further left. Values the tests rely on (tests/TestThirdPersonStations.cpp) are named here.
+# Movement test stations further left. Values the tests rely on
+# (tests/games/third_person_sample/TestThirdPersonStations.cpp) are named here.
 # Ledges around what the character walks onto. max_step_height_m is 0.42 (content/config/character_tuning.json), but the
 # round bottom of the capsule then rides up an edge about 0.1 m higher, so 0.45 m is still walked onto; 0.6 m (like the
 # risers) needs a jump.
@@ -531,31 +531,14 @@ def build_gravel(new_uuid):
     return entities
 
 
-def build_effects(new_uuid):
-    """Particle effect: sparkles rising from the goal platform."""
-    goal_top_m = RISER_M * RISER_COUNT
-    goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
-    sparkles = {
-        "name": "GoalSparkles",
-        "tag": "Effect",
-        "uuid": new_uuid(),
-        "components": {
-            # Continuous small glowing motes rising over the goal marker (turned so local +Z points up).
-            "ParticleEffect": particle_effect("game://particles/goal_sparkles.particle.json"),
-            "Transform": transform((0.0, goal_top_m + 0.1, goal_center_z), rotation_x(-90.0)),
-        },
-    }
-    return [sparkles]
-
-
 def main():
     new_uuid = UuidAllocator(0xA00)
     camera_and_world = build_environment(new_uuid, player_uuid="00000000-0000-4000-8000-000000000a00")
     entities = camera_and_world + [build_player("00000000-0000-4000-8000-000000000a00")]
     entities += build_riser_course(new_uuid)
     entities += build_side_stations(new_uuid)
-    # Added after the rest so existing entities keep their uuids.
-    entities += build_effects(new_uuid)
+    # One uuid left unused so the entities after it keep their uuids.
+    new_uuid()
     entities += build_slope_station(new_uuid)
     entities += build_ledge_row(new_uuid)
     entities += build_drop_platforms(new_uuid)
@@ -566,10 +549,10 @@ def main():
         "entities": entities,
         "required_game_module": "ThirdPersonSample",
         "scene_name": "third_person_sample",
-        "schema_version": 3,
+        "schema_version": 4,
     }
     os.makedirs(os.path.dirname(SCENE_PATH), exist_ok=True)
-    write_canonical(SCENE_PATH, scene)
+    write_scene(SCENE_PATH, scene)
     print(f"wrote {os.path.relpath(SCENE_PATH, ROOT)} ({len(entities)} entities)")
 
 

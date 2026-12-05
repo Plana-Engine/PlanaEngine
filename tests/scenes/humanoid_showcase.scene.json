@@ -1,22 +1,21 @@
 {
   "scene_name": "humanoid_showcase",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "tag": "FreeCamera",
-      "uuid": "00000000-0000-4000-8000-000000000501",
+      "tag": "",
+      "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
       "components": {
         "Camera": {
           "exposure_ev100": 14.5,
           "far_plane": 600.0,
           "fov_y_degrees": 46.0,
+          "free_fly": true,
           "near_plane": 0.1,
           "primary": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.48, 3.35],
           "rotation": [0.0, 0.0, 0.9969173, -0.0784591],
@@ -27,7 +26,7 @@
     {
       "name": "SunAndIblSky",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000000502",
+      "uuid": "73de3057-63bc-5b95-bc9a-49dc55ccb4b7",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
@@ -49,7 +48,7 @@
     {
       "name": "PlazaFloor",
       "tag": "Environment",
-      "uuid": "00000000-0000-4000-8000-000000000503",
+      "uuid": "dcdcf269-0b77-5624-9e2c-9543e34de667",
       "components": {
         "Collider": {
           "enabled": true,
@@ -76,8 +75,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -88,7 +85,7 @@
     {
       "name": "IkFootStepBlock",
       "tag": "Prop",
-      "uuid": "00000000-0000-4000-8000-000000000504",
+      "uuid": "238d4585-a2e4-5cf1-8e75-ceed54c3c6e9",
       "components": {
         "Collider": {
           "enabled": true,
@@ -115,8 +112,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [1.08, 0.1, -0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -127,7 +122,7 @@
     {
       "name": "IkSlopeRamp",
       "tag": "Prop",
-      "uuid": "00000000-0000-4000-8000-000000000505",
+      "uuid": "a054c158-2e6c-5c3f-8d75-307573f36b67",
       "components": {
         "Collider": {
           "enabled": true,
@@ -154,8 +149,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-3.2, 0.22, -1.0],
           "rotation": [0.99254615, -0.12186934, 0.0, 0.0],
@@ -166,7 +159,7 @@
     {
       "name": "LookAtBeacon",
       "tag": "Prop",
-      "uuid": "00000000-0000-4000-8000-000000000506",
+      "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -179,8 +172,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.48, 1.55],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -191,7 +182,7 @@
     {
       "name": "VrmHeroine",
       "tag": "Player",
-      "uuid": "00000000-0000-4000-8000-000000000510",
+      "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
@@ -264,8 +255,6 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.82, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -276,7 +265,7 @@
     {
       "name": "Mannequin",
       "tag": "HumanoidNpc",
-      "uuid": "00000000-0000-4000-8000-000000000512",
+      "uuid": "0515235a-047b-5942-bd01-9d104edf2d88",
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
@@ -325,8 +314,6 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.8, 0.2, -0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -337,7 +324,7 @@
     {
       "name": "TestCoupe",
       "tag": "Vehicle",
-      "uuid": "00000000-0000-4000-8000-000000000520",
+      "uuid": "30f9685b-5c29-5ace-8e20-86347d5fe2bb",
       "components": {
         "RigidBody": {
           "allow_sleeping": true,
@@ -356,8 +343,6 @@
           "motion_kind": "Dynamic"
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.75, 0.66, -5.3],
           "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
@@ -377,7 +362,7 @@
     {
       "name": "TestCoupeBody",
       "tag": "VehicleVisual",
-      "uuid": "00000000-0000-4000-8000-000000000521",
+      "uuid": "6fd31cc7-20bb-51f2-adde-feaa6de911f8",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -389,11 +374,9 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.36, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-4000-8000-000000000520",
-          "position": [-2.75, 1.02, -5.3],
-          "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
+          "parent_uuid": "30f9685b-5c29-5ace-8e20-86347d5fe2bb",
+          "position": [0.0, 0.36, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.22, 0.48, 3.18]
         }
       }

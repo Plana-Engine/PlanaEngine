@@ -1,0 +1,140 @@
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "TestTemporaryPath.h"
+#include "plana/platform/ChildProcess.h"
+#include "plana/platform/CrashHandler.h"
+
+#ifndef PLANA_TEST_CRASH_PROBE_PATH
+#define PLANA_TEST_CRASH_PROBE_PATH "plana_test_crash_probe"
+#endif
+
+namespace {
+
+struct CrashProbeResult {
+    int ExitCode = 0;
+    std::string ErrorOutput;
+    std::vector<std::filesystem::path> ReportFiles;
+};
+
+// Runs tests/support/CrashProbe.cpp in Mode with its reports going to Directory and waits up to 60 s for it to die.
+CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std::string& Mode) {
+    plana::platform::ChildProcess Probe;
+    std::string Error;
+    REQUIRE(
+        Probe.Start({.ExecutablePath = PLANA_TEST_CRASH_PROBE_PATH, .Arguments = {Directory.string(), Mode}}, {}, Error)
+    );
+    CrashProbeResult Result;
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    std::optional<int> ExitCode;
+    while (!(ExitCode = Probe.GetExitCode()).has_value() && std::chrono::steady_clock::now() < Deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    REQUIRE(ExitCode.has_value());
+    Result.ExitCode = ExitCode.value_or(0);
+    for (const std::string& Line : Probe.TakeErrorLines()) {
+        Result.ErrorOutput += Line;
+        Result.ErrorOutput += '\n';
+    }
+    std::error_code DirectoryError;
+    for (const auto& Entry : std::filesystem::directory_iterator(Directory, DirectoryError)) {
+        Result.ReportFiles.push_back(Entry.path());
+    }
+    return Result;
+}
+
+bool HasReportWithExtension(const CrashProbeResult& Result, const std::string& Extension) {
+    for (const std::filesystem::path& Path : Result.ReportFiles) {
+        std::error_code Error;
+        if (Path.extension() == Extension && std::filesystem::file_size(Path, Error) > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("Callstack capture lists the calling frames", "[platform][crash]") {
+    const std::string Callstack = plana::platform::CaptureCallstack();
+    INFO(Callstack);
+    CHECK(Callstack.find("#0") != std::string::npos);
+    CHECK(Callstack.find("#1") != std::string::npos);
+#if defined(_WIN32)
+    // Names come from plana_tests.pdb.
+    CHECK(Callstack.find("plana_tests!") != std::string::npos);
+#endif
+}
+
+TEST_CASE("Crash handler is not installed in the test process", "[platform][crash]") {
+    CHECK(plana::platform::GetCrashReportDirectory().empty());
+}
+
+TEST_CASE("Minidump writing works on Windows only", "[platform][crash]") {
+    const plana::test::ScopedTemporaryDirectory Directory("crash_handler_minidump");
+    const std::filesystem::path DumpPath = Directory.Path / "manual.dmp";
+    std::string Error;
+    const bool Written = plana::platform::WriteMinidump(DumpPath.string(), Error);
+#if defined(_WIN32)
+    INFO(Error);
+    CHECK(Written);
+    std::error_code SizeError;
+    CHECK(std::filesystem::file_size(DumpPath, SizeError) > 0);
+#else
+    CHECK_FALSE(Written);
+    CHECK_FALSE(Error.empty());
+#endif
+}
+
+TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platform][crash]") {
+    if (!plana::platform::IsCrashHandlerAvailable()) {
+        SKIP("sanitizer builds report crashes with the sanitizer's own handler");
+    }
+    struct CrashCase {
+        std::string Mode;
+        std::string Reason;
+        std::string Frame;
+    };
+#if defined(_WIN32)
+    const std::vector<CrashCase> Cases = {
+        {.Mode = "access-violation",
+         .Reason = "access violation (write of address 0x0)",
+         .Frame = "CrashProbeWriteThroughNull"},
+        {.Mode = "assert", .Reason = "failed PLANA_ASSERT/PLANA_VERIFY", .Frame = "CrashProbeFailVerify"},
+        {.Mode = "abort", .Reason = "abort() called", .Frame = "plana_test_crash_probe!main"},
+        {.Mode = "exception", .Reason = "uncaught C++ exception", .Frame = "CrashProbeThrow"},
+    };
+#else
+    const std::vector<CrashCase> Cases = {
+        {.Mode = "access-violation", .Reason = "SIGSEGV", .Frame = "plana_test_crash_probe"},
+        {.Mode = "assert", .Reason = "failed PLANA_ASSERT/PLANA_VERIFY", .Frame = "plana_test_crash_probe"},
+        {.Mode = "abort", .Reason = "abort (SIGABRT)", .Frame = "plana_test_crash_probe"},
+        {.Mode = "exception",
+         .Reason = "uncaught C++ exception: crash probe exception",
+         .Frame = "plana_test_crash_probe"},
+    };
+#endif
+    for (const CrashCase& Case : Cases) {
+        DYNAMIC_SECTION(Case.Mode) {
+            const plana::test::ScopedTemporaryDirectory Directory("crash_handler_" + Case.Mode);
+            const CrashProbeResult Result = RunCrashProbe(Directory.Path, Case.Mode);
+            INFO(Result.ErrorOutput);
+            CHECK(Result.ExitCode != 0);
+            CHECK(Result.ErrorOutput.find("[FATAL][Crash] ") != std::string::npos);
+            CHECK(Result.ErrorOutput.find(Case.Reason) != std::string::npos);
+            CHECK(Result.ErrorOutput.find("callstack:") != std::string::npos);
+            CHECK(Result.ErrorOutput.find(Case.Frame) != std::string::npos);
+            CHECK(Result.ErrorOutput.find("crash probe: unknown mode") == std::string::npos);
+            CHECK(HasReportWithExtension(Result, ".txt"));
+#if defined(_WIN32)
+            CHECK(HasReportWithExtension(Result, ".dmp"));
+            CHECK(Result.ErrorOutput.find("minidump: ") != std::string::npos);
+#endif
+        }
+    }
+}

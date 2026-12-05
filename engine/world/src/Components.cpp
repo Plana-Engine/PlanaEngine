@@ -30,33 +30,61 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
-            "64-bit open-world position (WorldPosition64), orientation, and scale"
+            "Placement relative to the parent (parent_uuid), or world placement without one: 64-bit position "
+            "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
             .Field(
                 "Position",
                 &TransformComponent::Position,
                 ReplicatedDefault,
-                "WorldPosition64 [x, y, z] coordinates in meters (float64)"
+                "[x, y, z] in meters (float64), in the parent's space when parent_uuid is set"
             )
-            .Field("Rotation", &TransformComponent::Rotation, ReplicatedDefault, "Unit quaternion [w, x, y, z]")
-            .Field("Scale", &TransformComponent::Scale, ReplicatedDefault, "Non-uniform scale [x, y, z]")
+            .Field(
+                "Rotation",
+                &TransformComponent::Rotation,
+                ReplicatedDefault,
+                "Unit quaternion [w, x, y, z], relative to the parent when parent_uuid is set"
+            )
+            .Field(
+                "Scale",
+                &TransformComponent::Scale,
+                ReplicatedDefault,
+                "Non-uniform scale [x, y, z], multiplied by the parent's when parent_uuid is set"
+            )
             .Field(
                 "ParentUuid",
                 &TransformComponent::ParentUuid,
                 ReplicatedDefault,
-                "Optional parent entity UUID for hierarchical transform sync"
+                "Optional parent entity UUID; position, rotation and scale are then relative to it"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GlobalTransformComponent>(
+            "GlobalTransform",
+            "World pose computed from Transform and its parents by World::SyncTransforms (runtime only, read-only)"
+        )
+            .MarkRuntimeOnly()
+            .Field(
+                "Position",
+                &GlobalTransformComponent::Position,
+                core::FieldFlags::Inspectable,
+                "World [x, y, z] in meters (float64)"
             )
             .Field(
-                "LocalOffset",
-                &TransformComponent::LocalOffset,
-                ReplicatedDefault,
-                "Local offset relative to parent when parent_uuid is valid"
+                "Rotation",
+                &GlobalTransformComponent::Rotation,
+                core::FieldFlags::Inspectable,
+                "World unit quaternion [w, x, y, z]"
             )
             .Field(
-                "LocalRotation",
-                &TransformComponent::LocalRotation,
-                ReplicatedDefault,
-                "Local rotation relative to parent when parent_uuid is valid"
+                "Scale",
+                &GlobalTransformComponent::Scale,
+                core::FieldFlags::Inspectable,
+                "World scale [x, y, z] (per-axis product with the parents')"
             )
             .Build();
     return Description;
@@ -185,10 +213,10 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Vertical field of view in degrees"
             )
-            .Range(1.0, 179.0)
+            .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
             .Field("NearPlane", &CameraComponent::NearPlane, core::FieldFlags::Default, "Near clip distance in meters")
-            .AtLeast(0.0001)
+            .AtLeast(0.01)
             .Step(0.01)
             .Field("FarPlane", &CameraComponent::FarPlane, core::FieldFlags::Default, "Far clip distance in meters")
             .AtLeast(0.0001)
@@ -200,12 +228,19 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 "Marks the active viewpoint camera for RenderSync"
             )
             .Field(
+                "FreeFly",
+                &CameraComponent::FreeFly,
+                core::FieldFlags::Default,
+                "Moved by the free-fly controls (right mouse + WASD) while primary"
+            )
+            .Field(
                 "ExposureEv100",
                 &CameraComponent::ExposureEv100,
                 LensFlags,
                 "Camera exposure as EV100: higher = darker image (sunny day ~ 14.5, office ~ 8, night stage ~ 5). "
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
+            .Range(-10.0, 30.0)
             .EnumField(
                 "FocusMode",
                 &CameraComponent::FocusMode,
@@ -218,7 +253,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Manual focus distance along the view axis in meters (TrackTarget fallback)"
             )
-            .AtLeast(0.0)
+            .AtLeast(0.05)
             .Step(0.05)
             .Field(
                 "ApertureFStop",
@@ -226,7 +261,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Lens aperture f-number (smaller = shallower depth of field)"
             )
-            .AtLeast(0.1)
+            .Range(0.5, 64.0)
             .Step(0.1)
             .Field(
                 "SensorHeightMm",
@@ -234,11 +269,11 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 LensFlags,
                 "Sensor height in millimeters (24 = full frame)"
             )
-            .AtLeast(0.1)
+            .Range(4.0, 100.0)
             .Step(0.5)
             .Field(
-                "FocusTargetUuid",
-                &CameraComponent::FocusTargetUuid,
+                "FocusTarget",
+                &CameraComponent::FocusTarget,
                 LensFlags,
                 "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
             )

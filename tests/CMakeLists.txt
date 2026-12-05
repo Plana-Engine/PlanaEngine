@@ -1,99 +1,100 @@
 include(Catch)
 
-# Stand-in for the Claude Code CLI used by TestAiChat.cpp (no Claude login on CI).
-add_executable(plana_test_fake_acp_agent FakeAcpAgent.cpp)
+# Stand-in for the Claude Code CLI used by agent/TestAiChat.cpp (no Claude login on CI).
+add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
 
-# Crashes on purpose for TestCrashHandler.cpp.
-add_executable(plana_test_crash_probe CrashProbe.cpp)
+# Crashes on purpose for platform/TestCrashHandler.cpp.
+add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
 
 add_executable(plana_tests
-    TestAgentIpcAndMcp.cpp
-    TestAiChat.cpp
-    TestAnimationRetargetAndGraph.cpp
-    TestAssetAndCooker.cpp
-    TestAudioEngine.cpp
-    TestAudioPacing.cpp
-    TestAudioRuntime.cpp
-    TestBuiltinPrimitives.cpp
-    TestTimeline.cpp
-    TestStageTimeline.cpp
-    TestPaudio.cpp
-    TestCanonicalJson.cpp
-    TestGroundMotion.cpp
-    TestCaptureDeterminism.cpp
-    TestCaptureMetadata.cpp
-    TestMovieWriter.cpp
-    TestMotionReviewMovies.cpp
-    TestVisualizationModes.cpp
-    TestCoreFoundation.cpp
-    TestCrashHandler.cpp
-    TestCoreReflection.cpp
-    TestFramePacer.cpp
-    TestDevToolsOverlay.cpp
-    TestGameProjects.cpp
-    TestGpu.cpp
-    TestGpuStructLayout.cpp
-    TestHumanoidAndVrmCooker.cpp
-    TestVmdCooker.cpp
-    TestHumanoidRender.cpp
-    TestInputActionAndAnimation.cpp
-    TestInputReplay.cpp
-    TestJobSystem.cpp
-    TestLightClusters.cpp
-    TestLightUnits.cpp
-    TestLocalLights.cpp
-    TestLocalShadows.cpp
-    TestLocomotionQuality.cpp
-    TestLookDevScenes.cpp
-    TestVolumetrics.cpp
-    TestStageLighting.cpp
-    TestMmdRig.cpp
-    TestBloomDiffusion.cpp
-    TestMotionBlur.cpp
-    TestMotionHistory.cpp
-    TestMotionMatching.cpp
-    TestMotionQuality.cpp
-    TestOcclusionCulling.cpp
-    TestParticles.cpp
-    TestPbrAndRender.cpp
-    TestPhysicsJolt.cpp
-    TestReflectionProbes.cpp
-    TestProfileTuningStore.cpp
-    TestRagdollAndHumanoidIk.cpp
-    TestRhiAndRender.cpp
-    TestRhiFeatures.cpp
-    TestRuntimeAndCli.cpp
-    TestSimulationStep.cpp
-    TestShaderHotReload.cpp
-    TestShaderInterop.cpp
-    TestSharedHelpers.cpp
-    TestSpringBone.cpp
-    TestSourceConventions.cpp
-    TestSystemOrderShuffle.cpp
-    TestSystemScheduler.cpp
-    TestTurnAround.cpp
-    TestUnitSuffixes.cpp
-    TestCharacterRender.cpp
-    TestCharacterAndVehiclePhysics.cpp
-    TestThirdPersonSample.cpp
-    TestThirdPersonSlopes.cpp
-    TestThirdPersonStations.cpp
-    TestFirstPersonSample.cpp
-    TestWorldEcsAndScene.cpp
+    support/TestGpu.cpp
+    core/TestCoreFoundation.cpp
+    core/TestCoreReflection.cpp
+    core/TestFramePacer.cpp
+    core/TestGroundMotion.cpp
+    core/TestJobSystem.cpp
+    core/TestSharedHelpers.cpp
+    core/TestUnitSuffixes.cpp
+    asset/TestAssetAndCooker.cpp
+    asset/TestBuiltinPrimitives.cpp
+    rhi/TestRhiAndRender.cpp
+    rhi/TestRhiFeatures.cpp
+    render/TestBloomDiffusion.cpp
+    render/TestCharacterRender.cpp
+    render/TestGpuStructLayout.cpp
+    render/TestHumanoidRender.cpp
+    render/TestLightClusters.cpp
+    render/TestLocalLights.cpp
+    render/TestLocalShadows.cpp
+    render/TestLookDevScenes.cpp
+    render/TestMotionBlur.cpp
+    render/TestMotionHistory.cpp
+    render/TestOcclusionCulling.cpp
+    render/TestParticles.cpp
+    render/TestPbrAndRender.cpp
+    render/TestReflectionProbes.cpp
+    render/TestShaderHotReload.cpp
+    render/TestShaderInterop.cpp
+    render/TestStageLighting.cpp
+    render/TestStageTimeline.cpp
+    render/TestVisualizationModes.cpp
+    render/TestVolumetrics.cpp
+    world/TestCanonicalJson.cpp
+    world/TestLightUnits.cpp
+    world/TestProfileTuningStore.cpp
+    world/TestSystemScheduler.cpp
+    world/TestWorldEcsAndScene.cpp
+    physics/TestCharacterAndVehiclePhysics.cpp
+    physics/TestPhysicsJolt.cpp
+    physics/TestRagdollAndHumanoidIk.cpp
+    anim/TestAnimationRetargetAndGraph.cpp
+    anim/TestInputActionAndAnimation.cpp
+    anim/TestLocomotionQuality.cpp
+    anim/TestMotionMatching.cpp
+    anim/TestSpringBone.cpp
+    anim/TestTurnAround.cpp
+    audio/TestAudioEngine.cpp
+    audio/TestAudioPacing.cpp
+    audio/TestPaudio.cpp
+    runtime/TestAudioRuntime.cpp
+    runtime/TestCaptureDeterminism.cpp
+    runtime/TestCaptureMetadata.cpp
+    runtime/TestInputReplay.cpp
+    runtime/TestRuntimeAndCli.cpp
+    runtime/TestSimulationStep.cpp
+    runtime/TestSystemOrderShuffle.cpp
+    runtime/TestTimeline.cpp
+    agent/TestAgentIpcAndMcp.cpp
+    agent/TestAiChat.cpp
+    cli/TestMovieWriter.cpp
+    cooker/TestHumanoidAndVrmCooker.cpp
+    cooker/TestMmdRig.cpp
+    cooker/TestSourceConventions.cpp
+    cooker/TestVmdCooker.cpp
+    devtools/TestDevToolsOverlay.cpp
+    games/TestGameProjects.cpp
+    games/third_person_sample/TestMotionQuality.cpp
+    games/third_person_sample/TestMotionReviewMovies.cpp
+    games/third_person_sample/TestThirdPersonSample.cpp
+    games/third_person_sample/TestThirdPersonSlopes.cpp
+    games/third_person_sample/TestThirdPersonStations.cpp
+    games/first_person_sample/TestFirstPersonSample.cpp
+    platform/TestCrashHandler.cpp
 )
 plana_add_windows_exe_resources(plana_tests)
 
-# TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
-target_include_directories(plana_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/render/src")
+# Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
+# render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
+target_include_directories(plana_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support" "${CMAKE_SOURCE_DIR}/engine/render/src")
 
 target_compile_definitions(plana_tests
     PRIVATE
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
-        PLANA_TEST_MOTION_BASELINE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/motion_quality_baseline.json"
+        PLANA_TEST_MOTION_BASELINE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_quality_baseline.json"
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"

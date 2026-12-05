@@ -132,12 +132,12 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         Fog.HeightDensity,
         static_cast<f32>(Fog.HeightBaseY - Camera.WorldOrigin.Y),
         Fog.HeightFalloff,
-        std::clamp(Fog.Anisotropy, -0.95f, 0.95f),
+        Fog.Anisotropy,
     };
     VolumetricFog.CpuFogParams.LightScales = core::Vec4{
         Fog.SunScatterScale,
         Fog.LocalLightScatterScale,
-        HistoryValid ? std::clamp(Fog.TemporalBlend, 0.0f, 0.98f) : 0.0f,
+        HistoryValid ? Fog.TemporalBlend : 0.0f,
         HistoryValid ? 1.0f : 0.0f,
     };
     VolumetricFog.CpuFogParams.AmbientAndJitter =

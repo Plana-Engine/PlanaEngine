@@ -15,6 +15,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
+#include "plana/platform/Process.h"
 
 #if !defined(PLANA_HEADLESS_ONLY)
 #include <SDL3/SDL.h>
@@ -187,22 +188,6 @@ void SetEnvironmentVar(const char* Name, const std::string& Value) {
 #endif
 }
 
-std::string GetEnvironmentVar(const char* Name) {
-#if defined(_WIN32)
-    char* Buffer = nullptr;
-    usize Length = 0;
-    if (_dupenv_s(&Buffer, &Length, Name) == 0 && Buffer != nullptr) {
-        std::string Result(Buffer);
-        std::free(Buffer);
-        return Result;
-    }
-    return {};
-#else
-    const char* Value = std::getenv(Name);
-    return Value != nullptr ? std::string(Value) : std::string{};
-#endif
-}
-
 void ConfigureValidationLayerSearchPath() {
     std::vector<std::filesystem::path> CandidateDirs;
 #if defined(PLANA_VCPKG_VALIDATION_LAYER_DIR)
@@ -221,7 +206,7 @@ void ConfigureValidationLayerSearchPath() {
     constexpr char PathSeparator = ':';
 #endif
 
-    std::string CurrentLayerPath = GetEnvironmentVar("VK_ADD_LAYER_PATH");
+    std::string CurrentLayerPath = platform::ReadEnvironmentVariable("VK_ADD_LAYER_PATH");
     bool Modified = false;
 
     for (const std::filesystem::path& Directory : CandidateDirs) {

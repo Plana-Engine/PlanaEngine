@@ -171,27 +171,15 @@ struct InputFrame {
     bool QuitRequested = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return false;
-        }
-        return (KeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+        return HasKeyBit(KeysDownMask, Key);
     }
 
     [[nodiscard]] constexpr bool WasKeyPressed(KeyCode Key) const noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return false;
-        }
-        return (KeysPressedMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+        return HasKeyBit(KeysPressedMask, Key);
     }
 
     [[nodiscard]] constexpr bool WasKeyReleased(KeyCode Key) const noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return false;
-        }
-        return (KeysReleasedMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+        return HasKeyBit(KeysReleasedMask, Key);
     }
 
     constexpr void ComputeKeyTransitions(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
@@ -202,15 +190,26 @@ struct InputFrame {
     }
 
     constexpr void SetKeyDown(KeyCode Key, bool Down) noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return;
-        }
-        const u64 Mask = 1ULL << (BitIndex % 64u);
-        if (Down) {
-            KeysDownMask[BitIndex / 64u] |= Mask;
-        } else {
-            KeysDownMask[BitIndex / 64u] &= ~Mask;
+        SetKeyBit(KeysDownMask, Key, Down);
+    }
+
+    // Drops this frame's press of Key, so a press the engine already handled (the click that locks the mouse) does
+    // not also reach gameplay.
+    constexpr void ConsumeKeyPress(KeyCode Key) noexcept {
+        SetKeyBit(KeysPressedMask, Key, false);
+    }
+
+    // Drops this frame's pressed and released transitions; which keys are down stays.
+    constexpr void ClearKeyTransitions() noexcept {
+        KeysPressedMask = {};
+        KeysReleasedMask = {};
+    }
+
+    // Adds Other's pressed and released transitions to this frame's (presses latched across rendered frames).
+    constexpr void AddKeyTransitions(const InputFrame& Other) noexcept {
+        for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
+            KeysPressedMask[Word] |= Other.KeysPressedMask[Word];
+            KeysReleasedMask[Word] |= Other.KeysReleasedMask[Word];
         }
     }
 
@@ -226,8 +225,29 @@ struct InputFrame {
         RawRightTrigger = 0.0f;
         HasGamepadAnalog = false;
         KeysDownMask = {};
-        KeysPressedMask = {};
-        KeysReleasedMask = {};
+        ClearKeyTransitions();
+    }
+
+private:
+    [[nodiscard]] static constexpr bool HasKeyBit(const std::array<u64, KeyBitWordCount>& Mask, KeyCode Key) noexcept {
+        const auto BitIndex = static_cast<usize>(Key);
+        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
+            return false;
+        }
+        return (Mask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+    }
+
+    static constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bool Set) noexcept {
+        const auto BitIndex = static_cast<usize>(Key);
+        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
+            return;
+        }
+        const u64 Bit = 1ULL << (BitIndex % 64u);
+        if (Set) {
+            Mask[BitIndex / 64u] |= Bit;
+        } else {
+            Mask[BitIndex / 64u] &= ~Bit;
+        }
     }
 };
 

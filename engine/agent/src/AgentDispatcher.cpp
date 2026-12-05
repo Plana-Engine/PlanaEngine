@@ -275,10 +275,10 @@ bool ReadOptionalF64(
     return true;
 }
 
-// A parented entity's world position/rotation are derived from the parent every tick (World::SyncTransforms), so
-// a patch to them would be silently overwritten: require local_offset / local_rotation instead, and refuse a
-// parent_uuid that is not an alive entity, points at the entity itself, closes a cycle or nests deeper than
-// SyncTransforms resolves (8). Entity is invalid for a spawn (nothing exists yet).
+// Refuses a parent the hierarchy cannot hold: a parent_uuid that is not alive, closes a cycle or nests deeper than
+// SyncTransforms resolves (World::ValidateParent), a parent on an entity with a root-only component (physics body,
+// socket, camera rig: their systems write world values into Transform), and look_at on a child (look_at aims in world
+// space; a child's rotation is relative to its parent). Entity is invalid for a spawn (nothing exists yet).
 bool ValidateTransformParenting(
     const world::World& TargetWorld,
     world::EntityId Entity,
@@ -297,51 +297,38 @@ bool ValidateTransformParenting(
         if (!core::FieldCodec<core::Uuid>::FromJson((*TransformJson)["parent_uuid"], ParentId, ParseError)) {
             return true;  // The component validation reports the malformed value.
         }
-    } else if (
-        const auto* Current = Entity.IsValid() ? TargetWorld.TryGet<world::TransformComponent>(Entity) : nullptr
-    ) {
+    } else if (const auto* Current = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
         ParentId = Current->ParentUuid;
     }
     if (!ParentId.IsValid()) {
         return true;
     }
 
-    if (TransformJson != nullptr && (TransformJson->contains("position") || TransformJson->contains("rotation"))) {
-        OutError =
-            "Transform.position/rotation of an entity with parent_uuid are derived from the parent every tick; "
-            "set local_offset/local_rotation instead";
-        return false;
-    }
     if (HasLookAt) {
         OutError =
-            "look_at cannot rotate an entity with parent_uuid (its rotation follows the parent); set "
-            "local_rotation instead";
+            "look_at cannot aim an entity with parent_uuid (its rotation is relative to the parent); set "
+            "Transform.rotation in the parent's space instead";
         return false;
     }
 
-    const core::Uuid SelfId = Entity.IsValid() ? TargetWorld.GetUuid(Entity) : core::Uuid{};
-    core::Uuid Walk = ParentId;
-    for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
-        if (SelfId.IsValid() && Walk == SelfId) {
-            OutError = "parent_uuid would make the entity its own ancestor (cycle)";
-            return false;
+    std::string RootOnly = Entity.IsValid() ? TargetWorld.FindRootOnlyComponent(Entity) : std::string{};
+    if (RootOnly.empty() && ComponentsJson != nullptr && ComponentsJson->is_object()) {
+        for (const auto& [ComponentName, Payload] : ComponentsJson->items()) {
+            const world::IComponentPool* Pool = TargetWorld.FindPoolByName(ComponentName);
+            if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+                RootOnly = ComponentName;
+                break;
+            }
         }
-        if (Depth > world::World::MaxTransformParentDepth) {
-            OutError = std::format(
-                "parent_uuid chain is deeper than {} levels (World::SyncTransforms stops there)",
-                world::World::MaxTransformParentDepth
-            );
-            return false;
-        }
-        const world::EntityId WalkEntity = TargetWorld.FindEntityByUuid(Walk);
-        if (!WalkEntity.IsValid()) {
-            OutError = std::format("parent_uuid '{}' is not an alive entity", Walk.ToString());
-            return false;
-        }
-        const auto* WalkTransform = TargetWorld.TryGet<world::TransformComponent>(WalkEntity);
-        Walk = WalkTransform != nullptr ? WalkTransform->ParentUuid : core::Uuid{};
     }
-    return true;
+    if (!RootOnly.empty()) {
+        OutError = std::format(
+            "parent_uuid is not allowed with the {} component: it only works on an entity without a parent",
+            RootOnly
+        );
+        return false;
+    }
+    return TargetWorld.ValidateParent(Entity, ParentId, OutError);
 }
 
 bool ResolveTargetEntity(
@@ -444,8 +431,9 @@ public:
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
         if (Active && Tuning.GetEngineParams().VisualizationMode != Previous) {
-            Tuning.GetEngineParamsMutable().VisualizationMode = Previous;
-            Tuning.BumpRevision();
+            Tuning.EditEngineParams([this](world::EngineTuningParams& Params) {
+                Params.VisualizationMode = Previous;
+            });
         }
     }
 
@@ -1052,9 +1040,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     if (HasLookAt) {
-        auto& Transform = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
-            ? *WorldRef.TryGet<world::TransformComponent>(Created)
-            : WorldRef.AddOrReplace<world::TransformComponent>(Created);
+        auto& Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
         Transform.SetLookAt(TargetPosition);
     }
 
@@ -1174,15 +1160,11 @@ bool AgentDispatcher::HandleEntityPatch(
         );
     }
     if (HasSetName) {
-        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
-            ? *WorldRef.TryGet<world::NameComponent>(Target)
-            : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Name = std::move(NewName);
     }
     if (HasSetTag) {
-        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
-            ? *WorldRef.TryGet<world::NameComponent>(Target)
-            : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Tag = std::move(NewTag);
     }
 
@@ -1899,7 +1881,7 @@ bool AgentDispatcher::HandleTimeline(
             }
         });
     }
-    auto* Timeline = Entity.IsValid() ? WorldRef.TryGet<world::TimelineComponent>(Entity) : nullptr;
+    auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
     if (Timeline == nullptr) {
         OutError = Explicit ? "target entity has no Timeline component" : "the world has no Timeline entity";
         return false;
@@ -1936,7 +1918,7 @@ bool AgentDispatcher::HandleTimeline(
 
     const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {
         const world::EntityId Resolved = WorldRef.Resolve(Ref);
-        const auto* NameEntry = Resolved.IsValid() ? WorldRef.TryGet<world::NameComponent>(Resolved) : nullptr;
+        const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Resolved);
         return nlohmann::json{
             {"uuid", Ref.IsSet() ? Ref.Id.ToString() : std::string{}},
             {"resolved", Resolved.IsValid()},

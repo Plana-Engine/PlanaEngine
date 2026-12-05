@@ -78,6 +78,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             "Animator",
             "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
         )
+            .MarkRootOnly()
             .EnumField(
                 "Mode",
                 &AnimatorComponent::Mode,
@@ -238,36 +239,42 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Upward raycast start margin above animated ankle (meters)"
             )
+            .AtLeast(0.1)
             .Field(
                 "RayDownMarginM",
                 &FootPlacementComponent::RayDownMarginM,
                 core::FieldFlags::Default,
                 "Downward raycast reach below character root (meters)"
             )
+            .AtLeast(0.1)
             .Field(
                 "SoleHeightM",
                 &FootPlacementComponent::SoleHeightM,
                 core::FieldFlags::Default,
                 "Vertical ankle-to-sole thickness (meters)"
             )
+            .AtLeast(0.0)
             .Field(
                 "MaxPelvisDropM",
                 &FootPlacementComponent::MaxPelvisDropM,
                 core::FieldFlags::Default,
                 "Maximum downward pelvis compensation (meters)"
             )
+            .AtLeast(0.0)
             .Field(
                 "MaxPelvisRaiseM",
                 &FootPlacementComponent::MaxPelvisRaiseM,
                 core::FieldFlags::Default,
                 "Maximum upward pelvis compensation clamp (meters)"
             )
+            .AtLeast(0.0)
             .Field(
                 "PelvisInterpSpeed",
                 &FootPlacementComponent::PelvisInterpSpeed,
                 core::FieldFlags::Default,
                 "Exponential smoothing rate for pelvis height offset"
             )
+            .AtLeast(1.0)
             .Field(
                 "KneeSwivelAngleDeg",
                 &FootPlacementComponent::KneeSwivelAngleDeg,
@@ -280,12 +287,14 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Planar speed cutoff above which foot placement blends out (m/s)"
             )
+            .AtLeast(0.5)
             .Field(
                 "BlendOutSpeed",
                 &FootPlacementComponent::BlendOutSpeed,
                 core::FieldFlags::Default,
                 "Blend-out rate when airborne or above max speed (1/s)"
             )
+            .AtLeast(0.5)
             .Field(
                 "Active",
                 &FootPlacementComponent::Active,
@@ -443,6 +452,7 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Time between automatic blinks, in seconds"
             )
+            .AtLeast(0.4)
             .Field(
                 "BlinkDurationSec",
                 &ExpressionComponent::BlinkDurationSec,
@@ -465,6 +475,7 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
             "SocketAttachment",
             "Binds entity Transform to a named Bone Socket on a humanoid"
         )
+            .MarkRootOnly()
             .Field(
                 "Enabled",
                 &SocketAttachmentComponent::Enabled,

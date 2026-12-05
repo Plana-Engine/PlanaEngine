@@ -66,6 +66,11 @@ struct CharacterTuningParams {
     // past the edge hangs in the air beside the ledge. Further out it slides off unless it is steering onto the ledge.
     f32 PerchRadiusM = 0.1f;
     f32 TurnSpeedDegPerSec = 540.0f;
+    // Who turns the body while it moves: 0 = the capsule turns itself at TurnSpeedDegPerSec and the animation is
+    // warped onto it (quick, game-like); 1 = the capsule turns as far as the animation's own turn does (a motion
+    // matching pivot sets the pace; slower, like the captured person). Values between mix the two. An animation
+    // that reports no turn of its own (a blend space) leaves the capsule turning itself.
+    f32 TurnFollowsAnimationBlend = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -108,6 +113,10 @@ struct CharacterControllerComponent {
     bool HasPendingRootMotion = false;
     core::Vec3 PendingRootMotionWorldDelta{0.0f, 0.0f, 0.0f};
     f32 PendingRootMotionYawDeltaRad = 0.0f;
+    // Transient: the animation's own turn of the last tick (RootMotionDelta::TurnYawDeltaRad), consumed on the next
+    // StepCharacters fixed tick (CharacterTuningParams::TurnFollowsAnimationBlend).
+    bool HasPendingAnimationTurn = false;
+    f32 PendingAnimationTurnYawDeltaRad = 0.0f;
     f32 RecoveryDurationSec = 0.85f;
 
     // Live simulation telemetry

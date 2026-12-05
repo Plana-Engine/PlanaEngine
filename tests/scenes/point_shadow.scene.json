@@ -1,11 +1,11 @@
 {
   "scene_name": "point_shadow",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "MainCamera",
       "tag": "Camera",
-      "uuid": "018f3a72-0000-4000-8000-000000000001",
+      "uuid": "0f27ea5c-7d3f-5fc4-a6de-bc04717d7881",
       "components": {
         "Camera": {
           "exposure_ev100": 5.0,
@@ -15,8 +15,6 @@
           "primary": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.6, 7.2],
           "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
@@ -27,7 +25,7 @@
     {
       "name": "NightSky",
       "tag": "Lighting",
-      "uuid": "018f3a72-0000-4000-8000-000000000002",
+      "uuid": "11e748b7-6b76-5ef7-94f3-0d6a2685e5bb",
       "components": {
         "DirectionalLight": {
           "color": [0.55, 0.62, 0.85],
@@ -49,7 +47,7 @@
     {
       "name": "StageFloor",
       "tag": "Environment",
-      "uuid": "018f3a72-0000-4000-8000-000000000003",
+      "uuid": "1d0473fc-ec0c-57bc-b9cd-e4b1634a496c",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -62,8 +60,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -74,7 +70,7 @@
     {
       "name": "Occluder",
       "tag": "Prop",
-      "uuid": "018f3a72-0000-4000-8000-000000000004",
+      "uuid": "3f22bcbd-02fc-5a5d-b94a-4a416f34d006",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -87,8 +83,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -99,7 +93,7 @@
     {
       "name": "ShadowPoint",
       "tag": "Lighting",
-      "uuid": "018f3a72-0000-4000-8000-000000000005",
+      "uuid": "e38a5975-0280-5b23-9795-db556c9c0190",
       "components": {
         "PointLight": {
           "cast_shadows": true,
@@ -110,8 +104,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.8, 2.2, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
