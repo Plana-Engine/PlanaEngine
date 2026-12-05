@@ -263,12 +263,13 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
 
     world::World TestWorld;
     const world::EntityId Parent = TestWorld.CreateEntity("Parent");
-    auto& ParentTransform = TestWorld.AddOrReplace<world::TransformComponent>(Parent);
+    world::TransformComponent ParentTransform{};
     ParentTransform.Position = core::WorldPosition64{10.0, 0.0, 0.0};
     ParentTransform.Rotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
     ParentTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    TestWorld.AddOrReplace<world::TransformComponent>(Parent, ParentTransform);
 
-    // GlobalTransform comes with Transform and already holds the root's values before any sync.
+    // GlobalTransform comes with Transform and holds the values it was added with until the next sync.
     const auto* ParentGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Parent);
     REQUIRE(ParentGlobal != nullptr);
     CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
