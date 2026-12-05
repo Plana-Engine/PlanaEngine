@@ -264,7 +264,7 @@ TEST_CASE(
 ) {
     const std::vector<u8> Vmd = MakeVmd();
     cooker::VmdCookOptions Options{};
-    Options.ModelPrefix = "models/test";
+    Options.ModelPrefix = "engine://models/test";
     const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(Vmd, MakeModelGltf(), Options);
     INFO(Baked.ErrorMessage);
     REQUIRE(Baked.Success);
@@ -310,7 +310,7 @@ TEST_CASE(
 
     SECTION("morphs drive every mesh target, group morphs through their weights") {
         const asset::AnimationChannelBinaryDescription* const Morphs =
-            FindChannel(Clip, asset::AnimationTargetProperty::MorphWeights, "models/test/mesh_0");
+            FindChannel(Clip, asset::AnimationTargetProperty::MorphWeights, "engine://models/test/mesh_0");
         REQUIRE(Morphs != nullptr);
         CHECK(Morphs->ValueArity == 3u);
         const std::vector<f32> Mid = Sample(Clip, *Morphs, 0.5f);
@@ -381,7 +381,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     const cooker::VmdCookSummary Summary = cooker::CookVmdFile(VmdPath.string(), ModelPath.string(), Cooked.string());
     INFO(Summary.ErrorMessage);
     REQUIRE(Summary.Success);
-    CHECK(Summary.LogicalKey == "motions/dance");
+    CHECK(Summary.LogicalKey == "engine://motions/dance");
     CHECK(Summary.CutTimes.size() == 1u);
 
     platform::VirtualFileSystem Vfs;
@@ -393,7 +393,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     {
         asset::AssetManager Assets;
         REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-        const asset::AnimationAssetHandle Handle = Assets.LoadAnimationSync("motions/dance");
+        const asset::AnimationAssetHandle Handle = Assets.LoadAnimationSync("engine://motions/dance");
         const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle);
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
@@ -433,7 +433,7 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     const std::string Model = Utf8(ModelPath);
     const std::string Output = Utf8(Directory / "cooked");
     const std::array<std::string_view, 8>
-        Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "motions/dance"};
+        Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "engine://motions/dance"};
     CHECK(cooker::RunCookerCli(Args) == 0);
     CHECK(std::filesystem::exists(Directory / "cooked" / "asset_manifest.json"));
     std::error_code Ec;

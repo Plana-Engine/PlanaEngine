@@ -2,89 +2,7 @@
 
 namespace plana::render {
 
-void Renderer::ImplState::AddUnlitDemoScenePasses(FrameState& F) {
-    bool& DoCapture = F.DoCapture;
-    DemoSceneKind& Mode = F.Mode;
-    bool& HasDebugLines = F.HasDebugLines;
-    bool& HasOverlay = F.HasOverlay;
-    core::Vec3& SafeSun = F.SafeSun;
-    u32& ViewW = F.ViewW;
-    u32& ViewH = F.ViewH;
-    CameraData& Camera = F.Camera;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    bool& HasSelectionOutline = F.HasSelectionOutline;
-
-    const RenderGraphTextureHandle RenderGraphChecker =
-        Graph.ImportTexture("BindlessChecker", CheckerTexture, rhi::ResourceState::ShaderRead);
-    const RenderGraphBufferHandle RenderGraphPalette =
-        Graph.ImportBuffer("BindlessPalette", PaletteStorageBuffer, rhi::ResourceState::ShaderRead);
-
-    Graph.AddPass(
-        "OpaqueGeometryPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(RenderGraphViewportColor, true, core::Vec4{0.05f, 0.07f, 0.11f, 1.0f});
-            Builder.WriteDepth(RenderGraphViewportDepth, true, 1.0f);
-            if (Mode != DemoSceneKind::Triangle) {
-                Builder.ReadTexture(RenderGraphChecker, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphPalette, rhi::ResourceState::ShaderRead);
-            }
-            if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
-                !RhiDevice.HasSwapchain()) {
-                Builder.MarkSideEffect();
-            }
-        },
-        [this, Mode, ViewW, ViewH, Camera, SafeSun](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
-
-            if (Mode == DemoSceneKind::Triangle) {
-                PassCommand.BindGraphicsPipeline(Pipelines.TrianglePipeline);
-                PassCommand.BindVertexBuffer(TriangleVertexBuffer);
-                PassCommand.Draw(3, 1, 0, 0);
-                ++LastStats.DrawCalls;
-                LastStats.TrianglesSubmitted += 1;
-                return;
-            }
-
-            if (ActiveScene.Objects.empty()) {
-                return;
-            }
-
-            PassCommand.BindGraphicsPipeline(Pipelines.CubePipeline);
-            PassCommand.BindVertexBuffer(MeshVertexBuffer);
-            PassCommand.BindIndexBufferU32(MeshIndexBuffer);
-
-            const core::Mat4 ViewProj = Camera.ComputeCameraRelativeViewProj();
-            for (const RenderObject& Object : ActiveScene.Objects) {
-                const MeshSlice& Slice = GeometryAtlas.GetSlice(Object.MeshKind);
-                const core::Mat4 CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(Camera.WorldOrigin);
-                const core::Mat3 NormalMatrix = Object.BuildNormalMatrix();
-
-                GpuDrawPushConstants Push{};
-                Push.CameraRelativeMvp = ViewProj * CameraRelativeModel;
-                Push.NormalColumn0AndLightX =
-                    core::Vec4{NormalMatrix[0].x, NormalMatrix[0].y, NormalMatrix[0].z, SafeSun.x};
-                Push.NormalColumn1AndLightY =
-                    core::Vec4{NormalMatrix[1].x, NormalMatrix[1].y, NormalMatrix[1].z, SafeSun.y};
-                Push.NormalColumn2AndLightZ =
-                    core::Vec4{NormalMatrix[2].x, NormalMatrix[2].y, NormalMatrix[2].z, SafeSun.z};
-                Push.BindlessTextureIndex = CheckerBindlessIndex;
-                Push.BindlessBufferIndex = PaletteBindlessIndex;
-                Push.TintRgba8 = PackColorRgba8(Object.TintColor);
-                Push.Flags = PackDrawFlags(Object.UseBindlessChecker, Object.UvScale);
-
-                PassCommand.PushConstants(Pipelines.CubePipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexed(Slice.IndexCount, 1, Slice.FirstIndex, Slice.VertexOffset, 0);
-                ++LastStats.DrawCalls;
-                ++LastStats.InstancesSubmitted;
-                LastStats.TrianglesSubmitted += Slice.IndexCount / 3u;
-            }
-        }
-    );
-}
-
 bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
-    DemoSceneKind& Mode = F.Mode;
     u32& DepthLineVertexCount = F.DepthLineVertexCount;
     u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
     std::vector<DebugLineGpuVertex>& DepthVertices = F.DepthVertices;
@@ -94,7 +12,7 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
 
     DepthLineVertexCount = 0;
     OverlayLineVertexCount = 0;
-    HasDebugLines = (Mode != DemoSceneKind::Triangle) && !ActiveScene.DebugLines.empty();
+    HasDebugLines = !ActiveScene.DebugLines.empty();
 
     if (HasDebugLines) {
         const usize TotalVertices = ActiveScene.DebugLines.size() * 2ULL;
@@ -238,14 +156,11 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
                 Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
                 Push.UvScale = Item.UvScale;
-                Push.MaterialBufferBindless =
-                    Item.UseMaterialAlphaMask ? MaterialBufferBindless : rhi::Device::InvalidBindlessIndex;
+                Push.MaterialBufferBindless = MaterialBufferBindless;
                 Push.MaterialIndex = Item.MaterialIndex;
-                if (Item.UsePbrInstance) {
-                    Push.GlobalsBufferBindless = GlobalsBufferBindless;
-                    Push.InstanceBufferBindless = InstanceBufferBindless;
-                    Push.InstanceIndex = Item.InstanceIndex;
-                }
+                Push.GlobalsBufferBindless = GlobalsBufferBindless;
+                Push.InstanceBufferBindless = InstanceBufferBindless;
+                Push.InstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
                 ++LastStats.DrawCalls;

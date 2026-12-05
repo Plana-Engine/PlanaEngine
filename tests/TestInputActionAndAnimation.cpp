@@ -266,13 +266,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("ual_mannequin/mesh_0");
-    const asset::SkeletonAssetHandle MeshSkeletonH = Assets.LoadSkeletonSync("ual_mannequin/skeleton");
-    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("mpfb2_human/skeleton");
-    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("mpfb2_human/anim_Idle");
-    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("mpfb2_human/anim_WalkFwd");
-    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("mpfb2_human/anim_RunFwd");
-    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("mpfb2_human/anim_SitDriving");
+    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
+    const asset::SkeletonAssetHandle MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
+    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
+    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
+    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(MeshSkeletonH.IsValid());
@@ -311,13 +311,15 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     // Verify the AnimationSystem blend space (idle -> run) & SitDriving state transition.
     world::World World;
     anim::AnimationSystem AnimationSystem;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    std::string GraphError;
+    REQUIRE(AnimationSystem.GetGraphStore()
+                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
     const world::EntityId Player = World.CreateEntity("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
-    SkeletonMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     Animator.LocomotionSpeedMps = 0.0f;
 
@@ -341,7 +343,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     CHECK(ThighDiff > 0.05f);
 
     // Transition into CustomState ("SitDriving" via OverrideClipPath) and step until the transition has faded.
-    Animator.OverrideClipPath = "mpfb2_human/anim_SitDriving";
+    Animator.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
     Animator.LocomotionState = anim::LocomotionAnimationState::CustomState;
     for (int StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
@@ -389,8 +391,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
     {
-        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("mpfb2_human/skeleton");
-        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("mpfb2_human/anim_WalkFwd");
+        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
         REQUIRE(SkeletonH.IsValid());
         REQUIRE(WalkH.IsValid());
 
@@ -475,15 +477,17 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationSystem AnimationSystem;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    std::string GraphError;
+    REQUIRE(AnimationSystem.GetGraphStore()
+                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
     const world::EntityId Npc = World.CreateEntity("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
-    NpcMesh.SkeletonAssetPath = "mpfb2_human/skeleton";
+    NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
-    NpcAnimation.OverrideClipPath = "mpfb2_human/anim_SitDriving";
+    NpcAnimation.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
     NpcAnimation.LocomotionState = anim::LocomotionAnimationState::CustomState;
 
     // Step 0 should start directly in SitDriving (no transition from Grounded) and

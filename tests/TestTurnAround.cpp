@@ -82,14 +82,18 @@ struct MannequinDriver {
         Jobs.Initialize(2);
         REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
         REQUIRE(Assets.Initialize(Vfs, Jobs));
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+        {
+            std::string GraphError;
+            REQUIRE(Animation.GetGraphStore()
+                        .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+        }
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         Entity = World.CreateEntity("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-        Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+        Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+        Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
         World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
         World.AddOrReplace<anim::FootLockComponent>(Entity);
         World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);

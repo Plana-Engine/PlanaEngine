@@ -5,23 +5,6 @@
 namespace plana::physics {
 
 const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 3> MotionOptions = {{
-        {.Name = "Static", .Value = static_cast<i64>(BodyMotionKind::Static)},
-        {.Name = "Kinematic", .Value = static_cast<i64>(BodyMotionKind::Kinematic)},
-        {.Name = "Dynamic", .Value = static_cast<i64>(BodyMotionKind::Dynamic)},
-    }};
-
-    static const std::array<core::EnumEntry, 8> LayerOptions = {{
-        {.Name = "StaticWorld", .Value = static_cast<i64>(PhysicsLayer::StaticWorld)},
-        {.Name = "DynamicProp", .Value = static_cast<i64>(PhysicsLayer::DynamicProp)},
-        {.Name = "Character", .Value = static_cast<i64>(PhysicsLayer::Character)},
-        {.Name = "VehicleChassis", .Value = static_cast<i64>(PhysicsLayer::VehicleChassis)},
-        {.Name = "TriggerSensor", .Value = static_cast<i64>(PhysicsLayer::TriggerSensor)},
-        {.Name = "Debris", .Value = static_cast<i64>(PhysicsLayer::Debris)},
-        {.Name = "Ragdoll", .Value = static_cast<i64>(PhysicsLayer::Ragdoll)},
-        {.Name = "Hitbox", .Value = static_cast<i64>(PhysicsLayer::Hitbox)},
-    }};
-
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
 
     static const core::TypeDescriptor Descriptor =
@@ -29,17 +12,10 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .EnumField(
                 "MotionKind",
                 &RigidBodyComponent::MotionKind,
-                MotionOptions,
                 ReplicatedDefault,
                 "Static, Kinematic, or Dynamic simulation behavior"
             )
-            .EnumField(
-                "Layer",
-                &RigidBodyComponent::Layer,
-                LayerOptions,
-                ReplicatedDefault,
-                "Collision filtering layer"
-            )
+            .EnumField("Layer", &RigidBodyComponent::Layer, ReplicatedDefault, "Collision filtering layer")
             .Field(
                 "MassKg",
                 &RigidBodyComponent::MassKg,
@@ -121,27 +97,12 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ColliderComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 6> ShapeOptions = {{
-        {.Name = "Box", .Value = static_cast<i64>(ColliderShapeKind::Box)},
-        {.Name = "Sphere", .Value = static_cast<i64>(ColliderShapeKind::Sphere)},
-        {.Name = "Capsule", .Value = static_cast<i64>(ColliderShapeKind::Capsule)},
-        {.Name = "Cylinder", .Value = static_cast<i64>(ColliderShapeKind::Cylinder)},
-        {.Name = "ConvexHull", .Value = static_cast<i64>(ColliderShapeKind::ConvexHull)},
-        {.Name = "StaticTriangleMesh", .Value = static_cast<i64>(ColliderShapeKind::StaticTriangleMesh)},
-    }};
-
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ColliderComponent>(
             "Collider",
             "Collision shape, SurfaceType material tag, and trigger sensor settings"
         )
-            .EnumField(
-                "Shape",
-                &ColliderComponent::Shape,
-                ShapeOptions,
-                core::FieldFlags::Default,
-                "Geometric collision shape"
-            )
+            .EnumField("Shape", &ColliderComponent::Shape, core::FieldFlags::Default, "Geometric collision shape")
             .Field(
                 "HalfExtents",
                 &ColliderComponent::HalfExtents,
@@ -175,7 +136,6 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             .EnumField(
                 "Surface",
                 &ColliderComponent::Surface,
-                GetSurfaceTypeEnumEntries(),
                 core::FieldFlags::Default,
                 "Physical material SurfaceType shared with audio and VFX"
             )

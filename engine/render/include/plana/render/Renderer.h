@@ -26,12 +26,6 @@ class Device;
 
 namespace plana::render {
 
-enum class DemoSceneKind : u8 {
-    RotatingCube = 0,
-    Triangle = 1,
-    WorldScene = 2,
-};
-
 struct RenderFrameStats {
     u32 DrawCalls = 0;
     u32 InstancesSubmitted = 0;
@@ -101,7 +95,6 @@ struct RendererConfig {
     bool EnableSwapchain = false;
     bool EnableVSync = true;
     bool EnableReadback = false;
-    DemoSceneKind DemoScene = DemoSceneKind::RotatingCube;
     std::string ShaderSearchDirectory;
     platform::Platform* TargetPlatform = nullptr;
     asset::AssetManager* Assets = nullptr;
@@ -125,10 +118,6 @@ public:
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
     [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
 
-    void SetDemoScene(DemoSceneKind Kind) noexcept;
-
-    // Builds deterministic RenderScene snapshot during FrameStage::RenderSync.
-    void SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec);
     void SetRenderScene(RenderScene Scene);
     // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;

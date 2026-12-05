@@ -8,6 +8,7 @@
 
 #include "plana/core/Assert.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/ScopeExit.h"
 
 namespace plana::core {
 
@@ -361,25 +362,20 @@ bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
 }
 
 void JobSystem::ExecuteJob(JobItem& Job) {
-    struct ScopeFinalizer {
-        JobSystem* Self;
-        std::shared_ptr<JobCounter> Counter;
+    const ScopeExit Finalizer([this, Counter = std::move(Job.Counter)] {
+        TotalCompleted.fetch_add(1, std::memory_order_relaxed);
+        const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
+        const u64 PreviousInFlight = InFlightJobs.fetch_sub(1, std::memory_order_acq_rel);
 
-        ~ScopeFinalizer() {
-            Self->TotalCompleted.fetch_add(1, std::memory_order_relaxed);
-            const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
-            const u64 PreviousInFlight = Self->InFlightJobs.fetch_sub(1, std::memory_order_acq_rel);
-
-            if (PreviousCounter == 1 || PreviousInFlight <= 2) {
-                try {
-                    std::scoped_lock Lock(Self->WakeMutex);
-                } catch (...) {
-                    std::fputs("[ERROR][JobSystem] Failed to lock WakeMutex\n", stderr);
-                }
-                Self->CompletionCondition.notify_all();
+        if (PreviousCounter == 1 || PreviousInFlight <= 2) {
+            try {
+                std::scoped_lock Lock(WakeMutex);
+            } catch (...) {
+                std::fputs("[ERROR][JobSystem] Failed to lock WakeMutex\n", stderr);
             }
+            CompletionCondition.notify_all();
         }
-    } Finalizer{.Self = this, .Counter = std::move(Job.Counter)};
+    });
 
     if (Job.Task) {
         PLANA_PROFILE_SCOPE("JobSystem::ExecuteJob");

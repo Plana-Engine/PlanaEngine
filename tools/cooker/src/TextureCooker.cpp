@@ -29,6 +29,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <memory>
 
 #include "CookerFiles.h"
 #include "plana/core/Math.h"
@@ -284,6 +285,13 @@ std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
     return Bytes;
 }
 
+// Frees stbi pixel buffers on every return path.
+struct StbiImageFree {
+    void operator()(void* Pixels) const noexcept {
+        stbi_image_free(Pixels);
+    }
+};
+
 }  // namespace
 
 bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutImage, std::string& OutError) {
@@ -301,7 +309,9 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
     int Channels = 0;
 
     if (stbi_is_hdr_from_memory(RawPtr, RawLength) != 0) {
-        f32* Pixels = stbi_loadf_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4);
+        const std::unique_ptr<f32, StbiImageFree> Pixels{
+            stbi_loadf_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4)
+        };
         if (Pixels == nullptr || Width <= 0 || Height <= 0) {
             OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_loadf_from_memory failed";
             return false;
@@ -310,12 +320,13 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
         OutImage.Height = static_cast<u32>(Height);
         OutImage.IsHdrFloat = true;
         const usize FloatCount = static_cast<usize>(Width) * static_cast<usize>(Height) * 4u;
-        OutImage.PixelsRgba32F.assign(Pixels, Pixels + FloatCount);
-        stbi_image_free(Pixels);
+        OutImage.PixelsRgba32F.assign(Pixels.get(), Pixels.get() + FloatCount);
         return true;
     }
 
-    stbi_uc* Pixels = stbi_load_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4);
+    const std::unique_ptr<stbi_uc, StbiImageFree> Pixels{
+        stbi_load_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4)
+    };
     if (Pixels == nullptr || Width <= 0 || Height <= 0) {
         OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_load_from_memory failed";
         return false;
@@ -325,8 +336,7 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
     OutImage.Height = static_cast<u32>(Height);
     OutImage.IsHdrFloat = false;
     const usize ByteCount = static_cast<usize>(Width) * static_cast<usize>(Height) * 4u;
-    OutImage.PixelsRgba8.assign(Pixels, Pixels + ByteCount);
-    stbi_image_free(Pixels);
+    OutImage.PixelsRgba8.assign(Pixels.get(), Pixels.get() + ByteCount);
     return true;
 }
 
@@ -542,6 +552,10 @@ ImageCookSummary CookImageFile(
     bool ForceRecook
 ) {
     ImageCookSummary Summary{};
+    if (!LogicalKey.empty() && !HasContentRoot(LogicalKey)) {
+        Summary.ErrorMessage = MissingContentRootError(LogicalKey);
+        return Summary;
+    }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     std::vector<u8> Source;
     {
@@ -562,7 +576,8 @@ ImageCookSummary CookImageFile(
         Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Cooked.ErrorMessage;
         return Summary;
     }
-    Summary.LogicalKey = LogicalKey.empty() ? ("textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
+    Summary.LogicalKey =
+        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
     Summary.Width = Cooked.Header.Width;
     Summary.Height = Cooked.Header.Height;
     const CookedFileResult Written = WriteCookedAsset(

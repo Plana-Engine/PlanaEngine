@@ -45,7 +45,6 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_sh
     Config.InstanceName = InstanceName;
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.FixedTimestepSec = 1.0 / 60.0;
@@ -851,7 +850,6 @@ TEST_CASE(
     Config.InstanceName = "plana-custom-input-context";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.GameModule = &Module;

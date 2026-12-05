@@ -41,7 +41,7 @@
       "render": {
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
-        "texture": "particles/textures/smoke_puff_4x4",
+        "texture": "engine://particles/textures/smoke_puff_4x4",
         "type": "Sprite",
         "flipbook": {
           "columns": 4,
@@ -122,7 +122,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 20000.0,
         "lighting": "Unlit",
-        "texture": "particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak",
         "type": "Sprite",
         "velocity_stretch_sec": 0.03
       },

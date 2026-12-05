@@ -245,7 +245,6 @@ struct SolverHarness {
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
@@ -502,9 +501,10 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("vroid_sample_a/avatar");
+    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
     REQUIRE(Avatar != nullptr);
-    const asset::SkeletonLease SkeletonLease = Assets.AdoptLease(Assets.LoadSkeletonSync("vroid_sample_a/skeleton"));
+    const asset::SkeletonLease SkeletonLease =
+        Assets.AdoptLease(Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton"));
     const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease);
     REQUIRE(Skeleton != nullptr);
 
@@ -580,7 +580,7 @@ TEST_CASE(
     // ...and reports every swinging joint it left out, so a too-small budget never goes unnoticed.
     CHECK(Budgeted.JointsOverBudget == Set.TotalJointCount() - 5u);
 
-    const asset::HumanoidAvatarPtr Mpfb2Avatar = Assets.FindOrLoadAvatar("mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr Mpfb2Avatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(Mpfb2Avatar != nullptr);
     CHECK(Mpfb2Avatar->SpringBones.IsEmpty());
 
@@ -1733,9 +1733,9 @@ TEST_CASE(
             auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
             auto& SkeletonMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-            SkeletonMesh.MeshAssetPath = "vroid_sample_a";
-            SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
-            SkeletonMesh.AvatarAssetPath = "vroid_sample_a/avatar";
+            SkeletonMesh.MeshAssetPath = "engine://models/vroid_sample_a";
+            SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
+            SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
             Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animator.AnimationGraphProfile = "default";

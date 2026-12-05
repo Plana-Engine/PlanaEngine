@@ -14,7 +14,7 @@
 #
 # First run installs clang-format 22.1.3, clang-tidy 22.1.8 and ruff 0.16.9 (same pins as CI) into
 # build/quick_check/venv, the apt headers (glm, nlohmann-json, Catch2, Opus) when sudo works, and Jolt / miniaudio
-# headers into build/quick_check/. Later runs reuse them.
+# / magic_enum headers into build/quick_check/. Later runs reuse them.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
@@ -78,6 +78,12 @@ if [ ! -d "${TOOLS_DIR}/jolt/Jolt" ]; then
     echo "quick_check: fetching Jolt headers"
     git clone --quiet --depth 1 https://github.com/jrouwe/JoltPhysics "${TOOLS_DIR}/jolt" ||
         echo "quick_check: warning: Jolt headers unavailable; physics files will SKIP" >&2
+fi
+if [ ! -f "${TOOLS_DIR}/include/magic_enum/magic_enum.hpp" ]; then
+    echo "quick_check: fetching magic_enum headers"
+    git clone --quiet --depth 1 https://github.com/Neargye/magic_enum "${TOOLS_DIR}/magic_enum_source" &&
+        cp -r "${TOOLS_DIR}/magic_enum_source/include/magic_enum" "${TOOLS_DIR}/include/" ||
+        echo "quick_check: warning: magic_enum headers unavailable; files using core::EnumNames will SKIP" >&2
 fi
 if [ ! -f "${TOOLS_DIR}/include/miniaudio.h" ]; then
     curl -fsSL -o "${TOOLS_DIR}/include/miniaudio.h" \
@@ -152,6 +158,7 @@ COMPILE_ARGS=(
     "-DPLANA_TEST_GOLDEN_DIR=\"tests/golden\""
     "-DPLANA_TEST_CONTENT_DIR=\"content\""
     "-DPLANA_TEST_SCENE_DIR=\"tests/scenes\""
+    "-DPLANA_TEST_MOTION_BASELINE_PATH=\"tests/motion_quality_baseline.json\""
     "-DPLANA_TEST_STAGED_CONTENT_DIR=\"content\""
     "-DPLANA_SHADER_SOURCE_DIR=\"engine/render/shaders\""
     "${INCLUDE_ARGS[@]}"

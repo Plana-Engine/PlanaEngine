@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest): fails when the tests run less than
+# MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
+# not compile (Windows-only, SDL3 window or DevTools code) carry no coverage data and are not counted. The per-file
+# report, with the uncovered line numbers, goes to the job summary.
+#
+# usage: scripts/ci/changed_line_coverage.sh <build dir> <base commit>
+set -euo pipefail
+
+BUILD_DIR="$1"
+BASE="$2"
+MIN_PERCENT=80
+REPORT_DIR="${BUILD_DIR}/coverage"
+
+mkdir -p "${REPORT_DIR}"
+python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
+
+# --gcov-ignore-parse-errors: gcov sometimes reports negative hit counts for lines run by several test processes at
+# once, and hit counts above gcovr's "suspicious" threshold for tight loops run very often (Uuid.h parsing); either
+# line is still counted as run.
+gcovr --root . \
+    --filter 'engine/' --filter 'tools/' --filter 'games/' \
+    --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+    --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
+    --cobertura "${REPORT_DIR}/coverage.xml" \
+    "${BUILD_DIR}"
+
+status=0
+diff-cover "${REPORT_DIR}/coverage.xml" \
+    --compare-branch="${BASE}" \
+    --fail-under="${MIN_PERCENT}" \
+    --format "markdown:${REPORT_DIR}/changed_lines.md" || status=$?
+
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${REPORT_DIR}/changed_lines.md" ]; then
+    {
+        echo "## Changed-line coverage (minimum ${MIN_PERCENT}%)"
+        cat "${REPORT_DIR}/changed_lines.md"
+    } >> "${GITHUB_STEP_SUMMARY}"
+fi
+if [ "${status}" -ne 0 ]; then
+    echo "error: tests run less than ${MIN_PERCENT}% of the changed engine/tools/games lines (list above)." >&2
+    echo "Add or extend a Catch2 test that runs them (AGENTS.md rule tests-with-every-change)." >&2
+fi
+exit "${status}"

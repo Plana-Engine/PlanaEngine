@@ -244,7 +244,6 @@ TEST_CASE(
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     Config.DeterministicClock = true;
@@ -830,7 +829,6 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.InitialScenePath = "engine://scenes/edits.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
@@ -1042,6 +1040,52 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     Engine.Shutdown();
 }
 
+TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "[agent][guardrails]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("params");
+
+    plana::agent::AgentDispatcher Dispatcher(Engine);
+    const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        OutError.clear();
+        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+    };
+    std::string Error;
+    REQUIRE(Invoke("entity.spawn", {{"name", "Crate"}}, Error));
+
+    // A misspelled filter used to be ignored and returned every entity; now it names the key and the allowed ones.
+    CHECK_FALSE(Invoke("world.query", {{"with_component", {"Transform"}}}, Error));
+    CHECK(Error.find("'with_component'") != std::string::npos);
+    CHECK(Error.find("with_components") != std::string::npos);
+    CHECK(Invoke("world.query", {{"with_components", {"Transform"}}}, Error));
+
+    // Nested objects, value types and ranges are checked too.
+    CHECK_FALSE(Invoke("sim.step", {{"frames", 1}, {"observe", {{"entity", true}}}}, Error));
+    CHECK(Error.find("params.observe") != std::string::npos);
+    CHECK_FALSE(Invoke("sim.step", {{"frames", "1"}}, Error));
+    CHECK(Error.find("params.frames") != std::string::npos);
+    CHECK_FALSE(Invoke("sim.set_speed", {{"speed", 9.0}}, Error));
+    CHECK_FALSE(Invoke("perf.snapshot", {{"anything", 1}}, Error));
+
+    // The MCP catalog shows the same closed objects, so clients see which keys exist. tuning_patch is the one open
+    // object: its field keys sit beside `domain`, and the domain's reflection refuses unknown ones.
+    for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
+        INFO("tool " << Tool.McpName);
+        CHECK(Tool.InputSchema.value("additionalProperties", true) == (Tool.McpName == "tuning_patch"));
+    }
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"no_such_field", 1.0}}, Error));
+    CHECK(Error.find("no_such_field") != std::string::npos);
+
+    Engine.Shutdown();
+}
+
 namespace {
 
 // A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X under
@@ -1091,7 +1135,6 @@ struct AgentSceneFixture {
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         Config.InitialScenePath = "engine://scenes/agent.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;

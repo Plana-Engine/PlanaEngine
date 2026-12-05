@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "JsonRpcErrorCodes.h"
+#include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/BuildInfo.h"
@@ -366,13 +367,6 @@ bool ResolveTargetEntity(
         return true;
     }
 
-    // EntityId is a slot number valid only inside this process (ARCHITECTURE.md 3.5): agents address entities by
-    // uuid (or a unique name), never by a number they kept from an earlier response.
-    if (Params.contains("entity_id")) {
-        OutError = "'entity_id' is not accepted; address the entity by 'uuid' (or a unique 'name')";
-        return false;
-    }
-
     if (Params.contains("name") && !Params["name"].is_null()) {
         if (!Params["name"].is_string()) {
             OutError = "'name' must be a string";
@@ -584,6 +578,16 @@ bool AgentDispatcher::InvokeMethod(
     // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
     if (!Params.is_object()) {
         OutErrorMessage = std::format("{} params must be a JSON object", Canonical);
+        return false;
+    }
+    const AgentToolSpecification* Tool = FindTool(Canonical);
+    if (Tool == nullptr) {
+        OutErrorCode = RpcMethodNotFound;
+        OutErrorMessage = std::format("Unknown RPC method '{}'", Method);
+        return false;
+    }
+    if (!CheckJsonAgainstSchema(Params, Tool->InputSchema, "params", OutErrorMessage)) {
+        OutErrorMessage = std::format("{}: {}", Canonical, OutErrorMessage);
         return false;
     }
 
@@ -833,7 +837,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
     }
 
     const bool HasEntityTarget = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
-        Params.contains("entity_id") || (Params.contains("name") && !Params["name"].is_null());
+        (Params.contains("name") && !Params["name"].is_null());
 
     if (HasEntityTarget) {
         world::World& WorldRef = TargetRuntime.GetWorld();
@@ -1043,7 +1047,6 @@ bool AgentDispatcher::HandleEntitySpawn(
     if (UndoJournal != nullptr) {
         UndoJournal->AfterEntitySpawned(WorldRef, Created);
     }
-    TargetRuntime.SetSceneMode(render::DemoSceneKind::WorldScene);
     PLANA_LOG_INFO(
         "Agent",
         "Spawned entity '{}' (uuid={}, alive={})",
@@ -1249,31 +1252,6 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
             if (!InObject.is_object()) {
                 OutError = "each entry in 'inputs' must be an object";
                 return false;
-            }
-            static constexpr std::array<std::string_view, 13> InputFrameKeys = {
-                "move_axis",
-                "look_delta",
-                "left_trigger",
-                "right_trigger",
-                "raw_left_trigger",
-                "raw_right_trigger",
-                "has_gamepad_analog",
-                "raw_left_stick",
-                "raw_right_stick",
-                "keys",
-                "actions",
-                "axes",
-                "repeat",
-            };
-            for (const auto& [Key, Value] : InObject.items()) {
-                (void)Value;
-                if (std::ranges::find(InputFrameKeys, Key) == InputFrameKeys.end()) {
-                    OutError = std::format(
-                        "unknown key 'inputs.{}' (keys take KeyCode names, actions take input action names)",
-                        Key
-                    );
-                    return false;
-                }
             }
             platform::InputFrame Frame{};
             if (InObject.contains("move_axis") && !InObject["move_axis"].is_null()) {
@@ -1891,7 +1869,7 @@ bool AgentDispatcher::HandleTimeline(
     world::World& WorldRef = TargetRuntime.GetWorld();
     // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};
-    const bool Explicit = (Params.contains("uuid") && !Params["uuid"].is_null()) || Params.contains("entity_id") ||
+    const bool Explicit = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
         (Params.contains("name") && !Params["name"].is_null());
     if (Explicit) {
         if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
@@ -2269,6 +2247,12 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
+    const nlohmann::json Vector2Schema{
+        {"type", "array"},
+        {"items", {{"type", "number"}}},
+        {"minItems", 2},
+        {"maxItems", 2},
+    };
     const nlohmann::json WorldPositionSchema{
         {"type", "array"},
         {"items", {{"type", "number"}}},
@@ -2400,6 +2384,15 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                         {{"type", "object"},
                          {"properties",
                           {
+                              {"move_axis", Vector2Schema},
+                              {"look_delta", Vector2Schema},
+                              {"left_trigger", {{"type", "number"}}},
+                              {"right_trigger", {{"type", "number"}}},
+                              {"raw_left_trigger", {{"type", "number"}}},
+                              {"raw_right_trigger", {{"type", "number"}}},
+                              {"has_gamepad_analog", {{"type", "boolean"}}},
+                              {"raw_left_stick", Vector2Schema},
+                              {"raw_right_stick", Vector2Schema},
                               {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                               {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
                               {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
@@ -2443,7 +2436,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
             .Kind = AgentToolKind::Control,
-            .Description = "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
+            .Description = "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
                            "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
                            "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
@@ -2598,7 +2591,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "scene_clear",
             .RpcMethod = "scene.clear",
             .Kind = AgentToolKind::Control,
-            .Description = "Clear all entities and switch to an empty WorldScene",
+            .Description = "Clear all entities and switch to an empty scene",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"scene_name", {{"type", "string"}}}}},
@@ -2636,6 +2629,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
                      {"custom", {{"type", "object"}}},
                  }},
+                // Field keys may also sit next to "domain"; the domain's reflected type refuses unknown fields.
+                {"additionalProperties", true},
             },
         }
     );
@@ -2830,6 +2825,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 break;
         }
     }
+    for (AgentToolSpecification& Tool : Tools) {
+        CloseObjectSchemas(Tool.InputSchema);
+    }
     return Tools;
 }
 
@@ -2837,6 +2835,18 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
 std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
     return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
+}
+
+const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view RpcMethod) {
+    // Game modules register components at startup, so the catalog (whose component schemas follow the registry) is
+    // rebuilt only when the number of registered components changes.
+    const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
+    if (CachedToolCatalog.empty() || CachedToolCatalogComponentCount != ComponentCount) {
+        CachedToolCatalog = BuildToolCatalog();
+        CachedToolCatalogComponentCount = ComponentCount;
+    }
+    const auto It = std::ranges::find(CachedToolCatalog, RpcMethod, &AgentToolSpecification::RpcMethod);
+    return It == CachedToolCatalog.end() ? nullptr : &*It;
 }
 
 std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {

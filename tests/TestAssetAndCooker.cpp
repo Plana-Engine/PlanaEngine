@@ -36,26 +36,6 @@ std::filesystem::path GetContentDirectory() {
 #endif
 }
 
-struct ScopedTemporaryDirectory {
-    std::filesystem::path Path;
-
-    explicit ScopedTemporaryDirectory(const std::string& Name)
-        : Path(plana::test::MakeUniqueTemporaryPath(Name)) {
-        std::error_code Ec;
-        std::filesystem::remove_all(Path, Ec);
-        std::filesystem::create_directories(Path, Ec);
-    }
-
-    ~ScopedTemporaryDirectory() {
-        try {
-            std::error_code Ec;
-            std::filesystem::remove_all(Path, Ec);
-        } catch (...) {
-            std::fputs("[WARN][Test] Failed to clean ScopedTemporaryDirectory\n", stderr);
-        }
-    }
-};
-
 }  // namespace
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
@@ -210,7 +190,7 @@ TEST_CASE(
     "VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly",
     "[asset][cooker][m3]"
 ) {
-    ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_cooker_test");
     const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
@@ -219,7 +199,7 @@ TEST_CASE(
     plana::cooker::GltfCookOptions Options{};
     Options.GenerateLods = true;
     Options.GenerateMipmaps = true;
-    Options.LogicalPrefix = "test_kit";
+    Options.LogicalPrefix = "engine://models/test_kit";
 
     const plana::cooker::GltfCookSummary FirstCook =
         plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
@@ -246,12 +226,12 @@ TEST_CASE(
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("test_kit");
+    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("engine://models/test_kit");
     REQUIRE(Prefab != nullptr);
     REQUIRE(Prefab->Nodes.size() == 2);
 
     // Verify ReadChunkAsync reads exact magic header bytes ("PAST") asynchronously
-    const std::string ResolvedMeshFile = Assets.ResolveCookedPath("test_kit/mesh_1");
+    const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
     REQUIRE(!ResolvedMeshFile.empty());
 
     auto AsyncDone = std::make_shared<std::atomic<bool>>(false);
@@ -272,9 +252,9 @@ TEST_CASE(
     REQUIRE(*ReadMagic == plana::asset::AssetContainerMagic);
 
     // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
-    const auto MeshHandle = Assets.RequestMeshAsync("test_kit/mesh_1");
-    const auto MaterialHandle = Assets.RequestMaterialAsync("test_kit/mat_0");
-    const auto TextureHandle = Assets.RequestTextureAsync("test_kit/tex_0_albedo");
+    const auto MeshHandle = Assets.RequestMeshAsync("engine://models/test_kit/mesh_1");
+    const auto MaterialHandle = Assets.RequestMaterialAsync("engine://models/test_kit/mat_0");
+    const auto TextureHandle = Assets.RequestTextureAsync("engine://models/test_kit/tex_0_albedo");
     REQUIRE(MeshHandle.IsValid());
     REQUIRE(MaterialHandle.IsValid());
     REQUIRE(TextureHandle.IsValid());
@@ -300,7 +280,7 @@ TEST_CASE(
         sizeof(plana::asset::AssetContainerHeader),
         [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Result) {
             if (Result.Success) {
-                const auto SyncHandle = Assets.LoadMeshSync("test_kit/mesh_0");
+                const auto SyncHandle = Assets.LoadMeshSync("engine://models/test_kit/mesh_0");
                 if (SyncHandle.IsValid() && Assets.GetMesh(SyncHandle) != nullptr) {
                     CallbackLoaded->store(true, std::memory_order_release);
                 }
@@ -406,7 +386,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
 #if defined(PLANA_HAS_COOKER)
-    ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
     const std::filesystem::path Source = GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
     REQUIRE(std::filesystem::exists(Source));
     CHECK(plana::cooker::IsImageSourceExtension(".PNG"));
@@ -416,7 +396,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset
     const plana::cooker::ImageCookSummary Cooked = plana::cooker::CookImageFile(
         Source.string(),
         CookedDirectory.string(),
-        "particles/textures/sparkle_star",
+        "engine://particles/textures/sparkle_star",
         true,
         false
     );
@@ -427,8 +407,12 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset
     const plana::cooker::ImageCookSummary Again =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "", true, false);
     REQUIRE(Again.Success);
-    CHECK(Again.LogicalKey == "textures/sparkle_star");
+    CHECK(Again.LogicalKey == "engine://textures/sparkle_star");
     CHECK(Again.SkippedUpToDate);
+    CHECK_FALSE(
+        plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "textures/sparkle_star", true, false)
+            .Success
+    );
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -438,7 +422,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureAssetHandle Texture = Assets.LoadTextureSync("particles/textures/sparkle_star");
+    const plana::asset::TextureAssetHandle Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
     REQUIRE(Assets.GetTextureState(Texture) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
     REQUIRE(Loaded != nullptr);
@@ -457,14 +441,14 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
     // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
-    ScopedTemporaryDirectory Temporary("plana_big_skeleton_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_big_skeleton_test");
     constexpr plana::u32 JointCount = 1200u;
     WriteJointSkinGltf(Temporary.Path, JointCount, true);
 
     plana::cooker::GltfCookOptions Options{};
     Options.GenerateLods = false;
     Options.GenerateMipmaps = false;
-    Options.LogicalPrefix = "big";
+    Options.LogicalPrefix = "engine://models/big";
     const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
         (Temporary.Path / "big.gltf").string(),
         (Temporary.Path / "cooked").string(),
@@ -483,11 +467,11 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const auto SkeletonHandle = Assets.LoadSkeletonSync("big/skeleton");
+    const auto SkeletonHandle = Assets.LoadSkeletonSync("engine://models/big/skeleton");
     const auto Skeleton = Assets.GetSkeleton(SkeletonHandle);
     REQUIRE(Skeleton != nullptr);
     CHECK(Skeleton->Joints.size() == JointCount);
-    const auto MeshHandle = Assets.LoadMeshSync("big/mesh_0");
+    const auto MeshHandle = Assets.LoadMeshSync("engine://models/big/mesh_0");
     const auto Mesh = Assets.GetMesh(MeshHandle);
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
@@ -506,14 +490,14 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
 #if defined(PLANA_HAS_COOKER)
     // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
-    ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");
     const plana::u32 JointCount = static_cast<plana::u32>(plana::asset::MaxSkeletonJoints) + 1u;
     WriteJointSkinGltf(Temporary.Path, JointCount, false);
 
     plana::cooker::GltfCookOptions Options{};
     Options.GenerateLods = false;
     Options.GenerateMipmaps = false;
-    Options.LogicalPrefix = "big";
+    Options.LogicalPrefix = "engine://models/big";
     const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
         (Temporary.Path / "big.gltf").string(),
         (Temporary.Path / "cooked").string(),
@@ -527,7 +511,7 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
 }
 
 TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates alias requests", "[asset][cooker][m3]") {
-    ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_m3_asset_hardening_test");
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -539,6 +523,17 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    // Assets load by key only; each crafted file gets an engine:// key in the manifest.
+    nlohmann::json TestManifest = {
+        {"schema_version", plana::asset::AssetManifestSchemaVersion},
+        {"assets", nlohmann::json::object()},
+    };
+    const auto RouteCookedFile = [&](const std::string& Key, const std::string& CookedPath) {
+        TestManifest["assets"][Key] = {{"cooked_path", CookedPath}};
+        REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", TestManifest.dump(2)));
+        REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+    };
 
     // 1. Craft a malformed Texture .passet with MipLevel = 99 (>= 32 shift UB) -> must fail safely!
     plana::asset::TextureHeaderBinaryDescription BadTextureHdr{};
@@ -572,8 +567,9 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         )
     );
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTextureBytes));
+    RouteCookedFile("engine://test/bad_mip", "cooked/bad_mip.passet");
 
-    const auto BadTextureHandle = Assets.LoadTextureSync("cooked/bad_mip.passet");
+    const auto BadTextureHandle = Assets.LoadTextureSync("engine://test/bad_mip");
     REQUIRE(BadTextureHandle.IsValid());
     REQUIRE(Assets.GetTextureState(BadTextureHandle) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle) == nullptr);
@@ -616,8 +612,9 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         )
     );
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mesh.passet", BadMeshBytes));
+    RouteCookedFile("engine://test/bad_mesh", "cooked/bad_mesh.passet");
 
-    const auto BadMeshHandle = Assets.LoadMeshSync("cooked/bad_mesh.passet");
+    const auto BadMeshHandle = Assets.LoadMeshSync("engine://test/bad_mesh");
     REQUIRE(BadMeshHandle.IsValid());
     REQUIRE(Assets.GetMeshState(BadMeshHandle) == plana::asset::AssetLoadState::Failed);
     Assets.ReleaseMesh(BadMeshHandle);
@@ -634,15 +631,16 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     ForgedChunk.SizeBytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
     std::memcpy(ForgedGiantBytes.data() + sizeof(ForgedHdr), &ForgedChunk, sizeof(ForgedChunk));
     REQUIRE(Vfs.WriteBytesAtomic("cooked/forged_giant.passet", ForgedGiantBytes));
+    RouteCookedFile("engine://test/forged_giant", "cooked/forged_giant.passet");
 
-    const auto ForgedHandle = Assets.LoadMeshSync("cooked/forged_giant.passet");
+    const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle) == plana::asset::AssetLoadState::Failed);
     Assets.ReleaseMesh(ForgedHandle);
 
 #if defined(PLANA_HAS_COOKER)
     // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
-    //    concurrent alias & cooked-path loads into a single slot!
+    //    loads only by its engine:// key.
     plana::cooker::DecodedImageRgba OddImage{};
     OddImage.Width = 5;
     OddImage.Height = 3;
@@ -665,23 +663,15 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const std::string CookedRelative = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
     REQUIRE(Vfs.WriteBytesAtomic(CookedRelative, CookedOdd.ContainerBytes));
 
-    const nlohmann::json Manifest = {
-        {"schema_version", 1},
-        {"assets",
-         {
-             {"textures/odd_alias",
-              {{"cooked_path", CookedRelative},
-               {"content_hash", CookedOdd.ContentHash.ToString()},
-               {"kind", "Texture"}}},
-         }},
-    };
-    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump(2)));
-    REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+    RouteCookedFile("engine://textures/odd", CookedRelative);
 
-    const auto H1 = Assets.RequestTextureAsync("textures/odd_alias");
-    const auto H2 = Assets.RequestTextureAsync(CookedOdd.ContentHash.ToString());
-    REQUIRE(H1 == H2);
-    REQUIRE(Assets.GetTextureRefCount(H1) == 2u);
+    // One name per asset: the content hash, a bare key and a backslash spelling load nothing.
+    const auto H1 = Assets.RequestTextureAsync("engine://textures/odd");
+    REQUIRE(H1.IsValid());
+    CHECK_FALSE(Assets.RequestTextureAsync(CookedOdd.ContentHash.ToString()).IsValid());
+    CHECK_FALSE(Assets.RequestTextureAsync("textures/odd").IsValid());
+    CHECK_FALSE(Assets.RequestTextureAsync("engine://textures\\odd").IsValid());
+    REQUIRE(Assets.GetTextureRefCount(H1) == 1u);
     Assets.WaitAllPending();
 
     const auto LoadedOdd = Assets.GetTexture(H1);
@@ -691,7 +681,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
 
     Assets.ReleaseTexture(H1);
-    Assets.ReleaseTexture(H2);
 #endif
 
     Assets.Shutdown();
@@ -717,7 +706,7 @@ template <typename HandleType, typename DataType>
 void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const AssetKindApi<HandleType, DataType>& Api) {
     using plana::asset::AssetLoadState;
     INFO("asset kind: " << Api.Name);
-    const std::string MemoryKey = std::string("memory/") + Api.Name;
+    const std::string MemoryKey = std::string("engine://memory/") + Api.Name;
 
     // A registered key is served from the cache and every request takes one reference.
     const HandleType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
@@ -749,7 +738,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     CHECK((Assets.*Api.GetState)(Second) == AssetLoadState::Unloaded);
 
     // A load that fails stays cached as Failed (no reload storm) until its references are dropped.
-    const std::string MissingKey = std::string("missing/") + Api.Name;
+    const std::string MissingKey = std::string("engine://missing/") + Api.Name;
     const HandleType Missing = (Assets.*Api.LoadSync)(MissingKey);
     REQUIRE(Missing.IsValid());
     CHECK((Assets.*Api.GetState)(Missing) == AssetLoadState::Failed);
@@ -768,7 +757,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     using plana::asset::AssetManager;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_table_contract_test");
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();

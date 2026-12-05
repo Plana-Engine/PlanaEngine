@@ -18,7 +18,7 @@ struct AudioCookOptions {
     // Opus target bitrate for stereo music; mono uses half.
     u32 BitrateKbps = 160;
     bool ForceRecook = false;
-    // Manifest key of the cooked stream ("music/<stem>" when empty).
+    // Manifest key of the cooked stream ("engine://music/<stem>" when empty); must name its content root.
     std::string LogicalKey;
 };
 

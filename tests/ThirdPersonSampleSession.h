@@ -1,7 +1,8 @@
 #pragma once
 
-// A running Third Person Sample for the station tests (TestThirdPersonSlopes.cpp, TestThirdPersonStations.cpp): the
-// sample scene with the player, moved like game code moves it, plus bone and ground queries.
+// A running Third Person Sample for the station and motion quality tests (TestThirdPersonSlopes.cpp,
+// TestThirdPersonStations.cpp, TestMotionQuality.cpp): the sample scene with the player, moved like game code moves
+// it, plus bone and ground queries.
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -35,7 +36,6 @@ public:
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
         Config.EnableGpuValidation = WithGraphics;
-        Config.DemoScene = render::DemoSceneKind::WorldScene;
 #if defined(PLANA_TEST_CONTENT_DIR)
         Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #else
@@ -83,25 +83,25 @@ public:
 
     // Steps Frames ticks; with Forward set, holds the move stick forward on each of them.
     void Step(int Frames, bool Forward = false) {
-        nlohmann::json Params = {{"frames", Frames}};
         if (Forward) {
-            nlohmann::json Inputs = nlohmann::json::array();
-            for (int Frame = 0; Frame < Frames; ++Frame) {
-                Inputs.push_back({{"move_axis", {0.0f, 1.0f}}});
-            }
-            Params["inputs"] = std::move(Inputs);
-        }
-        if (!Dispatcher.has_value()) {
-            FAIL("the sample did not start");
+            StepWithStick(Frames, core::Vec2{0.0f, 1.0f}, false);
             return;
         }
-        const nlohmann::json Response = Dispatcher->ExecuteRequest({
-            {"jsonrpc", "2.0"},
-            {"id", 1},
-            {"method", "sim.step"},
-            {"params", std::move(Params)},
-        });
-        REQUIRE(Response.contains("result"));
+        ExecuteStep({{"frames", Frames}});
+    }
+
+    // Steps Frames ticks holding the move stick at MoveAxis (x = right, y = forward, relative to the camera yaw) and,
+    // when Sprint is set, the sprint action.
+    void StepWithStick(int Frames, core::Vec2 MoveAxis, bool Sprint) {
+        nlohmann::json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
+        if (Sprint) {
+            Input["actions"] = {"sprint"};
+        }
+        nlohmann::json Inputs = nlohmann::json::array();
+        for (int Frame = 0; Frame < Frames; ++Frame) {
+            Inputs.push_back(Input);
+        }
+        ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});
     }
 
     [[nodiscard]] const world::TransformComponent& PlayerTransform() const {
@@ -172,6 +172,20 @@ public:
     bool Initialized = false;
 
 private:
+    void ExecuteStep(nlohmann::json Params) {
+        if (!Dispatcher.has_value()) {
+            FAIL("the sample did not start");
+            return;
+        }
+        const nlohmann::json Response = Dispatcher->ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "sim.step"},
+            {"params", std::move(Params)},
+        });
+        REQUIRE(Response.contains("result"));
+    }
+
     bool PreviousConsole = false;
     std::optional<agent::AgentDispatcher> Dispatcher;
 };

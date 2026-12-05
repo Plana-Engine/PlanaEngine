@@ -68,30 +68,7 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
     return Description;
 }
 
-namespace {
-
-[[nodiscard]] std::span<const core::EnumEntry> GetLocomotionStateEnumEntries() {
-    static const std::array<core::EnumEntry, 6> StateOptions = {{
-        {.Name = "Grounded", .Value = static_cast<i64>(LocomotionAnimationState::Grounded)},
-        {.Name = "Jumping", .Value = static_cast<i64>(LocomotionAnimationState::Jumping)},
-        {.Name = "CustomState", .Value = static_cast<i64>(LocomotionAnimationState::CustomState)},
-        {.Name = "Ragdoll", .Value = static_cast<i64>(LocomotionAnimationState::Ragdoll)},
-        {.Name = "GetUpFront", .Value = static_cast<i64>(LocomotionAnimationState::GetUpFront)},
-        {.Name = "GetUpBack", .Value = static_cast<i64>(LocomotionAnimationState::GetUpBack)},
-    }};
-    return StateOptions;
-}
-
-}  // namespace
-
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 2> ModeOptions = {{
-        {.Name = "SingleClip", .Value = static_cast<i64>(AnimationPlaybackMode::SingleClip)},
-        {.Name = "AnimationGraph", .Value = static_cast<i64>(AnimationPlaybackMode::AnimationGraph)},
-    }};
-
-    const std::span<const core::EnumEntry> StateOptions = GetLocomotionStateEnumEntries();
-
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
     constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     constexpr core::FieldFlags ReplicatedRuntimeTunable = RuntimeTunable | core::FieldFlags::Replicated;
@@ -104,14 +81,12 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             .EnumField(
                 "Mode",
                 &AnimatorComponent::Mode,
-                ModeOptions,
                 ReplicatedDefault,
                 "SingleClip (ClipAssetPath) or AnimationGraph (profile AnimationGraphProfile)"
             )
             .EnumField(
                 "LocomotionState",
                 &AnimatorComponent::LocomotionState,
-                StateOptions,
                 ReplicatedDefault,
                 "Active state machine posture"
             )
@@ -586,12 +561,7 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
         )
             .MarkRuntimeOnly()
             .Field("StateInitialized", &AnimationRuntimeComponent::StateInitialized, TelemetryFlags)
-            .EnumField(
-                "ActiveState",
-                &AnimationRuntimeComponent::ActiveState,
-                GetLocomotionStateEnumEntries(),
-                TelemetryFlags
-            )
+            .EnumField("ActiveState", &AnimationRuntimeComponent::ActiveState, TelemetryFlags)
             .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
             .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
             .Field("StateMovingClip", &AnimationRuntimeComponent::StateMovingClip, TelemetryFlags)

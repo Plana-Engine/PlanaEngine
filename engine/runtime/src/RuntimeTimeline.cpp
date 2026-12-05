@@ -100,7 +100,8 @@ void Runtime::StepTimelines() {
             Self->Audio.IsInitialized()) {
             std::vector<u8> Bytes;
             std::string Error;
-            // A cooked track is named by its manifest key ("music/<name>", tools/cooker); anything else is a file.
+            // A cooked track is named by its manifest key ("engine://music/<name>", tools/cooker); anything else is a
+            // file.
             const std::string Cooked = Self->Assets.ResolveCookedPath(Timeline.AudioPath);
             const bool Read = (!Cooked.empty() && Self->Vfs.ReadBytes(Cooked, Bytes)) ||
                 Self->Vfs.ReadBytes(Timeline.AudioPath, Bytes);

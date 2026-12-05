@@ -70,7 +70,6 @@ struct CaptureCase {
     Config.InstanceName = "plana-capture-determinism";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.Window.Width = 160;

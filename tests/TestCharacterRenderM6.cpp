@@ -41,7 +41,6 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/") + std::string(SceneName) + ".scene.json";
     Config.Window.Width = Width;
@@ -168,7 +167,7 @@ TEST_CASE(
             // (green), so the purple share collapses; resetting brings it back.
             std::vector<std::string> HairPaths;
             for (int Slot = 0; Slot < 64; ++Slot) {
-                const std::string Path = "vroid_sample_a/mat_" + std::to_string(Slot);
+                const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
                 nlohmann::json Inspected;
                 std::string InspectError;
                 if (!Engine.InspectMaterials(Path, Inspected, InspectError)) {
@@ -385,11 +384,11 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
 
     // 1. A model name lists the materials its meshes use, in the cook.json vocabulary.
     nlohmann::json Listed;
-    REQUIRE(Engine.InspectMaterials("toon_test_kit", Listed, Error));
+    REQUIRE(Engine.InspectMaterials("engine://models/toon_test_kit", Listed, Error));
     REQUIRE(Listed["materials"].size() >= 7u);
     nlohmann::json Cloth;
     for (const nlohmann::json& Entry : Listed["materials"]) {
-        if (Entry["path"] == "toon_test_kit/mat_5") {
+        if (Entry["path"] == "engine://models/toon_test_kit/mat_5") {
             Cloth = Entry;
         }
     }
@@ -403,7 +402,7 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     //    render scene.
     nlohmann::json Patched;
     REQUIRE(Engine.PatchMaterial(
-        "toon_test_kit/mat_5",
+        "engine://models/toon_test_kit/mat_5",
         {{"role", "Hair"}, {"toon_params", nlohmann::json::array({0.5})}},
         Patched,
         Error
@@ -416,33 +415,38 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);
-    const auto Found = Scene.MaterialOverrides->find("toon_test_kit/mat_5");
+    const auto Found = Scene.MaterialOverrides->find("engine://models/toon_test_kit/mat_5");
     REQUIRE(Found != Scene.MaterialOverrides->end());
     CHECK(Found->second.PartRole == asset::MaterialPartRole::Hair);
 
     // A second patch builds on the first.
-    REQUIRE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"outline", false}}, Patched, Error));
+    REQUIRE(Engine.PatchMaterial("engine://models/toon_test_kit/mat_5", {{"outline", false}}, Patched, Error));
     CHECK(Patched["values"]["role"] == "Hair");
     CHECK(Patched["values"]["outline"] == false);
 
     // 3. Bad input changes nothing.
+    CHECK_FALSE(Engine.PatchMaterial(
+        "engine://models/toon_test_kit/mat_5",
+        {{"base_color", nlohmann::json::array({1.0})}},
+        Patched,
+        Error
+    ));
+    CHECK_FALSE(Engine.PatchMaterial("engine://models/toon_test_kit/mat_5", {{"role", "Tail"}}, Patched, Error));
     CHECK_FALSE(
-        Engine.PatchMaterial("toon_test_kit/mat_5", {{"base_color", nlohmann::json::array({1.0})}}, Patched, Error)
+        Engine.PatchMaterial("engine://models/toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}}, Patched, Error)
     );
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"role", "Tail"}}, Patched, Error));
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}}, Patched, Error));
-    CHECK_FALSE(Engine.PatchMaterial("toon_test_kit/no_such_mat", {{"role", "Hair"}}, Patched, Error));
-    REQUIRE(Engine.InspectMaterials("toon_test_kit/mat_5", Listed, Error));
+    CHECK_FALSE(Engine.PatchMaterial("engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}}, Patched, Error));
+    REQUIRE(Engine.InspectMaterials("engine://models/toon_test_kit/mat_5", Listed, Error));
     CHECK(Listed["materials"][0]["overridden"] == true);
     CHECK(Listed["materials"][0]["values"]["role"] == "Hair");
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
     CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
 
     // 4. Reset drops the override; a scene extracted before keeps its own snapshot.
-    CHECK(Engine.ResetMaterialOverrides("toon_test_kit/mat_5") == 1u);
+    CHECK(Engine.ResetMaterialOverrides("engine://models/toon_test_kit/mat_5") == 1u);
     CHECK(Engine.ResetMaterialOverrides({}) == 0u);
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
-    CHECK(Scene.MaterialOverrides->contains("toon_test_kit/mat_5"));
+    CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/mat_5"));
 
     Engine.Shutdown();
 }
@@ -461,40 +465,40 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     };
 
     // toon_test_kit material order matches scripts/build_m6_toon_kit.py MATERIALS.
-    const asset::MaterialAssetPtr Face = LoadMaterial("toon_test_kit/mat_0");
+    const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
     CHECK(Face->Description.PartRole == asset::MaterialPartRole::Face);
     CHECK_FALSE(Face->FaceSdfTexturePath.empty());
 
-    const asset::MaterialAssetPtr Hair = LoadMaterial("toon_test_kit/mat_2");
+    const asset::MaterialAssetPtr Hair = LoadMaterial("engine://models/toon_test_kit/mat_2");
     REQUIRE(Hair != nullptr);
     CHECK(Hair->Description.PartRole == asset::MaterialPartRole::Hair);
 
-    const asset::MaterialAssetPtr Eye = LoadMaterial("toon_test_kit/mat_3");
+    const asset::MaterialAssetPtr Eye = LoadMaterial("engine://models/toon_test_kit/mat_3");
     REQUIRE(Eye != nullptr);
     CHECK(Eye->Description.PartRole == asset::MaterialPartRole::Eye);
     CHECK((Eye->Description.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u);
 
-    const asset::MaterialAssetPtr Brow = LoadMaterial("toon_test_kit/mat_4");
+    const asset::MaterialAssetPtr Brow = LoadMaterial("engine://models/toon_test_kit/mat_4");
     REQUIRE(Brow != nullptr);
     CHECK(Brow->Description.PartRole == asset::MaterialPartRole::Brow);
     CHECK(Brow->Description.AlphaMode == asset::MaterialAlphaMode::Blend);
 
-    const asset::MaterialAssetPtr Cloth = LoadMaterial("toon_test_kit/mat_5");
+    const asset::MaterialAssetPtr Cloth = LoadMaterial("engine://models/toon_test_kit/mat_5");
     REQUIRE(Cloth != nullptr);
     CHECK(Cloth->Description.PartRole == asset::MaterialPartRole::Cloth);
     CHECK_FALSE(Cloth->RampTexturePath.empty());
     CHECK(Cloth->Description.OutlineColor[3] == Catch::Approx(1.0f));
 
-    const asset::MaterialAssetPtr Metal = LoadMaterial("toon_test_kit/mat_6");
+    const asset::MaterialAssetPtr Metal = LoadMaterial("engine://models/toon_test_kit/mat_6");
     REQUIRE(Metal != nullptr);
     CHECK(Metal->Description.PartRole == asset::MaterialPartRole::Metal);
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
     // Toon meshes carry the smoothed outline normal stream (hair additionally keeps COLOR_0).
-    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(Assets.LoadMeshSync("toon_test_kit/mesh_2"));
+    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2"));
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasColor0) != 0u);
@@ -507,7 +511,8 @@ TEST_CASE("M6 cooked Toon materials carry part roles, LUT textures, and outline 
     u32 VroidBrow = 0;
     u32 VroidShadeColor = 0;
     for (u32 MaterialIndex = 0; MaterialIndex < 17u; ++MaterialIndex) {
-        const asset::MaterialAssetPtr Material = LoadMaterial("vroid_sample_a/mat_" + std::to_string(MaterialIndex));
+        const asset::MaterialAssetPtr Material =
+            LoadMaterial("engine://models/vroid_sample_a/mat_" + std::to_string(MaterialIndex));
         REQUIRE(Material != nullptr);
         CHECK(Material->Description.ShadingModel == asset::ShadingModelId::Toon);
         VroidHair += (Material->Description.PartRole == asset::MaterialPartRole::Hair) ? 1u : 0u;

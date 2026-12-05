@@ -35,7 +35,6 @@ namespace {
 // A sunlit checkered cube 3 m in front of the camera and three bright lamp sprites, with bloom on.
 [[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
-    Scene.UsePbrPipeline = true;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -104,7 +103,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping bloom diffusion test");
     }

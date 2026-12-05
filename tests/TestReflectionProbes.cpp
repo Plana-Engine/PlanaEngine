@@ -37,7 +37,6 @@ namespace {
 // sky light reaches the floor straight through the walls; a probe captured inside sees only the dim walls.
 [[nodiscard]] render::RenderScene MakeClosedRoom(bool WithProbe) {
     render::RenderScene Scene{};
-    Scene.UsePbrPipeline = true;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, 1.5};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -1.5f, -2.0f});
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -144,7 +143,6 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
     }

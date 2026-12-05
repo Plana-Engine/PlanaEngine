@@ -18,12 +18,6 @@ namespace plana::render {
 
 // Compiled shader modules used by the renderer's pipelines.
 struct RendererShaders {
-    rhi::ShaderHandle TriangleVs{};
-    rhi::ShaderHandle TriangleFs{};
-    rhi::ShaderHandle CubeVs{};
-    rhi::ShaderHandle CubeFs{};
-    rhi::ShaderReflection CubeVsReflection{};
-    rhi::ShaderReflection CubeFsReflection{};
     rhi::ShaderHandle DebugLineVs{};
     rhi::ShaderHandle DebugLineFs{};
     rhi::ShaderHandle CullCs{};
@@ -83,8 +77,6 @@ struct RendererShaders {
 
 // Pipelines built from RendererShaders.
 struct RendererPipelines {
-    rhi::GraphicsPipelineHandle TrianglePipeline{};
-    rhi::GraphicsPipelineHandle CubePipeline{};
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
@@ -140,8 +132,6 @@ struct ShaderRecipe {
     rhi::ShaderStage Stage = rhi::ShaderStage::Vertex;
     std::string_view DebugName;
     rhi::ShaderHandle RendererShaders::* Slot = nullptr;
-    // Optional: also keep the stage's reflection (push constant sizing, Inspect()).
-    rhi::ShaderReflection RendererShaders::* ReflectionSlot = nullptr;
 };
 
 // One pipeline: builds its desc from the compiled shaders and fills a RendererPipelines slot.

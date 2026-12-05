@@ -22,7 +22,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "PLANA_HEADLESS_ONLY": "ON"
+        "PLANA_HEADLESS_ONLY": "ON",
+        "PLANA_ENABLE_COVERAGE": "$env{PLANA_ENABLE_COVERAGE}"
       }
     },
     {

@@ -14,6 +14,7 @@
       ]
     },
     "lodepng",
+    "magic-enum",
     "miniaudio",
     "nlohmann-json",
     "opus",

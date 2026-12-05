@@ -201,7 +201,7 @@
           "locomotion_state": "Grounded",
           "looping": true,
           "mode": "AnimationGraph",
-          "override_clip_path": "mpfb2_human/anim_SitDriving",
+          "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
           "upper_body_action": "",
@@ -253,12 +253,12 @@
           "tuning_profile": "default"
         },
         "SkeletalMesh": {
-          "avatar_asset_path": "vroid_sample_a/avatar",
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
           "cast_shadows": true,
           "master_pose": "00000000-0000-0000-0000-000000000000",
           "material_override_path": "",
-          "mesh_asset_path": "vroid_sample_a",
-          "skeleton_asset_path": "vroid_sample_a/skeleton",
+          "mesh_asset_path": "engine://models/vroid_sample_a",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
@@ -286,7 +286,7 @@
           "locomotion_state": "Grounded",
           "looping": true,
           "mode": "AnimationGraph",
-          "override_clip_path": "mpfb2_human/anim_SitDriving",
+          "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
           "upper_body_action": "",
@@ -314,12 +314,12 @@
           "tuning_profile": "default"
         },
         "SkeletalMesh": {
-          "avatar_asset_path": "ual_mannequin/avatar",
+          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
           "cast_shadows": true,
           "master_pose": "00000000-0000-0000-0000-000000000000",
           "material_override_path": "",
-          "mesh_asset_path": "ual_mannequin/mesh_0",
-          "skeleton_asset_path": "ual_mannequin/skeleton",
+          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0",
+          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
           "tint_color": [1.0, 1.0, 1.0, 1.0],
           "uv_scale": [1.0, 1.0],
           "visible": true
@@ -381,8 +381,8 @@
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
-          "material_override_path": "pbr_test_kit/mat_0",
-          "mesh_asset_path": "pbr_test_kit/mesh_0",
+          "material_override_path": "engine://models/pbr_test_kit/mat_0",
+          "mesh_asset_path": "engine://models/pbr_test_kit/mesh_0",
           "shading_override": "LitPbr",
           "tint_color": [0.16, 0.56, 0.92, 1.0],
           "uv_scale": [1.0, 1.0],
