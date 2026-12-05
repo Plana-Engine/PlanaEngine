@@ -49,11 +49,13 @@
       "locomotion_notifies": [
         {
           "event": "FootstepLeft",
+          "foot": "left",
           "min_speed_mps": 0.35,
           "phase": 0.05
         },
         {
           "event": "FootstepRight",
+          "foot": "right",
           "min_speed_mps": 0.35,
           "phase": 0.55
         }
@@ -162,11 +164,13 @@
       "locomotion_notifies": [
         {
           "event": "FootstepLeft",
+          "foot": "left",
           "min_speed_mps": 0.35,
           "phase": 0.05
         },
         {
           "event": "FootstepRight",
+          "foot": "right",
           "min_speed_mps": 0.35,
           "phase": 0.55
         }

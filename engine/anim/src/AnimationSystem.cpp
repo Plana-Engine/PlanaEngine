@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -584,6 +585,54 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     );
 }
 
+// Motion matching has no cycle phase: a footstep is the other foot becoming the lower one (by more than 1 cm), which
+// fires the profile's locomotion_notifies marked with that foot. ModelMatrices is the pose just sampled.
+void EmitMotionMatchingFootsteps(
+    EvaluationWorkItem& Item,
+    std::span<const core::Mat4> ModelMatrices,
+    f32 SafeDeltaSec
+) {
+    constexpr f32 SwitchMarginM = 0.01f;
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const std::array<i32, 2> Feet{Item.State->Joints.LeftFoot, Item.State->Joints.RightFoot};
+    if (Feet[0] < 0 || Feet[1] < 0 || std::cmp_greater_equal(std::max(Feet[0], Feet[1]), ModelMatrices.size())) {
+        return;
+    }
+    const f32 LeftHeightM = ModelMatrices[static_cast<usize>(Feet[0])][3].y;
+    const f32 RightHeightM = ModelMatrices[static_cast<usize>(Feet[1])][3].y;
+    i32 Lower = Motion.LowerFoot;
+    if (Lower < 0) {
+        Motion.LowerFoot = LeftHeightM <= RightHeightM ? 0 : 1;
+        return;
+    }
+    if (Lower == 0 && RightHeightM < LeftHeightM - SwitchMarginM) {
+        Lower = 1;
+    } else if (Lower == 1 && LeftHeightM < RightHeightM - SwitchMarginM) {
+        Lower = 0;
+    }
+    if (Lower == Motion.LowerFoot) {
+        return;
+    }
+    Motion.LowerFoot = Lower;
+    if (SafeDeltaSec <= 0.0f || Item.GraphProfile == nullptr) {
+        return;
+    }
+    const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
+    const f32 SpeedMps = glm::length(Item.Animator->LocalMoveVelocity);
+    for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
+        if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
+            Item.State->LocalNotifies.push_back(
+                AnimationNotifyEvent{
+                    .Entity = Item.Entity,
+                    .EventName = Notify.EventName,
+                    .NormalizedPhase = Notify.NormalizedPhase,
+                    .LocomotionSpeedMps = SpeedMps,
+                }
+            );
+        }
+    }
+}
+
 // Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
 // the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -668,6 +717,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
+    EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
@@ -1699,7 +1749,10 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
     );
 }
 
-void ApplyPelvisAndFootIk(EvaluationWorkItem& Item) {
+// Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
+// landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
+// The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
+void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch;
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
@@ -1994,7 +2047,7 @@ void EvaluateAnimatedPose(
         SolveMmdRig(Skeleton, MmdIkEnabledScratch, Run.LocalPoses, MmdWorkerScratch, &State.MmdStats);
     }
 
-    ApplyPelvisAndFootIk(Item);
+    ApplyLocomotionAdjustments(Item);
 
     ApplyLookAtAndHandIk(Item);
 }

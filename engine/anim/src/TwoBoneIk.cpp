@@ -354,8 +354,8 @@ bool SolveLookAtIk(
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 RawPitch = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
 
-    const f32 SafeMaxYaw = std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : 1.308997f;
-    const f32 SafeMaxPitch = std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : 0.872665f;
+    const f32 SafeMaxYaw = std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : LookAtIkTarget{}.MaxYawRad;
+    const f32 SafeMaxPitch = std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : LookAtIkTarget{}.MaxPitchRad;
     const f32 MaxYaw = std::clamp(SafeMaxYaw, 0.05f, 2.4f);
     const f32 MaxPitch = std::clamp(SafeMaxPitch, 0.05f, 1.45f);
 

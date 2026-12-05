@@ -158,11 +158,15 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
 
     nlohmann::json NotifiesArray = nlohmann::json::array();
     for (const AnimationNotifyTriggerDescription& Notify : Profile.LocomotionNotifies) {
-        NotifiesArray.push_back({
+        nlohmann::json Entry = {
             {"event", Notify.EventName},
             {"phase", Notify.NormalizedPhase},
             {"min_speed_mps", Notify.MinSpeedMps},
-        });
+        };
+        if (Notify.Foot != AnimationNotifyFoot::None) {
+            Entry["foot"] = Notify.Foot == AnimationNotifyFoot::Left ? "left" : "right";
+        }
+        NotifiesArray.push_back(std::move(Entry));
     }
 
     nlohmann::json StatesObject = nlohmann::json::object();
@@ -273,6 +277,15 @@ bool ParseProfileFromJson(
             Notify.EventName = Item.value("event", std::string{});
             Notify.NormalizedPhase = std::clamp(Item.value("phase", 0.0f), 0.0f, 1.0f);
             Notify.MinSpeedMps = std::max(0.0f, Item.value("min_speed_mps", 0.25f));
+            const std::string Foot = Item.value("foot", std::string{});
+            if (Foot == "left") {
+                Notify.Foot = AnimationNotifyFoot::Left;
+            } else if (Foot == "right") {
+                Notify.Foot = AnimationNotifyFoot::Right;
+            } else if (!Foot.empty()) {
+                OutError = "locomotion_notifies foot must be left or right: " + Foot;
+                return false;
+            }
             if (!Notify.EventName.empty() && std::isfinite(Notify.NormalizedPhase) &&
                 std::isfinite(Notify.MinSpeedMps)) {
                 Parsed.LocomotionNotifies.push_back(std::move(Notify));

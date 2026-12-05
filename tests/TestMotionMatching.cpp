@@ -290,6 +290,24 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     ));
 }
 
+TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
+    anim::AnimationGraphStore Store;
+    REQUIRE(Store.LoadFromJsonString(R"({"profiles": {"default": {"locomotion_notifies": [
+        {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
+        {"event": "Breath", "phase": 0.5}
+    ]}}})"));
+    const anim::AnimationGraphProfile* Profile = Store.FindProfile("default");
+    REQUIRE(Profile != nullptr);
+    REQUIRE(Profile->LocomotionNotifies.size() == 2u);
+    CHECK(Profile->LocomotionNotifies[0].Foot == anim::AnimationNotifyFoot::Left);
+    CHECK(Profile->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
+
+    anim::AnimationGraphStore Rejected;
+    CHECK_FALSE(Rejected.LoadFromJsonString(R"({"profiles": {"default": {"locomotion_notifies": [
+        {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
+    ]}}})"));
+}
+
 #if defined(PLANA_TEST_CONTENT_DIR)
 
 namespace {
@@ -300,6 +318,9 @@ struct MatchedWalk {
     u32 DatabaseFrames = 0;
     // Mean horizontal world speed of the lower foot while the capsule walks steadily (foot skate).
     f32 SteadyFootSkateMps = 0.0f;
+    // Footstep notifies fired by foot touchdowns (motion matching has no cycle phase).
+    u32 LeftFootsteps = 0;
+    u32 RightFootsteps = 0;
     std::vector<core::Mat4> FinalModel;
 };
 
@@ -341,6 +362,7 @@ MatchedWalk RunMatchedWalk() {
     core::Vec3 PreviousRight{0.0f};
     bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
+    std::vector<anim::AnimationNotifyEvent> Notifies;
     for (int Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
         f32 Speed = WalkMps;
@@ -360,6 +382,12 @@ MatchedWalk RunMatchedWalk() {
         Driver->LocalMoveVelocity = core::Vec2{0.0f, Speed};
         Driver->LocomotionSpeedMps = Speed;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        Notifies.clear();
+        Animation.DrainNotifyEvents(Notifies);
+        for (const anim::AnimationNotifyEvent& Event : Notifies) {
+            Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
+            Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
+        }
 
         const auto Model = Animation.FindModelSpaceMatrices(Entity);
         const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
@@ -423,6 +451,12 @@ TEST_CASE(
     CHECK(First.JumpCount <= 50u);
     // A planted foot barely moves: half or less of the 1.0 m/s the capsule travels.
     CHECK(First.SteadyFootSkateMps < 0.5f);
+    // About 6 s of walking at about one step per 0.55 s: each foot steps several times, the two feet in turn.
+    INFO("footsteps left " << First.LeftFootsteps << ", right " << First.RightFootsteps);
+    CHECK(First.LeftFootsteps >= 3u);
+    CHECK(First.RightFootsteps >= 3u);
+    CHECK(First.LeftFootsteps <= First.RightFootsteps + 1u);
+    CHECK(First.RightFootsteps <= First.LeftFootsteps + 1u);
 
     // Same inputs, same pose.
     REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
