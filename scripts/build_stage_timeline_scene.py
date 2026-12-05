@@ -25,8 +25,9 @@ import struct
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from build_character_closeup_scene import look_at_quat, normalize, primitive, transform  # noqa: E402
+from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
 from format_json import write_canonical  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -36,7 +37,6 @@ MMD_UNIT_TO_METERS = 0.08
 DURATION_SECONDS = 40
 SHOT_SECONDS = 10
 TONE_RATE = 11025
-ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
 CAMERA_UUID = "00000000-0000-4000-8000-000000700001"
 MOON_UUID = "00000000-0000-4000-8000-000000700002"
@@ -78,7 +78,7 @@ GELS = [
 
 
 def uuid(index):
-    return f"00000000-0000-4000-8000-{0x700000 + index:012x}"
+    return stable_uuid(0x700000, index)
 
 
 class SceneBuilder:
@@ -158,7 +158,7 @@ def build_stage_entities():
     camera_target = [0.0, 1.45, 0.0]
     scene.add(
         "StageCamera",
-        "FreeCamera",
+        "",
         {
             "Camera": {
                 # Night stage exposure (physical light units, ARCHITECTURE 3.3).
@@ -167,8 +167,9 @@ def build_stage_entities():
                 "fov_y_degrees": 38.0,
                 "near_plane": 0.05,
                 "primary": True,
+                "free_fly": True,
                 "focus_mode": "TrackTarget",
-                "focus_target_uuid": heroine_uuid,
+                "focus_target": heroine_uuid,
                 "focus_distance_m": 6.8,
                 "aperture_f_stop": 2.8,
                 "sensor_height_mm": 24.0,

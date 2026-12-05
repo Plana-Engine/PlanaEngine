@@ -188,7 +188,9 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[game_project
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping slope station capture");
         return;
     }
-    Session.Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Session.Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     Session.Step(10);
 
     for (const SlopeShot& Shot : Shots) {

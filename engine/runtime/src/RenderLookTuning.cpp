@@ -14,10 +14,6 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] bool IsUnitRange(f32 Value) noexcept {
-    return std::isfinite(Value) && Value >= 0.0f && Value <= 1.0f;
-}
-
 [[nodiscard]] std::string_view TrimAscii(std::string_view Text) noexcept {
     const auto IsSpace = [](char Ch) {
         return Ch == ' ' || Ch == '\t' || Ch == '\r' || Ch == '\n';
@@ -72,144 +68,144 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
             "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
         )
             .Field("RampDefault.ShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::ShadowThreshold)
+            .Range(0.0, 1.0)
             .Field("RampDefault.ShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::ShadowSoftness)
+            .Range(0.0, 1.0)
             .Field(
                 "RampDefault.DeepShadowThreshold",
                 &Self::RampDefault,
                 &render::RenderToonRampRow::DeepShadowThreshold
             )
+            .Range(0.0, 1.0)
             .Field("RampDefault.DeepShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Range(0.0, 1.0)
             .Field("RampDefault.ShadowTint", &Self::RampDefault, &render::RenderToonRampRow::ShadowTint)
             .Field("RampDefault.DeepShadowTint", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowTint)
             .Field("RampSkin.ShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::ShadowThreshold)
+            .Range(0.0, 1.0)
             .Field("RampSkin.ShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::ShadowSoftness)
+            .Range(0.0, 1.0)
             .Field("RampSkin.DeepShadowThreshold", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowThreshold)
+            .Range(0.0, 1.0)
             .Field("RampSkin.DeepShadowSoftness", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Range(0.0, 1.0)
             .Field("RampSkin.ShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
             .Field("RampSkin.DeepShadowTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
             .Field("RampHair.ShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::ShadowThreshold)
+            .Range(0.0, 1.0)
             .Field("RampHair.ShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::ShadowSoftness)
+            .Range(0.0, 1.0)
             .Field("RampHair.DeepShadowThreshold", &Self::RampHair, &render::RenderToonRampRow::DeepShadowThreshold)
+            .Range(0.0, 1.0)
             .Field("RampHair.DeepShadowSoftness", &Self::RampHair, &render::RenderToonRampRow::DeepShadowSoftness)
+            .Range(0.0, 1.0)
             .Field("RampHair.ShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
             .Field("RampHair.DeepShadowTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
             .Field("Shading.DirectLightScale", &Self::Shading, &render::ToonShadingParams::DirectLightScale)
+            .AtLeast(0.0)
             .Field("Shading.AmbientScale", &Self::Shading, &render::ToonShadingParams::AmbientScale)
+            .AtLeast(0.0)
             .Field("Shading.IblFlatten", &Self::Shading, &render::ToonShadingParams::IblFlatten)
+            .Range(0.0, 1.0)
             .Field("Shading.MinShadowLight", &Self::Shading, &render::ToonShadingParams::MinShadowLight)
+            .AtLeast(0.0)
             .Field("Shading.LightMax", &Self::Shading, &render::ToonShadingParams::LightMax)
+            .AtLeast(0.001)
             .Field("Shading.RimLightFacing", &Self::Shading, &render::ToonShadingParams::RimLightFacing)
+            .Range(0.0, 1.0)
             .Field("Shading.IndirectCameraPull", &Self::Shading, &render::ToonShadingParams::IndirectCameraPull)
+            .Range(0.0, 1.0)
             .Field("Shading.IndirectHeadSpherical", &Self::Shading, &render::ToonShadingParams::IndirectHeadSpherical)
+            .Range(0.0, 1.0)
             .Field("Shading.IndirectMaxSaturation", &Self::Shading, &render::ToonShadingParams::IndirectMaxSaturation)
+            .Range(0.0, 1.0)
             .Field("Shading.IndirectSkinSaturation", &Self::Shading, &render::ToonShadingParams::IndirectSkinSaturation)
+            .Range(0.0, 1.0)
             .Field("Shading.IndirectMinValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMinValueRatio)
+            .AtLeast(0.0)
             .Field("Shading.SelfShadowSkipM", &Self::Shading, &render::ToonShadingParams::SelfShadowSkipM)
+            .Range(0.0, 4.0)
             .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
             .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
             .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
+            .AtLeast(0.0)
             .Field("Shading.RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
             .Field("Shading.RimColor", &Self::Shading, &render::ToonShadingParams::RimColor)
             .Field("Shading.RimStrength", &Self::Shading, &render::ToonShadingParams::RimStrength)
+            .AtLeast(0.0)
             .Field("Shading.RimWidthPixels", &Self::Shading, &render::ToonShadingParams::RimWidthPixels)
+            .Range(0.0, 64.0)
             .Field("Shading.RimDepthThresholdM", &Self::Shading, &render::ToonShadingParams::RimDepthThresholdM)
+            .AtLeast(0.001)
             .Field("Shading.RimShadowSideScale", &Self::Shading, &render::ToonShadingParams::RimShadowSideScale)
+            .Range(0.0, 1.0)
             .Field("Shading.FaceSdfSoftness", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftness)
+            .Range(0.0, 1.0)
             .Field(
                 "Shading.FaceSphericalNormalBlend",
                 &Self::Shading,
                 &render::ToonShadingParams::FaceSphericalNormalBlend
             )
+            .Range(0.0, 1.0)
             .Field("Shading.FaceCenterHeightM", &Self::Shading, &render::ToonShadingParams::FaceCenterHeightM)
             .Field("Shading.FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
+            .AtLeast(0.001)
             .Field("Shading.HairShadowEnabled", &Self::Shading, &render::ToonShadingParams::HairShadowEnabled)
             .Field("Shading.HairShadowOffsetPixels", &Self::Shading, &render::ToonShadingParams::HairShadowOffsetPixels)
+            .Range(0.0, 64.0)
             .Field("Shading.HairShadowStrength", &Self::Shading, &render::ToonShadingParams::HairShadowStrength)
+            .Range(0.0, 1.0)
             .Field("Shading.HairShadowMaxDepthM", &Self::Shading, &render::ToonShadingParams::HairShadowMaxDepthM)
+            .AtLeast(0.001)
             .Field("Shading.HairSpecularStrength", &Self::Shading, &render::ToonShadingParams::HairSpecularStrength)
+            .AtLeast(0.0)
             .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
+            .AtLeast(1.0)
             .Field("Shading.HairSpecularShift", &Self::Shading, &render::ToonShadingParams::HairSpecularShift)
             .Field("Shading.HairSecondaryStrength", &Self::Shading, &render::ToonShadingParams::HairSecondaryStrength)
+            .AtLeast(0.0)
             .Field("Shading.HairSecondaryExponent", &Self::Shading, &render::ToonShadingParams::HairSecondaryExponent)
+            .AtLeast(1.0)
             .Field("Shading.HairSecondaryShift", &Self::Shading, &render::ToonShadingParams::HairSecondaryShift)
             .Field("Shading.EyeParallaxDepth", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepth)
+            .Range(-0.25, 0.25)
             .Field("Shading.EyeHighlightStrength", &Self::Shading, &render::ToonShadingParams::EyeHighlightStrength)
+            .AtLeast(0.0)
             .Field("Shading.EyeHighlightExponent", &Self::Shading, &render::ToonShadingParams::EyeHighlightExponent)
+            .AtLeast(1.0)
             .Field("Shading.SeeThroughEnabled", &Self::Shading, &render::ToonShadingParams::SeeThroughEnabled)
             .Field("Shading.SeeThroughOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughOpacity)
+            .Range(0.0, 1.0)
             .Field("Shading.SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
+            .AtLeast(0.0)
             .Field("Shading.MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
+            .Range(0.0, 1.0)
             .Field("Shading.ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
+            .Range(0.0, 1.0)
             .Field("Shading.OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
             .Field("Shading.OutlineWidthPixels", &Self::Shading, &render::ToonShadingParams::OutlineWidthPixels)
+            .Range(0.0, 32.0)
             .Field("Shading.OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
+            .AtLeast(0.0)
             .Field("Shading.OutlineFadeStartM", &Self::Shading, &render::ToonShadingParams::OutlineFadeStartM)
+            .AtLeast(0.0)
             .Field("Shading.OutlineFadeEndM", &Self::Shading, &render::ToonShadingParams::OutlineFadeEndM)
             .Field("Shading.OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
+            .Range(0.0, 0.05)
             .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
             .Build();
     return Descriptor;
 }
 
 bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutError) {
+    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     const render::ToonShadingParams& Shade = Params.Shading;
-    bool RampOk = true;
-    for (const render::RenderToonRampRow* Row : {&Params.RampDefault, &Params.RampSkin, &Params.RampHair}) {
-        RampOk = RampOk && IsUnitRange(Row->ShadowThreshold) && IsUnitRange(Row->DeepShadowThreshold) &&
-            IsUnitRange(Row->ShadowSoftness) && IsUnitRange(Row->DeepShadowSoftness) &&
-            core::IsFiniteVec3(Row->ShadowTint) && core::IsFiniteVec3(Row->DeepShadowTint);
-    }
-    const bool TintOk = core::IsFiniteVec3(Shade.SssTint) && core::IsFiniteVec3(Shade.RimColor) &&
-        core::IsFiniteVec3(Shade.OutlineDarkTint);
-    if (!RampOk || !TintOk) {
-        OutError = "character_toon ramp thresholds/softness must be within [0, 1] and tints finite";
+    if (Shade.IndirectMaxValueRatio < Shade.IndirectMinValueRatio) {
+        OutError = "character_toon IndirectMaxValueRatio must be at least IndirectMinValueRatio";
         return false;
     }
-    if (!(Shade.DirectLightScale >= 0.0f) || !(Shade.AmbientScale >= 0.0f) || !IsUnitRange(Shade.IblFlatten) ||
-        !(Shade.MinShadowLight >= 0.0f) || !(Shade.SssStrength >= 0.0f) || !(Shade.RimStrength >= 0.0f)) {
-        OutError = "character_toon light/SSS/rim scales must be non-negative (IblFlatten within [0, 1])";
-        return false;
-    }
-    if (!(Shade.LightMax > 0.0f) || !std::isfinite(Shade.LightMax) || !IsUnitRange(Shade.RimLightFacing)) {
-        OutError = "character_toon LightMax must be positive and RimLightFacing within [0, 1]";
-        return false;
-    }
-    if (!IsUnitRange(Shade.IndirectCameraPull) || !IsUnitRange(Shade.IndirectHeadSpherical) ||
-        !IsUnitRange(Shade.IndirectMaxSaturation) || !IsUnitRange(Shade.IndirectSkinSaturation) ||
-        !(Shade.IndirectMinValueRatio >= 0.0f) || !(Shade.IndirectMaxValueRatio >= Shade.IndirectMinValueRatio) ||
-        !std::isfinite(Shade.IndirectMaxValueRatio) || !(Shade.SelfShadowSkipM >= 0.0f) ||
-        Shade.SelfShadowSkipM > 4.0f) {
-        OutError =
-            "character_toon indirect pull/spherical/saturation must be within [0, 1] and "
-            "0 <= IndirectMinValueRatio <= IndirectMaxValueRatio, SelfShadowSkipM within [0, 4] m";
-        return false;
-    }
-    if (!(Shade.RimWidthPixels >= 0.0f) || Shade.RimWidthPixels > 64.0f || !(Shade.RimDepthThresholdM > 0.0f) ||
-        !(Shade.HairShadowOffsetPixels >= 0.0f) || Shade.HairShadowOffsetPixels > 64.0f ||
-        !IsUnitRange(Shade.HairShadowStrength) || !(Shade.HairShadowMaxDepthM > 0.0f) ||
-        !IsUnitRange(Shade.RimShadowSideScale)) {
-        OutError = "character_toon rim / hair-shadow screen-space ranges are out of bounds";
-        return false;
-    }
-    if (!IsUnitRange(Shade.FaceSdfSoftness) || !IsUnitRange(Shade.FaceSphericalNormalBlend) ||
-        !(Shade.FaceRadiusM > 0.0f) || !std::isfinite(Shade.FaceCenterHeightM)) {
-        OutError = "character_toon face parameters are out of bounds";
-        return false;
-    }
-    if (!(Shade.HairSpecularExponent >= 1.0f) || !(Shade.HairSecondaryExponent >= 1.0f) ||
-        !(Shade.EyeHighlightExponent >= 1.0f) || !(Shade.HairSpecularStrength >= 0.0f) ||
-        !(Shade.HairSecondaryStrength >= 0.0f) || !(Shade.EyeHighlightStrength >= 0.0f) ||
-        !std::isfinite(Shade.HairSpecularShift) || !std::isfinite(Shade.HairSecondaryShift) ||
-        !(std::abs(Shade.EyeParallaxDepth) <= 0.25f) || !IsUnitRange(Shade.SeeThroughOpacity) ||
-        !(Shade.SpecularStrength >= 0.0f) || !IsUnitRange(Shade.MatCapStrength) ||
-        !IsUnitRange(Shade.ScreenAoStrength)) {
-        OutError = "character_toon hair / eye / specular / ScreenAoStrength parameters are out of bounds";
-        return false;
-    }
-    if (!(Shade.OutlineWidthPixels >= 0.0f) || Shade.OutlineWidthPixels > 32.0f || !(Shade.OutlineMaxWidthM >= 0.0f) ||
-        !(Shade.OutlineFadeStartM >= 0.0f) || !(Shade.OutlineFadeEndM > Shade.OutlineFadeStartM) ||
-        !(Shade.OutlineDepthBias >= 0.0f) || Shade.OutlineDepthBias > 0.05f) {
-        OutError = "character_toon outline parameters are out of bounds";
+    if (Shade.OutlineFadeEndM <= Shade.OutlineFadeStartM) {
+        OutError = "character_toon OutlineFadeEndM must be beyond OutlineFadeStartM";
         return false;
     }
     return true;
@@ -238,81 +234,67 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
             "3D LUT, screen-space AO)."
         )
             .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
+            .Range(-8.0, 8.0)
             .Field("DofEnabled", &Self::DofEnabled)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
+            .Range(1.0, 32.0)
             .Field("MotionBlurEnabled", &Self::MotionBlurEnabled)
             .Field("MotionBlurShutterFraction", &Self::MotionBlurShutterFraction)
+            .Range(0.0, 1.0)
             .Field("MotionBlurMaxRadiusPixels", &Self::MotionBlurMaxRadiusPixels)
+            .Range(1.0, 64.0)
             .Field("MotionBlurSampleCount", &Self::MotionBlurSampleCount)
+            .Range(2.0, 32.0)
             .Field("BloomEnabled", &Self::BloomEnabled)
             .Field("BloomThreshold", &Self::BloomThreshold)
+            .AtLeast(0.0)
             .Field("BloomSoftKnee", &Self::BloomSoftKnee)
+            .Range(0.0, 1.0)
             .Field("BloomIntensity", &Self::BloomIntensity)
+            .Range(0.0, 4.0)
             .Field("BloomScatter", &Self::BloomScatter)
+            .Range(0.0, 1.0)
             .Field("BloomMipCount", &Self::BloomMipCount)
+            .Range(1.0, 6.0)
             .Field("BloomDiffusionStrength", &Self::BloomDiffusionStrength)
+            .Range(0.0, 1.0)
             .Field("BloomDiffusionScatterFraction", &Self::BloomDiffusionScatterFraction)
+            .Range(0.0, 1.0)
             .Field("ColorGradingEnabled", &Self::ColorGradingEnabled)
             .Field("ShadowTint", &Self::ShadowTint)
             .Field("MidtoneTint", &Self::MidtoneTint)
             .Field("HighlightTint", &Self::HighlightTint)
             .Field("ShadowMidPivot", &Self::ShadowMidPivot)
+            .AtLeast(0.001)
             .Field("MidHighlightPivot", &Self::MidHighlightPivot)
+            .AtMost(0.999)
             .Field("Saturation", &Self::Saturation)
+            .Range(0.0, 4.0)
             .Field("Contrast", &Self::Contrast)
+            .Range(0.001, 4.0)
             .Field("LutPath", &Self::LutPath)
             .Field("LutStrength", &Self::LutStrength)
+            .Range(0.0, 1.0)
             .Field("AoEnabled", &Self::AoEnabled)
             .Field("AoRadiusM", &Self::AoRadiusM)
+            .Range(0.001, 8.0)
             .Field("AoFalloffRange", &Self::AoFalloffRange)
+            .Range(0.001, 1.0)
             .Field("AoPower", &Self::AoPower)
+            .Range(0.5, 8.0)
             .Field("AoSliceCount", &Self::AoSliceCount)
+            .Range(1.0, 4.0)
             .Field("AoStepsPerSlice", &Self::AoStepsPerSlice)
+            .Range(1.0, 8.0)
             .Build();
     return Descriptor;
 }
 
 bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::string& OutError) {
-    if (!(std::abs(Params.ExposureCompensationEv) <= 8.0f)) {
-        OutError = "post_process ExposureCompensationEv is out of bounds [-8, 8]";
-        return false;
-    }
-    if (!(Params.DofMaxCocRadiusPixels >= 1.0f) || Params.DofMaxCocRadiusPixels > 32.0f) {
-        OutError = "post_process depth-of-field parameters are out of bounds";
-        return false;
-    }
-    if (!(Params.MotionBlurShutterFraction >= 0.0f) || Params.MotionBlurShutterFraction > 1.0f ||
-        !(Params.MotionBlurMaxRadiusPixels >= 1.0f) || Params.MotionBlurMaxRadiusPixels > 64.0f ||
-        Params.MotionBlurSampleCount < 2u || Params.MotionBlurSampleCount > 32u) {
-        OutError =
-            "post_process motion blur parameters are out of bounds (MotionBlurShutterFraction within [0, 1], "
-            "MotionBlurMaxRadiusPixels within [1, 64], MotionBlurSampleCount within [2, 32])";
-        return false;
-    }
-    if (!(Params.BloomThreshold >= 0.0f) || !IsUnitRange(Params.BloomSoftKnee) || !(Params.BloomIntensity >= 0.0f) ||
-        Params.BloomIntensity > 4.0f || !IsUnitRange(Params.BloomScatter) || Params.BloomMipCount < 1u ||
-        Params.BloomMipCount > 6u || !IsUnitRange(Params.BloomDiffusionStrength) ||
-        !IsUnitRange(Params.BloomDiffusionScatterFraction)) {
-        OutError =
-            "post_process bloom parameters are out of bounds (BloomMipCount within [1, 6], BloomDiffusionStrength and "
-            "BloomDiffusionScatterFraction within [0, 1])";
-        return false;
-    }
-    if (!core::IsFiniteVec3(Params.ShadowTint) || !core::IsFiniteVec3(Params.MidtoneTint) ||
-        !core::IsFiniteVec3(Params.HighlightTint) || !(Params.ShadowMidPivot > 0.0f) ||
-        !(Params.MidHighlightPivot > Params.ShadowMidPivot) || !(Params.MidHighlightPivot < 1.0f) ||
-        !(Params.Saturation >= 0.0f) || Params.Saturation > 4.0f || !(Params.Contrast > 0.0f) ||
-        Params.Contrast > 4.0f || !IsUnitRange(Params.LutStrength)) {
-        OutError = "post_process color grading parameters are out of bounds";
-        return false;
-    }
-    if (!(Params.AoRadiusM > 0.0f) || Params.AoRadiusM > 8.0f || !(Params.AoFalloffRange > 0.0f) ||
-        Params.AoFalloffRange > 1.0f || !(Params.AoPower >= 0.5f) || Params.AoPower > 8.0f ||
-        Params.AoSliceCount < 1u || Params.AoSliceCount > 4u || Params.AoStepsPerSlice < 1u ||
-        Params.AoStepsPerSlice > 8u) {
-        OutError =
-            "post_process AO parameters are out of bounds (AoRadiusM within (0, 8], AoFalloffRange within (0, 1], "
-            "AoPower within [0.5, 8], AoSliceCount within [1, 4], AoStepsPerSlice within [1, 8])";
+    // Single-field bounds are the .Range / .AtLeast / .AtMost declarations above; only relations between fields are
+    // here.
+    if (Params.MidHighlightPivot <= Params.ShadowMidPivot) {
+        OutError = "post_process MidHighlightPivot must be above ShadowMidPivot";
         return false;
     }
     return true;
@@ -369,21 +351,33 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
         )
             .Field("FogEnabled", &Self::FogEnabled)
             .Field("FogDensity", &Self::FogDensity)
+            .Range(0.0, 10.0)
             .Field("HeightFogDensity", &Self::HeightFogDensity)
+            .Range(0.0, 10.0)
             .Field("HeightFogBaseY", &Self::HeightFogBaseY)
             .Field("HeightFogFalloff", &Self::HeightFogFalloff)
+            .Range(0.0, 100.0)
             .Field("FogAlbedo", &Self::FogAlbedo)
             .Field("Anisotropy", &Self::Anisotropy)
+            .Range(-0.95, 0.95)
             .Field("SunScatterScale", &Self::SunScatterScale)
+            .Range(0.0, 100.0)
             .Field("LocalLightScatterScale", &Self::LocalLightScatterScale)
+            .Range(0.0, 100.0)
             .Field("AmbientRadiance", &Self::AmbientRadiance)
             .Field("MaxDistanceM", &Self::MaxDistanceM)
+            .Range(1.0, 2000.0)
             .Field("FroxelTileSizePixels", &Self::FroxelTileSizePixels)
+            .Range(4.0, 32.0)
             .Field("FroxelSlices", &Self::FroxelSlices)
+            .Range(8.0, 256.0)
             .Field("TemporalBlend", &Self::TemporalBlend)
+            .Range(0.0, 0.98)
             .Field("SpotBeamsEnabled", &Self::SpotBeamsEnabled)
             .Field("BeamMaxLights", &Self::BeamMaxLights)
+            .Range(0.0, 64.0)
             .Field("BeamSteps", &Self::BeamSteps)
+            .Range(4.0, 128.0)
             .EnumField(
                 "BeamMethod",
                 &Self::BeamMethod,
@@ -395,30 +389,9 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
 }
 
 bool EnvironmentLookParams::Validate(const EnvironmentLookParams& Params, std::string& OutError) {
-    const auto InRange = [](f32 Value, f32 Low, f32 High) {
-        return std::isfinite(Value) && Value >= Low && Value <= High;
-    };
-    if (!InRange(Params.FogDensity, 0.0f, 10.0f) || !InRange(Params.HeightFogDensity, 0.0f, 10.0f) ||
-        !std::isfinite(Params.HeightFogBaseY) || !InRange(Params.HeightFogFalloff, 0.0f, 100.0f)) {
-        OutError = "environment fog density parameters are out of bounds";
-        return false;
-    }
-    if (!core::IsFiniteVec3(Params.FogAlbedo) || !core::IsFiniteVec3(Params.AmbientRadiance) ||
-        !InRange(Params.Anisotropy, -0.95f, 0.95f) || !InRange(Params.SunScatterScale, 0.0f, 100.0f) ||
-        !InRange(Params.LocalLightScatterScale, 0.0f, 100.0f)) {
-        OutError = "environment scattering parameters are out of bounds (Anisotropy within [-0.95, 0.95])";
-        return false;
-    }
-    if (!InRange(Params.MaxDistanceM, 1.0f, 2000.0f) || Params.FroxelTileSizePixels < 4u ||
-        Params.FroxelTileSizePixels > 32u || Params.FroxelSlices < 8u || Params.FroxelSlices > 256u ||
-        !IsUnitRange(Params.TemporalBlend) || Params.TemporalBlend > 0.98f) {
-        OutError = "environment froxel grid parameters are out of bounds (tile 4..32 px, 8..256 slices)";
-        return false;
-    }
-    if (Params.BeamMaxLights > 64u || Params.BeamSteps < 4u || Params.BeamSteps > 128u) {
-        OutError = "environment beam parameters are out of bounds (BeamMaxLights <= 64, BeamSteps 4..128)";
-        return false;
-    }
+    // Every bound is a single-field .Range declaration above; no relations between fields to check.
+    (void)Params;
+    (void)OutError;
     return true;
 }
 

@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -92,6 +93,35 @@ struct WorldPosition64 {
 // True when every component is a finite number (no NaN or infinity).
 [[nodiscard]] inline bool IsFiniteVec3(const Vec3& Vector) noexcept {
     return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
+}
+
+// Yaw convention of the whole engine (characters, cameras, animation): yaw 0 faces +Z and a positive yaw turns toward
+// +X. +X is an entity's left, so its right at yaw 0 is -X. Build directions from a yaw with these, not by hand.
+[[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
+    return Vec3{std::sin(YawRad), 0.0f, std::cos(YawRad)};
+}
+
+[[nodiscard]] inline Vec3 YawRight(f32 YawRad) noexcept {
+    return Vec3{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
+}
+
+// Unit view direction for a yaw and a pitch (positive pitch looks down).
+[[nodiscard]] inline Vec3 YawPitchForward(f32 YawRad, f32 PitchRad) noexcept {
+    return Vec3{std::sin(YawRad) * std::cos(PitchRad), -std::sin(PitchRad), std::cos(YawRad) * std::cos(PitchRad)};
+}
+
+// Yaw of a direction's horizontal part, the inverse of YawForward (0 for a straight up or down direction).
+[[nodiscard]] inline f32 YawOf(const Vec3& Direction) noexcept {
+    return std::atan2(Direction.x, Direction.z);
+}
+
+// Unit vector along Direction, or Fallback for a zero-length / non-finite input.
+[[nodiscard]] inline Vec3 SafeNormalize(const Vec3& Direction, const Vec3& Fallback) noexcept {
+    const f32 LengthSquared = glm::dot(Direction, Direction);
+    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-12f) {
+        return Fallback;
+    }
+    return Direction / std::sqrt(LengthSquared);
 }
 
 // Unit quaternion, or identity for a zero-length / non-finite input.

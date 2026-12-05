@@ -5,6 +5,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -98,7 +99,9 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
     // Pausing simulation via Runtime must not overwrite TuningStore SimulationSpeedScale
-    Engine.GetTuning().GetEngineParamsMutable().SimulationSpeedScale = 1.25;
+    Engine.GetTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
+        Params.SimulationSpeedScale = 1.25;
+    });
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
     REQUIRE(Engine.GetTuning().GetEngineParams().SimulationSpeedScale == 1.25);
@@ -171,6 +174,76 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
         std::filesystem::remove_all(TemporaryDirectory, FsError);
     }
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that run them", "[devtools]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-shortcuts-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 960;
+    Config.Window.Height = 540;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools shortcuts test");
+    }
+
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine));
+
+    const std::vector<plana::devtools::ShortcutInfo> Rows = Session.ListShortcuts();
+    const auto HasRow = [&](std::string_view Group, std::string_view Keys) {
+        return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
+            return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
+        });
+    };
+    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N"}) {
+        INFO(Keys);
+        REQUIRE(HasRow("DevTools", Keys));
+    }
+    for (const std::string_view Keys : {"Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7"}) {
+        INFO(Keys);
+        REQUIRE(HasRow("View", Keys));
+    }
+    REQUIRE(HasRow("Window", "PrintScreen"));
+    // Game input comes from the live bindings (content/config/input_bindings.json).
+    REQUIRE(HasRow("Input: Default", "KeyW"));
+    REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
+    REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
+
+    // One key runs one engine command: DevTools and View keys never collide.
+    std::vector<std::string> EngineKeys;
+    for (const plana::devtools::ShortcutInfo& Row : Rows) {
+        if (Row.Group == "DevTools" || Row.Group == "View" || Row.Group == "Window") {
+            EngineKeys.push_back(Row.Keys);
+        }
+    }
+    std::ranges::sort(EngineKeys);
+    REQUIRE(std::ranges::adjacent_find(EngineKeys) == EngineKeys.end());
+
+    REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
+    Session.InjectShortcutsWindowKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE(Session.IsShortcutsWindowOpen());
+    plana::render::ImageRgba8 Capture{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+    REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
+    (void)plana::test::SaveTestImage("devtools_shortcuts_window", Capture);
+
+    Session.InjectShortcutsWindowKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE_FALSE(Session.IsShortcutsWindowOpen());
+
+    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    REQUIRE(Validation.ErrorCount == 0);
+    REQUIRE(Validation.WarningCount == 0);
+
+    Session.Shutdown();
     Engine.Shutdown();
 }
 

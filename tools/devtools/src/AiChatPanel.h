@@ -60,6 +60,8 @@ public:
     void Draw(bool& Visible, const AiChatContextInfo& Info);
     // Stops the CLI and the agent server it talks to.
     void Shutdown();
+    // Same as the "New Chat" button (DevTools Ctrl+N), then puts the cursor in the message box.
+    void StartNewChatAndFocus();
 
 private:
     void LoadAgents();

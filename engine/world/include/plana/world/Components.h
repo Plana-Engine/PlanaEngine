@@ -7,6 +7,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::world {
 
@@ -149,23 +150,31 @@ enum class CameraFocusMode : u8 {
     TrackTarget = 1,
 };
 
+// Vertical field of view a Camera may have (its FovYDegrees range). Code that sets the field from outside data, such
+// as a camera clip, clamps to these.
+inline constexpr core::Degrees CameraMinFovYDeg{5.0f};
+inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
+
 struct CameraComponent {
     core::Degrees FovYDegrees{55.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
+    // Moved by the free-fly controls (right mouse + WASD, the "FreeCamera" input context) while it is the primary
+    // camera and the free camera is enabled.
+    bool FreeFly = false;
     // Physical exposure (ARCHITECTURE 3.3): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
     // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
     f32 ExposureEv100 = 14.5f;
 
     // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
-    // TrackTarget keeps FocusTargetUuid in focus (humanoids: face center) while the camera or the
+    // TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
     // target moves; it falls back to FocusDistanceM when the target is missing.
     CameraFocusMode FocusMode = CameraFocusMode::Manual;
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;
     f32 SensorHeightMm = 24.0f;
-    core::Uuid FocusTargetUuid{};
+    EntityRef FocusTarget{};
     // Exponential focus-pull rate in 1/s. 0 (default) snaps every frame, which is what a freely
     // moved camera needs; set ~4..10 for a cinematic rack focus between targets.
     f32 FocusSmoothingSpeed = 0.0f;

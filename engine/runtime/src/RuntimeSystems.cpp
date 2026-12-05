@@ -261,7 +261,7 @@ bool Runtime::RegisterEngineSystems() {
             Self->Animation.SetLodThrottleConfig(
                 anim::AnimationLodThrottleConfig{
                     .Enabled = EngParams.EnableAnimationLodThrottling,
-                    .HalfRateDistanceM = std::max(1.0f, EngParams.AnimationLodHalfRateDistanceM),
+                    .HalfRateDistanceM = EngParams.AnimationLodHalfRateDistanceM,
                     .QuarterRateDistanceM = std::max(
                         EngParams.AnimationLodHalfRateDistanceM + 1.0f,
                         EngParams.AnimationLodQuarterRateDistanceM

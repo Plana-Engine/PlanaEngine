@@ -18,11 +18,6 @@ namespace {
 // High word of the generated Ids of played effects ("PARTICLE"); entity Uuids are random version-4 values.
 constexpr u64 PlayedInstanceIdHigh = 0x5041525449434C45ULL;
 
-[[nodiscard]] core::Vec3 SafeDirection(const core::Vec3& Direction, const core::Vec3& Fallback) noexcept {
-    const f32 LengthSquared = glm::dot(Direction, Direction);
-    return (LengthSquared > 1e-8f) ? (Direction / std::sqrt(LengthSquared)) : Fallback;
-}
-
 // Adds Count particles to this frame's spawn of the emitter (the renderer replaces the oldest when the emitter is
 // full).
 void AddSpawn(ParticleEmitterState& State, u32 Count) {
@@ -244,7 +239,7 @@ void ParticleSimulation::Step(World& TargetWorld) {
             .EffectPath = std::move(Request.EffectPath),
             .Overrides = std::move(Request.Parameters),
             .Origin = Request.Position,
-            .Axis = SafeDirection(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
+            .Axis = core::SafeNormalize(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
             .PendingBursts = 1u,
         };
         ResolveInstance(Instance, std::move(Source));

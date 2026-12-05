@@ -155,9 +155,9 @@ void FireProjectiles(gameplay::GameModuleContext& Context, const gameplay::GameS
                 .Launcher = WorldRef.MakeRef(LauncherEntity),
                 .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
                 .VelocityMps = Forward * Launcher.LaunchSpeedMps,
-                .RadiusM = std::max(0.01f, Launcher.ProjectileRadiusM),
-                .MassKg = std::max(0.01f, Launcher.ProjectileMassKg),
-                .LifetimeSec = std::max(0.01f, Launcher.ProjectileLifetimeSec),
+                .RadiusM = Launcher.ProjectileRadiusM,
+                .MassKg = Launcher.ProjectileMassKg,
+                .LifetimeSec = Launcher.ProjectileLifetimeSec,
                 .ShotNumber = Launcher.ShotsFired,
             }
         );
@@ -184,7 +184,7 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
         }};
         for (const auto& [BallEntity, OtherEntity] : BallOtherPairs) {
             auto* Projectile = WorldRef.TryGet<ProjectileComponent>(BallEntity);
-            if (Projectile == nullptr || Projectile->FirstHit.Id.IsValid() || !OtherEntity.IsValid() ||
+            if (Projectile == nullptr || Projectile->FirstHit.IsSet() || !OtherEntity.IsValid() ||
                 !WorldRef.IsAlive(OtherEntity)) {
                 continue;
             }
@@ -213,8 +213,11 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("Enabled", &ProjectileLauncherComponent::Enabled)
             .Field("LaunchSpeedMps", &ProjectileLauncherComponent::LaunchSpeedMps)
             .Field("ProjectileRadiusM", &ProjectileLauncherComponent::ProjectileRadiusM)
+            .AtLeast(0.01)
             .Field("ProjectileMassKg", &ProjectileLauncherComponent::ProjectileMassKg)
+            .AtLeast(0.01)
             .Field("ProjectileLifetimeSec", &ProjectileLauncherComponent::ProjectileLifetimeSec)
+            .AtLeast(0.01)
             .Field("FireIntervalSec", &ProjectileLauncherComponent::FireIntervalSec)
             .Field("MuzzleDistanceM", &ProjectileLauncherComponent::MuzzleDistanceM)
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
@@ -295,10 +298,10 @@ nlohmann::json FirstPersonSampleModule::Inspect(const gameplay::GameModuleContex
             }
             Projectiles.push_back({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-                {"launcher", gameplay::EntityNameOrEmpty(WorldRef, Projectile.Launcher.Entity)},
+                {"launcher", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Projectile.Launcher))},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},
                 {"remaining_lifetime_sec", Projectile.RemainingLifetimeSec},
-                {"first_hit", gameplay::EntityNameOrEmpty(WorldRef, Projectile.FirstHit.Entity)},
+                {"first_hit", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Projectile.FirstHit))},
             });
         }
     );

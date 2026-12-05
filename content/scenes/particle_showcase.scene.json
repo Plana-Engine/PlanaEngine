@@ -4,13 +4,14 @@
   "entities": [
     {
       "name": "MainCamera",
-      "tag": "FreeCamera",
+      "tag": "",
       "uuid": "00000000-0000-4000-8000-000000000c01",
       "components": {
         "Camera": {
           "exposure_ev100": 5.5,
           "far_plane": 300.0,
           "fov_y_degrees": 55.0,
+          "free_fly": true,
           "near_plane": 0.1,
           "primary": true
         },

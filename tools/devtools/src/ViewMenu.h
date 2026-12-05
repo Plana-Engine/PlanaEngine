@@ -1,5 +1,9 @@
 #pragma once
 
+#include <vector>
+
+#include "plana/devtools/DevToolsApp.h"
+
 namespace plana::world {
 class TuningStore;
 }
@@ -14,6 +18,9 @@ void DrawViewMenu(world::TuningStore& Tuning);
 // Unreal-style Alt+number keys for the common Visualization modes (Alt+2 Wireframe, Alt+3 Unlit, Alt+4 Lit, ...).
 // Call once per ImGui frame, outside text input.
 void HandleViewHotkeys(world::TuningStore& Tuning);
+
+// The Alt+number keys above as Shortcuts window rows (group "View").
+void AppendViewShortcuts(std::vector<ShortcutInfo>& Out);
 
 // Menu bar label of the active mode ("" for Lit), so a non-Lit viewport is never mistaken for the real image.
 [[nodiscard]] const char* GetVisualizationModeBadge(const world::TuningStore& Tuning);

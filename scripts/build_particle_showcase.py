@@ -195,12 +195,13 @@ def build_scene():
         {
             "uuid": uuid(1),
             "name": "MainCamera",
-            "tag": "FreeCamera",
+            "tag": "",
             "components": {
                 "Camera": {
                     "exposure_ev100": 5.5,
                     "far_plane": 300.0,
                     "fov_y_degrees": 55.0,
+                    "free_fly": True,
                     "near_plane": 0.1,
                     "primary": True,
                 },

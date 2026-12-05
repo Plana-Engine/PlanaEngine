@@ -113,6 +113,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     TurnAxis.MaxValue = 1.0f;
     CustomContext.Axes["turn"] = TurnAxis;
     ActionMap.RegisterContext("CustomMount", std::move(CustomContext));
+    // Sorted, so the DevTools Shortcuts window lists contexts in a stable order.
+    REQUIRE(ActionMap.ListContextNames() == std::vector<std::string>{"CustomMount", "Default", "FreeCamera", "Ui"});
 
     ActionMap.SetActiveContext("CustomMount");
     platform::InputFrame Frame2{};

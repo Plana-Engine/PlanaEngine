@@ -297,9 +297,7 @@ bool ValidateTransformParenting(
         if (!core::FieldCodec<core::Uuid>::FromJson((*TransformJson)["parent_uuid"], ParentId, ParseError)) {
             return true;  // The component validation reports the malformed value.
         }
-    } else if (
-        const auto* Current = Entity.IsValid() ? TargetWorld.TryGet<world::TransformComponent>(Entity) : nullptr
-    ) {
+    } else if (const auto* Current = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
         ParentId = Current->ParentUuid;
     }
     if (!ParentId.IsValid()) {
@@ -433,8 +431,9 @@ public:
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
         if (Active && Tuning.GetEngineParams().VisualizationMode != Previous) {
-            Tuning.GetEngineParamsMutable().VisualizationMode = Previous;
-            Tuning.BumpRevision();
+            Tuning.EditEngineParams([this](world::EngineTuningParams& Params) {
+                Params.VisualizationMode = Previous;
+            });
         }
     }
 
@@ -1041,9 +1040,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     }
 
     if (HasLookAt) {
-        auto& Transform = WorldRef.TryGet<world::TransformComponent>(Created) != nullptr
-            ? *WorldRef.TryGet<world::TransformComponent>(Created)
-            : WorldRef.AddOrReplace<world::TransformComponent>(Created);
+        auto& Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
         Transform.SetLookAt(TargetPosition);
     }
 
@@ -1163,15 +1160,11 @@ bool AgentDispatcher::HandleEntityPatch(
         );
     }
     if (HasSetName) {
-        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
-            ? *WorldRef.TryGet<world::NameComponent>(Target)
-            : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Name = std::move(NewName);
     }
     if (HasSetTag) {
-        auto& NameEntry = WorldRef.TryGet<world::NameComponent>(Target) != nullptr
-            ? *WorldRef.TryGet<world::NameComponent>(Target)
-            : WorldRef.AddOrReplace<world::NameComponent>(Target);
+        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Tag = std::move(NewTag);
     }
 
@@ -1888,7 +1881,7 @@ bool AgentDispatcher::HandleTimeline(
             }
         });
     }
-    auto* Timeline = Entity.IsValid() ? WorldRef.TryGet<world::TimelineComponent>(Entity) : nullptr;
+    auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
     if (Timeline == nullptr) {
         OutError = Explicit ? "target entity has no Timeline component" : "the world has no Timeline entity";
         return false;
@@ -1925,7 +1918,7 @@ bool AgentDispatcher::HandleTimeline(
 
     const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {
         const world::EntityId Resolved = WorldRef.Resolve(Ref);
-        const auto* NameEntry = Resolved.IsValid() ? WorldRef.TryGet<world::NameComponent>(Resolved) : nullptr;
+        const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Resolved);
         return nlohmann::json{
             {"uuid", Ref.IsSet() ? Ref.Id.ToString() : std::string{}},
             {"resolved", Resolved.IsValid()},

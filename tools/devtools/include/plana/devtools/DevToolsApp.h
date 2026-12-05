@@ -37,6 +37,15 @@ struct DevToolsConfig {
     std::string GlyphFontPath;
 };
 
+// One row of the Shortcuts window (Ctrl+/, Help > Shortcuts).
+struct ShortcutInfo {
+    // "DevTools", "View", "Window" or "Input: <context>" (live game input bindings).
+    std::string Group;
+    // "Ctrl+S", "F9", "KeyW", "LeftShift / GamepadRightShoulder".
+    std::string Keys;
+    std::string Action;
+};
+
 // Instance-owned Dear ImGui DevTools session attached to a plana::runtime::Runtime.
 // Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside DevToolsApp.cpp and
 // renders 100% through plana::render::OverlayDrawList + Bindless Viewport Texture without raw Vk*.
@@ -59,6 +68,12 @@ public:
     void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
     [[nodiscard]] std::string GetScenePath() const;
     void InjectSaveShortcutInput() noexcept;
+    // Presses Ctrl+/ for the next frame, as a user would to open or close the Shortcuts window.
+    void InjectShortcutsWindowKey() noexcept;
+    [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
+    // The rows the Shortcuts window shows: DevTools and View keys from the tables that dispatch them, engine window
+    // keys, and the runtime's current input bindings.
+    [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     // Scene files offered by the "Scene > Load Scene" menu: every `*.scene.json` under `engine://scenes/` and (when
     // a game content root is mounted) `game://scenes/` (subdirectories included), committed scenes first, then the

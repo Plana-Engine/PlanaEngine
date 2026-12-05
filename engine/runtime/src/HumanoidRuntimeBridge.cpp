@@ -89,9 +89,8 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                 Animator.LocomotionSpeedMps =
                     std::min(Character.HorizontalSpeedMps, glm::length(Animator.LocalMoveVelocity));
                 const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
-                const core::Vec3 Intent =
-                    core::Vec3{-std::cos(ReferenceYaw), 0.0f, std::sin(ReferenceYaw)} * Character.MoveInput.x +
-                    core::Vec3{std::sin(ReferenceYaw), 0.0f, std::cos(ReferenceYaw)} * Character.MoveInput.y;
+                const core::Vec3 Intent = core::YawRight(ReferenceYaw) * Character.MoveInput.x +
+                    core::YawForward(ReferenceYaw) * Character.MoveInput.y;
                 const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
                 Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
                 Animator.LocalMoveLimits =
@@ -229,7 +228,7 @@ void SolveFootPlacement(
             const bool ExternallyControlled = (Character != nullptr) &&
                 (Character->ExternalControlActive ||
                  Character->State == physics::CharacterMovementState::ExternalControl);
-            const f32 MaxIkSpeed = std::max(0.5f, Foot.MaxSpeedMps);
+            const f32 MaxIkSpeed = Foot.MaxSpeedMps;
             const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
                 ((Character != nullptr)
                      ? (LooksGrounded(Physics, Entity, Transform, *Character) && !ExternallyControlled)
@@ -255,8 +254,8 @@ void SolveFootPlacement(
                 }
 
                 const f32 ScaleY = std::max(0.01f, std::abs(Transform.Scale.y));
-                const f32 UpMargin = std::max(0.10f, Foot.RayUpMarginM);
-                const f32 DownMargin = std::max(0.10f, Foot.RayDownMarginM);
+                const f32 UpMargin = Foot.RayUpMarginM;
+                const f32 DownMargin = Foot.RayDownMarginM;
 
                 const auto ProbeFoot =
                     [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
@@ -333,10 +332,9 @@ void SolveFootPlacement(
 
                 if (HitL || HitR) {
                     const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
-                    const f32 TargetPelvisOffset =
-                        std::clamp(LowestFootDelta / ScaleY, -std::max(0.0f, Foot.MaxPelvisDropM), 0.0f);
+                    const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
                     const f32 InterpAlpha = (StepDeltaSec > 0.0f)
-                        ? (1.0f - std::exp(-std::max(1.0f, Foot.PelvisInterpSpeed) * StepDeltaSec))
+                        ? (1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec))
                         : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
                     Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
@@ -359,7 +357,7 @@ void SolveFootPlacement(
                     Foot.PelvisHeightOffsetM = 0.0f;
                 }
             } else {
-                const f32 BlendOutRate = std::max(0.5f, Foot.BlendOutSpeed);
+                const f32 BlendOutRate = Foot.BlendOutSpeed;
                 const f32 DecayAlpha = (StepDeltaSec > 0.0f) ? std::min(1.0f, StepDeltaSec * BlendOutRate) : 0.0f;
                 Foot.Weight = glm::mix(Foot.Weight, 0.0f, DecayAlpha);
                 Foot.PelvisHeightOffsetM = glm::mix(Foot.PelvisHeightOffsetM, 0.0f, DecayAlpha);

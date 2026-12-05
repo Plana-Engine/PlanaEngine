@@ -66,7 +66,9 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     if (!Engine.Initialize(MakeConfig(320, 240))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage showcase test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     // Render extraction only runs with graphics, so the headless access-check test cannot cover it.
     Engine.GetSystems().SetAccessCheckEnabled(true);
     REQUIRE(Engine.StepFrames(8) == 8ULL);

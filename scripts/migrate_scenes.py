@@ -43,6 +43,9 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
     },
+    "Camera": {
+        "focus_target_uuid": "focus_target",
+    },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },
@@ -184,8 +187,24 @@ def rename_asset_keys(scene: dict) -> None:
                     fields[key] = RENAMED_ASSET_KEYS.get(fields[key], fields[key])
 
 
+def free_fly_camera_flag(scene: dict) -> None:
+    """The free-fly camera used to be found by the entity tag "FreeCamera"; it is now the Camera field free_fly."""
+    for entity in scene.get("entities", []):
+        camera = entity.get("components", {}).get("Camera")
+        if entity.get("tag") == "FreeCamera" and camera is not None:
+            camera["free_fly"] = True
+            entity["tag"] = ""
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [set_current_schema_version, rename_fields, rename_values, prefix_asset_keys, rename_asset_keys]
+STEPS = [
+    set_current_schema_version,
+    rename_fields,
+    rename_values,
+    prefix_asset_keys,
+    rename_asset_keys,
+    free_fly_camera_flag,
+]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:

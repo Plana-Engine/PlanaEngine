@@ -329,7 +329,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
         ExpressionComponent& Expression = *Item.Expression;
         f32 AutoBlinkWeight = 0.0f;
         if (Expression.AutoBlinkEnabled && !Item.ExternalDrive) {
-            const f32 Interval = std::max(0.4f, Expression.BlinkIntervalSec);
+            const f32 Interval = Expression.BlinkIntervalSec;
             const f32 Duration = std::clamp(Expression.BlinkDurationSec, 0.04f, Interval * 0.5f);
             if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSec > 0.0f) {
                 Expression.BlinkTimerSec = std::fmod(Expression.BlinkTimerSec + DeltaSec, Interval);
