@@ -1,6 +1,7 @@
 #include "plana/core/Uuid.h"
 
 #include <array>
+#include <random>
 
 namespace plana::core {
 
@@ -35,6 +36,18 @@ Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
     u64 WordLow = SplitMix64(State);
 
     // Stamp RFC-4122 version 4 & variant 1 bits for standard UUID tool compatibility.
+    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
+    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
+    return Uuid{WordHigh, WordLow};
+}
+
+Uuid Uuid::NewRandom() {
+    std::random_device Device;
+    const auto NextWord = [&Device]() {
+        return (static_cast<u64>(Device()) << 32u) | static_cast<u64>(Device());
+    };
+    u64 WordHigh = NextWord();
+    u64 WordLow = NextWord();
     WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
     WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
     return Uuid{WordHigh, WordLow};

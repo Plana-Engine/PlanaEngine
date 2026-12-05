@@ -1019,8 +1019,15 @@ bool AgentDispatcher::HandleEntitySpawn(
         return false;
     }
 
-    // Phase 2: Commit validated entity creation and component state.
-    const world::EntityId Created = WorldRef.CreateEntity(Name, ExplicitUuid);
+    // Phase 2: Commit validated entity creation and component state. An entity made by editing gets a random Uuid
+    // (not the game's seeded sequence), so scenes edited in different sessions never share Uuids.
+    const core::Uuid SpawnUuid = ExplicitUuid.IsValid() ? ExplicitUuid : core::Uuid::NewRandom();
+    const world::EntityId Created = WorldRef.CreateEntityWithUuid(Name, SpawnUuid);
+    if (!Created.IsValid()) {
+        OutError =
+            std::format("an entity with uuid {} already exists; use entity.patch to change it", SpawnUuid.ToString());
+        return false;
+    }
 
     if (!Name.empty() || !Tag.empty()) {
         auto& NameEntry = WorldRef.AddOrReplace<world::NameComponent>(Created);
