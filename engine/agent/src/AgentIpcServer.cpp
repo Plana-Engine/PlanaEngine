@@ -15,6 +15,8 @@
 #include <thread>
 #include <vector>
 
+#include "JsonRpcErrorCodes.h"
+#include "SocketSubsystem.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -37,38 +39,6 @@ constexpr NativeSocket InvalidNativeSocket = -1;
 namespace plana::agent {
 
 namespace {
-
-#if defined(_WIN32)
-std::mutex WsaInitializeMutex;
-u32 WsaRefCount = 0;
-
-bool AcquireSocketSubsystem() {
-    std::scoped_lock Lock(WsaInitializeMutex);
-    if (WsaRefCount == 0) {
-        WSADATA WsaData{};
-        if (WSAStartup(MAKEWORD(2, 2), &WsaData) != 0) {
-            return false;
-        }
-    }
-    ++WsaRefCount;
-    return true;
-}
-
-void ReleaseSocketSubsystem() {
-    std::scoped_lock Lock(WsaInitializeMutex);
-    if (WsaRefCount > 0) {
-        --WsaRefCount;
-        if (WsaRefCount == 0) {
-            (void)WSACleanup();
-        }
-    }
-}
-#else
-bool AcquireSocketSubsystem() {
-    return true;
-}
-void ReleaseSocketSubsystem() {}
-#endif
 
 void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
     if (Socket == InvalidNativeSocket) {
@@ -426,7 +396,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     Impl->SocketSubsystemAcquired = true;
     Impl->Config = Config;
 
-    const u16 RequestedPort = (Config.Port != 0) ? Config.Port : Impl->OwnerRuntime.GetConfig().AgentIpcPort;
+    const u16 RequestedPort = Config.Port;
 
     Impl->ListenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (Impl->ListenSocket == InvalidNativeSocket) {
@@ -617,7 +587,7 @@ u32 AgentIpcServer::ProcessPendingRequests() {
                 nlohmann::json{
                     {"jsonrpc", "2.0"},
                     {"id", nullptr},
-                    {"error", {{"code", -32603}, {"message", Ex.what()}}},
+                    {"error", {{"code", RpcInternalError}, {"message", Ex.what()}}},
                 }
                     .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)
             );

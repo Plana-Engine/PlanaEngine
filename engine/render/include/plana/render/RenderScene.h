@@ -174,11 +174,11 @@ struct RenderReflectionProbe {
     u32 RecaptureCounter = 0;
 };
 
-// Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 // Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
 // MaterialBinaryDescription that replaces the cooked one while drawing. Texture references stay the cooked ones.
 using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
+// Immutable per-frame snapshot extracted during FrameStage::RenderSync.
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;

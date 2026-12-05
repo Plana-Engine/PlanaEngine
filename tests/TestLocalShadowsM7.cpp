@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -154,15 +155,13 @@ TEST_CASE("Point lights get six cube face tiles at half the spot tile edge", "[r
 }
 
 TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][lights][shadow]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow";
     Config.InitialScenePath = "engine://scenes/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -202,16 +201,13 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow][m7]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 spot shadow test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
@@ -253,5 +249,4 @@ TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

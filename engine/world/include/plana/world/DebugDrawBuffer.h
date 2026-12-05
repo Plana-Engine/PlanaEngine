@@ -14,7 +14,7 @@ struct DebugLineCommand {
     core::WorldPosition64 End{};
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
     bool DepthTest = true;
-    // 0 = persistent until Clear(), >= 1 = decrements after each RenderSync/AdvanceFrame.
+    // 0 = persistent until Clear(), >= 1 = decrements after each EndFrame().
     u32 RemainingFrames = 1;
 };
 

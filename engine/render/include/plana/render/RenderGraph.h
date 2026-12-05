@@ -114,9 +114,6 @@ public:
     [[nodiscard]] bool Compile();
     void Execute(rhi::CommandList& Command, const rhi::Device& RhiDevice) const;
 
-    [[nodiscard]] bool IsCompiled() const noexcept {
-        return Compiled;
-    }
     [[nodiscard]] std::span<const u32> GetScheduledPassOrder() const noexcept {
         return ScheduledPassOrder;
     }

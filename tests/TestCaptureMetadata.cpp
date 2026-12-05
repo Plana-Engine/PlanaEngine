@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/BuildInfo.h"
@@ -158,8 +159,7 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[rend
 }
 
 TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[agent][capture]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
         REQUIRE(Fixture.Start());
@@ -232,7 +232,6 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         );
         CHECK(Error.find("plana_capture") != std::string::npos);
     }
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[platform][capture]") {

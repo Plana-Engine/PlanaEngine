@@ -424,12 +424,14 @@ static_assert(sizeof(AudioHeaderBinaryDescription) == 32, "AudioHeaderBinaryDesc
 //   little-endian byte length followed by that many bytes of one Opus packet. Packet p decodes the encoded frames
 //   [p * FramesPerPacket, (p + 1) * FramesPerPacket); output frame f is encoded frame f + PreSkipSamples.
 // - ChunkAudioSeekTable: AudioSeekEntryBinaryDescription entries every PaudioSeekIntervalPackets packets, so a streamed
-//   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second
-//   (what a streaming reader keeps resident); the runtime loads whole files today, so no separate
-//   ChunkAudioPreloadHead is written.
+//   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second.
+//   The seek table, IsStreaming and PreloadHeadBytes are written for a future streaming reader; the runtime loads
+//   whole files and reads none of them, and no separate ChunkAudioPreloadHead is written.
 enum class AudioEncodingKind : u8 {
+    // Reserved values, never written or read.
     Pcm16 = 0,
     Adpcm = 1,
+    // The only encoding the cooker writes and the runtime plays.
     RawOpus = 2,
 };
 

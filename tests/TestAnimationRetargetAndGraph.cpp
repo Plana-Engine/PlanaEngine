@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
@@ -42,8 +43,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -299,7 +299,6 @@ TEST_CASE(
 
     Assets.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -308,8 +307,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-m5-rootmotion-agent";
@@ -716,7 +714,6 @@ TEST_CASE(
     );
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -725,8 +722,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const auto MakeConfig = [](const char* Name) {
         runtime::RuntimeConfig Config{};
@@ -810,5 +806,4 @@ TEST_CASE(
 
     Rebuilt.Shutdown();
     Reference.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

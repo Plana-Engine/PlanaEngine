@@ -7,6 +7,7 @@
 #include <numbers>
 #include <string>
 
+#include "TestConsoleSilence.h"
 #include "plana/core/Log.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
@@ -63,8 +64,7 @@ TEST_CASE("Light units: v2 scenes with lights need the migration script", "[worl
 }
 
 TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[runtime][lights]") {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
@@ -103,5 +103,4 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(2.0f));
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

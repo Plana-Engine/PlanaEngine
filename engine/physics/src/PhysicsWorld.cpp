@@ -4,9 +4,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 
 #include "PhysicsWorldInternal.h"
 #include "plana/asset/BuiltinPrimitives.h"
@@ -186,6 +188,105 @@ struct ColliderMeshGeometry {
     return Loaded;
 }
 
+// Logs a collider mesh fallback once per mesh path.
+void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
+    if (Sim.WarnedColliderMeshes.emplace(MeshPath).second) {
+        PLANA_LOG_WARN("Physics", "Collider mesh '{}' {}", MeshPath, Problem);
+    }
+}
+
+// Triangle mesh (static bodies) or convex hull of up to 256 sampled vertices for a mesh collider. Returns null,
+// after logging why, when the collider falls back to a box of Collider.HalfExtents.
+[[nodiscard]] JPH::RefConst<JPH::Shape> BuildMeshColliderShape(
+    JoltSimulationState& Sim,
+    const ColliderComponent& Collider,
+    const core::Vec3& AbsoluteScale,
+    BodyMotionKind MotionKind,
+    const SurfacePhysicsMaterial* MaterialPtr,
+    bool& OutMeshLoaded
+) {
+    ColliderMeshGeometry Geometry;
+    OutMeshLoaded = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath, Geometry);
+    if (!OutMeshLoaded) {
+        WarnColliderOnce(Sim, Collider.MeshAssetPath, "could not be loaded; using a box collider");
+        return {};
+    }
+    const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
+    if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
+        WarnColliderOnce(
+            Sim,
+            Collider.MeshAssetPath,
+            "is a StaticTriangleMesh on a moving body; using its convex hull"
+        );
+    }
+    if (WantsTriangleMesh && MotionKind == BodyMotionKind::Static && Geometry.Indices.size() >= 3) {
+        JPH::TriangleList Triangles;
+        const usize TriangleCount = Geometry.Indices.size() / 3u;
+        Triangles.reserve(TriangleCount);
+        usize SkippedTriangles = 0;
+        for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
+            const u32 Index0 = Geometry.Indices[TriangleIndex * 3u + 0u];
+            const u32 Index1 = Geometry.Indices[TriangleIndex * 3u + 1u];
+            const u32 Index2 = Geometry.Indices[TriangleIndex * 3u + 2u];
+            if (Index0 >= Geometry.Positions.size() || Index1 >= Geometry.Positions.size() ||
+                Index2 >= Geometry.Positions.size()) {
+                ++SkippedTriangles;
+                continue;
+            }
+            const core::Vec3 V0 = Geometry.Positions[Index0] * AbsoluteScale;
+            const core::Vec3 V1 = Geometry.Positions[Index1] * AbsoluteScale;
+            const core::Vec3 V2 = Geometry.Positions[Index2] * AbsoluteScale;
+            Triangles.emplace_back(
+                JPH::Float3(V0.x, V0.y, V0.z),
+                JPH::Float3(V1.x, V1.y, V1.z),
+                JPH::Float3(V2.x, V2.y, V2.z),
+                0u
+            );
+        }
+        if (SkippedTriangles > 0u) {
+            WarnColliderOnce(
+                Sim,
+                Collider.MeshAssetPath,
+                std::format("has {} triangles with out-of-range indices (skipped)", SkippedTriangles)
+            );
+        }
+        JPH::PhysicsMaterialList MaterialList;
+        MaterialList.push_back(MaterialPtr);
+        JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
+        auto Result = MeshSettings.Create();
+        if (!Result.IsValid()) {
+            WarnColliderOnce(
+                Sim,
+                Collider.MeshAssetPath,
+                std::format("failed as a triangle mesh ({}); using a box collider", Result.GetError().c_str())
+            );
+            return {};
+        }
+        return Result.Get();
+    }
+
+    JPH::Array<JPH::Vec3> HullPoints;
+    constexpr usize MaxSamples = 256u;
+    const usize VertexCount = Geometry.Positions.size();
+    const usize Step = std::max<usize>(1u, (VertexCount + MaxSamples - 1u) / MaxSamples);
+    HullPoints.reserve(std::min(VertexCount, MaxSamples));
+    for (usize VertexIndex = 0; VertexIndex < VertexCount && HullPoints.size() < MaxSamples; VertexIndex += Step) {
+        const core::Vec3 Position = Geometry.Positions[VertexIndex] * AbsoluteScale;
+        HullPoints.emplace_back(Position.x, Position.y, Position.z);
+    }
+    JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
+    auto Result = HullSettings.Create();
+    if (!Result.IsValid()) {
+        WarnColliderOnce(
+            Sim,
+            Collider.MeshAssetPath,
+            std::format("failed as a convex hull ({}); using a box collider", Result.GetError().c_str())
+        );
+        return {};
+    }
+    return Result.Get();
+}
+
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildJoltShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
@@ -243,59 +344,10 @@ struct ColliderMeshGeometry {
         }
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh: {
-            ColliderMeshGeometry Geometry;
-            const bool LoadedValidMesh = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath, Geometry);
-            if (LoadedValidMesh) {
-                const bool UseTriangleMesh = (Collider.Shape == ColliderShapeKind::StaticTriangleMesh) &&
-                    (MotionKind == BodyMotionKind::Static) && (Geometry.Indices.size() >= 3);
-                if (UseTriangleMesh) {
-                    JPH::TriangleList Triangles;
-                    const usize TriangleCount = Geometry.Indices.size() / 3u;
-                    Triangles.reserve(TriangleCount);
-                    for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
-                        const u32 Index0 = Geometry.Indices[TriangleIndex * 3u + 0u];
-                        const u32 Index1 = Geometry.Indices[TriangleIndex * 3u + 1u];
-                        const u32 Index2 = Geometry.Indices[TriangleIndex * 3u + 2u];
-                        if (Index0 >= Geometry.Positions.size() || Index1 >= Geometry.Positions.size() ||
-                            Index2 >= Geometry.Positions.size()) {
-                            continue;
-                        }
-                        const core::Vec3 V0 = Geometry.Positions[Index0] * AbsoluteScale;
-                        const core::Vec3 V1 = Geometry.Positions[Index1] * AbsoluteScale;
-                        const core::Vec3 V2 = Geometry.Positions[Index2] * AbsoluteScale;
-                        Triangles.emplace_back(
-                            JPH::Float3(V0.x, V0.y, V0.z),
-                            JPH::Float3(V1.x, V1.y, V1.z),
-                            JPH::Float3(V2.x, V2.y, V2.z),
-                            0u
-                        );
-                    }
-                    JPH::PhysicsMaterialList MaterialList;
-                    MaterialList.push_back(MaterialPtr);
-                    JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
-                    auto Result = MeshSettings.Create();
-                    if (Result.IsValid()) {
-                        BaseShape = Result.Get();
-                    }
-                } else {
-                    JPH::Array<JPH::Vec3> HullPoints;
-                    constexpr usize MaxSamples = 256u;
-                    const usize VertexCount = Geometry.Positions.size();
-                    const usize Step = std::max<usize>(1u, (VertexCount + MaxSamples - 1u) / MaxSamples);
-                    HullPoints.reserve(std::min(VertexCount, MaxSamples));
-                    for (usize VertexIndex = 0; VertexIndex < VertexCount && HullPoints.size() < MaxSamples;
-                         VertexIndex += Step) {
-                        const core::Vec3 Position = Geometry.Positions[VertexIndex] * AbsoluteScale;
-                        HullPoints.emplace_back(Position.x, Position.y, Position.z);
-                    }
-                    JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
-                    auto Result = HullSettings.Create();
-                    if (Result.IsValid()) {
-                        BaseShape = Result.Get();
-                    }
-                }
-            }
-            if (!LoadedValidMesh && !Collider.MeshAssetPath.empty() && OutUsedMeshAsset != nullptr) {
+            bool MeshLoaded = false;
+            BaseShape = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr, MeshLoaded);
+            // A mesh that did not load is tried again on the next tick (it may not be cooked yet).
+            if (!MeshLoaded && !Collider.MeshAssetPath.empty() && OutUsedMeshAsset != nullptr) {
                 *OutUsedMeshAsset = false;
             }
             break;
@@ -493,12 +545,12 @@ JPH::BodyID JoltSimulationState::FindBodyId(world::EntityId Entity) const noexce
     return Found->second.BodyId;
 }
 
-void JoltSimulationState::DestroyTrackedEntity(world::EntityId Entity, world::World* OptionalWorld) {
+void JoltSimulationState::DestroyTrackedEntity(world::EntityId Entity) {
     if (!Entity.IsValid()) {
         return;
     }
     DestroyTrackedRagdoll(*this, Entity);
-    DestroyTrackedCharacter(*this, Entity, OptionalWorld);
+    DestroyTrackedCharacter(*this, Entity);
     DestroyTrackedVehicle(*this, Entity);
     const u64 Key = Entity.Pack64();
     const auto Found = BodiesByEntity.find(Key);
@@ -645,9 +697,9 @@ void PhysicsWorld::BindWorldLifecycle(world::World& TargetWorld) {
         return;
     }
     Impl->WorldDestroyedSub = TargetWorld.SubscribeEntityDestroyed(
-        [this](world::World& SourceWorld, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
+        [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
             if (Impl && Impl->Sim) {
-                Impl->Sim->DestroyTrackedEntity(DestroyedEntity, &SourceWorld);
+                Impl->Sim->DestroyTrackedEntity(DestroyedEntity);
             }
         }
     );

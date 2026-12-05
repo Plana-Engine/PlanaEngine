@@ -1700,6 +1700,27 @@ u64 DevToolsSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
 }
 
+namespace {
+
+// Whole-string decimal parse; false for empty text, trailing characters or out-of-range values.
+template <typename IntType>
+[[nodiscard]] bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
+    if (Text.empty()) {
+        return false;
+    }
+    IntType Value{};
+    const auto* Begin = Text.data();
+    const auto* End = Text.data() + Text.size();
+    const auto [Ptr, ErrorCode] = std::from_chars(Begin, End, Value);
+    if (ErrorCode != std::errc{} || Ptr != End) {
+        return false;
+    }
+    OutValue = Value;
+    return true;
+}
+
+}  // namespace
+
 int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools";
@@ -1737,15 +1758,22 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
             Config.ContentRootDirectory = std::string(Args[++Index]);
         } else if (Arg == "--frames" && Index + 1 < Args.size()) {
             const std::string_view Value = Args[++Index];
-            u64 ParsedFrames = 0;
-            (void)std::from_chars(Value.data(), Value.data() + Value.size(), ParsedFrames);
-            Config.MaxFrames = ParsedFrames;
+            if (!ParseWholeNumber(Value, Config.MaxFrames)) {
+                std::cerr << "plana_devtools: --frames needs a whole number, got '" << Value << "'\n";
+                return 2;
+            }
         } else if (Arg == "--agent-port" && Index + 1 < Args.size()) {
             const std::string_view Value = Args[++Index];
             u16 Port = 0;
-            (void)std::from_chars(Value.data(), Value.data() + Value.size(), Port);
+            if (!ParseWholeNumber(Value, Port) || Port == 0) {
+                std::cerr << "plana_devtools: --agent-port needs a port number 1-65535, got '" << Value << "'\n";
+                return 2;
+            }
             Config.EnableAgentIpc = true;
             Config.AgentIpcPort = Port;
+        } else {
+            std::cerr << "plana_devtools: unknown argument or missing value: '" << Arg << "' (see --help)\n";
+            return 2;
         }
     }
 
@@ -1765,7 +1793,11 @@ int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Config.EnableAgentIpc) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
-        (void)IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort});
+        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort})) {
+            PLANA_LOG_ERROR("DevTools", "Could not start the agent server on port {}", Config.AgentIpcPort);
+            EngineRuntime.Shutdown();
+            return 1;
+        }
     }
 
     DevToolsSession Session;
