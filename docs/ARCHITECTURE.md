@@ -77,7 +77,6 @@ flowchart TD
         Core["plana::core<br/>(Memory / Job System / Math / Reflection / Log)"]
     end
 
-    Games --> Runtime
     Games --> Game
     Games -.->|"executable entry"| CLI
     CLI --> Runtime
@@ -139,14 +138,14 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*` |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
-| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M12–M19 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
@@ -257,7 +256,7 @@ flowchart TD
   - 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스가 소유**합니다(대상과 예외 목록은 AGENTS.md 규칙 `no-singletons`). 네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
-- **카메라 리그 (`plana::runtime` `CameraRigSystem`)** `[완료]`: 장르 중립 리그 두 개가 같은 `camera_tuning` 프로필을 씁니다. `ThirdPersonCamera`는 `Target`(선택 `Focus`)을 따라가는 스프링암으로 구 스윕으로 벽에 막히면 당겨지고 프로필 사이를 보간합니다. `FirstPersonCamera`는 `Target` 캐릭터의 눈 높이(`EyeOffsetM`)에 붙어 룩 입력으로 회전하고(피치 제한·감도·FOV는 프로필), 캐릭터의 `ReferenceYawRad`를 카메라 방향에 맞춰 이동이 시선 기준이 되게 합니다. 리그의 `LockMouse`가 켜져 있으면 창 모드에서 화면 클릭으로 마우스를 잠그고(그 클릭은 게임에 가지 않음, `Platform::SetMouseLocked`), 다른 창으로 전환하거나 최소화하면 풀립니다. `Esc`로는 풀지 않습니다(사용자 결정). 잠기지 않은 리그는 오른쪽 버튼 드래그로 봅니다.
+- **카메라 리그 (`plana::gameplay` `CameraRigSystem`)** `[완료]`: 장르 중립 리그 두 개가 같은 `camera_tuning` 프로필을 씁니다. `ThirdPersonCamera`는 `Target`(선택 `Focus`)을 따라가는 스프링암으로 구 스윕으로 벽에 막히면 당겨지고 프로필 사이를 보간합니다. `FirstPersonCamera`는 `Target` 캐릭터의 눈 높이(`EyeOffsetM`)에 붙어 룩 입력으로 회전하고(피치 제한·감도·FOV는 프로필), 캐릭터의 `ReferenceYawRad`를 카메라 방향에 맞춰 이동이 시선 기준이 되게 합니다. 리그의 `LockMouse`가 켜져 있으면 창 모드에서 화면 클릭으로 마우스를 잠그고(그 클릭은 게임에 가지 않음, `Platform::SetMouseLocked`), 다른 창으로 전환하거나 최소화하면 풀립니다. `Esc`로는 풀지 않습니다(사용자 결정). 잠기지 않은 리그는 오른쪽 버튼 드래그로 봅니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M19, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M19에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
   - **동기화 방식**: 목표는 많은 NPC와 플레이어가 함께 돌아다니는 오픈월드(GTA류)이므로, 모든 클라이언트가 같은 입력으로 같은 결과를 내야 하는 락스텝 대신 서버가 상태를 정하고 클라이언트에 복제하는 상태 동기화를 씁니다. 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지). 관심 영역(AOI) 선별 복제, 예측·보간 등 넷코드 자체는 M19에서 정합니다.

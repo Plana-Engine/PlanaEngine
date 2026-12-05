@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
-#include "plana/runtime/CameraRigSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -69,7 +69,7 @@ struct LauncherBalls {
 }
 
 // True when the camera rides on a character the local player controls, so it may read the local input.
-[[nodiscard]] bool IsLocalPlayerCamera(world::World& WorldRef, const runtime::FirstPersonCameraComponent& Camera) {
+[[nodiscard]] bool IsLocalPlayerCamera(world::World& WorldRef, const gameplay::FirstPersonCameraComponent& Camera) {
     const world::EntityId Character = WorldRef.Resolve(Camera.Target);
     if (!Character.IsValid()) {
         return false;
@@ -125,43 +125,42 @@ void FireProjectiles(gameplay::GameModuleContext& Context, const gameplay::GameS
     const bool FirePressed = Step.ResolvedInput->WasActionPressed(FireAction);
 
     std::vector<PendingShot> Shots;
-    WorldRef
-        .EachDeterministic<ProjectileLauncherComponent, runtime::FirstPersonCameraComponent, world::TransformComponent>(
-            [&](world::EntityId LauncherEntity,
-                ProjectileLauncherComponent& Launcher,
-                const runtime::FirstPersonCameraComponent& Camera,
-                const world::TransformComponent& CameraTransform) {
-                Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
-                if (!Launcher.Enabled || !Camera.Enabled || !FirePressed || Launcher.CooldownRemainingSec > 0.0f ||
-                    !IsLocalPlayerCamera(WorldRef, Camera)) {
-                    return;
-                }
-                const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
-                if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u &&
-                    Live->LiveCount >= Launcher.MaxLiveProjectiles) {
-                    if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
-                        Oldest->RemainingLifetimeSec = 0.0f;
-                    }
-                    WorldRef.QueueDestroyEntity(Live->Oldest);
-                }
+    WorldRef.EachDeterministic<
+        ProjectileLauncherComponent,
+        gameplay::FirstPersonCameraComponent,
+        world::TransformComponent>([&](world::EntityId LauncherEntity,
+                                       ProjectileLauncherComponent& Launcher,
+                                       const gameplay::FirstPersonCameraComponent& Camera,
+                                       const world::TransformComponent& CameraTransform) {
+        Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
+        if (!Launcher.Enabled || !Camera.Enabled || !FirePressed || Launcher.CooldownRemainingSec > 0.0f ||
+            !IsLocalPlayerCamera(WorldRef, Camera)) {
+            return;
+        }
+        const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
+        if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u && Live->LiveCount >= Launcher.MaxLiveProjectiles) {
+            if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
+                Oldest->RemainingLifetimeSec = 0.0f;
+            }
+            WorldRef.QueueDestroyEntity(Live->Oldest);
+        }
 
-                ++Launcher.ShotsFired;
-                Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-                Context.Particles.Burst(Launcher.MuzzleFlash);
-                const core::Vec3 Forward = CameraTransform.GetForward();
-                Shots.push_back(
-                    PendingShot{
-                        .Launcher = world::EntityRef{.Id = WorldRef.GetUuid(LauncherEntity), .Entity = LauncherEntity},
-                        .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
-                        .VelocityMps = Forward * Launcher.LaunchSpeedMps,
-                        .RadiusM = std::max(0.01f, Launcher.ProjectileRadiusM),
-                        .MassKg = std::max(0.01f, Launcher.ProjectileMassKg),
-                        .LifetimeSec = std::max(0.01f, Launcher.ProjectileLifetimeSec),
-                        .ShotNumber = Launcher.ShotsFired,
-                    }
-                );
+        ++Launcher.ShotsFired;
+        Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
+        Context.Particles.Burst(Launcher.MuzzleFlash);
+        const core::Vec3 Forward = CameraTransform.GetForward();
+        Shots.push_back(
+            PendingShot{
+                .Launcher = world::EntityRef{.Id = WorldRef.GetUuid(LauncherEntity), .Entity = LauncherEntity},
+                .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
+                .VelocityMps = Forward * Launcher.LaunchSpeedMps,
+                .RadiusM = std::max(0.01f, Launcher.ProjectileRadiusM),
+                .MassKg = std::max(0.01f, Launcher.ProjectileMassKg),
+                .LifetimeSec = std::max(0.01f, Launcher.ProjectileLifetimeSec),
+                .ShotNumber = Launcher.ShotsFired,
             }
         );
+    });
 
     for (const PendingShot& Shot : Shots) {
         SpawnBall(WorldRef, Shot);
