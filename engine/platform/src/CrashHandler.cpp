@@ -42,7 +42,7 @@
 
 #if defined(PLANA_COVERAGE)
 // gcov runtime: writes the coverage counters now. A crashing process never reaches the exit hook that normally does.
-// NOLINTNEXTLINE(readability-identifier-naming): name fixed by the gcov runtime.
+// NOLINTNEXTLINE(readability-identifier-naming,bugprone-reserved-identifier): name fixed by the gcov runtime.
 extern "C" void __gcov_dump();
 #endif
 
