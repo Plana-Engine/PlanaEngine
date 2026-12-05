@@ -89,6 +89,11 @@ struct WorldPosition64 {
     constexpr bool operator==(const WorldPosition64&) const noexcept = default;
 };
 
+// True when every component is a finite number (no NaN or infinity).
+[[nodiscard]] inline bool IsFiniteVec3(const Vec3& Vector) noexcept {
+    return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
+}
+
 // Unit quaternion, or identity for a zero-length / non-finite input.
 [[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
     if (!std::isfinite(Rotation.w) || !std::isfinite(Rotation.x) || !std::isfinite(Rotation.y) ||

@@ -172,7 +172,7 @@ std::string GetUsageText() {
            "  --agent-serve              Block and serve IPC requests until engine.quit\n"
            "  --connect-port <PORT>      Attach CLI/MCP client to running instance on <PORT>\n"
            "  --agent-token <TOKEN>      Token for --connect-port (default: PLANA_AGENT_TOKEN or the\n"
-           "                             instance's token file, written when its IPC server starts)\n"
+           "                             token file for that port, written when its IPC server starts)\n"
            "  --rpc <JSON>               Execute inline JSON-RPC command (repeatable)\n"
            "  --script <FILE.jsonl>      Execute newline-delimited JSON-RPC scenario script\n"
            "  --mcp                      Run Model Context Protocol (MCP) server over stdio\n"

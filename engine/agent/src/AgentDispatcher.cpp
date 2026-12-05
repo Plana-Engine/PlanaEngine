@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "JsonRpcErrorCodes.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/BuildInfo.h"
@@ -36,12 +37,6 @@ namespace plana::agent {
 
 namespace {
 
-constexpr int RpcParseError = -32700;
-constexpr int RpcInvalidRequest = -32600;
-constexpr int RpcMethodNotFound = -32601;
-constexpr int RpcInvalidParams = -32602;
-constexpr int RpcExecutionError = -32000;
-
 nlohmann::json MakeErrorResponse(const nlohmann::json& Id, int Code, std::string_view Message) {
     return nlohmann::json{
         {"jsonrpc", "2.0"},
@@ -62,44 +57,17 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
     };
 }
 
+// MCP tool names are the RPC method with its first '.' written as '_' ("entity_spawn" -> "entity.spawn",
+// "sim_set_speed" -> "sim.set_speed"); a name that already has a '.' is an RPC method.
 std::string NormalizeMethodName(std::string_view Name) {
-    // Map underscore MCP tool names (e.g. "entity_spawn") to canonical RPC names ("entity.spawn").
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 27> Aliases = {{
-        {"world_query", "world.query"},
-        {"subsystem_inspect", "subsystem.inspect"},
-        {"entity_spawn", "entity.spawn"},
-        {"entity_patch", "entity.patch"},
-        {"sim_step", "sim.step"},
-        {"render_capture", "render.capture"},
-        {"capture_read", "capture.read"},
-        {"capture_restore", "capture.restore"},
-        {"perf_snapshot", "perf.snapshot"},
-        {"scene_load", "scene.load"},
-        {"scene_save", "scene.save"},
-        {"scene_reload", "scene.reload"},
-        {"scene_clear", "scene.clear"},
-        {"tuning_get", "tuning.get"},
-        {"tuning_patch", "tuning.patch"},
-        {"debug_draw", "debug.draw"},
-        {"timeline_play", "timeline.play"},
-        {"timeline_pause", "timeline.pause"},
-        {"timeline_seek", "timeline.seek"},
-        {"timeline_inspect", "timeline.inspect"},
-        {"engine_quit", "engine.quit"},
-        {"engine_rebuild_restart", "engine.rebuild_restart"},
-        {"material_get", "material.get"},
-        {"material_patch", "material.patch"},
-        {"material_reset", "material.reset"},
-        {"log_read", "log.read"},
-        {"sim_set_speed", "sim.set_speed"},
-    }};
-
-    for (const auto& [Alias, Canonical] : Aliases) {
-        if (Name == Alias) {
-            return std::string(Canonical);
+    std::string Canonical(Name);
+    if (Canonical.find('.') == std::string::npos) {
+        const usize Underscore = Canonical.find('_');
+        if (Underscore != std::string::npos) {
+            Canonical[Underscore] = '.';
         }
     }
-    return std::string(Name);
+    return Canonical;
 }
 
 // Tells the undo journal what an entity.patch is about to change (after validation, before any mutation).
@@ -360,8 +328,11 @@ bool ValidateTransformParenting(
             OutError = "parent_uuid would make the entity its own ancestor (cycle)";
             return false;
         }
-        if (Depth > 8u) {
-            OutError = "parent_uuid chain is deeper than 8 levels (World::SyncTransforms stops there)";
+        if (Depth > world::World::MaxTransformParentDepth) {
+            OutError = std::format(
+                "parent_uuid chain is deeper than {} levels (World::SyncTransforms stops there)",
+                world::World::MaxTransformParentDepth
+            );
             return false;
         }
         const world::EntityId WalkEntity = TargetWorld.FindEntityByUuid(Walk);
@@ -614,6 +585,11 @@ bool AgentDispatcher::InvokeMethod(
 ) {
     const std::string Canonical = NormalizeMethodName(Method);
     OutErrorCode = RpcInvalidParams;
+    // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
+    if (!Params.is_object()) {
+        OutErrorMessage = std::format("{} params must be a JSON object", Canonical);
+        return false;
+    }
 
     if (Canonical == "world.query") {
         return HandleWorldQuery(Params, OutResult, OutErrorMessage);
@@ -856,10 +832,6 @@ bool AgentDispatcher::HandleSubsystemInspect(
     std::string Target = "all";
     if (Params.contains("subsystem") && !Params["subsystem"].is_null()) {
         if (!ReadOptionalString(Params, "subsystem", "all", Target, OutError)) {
-            return false;
-        }
-    } else if (Params.contains("target") && !Params["target"].is_null()) {
-        if (!ReadOptionalString(Params, "target", "all", Target, OutError)) {
             return false;
         }
     }
@@ -1667,7 +1639,10 @@ bool AgentDispatcher::HandleRenderCapture(
             render::CompareGoldenImage(Captured, GoldenImage, Thresholds, WantDiffImage ? &Heatmap : nullptr);
 
         if (WantDiffImage && Heatmap.IsValid()) {
-            (void)render::SavePng(DiffPath, Heatmap);
+            if (!render::SavePng(DiffPath, Heatmap)) {
+                OutError = std::format("Failed to write the golden diff image '{}'", DiffPath);
+                return false;
+            }
             OutResult["diff_output_path"] = DiffPath;
         }
         OutResult["golden_diff"] = Diff.ToJson();
@@ -1679,9 +1654,11 @@ bool AgentDispatcher::HandleRenderCapture(
     }
     if (IncludeBase64) {
         std::vector<u8> PngBytes;
-        if (render::EncodePng(Captured, CaptureMetadataText, PngBytes)) {
-            OutResult["png_base64"] = EncodeBase64(PngBytes);
+        if (!render::EncodePng(Captured, CaptureMetadataText, PngBytes)) {
+            OutError = "Failed to encode the capture as PNG for include_base64";
+            return false;
         }
+        OutResult["png_base64"] = EncodeBase64(PngBytes);
     }
 
     return true;
@@ -1766,7 +1743,7 @@ bool AgentDispatcher::ReadCaptureMetadataParam(
     nlohmann::json& OutMetadata,
     std::string& OutError
 ) {
-    if (!Params.is_object() || !Params.contains("path") || !Params["path"].is_string()) {
+    if (!Params.contains("path") || !Params["path"].is_string()) {
         OutError = "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')";
         return false;
     }
@@ -1908,9 +1885,8 @@ bool AgentDispatcher::HandleTimeline(
     world::World& WorldRef = TargetRuntime.GetWorld();
     // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};
-    const bool Explicit = Params.is_object() &&
-        ((Params.contains("uuid") && !Params["uuid"].is_null()) || Params.contains("entity_id") ||
-         (Params.contains("name") && !Params["name"].is_null()));
+    const bool Explicit = (Params.contains("uuid") && !Params["uuid"].is_null()) || Params.contains("entity_id") ||
+        (Params.contains("name") && !Params["name"].is_null());
     if (Explicit) {
         if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
             return false;
@@ -1930,7 +1906,7 @@ bool AgentDispatcher::HandleTimeline(
 
     if (Action == "seek") {
         f64 Sec = 0.0;
-        if (!Params.is_object() || !Params.contains("time_sec")) {
+        if (!Params.contains("time_sec")) {
             OutError = "timeline.seek requires 'time_sec'";
             return false;
         }
@@ -2000,7 +1976,7 @@ bool AgentDispatcher::HandleTimeline(
 
 bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     std::string Domain = "engine";
-    if (Params.is_object() && !ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
+    if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
         return false;
     }
     return TargetRuntime.GetTuningRegistry().InspectDomain(Domain, OutResult, OutError);
@@ -2011,11 +1987,6 @@ bool AgentDispatcher::HandleTuningPatch(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    if (!Params.is_object()) {
-        OutError = "tuning.patch params must be a JSON object";
-        return false;
-    }
-
     std::string Domain = "engine";
     if (Params.contains("domain") && !Params["domain"].is_null()) {
         if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
@@ -2023,13 +1994,19 @@ bool AgentDispatcher::HandleTuningPatch(
         }
     }
 
+    // Either {"domain": ..., "patch": {fields}} or the fields at the top level next to the optional "domain".
     nlohmann::json Payload = Params;
-    if (Payload.contains("domain")) {
-        if (Payload.contains("patch") && Payload["patch"].is_object()) {
-            Payload = Payload["patch"];
-        } else {
-            Payload.erase("domain");
+    Payload.erase("domain");
+    if (Payload.contains("patch")) {
+        if (!Payload["patch"].is_object()) {
+            OutError = "tuning.patch 'patch' must be a JSON object";
+            return false;
         }
+        if (Payload.size() != 1u) {
+            OutError = "tuning.patch takes either 'patch' or top-level fields, not both";
+            return false;
+        }
+        Payload = nlohmann::json(Payload["patch"]);
     }
 
     if (UndoJournal != nullptr) {
@@ -2044,10 +2021,6 @@ bool AgentDispatcher::HandleMaterial(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    if (!Params.is_object()) {
-        OutError = "material." + std::string(Action) + " params must be a JSON object";
-        return false;
-    }
     if (Action == "get") {
         std::string Target;
         if (!ReadOptionalString(Params, "target", {}, Target, OutError)) {
@@ -2093,7 +2066,10 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
         OutError = std::format("unknown min_level '{}' (trace, debug, info, warn, error, fatal)", LevelName);
         return false;
     }
-    Limit = std::clamp(Limit, 1u, 500u);
+    if (Limit < 1u || Limit > 500u) {
+        OutError = std::format("'limit' must be 1-500, got {}", Limit);
+        return false;
+    }
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.

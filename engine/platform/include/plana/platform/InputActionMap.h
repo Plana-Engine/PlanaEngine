@@ -29,7 +29,7 @@ struct GamepadCurveParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Unified input binding referencing either a legacy generic InputButton or a raw physical KeyCode.
+// Input binding referencing either a generic InputButton (keyboard and gamepad) or a raw physical KeyCode.
 struct InputBinding {
     InputButton Button = InputButton::Count;
     KeyCode Key = KeyCode::Count;

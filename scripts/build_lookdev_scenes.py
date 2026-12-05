@@ -264,7 +264,6 @@ def character(preset_index, model_key, idle_clip):
                 "clip_asset_path": idle_clip,
                 "current_time_sec": 0.0,
                 "enable_root_motion": False,
-                "idle_clip_path": idle_clip,
                 "looping": True,
                 "mode": "SingleClip",
                 "playback_speed": 1.0,

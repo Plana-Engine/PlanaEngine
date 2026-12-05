@@ -24,7 +24,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
 
-    static const core::TypeDescriptor Description =
+    static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
             .EnumField(
                 "MotionKind",
@@ -117,7 +117,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "Whether this rigid body participates in physics simulation"
             )
             .Build();
-    return Description;
+    return Descriptor;
 }
 
 const core::TypeDescriptor& ColliderComponent::DescribeType() {
@@ -130,7 +130,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
         {.Name = "StaticTriangleMesh", .Value = static_cast<i64>(ColliderShapeKind::StaticTriangleMesh)},
     }};
 
-    static const core::TypeDescriptor Description =
+    static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ColliderComponent>(
             "Collider",
             "Collision shape, SurfaceType material tag, and trigger sensor settings"
@@ -206,7 +206,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             )
             .Field("Enabled", &ColliderComponent::Enabled, core::FieldFlags::Default, "Enable collision shape")
             .Build();
-    return Description;
+    return Descriptor;
 }
 
 }  // namespace plana::physics

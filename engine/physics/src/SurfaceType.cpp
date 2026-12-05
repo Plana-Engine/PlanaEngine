@@ -77,7 +77,7 @@ std::span<const core::EnumEntry> GetSurfaceTypeEnumEntries() {
 }
 
 const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
-    static const core::TypeDescriptor Description =
+    static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SurfaceMaterialParams>(
             "SurfaceMaterialParams",
             "Physical friction, bounce, tire grip, and audio/VFX surface tags"
@@ -119,7 +119,7 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
                 "Particle and decal routing tag for VFX (planned)"
             )
             .Build();
-    return Description;
+    return Descriptor;
 }
 
 SurfaceMaterialTable::SurfaceMaterialTable() {
@@ -264,11 +264,11 @@ void SurfaceMaterialTable::Set(SurfaceType Type, SurfaceMaterialParams Params) {
 }
 
 nlohmann::json SurfaceMaterialTable::ToJson() const {
-    const core::TypeDescriptor& Description = SurfaceMaterialParams::DescribeType();
+    const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
     nlohmann::json SurfacesObject = nlohmann::json::object();
     for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
         const auto Type = static_cast<SurfaceType>(Index);
-        SurfacesObject[SurfaceTypeToString(Type)] = Description.SerializeToJson(&Entries[Index]);
+        SurfacesObject[SurfaceTypeToString(Type)] = Descriptor.SerializeToJson(&Entries[Index]);
     }
     return nlohmann::json{
         {"schema_version", 1},
@@ -295,7 +295,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         (PatchJson.contains("surfaces") && PatchJson["surfaces"].is_object()) ? PatchJson["surfaces"] : PatchJson;
 
     auto Staged = Entries;
-    const core::TypeDescriptor& Description = SurfaceMaterialParams::DescribeType();
+    const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
     for (auto It = MapObject.begin(); It != MapObject.end(); ++It) {
         if (It.key() == "schema_version") {
             continue;
@@ -311,7 +311,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(Type)];
         std::string FieldError;
-        if (!Description.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
+        if (!Descriptor.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
             OutError = std::format("surface '{}': {}", It.key(), FieldError);
             return false;
         }

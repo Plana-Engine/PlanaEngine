@@ -25,9 +25,11 @@ target_link_libraries(plana_runtime
     PUBLIC
         plana::core
         plana::platform
-        plana::asset
         plana::render
         plana::world
+    PRIVATE
+        plana::rhi
+        plana::asset
         plana::physics
         plana::anim
         plana::audio

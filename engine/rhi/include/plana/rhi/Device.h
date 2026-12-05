@@ -51,7 +51,6 @@ public:
 
     [[nodiscard]] u32 GetSwapchainWidth() const noexcept;
     [[nodiscard]] u32 GetSwapchainHeight() const noexcept;
-    [[nodiscard]] Format GetSwapchainFormat() const noexcept;
     [[nodiscard]] bool ResizeSwapchain(u32 Width, u32 Height);
 
     [[nodiscard]] BufferHandle CreateBuffer(const BufferDescription& Description);
@@ -71,7 +70,6 @@ public:
         usize SourceOffsetBytes = 0
     );
     [[nodiscard]] u64 GetBufferDeviceAddress(BufferHandle Handle) const noexcept;
-    [[nodiscard]] u64 GetBufferSize(BufferHandle Handle) const noexcept;
 
     [[nodiscard]] TextureHandle CreateTexture(const TextureDescription& Description);
     void DestroyTexture(TextureHandle Handle);
@@ -133,7 +131,6 @@ public:
     u32 CollectGarbage();
     [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
     [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
-    [[nodiscard]] u32 GetFreeBindlessBufferSlotCount() const noexcept;
 
     // Synchronous one-shot command buffer execution with fence & timeline semaphore tracking.
     [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction);
@@ -142,7 +139,6 @@ public:
     [[nodiscard]] bool BeginFrame(CommandList& OutCommand);
     [[nodiscard]] bool EndFrame(CommandList& Command);
     void CancelFrame() noexcept;
-    [[nodiscard]] bool IsFrameActive() const noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;
 
     void WaitIdle();

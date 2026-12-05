@@ -6,7 +6,9 @@
 #include <string>
 #include <string_view>
 
+#include "JsonRpcErrorCodes.h"
 #include "plana/agent/AgentIpcClient.h"
+#include "plana/core/BuildInfo.h"
 
 namespace plana::agent {
 
@@ -139,14 +141,14 @@ McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient)
 
 nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     if (!Message.is_object()) {
-        return MakeMcpError(nullptr, -32600, "Invalid JSON-RPC message");
+        return MakeMcpError(nullptr, RpcInvalidRequest, "Invalid JSON-RPC message");
     }
 
     const bool HasId = Message.contains("id");
     const nlohmann::json IdValue = HasId ? Message["id"] : nlohmann::json(nullptr);
 
     if (!Message.contains("method") || !Message["method"].is_string()) {
-        return HasId ? MakeMcpError(IdValue, -32600, "Missing 'method' string") : nlohmann::json{};
+        return HasId ? MakeMcpError(IdValue, RpcInvalidRequest, "Missing 'method' string") : nlohmann::json{};
     }
 
     const auto& Method = Message["method"].get_ref<const std::string&>();
@@ -178,7 +180,7 @@ nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     if (LocalDispatcher != nullptr) {
         return LocalDispatcher->ExecuteRequest(Message);
     }
-    return MakeMcpError(IdValue, -32601, std::format("Method '{}' not found", Method));
+    return MakeMcpError(IdValue, RpcMethodNotFound, std::format("Method '{}' not found", Method));
 }
 
 int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
@@ -189,7 +191,7 @@ int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
         const nlohmann::json Parsed = nlohmann::json::parse(RawPayload, nullptr, false);
         nlohmann::json Response;
         if (Parsed.is_discarded()) {
-            Response = MakeMcpError(nullptr, -32700, "JSON parse error");
+            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error");
         } else {
             Response = HandleMessage(Parsed);
         }
@@ -230,7 +232,7 @@ nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const
             {"serverInfo",
              {
                  {"name", "plana-engine"},
-                 {"version", "0.2.0"},
+                 {"version", std::string(core::GetBuildInfo().Commit)},
              }},
             {"instructions", std::string(AgentConventionText)},
         }
@@ -256,7 +258,7 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
 
 nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const nlohmann::json& Params) {
     if (!Params.contains("name") || !Params["name"].is_string()) {
-        return MakeMcpError(Id, -32602, "tools/call requires string parameter 'name'");
+        return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'name'");
     }
 
     const auto& ToolName = Params["name"].get_ref<const std::string&>();

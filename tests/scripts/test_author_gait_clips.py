@@ -60,7 +60,7 @@ class GaitClips(unittest.TestCase):
     def test_jumps_land_on_a_foot_with_knees_bending_forward(self) -> None:
         to_metres = self.mannequin.pelvis_height_m / jumps.STANDING_HIPS_NORMALIZED
         for clip in jumps.build_clips(self.mannequin):
-            lowest = 1.0
+            lowest = float("inf")
             for frame in clip["frames"]:
                 hips = [v * to_metres for v in frame["hips"]]
                 balls = []
@@ -68,7 +68,7 @@ class GaitClips(unittest.TestCase):
                     hip, thigh, shin, foot, _ = leg_segments(hips, frame["rotations"], self.mannequin, side)
                     balls.append(v_add(v_add(v_add(hip, thigh), shin), foot)[1])
                     self.assertGreater(thigh[2] * -shin[1] - shin[2] * -thigh[1], 0.0, f"{clip['name']} {side}")
-                lowest = min(balls)
+                lowest = min(lowest, *balls)
             self.assertAlmostEqual(lowest, self.mannequin.ball_height_m["left"], delta=0.05, msg=clip["name"])
 
 

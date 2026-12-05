@@ -13,10 +13,19 @@ target_include_directories(plana_devtools_lib
 
 target_link_libraries(plana_devtools_lib
     PUBLIC
+        plana::core
+        plana::platform
+        plana::world
         plana::runtime
-        plana::agent
     PRIVATE
         plana::compiler_options
+        plana::rhi
+        plana::asset
+        plana::render
+        plana::physics
+        plana::anim
+        plana::gameplay
+        plana::agent
         imgui::imgui
         SDL3::SDL3
 )

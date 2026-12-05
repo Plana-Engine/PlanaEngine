@@ -14,8 +14,8 @@ target_include_directories(plana_rhi
 target_link_libraries(plana_rhi
     PUBLIC
         plana::core
-        plana::platform
     PRIVATE
+        plana::platform
         Vulkan::Headers
         volk::volk_headers
         GPUOpen::VulkanMemoryAllocator

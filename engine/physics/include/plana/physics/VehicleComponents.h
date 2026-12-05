@@ -89,7 +89,6 @@ struct VehicleTuningParams {
     f32 FrontBrakeTorqueNm = 3800.0f;
     f32 RearBrakeTorqueNm = 2600.0f;
     f32 HandbrakeTorqueNm = 5400.0f;
-    f32 ParkedBrakeTorqueNm = 4000.0f;
     f32 FrontLongitudinalGrip = 1.55f;
     f32 RearLongitudinalGrip = 1.58f;
     f32 FrontLateralGrip = 1.68f;
@@ -156,7 +155,8 @@ struct VehicleComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Attaches a visual wheel entity to one of the 4 simulated wheels (0=FL, 1=FR, 2=RL, 3=RR) of a
+// Attaches a visual wheel entity to one of the 4 simulated wheels (0 = front right at -X, 1 = front left,
+// 2 = rear right, 3 = rear left) of a
 // VehicleComponent entity, updating its 64-bit TransformComponent every SyncToWorld.
 struct VehicleWheelVisualComponent {
     world::EntityRef Vehicle{};

@@ -11,10 +11,15 @@ target_include_directories(plana_cli_lib
 
 target_link_libraries(plana_cli_lib
     PUBLIC
+        plana::core
+        plana::render
         plana::runtime
-        plana::agent
     PRIVATE
         plana::compiler_options
+        plana::platform
+        plana::rhi
+        plana::gameplay
+        plana::agent
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 

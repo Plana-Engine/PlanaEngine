@@ -29,18 +29,22 @@ CubeVertexOutput VertexMain(CubeVertexInput Input) {
     return Output;
 }
 
+// Push.Flags bits, packed by PackDrawFlags in Renderer.cpp.
+static const uint DrawFlagSampleTexture = 1u;
+static const uint DrawFlagMultiplyPalette = 2u;
+
 [shader("fragment")]
 float4 FragmentMain(CubeVertexOutput Input) : SV_Target0 {
     float4 Tint = UnpackRgba8(Push.TintRgba8);
     float3 Albedo = Input.Color * Tint.rgb;
 
-    if ((Push.Flags & 1u) != 0u) {
+    if ((Push.Flags & DrawFlagSampleTexture) != 0u) {
         float4 Sampled =
             BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].Sample(Input.Uv);
         Albedo *= Sampled.rgb;
     }
 
-    if ((Push.Flags & 2u) != 0u) {
+    if ((Push.Flags & DrawFlagMultiplyPalette) != 0u) {
         float4 Palette = BindlessBuffers[NonUniformResourceIndex(Push.BindlessBufferIndex)][0];
         Albedo *= Palette.rgb;
     }
