@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -15,24 +16,19 @@ namespace plana::world {
 
 class World;
 
-// One live particle, in world space, with the size and color drawn at its spawn (the over-life multipliers apply on
-// top).
-struct Particle {
-    core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
-    f32 AgeSec = 0.0f;
-    f32 LifetimeSec = 1.0f;
-    f32 SizeM = 0.1f;
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
-};
-
-// The particles of one emitter of one effect instance.
-struct ParticleEmitterPool {
-    std::vector<Particle> Particles;
-    // Fraction of a particle carried to the next step by continuous emission.
+// Spawning of one emitter of one effect instance. The particles themselves live on the GPU (the renderer keeps
+// MaxParticles slots per RenderKey); this side only decides how many start each render frame.
+struct ParticleEmitterState {
+    // Names the emitter's particle slots in the renderer; a new key starts with no particles.
+    u64 RenderKey = 0;
+    // Fraction of a particle carried to the next frame by continuous emission.
     f32 SpawnCarry = 0.0f;
-    // Particles ever spawned by this pool (a key of the random stream, so every spawn draws new values).
+    // Particles ever spawned by this emitter (a key of the random stream, so every spawn draws new values).
     u64 SpawnedTotal = 0;
+    // Particles started this render frame (AdvanceFrame).
+    u32 FrameSpawnCount = 0;
+    // Live particles the renderer last counted (two or three frames old; 0 without graphics).
+    u32 LiveParticles = 0;
 };
 
 // One playing effect: on an entity (ParticleEffectComponent) or played once at a place (GameParticles::Play).
@@ -43,18 +39,26 @@ struct ParticleEffectInstance {
     // The loaded file the emitters were resolved from (a hot reload swaps it).
     std::shared_ptr<const ParticleEffectDescription> Source;
     std::vector<ParticleParameterOverride> Overrides;
-    // Emitters with the parameters applied, one pool each.
+    // Emitters with the parameters applied, one state each.
     std::vector<ParticleEmitterDescription> Emitters;
-    std::vector<ParticleEmitterPool> Pools;
-    // Where emission happens and the effect's +Z (an entity instance follows its entity every step).
+    std::vector<ParticleEmitterState> States;
+    // Where emission happens and the effect's +Z (an entity instance follows its entity every tick).
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     core::Vec3 Axis{0.0f, 0.0f, 1.0f};
+    // Game time since the instance started, and since it was detached.
     f32 AgeSec = 0.0f;
+    f32 DetachedAgeSec = 0.0f;
+    // Bursts of every emitter waiting for the next frame with time passing.
+    u32 PendingBursts = 0;
     bool OnEntity = false;
+    // Emits continuously (an entity's component is enabled; always true for a played effect, whose emitters stop at
+    // their DurationSec).
+    bool Enabled = true;
     // The entity (or its ParticleEffect component) is gone: the instance only lets its particles finish.
     bool Detached = false;
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
+    [[nodiscard]] u64 GetSpawnedTotal() const noexcept;
 };
 
 // An effect played once by game code: bursts at Position along Direction, then emits continuously for each emitter's
@@ -67,12 +71,22 @@ struct ParticlePlayRequest {
     std::vector<ParticleParameterOverride> Parameters;
 };
 
-// Simulates every particle effect (particles are not entities): effects on entities with a ParticleEffectComponent
-// and effects game code plays at a place. Stepped by the "world.particles" fixed-tick system; the render extraction
-// reads the instances. Particles are visual only: nothing in gameplay, physics or the network reads them, so the
-// instances are a cache outside the simulation state (dropping them only removes particles on screen; AGENTS.md rule
-// `ecs-state-placement`). Spawning is deterministic: the random stream depends only on the world seed, the tick, the
-// instance, the emitter and its spawn count.
+// Live particle count the renderer read back for one emitter (ParticleEmitterState::RenderKey).
+struct ParticleLiveCount {
+    u64 RenderKey = 0;
+    u32 LiveParticles = 0;
+};
+
+// Every particle effect (particles are not entities): effects on entities with a ParticleEffectComponent and effects
+// game code plays at a place. The particles themselves are simulated, sorted and drawn on the GPU in game time; this
+// class only keeps the instances and decides when and where particles start.
+//
+// Two steps: Step, in the "world.particles" fixed-tick system, picks up play and burst requests, follows the entities
+// and writes each component's LiveParticles. AdvanceFrame, once per rendered frame with that frame's game time (0
+// while paused), ages the instances, counts the particles each emitter starts this frame and drops finished
+// instances. Particles are visual only: nothing in gameplay, physics or the network reads them, so the instances are
+// a cache outside the simulation state that may change per rendered frame (AGENTS.md rules `ecs-state-placement`,
+// `multiplayer-ready`). Not deterministic across machines (the GPU and the frame rate decide the particles).
 class ParticleSimulation {
 public:
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
@@ -87,12 +101,20 @@ public:
     // Queues a played effect for the next Step. Missing or invalid files are logged and dropped there.
     void RequestPlay(ParticlePlayRequest Request);
 
-    // Ages and moves every particle by DeltaSec, removes dead ones, emits continuous and requested particles, picks up
-    // reloaded effect files, detaches instances whose entity is gone and writes each component's LiveParticles.
-    // DeltaSec <= 0 (paused) changes nothing and keeps the requests for the next step.
-    void Step(World& TargetWorld, f32 DeltaSec, u64 SimTick);
+    // Starts the requested played effects, follows every entity with a ParticleEffect, hands the requested bursts to
+    // their instances, picks up reloaded effect files, detaches instances whose entity is gone and writes each
+    // component's LiveParticles.
+    void Step(World& TargetWorld);
 
-    // Drops every particle and request (scene load). Loaded effect files stay.
+    // One rendered frame of FrameDeltaSec game time: counts the particles every emitter starts (continuous emission
+    // and pending bursts) and removes instances whose particles have all ended. FrameDeltaSec <= 0 (paused) starts
+    // nothing and keeps the bursts. Bumps GetFrameSerial.
+    void AdvanceFrame(f32 FrameDeltaSec);
+
+    // Counts the renderer read back (keys it does not list count 0).
+    void SetLiveParticleCounts(std::span<const ParticleLiveCount> Counts);
+
+    // Drops every instance and request (scene load). Loaded effect files stay.
     void Clear();
 
     [[nodiscard]] const std::map<core::Uuid, ParticleEffectInstance>& GetEntityInstances() const noexcept {
@@ -101,24 +123,33 @@ public:
     [[nodiscard]] const std::vector<ParticleEffectInstance>& GetPlayedInstances() const noexcept {
         return PlayedInstances;
     }
+    // Game time of the last AdvanceFrame and how many have run (the renderer simulates each frame once).
+    [[nodiscard]] f32 GetFrameDeltaSec() const noexcept {
+        return FrameDeltaSec;
+    }
+    [[nodiscard]] u64 GetFrameSerial() const noexcept {
+        return FrameSerial;
+    }
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    void ResolveInstance(ParticleEffectInstance& Instance, std::shared_ptr<const ParticleEffectDescription> Source);
+    void RefreshInstance(ParticleEffectInstance& Instance);
+
     ParticleEffectLibrary Effects;
     std::map<core::Uuid, ParticleEffectInstance> EntityInstances;
     std::vector<ParticleEffectInstance> PlayedInstances;
     std::vector<core::Uuid> PendingBursts;
     std::vector<ParticlePlayRequest> PendingPlays;
     u64 PlayedTotal = 0;
+    u64 RenderKeyTotal = 0;
+    u64 FrameSerial = 0;
+    f32 FrameDeltaSec = 0.0f;
 };
 
-// Linear RGBA color and diameter of a particle of Emitter at its current age (spawn values times the over-life
-// multipliers).
-[[nodiscard]] core::Vec4 EvaluateParticleColor(
-    const ParticleEmitterDescription& Emitter,
-    const Particle& Value
-) noexcept;
-[[nodiscard]] f32 EvaluateParticleSizeM(const ParticleEmitterDescription& Emitter, const Particle& Value) noexcept;
+// Seed of the random stream of the particles an emitter starts this frame (the GPU draws particle i of the frame from
+// this seed and i).
+[[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept;
 
 }  // namespace plana::world

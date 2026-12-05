@@ -555,8 +555,12 @@ bool ReadEmitter(
     }
     Emitter.Name = Value["name"].get<std::string>();
     if (Value.contains("max_particles")) {
-        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1) {
-            return Context.Fail(std::format("{}.max_particles", Where), "expected a whole number >= 1");
+        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1 ||
+            Value["max_particles"].get<i64>() > static_cast<i64>(ParticleEmitterMaxParticles)) {
+            return Context.Fail(
+                std::format("{}.max_particles", Where),
+                std::format("expected a whole number from 1 to {}", ParticleEmitterMaxParticles)
+            );
         }
         Emitter.MaxParticles = Value["max_particles"].get<u32>();
     }

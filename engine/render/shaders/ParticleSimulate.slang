@@ -1,0 +1,305 @@
+// GPU particle simulation (RenderScene::ParticleEmitters): every emitter owns `Capacity` slots of one persistent
+// state buffer. Each frame, in order (barriers between dispatches):
+//   SpawnMain: thread (i, emitter) starts particle i of the emitter's spawns this frame in slot
+//     SlotOffset + (SpawnStart + i) % Capacity (a full emitter replaces its oldest particle).
+//   UpdateMain: thread (i, emitter) ages, accelerates, drags and moves slot i by DeltaSec, then appends every live
+//     particle to the draw buffer (camera-relative sprite, GpuParticle in Particles.slang) with a sort key, and counts
+//     the live particles (stats word 0 = sprites appended, word 1 + emitter = live particles of that emitter).
+//   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending, so the
+//     farthest sprite comes first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
+// A slot whose age reached its lifetime is dead (a cleared slot is all zeros, so it starts dead). Particles are
+// visual only and not deterministic: random values hash the emitter's seed of this frame and the spawn index.
+
+import PbrCommon;
+
+struct ParticleSimulatePushConstants {
+    uint EmitterBufferBindless;
+    uint StateBufferBindless;
+    uint DrawBufferBindless;
+    uint SortKeyBufferBindless;
+    uint StatsBufferBindless;
+    uint EmitterCount;
+    uint SortCount;
+    // Bitonic block size (k) and compare distance (j) of SortStepMain / SortMergeMain.
+    uint SortBlockSize;
+    uint SortCompareDistance;
+    float DeltaSec;
+    uint Reserved0;
+    uint Reserved1;
+};
+
+// Matches GpuParticleEmitter in RendererGpuTypes.h (384 bytes).
+struct GpuParticleEmitter {
+    float4 AnchorAndDrag;           // xyz = slot anchor relative to the camera, w = drag per second
+    float4 SpawnOffsetAndRadius;    // xyz = spawn origin relative to the anchor, w = spawn sphere radius (m)
+    float4 AxisAndConeAngle;        // xyz = unit emission axis, w = cone half-angle (radians)
+    float4 SpeedAndLifetime;        // speed min/max (m/s), lifetime min/max (s)
+    float4 SizeAndEmissive;         // size min/max (m), pre-exposed emissive scale, unused
+    float4 ColorMin;
+    float4 ColorMax;
+    float4 Acceleration;            // xyz = m/s^2
+    uint4 Slots;                    // slot offset, capacity, first spawn slot, spawn count
+    uint4 Keys;                     // spawn seed, size key count, color key count, ParticleFlag* bits
+    float4 SizeKeys[4];             // (life fraction, scale) pairs, two per float4
+    float4 ColorKeyLifeFractions[2];
+    float4 ColorKeys[8];
+};
+
+// Matches GpuParticleState in RendererGpuTypes.h (48 bytes).
+struct GpuParticleState {
+    float4 OffsetAndAge;            // xyz = position relative to the emitter's anchor, w = age (s)
+    float4 VelocityAndLifetime;     // xyz = m/s, w = lifetime (s)
+    float4 SizeAndColorBlend;       // x = size at spawn (m), y = color blend between ColorMin and ColorMax
+};
+
+// Matches GpuParticle in Particles.slang.
+struct GpuParticle {
+    float4 PositionAndSize;
+    float4 Color;
+    float4 EmissiveAndFlags;
+};
+
+static const uint SortLocalSize = 1024u;
+
+[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleState> StateBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<uint2> SortKeyBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<uint> StatsBuffers[];
+
+[[vk::push_constant]] ConstantBuffer<ParticleSimulatePushConstants> Push;
+
+uint HashUint(uint Value) {
+    uint State = Value * 747796405u + 2891336453u;
+    uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+    return (Word >> 22u) ^ Word;
+}
+
+float NextRandom01(inout uint State) {
+    State = HashUint(State);
+    return float(State >> 8u) * (1.0 / 16777216.0);
+}
+
+float RandomInRange(inout uint State, float2 Range) {
+    float Blend = NextRandom01(State);
+    return Range.y > Range.x ? lerp(Range.x, Range.y, Blend) : Range.x;
+}
+
+// Uniform direction inside the cone of half-angle ConeHalfAngle around Axis.
+float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
+    float CosHalfAngle = cos(clamp(ConeHalfAngle, 0.0, Pi));
+    float CosTheta = 1.0 - NextRandom01(State) * (1.0 - CosHalfAngle);
+    float SinTheta = sqrt(max(0.0, 1.0 - CosTheta * CosTheta));
+    float Phi = NextRandom01(State) * 2.0 * Pi;
+    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 Tangent = normalize(cross(Helper, Axis));
+    float3 Bitangent = cross(Axis, Tangent);
+    return Axis * CosTheta + Tangent * (SinTheta * cos(Phi)) + Bitangent * (SinTheta * sin(Phi));
+}
+
+float EvaluateSizeCurve(GpuParticleEmitter Emitter, float LifeFraction) {
+    uint Count = Emitter.Keys.y;
+    if (Count == 0u) {
+        return 1.0;
+    }
+    float2 Previous = Emitter.SizeKeys[0].xy;
+    if (LifeFraction <= Previous.x) {
+        return Previous.y;
+    }
+    for (uint Index = 1u; Index < Count; ++Index) {
+        float4 Pair = Emitter.SizeKeys[Index / 2u];
+        float2 Next = (Index % 2u) == 0u ? Pair.xy : Pair.zw;
+        if (LifeFraction <= Next.x) {
+            float Blend = (LifeFraction - Previous.x) / max(Next.x - Previous.x, 1e-6);
+            return lerp(Previous.y, Next.y, Blend);
+        }
+        Previous = Next;
+    }
+    return Previous.y;
+}
+
+float4 EvaluateColorGradient(GpuParticleEmitter Emitter, float LifeFraction) {
+    uint Count = Emitter.Keys.z;
+    if (Count == 0u) {
+        return float4(1.0, 1.0, 1.0, 1.0);
+    }
+    float PreviousFraction = Emitter.ColorKeyLifeFractions[0].x;
+    float4 PreviousColor = Emitter.ColorKeys[0];
+    if (LifeFraction <= PreviousFraction) {
+        return PreviousColor;
+    }
+    for (uint Index = 1u; Index < Count; ++Index) {
+        float NextFraction = Emitter.ColorKeyLifeFractions[Index / 4u][Index % 4u];
+        float4 NextColor = Emitter.ColorKeys[Index];
+        if (LifeFraction <= NextFraction) {
+            float Blend = (LifeFraction - PreviousFraction) / max(NextFraction - PreviousFraction, 1e-6);
+            return lerp(PreviousColor, NextColor, Blend);
+        }
+        PreviousFraction = NextFraction;
+        PreviousColor = NextColor;
+    }
+    return PreviousColor;
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    uint EmitterIndex = DispatchThreadId.y;
+    if (EmitterIndex >= Push.EmitterCount) {
+        return;
+    }
+    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    uint SpawnIndex = DispatchThreadId.x;
+    uint Capacity = Emitter.Slots.y;
+    if (SpawnIndex >= Emitter.Slots.w || Capacity == 0u) {
+        return;
+    }
+    uint Random = HashUint(Emitter.Keys.x ^ HashUint(SpawnIndex));
+    float3 Direction = RandomConeDirection(Random, Emitter.AxisAndConeAngle.xyz, Emitter.AxisAndConeAngle.w);
+    float3 Offset = float3(0.0, 0.0, 0.0);
+    if (Emitter.SpawnOffsetAndRadius.w > 0.0) {
+        float3 SphereDirection = RandomConeDirection(Random, float3(0.0, 1.0, 0.0), Pi);
+        Offset = SphereDirection * (Emitter.SpawnOffsetAndRadius.w * pow(NextRandom01(Random), 1.0 / 3.0));
+    }
+    float Speed = max(RandomInRange(Random, Emitter.SpeedAndLifetime.xy), 0.0);
+    float Lifetime = max(RandomInRange(Random, Emitter.SpeedAndLifetime.zw), 0.01);
+    float Size = max(RandomInRange(Random, Emitter.SizeAndEmissive.xy), 0.0);
+    float ColorBlend = NextRandom01(Random);
+
+    GpuParticleState State;
+    State.OffsetAndAge = float4(Emitter.SpawnOffsetAndRadius.xyz + Offset, 0.0);
+    State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
+    State.SizeAndColorBlend = float4(Size, ColorBlend, 0.0, 0.0);
+    uint Slot = Emitter.Slots.x + (Emitter.Slots.z + SpawnIndex) % Capacity;
+    StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    uint EmitterIndex = DispatchThreadId.y;
+    if (EmitterIndex >= Push.EmitterCount) {
+        return;
+    }
+    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    if (DispatchThreadId.x >= Emitter.Slots.y) {
+        return;
+    }
+    uint Slot = Emitter.Slots.x + DispatchThreadId.x;
+    GpuParticleState State = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
+    float Lifetime = State.VelocityAndLifetime.w;
+    if (State.OffsetAndAge.w >= Lifetime) {
+        return;
+    }
+    float DeltaSec = Push.DeltaSec;
+    State.OffsetAndAge.w += DeltaSec;
+    float3 Velocity = State.VelocityAndLifetime.xyz + Emitter.Acceleration.xyz * DeltaSec;
+    Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+    State.VelocityAndLifetime.xyz = Velocity;
+    State.OffsetAndAge.xyz += Velocity * DeltaSec;
+    StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
+    if (State.OffsetAndAge.w >= Lifetime) {
+        return;
+    }
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + EmitterIndex], 1u);
+
+    float LifeFraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
+    float Size = max(State.SizeAndColorBlend.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
+    float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeAndColorBlend.y) *
+        EvaluateColorGradient(Emitter, LifeFraction);
+    if (!(Size > 0.0) || !(Color.a > 0.0)) {
+        return;
+    }
+    uint DrawIndex = 0u;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
+
+    float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
+    GpuParticle Particle;
+    Particle.PositionAndSize = float4(Position, Size);
+    Particle.Color = Color;
+    Particle.EmissiveAndFlags = float4(Color.rgb * Emitter.SizeAndEmissive.z, float(Emitter.Keys.w));
+    DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
+    // Ascending keys put the farthest first; a live key never equals the unused key.
+    uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u);
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
+        uint2(0xFFFFFFFEu - DistanceBits, DrawIndex);
+}
+
+groupshared uint2 SortShared[1024];
+
+void CompareAndSwapShared(uint Left, uint Right, bool Ascending) {
+    uint2 A = SortShared[Left];
+    uint2 B = SortShared[Right];
+    if ((A.x > B.x) == Ascending) {
+        SortShared[Left] = B;
+        SortShared[Right] = A;
+    }
+}
+
+// Index of the first element of pair Thread for compare distance Distance (the other is it + Distance).
+uint BitonicPairStart(uint Thread, uint Distance) {
+    return 2u * Thread - (Thread & (Distance - 1u));
+}
+
+// Sorts each block of 1024 pairs completely (bitonic block sizes 2..1024), alternating direction by block so the
+// global steps can merge them.
+[shader("compute")]
+[numthreads(512, 1, 1)]
+void SortLocalMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
+    uint Base = GroupId.x * SortLocalSize;
+    uint Thread = GroupThreadId.x;
+    SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
+    SortShared[Thread + 512u] =
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u];
+    for (uint BlockSize = 2u; BlockSize <= SortLocalSize; BlockSize <<= 1u) {
+        for (uint Distance = BlockSize >> 1u; Distance > 0u; Distance >>= 1u) {
+            GroupMemoryBarrierWithGroupSync();
+            uint Left = BitonicPairStart(Thread, Distance);
+            CompareAndSwapShared(Left, Left + Distance, ((Base + Left) & BlockSize) == 0u);
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u] =
+        SortShared[Thread + 512u];
+}
+
+// One global bitonic step (compare distance >= 1024) of block size SortBlockSize.
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    uint Thread = DispatchThreadId.x;
+    if (Thread >= Push.SortCount / 2u) {
+        return;
+    }
+    uint Distance = Push.SortCompareDistance;
+    uint Left = BitonicPairStart(Thread, Distance);
+    uint Right = Left + Distance;
+    bool Ascending = (Left & Push.SortBlockSize) == 0u;
+    uint2 A = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Left];
+    uint2 B = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Right];
+    if ((A.x > B.x) == Ascending) {
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Left] = B;
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Right] = A;
+    }
+}
+
+// The remaining steps (compare distances 512..1) of block size SortBlockSize inside each block of 1024 pairs.
+[shader("compute")]
+[numthreads(512, 1, 1)]
+void SortMergeMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
+    uint Base = GroupId.x * SortLocalSize;
+    uint Thread = GroupThreadId.x;
+    SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
+    SortShared[Thread + 512u] =
+        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u];
+    for (uint Distance = SortLocalSize >> 1u; Distance > 0u; Distance >>= 1u) {
+        GroupMemoryBarrierWithGroupSync();
+        uint Left = BitonicPairStart(Thread, Distance);
+        CompareAndSwapShared(Left, Left + Distance, ((Base + Left) & Push.SortBlockSize) == 0u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + 512u] =
+        SortShared[Thread + 512u];
+}

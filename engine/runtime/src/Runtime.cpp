@@ -913,6 +913,7 @@ bool Runtime::StepFrame() {
     const f64 FastForward = UseDeterministicDelta ? 1.0 : std::max(1.0, Self->PlaySpeed);
     const f64 SlowMotion = std::min(1.0, Self->PlaySpeed);
     const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec * FastForward);
+    f64 TickGameTimeSec = 0.0;
     for (u32 TickOffset = 0; TickOffset < StepResult.Ticks; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed.
@@ -966,6 +967,7 @@ bool Runtime::StepFrame() {
             (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
         }
         Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
+        TickGameTimeSec += EffectiveSimDeltaSec;
         Self->CurrentTick.SimSpeed = SimSpeed;
         Self->CurrentTick.RealTime = std::abs(SimSpeed - 1.0) < 1.0e-6 && FastForward <= 1.0;
         Self->CurrentTick.UseDeterministicDelta = UseDeterministicDelta;
@@ -1005,6 +1007,11 @@ bool Runtime::StepFrame() {
     if (StepResult.Ticks == 0 && Self->Config.DemoScene == render::DemoSceneKind::WorldScene) {
         Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDelta);
     }
+
+    // Particles move smoothly with the frame time at the play speed; while paused only single-stepped ticks move them.
+    Self->ParticleFrameDeltaSec = Self->SimulationPaused
+        ? TickGameTimeSec
+        : FrameDeltaSec * FastForward * SlowMotion * Self->Tuning.GetEngineParams().SimulationSpeedScale;
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;

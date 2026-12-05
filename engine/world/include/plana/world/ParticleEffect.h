@@ -22,12 +22,14 @@ namespace plana::world {
 // A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
 // list of modules in four stages (spawn, init, update, render), plus named parameters that a placement or a game call
 // can override. The modules are authoring sugar: the loader folds each emitter into one flat
-// ParticleEmitterDescription, so the simulation (CPU now, GPU later) runs the same fixed function for every emitter.
+// ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every emitter.
 // Format, module types and value forms: ARCHITECTURE "파티클".
 
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
 // Most keys of one `over_life` curve or `gradient`.
 inline constexpr u32 ParticleCurveMaxKeys = 8;
+// Largest `max_particles` of one emitter.
+inline constexpr u32 ParticleEmitterMaxParticles = 65536;
 
 enum class ParticleBlendMode : u8 {
     // Adds light (sparks, muzzle flashes, glows): order-independent, never darkens.
@@ -83,7 +85,7 @@ struct ParticleGradient {
 // One emitter folded from its modules. Defaults are what an emitter gets for a module it does not list.
 struct ParticleEmitterDescription {
     std::string Name;
-    // Live particles of one emitter of one effect instance never exceed this (new ones are skipped).
+    // Live particles of one emitter of one effect instance never exceed this (a new one replaces the oldest).
     u32 MaxParticles = 256;
 
     // spawn: continuous emission while the effect plays, particles of one burst (at Play and on every Burst), and how

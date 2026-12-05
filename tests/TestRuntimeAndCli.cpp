@@ -477,7 +477,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         }
     );
     CHECK(Systems.GetStageOrder(SystemStage::Animation) == Names{"anim.step", "world.particles"});
-    CHECK(Systems.GetStageOrder(SystemStage::RenderSync) == Names{"runtime.camera_focus", "runtime.render_extract"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::RenderSync) ==
+        Names{"runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
+    );
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
     REQUIRE(EngineRuntime.StepFrame());

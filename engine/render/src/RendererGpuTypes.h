@@ -392,19 +392,68 @@ struct GpuParticle {
 };
 static_assert(sizeof(GpuParticle) == 48, "GpuParticle must be 48 bytes");
 
-// GpuParticle.EmissiveAndFlags.w bits (stored as a float, keep in sync with Particles.slang).
-inline constexpr f32 ParticleFlagLit = 1.0f;
-inline constexpr f32 ParticleFlagAdditive = 2.0f;
+// GpuParticle.EmissiveAndFlags.w bits (stored as a float; GpuParticleEmitter.Keys[3] as a uint; keep in sync with
+// Particles.slang).
+inline constexpr u32 ParticleFlagLit = 1u;
+inline constexpr u32 ParticleFlagAdditive = 2u;
+
+// Matches GpuParticleEmitter in ParticleSimulate.slang (384 bytes): one RenderParticleEmitter of this frame.
+struct GpuParticleEmitter {
+    core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
+    core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
+    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, 1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
+    core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};  // speed min/max (m/s), lifetime min/max (s)
+    core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};  // size min/max (m), pre-exposed emissive scale, unused
+    core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 Acceleration{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = m/s^2
+    std::array<u32, 4> Slots{};  // slot offset, capacity, first spawn slot, spawn count
+    std::array<u32, 4> Keys{};  // spawn seed, size key count, color key count, ParticleFlag* bits
+    std::array<core::Vec4, 4> SizeKeys{};  // (life fraction, scale) pairs, two per Vec4
+    std::array<core::Vec4, 2> ColorKeyLifeFractions{};
+    std::array<core::Vec4, 8> ColorKeys{};
+};
+static_assert(sizeof(GpuParticleEmitter) == 384, "GpuParticleEmitter must be 384 bytes");
+
+// Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
+struct GpuParticleState {
+    core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 VelocityAndLifetime{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 SizeAndColorBlend{0.0f, 0.0f, 0.0f, 0.0f};
+};
+static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
+
+// Matches ParticleSimulatePushConstants in ParticleSimulate.slang.
+struct ParticleSimulatePushConstants {
+    u32 EmitterBufferBindless = 0;
+    u32 StateBufferBindless = 0;
+    u32 DrawBufferBindless = 0;
+    u32 SortKeyBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 EmitterCount = 0;
+    u32 SortCount = 0;
+    u32 SortBlockSize = 0;
+    u32 SortCompareDistance = 0;
+    f32 DeltaSec = 0.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(ParticleSimulatePushConstants) == 48, "ParticleSimulatePushConstants must be 48 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;
-    u32 ParticleBufferBindless = 0;
+    u32 DrawBufferBindless = 0;
     u32 DepthTextureBindless = 0;
-    u32 ParticleCount = 0;
+    u32 SlotCount = 0;
+    u32 SortKeyBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};
 };
+static_assert(sizeof(ParticlePushConstants) == 80, "ParticlePushConstants must be 80 bytes");
 
 struct TaaPushConstants {
     u32 CurrentHdrBindless = 0;
