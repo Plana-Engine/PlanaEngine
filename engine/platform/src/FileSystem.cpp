@@ -302,7 +302,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDirectory);
     if (CaptureRoot.empty()) {
         CaptureRoot =
-            SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "build" / "captures";
+            SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "scratch" / "captures";
     }
     Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
     // Read-only golden references so agents can verify captures with logical 'golden/<name>.png' paths.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Captures every look-dev preset x shot (x visualization mode) in one headless engine run (docs/LOOKDEV.md).
 
-    python scripts/lookdev_capture.py --label before            # -> build/lookdev/before/*.png + manifest.json
+    python scripts/lookdev_capture.py --label before            # -> scratch/lookdev/before/*.png + manifest.json
     python scripts/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
     python scripts/lookdev_capture.py --label after --patch toon '{"profiles":{"default":{...}}}'   # A/B a Tuning edit
     python scripts/lookdev_capture.py --label chisa --scene-dir engine://local/scenes/lookdev
@@ -141,7 +141,7 @@ def build_commands(args, content_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", default=None, help="output folder name under --out-root (default: git short rev)")
-    parser.add_argument("--out-root", default=os.path.join(ROOT, "build", "lookdev"))
+    parser.add_argument("--out-root", default=os.path.join(ROOT, "scratch", "lookdev"))
     parser.add_argument("--exe", default=None, help="plana executable (default: first built preset under build/)")
     parser.add_argument("--content-root", default=os.path.join(ROOT, "content"))
     parser.add_argument("--scene-dir", default="engine://scenes", help="folder holding lookdev_<preset>.scene.json")

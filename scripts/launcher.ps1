@@ -15,7 +15,7 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $BuildScript = Join-Path $PSScriptRoot "build.ps1"
 $ContentDir = Join-Path $RepoRoot "content"
-$LogDir = Join-Path $RepoRoot "build"
+$LogDir = Join-Path $RepoRoot "scratch\logs"
 $EngineOutLog = Join-Path $LogDir "engine_live.log"
 $EngineErrLog = Join-Path $LogDir "engine_live_err.log"
 
@@ -345,7 +345,8 @@ function Find-NextEnabledIndex {
 function Get-ItemsSignature {
     param([array]$Items)
     $AliveFlag = if (Test-EngineAlive) { "1" } else { "0" }
-    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)")
+    Receive-BuildCleanupWarning
+    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)`:$($Script:BuildCleanupWarning)")
     foreach ($Item in $Items) {
         $En = if (Test-ItemEnabled $Item) { "1" } else { "0" }
         $Parts += "$($Item.Id)=$En"
@@ -943,7 +944,7 @@ function Invoke-HeadlessCapturePreview {
     if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
         return
     }
-    $CaptureDir = Join-Path $RepoRoot "build\captures"
+    $CaptureDir = Join-Path $RepoRoot "scratch\captures"
     New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
     $OutPng = Join-Path $CaptureDir "sandbox_preview.png"
 
@@ -992,7 +993,7 @@ function Invoke-LiveIpcSpawnDemo {
     $Shape = @("sphere", "box")[(Get-Random -Minimum 0 -Maximum 2)]
     $EntityName = "Live" + $Shape + "_" + (Get-Random -Minimum 100 -Maximum 999)
 
-    $TmpScript = Join-Path $RepoRoot "build\launcher_ipc_spawn.jsonl"
+    $TmpScript = Join-Path $RepoRoot "scratch\launcher_ipc_spawn.jsonl"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TmpScript) | Out-Null
 
     $Lines = @(
@@ -1131,24 +1132,57 @@ $RenderSandboxControls = {
 # build/ leftovers (AGENTS.md rule `workflow`): scripts/clean_build.py lists finished worktrees, idle build folders and
 # old captures with sizes. The header warns when they pile up; menu [5] shows the list. Nothing is deleted
 # automatically: the person checks the list and removes what they want by hand.
-function Invoke-CleanBuildScript {
-    param([string[]]$Arguments = @())
+# Python command line that runs clean_build.py ($null when no Python is installed).
+function Get-CleanBuildCommand {
     foreach ($Name in @("py", "python")) {
         $Command = Get-Command $Name -ErrorAction SilentlyContinue
         if ($null -ne $Command) {
             $Prefix = if ($Name -eq "py") { @("-3") } else { @() }
-            return @(& $Command.Source @Prefix -B (Join-Path $PSScriptRoot "clean_build.py") @Arguments 2>$null)
+            return @{ Exe = $Command.Source; Args = @($Prefix + @("-B", (Join-Path $PSScriptRoot "clean_build.py"))) }
         }
     }
     return $null
 }
 
-function Update-BuildCleanupWarning {
-    $Script:BuildCleanupWarning = (@(Invoke-CleanBuildScript -Arguments @("--warn")) -join " ").Trim()
+function Invoke-CleanBuildScript {
+    param([string[]]$Arguments = @())
+    $Command = Get-CleanBuildCommand
+    if ($null -eq $Command) { return $null }
+    $CommandArgs = $Command.Args
+    return @(& $Command.Exe @CommandArgs @Arguments 2>$null)
+}
+
+# The --warn scan sums file sizes under build/ and can take a minute, so it runs in a hidden background process
+# while the menu is already on screen; Receive-BuildCleanupWarning picks up its line on the menu's idle tick.
+$Script:BuildCleanupWarning = ""
+$Script:BuildCleanupProcess = $null
+$Script:BuildCleanupOutput = ""
+function Start-BuildCleanupWarning {
+    if ($null -ne $Script:BuildCleanupProcess) { return }
+    $Command = Get-CleanBuildCommand
+    if ($null -eq $Command) { return }
+    try {
+        $Script:BuildCleanupOutput = [System.IO.Path]::GetTempFileName()
+        $QuotedArgs = @($Command.Args + @("--warn") | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } })
+        $Script:BuildCleanupProcess = Start-Process -FilePath $Command.Exe -ArgumentList $QuotedArgs `
+            -WorkingDirectory $RepoRoot -WindowStyle Hidden -RedirectStandardOutput $Script:BuildCleanupOutput -PassThru
+    } catch {
+        $Script:BuildCleanupProcess = $null
+    }
+}
+
+function Receive-BuildCleanupWarning {
+    if ($null -eq $Script:BuildCleanupProcess -or -not $Script:BuildCleanupProcess.HasExited) { return }
+    $Script:BuildCleanupProcess = $null
+    try {
+        $Script:BuildCleanupWarning = ((Get-Content -Encoding UTF8 -Path $Script:BuildCleanupOutput -ErrorAction Stop) -join " ").Trim()
+        Remove-Item -Path $Script:BuildCleanupOutput -ErrorAction SilentlyContinue
+    } catch {}
 }
 
 function Invoke-BuildCleanupMenu {
     Clear-Host
+    Write-Host "build 폴더를 살펴보는 중입니다. 1분쯤 걸릴 수 있습니다..." -ForegroundColor Cyan
     $Listing = Invoke-CleanBuildScript
     if ($null -eq $Listing) {
         Write-Host "Python을 찾지 못해 build 정리 목록을 만들 수 없습니다." -ForegroundColor Yellow
@@ -1157,7 +1191,7 @@ function Invoke-BuildCleanupMenu {
     }
     $Listing | ForEach-Object { Write-Host $_ }
     Write-Host "`n자동으로 지우지 않습니다. 목록을 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
-    Update-BuildCleanupWarning
+    Start-BuildCleanupWarning
     Wait-ForContinue
 }
 
@@ -1238,7 +1272,7 @@ if ($NonInteractive) {
 }
 
 Initialize-LogSessionFiles
-Update-BuildCleanupWarning
+Start-BuildCleanupWarning
 
 $CurrentSelectionIdx = 0
 

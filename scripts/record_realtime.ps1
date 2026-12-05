@@ -46,7 +46,7 @@ param(
     # Capture/output frame rate. 0 = the display's refresh rate.
     [double]$Fps = 0,
     [string]$Preset = "windows-release",
-    # Default: build/video/<scene name>_realtime.mp4 (the result JSON goes next to it).
+    # Default: scratch/video/<scene name>_realtime.mp4 (the result JSON goes next to it).
     [string]$Out = "",
     # Default: ffmpeg on PATH, then the copy ShareX installs.
     [string]$Ffmpeg = "",
@@ -55,7 +55,7 @@ param(
     # Engine sampling interval while recording.
     [int]$SampleMs = 250,
     [int]$AgentPort = 19787,
-    # Keep build/video/realtime_tmp (raw capture, raw audio, ffmpeg log) for debugging.
+    # Keep scratch/video/realtime_tmp (raw capture, raw audio, ffmpeg log) for debugging.
     [switch]$KeepTemp
 )
 
@@ -65,7 +65,7 @@ Push-Location $RepoRoot
 $Plana = $null
 $FfmpegProc = $null
 $Agent = $null
-$Work = Join-Path $RepoRoot "build\video\realtime_tmp"
+$Work = Join-Path $RepoRoot "scratch\video\realtime_tmp"
 
 function Write-Step([string]$Text) { Write-Host "[record_realtime] $Text" -ForegroundColor Cyan }
 
@@ -169,7 +169,7 @@ try {
     if ($Scene -notmatch '://' -and $Scene -notmatch '\.json$') { $Scene = "engine://scenes/$Scene.scene.json" }
     if ($Scene -notmatch '://' -and -not [IO.Path]::IsPathRooted($Scene)) { $Scene = [IO.Path]::GetFullPath((Join-Path $RepoRoot $Scene)) }
     $SceneName = [IO.Path]::GetFileName($Scene) -replace '\.scene\.json$', '' -replace '\.json$', ''
-    if (-not $Out) { $Out = "build\video\${SceneName}_realtime.mp4" }
+    if (-not $Out) { $Out = "scratch\video\${SceneName}_realtime.mp4" }
     $Out = [IO.Path]::GetFullPath((Join-Path $RepoRoot $Out))
     $ResultPath = [IO.Path]::ChangeExtension($Out, ".json")
     New-Item -ItemType Directory -Force (Split-Path -Parent $Out) | Out-Null
