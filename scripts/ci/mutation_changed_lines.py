@@ -129,8 +129,33 @@ def run(build_directory: Path, base: str) -> int:
     # No Vulkan driver: GPU tests skip instead of running on the software rasterizer once per mutant.
     environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
     environment.pop("PLANA_REQUIRE_GPU", None)
+    test_program = build_directory / "bin" / "plana_tests"
+    test_arguments = ["--filenames-as-tags", test_spec]
+    # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
+    # reads that from an LLVM profile of one plain run of the same tests.
+    profile_raw = build_directory / "mull.profraw"
+    profile_data = build_directory / "mull.profdata"
+    coverage_run = subprocess.run(
+        [str(test_program), *test_arguments],
+        cwd=build_directory / "tests",
+        env={**environment, "LLVM_PROFILE_FILE": str(profile_raw)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    print("Coverage run of the selected tests:", *coverage_run.stdout.splitlines()[-3:], sep="\n  ")
+    if coverage_run.returncode != 0:
+        print(coverage_run.stdout, coverage_run.stderr, sep="\n", file=sys.stderr)
+        print("error: the selected tests fail before any mutant is planted", file=sys.stderr)
+        return 1
+    subprocess.run(
+        ["llvm-profdata-19", "merge", "-sparse", str(profile_raw), "-o", str(profile_data)],
+        check=True,
+    )
     command = [
         "mull-runner",
+        "--coverage-info",
+        str(profile_data),
         "--reporters",
         "IDE",
         "--reporters",
@@ -138,10 +163,9 @@ def run(build_directory: Path, base: str) -> int:
         "--mutation-score-threshold",
         str(MIN_SCORE_PERCENT),
         "--no-test-output",
-        str(build_directory / "bin" / "plana_tests"),
+        str(test_program),
         "--",
-        "--filenames-as-tags",
-        test_spec,
+        *test_arguments,
     ]
     print("Mutated files:", *files, sep="\n  ")
     print("Test files:", *test_files, sep="\n  ")
