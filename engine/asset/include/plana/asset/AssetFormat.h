@@ -23,6 +23,9 @@ namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
 inline constexpr u32 AssetSchemaVersion = 1u;
+// cooked/asset_manifest.json format. 2: every key names its content root ("engine://models/<model>/mesh_0").
+// The cooker starts a new manifest over one of another version, and the engine does not load one.
+inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
 [[nodiscard]] constexpr u32 MakeFourCC(char C0, char C1, char C2, char C3) noexcept {

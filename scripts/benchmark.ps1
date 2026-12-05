@@ -88,7 +88,7 @@ function Get-PbrScenePath {
                 components = @{
                     Name = @{ name = "Colonnade_$IdCounter"; tag = "PbrColonnade" }
                     StaticMesh = @{
-                        mesh_asset_path = "pbr_test_kit"
+                        mesh_asset_path = "engine://models/pbr_test_kit"
                         material_override_path = ""
                         tint_color = @(1.0, 1.0, 1.0, 1.0)
                         uv_scale = @(1.0, 1.0)

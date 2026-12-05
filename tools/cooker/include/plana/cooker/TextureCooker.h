@@ -84,7 +84,7 @@ struct ImageCookSummary {
 };
 
 // Cooks one sRGB color image (with mips unless GenerateMipmaps is off) into OutputCookedDirectory under LogicalKey
-// (default "textures/<file stem>") and lists it in that folder's asset_manifest.json.
+// (default "engine://textures/<file stem>") and lists it in that folder's asset_manifest.json.
 [[nodiscard]] ImageCookSummary CookImageFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedDirectory,

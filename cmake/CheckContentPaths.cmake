@@ -54,7 +54,7 @@ list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/content/(local|coo
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/games/[^/]+/content/(local|cooked)/")
 
 # A quoted value that starts with a content folder name and ends in a file extension, with no root prefix.
-# Cooked asset keys ("pbr_test_kit/mesh_0") have no extension and are not file paths.
+# Cooked asset keys ("engine://models/pbr_test_kit/mesh_0") carry the prefix too; AssetManager refuses bare keys.
 set(BARE_PATH_REGEX "\"(config|models|motions|music|particles|prefabs|scenes|ui|local)/[^\"]*\\.[A-Za-z0-9]+\"")
 
 foreach(DATA_PATH IN LISTS CONTENT_DATA_FILES)

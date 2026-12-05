@@ -19,7 +19,7 @@ struct TimelineComponent {
     // empty (MMD scenes often ship the camera as a separate .vmd).
     std::string ClipPath;
     std::string CameraClipPath;
-    // Music: a cooked .paudio by its manifest key ("music/<name>") or a file path (.paudio, WAV, FLAC, MP3);
+    // Music: a cooked .paudio by its manifest key ("engine://music/<name>") or a file path (.paudio, WAV, FLAC, MP3);
     // empty = silent timeline that still runs on the audio clock.
     std::string AudioPath;
     // Audio time that maps to timeline time 0 (positive = the music starts before the motion; negative = the music

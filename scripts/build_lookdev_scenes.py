@@ -326,7 +326,7 @@ def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
                     "StaticMesh": {
                         "cast_shadows": True,
                         "material_override_path": "",
-                        "mesh_asset_path": "lookdev_kit",
+                        "mesh_asset_path": "engine://models/lookdev_kit",
                         "shading_override": "FromMaterial",
                         "tint_color": [1.0, 1.0, 1.0, 1.0],
                         "uv_scale": [1.0, 1.0],
@@ -349,12 +349,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--character",
-        default="vroid_sample_a",
+        default="engine://models/vroid_sample_a",
         help="cooked model key; <key>/avatar and <key>/skeleton must exist (default: %(default)s)",
     )
     parser.add_argument(
         "--idle-clip",
-        default="mpfb2_human/anim_Idle",
+        default="engine://models/mpfb2_human/anim_Idle",
         help="humanoid clip played in place; empty = bind pose (default: %(default)s)",
     )
     parser.add_argument(

@@ -998,6 +998,12 @@ VmdCookSummary CookVmdFile(
     const VmdCookOptions& Options
 ) {
     VmdCookSummary Summary{};
+    for (const std::string& Key : {Options.LogicalKey, Options.ModelPrefix}) {
+        if (!Key.empty() && !HasContentRoot(Key)) {
+            Summary.ErrorMessage = MissingContentRootError(Key);
+            return Summary;
+        }
+    }
     const std::filesystem::path VmdPath = Utf8ToPath(VmdPhysicalPath);
     const std::filesystem::path ModelPath = Utf8ToPath(ModelGltfPhysicalPath);
     const auto ReadAll = [](const std::filesystem::path& Path, std::string& Out) {
@@ -1041,7 +1047,8 @@ VmdCookSummary CookVmdFile(
         return Summary;
     }
 
-    Summary.LogicalKey = Options.LogicalKey.empty() ? ("motions/" + PathToUtf8(VmdPath.stem())) : Options.LogicalKey;
+    Summary.LogicalKey =
+        Options.LogicalKey.empty() ? ("engine://motions/" + PathToUtf8(VmdPath.stem())) : Options.LogicalKey;
     Summary.ContentHash = Cooked.ContentHash;
     Summary.DurationSec = Baked.Clip.DurationSec;
     Summary.CutTimes = Baked.Clip.CutTimes;
