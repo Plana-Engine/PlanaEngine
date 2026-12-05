@@ -747,11 +747,7 @@ TEST_CASE(
     PublishTable(Table.str());
 
     for (const std::string& Failure : Failures) {
-        ADD_FAILURE_AT(
-            std::format("{} (an intended change records new baselines with PLANA_UPDATE_MOTION_BASELINE=1)", Failure),
-            __FILE__,
-            __LINE__
-        );
+        FAIL_CHECK(Failure << " (an intended change records new baselines with PLANA_UPDATE_MOTION_BASELINE=1)");
     }
     CHECK(Failures.empty());
 }
