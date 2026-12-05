@@ -437,7 +437,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
     auto& Authored = World.AddOrReplace<anim::AnimatorComponent>(Dancer);
-    Authored.Mode = anim::AnimationPlaybackMode::LocomotionBlend;
+    Authored.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     Authored.ClipAssetPath = "test_timeline/idle";
     Authored.Looping = true;
     Authored.CurrentTimeSec = 0.25f;
@@ -453,7 +453,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     CHECK(Animator->ExternalTimeSec == GetTimeline(Engine, S).TimeSec);
     CHECK_FALSE(Animator->ExternalDriveActive);
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
-    CHECK(Animator->Mode == anim::AnimationPlaybackMode::LocomotionBlend);
+    CHECK(Animator->Mode == anim::AnimationPlaybackMode::AnimationGraph);
     CHECK(Animator->ClipAssetPath == "test_timeline/idle");
     CHECK(Animator->Looping);
     CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
@@ -461,7 +461,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveActive);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimationPlaybackMode::LocomotionBlend);
+    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimationPlaybackMode::AnimationGraph);
 
     Engine.Shutdown();
 }

@@ -11,17 +11,12 @@
 
 namespace plana::anim {
 
+// SingleClip plays ClipAssetPath (posed characters, timelines). AnimationGraph plays the profile AnimationGraphProfile
+// of the animation graph (content/config/humanoid_locomotion.animgraph.json): the blend space while Grounded, a state
+// clip otherwise.
 enum class AnimationPlaybackMode : u8 {
     SingleClip = 0,
-    LocomotionBlend = 1,
-    AnimationGraph = 2,
-};
-
-// How a change of LocomotionState blends: Inertialization plays the new state at once and fades out the offset to
-// the old pose (Inertialization.h); Crossfade blends from a frozen snapshot of the old pose over StateBlendDuration.
-enum class AnimationTransitionMode : u8 {
-    Inertialization = 0,
-    Crossfade = 1,
+    AnimationGraph = 1,
 };
 
 enum class LocomotionAnimationState : u8 {
@@ -50,16 +45,13 @@ struct SkeletalMeshComponent {
 };
 
 struct AnimatorComponent {
-    AnimationPlaybackMode Mode = AnimationPlaybackMode::LocomotionBlend;
+    AnimationPlaybackMode Mode = AnimationPlaybackMode::AnimationGraph;
     LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
 
     std::string AnimationGraphProfile = "default";
     std::string CustomStateName;
     std::string ClipAssetPath;
-    std::string IdleClipPath;
-    std::string WalkClipPath;
-    std::string RunClipPath;
-    std::string JumpClipPath;
+    // Played in CustomState when the graph profile has no state named CustomStateName.
     std::string OverrideClipPath;
 
     f32 PlaybackSpeed = 1.0f;
@@ -72,11 +64,8 @@ struct AnimatorComponent {
     core::Vec2 LocalMoveVelocity{0.0f, 0.0f};
     // Direction the character is asked to go, same frame, length 0 (no input) to 1. Telemetry (not saved).
     core::Vec2 LocalMoveIntent{0.0f, 0.0f};
-    f32 WalkReferenceSpeedMps = 2.4f;
-    f32 RunReferenceSpeedMps = 6.0f;
-    f32 StateBlendDuration = 0.18f;
-    AnimationTransitionMode TransitionMode = AnimationTransitionMode::Inertialization;
-    // Inertialization: the offset to the old pose halves every this many seconds (about 4 half-lives to vanish).
+    // A LocomotionState change plays the new state at once and fades out the offset to the old pose
+    // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
 
     // Upper-body masked / additive action layer name (defined in AnimationGraph JSON or direct clip path).

@@ -270,7 +270,10 @@ struct EntityAnimationRuntimeState {
     asset::HumanoidAvatarPtr Avatar;
 
     world::EntityId MasterPoseEntity{};
-    std::array<ClipLeaseSlot, 6> FixedClipLeases{};
+    ClipLeaseSlot SingleClipLease{};
+    ClipLeaseSlot OverrideClipLease{};
+    // Animator profile name already reported as missing from the animation graph (warn once per name).
+    std::string ReportedMissingProfile;
     std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
 
     std::vector<f32> LastBlendWeights2D;
@@ -331,11 +334,6 @@ struct EvaluationWorkItem {
     const AnimationGraphProfile* GraphProfile = nullptr;
 
     ResolvedClipRef SingleClip{};
-    ResolvedClipRef IdleClip{};
-    ResolvedClipRef WalkClip{};
-    ResolvedClipRef RunClip{};
-    ResolvedClipRef JumpClip{};
-    ResolvedClipRef OverrideClip{};
 
     std::vector<EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
@@ -1226,134 +1224,6 @@ void SampleAnimationGraphPose(
     }
 }
 
-// 1D walk/run LocomotionBlend (with cross-rig retargeting + snapshot fade) and the jump / custom state / generic state
-// clips.
-void SampleLocomotionBlendPose(
-    EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
-    bool& ExtractRootThisTick,
-    ResolvedClipRef& RootMotionClipRef,
-    f32& RootPreviousEvaluationTime,
-    f32& RootCurrentEvaluationTime,
-    bool& RootLooping,
-    bool& CheckStateOnFinish
-) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
-    EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    AnimatorComponent& Animation = *Item.Animator;
-
-    const f32 WalkDuration =
-        (Item.WalkClip.Clip && Item.WalkClip.Clip->DurationSec > 0.05f) ? Item.WalkClip.Clip->DurationSec : 1.0f;
-    const f32 RunDuration =
-        (Item.RunClip.Clip && Item.RunClip.Clip->DurationSec > 0.05f) ? Item.RunClip.Clip->DurationSec : 0.65f;
-    const f32 WalkRef = std::max(0.2f, Animation.WalkReferenceSpeedMps);
-    const f32 RunRef = std::max(WalkRef + 0.2f, Animation.RunReferenceSpeedMps);
-    const f32 RunRatio = std::clamp((Animation.LocomotionSpeedMps - WalkRef) / (RunRef - WalkRef), 0.0f, 1.0f);
-    const f32 EffectiveCycleDuration = glm::mix(WalkDuration, RunDuration, RunRatio);
-    if (EffectiveCycleDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
-        Animation.NormalizedPhase =
-            std::fmod(Animation.NormalizedPhase + (SafeDeltaSec / EffectiveCycleDuration), 1.0f);
-        if (Animation.NormalizedPhase < 0.0f) {
-            Animation.NormalizedPhase += 1.0f;
-        }
-    }
-
-    if (Item.ActiveStateClip.Clip && Run.ActiveState != LocomotionAnimationState::Grounded &&
-        Run.ActiveState != LocomotionAnimationState::Jumping) {
-        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
-        SampleResolvedClip(
-            Skeleton,
-            Item.ActiveStateClip,
-            Run.StateLocalTimeSec,
-            Item.ActiveStateLooping,
-            Run.LocalPoses,
-            Scratch,
-            &Scratch.ClipMorphScratch
-        );
-        if (Item.ActiveStateExtractsRootMotion) {
-            ExtractRootThisTick = true;
-        }
-        RootMotionClipRef = Item.ActiveStateClip;
-        RootPreviousEvaluationTime = PreviousStateTime;
-        RootCurrentEvaluationTime = Run.StateLocalTimeSec;
-        RootLooping = Item.ActiveStateLooping;
-        CheckStateOnFinish = !Item.ActiveStateLooping && !Item.ActiveStateOnFinish.empty();
-        State.LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
-    } else if (Run.ActiveState == LocomotionAnimationState::CustomState && Item.OverrideClip.Clip) {
-        SampleResolvedClip(
-            Skeleton,
-            Item.OverrideClip,
-            Animation.CurrentTimeSec,
-            true,
-            Run.LocalPoses,
-            Scratch,
-            &Scratch.ClipMorphScratch
-        );
-        State.LastActiveClipPath = Item.OverrideClip.Clip->LogicalPath;
-    } else if (Run.ActiveState == LocomotionAnimationState::Jumping && Item.JumpClip.Clip) {
-        SampleResolvedClip(
-            Skeleton,
-            Item.JumpClip,
-            Run.StateLocalTimeSec,
-            Animation.Looping,
-            Run.LocalPoses,
-            Scratch,
-            &Scratch.ClipMorphScratch
-        );
-        State.LastActiveClipPath = Item.JumpClip.Clip->LogicalPath;
-    } else {
-        const f32 Speed =
-            std::isfinite(Animation.LocomotionSpeedMps) ? std::max(0.0f, Animation.LocomotionSpeedMps) : 0.0f;
-        Item.ClipSpeedMps = (Item.WalkClip.Clip || Item.RunClip.Clip) ? std::min(Speed, RunRef) : 0.0f;
-        if (Speed <= 0.05f || (!Item.WalkClip.Clip && !Item.RunClip.Clip)) {
-            SampleResolvedClip(
-                Skeleton,
-                Item.IdleClip,
-                Animation.CurrentTimeSec,
-                true,
-                Run.LocalPoses,
-                Scratch,
-                &Scratch.ClipMorphScratch
-            );
-        } else if (Speed <= WalkRef) {
-            const f32 Alpha = std::clamp(Speed / WalkRef, 0.0f, 1.0f);
-            SampleResolvedClip(
-                Skeleton,
-                Item.IdleClip,
-                Animation.CurrentTimeSec,
-                true,
-                Scratch.PoseA,
-                Scratch,
-                &Scratch.ClipMorphScratch
-            );
-            if (Item.WalkClip.Clip) {
-                const f32 WalkTime = Animation.NormalizedPhase * Item.WalkClip.Clip->DurationSec;
-                SampleResolvedClip(Skeleton, Item.WalkClip, WalkTime, true, Scratch.PoseB, Scratch, nullptr);
-                BlendLocalPoses(Scratch.PoseA, Scratch.PoseB, Alpha, Run.LocalPoses);
-            } else {
-                Run.LocalPoses = Scratch.PoseA;
-            }
-        } else {
-            const f32 Alpha = std::clamp((Speed - WalkRef) / (RunRef - WalkRef), 0.0f, 1.0f);
-            if (Item.WalkClip.Clip) {
-                const f32 WalkTime = Animation.NormalizedPhase * Item.WalkClip.Clip->DurationSec;
-                SampleResolvedClip(Skeleton, Item.WalkClip, WalkTime, true, Scratch.PoseA, Scratch, nullptr);
-            } else {
-                InitializeBindPose(Skeleton, Scratch.PoseA);
-            }
-            if (Item.RunClip.Clip) {
-                const f32 RunTime = Animation.NormalizedPhase * Item.RunClip.Clip->DurationSec;
-                SampleResolvedClip(Skeleton, Item.RunClip, RunTime, true, Scratch.PoseB, Scratch, nullptr);
-            } else {
-                Scratch.PoseB = Scratch.PoseA;
-            }
-            BlendLocalPoses(Scratch.PoseA, Scratch.PoseB, Alpha, Run.LocalPoses);
-        }
-    }
-}
-
 // Extracts root motion translation + yaw deltas on Hips and locks the horizontal offset out of the visual pose.
 void ExtractRootMotion(
     EvaluationWorkItem& Item,
@@ -1987,45 +1857,31 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     }
 }
 
-// Samples the base pose for the active state, then root motion, state crossfade, upper-body layer, MMD rig and IK.
-// Blends a LocomotionState change: Inertialization fades the offset from the pose last shown (FrozenTransitionPose)
-// to the new state's pose; Crossfade blends from FrozenTransitionPose over StateBlendDuration.
+// Blends a LocomotionState change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
+// to the new state's pose.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationWorkerScratch& Scratch = WorkerScratch;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
 
-    if (Animation.TransitionMode == AnimationTransitionMode::Inertialization) {
-        if (Run.PendingInertialization) {
-            BeginPoseInertialization(
-                Run.FrozenTransitionPose,
-                Run.PreviousLocalPoses,
-                Run.LocalPoses,
-                SafeDeltaSec,
-                Run.Inertialization
-            );
-            Run.PreviousLocalPoses = Run.FrozenTransitionPose;
-            Run.PendingInertialization = false;
-        }
-        const f32 HalfLifeSec = (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr)
-            ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
-            : Animation.TransitionHalfLifeSec;
-        StepPoseInertialization(Run.Inertialization, std::max(0.0f, HalfLifeSec), SafeDeltaSec);
-        ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
-        return;
+    if (Run.PendingInertialization) {
+        BeginPoseInertialization(
+            Run.FrozenTransitionPose,
+            Run.PreviousLocalPoses,
+            Run.LocalPoses,
+            SafeDeltaSec,
+            Run.Inertialization
+        );
+        Run.PreviousLocalPoses = Run.FrozenTransitionPose;
+        Run.PendingInertialization = false;
     }
-
-    Run.PendingInertialization = false;
-    Run.Inertialization.Active = false;
-    const f32 BlendDuration = std::max(0.0f, Animation.StateBlendDuration);
-    if (!Run.FrozenTransitionPose.empty() && Run.FrozenTransitionPose.size() == Run.LocalPoses.size() &&
-        BlendDuration > 1e-4f && Run.StateTransitionElapsed < BlendDuration) {
-        const f32 CrossAlpha = std::clamp(Run.StateTransitionElapsed / BlendDuration, 0.0f, 1.0f);
-        BlendLocalPoses(Run.FrozenTransitionPose, Run.LocalPoses, CrossAlpha, Scratch.PoseD);
-        Run.LocalPoses.swap(Scratch.PoseD);
-    }
+    const f32 HalfLifeSec = (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr)
+        ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
+        : Animation.TransitionHalfLifeSec;
+    StepPoseInertialization(Run.Inertialization, std::max(0.0f, HalfLifeSec), SafeDeltaSec);
+    ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
 }
 
+// Samples the base pose for the active state, then root motion, the state transition, upper-body layer, MMD rig and IK.
 void EvaluateAnimatedPose(
     EvaluationWorkItem& Item,
     f32 SafeDeltaSec,
@@ -2070,7 +1926,7 @@ void EvaluateAnimatedPose(
         if (Item.SingleClip.Clip) {
             State.LastActiveClipPath = Item.SingleClip.Clip->LogicalPath;
         }
-    } else if (Animation.Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr) {
+    } else if (Item.GraphProfile != nullptr) {
         SampleAnimationGraphPose(
             Item,
             SafeDeltaSec,
@@ -2083,16 +1939,8 @@ void EvaluateAnimatedPose(
             CheckStateOnFinish
         );
     } else {
-        SampleLocomotionBlendPose(
-            Item,
-            SafeDeltaSec,
-            ExtractRootThisTick,
-            RootMotionClipRef,
-            RootPreviousEvaluationTime,
-            RootCurrentEvaluationTime,
-            RootLooping,
-            CheckStateOnFinish
-        );
+        // No animation graph loaded: hold the bind pose (the missing profile is reported when resolving clips).
+        InitializeBindPose(Skeleton, Run.LocalPoses);
     }
 
     // Extract Root Motion translation + yaw deltas on Hips & lock horizontal offset out of visual pose!
@@ -2151,7 +1999,7 @@ void EvaluateAnimatedPose(
     ApplyLookAtAndHandIk(Item);
 }
 
-// Advances the animator clock, tracks locomotion state changes (snapshotting the pose for the crossfade) and
+// Advances the animator clock, tracks locomotion state changes (snapshotting the pose the transition starts from) and
 // evaluates the pose; a settled ragdoll state only refreshes the matrices.
 void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch;
@@ -2186,17 +2034,15 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     }
     const f32 PreviousNormalizedPhase = Animation.NormalizedPhase;
 
-    // Snapshot current pose whenever LocomotionState changes (prevents 3-way crossfade snaps
-    // and seamlessly blends out of settled Ragdoll into GetUpFront/GetUpBack!).
+    // Snapshot the shown pose whenever LocomotionState changes: the transition fades from it (also out of a settled
+    // ragdoll into GetUpFront / GetUpBack).
     if (!Run.StateInitialized) {
         Run.ActiveState = Animation.LocomotionState;
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
             ? Animation.CustomStateName
             : std::string{};
-        Run.StateTransitionElapsed = 10.0f;
         Run.StateLocalTimeSec = 0.0f;
         Run.StateInitialized = true;
-        Run.HasPreviousRootSample = false;
     } else if (
         Animation.LocomotionState != Run.ActiveState ||
         (Animation.LocomotionState == LocomotionAnimationState::CustomState &&
@@ -2215,11 +2061,8 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
         Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
             ? Animation.CustomStateName
             : std::string{};
-        Run.StateTransitionElapsed = 0.0f;
         Run.StateLocalTimeSec = StartSec;
-        Run.HasPreviousRootSample = false;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
-        Run.StateTransitionElapsed += DeltaSec;
         Run.StateLocalTimeSec += SafeDeltaSec;
     }
     if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
@@ -2415,6 +2258,33 @@ void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
 
     StepItemSpringBones(Item, HoldRagdollPose);
     EvaluateMorphsAndExpressions(Item);
+}
+
+// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
+// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
+void ReportMissingGraphProfile(
+    const AnimationGraphStore& Graphs,
+    const AnimatorComponent& Animator,
+    world::EntityId Entity,
+    EntityAnimationRuntimeState& State
+) {
+    if (Animator.Mode != AnimationPlaybackMode::AnimationGraph || Graphs.HasProfile(Animator.AnimationGraphProfile)) {
+        State.ReportedMissingProfile.clear();
+        return;
+    }
+    if (State.ReportedMissingProfile == Animator.AnimationGraphProfile) {
+        return;
+    }
+    State.ReportedMissingProfile = Animator.AnimationGraphProfile;
+    PLANA_LOG_WARN(
+        "Animation",
+        "Entity {}:{} asks for animation graph profile '{}', which is not loaded; {}",
+        Entity.Index,
+        Entity.Generation,
+        Animator.AnimationGraphProfile,
+        Graphs.FindProfile(Animator.AnimationGraphProfile) != nullptr ? "playing the default profile"
+                                                                      : "holding the bind pose (no graph loaded)"
+    );
 }
 
 void CacheHumanoidJointIndices(
@@ -3110,13 +2980,13 @@ void AnimationSystem::Step(
             if (Animator->Mode == AnimationPlaybackMode::SingleClip) {
                 Item.SingleClip = Impl->ResolveClipWithRetarget(
                     Assets,
-                    State.FixedClipLeases[0],
+                    State.SingleClipLease,
                     Animator->ClipAssetPath,
                     *SkeletonPtr,
                     State.Avatar.get(),
                     WaitForAssets
                 );
-            } else if (Animator->Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr) {
+            } else if (Item.GraphProfile != nullptr) {
                 Item.GraphSamples2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
                 for (const BlendSpaceSample2D& Sample : Item.GraphProfile->LocomotionSamples2D) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[Sample.ClipPath];
@@ -3174,7 +3044,7 @@ void AnimationSystem::Step(
                     ) {
                         Item.ActiveStateClip = Impl->ResolveClipWithRetarget(
                             Assets,
-                            State.FixedClipLeases[5],
+                            State.OverrideClipLease,
                             Animator->OverrideClipPath,
                             *SkeletonPtr,
                             State.Avatar.get(),
@@ -3184,75 +3054,8 @@ void AnimationSystem::Step(
                         Item.ActiveStateExtractsRootMotion = false;
                     }
                 }
-            } else {
-                Item.IdleClip = Impl->ResolveClipWithRetarget(
-                    Assets,
-                    State.FixedClipLeases[1],
-                    Animator->IdleClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
-                Item.WalkClip = Impl->ResolveClipWithRetarget(
-                    Assets,
-                    State.FixedClipLeases[2],
-                    Animator->WalkClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
-                Item.RunClip = Impl->ResolveClipWithRetarget(
-                    Assets,
-                    State.FixedClipLeases[3],
-                    Animator->RunClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
-                Item.JumpClip = Impl->ResolveClipWithRetarget(
-                    Assets,
-                    State.FixedClipLeases[4],
-                    Animator->JumpClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
-                Item.OverrideClip = Impl->ResolveClipWithRetarget(
-                    Assets,
-                    State.FixedClipLeases[5],
-                    Animator->OverrideClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
-
-                if (Item.GraphProfile != nullptr && Animator->LocomotionState != LocomotionAnimationState::Grounded &&
-                    Animator->LocomotionState != LocomotionAnimationState::Jumping) {
-                    const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
-                                            !Animator->CustomStateName.empty())
-                        ? Animator->CustomStateName.c_str()
-                        : LocomotionAnimationStateToKey(Animator->LocomotionState);
-                    if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
-                        StIt != Item.GraphProfile->StateClips.end()) {
-                        ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
-                        Item.ActiveStateClip = Impl->ResolveClipWithRetarget(
-                            Assets,
-                            Slot,
-                            StIt->second.ClipPath,
-                            *SkeletonPtr,
-                            State.Avatar.get(),
-                            WaitForAssets
-                        );
-                        Item.ActiveStateLooping = StIt->second.Looping;
-                        Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
-                        Item.ActiveStateOnFinish = StIt->second.OnFinishState;
-                        if (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
-                            !Item.OverrideClip.Clip) {
-                            Item.OverrideClip = Item.ActiveStateClip;
-                        }
-                    }
-                }
             }
+            ReportMissingGraphProfile(Impl->Graphs, *Animator, Item.Entity, State);
 
             // Resolve optional Upper-Body layer clip (from GraphProfile or direct clip path).
             if (!Animator->UpperBodyAction.empty() && Animator->UpperBodyWeight > 1e-3f) {
@@ -3682,23 +3485,14 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
     const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
-        const f32 BlendDuration = (Animator != nullptr) ? std::max(0.0f, Animator->StateBlendDuration) : 0.0f;
-        const f32 TransitionProgress =
-            (BlendDuration > 1e-4f) ? std::clamp(Run->StateTransitionElapsed / BlendDuration, 0.0f, 1.0f) : 1.0f;
-
         Out["active_state"] = LocomotionAnimationStateToKey(Run->ActiveState);
         Out["active_custom_state"] = Run->ActiveCustomStateName;
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
-        Out["transition_elapsed_sec"] = Run->StateTransitionElapsed;
-        Out["transition_progress"] = TransitionProgress;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
-        Out["transition_mode"] = (Animator != nullptr && Animator->TransitionMode == AnimationTransitionMode::Crossfade)
-            ? "Crossfade"
-            : "Inertialization";
         Out["inertialization_active"] = Run->Inertialization.Active;
         Out["locomotion"] = {
             {"left_foot_locked", Run->Locomotion.LeftFoot.Locked},

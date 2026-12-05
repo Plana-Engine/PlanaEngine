@@ -85,13 +85,8 @@ namespace {
 }  // namespace
 
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 2> TransitionOptions = {{
-        {.Name = "Inertialization", .Value = static_cast<i64>(AnimationTransitionMode::Inertialization)},
-        {.Name = "Crossfade", .Value = static_cast<i64>(AnimationTransitionMode::Crossfade)},
-    }};
-    static const std::array<core::EnumEntry, 3> ModeOptions = {{
+    static const std::array<core::EnumEntry, 2> ModeOptions = {{
         {.Name = "SingleClip", .Value = static_cast<i64>(AnimationPlaybackMode::SingleClip)},
-        {.Name = "LocomotionBlend", .Value = static_cast<i64>(AnimationPlaybackMode::LocomotionBlend)},
         {.Name = "AnimationGraph", .Value = static_cast<i64>(AnimationPlaybackMode::AnimationGraph)},
     }};
 
@@ -111,7 +106,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Mode,
                 ModeOptions,
                 ReplicatedDefault,
-                "SingleClip, LocomotionBlend, or declarative AnimationGraph evaluation mode"
+                "SingleClip (ClipAssetPath) or AnimationGraph (profile AnimationGraphProfile)"
             )
             .EnumField(
                 "LocomotionState",
@@ -132,15 +127,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Clip path when Mode == SingleClip"
             )
-            .Field("IdleClipPath", &AnimatorComponent::IdleClipPath, core::FieldFlags::Default, "Idle clip path")
-            .Field("WalkClipPath", &AnimatorComponent::WalkClipPath, core::FieldFlags::Default, "Walk clip path")
-            .Field("RunClipPath", &AnimatorComponent::RunClipPath, core::FieldFlags::Default, "Run clip path")
-            .Field(
-                "JumpClipPath",
-                &AnimatorComponent::JumpClipPath,
-                core::FieldFlags::Default,
-                "Airborne / jump clip path"
-            )
             .Field(
                 "CustomStateName",
                 &AnimatorComponent::CustomStateName,
@@ -151,7 +137,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "OverrideClipPath",
                 &AnimatorComponent::OverrideClipPath,
                 core::FieldFlags::Default,
-                "Fallback clip path evaluated when LocomotionState is CustomState"
+                "Clip played in CustomState when the graph profile has no state named CustomStateName"
             )
             .Field(
                 "PlaybackSpeed",
@@ -187,7 +173,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "LocalMoveVelocity",
                 &AnimatorComponent::LocalMoveVelocity,
                 ReplicatedRuntimeTunable,
-                "Character-local horizontal velocity [RightMps, ForwardMps] for 2D BlendSpace"
+                "Character-local horizontal velocity [LeftMps (+X), ForwardMps (+Z)] for the 2D blend space"
             )
             .Field(
                 "LocalMoveIntent",
@@ -196,35 +182,10 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Character-local direction the character is asked to go (length 0 = no input)"
             )
             .Field(
-                "WalkReferenceSpeedMps",
-                &AnimatorComponent::WalkReferenceSpeedMps,
-                core::FieldFlags::Default,
-                "Planar speed where Walk weight reaches 1.0"
-            )
-            .Field(
-                "RunReferenceSpeedMps",
-                &AnimatorComponent::RunReferenceSpeedMps,
-                core::FieldFlags::Default,
-                "Planar speed where Run weight reaches 1.0"
-            )
-            .Field(
-                "StateBlendDuration",
-                &AnimatorComponent::StateBlendDuration,
-                core::FieldFlags::Default,
-                "Crossfade duration in seconds when LocomotionState changes (TransitionMode Crossfade)"
-            )
-            .EnumField(
-                "TransitionMode",
-                &AnimatorComponent::TransitionMode,
-                TransitionOptions,
-                core::FieldFlags::Default,
-                "How a LocomotionState change blends: Inertialization (offset fade) or Crossfade (frozen snapshot)"
-            )
-            .Field(
                 "TransitionHalfLifeSec",
                 &AnimatorComponent::TransitionHalfLifeSec,
                 core::FieldFlags::Default,
-                "Inertialization: seconds for the offset to the old pose to halve"
+                "State change: seconds for the offset to the old pose to halve (0 = cut)"
             )
             .Field(
                 "UpperBodyAction",
@@ -620,7 +581,7 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationRuntimeComponent>(
             "AnimationRuntime",
-            "Carried animation state (runtime only, added by anim.step): state machine, crossfade pose, root motion, "
+            "Carried animation state (runtime only, added by anim.step): state machine, transition pose, root motion, "
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
@@ -632,7 +593,6 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
                 TelemetryFlags
             )
             .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
-            .Field("StateTransitionElapsed", &AnimationRuntimeComponent::StateTransitionElapsed, TelemetryFlags)
             .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
             .Field("StateMovingClip", &AnimationRuntimeComponent::StateMovingClip, TelemetryFlags)
             .Field("ActiveUpperBodyAction", &AnimationRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
