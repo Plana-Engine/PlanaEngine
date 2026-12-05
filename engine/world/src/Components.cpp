@@ -200,6 +200,12 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
                 "Marks the active viewpoint camera for RenderSync"
             )
             .Field(
+                "FreeFly",
+                &CameraComponent::FreeFly,
+                core::FieldFlags::Default,
+                "Moved by the free-fly controls (right mouse + WASD) while primary"
+            )
+            .Field(
                 "ExposureEv100",
                 &CameraComponent::ExposureEv100,
                 LensFlags,

@@ -37,10 +37,6 @@ constexpr f32 SettleHalfLifeSec = 0.09f;
 constexpr f32 SettledDistanceM = 0.01f;
 constexpr f32 SettleLiftPerM = 0.5f;
 
-bool IsValidJoint(i32 Index, usize Count) noexcept {
-    return Index >= 0 && std::cmp_less(Index, Count);
-}
-
 core::Quat ParentModelRotation(
     const asset::SkeletonAssetData& Skeleton,
     i32 JointIndex,
@@ -50,7 +46,7 @@ core::Quat ParentModelRotation(
     const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
     i32 Parent = Skeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex;
     usize Hops = 0;
-    while (IsValidJoint(Parent, Count) && Hops < Count) {
+    while (IsValidJointIndex(Parent, Count) && Hops < Count) {
         Rotation = Pose[static_cast<usize>(Parent)].Rotation * Rotation;
         Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
         ++Hops;
@@ -65,7 +61,7 @@ void RotateJointInModelSpace(
     const core::Quat& ModelDelta,
     std::vector<JointLocalTransform>& Pose
 ) noexcept {
-    if (!IsValidJoint(JointIndex, std::min(Skeleton.Joints.size(), Pose.size()))) {
+    if (!IsValidJointIndex(JointIndex, std::min(Skeleton.Joints.size(), Pose.size()))) {
         return;
     }
     const core::Quat Parent = ParentModelRotation(Skeleton, JointIndex, Pose);
@@ -143,7 +139,8 @@ void SolveLegTo(
 }
 
 bool HasLeg(const LegJoints& Leg, usize Count) noexcept {
-    return IsValidJoint(Leg.Thigh, Count) && IsValidJoint(Leg.Calf, Count) && IsValidJoint(Leg.Foot, Count);
+    return IsValidJointIndex(Leg.Thigh, Count) && IsValidJointIndex(Leg.Calf, Count) &&
+        IsValidJointIndex(Leg.Foot, Count);
 }
 
 void UpdateFootLock(
@@ -158,7 +155,7 @@ void UpdateFootLock(
     std::vector<core::Mat4>& SkinningMatrices,
     std::vector<u8>& VisitState
 ) {
-    const bool HasBall = IsValidJoint(Leg.Toes, ModelMatrices.size());
+    const bool HasBall = IsValidJointIndex(Leg.Toes, ModelMatrices.size());
     const core::Vec3 AnkleModel = JointModelPosition(ModelMatrices, Leg.Foot);
     const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
     const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
@@ -282,14 +279,14 @@ void MoveHipsOverFeet(
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
     const LegJoints Right{.Thigh = Joints.RightThigh, .Calf = Joints.RightCalf, .Foot = Joints.RightFoot};
-    if (!IsValidJoint(Joints.Hips, Count) || !HasLeg(Left, Count) || !HasLeg(Right, Count)) {
+    if (!IsValidJointIndex(Joints.Hips, Count) || !HasLeg(Left, Count) || !HasLeg(Right, Count)) {
         return;
     }
     const core::Vec3 LeftAnkle = JointModelPosition(InOutModelMatrices, Left.Foot);
     const core::Vec3 RightAnkle = JointModelPosition(InOutModelMatrices, Right.Foot);
     const auto HipsIndex = static_cast<usize>(Joints.Hips);
     core::Vec3 LocalDrop = HipsOffset;
-    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJoint(Parent, Count)) {
+    if (const i32 Parent = Skeleton.Joints[HipsIndex].ParentIndex; IsValidJointIndex(Parent, Count)) {
         LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
     }
     InOutLocalPoses[HipsIndex].Translation += LocalDrop;
@@ -305,11 +302,11 @@ void MoveHipsOverFeet(
         constexpr f32 ArmHang = 1.3f;
         const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHang, SideAxis);
         for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
-            if (IsValidJoint(Arm, Count)) {
+            if (IsValidJointIndex(Arm, Count)) {
                 RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
             }
         }
-        if (IsValidJoint(Joints.Neck, Count)) {
+        if (IsValidJointIndex(Joints.Neck, Count)) {
             RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
         }
     }
@@ -406,7 +403,7 @@ void ApplyLocomotionLean(
     std::vector<JointLocalTransform>& InOutLocalPoses
 ) {
     const usize Count = std::min(Skeleton.Joints.size(), InOutLocalPoses.size());
-    if (!IsValidJoint(Joints.Spine, Count)) {
+    if (!IsValidJointIndex(Joints.Spine, Count)) {
         return;
     }
     if (Frame.DeltaSec > 0.0f) {
@@ -438,7 +435,7 @@ void ApplyLocomotionLean(
     const core::Quat Lean = glm::angleAxis(State.LeanRad.x, core::Vec3{0.0f, 0.0f, 1.0f}) *
         glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
-    const bool HasChest = IsValidJoint(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
+    const bool HasChest = IsValidJointIndex(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
     const f32 SpineShare = HasChest ? Settings.SpineFraction : 1.0f;
     RotateJointInModelSpace(Skeleton, Joints.Spine, core::SlerpShortest(Identity, Lean, SpineShare), InOutLocalPoses);
     if (HasChest) {
@@ -557,7 +554,7 @@ void ApplyStrideWarping(
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
-    if (!Frame.Grounded || !IsValidJoint(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
+    if (!Frame.Grounded || !IsValidJointIndex(Joints.Hips, Count) || !(ClipSpeedMps > 0.1f)) {
         State.StrideRatio = 1.0f;
         return;
     }

@@ -101,12 +101,9 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    Self->ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::NameComponent& EntityName,
-            world::TransformComponent& Transform,
-            const world::CameraComponent& Camera) {
-            if (!Camera.Primary || EntityName.Tag != "FreeCamera") {
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+        [&](world::EntityId /*Entity*/, world::TransformComponent& Transform, const world::CameraComponent& Camera) {
+            if (!Camera.Primary || !Camera.FreeFly) {
                 return;
             }
 

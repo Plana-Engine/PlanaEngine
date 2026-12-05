@@ -98,7 +98,9 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
     // Pausing simulation via Runtime must not overwrite TuningStore SimulationSpeedScale
-    Engine.GetTuning().GetEngineParamsMutable().SimulationSpeedScale = 1.25;
+    Engine.GetTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
+        Params.SimulationSpeedScale = 1.25;
+    });
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
     REQUIRE(Engine.GetTuning().GetEngineParams().SimulationSpeedScale == 1.25);

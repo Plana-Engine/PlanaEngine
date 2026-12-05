@@ -184,7 +184,9 @@ TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", 
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 volumetrics test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams"));
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze"));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -244,7 +246,9 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("street_night_beams"));
     REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_show"));
 
@@ -314,7 +318,9 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 light step harness");
             }
-            Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+            Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+                Params.AutoExposureEnabled = false;
+            });
             SetFogProfile(Engine, Case.Profile);
             REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -388,9 +394,10 @@ TEST_CASE(
             if (!Engine.Initialize(MakeConfig())) {
                 return false;
             }
-            world::EngineTuningParams& Params = Engine.GetTuning().GetEngineParamsMutable();
-            Params.AntiAliasing = world::TuningAntiAliasingMode::Taa;
-            Params.AutoExposureEnabled = true;
+            Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+                Params.AntiAliasing = world::TuningAntiAliasingMode::Taa;
+                Params.AutoExposureEnabled = true;
+            });
             SetFogProfile(Engine, "stage_haze");
             PlaceCamera(Engine, HistoryView, false);
             REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -439,7 +446,9 @@ TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[ren
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 analytic beam shadow test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -507,7 +516,9 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -548,7 +559,9 @@ TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetri
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 beam method test");
     }
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 

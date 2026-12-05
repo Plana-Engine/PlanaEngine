@@ -929,7 +929,7 @@ void AnimationSystem::ApplyRagdollWorldPoses(
         Visited[JIndex] = 1u;
         const i32 PIndex = SkeletonPtr->Joints[JIndex].ParentIndex;
         core::Mat4 ParentModel{1.0f};
-        if (PIndex >= 0 && std::cmp_less(PIndex, JointCount)) {
+        if (IsValidJointIndex(PIndex, JointCount)) {
             Self(Self, static_cast<usize>(PIndex));
             ParentModel = Run.ModelSpaceMatrices[static_cast<usize>(PIndex)];
         }

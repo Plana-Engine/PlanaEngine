@@ -214,9 +214,8 @@ void Runtime::StepTimelines() {
         // Camera.
         if (CameraClip) {
             const world::EntityId CameraEntity = World.Resolve(Timeline.Camera);
-            auto* CameraTransform =
-                CameraEntity.IsValid() ? World.TryGet<world::TransformComponent>(CameraEntity) : nullptr;
-            auto* Camera = CameraEntity.IsValid() ? World.TryGet<world::CameraComponent>(CameraEntity) : nullptr;
+            auto* CameraTransform = World.TryGet<world::TransformComponent>(CameraEntity);
+            auto* Camera = World.TryGet<world::CameraComponent>(CameraEntity);
             const std::optional<usize> Orbit =
                 anim::FindClipChannel(*CameraClip, asset::AnimationTargetProperty::CameraOrbit);
             std::array<f32, asset::AnimationCameraOrbitArity> Values{};
@@ -249,7 +248,7 @@ void Runtime::StepTimelines() {
 
         // Sun.
         const world::EntityId LightEntity = World.Resolve(Timeline.Light);
-        auto* Sun = LightEntity.IsValid() ? World.TryGet<world::DirectionalLightComponent>(LightEntity) : nullptr;
+        auto* Sun = World.TryGet<world::DirectionalLightComponent>(LightEntity);
         const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip;
         if (Sun != nullptr && LightClip) {
             std::array<f32, 3> Values{};

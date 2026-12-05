@@ -275,23 +275,6 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     return CapResult.Get();
 }
 
-[[nodiscard]] core::Quat ExtractMatrixRotation(const core::Mat4& Matrix) noexcept {
-    core::Vec3 Column0{Matrix[0].x, Matrix[0].y, Matrix[0].z};
-    core::Vec3 Column1{Matrix[1].x, Matrix[1].y, Matrix[1].z};
-    core::Vec3 Column2{Matrix[2].x, Matrix[2].y, Matrix[2].z};
-    const f32 Length0 = glm::length(Column0);
-    const f32 Length1 = glm::length(Column1);
-    const f32 Length2 = glm::length(Column2);
-    if (Length0 <= 1e-5f || Length1 <= 1e-5f || Length2 <= 1e-5f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    Column0 /= Length0;
-    Column1 /= Length1;
-    Column2 /= Length2;
-    const core::Mat3 RotationMatrix{Column0, Column1, Column2};
-    return SafeNormalizeQuat(glm::quat_cast(RotationMatrix));
-}
-
 [[nodiscard]] core::Vec3 BuildOrthogonalUnitAxis(const core::Vec3& UnitPrimary, const core::Vec3& HintAxis) noexcept {
     core::Vec3 Candidate = HintAxis - UnitPrimary * glm::dot(HintAxis, UnitPrimary);
     f32 LengthSquared = glm::dot(Candidate, Candidate);
@@ -565,7 +548,7 @@ bool PhysicsWorld::ActivateRagdoll(
         if (JointIndex >= 0) {
             const core::Mat4& Matrix = ModelSpaceMatrices[static_cast<usize>(JointIndex)];
             StartModel = core::Vec3{Matrix[3].x, Matrix[3].y, Matrix[3].z} * AbsoluteScale;
-            ModelRotation = ExtractMatrixRotation(Matrix);
+            ModelRotation = core::ExtractRotation(Matrix);
         }
         const core::Quat CanonicalDeltaModelRotation =
             SafeNormalizeQuat(ModelRotation * glm::inverse(TPoseModelRotation));

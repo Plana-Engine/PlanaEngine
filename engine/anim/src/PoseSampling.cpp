@@ -215,13 +215,13 @@ core::Vec3 ExtractHipsTranslationFromPose(
     if (Count == 0u) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
-    const usize TargetIndex = (HipsJointIndex >= 0 && std::cmp_less(HipsJointIndex, Count))
+    const usize TargetIndex = (IsValidJointIndex(HipsJointIndex, Count))
         ? static_cast<usize>(HipsJointIndex)
         : (Skeleton.RootJointIndex < Count ? Skeleton.RootJointIndex : 0u);
     core::Vec3 Position = Pose[TargetIndex].Translation;
     i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Count) && GuardHops < Count) {
+    while (IsValidJointIndex(ParentIndex, Count) && GuardHops < Count) {
         const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIndex)];
         Position = Parent.Translation + (Parent.Rotation * (Parent.Scale * Position));
         ParentIndex = Skeleton.Joints[static_cast<usize>(ParentIndex)].ParentIndex;
@@ -245,7 +245,7 @@ void EvaluateJointParentChain(
     }
     i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Count) && GuardHops < Count) {
+    while (IsValidJointIndex(ParentIndex, Count) && GuardHops < Count) {
         const JointLocalTransform& Parent = Pose[static_cast<usize>(ParentIndex)];
         OutParentModelRotation = glm::normalize(Parent.Rotation * OutParentModelRotation);
         OutParentModelScale = Parent.Scale * OutParentModelScale;
@@ -278,8 +278,7 @@ core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton
     core::Vec3 Position = Skeleton.Joints[TargetIndex].BindTranslation;
     i32 ParentIndex = Skeleton.Joints[TargetIndex].ParentIndex;
     usize GuardHops = 0u;
-    while (ParentIndex >= 0 && std::cmp_less(ParentIndex, Skeleton.Joints.size()) &&
-           GuardHops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(ParentIndex, Skeleton.Joints.size()) && GuardHops < Skeleton.Joints.size()) {
         const asset::SkeletonJointDescription& Parent = Skeleton.Joints[static_cast<usize>(ParentIndex)];
         Position = Parent.BindTranslation + (Parent.BindRotation * (Parent.BindScale * Position));
         ParentIndex = Parent.ParentIndex;
@@ -310,7 +309,7 @@ f32 ExtractHipsYawFromPose(
     if (Count == 0u) {
         return 0.0f;
     }
-    const usize TargetIndex = (HipsJointIndex >= 0 && std::cmp_less(HipsJointIndex, Count))
+    const usize TargetIndex = (IsValidJointIndex(HipsJointIndex, Count))
         ? static_cast<usize>(HipsJointIndex)
         : (Skeleton.RootJointIndex < Count ? Skeleton.RootJointIndex : 0u);
     core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};

@@ -137,6 +137,9 @@ struct CameraComponent {
     f32 NearPlane = 0.1f;
     f32 FarPlane = 2000.0f;
     bool Primary = true;
+    // Moved by the free-fly controls (right mouse + WASD, the "FreeCamera" input context) while it is the primary
+    // camera and the free camera is enabled.
+    bool FreeFly = false;
     // Physical exposure (ARCHITECTURE 3.3): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
     // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
     f32 ExposureEv100 = 14.5f;

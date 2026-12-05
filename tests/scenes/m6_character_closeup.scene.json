@@ -4,7 +4,7 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "tag": "FreeCamera",
+      "tag": "",
       "uuid": "00000000-0000-4000-8000-000000000601",
       "components": {
         "Camera": {
@@ -16,6 +16,7 @@
           "focus_smoothing_speed": 0.0,
           "focus_target": "00000000-0000-4000-8000-000000000607",
           "fov_y_degrees": 30.0,
+          "free_fly": true,
           "near_plane": 0.05,
           "primary": true,
           "sensor_height_mm": 24.0

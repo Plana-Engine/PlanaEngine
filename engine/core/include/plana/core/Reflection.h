@@ -646,7 +646,8 @@ public:
 
     // Limits the last added field to [Min, Max] (every component of a vector field). Writes outside it fail with
     // the allowed range in the error. Use it for limits a value can never sensibly cross (a negative mass, a cone
-    // wider than 90 degrees), not for taste.
+    // wider than 90 degrees), not for taste. This declaration is the only place the bound lives: code that reads the
+    // field uses it as is (no std::max / std::clamp again), and a tuning Validate checks only relations between fields.
     TypeBuilder& Range(f64 Min, f64 Max) {
         PLANA_ASSERT(Min <= Max, "Range({}, {}): minimum above maximum", Min, Max);
         return SetLimits(Min, Max);

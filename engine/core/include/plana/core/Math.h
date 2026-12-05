@@ -114,6 +114,15 @@ struct WorldPosition64 {
     return std::atan2(Direction.x, Direction.z);
 }
 
+// Unit vector along Direction, or Fallback for a zero-length / non-finite input.
+[[nodiscard]] inline Vec3 SafeNormalize(const Vec3& Direction, const Vec3& Fallback) noexcept {
+    const f32 LengthSquared = glm::dot(Direction, Direction);
+    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-12f) {
+        return Fallback;
+    }
+    return Direction / std::sqrt(LengthSquared);
+}
+
 // Unit quaternion, or identity for a zero-length / non-finite input.
 [[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
     if (!std::isfinite(Rotation.w) || !std::isfinite(Rotation.x) || !std::isfinite(Rotation.y) ||

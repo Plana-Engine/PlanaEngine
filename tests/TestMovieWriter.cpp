@@ -17,6 +17,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 
@@ -250,7 +251,7 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
     }
     const test::ScopedConsoleSilence ConsoleSilence;
     const std::filesystem::path Directory =
-        std::filesystem::path(test::ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR")) / "movie_stage_timeline";
+        std::filesystem::path(platform::ReadEnvironmentVariable("PLANA_TEST_IMAGE_DIR")) / "movie_stage_timeline";
     std::error_code RemoveError;
     std::filesystem::remove_all(Directory, RemoveError);
 

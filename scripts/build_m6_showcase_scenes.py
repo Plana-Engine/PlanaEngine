@@ -14,19 +14,14 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from format_json import write_canonical  # noqa: E402
+from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIR = os.path.join(ROOT, "tests", "scenes")  # Test-only scene, loaded by physical path.
-ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
 
 def uuid(index):
-    return f"00000000-0000-4000-8000-{0x600 + index:012x}"
-
-
-def normalize(v):
-    length = math.sqrt(sum(c * c for c in v))
-    return [c / length for c in v]
+    return stable_uuid(0x600, index)
 
 
 def look_at_quat(eye, target):
@@ -87,13 +82,14 @@ def build_scene(
         {
             "uuid": uuid(1),
             "name": "ShowcaseCamera",
-            "tag": "FreeCamera",
+            "tag": "",
             "components": {
                 "Camera": {
                     "far_plane": 300.0,
                     "fov_y_degrees": fov,
                     "near_plane": 0.05,
                     "primary": True,
+                    "free_fly": True,
                     # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
                     "exposure_ev100": 14.5,  # sunny day (physical light units, ARCHITECTURE 3.3)
                     "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",

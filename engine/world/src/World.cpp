@@ -106,12 +106,6 @@ EntityId World::CreateEntity(std::string_view Name, core::Uuid ExplicitUuid) {
         AddOrReplace<NameComponent>(Handle, std::move(InitialName));
     }
 
-    if (!OnCreatedCallbacks.empty()) {
-        const std::vector<LifecycleHookEntry> HooksSnapshot = OnCreatedCallbacks;
-        for (const LifecycleHookEntry& Entry : HooksSnapshot) {
-            Entry.Callback(*this, Handle, AssignedUuid);
-        }
-    }
     return Handle;
 }
 
@@ -301,60 +295,19 @@ void World::FlushCommands() {
     }
 }
 
-LifecycleHookId World::AddOnEntityCreated(EntityLifecycleCallback Callback) {
+WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
     if (!Callback) {
-        return 0;
-    }
-    return AddOnEntityCreated([Function =
-                                   std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-        Function(Entity, Id);
-    });
-}
-
-LifecycleHookId World::AddOnEntityCreated(WorldEntityCallback Callback) {
-    if (!Callback) {
-        return 0;
-    }
-    const LifecycleHookId AssignedId = NextHookId++;
-    OnCreatedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
-    return AssignedId;
-}
-
-LifecycleHookId World::AddOnEntityDestroyed(EntityLifecycleCallback Callback) {
-    if (!Callback) {
-        return 0;
-    }
-    return AddOnEntityDestroyed(
-        [Function = std::move(Callback)](World& /*SourceWorld*/, EntityId Entity, const core::Uuid& Id) {
-            Function(Entity, Id);
-        }
-    );
-}
-
-LifecycleHookId World::AddOnEntityDestroyed(WorldEntityCallback Callback) {
-    if (!Callback) {
-        return 0;
+        return {};
     }
     const LifecycleHookId AssignedId = NextHookId++;
     OnDestroyedCallbacks.push_back(LifecycleHookEntry{.Id = AssignedId, .Callback = std::move(Callback)});
-    return AssignedId;
-}
-
-WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
-    const LifecycleHookId Id = AddOnEntityDestroyed(std::move(Callback));
-    if (Id == 0) {
-        return {};
-    }
-    return {AliveToken, Id};
+    return {AliveToken, AssignedId};
 }
 
 void World::RemoveLifecycleHook(LifecycleHookId HookId) noexcept {
     if (HookId == 0) {
         return;
     }
-    std::erase_if(OnCreatedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
-        return Entry.Id == HookId;
-    });
     std::erase_if(OnDestroyedCallbacks, [HookId](const LifecycleHookEntry& Entry) {
         return Entry.Id == HookId;
     });

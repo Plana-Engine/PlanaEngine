@@ -274,16 +274,6 @@ constexpr f32 MinRodContactParam = 0.1f;
     return glm::normalize(core::Quat{1.0f + CosAngle, Axis.x, Axis.y, Axis.z});
 }
 
-// Rotation part of a model-space joint matrix (columns normalized, so joint scale does not leak in).
-[[nodiscard]] core::Quat MatrixRotation(const core::Mat4& Matrix) noexcept {
-    const core::Mat3 Basis{
-        glm::normalize(core::Vec3{Matrix[0]}),
-        glm::normalize(core::Vec3{Matrix[1]}),
-        glm::normalize(core::Vec3{Matrix[2]}),
-    };
-    return glm::normalize(glm::quat_cast(Basis));
-}
-
 // Projects Tail back onto the bone-length sphere around JointPosition.
 [[nodiscard]] core::Vec3 ConstrainLength(
     const core::Vec3& Tail,
@@ -535,7 +525,7 @@ void BuildSpringBoneRig(
     }
 
     const auto ResolveJoint = [&](const std::string& Name, i32 CachedIndex) -> i32 {
-        if (CachedIndex >= 0 && std::cmp_less(CachedIndex, JointCount) &&
+        if (IsValidJointIndex(CachedIndex, JointCount) &&
             (Name.empty() || Skeleton.Joints[static_cast<usize>(CachedIndex)].Name == Name)) {
             return CachedIndex;
         }
@@ -698,7 +688,7 @@ void BuildSpringBoneRig(
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         u32 Hops = 0;
         i32 Cursor = Skeleton.Joints[JIndex].ParentIndex;
-        while (Cursor >= 0 && std::cmp_less(Cursor, JointCount) && Hops < JointCount) {
+        while (IsValidJointIndex(Cursor, JointCount) && Hops < JointCount) {
             ++Hops;
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
         }
@@ -714,8 +704,7 @@ void BuildSpringBoneRig(
     std::vector<u8> Affected(JointCount, 0u);
     for (const u32 JIndex : Order) {
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
-        const bool ParentAffected =
-            Parent >= 0 && std::cmp_less(Parent, JointCount) && Affected[static_cast<usize>(Parent)] != 0u;
+        const bool ParentAffected = IsValidJointIndex(Parent, JointCount) && Affected[static_cast<usize>(Parent)] != 0u;
         if (SimIndexOfJoint[JIndex] >= 0 || ParentAffected) {
             Affected[JIndex] = 1u;
             OutRig.Nodes.push_back(SpringBoneRigNode{.JointIndex = JIndex, .SimJointIndex = SimIndexOfJoint[JIndex]});
@@ -726,8 +715,8 @@ void BuildSpringBoneRig(
     std::vector<i32> AnchorOfJoint(JointCount, -1);
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         i32 Cursor = Skeleton.Joints[Joint.JointIndex].ParentIndex;
-        for (usize Hops = 0; Hops < JointCount && Cursor >= 0 && std::cmp_less(Cursor, JointCount) &&
-             Affected[static_cast<usize>(Cursor)] != 0u;
+        for (usize Hops = 0;
+             Hops < JointCount && IsValidJointIndex(Cursor, JointCount) && Affected[static_cast<usize>(Cursor)] != 0u;
              ++Hops) {
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
         }
@@ -1034,7 +1023,7 @@ void StepSpringBones(
         const usize JIndex = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
         const core::Mat4 LocalMatrix = LocalPoses[JIndex].ToMatrix();
-        const core::Mat4 RestMatrix = (Parent >= 0 && std::cmp_less(Parent, JointCount))
+        const core::Mat4 RestMatrix = (IsValidJointIndex(Parent, JointCount))
             ? (ModelSpaceMatrices[static_cast<usize>(Parent)] * LocalMatrix)
             : LocalMatrix;
 
@@ -1134,7 +1123,7 @@ void StepSpringBones(
                 AnchorPositionStart = Sim.PreviousAnchorPositions[AnchorIndex];
                 AnchorRotationStart = Sim.PreviousAnchorRotations[AnchorIndex];
                 AnchorPositionEnd = core::Vec3{AnchorMatrix[3]};
-                AnchorRotationEnd = MatrixRotation(AnchorMatrix);
+                AnchorRotationEnd = core::ExtractRotation(AnchorMatrix);
                 if (glm::dot(AnchorRotationStart, AnchorRotationEnd) < 0.0f) {
                     AnchorRotationEnd = -AnchorRotationEnd;
                 }
@@ -1313,7 +1302,7 @@ void StepSpringBones(
         for (usize AnchorIndex = 0; AnchorIndex < Rig.AnchorJoints.size(); ++AnchorIndex) {
             const core::Mat4& AnchorMatrix = ModelSpaceMatrices[Rig.AnchorJoints[AnchorIndex]];
             Sim.PreviousAnchorPositions[AnchorIndex] = core::Vec3{AnchorMatrix[3]};
-            Sim.PreviousAnchorRotations[AnchorIndex] = MatrixRotation(AnchorMatrix);
+            Sim.PreviousAnchorRotations[AnchorIndex] = core::ExtractRotation(AnchorMatrix);
         }
         Sim.SimInitialized = true;
         Sim.LastPenetrations = Penetrations;

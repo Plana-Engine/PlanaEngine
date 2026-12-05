@@ -14,17 +14,6 @@ namespace plana::anim {
 
 namespace {
 
-bool IsValidJoint(i32 Index, usize Count) noexcept {
-    return Index >= 0 && std::cmp_less(Index, Count);
-}
-
-core::Quat MatrixRotation(const core::Mat4& Matrix) noexcept {
-    const core::Vec3 X = glm::normalize(core::Vec3{Matrix[0]});
-    const core::Vec3 Y = glm::normalize(core::Vec3{Matrix[1]});
-    const core::Vec3 Z = glm::normalize(core::Vec3{Matrix[2]});
-    return core::SafeNormalizeQuat(glm::quat_cast(glm::mat3{X, Y, Z}));
-}
-
 // Angle wrapped into [-pi, pi].
 f32 WrapTurn(f32 AngleRad) noexcept {
     const f32 TwoPi = 2.0f * std::numbers::pi_v<f32>;
@@ -344,7 +333,7 @@ core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 Half
 core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     usize Hops = 0;
-    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
         ++Hops;
@@ -353,7 +342,7 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
 }
 
 MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat& HipsBindModelRotation) noexcept {
-    const core::Quat Facing = MatrixRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);
+    const core::Quat Facing = core::ExtractRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);
     const core::Vec3 Forward = Facing * core::Vec3{0.0f, 0.0f, 1.0f};
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
@@ -379,8 +368,9 @@ MotionDatabase BuildMotionDatabase(
         return std::isfinite(Variant.TimeScale) && std::isfinite(Variant.SpeedScale) && Variant.TimeScale > 0.0f &&
             Variant.SpeedScale > 0.0f;
     });
-    if (!IsValidJoint(Joints.Hips, JointCount) || !IsValidJoint(Joints.LeftFoot, JointCount) ||
-        !IsValidJoint(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() || !VariantsValid) {
+    if (!IsValidJointIndex(Joints.Hips, JointCount) || !IsValidJointIndex(Joints.LeftFoot, JointCount) ||
+        !IsValidJointIndex(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() ||
+        !VariantsValid) {
         return Database;
     }
     const std::array<MotionPlaybackVariant, 1> PlainVariant{};
@@ -591,22 +581,22 @@ void RemoveMotionRoot(
     std::vector<JointLocalTransform>& InOutLocalPoses
 ) {
     const usize JointCount = std::min({Skeleton.Joints.size(), ModelMatrices.size(), InOutLocalPoses.size()});
-    if (!IsValidJoint(HipsJoint, JointCount)) {
+    if (!IsValidJointIndex(HipsJoint, JointCount)) {
         return;
     }
     const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
     const core::Mat4& Hips = ModelMatrices[static_cast<usize>(HipsJoint)];
     const core::Vec3 NewPosition = UndoYaw * (MatrixPosition(Hips) - Root.PositionM);
-    const core::Quat NewRotation = UndoYaw * MatrixRotation(Hips);
+    const core::Quat NewRotation = UndoYaw * core::ExtractRotation(Hips);
     const i32 Parent = Skeleton.Joints[static_cast<usize>(HipsJoint)].ParentIndex;
     core::Mat4 ParentModel{1.0f};
-    if (IsValidJoint(Parent, JointCount)) {
+    if (IsValidJointIndex(Parent, JointCount)) {
         ParentModel = ModelMatrices[static_cast<usize>(Parent)];
     }
     const core::Mat4 InverseParent = glm::inverse(ParentModel);
     JointLocalTransform& Local = InOutLocalPoses[static_cast<usize>(HipsJoint)];
     Local.Translation = core::Vec3{InverseParent * core::Vec4{NewPosition, 1.0f}};
-    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(MatrixRotation(ParentModel)) * NewRotation);
+    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
 }
 
 }  // namespace plana::anim

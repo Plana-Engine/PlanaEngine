@@ -117,8 +117,17 @@ def prefix_asset_keys(scene: dict) -> None:
                     fields[key] = prefixed_asset_key(fields[key])
 
 
+def free_fly_camera_flag(scene: dict) -> None:
+    """The free-fly camera used to be found by the entity tag "FreeCamera"; it is now the Camera field free_fly."""
+    for entity in scene.get("entities", []):
+        camera = entity.get("components", {}).get("Camera")
+        if entity.get("tag") == "FreeCamera" and camera is not None:
+            camera["free_fly"] = True
+            entity["tag"] = ""
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
-STEPS = [rename_fields, rename_values, prefix_asset_keys]
+STEPS = [rename_fields, rename_values, prefix_asset_keys, free_fly_camera_flag]
 
 
 def migrate(path: Path, backup_dir: Path) -> bool:
