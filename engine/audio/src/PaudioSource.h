@@ -39,7 +39,7 @@ struct PaudioSource {
     // pre-roll frames are being dropped).
     u32 NextPacket = 0;
     i64 NextPacketOutputFrame = 0;
-    // Decoded frames not yet delivered: Pending[PendingOffset * Channels ..] start at output frame PendingFrame.
+    // Decoded frames not yet delivered: Pending[PendingOffset * Channels ..] start at output frame Cursor.
     std::vector<f32> Pending;
     u32 PendingOffset = 0;
     u32 PendingCount = 0;

@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -492,8 +493,7 @@ TEST_CASE(
     "M6 cooked VRoid VRM 0.x sample carries normalized spring bone chains and colliders",
     "[asset][cooker][vrm][springbone][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -587,7 +587,6 @@ TEST_CASE(
     Assets.Shutdown();
     Vfs.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("M6 SpringBone solver preserves bone lengths and converges to rest", "[anim][springbone][m6]") {
@@ -1481,8 +1480,7 @@ TEST_CASE(
     "M6 SpringBone 'springbone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
     "[anim][springbone][tuning][agent][hotreload][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryContent =
         plana::test::MakeUniqueTemporaryPath("plana_m6_springbone_hotreload");
@@ -1583,15 +1581,13 @@ TEST_CASE(
 
     Engine.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
     "M6 SpringBoneComponent is opt-in: M5 showcase pose unchanged unless a scene adds the component",
     "[anim][springbone][scene][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     enum class Variant : u8 {
         SceneAsAuthored,
@@ -1683,8 +1679,6 @@ TEST_CASE(
     REQUIRE(ReloadedSpring != nullptr);
     CHECK(ReloadedSpring->WindScale == Catch::Approx(1.5f));
     CHECK(ReloadedSpring->Enabled);
-
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -1692,8 +1686,7 @@ TEST_CASE(
     "(0.0 error)",
     "[anim][springbone][determinism][m6]"
 ) {
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     constexpr usize FrameCount = 1000u;
     constexpr int ExtraDancers = 7;
@@ -1899,5 +1892,4 @@ TEST_CASE(
 
     EngineA.Shutdown();
     EngineB.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
 }

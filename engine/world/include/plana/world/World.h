@@ -458,6 +458,8 @@ public:
     // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
     void StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale = 1.0);
     void SyncTransforms();
+    // Longest parent chain SyncTransforms resolves; deeper ancestors are ignored, so the agent rejects such parents.
+    static constexpr u32 MaxTransformParentDepth = 8u;
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
         return DebugDraws;

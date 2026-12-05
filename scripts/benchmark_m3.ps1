@@ -30,7 +30,7 @@ try {
     $ScenePath = "engine://$SponzaScene"
     if (-not (Test-Path (Join-Path "content" $SponzaScene))) {
         # Generate a Sponza-scale 16x16 glTF PBR colonnade stress scene (512 PBR submeshes, >140K tris)
-        $GeneratedScene = "build/m3_colonnade_stress.scene.json"
+        $GeneratedScene = "scratch/m3_colonnade_stress.scene.json"
         $Entities = [System.Collections.Generic.List[object]]::new()
         $Entities.Add(@{
             uuid = "00000000-0000-4000-8000-000000009001"
@@ -109,6 +109,7 @@ try {
             scene_name = "m3_colonnade_stress"
             entities = $Entities
         }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $GeneratedScene) | Out-Null
         $RootObj | ConvertTo-Json -Depth 8 | Set-Content -Path $GeneratedScene -Encoding UTF8
         $ScenePath = (Resolve-Path $GeneratedScene).Path
     }

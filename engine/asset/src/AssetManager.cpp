@@ -586,7 +586,7 @@ bool ParseSkeletonContainerFromVfs(
                 OutSkeleton.MmdRig,
                 RigError
             )) {
-            PLANA_LOG_ERROR("Asset", "Skeleton '{}': {}", LogicalKey, RigError);
+            PLANA_LOG_ERROR("AssetManager", "Skeleton '{}': {}", LogicalKey, RigError);
             return false;
         }
     }

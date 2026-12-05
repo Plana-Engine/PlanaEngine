@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
@@ -131,25 +132,13 @@ struct MannequinDriver {
     }
 };
 
-struct QuietLog {
-    bool Previous = core::Logger::IsConsoleEnabled();
-    QuietLog() {
-        core::Logger::SetConsoleEnabled(false);
-    }
-    ~QuietLog() {
-        core::Logger::SetConsoleEnabled(Previous);
-    }
-    QuietLog(const QuietLog&) = delete;
-    QuietLog& operator=(const QuietLog&) = delete;
-};
-
 }  // namespace
 
 TEST_CASE(
     "Standard animation skeleton: reversing plays a turn-around and ends facing the new way",
     "[anim][turnaround][mannequin]"
 ) {
-    const QuietLog Quiet;
+    const plana::test::ScopedConsoleSilence Quiet;
     for (const f32 SpeedMps : {1.6f, 4.0f}) {
         CAPTURE(SpeedMps);
         MannequinDriver Driver;
@@ -179,7 +168,7 @@ TEST_CASE(
     "Standard animation skeleton: a turn-around ends when input changes or its clips go away",
     "[anim][turnaround][mannequin]"
 ) {
-    const QuietLog Quiet;
+    const plana::test::ScopedConsoleSilence Quiet;
     MannequinDriver Driver;
     const auto StartTurn = [&Driver](f32 SpeedMps) {
         for (int Tick = 0; Tick < 60; ++Tick) {
@@ -215,7 +204,7 @@ TEST_CASE(
     "Standard animation skeleton: a state change does not apply the lean twice",
     "[anim][inertialization][mannequin]"
 ) {
-    const QuietLog Quiet;
+    const plana::test::ScopedConsoleSilence Quiet;
     MannequinDriver Driver;
     // Accelerating hard: the spine leans into it.
     for (int Tick = 0; Tick < 18; ++Tick) {
@@ -233,7 +222,7 @@ TEST_CASE(
 }
 
 TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
-    const QuietLog Quiet;
+    const plana::test::ScopedConsoleSilence Quiet;
     std::array<bool, 2> Chosen{};
     for (int ExtraTicks = 0; ExtraTicks < 48; ExtraTicks += 12) {
         MannequinDriver Driver;
@@ -262,7 +251,7 @@ TEST_CASE(
     "Standard animation skeleton: walking off always starts with the step the standing feet can take",
     "[anim][mannequin]"
 ) {
-    const QuietLog Quiet;
+    const plana::test::ScopedConsoleSilence Quiet;
     std::vector<f32> FirstPhases;
     for (const f32 StalePhase : {0.0f, 0.25f, 0.5f, 0.75f}) {
         MannequinDriver Driver;

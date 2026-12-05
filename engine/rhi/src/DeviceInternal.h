@@ -282,7 +282,9 @@ struct DeviceImplState {
     std::vector<VkImage> SwapchainImages;
     std::vector<VkImageView> SwapchainViews;
     std::vector<VkSemaphore> SwapchainRenderFinishedSemaphores;
-    std::vector<bool> SwapchainImageInitialized;
+    // Per swapchain image: already moved to the present layout this frame (reset by BeginFrame, set by the blit
+    // to the swapchain), so EndFrame adds its own transition only when nothing drew to the image.
+    std::vector<bool> SwapchainImageReadyToPresent;
 
     std::array<FrameSyncSlot, MaxFramesInFlight> Frames{};
     u32 CurrentFrameSlot = 0;

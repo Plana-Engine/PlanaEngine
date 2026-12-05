@@ -14,6 +14,7 @@
 
 #include "OutputRing.h"
 #include "PaudioSource.h"
+#include "plana/asset/AssetFormat.h"
 
 namespace plana::audio {
 
@@ -109,8 +110,8 @@ struct AudioEngine::Impl {
 
     // Attaches an ma_sound to a stream whose data source is ready and registers it.
     [[nodiscard]] AudioStreamHandle Register(std::unique_ptr<StreamState> NewStream, std::string& OutError) {
-        // No pitch (the source is already at the engine rate) and no spatialization: a stream plays back
-        // sample-exact.
+        // No pitch (every source runs at the engine rate: .paudio only opens on a 48 kHz engine, decoders are
+        // created at the engine rate) and no spatialization: a stream plays back sample-exact.
         const ma_result Result = ma_sound_init_from_data_source(
             &Engine,
             NewStream->GetDataSource(),
@@ -205,6 +206,16 @@ AudioStreamHandle AudioEngine::OpenStreamFromMemory(
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
     if (IsAssetContainer(EncodedBytes)) {
+        // .paudio is always 48 kHz and plays without resampling, so it needs an engine at that rate.
+        if (Self->Config.SampleRate != asset::PaudioSampleRate) {
+            OutError = std::format(
+                "audio stream '{}': .paudio is {} Hz but the audio engine runs at {} Hz",
+                DebugName,
+                asset::PaudioSampleRate,
+                Self->Config.SampleRate
+            );
+            return {};
+        }
         NewStream->Source = StreamSource::Paudio;
         NewStream->Paudio = std::make_unique<PaudioSource>();
         if (!InitializePaudioSource(std::move(EncodedBytes), *NewStream->Paudio, OutError)) {

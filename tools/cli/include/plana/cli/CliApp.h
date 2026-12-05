@@ -32,7 +32,7 @@ struct CliOptions {
     u64 Frames = 1;
     bool FramesExplicit = false;
     u64 WarmupFrames = 0;
-    u64 Seed = 0x504C414E415F4D30ULL;
+    u64 Seed = runtime::DefaultRandomSeed;
     u32 WorkerThreads = 0;
     f64 TickHz = 60.0;
     u32 Width = 1280;

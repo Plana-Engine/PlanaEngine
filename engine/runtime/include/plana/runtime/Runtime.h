@@ -93,6 +93,9 @@ struct FrameContext {
     platform::InputFrame Input{};
 };
 
+// Seed of the deterministic random stream when none is given (a fixed arbitrary value).
+inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
+
 struct RuntimeConfig {
     std::string InstanceName = "plana-0";
     RuntimeMode Mode = RuntimeMode::Headless;
@@ -102,7 +105,7 @@ struct RuntimeConfig {
     render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
     platform::WindowDescription Window{};
     f64 FixedTimestepSec = 1.0 / 60.0;
-    u64 RandomSeed = 0x504C414E415F4D30ULL;
+    u64 RandomSeed = DefaultRandomSeed;
     u32 WorkerThreads = 0;
     usize FrameArenaBytes = 4ULL * 1024ULL * 1024ULL;
     u64 MaxFrames = 0;
@@ -123,7 +126,8 @@ struct RuntimeConfig {
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
     std::string TuningConfigPath;
-    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/build/captures' (VfsConfig::CaptureDirectory).
+    // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
+    // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;
     // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.

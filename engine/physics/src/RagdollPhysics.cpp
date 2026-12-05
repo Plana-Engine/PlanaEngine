@@ -805,7 +805,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         Ragdoll->SettledTimerSec = 0.0f;
         Ragdoll->RecoveryTimerSec = 0.0f;
         Ragdoll->MaxLimbLinearSpeedMps = 0.0f;
-        Ragdoll->CurrentBoundsRadiusM = 1.25f;
+        Ragdoll->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
 
     if (auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity)) {
@@ -859,7 +859,7 @@ void SyncRagdollsFromWorld(
                 MutableRagdoll->SettledTimerSec = 0.0f;
                 MutableRagdoll->RecoveryTimerSec = 0.0f;
                 MutableRagdoll->MaxLimbLinearSpeedMps = 0.0f;
-                MutableRagdoll->CurrentBoundsRadiusM = 1.25f;
+                MutableRagdoll->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
             }
             if (auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity); Character != nullptr &&
                 (Character->State == CharacterMovementState::Ragdoll ||
@@ -1052,15 +1052,18 @@ void SyncRagdollsToWorld(
         }
 
         // Compute dynamic world bounding sphere radius around Transform.Position so frustum culling
-        // never clips splayed ragdoll limbs.
-        f32 MaxLimbDistanceSquared = 1.44f;
+        // never clips splayed ragdoll limbs: the farthest limb origin (at least 1.2 m) plus 0.45 m for the limb's
+        // own extent.
+        constexpr f32 MinLimbReachM = 1.2f;
+        constexpr f32 LimbExtentPaddingM = 0.45f;
+        f32 MaxLimbDistanceSquared = MinLimbReachM * MinLimbReachM;
         for (const RagdollLimbPose& Pose : Record.LimbPoses) {
             MaxLimbDistanceSquared = std::max(
                 MaxLimbDistanceSquared,
                 static_cast<f32>(Pose.WorldPosition.DistanceSquaredTo(GroundedOrigin))
             );
         }
-        const f32 DynamicBoundsRadius = std::sqrt(MaxLimbDistanceSquared) + 0.45f;
+        const f32 DynamicBoundsRadius = std::sqrt(MaxLimbDistanceSquared) + LimbExtentPaddingM;
         const f32 MaxLinearSpeed = std::sqrt(MaxLinearSpeedSquared);
         const f32 MaxAngularSpeed = std::sqrt(MaxAngularSpeedSquared);
 

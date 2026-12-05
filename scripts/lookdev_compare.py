@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Builds a before/after comparison page from two lookdev_capture.py runs (docs/LOOKDEV.md).
 
-    python scripts/lookdev_compare.py --before build/lookdev/before --after build/lookdev/after
-    python scripts/lookdev_compare.py --after build/lookdev/chisa            # one run: a plain contact sheet
+    python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
+    python scripts/lookdev_compare.py --after scratch/lookdev/chisa            # one run: a plain contact sheet
 
-Writes <out>/index.html plus before/ and after/ image copies (default out: build/lookdev/compare_<b>_vs_<a>/).
+Writes <out>/index.html plus before/ and after/ image copies (default out: scratch/lookdev/compare_<b>_vs_<a>/).
 Open index.html in a browser, or publish the folder as one page (images go beside it as files). The page shows
 each preset x shot x view as side by side, a drag slider, or an amplified difference computed in the browser.
 """
@@ -43,7 +43,7 @@ def main():
     default_name = (
         f"compare_{labels['before']}_vs_{labels['after']}" if "before" in runs else f"sheet_{labels['after']}"
     )
-    out_dir = os.path.abspath(args.out or os.path.join(ROOT, "build", "lookdev", default_name))
+    out_dir = os.path.abspath(args.out or os.path.join(ROOT, "scratch", "lookdev", default_name))
     os.makedirs(out_dir, exist_ok=True)
 
     keys = []

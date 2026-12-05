@@ -34,7 +34,8 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
         case asset::CookedPixelFormat::RGBA32Float:
             return rhi::Format::RGBA32Float;
         default:
-            return rhi::Format::RGBA8Unorm;
+            // Block-compressed formats are reserved in the cooked format but not uploaded yet.
+            return rhi::Format::Undefined;
     }
 }
 
@@ -214,6 +215,8 @@ struct CachedGpuTexture {
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     bool IsCubemap = false;
     bool Uploaded = false;
+    // Set once the upload failed for a reason that will not go away (logged once, the fallback is used).
+    bool FailureLogged = false;
 };
 
 struct DeferredArenaFreeEntry {
@@ -442,6 +445,14 @@ struct GpuAssetCache::ImplState {
         return true;
     }
 
+    // Logs why a texture uses the fallback instead of its own pixels, once per texture.
+    static void LogTextureFallback(CachedGpuTexture& Entry, std::string_view Path, std::string_view Reason) {
+        if (!Entry.FailureLogged) {
+            Entry.FailureLogged = true;
+            PLANA_LOG_WARN("GpuAssetCache", "Texture '{}' uses the fallback texture: {}", Path, Reason);
+        }
+    }
+
     u32 ResolveTextureBindless(
         asset::AssetManager& Assets,
         std::string_view LogicalPath,
@@ -476,6 +487,11 @@ struct GpuAssetCache::ImplState {
         if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
             return FallbackBindless;
         }
+        const rhi::Format GpuFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat);
+        if (GpuFormat == rhi::Format::Undefined) {
+            LogTextureFallback(Entry, Key, "its pixel format cannot be uploaded");
+            return FallbackBindless;
+        }
 
         const rhi::TextureHandle GpuTexture = Device->CreateTexture(
             rhi::TextureDescription{
@@ -485,12 +501,13 @@ struct GpuAssetCache::ImplState {
                 .ArrayLayers = std::max(1u, CpuTexture->Header.ArrayLayers),
                 .Dimension = CpuTexture->Header.IsCubemap != 0 ? rhi::TextureDimension::TextureCube
                                                                : rhi::TextureDimension::Texture2D,
-                .PixelFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat),
+                .PixelFormat = GpuFormat,
                 .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
                 .DebugName = Key,
             }
         );
         if (!GpuTexture.IsValid()) {
+            LogTextureFallback(Entry, Key, "creating the GPU texture failed");
             return FallbackBindless;
         }
 
@@ -509,6 +526,7 @@ struct GpuAssetCache::ImplState {
 
         if (!Device->UploadTextureSubresources(GpuTexture, Slices, rhi::ResourceState::ShaderRead)) {
             Device->DestroyTexture(GpuTexture);
+            LogTextureFallback(Entry, Key, "uploading its mips failed (size does not match the format?)");
             return FallbackBindless;
         }
 
@@ -517,6 +535,7 @@ struct GpuAssetCache::ImplState {
                                      : Device->RegisterBindlessTexture(GpuTexture, MaterialSampler);
         if (BoundSlot == rhi::Device::InvalidBindlessIndex) {
             Device->DestroyTexture(GpuTexture);
+            LogTextureFallback(Entry, Key, "no free bindless texture slot");
             return FallbackBindless;
         }
 
@@ -997,12 +1016,6 @@ void GpuAssetCache::BeginFrameUploads() {
         Impl->LastFrameUploadedBytes = Impl->FrameUploadedBytes;
         Impl->FrameUploadedBytes = 0;
         Impl->DrainCompletedArenaFrees();
-    }
-}
-
-void GpuAssetCache::SetUploadBudgetBytes(usize BytesPerFrame) noexcept {
-    if (Impl) {
-        Impl->MaxUploadBytesPerFrame = std::max<usize>(65536u, BytesPerFrame);
     }
 }
 
@@ -1613,18 +1626,6 @@ u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
     return Impl ? Impl->DefaultWhiteBindless : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetDefaultFlatNormalBindlessIndex() const noexcept {
-    return Impl ? Impl->DefaultFlatNormalBindless : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetDefaultOrmBindlessIndex() const noexcept {
-    return Impl ? Impl->DefaultOrmBindless : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetCheckerBindlessIndex() const noexcept {
-    return Impl ? Impl->CheckerBindless : rhi::Device::InvalidBindlessIndex;
 }
 
 usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {

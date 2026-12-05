@@ -12,9 +12,9 @@ param(
     [double]$MaxGpuFrameMs = 6.0
 )
 
-# M8 Exit Criterion benchmark (docs/ROADMAP.md M8, plan D8): the stage timeline showcase (M7 stage with the
-# timeline driving the camera shots, cuts and moon light on the audio clock) must hold >= 60 FPS at 1080p within
-# the min-spec GPU budget. The beam method chosen in R1 is part of the stage fog profile, so it is measured here.
+# M8 Exit Criterion benchmark (docs/ROADMAP.md M8): the stage timeline showcase (M7 stage with the timeline
+# driving the camera shots, cuts and moon light on the audio clock) must hold >= 60 FPS at 1080p within the
+# min-spec GPU budget. The spot beam method is part of the stage fog profile, so it is measured here.
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot

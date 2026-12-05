@@ -28,6 +28,7 @@ target_include_directories(plana_anim
 target_link_libraries(plana_anim
     PUBLIC
         plana::core
+        plana::platform
         plana::asset
         plana::world
     PRIVATE
