@@ -100,15 +100,6 @@ struct MeshAssetData {
         return (Header.VertexFlags & MeshVertexFlags::HasMorphTargets) != 0 && Header.MorphTargetCount > 0 &&
             MorphDeltas.size() == static_cast<usize>(Header.MorphTargetCount) * Vertices.size();
     }
-
-    [[nodiscard]] i32 FindMorphTargetIndex(std::string_view TargetName) const noexcept {
-        for (usize Index = 0; Index < MorphTargetNames.size(); ++Index) {
-            if (MorphTargetNames[Index] == TargetName) {
-                return static_cast<i32>(Index);
-            }
-        }
-        return -1;
-    }
 };
 
 struct TextureMipPayload {

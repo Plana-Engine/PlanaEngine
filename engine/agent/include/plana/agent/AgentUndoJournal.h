@@ -64,7 +64,6 @@ public:
     void BeginTurn(const runtime::Runtime& SourceRuntime);
     // Stops recording; a turn that changed nothing is dropped. True when the turn was kept (or none was open: false).
     [[nodiscard]] bool EndTurn();
-    [[nodiscard]] bool IsRecording() const noexcept;
 
     // Hooks the dispatcher calls right before it changes something (after validation). The first call for a target
     // in a turn keeps the value from before the turn; later calls add nothing.

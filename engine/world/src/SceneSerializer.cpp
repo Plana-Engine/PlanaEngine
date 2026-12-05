@@ -455,24 +455,4 @@ bool SceneSerializer::LoadSceneFile(
     return LoadFromJson(TargetWorld, Parsed, OutError);
 }
 
-bool SceneSerializer::HotReloadSceneFile(
-    World& TargetWorld,
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) {
-    std::string RawText;
-    if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-    if (Parsed.is_discarded()) {
-        OutError = std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath);
-        return false;
-    }
-    return HotReloadFromJson(TargetWorld, Parsed, OutError);
-}
-
 }  // namespace plana::world

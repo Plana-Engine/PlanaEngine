@@ -104,10 +104,6 @@ void RecordPatchForUndo(
     }
 }
 
-bool ParseInputButtonByName(std::string_view Name, platform::InputButton& OutButton) noexcept {
-    return platform::TryParseInputButton(Name, OutButton);
-}
-
 std::string EncodeBase64(const std::vector<u8>& Bytes) {
     static constexpr std::string_view Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string Out;
@@ -1254,6 +1250,31 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                 OutError = "each entry in 'inputs' must be an object";
                 return false;
             }
+            static constexpr std::array<std::string_view, 13> InputFrameKeys = {
+                "move_axis",
+                "look_delta",
+                "left_trigger",
+                "right_trigger",
+                "raw_left_trigger",
+                "raw_right_trigger",
+                "has_gamepad_analog",
+                "raw_left_stick",
+                "raw_right_stick",
+                "keys",
+                "actions",
+                "axes",
+                "repeat",
+            };
+            for (const auto& [Key, Value] : InObject.items()) {
+                (void)Value;
+                if (std::ranges::find(InputFrameKeys, Key) == InputFrameKeys.end()) {
+                    OutError = std::format(
+                        "unknown key 'inputs.{}' (keys take KeyCode names, actions take input action names)",
+                        Key
+                    );
+                    return false;
+                }
+            }
             platform::InputFrame Frame{};
             if (InObject.contains("move_axis") && !InObject["move_axis"].is_null()) {
                 std::string Error;
@@ -1298,21 +1319,6 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     return false;
                 }
                 Frame.HasGamepadAnalog = true;
-            }
-            if (InObject.contains("buttons") && !InObject["buttons"].is_null()) {
-                if (!InObject["buttons"].is_array()) {
-                    OutError = "'inputs.buttons' must be an array of button names";
-                    return false;
-                }
-                for (const auto& ButtonName : InObject["buttons"]) {
-                    platform::InputButton Button{};
-                    if (!ButtonName.is_string() ||
-                        !ParseInputButtonByName(ButtonName.get_ref<const std::string&>(), Button)) {
-                        OutError = "unknown InputButton name in 'inputs.buttons'";
-                        return false;
-                    }
-                    Frame.SetButtonDown(Button, true);
-                }
             }
             if (InObject.contains("keys") && !InObject["keys"].is_null()) {
                 if (!InObject["keys"].is_array()) {
@@ -2077,7 +2083,8 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
     if (!Contains.empty()) {
         std::erase_if(Read.Entries, [&Contains](const core::LogHistoryEntry& Entry) {
             return Entry.Message.find(Contains) == std::string::npos &&
-                Entry.Category.find(Contains) == std::string::npos;
+                Entry.Category.find(Contains) == std::string::npos &&
+                Entry.SystemName.find(Contains) == std::string::npos;
         });
         if (Read.Entries.size() > Limit) {
             Read.OmittedCount = Read.Entries.size() - Limit;
@@ -2097,6 +2104,10 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
         };
         if (!Entry.Source.empty()) {
             Line["source"] = Entry.Source;
+        }
+        if (!Entry.SystemName.empty()) {
+            Line["system"] = Entry.SystemName;
+            Line["tick"] = Entry.SimTick;
         }
         Lines.push_back(std::move(Line));
     }
@@ -2372,7 +2383,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-                "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, buttons, keys) and/or "
+                "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
+                "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
                 "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities, subsystems, "
                 "game, input, capture}. While the simulation is paused (DevTools), each frame advances one tick "
@@ -2390,7 +2402,6 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                           {
                               {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                               {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
-                              {"buttons", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                               {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                               {"repeat", {{"type", "integer"}, {"minimum", 1}, {"maximum", 10000}}},
                           }}}}}},
@@ -2499,8 +2510,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
-                "after changing the game or rebuilding, since problems often show only in the log. contains "
-                "filters by text (message or category)",
+                "after changing the game or rebuilding, since problems often show only in the log. A line logged "
+                "inside a scheduled system also has system (its name) and tick (the simulation tick). contains "
+                "filters by text (message, category or system)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",

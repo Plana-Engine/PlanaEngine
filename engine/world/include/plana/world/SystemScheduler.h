@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -100,11 +101,17 @@ public:
         return Running;
     }
 
+    // Tie-order shuffle for tests: with a seed, systems that After/Before leave unordered against each other run in
+    // a seeded random order instead of registration order (Bevy's schedule shuffle). A simulation whose result
+    // changes with the seed depends on an order nobody declared. std::nullopt (the default) restores registration
+    // order. Takes effect at the next Build().
+    void SetTieOrderSeed(std::optional<u64> Seed) noexcept;
+    [[nodiscard]] std::optional<u64> GetTieOrderSeed() const noexcept {
+        return TieOrderSeed;
+    }
+
     // Resolved order of a stage (empty until Build() succeeds).
     [[nodiscard]] std::vector<std::string> GetStageOrder(SystemStage Stage) const;
-    [[nodiscard]] const std::string& GetLastBuildError() const noexcept {
-        return LastBuildError;
-    }
 
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] nlohmann::json Inspect() const;
@@ -152,6 +159,7 @@ private:
     bool Dirty = true;
     bool Running = false;
     bool AccessCheckEnabled = false;
+    std::optional<u64> TieOrderSeed;
     std::string LastBuildError;
 };
 

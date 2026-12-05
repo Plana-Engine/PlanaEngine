@@ -28,15 +28,6 @@ f64 Timer::ElapsedMs() const noexcept {
     return std::chrono::duration<f64, std::milli>(Clock::now() - StartTime).count();
 }
 
-f64 Timer::ElapsedMicros() const noexcept {
-    return std::chrono::duration<f64, std::micro>(Clock::now() - StartTime).count();
-}
-
-u64 Timer::ElapsedNs() const noexcept {
-    const auto Delta = Clock::now() - StartTime;
-    return static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Delta).count());
-}
-
 FixedTimestepStepper::FixedTimestepStepper(f64 InStepSec, u32 InMaxTicksPerFrame) noexcept
     : StepSec(InStepSec > 0.0 ? InStepSec : (1.0 / 60.0))
     , MaxTicksPerFrame(std::max(1u, InMaxTicksPerFrame)) {}
@@ -44,13 +35,6 @@ FixedTimestepStepper::FixedTimestepStepper(f64 InStepSec, u32 InMaxTicksPerFrame
 void FixedTimestepStepper::Reset() noexcept {
     AccumulatorSec = 0.0;
     TotalTicks = 0;
-}
-
-void FixedTimestepStepper::SetStepSec(f64 InStepSec) noexcept {
-    PLANA_ASSERT(InStepSec > 0.0, "StepSec must be positive");
-    if (InStepSec > 0.0) {
-        StepSec = InStepSec;
-    }
 }
 
 FixedStepResult FixedTimestepStepper::Advance(f64 FrameDeltaSec) noexcept {

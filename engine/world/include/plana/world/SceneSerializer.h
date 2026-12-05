@@ -41,13 +41,6 @@ public:
         std::string_view LogicalOrPhysicalPath,
         std::string& OutError
     );
-
-    [[nodiscard]] static bool HotReloadSceneFile(
-        World& TargetWorld,
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
 };
 
 }  // namespace plana::world

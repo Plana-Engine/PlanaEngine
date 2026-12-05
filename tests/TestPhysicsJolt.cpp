@@ -409,6 +409,72 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
 }
 
 TEST_CASE(
+    "Ground turn friction swings a walking character's velocity around without losing speed",
+    "[physics][character]"
+) {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Walks forward at full speed, then the input turns 90 degrees: returns the lowest horizontal speed during the
+    // turn.
+    const auto SlowestTurnSpeed = [](f32 TurnFrictionPerSec) {
+        core::JobSystem Jobs;
+        Jobs.Initialize(2);
+        world::World SimWorld;
+        physics::PhysicsWorld::RegisterComponents(SimWorld);
+        physics::PhysicsWorld Physics;
+        REQUIRE(Physics.Initialize(Jobs));
+        Physics.BindWorldLifecycle(SimWorld);
+        physics::CharacterTuningParams Tuning{};
+        Tuning.WalkSpeedMps = 1.5f;
+        Tuning.GroundAccelerationMps2 = 4.0f;
+        Tuning.GroundDecelerationMps2 = 4.0f;
+        Tuning.GroundTurnFrictionPerSec = TurnFrictionPerSec;
+        Physics.GetCharacterTuning().SetProfile("turning", Tuning);
+
+        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+        auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
+        FloorCollider.Shape = physics::ColliderShapeKind::Box;
+        FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning";
+
+        const auto StepTicks = [&](int Ticks) {
+            constexpr f64 TickSec = 1.0 / 60.0;
+            for (int Tick = 0; Tick < Ticks; ++Tick) {
+                Physics.SyncFromWorld(SimWorld, TickSec);
+                Physics.Step(SimWorld, TickSec);
+                Physics.SyncToWorld(SimWorld);
+            }
+        };
+        StepTicks(30);
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        StepTicks(120);
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        f32 Slowest = 100.0f;
+        for (int Tick = 0; Tick < 60; ++Tick) {
+            StepTicks(1);
+            const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+            Slowest = std::min(Slowest, glm::length(core::Vec2{Velocity.x, Velocity.z}));
+        }
+        Physics.Shutdown();
+        Jobs.Shutdown();
+        return Slowest;
+    };
+
+    // Accelerating straight at the new velocity cuts the corner: the speed dips to about 1/sqrt(2) of the walk.
+    const f32 Plain = SlowestTurnSpeed(0.0f);
+    const f32 Swung = SlowestTurnSpeed(8.0f);
+    INFO("slowest speed without friction " << Plain << ", with " << Swung);
+    CHECK(Plain < 1.5f * 0.8f);
+    // Turning the velocity keeps most of it (the acceleration still pulls a little across the corner).
+    CHECK(Swung > 1.5f * 0.88f);
+}
+
+TEST_CASE(
     "Physics carried state lives in components and survives a rebuild of the Jolt tracking tables",
     "[physics][ecs][state]"
 ) {

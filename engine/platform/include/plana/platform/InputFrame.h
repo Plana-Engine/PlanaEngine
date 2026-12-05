@@ -8,101 +8,9 @@
 
 namespace plana::platform {
 
-enum class InputButton : u8 {
-    MoveForward = 0,
-    MoveBackward = 1,
-    MoveLeft = 2,
-    MoveRight = 3,
-    Jump = 4,
-    Sprint = 5,
-    Crouch = 6,
-    Interact = 7,
-    PrimaryAction = 8,
-    SecondaryAction = 9,
-    AuxiliaryAction1 = 10,
-    Pause = 11,
-    AuxiliaryAction2 = 12,
-    CameraToggle = 13,
-    AuxiliaryAction3 = 14,
-    AuxiliaryAction4 = 15,
-    UiConfirm = 16,
-    UiCancel = 17,
-    UiNavigationUp = 18,
-    UiNavigationDown = 19,
-    UiNavigationLeft = 20,
-    UiNavigationRight = 21,
-    Count = 22,
-};
-
-[[nodiscard]] constexpr u64 ButtonBit(InputButton Button) noexcept {
-    return 1ULL << static_cast<u8>(Button);
-}
-
-[[nodiscard]] constexpr const char* InputButtonToString(InputButton Button) noexcept {
-    switch (Button) {
-        case InputButton::MoveForward:
-            return "MoveForward";
-        case InputButton::MoveBackward:
-            return "MoveBackward";
-        case InputButton::MoveLeft:
-            return "MoveLeft";
-        case InputButton::MoveRight:
-            return "MoveRight";
-        case InputButton::Jump:
-            return "Jump";
-        case InputButton::Sprint:
-            return "Sprint";
-        case InputButton::Crouch:
-            return "Crouch";
-        case InputButton::Interact:
-            return "Interact";
-        case InputButton::PrimaryAction:
-            return "PrimaryAction";
-        case InputButton::SecondaryAction:
-            return "SecondaryAction";
-        case InputButton::AuxiliaryAction1:
-            return "AuxiliaryAction1";
-        case InputButton::Pause:
-            return "Pause";
-        case InputButton::AuxiliaryAction2:
-            return "AuxiliaryAction2";
-        case InputButton::CameraToggle:
-            return "CameraToggle";
-        case InputButton::AuxiliaryAction3:
-            return "AuxiliaryAction3";
-        case InputButton::AuxiliaryAction4:
-            return "AuxiliaryAction4";
-        case InputButton::UiConfirm:
-            return "UiConfirm";
-        case InputButton::UiCancel:
-            return "UiCancel";
-        case InputButton::UiNavigationUp:
-            return "UiNavigationUp";
-        case InputButton::UiNavigationDown:
-            return "UiNavigationDown";
-        case InputButton::UiNavigationLeft:
-            return "UiNavigationLeft";
-        case InputButton::UiNavigationRight:
-            return "UiNavigationRight";
-        case InputButton::Count:
-        default:
-            return "Unknown";
-    }
-}
-
-[[nodiscard]] constexpr bool TryParseInputButton(std::string_view Name, InputButton& OutButton) noexcept {
-    for (u8 Index = 0; Index < static_cast<u8>(InputButton::Count); ++Index) {
-        const auto Candidate = static_cast<InputButton>(Index);
-        if (Name == InputButtonToString(Candidate)) {
-            OutButton = Candidate;
-            return true;
-        }
-    }
-    return false;
-}
-
-// Raw physical keyboard, mouse, and gamepad button codes independent of game semantics.
-// Games bind arbitrary KeyCode values to named actions/axes in InputActionMap.
+// Physical keyboard, mouse and gamepad buttons. The only kind of button input there is: every game meaning
+// (jump, sprint, move) comes from binding KeyCodes to named actions, axes and the move vector in InputActionMap
+// (content/config/input_bindings.json).
 enum class KeyCode : u8 {
     KeyA = 0,
     KeyB = 1,
@@ -473,6 +381,8 @@ struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
 
+    // Unshaped analog move input in [-1, 1] (agents, tests, replay), read with the left stick by the move vector of
+    // the active input context. Keys reach the move vector through that context's "move" bindings.
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     core::Vec2 PointerPosition{0.0f, 0.0f};
@@ -491,28 +401,12 @@ struct InputFrame {
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
 
-    u64 DownMask = 0;
-    u64 PressedMask = 0;
-    u64 ReleasedMask = 0;
-
-    // Raw physical KeyCode bitsets (keyboard, mouse, gamepad) for unrestricted game keybindings.
+    // Physical KeyCode bitsets (keyboard, mouse, gamepad).
     std::array<u64, KeyBitWordCount> KeysDownMask{};
     std::array<u64, KeyBitWordCount> KeysPressedMask{};
     std::array<u64, KeyBitWordCount> KeysReleasedMask{};
 
     bool QuitRequested = false;
-
-    [[nodiscard]] constexpr bool IsDown(InputButton Button) const noexcept {
-        return (DownMask & ButtonBit(Button)) != 0;
-    }
-
-    [[nodiscard]] constexpr bool WasPressed(InputButton Button) const noexcept {
-        return (PressedMask & ButtonBit(Button)) != 0;
-    }
-
-    [[nodiscard]] constexpr bool WasReleased(InputButton Button) const noexcept {
-        return (ReleasedMask & ButtonBit(Button)) != 0;
-    }
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         const auto BitIndex = static_cast<usize>(Key);
@@ -538,23 +432,10 @@ struct InputFrame {
         return (KeysReleasedMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
     }
 
-    constexpr void ComputeTransitions(u64 PreviousDownMask) noexcept {
-        PressedMask = DownMask & ~PreviousDownMask;
-        ReleasedMask = ~DownMask & PreviousDownMask;
-    }
-
     constexpr void ComputeKeyTransitions(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
         for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
             KeysPressedMask[Word] = KeysDownMask[Word] & ~PreviousKeysDownMask[Word];
             KeysReleasedMask[Word] = ~KeysDownMask[Word] & PreviousKeysDownMask[Word];
-        }
-    }
-
-    constexpr void SetButtonDown(InputButton Button, bool Down) noexcept {
-        if (Down) {
-            DownMask |= ButtonBit(Button);
-        } else {
-            DownMask &= ~ButtonBit(Button);
         }
     }
 
@@ -582,9 +463,6 @@ struct InputFrame {
         RawLeftTrigger = 0.0f;
         RawRightTrigger = 0.0f;
         HasGamepadAnalog = false;
-        DownMask = 0;
-        PressedMask = 0;
-        ReleasedMask = 0;
         KeysDownMask = {};
         KeysPressedMask = {};
         KeysReleasedMask = {};

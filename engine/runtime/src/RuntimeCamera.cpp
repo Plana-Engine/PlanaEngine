@@ -90,12 +90,13 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    // Unreal-style viewport fly: vertical movement only while RMB is held. Keys come from the data-driven
-    // "FreeCamera" input context (content/config/input_bindings.json: fly_up / fly_down, Hot Reload).
-    const bool RightMouseHeld = Input.IsDown(platform::InputButton::SecondaryAction);
+    // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
+    // data-driven "FreeCamera" input context (content/config/input_bindings.json, Hot Reload).
+    const bool RightMouseHeld = Self->InputActions.IsContextActionDown("FreeCamera", "look", Input);
+    const core::Vec2 MoveVector = Self->InputActions.EvaluateContextMoveVector("FreeCamera", Input);
     const bool AscendHeld = RightMouseHeld && Self->InputActions.IsContextActionDown("FreeCamera", "fly_up", Input);
     const bool DescendHeld = RightMouseHeld && Self->InputActions.IsContextActionDown("FreeCamera", "fly_down", Input);
-    const bool HasMove = glm::dot(Input.MoveAxis, Input.MoveAxis) > 1e-6f || AscendHeld || DescendHeld;
+    const bool HasMove = glm::dot(MoveVector, MoveVector) > 1e-6f || AscendHeld || DescendHeld;
     const bool HasLook = RightMouseHeld && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
     if (!HasMove && !HasLook) {
         return;
@@ -103,7 +104,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
 
     const world::EngineTuningParams& Params = Self->Tuning.GetEngineParams();
     f32 Speed = Params.CameraMoveSpeed;
-    if (Input.IsDown(platform::InputButton::Sprint)) {
+    if (Self->InputActions.IsContextActionDown("FreeCamera", "sprint", Input)) {
         Speed *= Params.CameraSprintMultiplier;
     }
 
@@ -145,8 +146,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
             }
 
             if (HasMove) {
-                core::Vec3 LocalDirection =
-                    Transform.GetRight() * Input.MoveAxis.x + Transform.GetForward() * Input.MoveAxis.y;
+                core::Vec3 LocalDirection = Transform.GetRight() * MoveVector.x + Transform.GetForward() * MoveVector.y;
                 if (AscendHeld) {
                     LocalDirection += core::Vec3{0.0f, 1.0f, 0.0f};
                 }

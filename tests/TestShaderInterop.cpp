@@ -81,6 +81,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"PassFlagNoSceneDepth", interop::PassFlagNoSceneDepth},
         {"PassFlagNoScreenOcclusion", interop::PassFlagNoScreenOcclusion},
         {"PassFlagWireframe", interop::PassFlagWireframe},
+        {"PassFlagApplyFog", interop::PassFlagApplyFog},
         {"CullFilterShadowCasters", interop::CullFilterShadowCasters},
         {"CullFilterSingleSided", interop::CullFilterSingleSided},
         {"CullFilterDoubleSided", interop::CullFilterDoubleSided},

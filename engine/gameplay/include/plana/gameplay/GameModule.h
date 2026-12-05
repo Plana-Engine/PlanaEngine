@@ -245,14 +245,9 @@ public:
 
     [[nodiscard]] bool Add(GameSystemDescription Description, std::string& OutError);
 
-    // "<project_name>." that every system name must start with.
-    [[nodiscard]] const std::string& GetNamePrefix() const noexcept {
-        return NamePrefix;
-    }
-
 private:
     world::SystemScheduler* Systems = nullptr;
-    std::string NamePrefix;
+    std::string NamePrefix;  // "<project_name>." that every system name must start with.
 };
 
 // Engine systems game systems order against (After/Before), per stage, in their default order:
@@ -277,12 +272,6 @@ public:
     // folder is mounted as 'game://'. Empty: the module has no content of its own.
     [[nodiscard]] virtual std::string_view GetProjectName() const noexcept {
         return {};
-    }
-
-    // When true, Runtime skips its built-in PlayerControlled CharacterController input bridge so
-    // the game module owns 100% of character input routing in its Input-stage systems.
-    [[nodiscard]] virtual bool HandlesCharacterInput() const noexcept {
-        return false;
     }
 
     // Called during Runtime::Initialize before initial scene deserialization.

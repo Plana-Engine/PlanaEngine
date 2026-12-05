@@ -11,6 +11,7 @@
 #include "CookerFiles.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VmdCooker.h"
 #include "plana/core/Log.h"
 
@@ -24,10 +25,11 @@ std::string GetCookerUsageText() {
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
            "                             or one .vmd motion (baked at 60 Hz onto --model)\n"
+           "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
            "  --prefix <LOGICAL_PREFIX>  Logical VFS prefix (default: models/<stem>, music/<stem> for audio,\n"
-           "                             motions/<stem> for .vmd)\n"
+           "                             motions/<stem> for .vmd, textures/<stem> for an image)\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: models/<model stem>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
@@ -107,6 +109,48 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
     return Result;
 }
 
+namespace {
+
+// --input <image>: one color texture.
+int RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    const ImageCookSummary Image = CookImageFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        Options.LogicalPrefix,
+        Options.GenerateMipmaps,
+        Options.ForceRecook
+    );
+    if (!Image.Success) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Image.ErrorMessage << "\n";
+        return 1;
+    }
+    if (Options.PrintJson) {
+        const nlohmann::json Report{
+            {"ok", true},
+            {"texture_key", Image.LogicalKey},
+            {"cooked_path", Image.CookedRelativePath},
+            {"width", Image.Width},
+            {"height", Image.Height},
+            {"skipped_up_to_date", Image.SkippedUpToDate},
+            {"manifest_path", Image.ManifestPath},
+        };
+        std::cout << Report.dump(2) << "\n";
+    } else {
+        PLANA_LOG_INFO(
+            "Cooker",
+            "Cooked texture '{}' -> {} ({}x{}{})",
+            Image.LogicalKey,
+            Image.CookedRelativePath,
+            Image.Width,
+            Image.Height,
+            Image.SkippedUpToDate ? ", cached" : ""
+        );
+    }
+    return 0;
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 int RunCookerCli(std::span<const std::string_view> Args) {
     const CookerParseResult Parsed = ParseCookerArgs(Args);
@@ -166,6 +210,10 @@ int RunCookerCli(std::span<const std::string_view> Args) {
             );
         }
         return 0;
+    }
+    // A single image becomes a color texture keyed by --prefix (default textures/<stem>).
+    if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
+        return RunImageCook(Parsed.Options, InPath);
     }
     // A .vmd motion is baked onto the converted model given by --model.
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {

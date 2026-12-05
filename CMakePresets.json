@@ -35,13 +35,24 @@
       }
     },
     {
-      "name": "headless-sanitize",
+      "name": "headless-sanitize-address",
       "displayName": "Headless Debug with AddressSanitizer + UndefinedBehaviorSanitizer (GCC/Clang)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "PLANA_HEADLESS_ONLY": "ON",
-        "PLANA_ENABLE_SANITIZERS": "ON",
+        "PLANA_SANITIZER": "address",
+        "PLANA_ENFORCE_STYLE": "OFF"
+      }
+    },
+    {
+      "name": "headless-sanitize-thread",
+      "displayName": "Headless Debug with ThreadSanitizer (GCC/Clang)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "PLANA_HEADLESS_ONLY": "ON",
+        "PLANA_SANITIZER": "thread",
         "PLANA_ENFORCE_STYLE": "OFF"
       }
     },
@@ -112,8 +123,12 @@
       "configurePreset": "headless-release"
     },
     {
-      "name": "headless-sanitize",
-      "configurePreset": "headless-sanitize"
+      "name": "headless-sanitize-address",
+      "configurePreset": "headless-sanitize-address"
+    },
+    {
+      "name": "headless-sanitize-thread",
+      "configurePreset": "headless-sanitize-thread"
     },
     {
       "name": "windows-debug",
@@ -148,12 +163,23 @@
       }
     },
     {
-      "name": "headless-sanitize",
-      "configurePreset": "headless-sanitize",
+      "name": "headless-sanitize-address",
+      "configurePreset": "headless-sanitize-address",
       "environment": {
         "ASAN_OPTIONS": "detect_leaks=1",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
         "LSAN_OPTIONS": "suppressions=${sourceDir}/cmake/LeakSanitizerSuppressions.txt:print_suppressions=0",
+        "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING": "1"
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "headless-sanitize-thread",
+      "configurePreset": "headless-sanitize-thread",
+      "environment": {
+        "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1:suppressions=${sourceDir}/cmake/ThreadSanitizerSuppressions.txt",
         "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING": "1"
       },
       "output": {
@@ -207,11 +233,19 @@
       ]
     },
     {
-      "name": "headless-sanitize",
+      "name": "headless-sanitize-address",
       "steps": [
-        { "type": "configure", "name": "headless-sanitize" },
-        { "type": "build", "name": "headless-sanitize" },
-        { "type": "test", "name": "headless-sanitize" }
+        { "type": "configure", "name": "headless-sanitize-address" },
+        { "type": "build", "name": "headless-sanitize-address" },
+        { "type": "test", "name": "headless-sanitize-address" }
+      ]
+    },
+    {
+      "name": "headless-sanitize-thread",
+      "steps": [
+        { "type": "configure", "name": "headless-sanitize-thread" },
+        { "type": "build", "name": "headless-sanitize-thread" },
+        { "type": "test", "name": "headless-sanitize-thread" }
       ]
     },
     {

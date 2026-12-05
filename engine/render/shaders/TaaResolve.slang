@@ -5,8 +5,13 @@ struct TaaPushConstants {
     uint ResetHistory;
     float2 InverseResolution;
     float BlendFactor;
-    float Reserved0;
+    // Particle coverage of this frame (Particles.slang output 1), 0xFFFFFFFF = none.
+    uint ReactiveBindless;
 };
+
+// Where particles cover the pixel fully, this share of the history is replaced by the current frame: particles
+// write no motion vectors, so the history behind a moving spark is the wrong place and would leave a trail.
+static const float ReactiveCurrentWeight = 0.75;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -102,6 +107,11 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
     float Alpha = clamp(Push.BlendFactor + saturate(MotionLength * 0.05) * 0.25, 0.05, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
+    if (Push.ReactiveBindless != 0xFFFFFFFFu) {
+        float Reactive =
+            saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
+        Blend = lerp(Blend, 1.0, Reactive * ReactiveCurrentWeight);
+    }
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, 1.0);
 }

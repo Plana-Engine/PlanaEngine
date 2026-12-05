@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Generates the engine's particle textures into content/particles/textures/ (self-made, CC0-equivalent).
+
+The build cooks every PNG there to the texture key particles/textures/<name> (tools/cooker/CMakeLists.txt), which a
+`.particle.json` names in its render module: `"texture": "particles/textures/smoke_puff_4x4"`.
+
+- smoke_puff_4x4.png: 16-frame flipbook (4 x 4) of a billowing puff that thins out, shaded lighter on top.
+- spark_streak.png: a glowing streak for velocity-stretched sparks, hot at the head (top) and fading to the tail.
+- muzzle_flash.png: a star-shaped flash with a hot core.
+- debris_chunk.png: an irregular rock chip with faceted shading.
+- sparkle_star.png: a four-point glint.
+
+Run from the repository root: python scripts/build_particle_textures.py
+The output is deterministic (fixed seeds), so running it again rewrites the same files.
+"""
+
+import math
+import os
+import random
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_m6_toon_kit import smoothstep, to_byte, write_png  # noqa: E402
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUTPUT_DIR = os.path.join(REPO_ROOT, "content", "particles", "textures")
+
+
+# ----------------------------------------------------------------------------- noise
+def _lattice(seed, x, y):
+    value = (x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    value = ((value ^ (value >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((value ^ (value >> 16)) & 0xFFFF) / 65535.0
+
+
+def value_noise(seed, x, y):
+    """Smooth value noise in [0, 1] at continuous (x, y)."""
+    x0 = math.floor(x)
+    y0 = math.floor(y)
+    fx = x - x0
+    fy = y - y0
+    sx = fx * fx * (3.0 - 2.0 * fx)
+    sy = fy * fy * (3.0 - 2.0 * fy)
+    top = _lattice(seed, x0, y0) * (1.0 - sx) + _lattice(seed, x0 + 1, y0) * sx
+    bottom = _lattice(seed, x0, y0 + 1) * (1.0 - sx) + _lattice(seed, x0 + 1, y0 + 1) * sx
+    return top * (1.0 - sy) + bottom * sy
+
+
+def fbm(seed, x, y, octaves=4):
+    total = 0.0
+    amplitude = 0.5
+    frequency = 1.0
+    for octave in range(octaves):
+        total += amplitude * value_noise(seed + octave * 101, x * frequency, y * frequency)
+        amplitude *= 0.5
+        frequency *= 2.0
+    return total / (1.0 - 0.5**octaves)
+
+
+def new_image(width, height):
+    return bytearray(width * height * 4)
+
+
+def put(pixels, width, x, y, red, green, blue, alpha):
+    index = (y * width + x) * 4
+    pixels[index] = to_byte(red)
+    pixels[index + 1] = to_byte(green)
+    pixels[index + 2] = to_byte(blue)
+    pixels[index + 3] = to_byte(alpha)
+
+
+# ----------------------------------------------------------------------------- textures
+def smoke_puff_flipbook(cell=128, columns=4, rows=4):
+    width = cell * columns
+    height = cell * rows
+    pixels = new_image(width, height)
+    frames = columns * rows
+    for frame in range(frames):
+        progress = frame / (frames - 1)
+        origin_x = (frame % columns) * cell
+        origin_y = (frame // columns) * cell
+        radius = 0.82 + 0.14 * progress
+        thinning = 0.1 + 0.75 * progress
+        drift = progress * 1.6
+        for y in range(cell):
+            v = (y + 0.5) / cell * 2.0 - 1.0
+            for x in range(cell):
+                u = (x + 0.5) / cell * 2.0 - 1.0
+                distance = math.sqrt(u * u + v * v)
+                billow = fbm(7, u * 2.6 + 11.3, v * 2.6 - drift + 3.7, octaves=4)
+                edge = radius * (0.7 + 0.4 * billow)
+                mask = 1.0 - smoothstep(edge * 0.5, edge, distance)
+                detail = fbm(19, u * 3.0 + drift, v * 3.0 - drift * 0.5, octaves=3)
+                alpha = 0.9 * mask * smoothstep(thinning - 0.35, thinning + 0.45, detail + 0.4 * (1.0 - distance))
+                # Lighter on top, darker underneath (baked self-shadowing; the particle's light tints it).
+                shade = 0.62 + 0.38 * smoothstep(0.8, -0.8, v) * (0.75 + 0.25 * detail)
+                put(pixels, width, origin_x + x, origin_y + y, shade, shade, shade, alpha)
+    return width, height, pixels
+
+
+def spark_streak(width=32, height=128):
+    pixels = new_image(width, height)
+    for y in range(height):
+        along = (y + 0.5) / height  # 0 = head (top), 1 = tail
+        for x in range(width):
+            across = (x + 0.5) / width * 2.0 - 1.0
+            core_width = 0.8 * (1.0 - 0.5 * along)
+            profile = math.exp(-((across / max(core_width, 1e-3)) ** 2) * 3.0)
+            head = smoothstep(0.0, 0.08, along)
+            tail = (1.0 - along) ** 1.6
+            alpha = profile * head * tail
+            hot = math.exp(-((across / 0.18) ** 2)) * (1.0 - along)
+            put(pixels, width, x, y, 1.0, 0.85 + 0.15 * hot, 0.65 + 0.35 * hot, alpha)
+    return width, height, pixels
+
+
+def muzzle_flash(size=128, spikes=7, seed=3):
+    rng = random.Random(seed)
+    lengths = [0.65 + 0.35 * rng.random() for _ in range(spikes)]
+    phase = rng.random() * math.tau
+    pixels = new_image(size, size)
+    for y in range(size):
+        v = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            u = (x + 0.5) / size * 2.0 - 1.0
+            distance = math.sqrt(u * u + v * v)
+            angle = (math.atan2(v, u) + phase) % math.tau
+            position = angle / math.tau * spikes
+            index = int(position) % spikes
+            blend = position - math.floor(position)
+            sharp = abs(blend - 0.5) * 2.0  # 0 at the spike's center line
+            reach = lengths[index] * (1.0 - sharp) ** 3
+            spike = 1.0 - smoothstep(reach * 0.35, reach, distance)
+            core = math.exp(-((distance / 0.28) ** 2))
+            alpha = min(1.0, spike * 0.8 + core)
+            warm = 1.0 - core
+            put(pixels, size, x, y, 1.0, 0.92 - 0.12 * warm, 0.8 - 0.3 * warm, alpha)
+    return size, size, pixels
+
+
+def debris_chunk(size=64, corners=7, seed=5):
+    rng = random.Random(seed)
+    angles = [(index + 0.35 * rng.random()) / corners * math.tau for index in range(corners)]
+    radii = [0.65 + 0.25 * rng.random() for _ in range(corners)]
+    polygon = [
+        (math.cos(angle) * radius, math.sin(angle) * radius) for angle, radius in zip(angles, radii, strict=True)
+    ]
+    facet_shades = [0.55 + 0.45 * rng.random() for _ in range(corners)]
+    pixels = new_image(size, size)
+    for y in range(size):
+        v = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            u = (x + 0.5) / size * 2.0 - 1.0
+            # Signed distance to the convex polygon's edges (negative inside).
+            inside = -1e9
+            facet = 0
+            for index in range(corners):
+                ax, ay = polygon[index]
+                bx, by = polygon[(index + 1) % corners]
+                edge_x = bx - ax
+                edge_y = by - ay
+                length = math.hypot(edge_x, edge_y)
+                distance = ((u - ax) * edge_y - (v - ay) * edge_x) / length
+                if distance > inside:
+                    inside = distance
+                    facet = index
+            alpha = smoothstep(0.04, -0.02, -inside) if inside < 0.0 else 0.0
+            grain = 0.85 + 0.15 * value_noise(23, u * 9.0, v * 9.0)
+            shade = (0.7 * facet_shades[facet] + 0.3 * smoothstep(-0.25, 0.0, inside)) * grain
+            put(pixels, size, x, y, shade, shade, shade, alpha)
+    return size, size, pixels
+
+
+def sparkle_star(size=64):
+    pixels = new_image(size, size)
+    for y in range(size):
+        v = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            u = (x + 0.5) / size * 2.0 - 1.0
+            distance = math.sqrt(u * u + v * v)
+            rays = math.exp(-abs(u) * 18.0) + math.exp(-abs(v) * 18.0)
+            rays *= 1.0 - smoothstep(0.2, 1.0, distance)
+            core = math.exp(-((distance / 0.2) ** 2))
+            alpha = min(1.0, rays + core)
+            put(pixels, size, x, y, 1.0, 1.0, 1.0, alpha)
+    return size, size, pixels
+
+
+TEXTURES = {
+    "smoke_puff_4x4.png": smoke_puff_flipbook,
+    "spark_streak.png": spark_streak,
+    "muzzle_flash.png": muzzle_flash,
+    "debris_chunk.png": debris_chunk,
+    "sparkle_star.png": sparkle_star,
+}
+
+
+def main():
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    for name, build in TEXTURES.items():
+        width, height, pixels = build()
+        path = os.path.join(OUTPUT_DIR, name)
+        write_png(path, width, height, pixels)
+        print(f"wrote {os.path.relpath(path, REPO_ROOT)} ({width}x{height})")
+
+
+if __name__ == "__main__":
+    main()

@@ -85,6 +85,18 @@ if(EXISTS "${_plana_default_gltf}")
         "${CMAKE_SOURCE_DIR}/content/models/toon_test_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/*"
     )
+    # Engine particle textures (content/particles/textures/<name>.png -> cooked key particles/textures/<name>).
+    file(GLOB _plana_particle_textures "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
+    set(_plana_particle_texture_commands "")
+    foreach(_plana_particle_texture IN LISTS _plana_particle_textures)
+        get_filename_component(_plana_particle_texture_name "${_plana_particle_texture}" NAME_WE)
+        list(APPEND _plana_particle_texture_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_particle_texture}"
+                --output "${_plana_cooked_dir}"
+                --prefix "particles/textures/${_plana_particle_texture_name}"
+        )
+    endforeach()
     add_custom_command(
         OUTPUT "${_plana_cooked_manifest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
@@ -117,6 +129,7 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_m8_stage_vmd}"
             --model "${_plana_m8_stage_rig}"
             --output "${_plana_cooked_dir}"
+        ${_plana_particle_texture_commands}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_plana_cooked_dir}"
@@ -132,7 +145,8 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_m8_stage_vmd}"
             "${_plana_m8_stage_rig}"
             ${_plana_default_gltf_deps}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit) and the stage timeline clip into content/cooked"
+            ${_plana_particle_textures}
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit), the stage timeline clip and particle textures into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL
