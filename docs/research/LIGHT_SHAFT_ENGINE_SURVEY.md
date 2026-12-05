@@ -1,6 +1,6 @@
 # 다른 엔진의 빛줄기(라이트 샤프트)·광원 처리 조사
 
-작성일: 2026-12-03 · 기준: PlanaEngine `main` 8558760 · 관련: ROADMAP M8 첫 단계(무대 빔 방식 비교), `engine/render/shaders/Volumetrics.slang`, 프로젝트 파일 `reviews/M8_Beam_Compare.md`
+기준: PlanaEngine `main` 8558760 · 관련: ROADMAP M8 첫 단계(무대 빔 방식 비교), `engine/render/shaders/Volumetrics.slang`, 프로젝트 파일 `reviews/M8_Beam_Compare.md`
 
 > 이 문서는 **참고 자료**이고 결정 문서가 아니다. 빔 방식 결정은 ROADMAP과 M8 PR에서 한다.
 
