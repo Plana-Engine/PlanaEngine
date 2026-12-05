@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -240,5 +241,45 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     REQUIRE(!Result.Ok);
     REQUIRE(!Result.ErrorMessage.empty());
     REQUIRE(!std::filesystem::exists(Parent.Path / "clip"));
+    EngineRuntime.Shutdown();
+}
+
+TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render][audio][gpu]") {
+    if (!test::IsTestImageDirectorySet()) {
+        SKIP("The review clip is written only when PLANA_TEST_IMAGE_DIR collects it");
+    }
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const std::filesystem::path Directory =
+        std::filesystem::path(test::ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR")) / "movie_stage_timeline";
+    std::error_code RemoveError;
+    std::filesystem::remove_all(Directory, RemoveError);
+
+    runtime::Runtime EngineRuntime;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-movie-review";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = false;
+    Config.DeterministicClock = true;
+    Config.EnableFrameReadback = true;
+    Config.EnableHotReload = false;
+#if defined(PLANA_TEST_CONTENT_DIR)
+    Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
+#endif
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json";
+    Config.Window.Width = 480;
+    Config.Window.Height = 270;
+    if (!EngineRuntime.Initialize(Config) || !EngineRuntime.IsGraphicsActive()) {
+        EngineRuntime.Shutdown();
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the review clip");
+    }
+    // 4 s at 60 Hz: short enough for Lavapipe, long enough to hear the tone against the camera cuts.
+    const cli::MovieWriteResult Result = cli::WriteMovie(
+        EngineRuntime,
+        cli::MovieWriteOptions{.Directory = Directory, .Frames = 240, .WarmupFrames = 0}
+    );
+    INFO(Result.ErrorMessage);
+    REQUIRE(Result.Ok);
+    REQUIRE(Result.FramesWritten == 240u);
     EngineRuntime.Shutdown();
 }
