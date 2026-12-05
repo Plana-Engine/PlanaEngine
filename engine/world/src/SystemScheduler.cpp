@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include "plana/core/Log.h"
+#include "plana/core/Random.h"
 #include "plana/core/Timer.h"
 #include "plana/world/World.h"
 
@@ -211,26 +212,36 @@ bool SystemScheduler::Build(std::string& OutError) {
         }
     }
 
-    // Kahn's algorithm per stage; among ready systems the earliest registered runs first.
+    // Kahn's algorithm per stage; among ready systems the lowest tie priority runs first. The priority is the
+    // registration index, or a seeded random key per system while a tie-order seed is set.
+    std::vector<u64> TiePriority(Count);
+    for (usize Index = 0; Index < Count; ++Index) {
+        TiePriority[Index] = TieOrderSeed.has_value()
+            ? core::RandomStream::FromKeys({*TieOrderSeed, static_cast<u64>(Index)}).NextU64()
+            : static_cast<u64>(Index);
+    }
     std::vector<std::vector<usize>> NewOrder(StageCount);
     std::vector<bool> Placed(Count, false);
     for (usize StageIndex = 0; StageIndex < StageCount; ++StageIndex) {
         const auto Stage = static_cast<SystemStage>(StageIndex);
         std::vector<usize>& Order = NewOrder[StageIndex];
-        bool Progress = true;
-        while (Progress) {
-            Progress = false;
+        while (true) {
+            usize Chosen = Count;
             for (usize Index = 0; Index < Count; ++Index) {
                 if (Placed[Index] || Systems[Index].Description.Stage != Stage || InDegree[Index] != 0) {
                     continue;
                 }
-                Placed[Index] = true;
-                Order.push_back(Index);
-                for (const usize Next : Successors[Index]) {
-                    --InDegree[Next];
+                if (Chosen == Count || TiePriority[Index] < TiePriority[Chosen]) {
+                    Chosen = Index;
                 }
-                Progress = true;
+            }
+            if (Chosen == Count) {
                 break;
+            }
+            Placed[Chosen] = true;
+            Order.push_back(Chosen);
+            for (const usize Next : Successors[Chosen]) {
+                --InDegree[Next];
             }
         }
 
@@ -293,7 +304,10 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
             CheckedWorld->SetAccessRecorder(&Recorder);
         }
         SystemTimer.Reset();
-        Entry.Description.Run(Context);
+        {
+            const core::LogContextScope LogScope(Entry.Description.Name, Context.SimTick);
+            Entry.Description.Run(Context);
+        }
         const f64 ElapsedMs = SystemTimer.ElapsedMs();
         if (CheckedWorld != nullptr) {
             CheckedWorld->SetAccessRecorder(PreviousRecorder);
@@ -412,8 +426,16 @@ nlohmann::json SystemScheduler::Inspect() const {
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
         {"access_check", AccessCheckEnabled},
+        {"tie_order_seed", TieOrderSeed.has_value() ? nlohmann::json(*TieOrderSeed) : nlohmann::json(nullptr)},
         {"stages", std::move(Stages)},
     };
+}
+
+void SystemScheduler::SetTieOrderSeed(std::optional<u64> Seed) noexcept {
+    if (TieOrderSeed != Seed) {
+        TieOrderSeed = Seed;
+        Dirty = true;
+    }
 }
 
 SystemScheduler::SystemEntry* SystemScheduler::FindEntry(std::string_view Name) noexcept {

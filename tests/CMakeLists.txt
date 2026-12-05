@@ -62,6 +62,7 @@ add_executable(plana_tests
     TestSharedHelpers.cpp
     TestSpringBone.cpp
     TestSourceConventions.cpp
+    TestSystemOrderShuffle.cpp
     TestSystemScheduler.cpp
     TestTurnAround.cpp
     TestUnitSuffixes.cpp

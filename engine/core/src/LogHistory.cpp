@@ -51,6 +51,8 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
         .Category = std::string(Record.Category),
         .Message = std::string(Record.Message.substr(0, MaxMessageBytes)),
         .Source = {},
+        .SystemName = std::string(Record.Context.SystemName),
+        .SimTick = Record.Context.SystemName.empty() ? 0 : Record.Context.SimTick,
         .TimestampNs = Record.TimestampNs,
     };
     if (Record.Message.size() > MaxMessageBytes) {
