@@ -38,7 +38,6 @@ class World;
 class SceneEditSet;
 class TuningStore;
 class TuningDomainRegistry;
-struct SceneFieldEdit;
 struct TransformComponent;
 struct CameraComponent;
 }  // namespace plana::world
@@ -266,15 +265,9 @@ public:
         std::vector<core::Uuid>* OutSkipped = nullptr
     );
     // Authored changes since the scene was loaded or cleared. Every world edit that should be saveable
-    // (agent entity.spawn / entity.patch) records itself here right after it is applied.
+    // (agent entity.spawn / entity.patch, DevTools Inspector) records itself here right after it is applied.
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    // Writes only the given edited fields into the scene file on disk (SceneSerializer::PatchSceneFile).
-    [[nodiscard]] bool PatchScene(
-        std::string_view LogicalOrPhysicalPath,
-        std::span<const world::SceneFieldEdit> Edits,
-        std::string& OutError
-    );
     // Scene file the active world was last loaded from (empty after ClearWorldScene).
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     void ClearWorldScene(std::string_view NewSceneName = "empty");
