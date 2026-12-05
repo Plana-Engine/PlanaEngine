@@ -250,7 +250,7 @@ def build_scene():
         prop(25, "TreeCrown", "sphere", (3.5, 3.4, 3.5), (2.2, 1.6, 2.2), (0.2, 0.35, 0.12, 1.0)),
         prop(26, "Crater", "cylinder", (7.0, 0.02, 4.0), (1.6, 0.04, 1.6), (0.22, 0.16, 0.11, 1.0)),
         prop(27, "BurntCrate", "box", (-6.5, 0.2, -4.5), (0.8, 0.4, 0.8), (0.08, 0.07, 0.07, 1.0)),
-        prop(28, "TargetDummy", "capsule", (6.5, 0.9, -4.5), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
+        prop(28, "TargetDummy", "capsule", (9.0, 0.9, -4.0), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
         effect(30, "water_fountain", (-7.0, 0.35, 4.0)),
         effect(31, "fire_pillar", (-3.5, 0.2, 4.0)),
         effect(32, "metal_shards", (0.0, 0.85, 4.0)),
@@ -258,12 +258,12 @@ def build_scene():
         effect(34, "earth_rubble", (7.0, 0.05, 4.0)),
         effect(35, "smoke_plume", (-6.5, 0.4, -4.5)),
         effect(36, "explosion", (0.0, 1.0, -4.5)),
-        effect(37, "blood_splatter", (6.5, 1.3, -4.2), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, 1.0))),
+        effect(37, "blood_splatter", (9.0, 1.3, -3.7), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, 1.0))),
         effect(38, "fireworks", (0.0, 10.0, -12.0)),
         point_light(39, "PillarLight", (-3.5, 1.2, 4.0), (1.0, 0.55, 0.25), 2500.0, 7.0),
         point_light(40, "FountainLight", (-6.0, 2.0, 5.0), (0.6, 0.8, 1.0), 1500.0, 6.0),
         point_light(41, "WorkLight", (1.5, 2.2, 5.0), (1.0, 0.92, 0.8), 1500.0, 7.0),
-        point_light(42, "DummyLight", (5.5, 2.2, -2.8), (1.0, 0.9, 0.8), 1500.0, 6.0),
+        point_light(42, "DummyLight", (8.0, 2.2, -2.3), (1.0, 0.9, 0.8), 1500.0, 6.0),
         point_light(43, "CraterLight", (6.0, 2.0, 5.5), (1.0, 0.9, 0.75), 1200.0, 6.0),
     ]
     scene = {"scene_name": "particle_showcase", "schema_version": 3, "entities": entities}
