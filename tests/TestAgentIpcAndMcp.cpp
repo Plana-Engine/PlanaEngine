@@ -1076,11 +1076,14 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     CHECK_FALSE(Invoke("sim.set_speed", {{"speed", 9.0}}, Error));
     CHECK_FALSE(Invoke("perf.snapshot", {{"anything", 1}}, Error));
 
-    // The MCP catalog shows the same closed objects, so clients see which keys exist.
+    // The MCP catalog shows the same closed objects, so clients see which keys exist. tuning_patch is the one open
+    // object: its field keys sit beside `domain`, and the domain's reflection refuses unknown ones.
     for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
         INFO("tool " << Tool.McpName);
-        CHECK(Tool.InputSchema.value("additionalProperties", true) == false);
+        CHECK(Tool.InputSchema.value("additionalProperties", true) == (Tool.McpName == "tuning_patch"));
     }
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"no_such_field", 1.0}}, Error));
+    CHECK(Error.find("no_such_field") != std::string::npos);
 
     Engine.Shutdown();
 }

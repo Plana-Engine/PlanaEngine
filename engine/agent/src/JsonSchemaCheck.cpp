@@ -35,22 +35,22 @@ namespace {
 
 [[nodiscard]] bool CheckType(
     const nlohmann::json& Value,
-    const nlohmann::json& TypeSpec,
+    const nlohmann::json& AllowedTypes,
     std::string_view Path,
     std::string& OutError
 ) {
-    if (TypeSpec.is_string()) {
-        if (MatchesTypeName(Value, TypeSpec.get_ref<const std::string&>())) {
+    if (AllowedTypes.is_string()) {
+        if (MatchesTypeName(Value, AllowedTypes.get_ref<const std::string&>())) {
             return true;
         }
-    } else if (TypeSpec.is_array()) {
-        for (const nlohmann::json& Option : TypeSpec) {
+    } else if (AllowedTypes.is_array()) {
+        for (const nlohmann::json& Option : AllowedTypes) {
             if (Option.is_string() && MatchesTypeName(Value, Option.get_ref<const std::string&>())) {
                 return true;
             }
         }
     }
-    OutError = std::format("{} must be of type {} (got {})", Path, TypeSpec.dump(), Value.type_name());
+    OutError = std::format("{} must be of type {} (got {})", Path, AllowedTypes.dump(), Value.type_name());
     return false;
 }
 
