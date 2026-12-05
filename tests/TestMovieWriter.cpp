@@ -195,7 +195,7 @@ TEST_CASE(
     std::ifstream DescriptionStream(Directory / "movie.json");
     const nlohmann::json Description = nlohmann::json::parse(DescriptionStream);
     REQUIRE(Description["frame_count"] == Frames);
-    REQUIRE(Description["warmup_frames"] == WarmupFrames);
+    REQUIRE(Description["dropped_frames"] == WarmupFrames);
     REQUIRE(Description["frame_rate"].get<double>() == 60.0);
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].is_object());
@@ -205,6 +205,16 @@ TEST_CASE(
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Directory, .Frames = 1});
     REQUIRE(!Again.Ok);
     REQUIRE(CountFrames(Directory) == Frames);
+
+    // A recorder that misses a frame fails: that frame's picture is gone.
+    cli::MovieRecorder Skipping;
+    REQUIRE(Skipping.Start(EngineRuntime, Parent.Path / "skipping"));
+    REQUIRE(Skipping.IsRecording());
+    REQUIRE(EngineRuntime.StepFrame());
+    REQUIRE(EngineRuntime.StepFrame());
+    REQUIRE(!Skipping.CaptureNewFrames());
+    REQUIRE(!Skipping.IsRecording());
+    REQUIRE(!Skipping.Finish().Ok);
     EngineRuntime.Shutdown();
 
     // The CLI path: plana --write-movie <DIR>.
@@ -244,13 +254,13 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render][audio][gpu]") {
-    if (!test::IsTestImageDirectorySet()) {
-        SKIP("The review clip is written only when PLANA_TEST_IMAGE_DIR collects it");
+TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render][audio][review_movie]") {
+    const std::string MovieRoot = test::ReadEnvironmentVar("PLANA_REVIEW_MOVIE_DIR");
+    if (MovieRoot.empty()) {
+        SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
     const test::ScopedConsoleSilence ConsoleSilence;
-    const std::filesystem::path Directory =
-        std::filesystem::path(test::ReadEnvironmentVar("PLANA_TEST_IMAGE_DIR")) / "movie_stage_timeline";
+    const std::filesystem::path Directory = std::filesystem::path(MovieRoot) / "stage_timeline";
     std::error_code RemoveError;
     std::filesystem::remove_all(Directory, RemoveError);
 
@@ -273,7 +283,7 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
         EngineRuntime.Shutdown();
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the review clip");
     }
-    // 4 s at 60 Hz: short enough for Lavapipe, long enough to hear the tone against the camera cuts.
+    // 4 s at 60 Hz: long enough to hear the tone against the camera cuts.
     const cli::MovieWriteResult Result = cli::WriteMovie(
         EngineRuntime,
         cli::MovieWriteOptions{.Directory = Directory, .Frames = 240, .WarmupFrames = 0}
