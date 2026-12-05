@@ -161,10 +161,11 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
 TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[runtime][bloom]") {
     runtime::PostProcessLookStore Post;
     std::string Error;
-    REQUIRE(Post.PatchFromJson(
+    REQUIRE(Post.LoadFromJson(
         nlohmann::json{
             {"profiles",
-             {{"dreamy",
+             {{"default", nlohmann::json::object()},
+              {"dreamy",
                {{"bloom_enabled", true},
                 {"bloom_diffusion_strength", 0.4},
                 {"bloom_diffusion_scatter_fraction", 0.6}}}}}

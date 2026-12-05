@@ -95,6 +95,9 @@ struct ParticleEmitterDescription {
     f32 SpawnRatePerSec = 0.0f;
     u32 BurstCount = 0;
     f32 DurationSec = 0.0f;
+    // While the effect emits, a burst of BurstCount every this many seconds (0 = none): on an entity from the moment
+    // it starts emitting; a requested burst (Play, Burst) restarts the interval.
+    f32 BurstIntervalSec = 0.0f;
 
     // init
     ParticleRange LifetimeSec{.Min = 1.0f, .Max = 1.0f};

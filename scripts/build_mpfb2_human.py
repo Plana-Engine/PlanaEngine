@@ -209,6 +209,12 @@ def clip_attributions(data_clips: dict) -> str:
     lines = ["", "Animation clips from motion capture (retargeted by scripts/retarget_humanoid_clips.py):"]
     for name, clip in data_clips.items():
         lines.append(f"- {name}: {clip['source']} ({clip['license']})")
+    if any(clip["license"] == "Apache-2.0 OR MIT" for clip in data_clips.values()):
+        lines += [
+            "",
+            "The O3DE clips come from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations",
+            "under Apache-2.0 OR MIT, at your choice: see LICENSE.O3DE-Apache-2.0.txt and LICENSE.O3DE-MIT.txt.",
+        ]
     return "\n".join(lines) + "\n"
 
 

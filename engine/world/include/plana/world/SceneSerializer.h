@@ -14,13 +14,9 @@ class World;
 
 class SceneSerializer {
 public:
-    // v2 (2026-12-02): cameras face local +Z like every other entity (engine axis convention in AGENTS.md).
-    // v1 scenes still load when they hold no Camera entity (nothing else changed meaning); v1 scenes with a
-    // camera are rejected as no longer supported.
-    // v3 (2026-12-03): physical light units (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3). v1/v2 scenes
-    // still load when they hold no light or Environment; others are rejected as no longer supported.
+    // The only scene format that loads; scripts/migrate_scenes.py converts older files. v3: cameras face local +Z
+    // like every entity and lights use physical units (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3).
     static constexpr int CurrentSchemaVersion = 3;
-    static constexpr int MinCameraFreeSchemaVersion = 1;
 
     [[nodiscard]] static nlohmann::json SaveToJson(const World& SourceWorld);
 

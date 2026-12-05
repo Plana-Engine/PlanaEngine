@@ -214,6 +214,10 @@ endif()
 # console backend is new code beside it there, not edits across render/runtime/tools. Outside it, no Vulkan, volk or
 # VMA header, no `vk*`/`Vk*`/`VK_*`/`vma*`/`Vma*`/`volk*`/`SDL_Vulkan_*` name, and no CMake link to their targets.
 # String literals and `//` comments are ignored, so "matches VkDrawIndexedIndirectCommand" notes stay allowed.
+# Vulkan assumptions this check does not see, to rename when a second backend lands (do not add more): SPIR-V in the
+# public rhi API (CreateShader(SpirvWords), ShaderCompiler SpirvWords/SpirvEntryPoint), WindowConfig::VulkanSurface,
+# DevTools ImGui_ImplSDL3_InitForVulkan (input only), Slang [[vk::binding]]/[[vk::push_constant]] and the bindless
+# layout that aliases several typed arrays on one binding, and "Vulkan 1.3" in log and CLI text.
 set(VULKAN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](vulkan/|vk_mem_alloc\\.h|Volk/|volk\\.h)")
 set(VULKAN_NAME_REGEX
     "(^|[^A-Za-z0-9_])(vk[A-Z][A-Za-z0-9_]*|Vk[A-Z][A-Za-z0-9_]*|VK_[A-Z0-9_]+|vma[A-Z][A-Za-z0-9_]*|Vma[A-Z][A-Za-z0-9_]*|volk[A-Z][A-Za-z0-9_]*|SDL_Vulkan_[A-Za-z0-9_]*)([^A-Za-z0-9_]|$)"

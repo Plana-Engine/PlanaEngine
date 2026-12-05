@@ -42,6 +42,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
         {"trajectory_position_weight", Description.Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", Description.Weights.TrajectoryDirectionWeight},
+        {"past_trajectory_weight", Description.Weights.PastTrajectoryWeight},
     };
 }
 
@@ -75,7 +76,7 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 19> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 20> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
@@ -95,6 +96,7 @@ bool ParseMotionMatching(
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},
         {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
+        {"past_trajectory_weight", &Weights.PastTrajectoryWeight},
     }};
     for (const auto& [Key, Value] : NonNegativeValues) {
         Reader.Read(Key, *Value);
@@ -478,54 +480,28 @@ bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::stri
     return Vfs.WriteTextAtomic(LogicalPath, core::ToCanonicalJsonText(ToJson()));
 }
 
-bool AnimationGraphStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
-    if (!Patch.is_object()) {
-        OutError = "AnimationGraph patch must be a JSON object";
+bool AnimationGraphStore::PatchFromJson(
+    const nlohmann::json& FieldPatch,
+    std::string& OutError,
+    std::string_view ProfileName
+) {
+    if (!FieldPatch.is_object()) {
+        OutError = "AnimationGraph patch must be a JSON object of profile fields";
         return false;
     }
-
-    auto Staged = Profiles;
-    std::string StagedDefault = DefaultProfileName;
-
-    if (Patch.contains("default_profile") && Patch["default_profile"].is_string()) {
-        StagedDefault = Patch["default_profile"].get<std::string>();
+    const std::string TargetName = ProfileName.empty() ? DefaultProfileName : std::string(ProfileName);
+    const auto Target = Profiles.find(TargetName);
+    if (Target == Profiles.end()) {
+        OutError = std::format("AnimationGraph has no profile '{}'", TargetName);
+        return false;
     }
-
-    const nlohmann::json* ProfilesObject = nullptr;
-    if (Patch.contains("profiles") && Patch["profiles"].is_object()) {
-        ProfilesObject = &Patch["profiles"];
+    nlohmann::json Merged = SerializeProfileToJson(Target->second);
+    Merged.merge_patch(FieldPatch);
+    AnimationGraphProfile Parsed{};
+    if (!ParseProfileFromJson(TargetName, Merged, Parsed, OutError)) {
+        return false;
     }
-
-    if (ProfilesObject != nullptr) {
-        for (const auto& [ProfileKey, ProfilePatch] : ProfilesObject->items()) {
-            nlohmann::json Merged = Staged.contains(ProfileKey) ? SerializeProfileToJson(Staged[ProfileKey])
-                                                                : SerializeProfileToJson(BuildBuiltInDefaultProfile());
-            if (!ProfilePatch.is_object()) {
-                OutError = "Profile entry must be an object";
-                return false;
-            }
-            Merged.merge_patch(ProfilePatch);
-            AnimationGraphProfile Parsed{};
-            if (!ParseProfileFromJson(ProfileKey, Merged, Parsed, OutError)) {
-                return false;
-            }
-            Staged[ProfileKey] = std::move(Parsed);
-        }
-    } else {
-        // Patch applied directly to default profile.
-        const std::string& TargetKey = StagedDefault;
-        nlohmann::json Merged = Staged.contains(TargetKey) ? SerializeProfileToJson(Staged[TargetKey])
-                                                           : SerializeProfileToJson(BuildBuiltInDefaultProfile());
-        Merged.merge_patch(Patch);
-        AnimationGraphProfile Parsed{};
-        if (!ParseProfileFromJson(TargetKey, Merged, Parsed, OutError)) {
-            return false;
-        }
-        Staged[TargetKey] = std::move(Parsed);
-    }
-
-    Profiles = std::move(Staged);
-    DefaultProfileName = StagedDefault;
+    Target->second = std::move(Parsed);
     ++Revision;
     return true;
 }
