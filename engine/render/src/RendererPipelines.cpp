@@ -1031,11 +1031,6 @@ PipelineRegistry::PipelineRegistry()
     : Shaders(BuildShaderRecipes())
     , Pipelines(BuildPipelineRecipes()) {}
 
-const PipelineRecipe* PipelineRegistry::FindPipeline(std::string_view Name) const noexcept {
-    const auto Found = std::ranges::find(Pipelines, Name, &PipelineRecipe::Name);
-    return (Found != Pipelines.end()) ? &*Found : nullptr;
-}
-
 bool PipelineRegistry::CompileShaders(
     rhi::Device& Device,
     rhi::ShaderCompiler& Compiler,
@@ -1140,40 +1135,6 @@ void PipelineRegistry::DestroyPipelines(rhi::Device& Device, RendererPipelines& 
             Slot = {};
         }
     }
-}
-
-bool PipelineRegistry::RebuildPipeline(
-    std::string_view Name,
-    rhi::Device& Device,
-    const RendererShaders& ShaderSet,
-    RendererPipelines& InOutPipelines,
-    std::vector<RetiredPipeline>& OutRetired
-) const {
-    const PipelineRecipe* Recipe = FindPipeline(Name);
-    if (Recipe == nullptr) {
-        return false;
-    }
-    if (Recipe->GraphicsSlot != nullptr) {
-        const rhi::GraphicsPipelineHandle Fresh =
-            Device.CreateGraphicsPipeline(Recipe->MakeGraphicsDescription(ShaderSet));
-        if (!Fresh.IsValid()) {
-            return false;
-        }
-        OutRetired.push_back(RetiredPipeline{.Graphics = InOutPipelines.*Recipe->GraphicsSlot});
-        InOutPipelines.*Recipe->GraphicsSlot = Fresh;
-        return true;
-    }
-    if (Recipe->ComputeSlot != nullptr) {
-        const rhi::ComputePipelineHandle Fresh =
-            Device.CreateComputePipeline(Recipe->MakeComputeDescription(ShaderSet));
-        if (!Fresh.IsValid()) {
-            return false;
-        }
-        OutRetired.push_back(RetiredPipeline{.Compute = InOutPipelines.*Recipe->ComputeSlot});
-        InOutPipelines.*Recipe->ComputeSlot = Fresh;
-        return true;
-    }
-    return false;
 }
 
 }  // namespace plana::render

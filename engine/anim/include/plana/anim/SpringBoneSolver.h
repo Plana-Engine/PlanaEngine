@@ -71,7 +71,6 @@ public:
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 
     void ResetDefaults();
-    void SetParams(const SpringBoneTuningParams& NewParams);
     [[nodiscard]] const SpringBoneTuningParams& GetParams() const noexcept {
         return Params;
     }

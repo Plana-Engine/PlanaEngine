@@ -429,10 +429,6 @@ bool Platform::IsInitialized() const noexcept {
     return Impl && Impl->Initialized;
 }
 
-PlatformMode Platform::GetMode() const noexcept {
-    return Impl ? Impl->Config.Mode : PlatformMode::Headless;
-}
-
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     Impl->LastPolledTick = Tick;

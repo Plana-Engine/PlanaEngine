@@ -51,12 +51,10 @@ public:
 
     void Clear();
     void RegisterDomain(TuningDomainEntry Entry);
-    [[nodiscard]] bool UnregisterDomain(std::string_view Name);
 
     [[nodiscard]] const TuningDomainEntry* Find(std::string_view Name) const;
     [[nodiscard]] const TuningDomainEntry* FindByConfigPath(std::string_view LogicalPath) const noexcept;
     [[nodiscard]] bool HasDomain(std::string_view Name) const;
-    [[nodiscard]] std::vector<std::string> GetDomainNames() const;
     [[nodiscard]] const std::vector<TuningDomainEntry>& GetEntries() const noexcept {
         return Entries;
     }

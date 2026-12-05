@@ -197,10 +197,6 @@ constexpr std::chrono::seconds GitTimeout{30};
 
 }  // namespace
 
-std::string HashFileForCheckpoint(const std::string& PhysicalPath) {
-    return HashPath(platform::Utf8ToPath(PhysicalPath));
-}
-
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
     const std::filesystem::path Path = platform::Utf8ToPath(RepositoryRelativePath);
     const std::string FileName = Path.filename().string();

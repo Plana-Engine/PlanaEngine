@@ -14,7 +14,6 @@
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/LogHistory.h"
-#include "plana/core/Memory.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -89,7 +88,6 @@ struct Runtime::Impl {
     world::SceneEditSet SceneEdits;
 
     std::unique_ptr<render::Renderer> RendererLayer;
-    std::unique_ptr<core::LinearAllocator> FrameAllocator;
     core::FixedTimestepStepper Stepper;
     core::FramePacer Pacer;
     core::Timer WallTimer;

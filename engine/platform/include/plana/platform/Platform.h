@@ -53,7 +53,6 @@ public:
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
-    [[nodiscard]] PlatformMode GetMode() const noexcept;
 
     // Polls OS/SDL events (if in Window mode) or consumes queued agent/test inputs.
     InputFrame PollEvents(u64 Tick, f32 DeltaSec);
