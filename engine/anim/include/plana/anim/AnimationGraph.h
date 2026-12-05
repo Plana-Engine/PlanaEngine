@@ -174,6 +174,4 @@ void ApplyUpperBodyLayerBlend(
     std::span<const JointLocalTransform> OptionalAdditiveRefPose = {}
 );
 
-[[nodiscard]] const char* LocomotionAnimationStateToKey(LocomotionAnimationState State) noexcept;
-
 }  // namespace plana::anim

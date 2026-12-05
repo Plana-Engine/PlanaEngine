@@ -16,7 +16,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Motion history only advances on committed extractions", "[render][taa][m7]") {
+TEST_CASE("Motion history only advances on committed extractions", "[render][taa]") {
     render::MotionHistoryCache History;
 
     // Frame 1 (presented): no history yet.

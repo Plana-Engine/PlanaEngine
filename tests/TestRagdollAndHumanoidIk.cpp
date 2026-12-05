@@ -33,7 +33,7 @@ namespace {
 #endif
 }
 
-[[nodiscard]] std::vector<plana::platform::InputFrame> BuildM5Deterministic1000FrameScript() {
+[[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
 
     std::vector<platform::InputFrame> Script(1000);
@@ -65,17 +65,17 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK targets", "[physics][ik][m5]") {
+TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK targets", "[physics][ik]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-ik";
+    Config.InstanceName = "plana-ik";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -234,19 +234,19 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand 
 }
 
 TEST_CASE(
-    "M5 Ragdoll anatomical T-pose elbow hinge limits & rig-independent prone/supine GetUp on MPFB2 and VRM",
-    "[physics][ragdoll][m5]"
+    "Ragdoll anatomical T-pose elbow hinge limits & rig-independent prone/supine GetUp on MPFB2 and VRM",
+    "[physics][ragdoll]"
 ) {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-ragdoll-axes";
+    Config.InstanceName = "plana-ragdoll-axes";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -395,17 +395,17 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("M5 Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll][m5]") {
+TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m5-ragdoll";
+    Config.InstanceName = "plana-ragdoll";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -558,15 +558,15 @@ TEST_CASE("M5 Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-U
 }
 
 TEST_CASE(
-    "M5 Exit Gate: 1000-frame multithreaded headless deterministic Root Motion + Ragdoll + IK "
+    "1000-frame multithreaded headless deterministic Root Motion + Ragdoll + IK "
     "replay (0.0 error)",
-    "[physics][ragdoll][determinism][m5]"
+    "[physics][ragdoll][determinism]"
 ) {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::vector<platform::InputFrame> Script = BuildM5Deterministic1000FrameScript();
+    const std::vector<platform::InputFrame> Script = BuildDeterministic1000FrameScript();
     REQUIRE(Script.size() == 1000u);
 
     const auto RunScenario = [&](const char* InstanceName, u32 WorkerThreads, runtime::Runtime& OutEngine) {
@@ -575,7 +575,7 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;
@@ -630,8 +630,8 @@ TEST_CASE(
 
     runtime::Runtime EngineA;
     runtime::Runtime EngineB;
-    RunScenario("plana-m5-det-1T", 1u, EngineA);
-    RunScenario("plana-m5-det-4T", 4u, EngineB);
+    RunScenario("plana-det-1T", 1u, EngineA);
+    RunScenario("plana-det-4T", 4u, EngineB);
 
     const world::World& WorldA = EngineA.GetWorld();
     const world::World& WorldB = EngineB.GetWorld();

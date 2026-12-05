@@ -67,3 +67,19 @@ CustomChecks:
       - BindName: Var
         Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (ARCHITECTURE.md 3.5)"
         Level: Warning
+  # custom-enum-switch-default: a switch over an engine enum lists every enumerator and has no `default:`, so adding
+  # an enumerator makes the compiler (-Wswitch, MSVC C4062) point at every switch that must handle it. A value that
+  # can come from outside (a file, a cast) is checked where it is read, not by a `default:`.
+  - Name: enum-switch-default
+    Query: |
+      match switchStmt(
+          unless(isExpansionInSystemHeader()),
+          hasCondition(ignoringParenImpCasts(expr(hasType(hasUnqualifiedDesugaredType(enumType(hasDeclaration(
+              enumDecl(isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"))
+          ))))))),
+          forEachSwitchCase(defaultStmt().bind("Default"))
+      )
+    Diagnostic:
+      - BindName: Default
+        Message: "switch over an engine enum has a 'default:'; list every enumerator instead so a new one is a compile error (or use core::EnumName for names)"
+        Level: Warning

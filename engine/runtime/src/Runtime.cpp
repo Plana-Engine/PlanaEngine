@@ -14,6 +14,7 @@
 #include "RuntimeImpl.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
@@ -22,30 +23,6 @@
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
-
-const char* FrameStageToString(FrameStage Stage) noexcept {
-    switch (Stage) {
-        case FrameStage::Input:
-            return "Input";
-        case FrameStage::PrePhysics:
-            return "PrePhysics";
-        case FrameStage::Physics:
-            return "Physics";
-        case FrameStage::TransformSync:
-            return "TransformSync";
-        case FrameStage::PostPhysics:
-            return "PostPhysics";
-        case FrameStage::Animation:
-            return "Animation";
-        case FrameStage::RenderSync:
-            return "RenderSync";
-        case FrameStage::Render:
-            return "Render";
-        case FrameStage::Count:
-        default:
-            return "Unknown";
-    }
-}
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
@@ -1055,7 +1032,7 @@ nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
     for (usize Index = 0; Index < Self->Stats.StageTimings.size(); ++Index) {
         const auto Stage = static_cast<FrameStage>(Index);
         const StageTimingStats& Timing = Self->Stats.StageTimings[Index];
-        CpuStagesJson[FrameStageToString(Stage)] = {
+        CpuStagesJson[std::string(core::EnumName(Stage))] = {
             {"last_ms", Timing.LastMs},
             {"avg_ms", Timing.AverageMs},
             {"max_ms", Timing.MaxMs},

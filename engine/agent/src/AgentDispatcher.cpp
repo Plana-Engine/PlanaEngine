@@ -16,6 +16,7 @@
 #include "plana/anim/AnimationSystem.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
@@ -1312,13 +1313,14 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                     return false;
                 }
                 for (const auto& KeyName : InObject["keys"]) {
-                    platform::KeyCode Key{};
-                    if (!KeyName.is_string() ||
-                        !platform::TryParseKeyCode(KeyName.get_ref<const std::string&>(), Key)) {
+                    // The tool schema already refuses non-string entries.
+                    const std::optional<platform::KeyCode> Key =
+                        core::EnumFromName<platform::KeyCode>(KeyName.get_ref<const std::string&>());
+                    if (!Key) {
                         OutError = "unknown KeyCode name in 'inputs.keys'";
                         return false;
                     }
-                    Frame.SetKeyDown(Key, true);
+                    Frame.SetKeyDown(*Key, true);
                 }
             }
             if (InObject.contains("actions") && !InObject["actions"].is_null()) {

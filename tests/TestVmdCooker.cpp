@@ -28,7 +28,7 @@
 #include "plana/cooker/VmdCooker.h"
 #endif
 
-// M8 M2: VMD motions baked at 60 Hz onto a converted PMX model (procedural VMD and model, no MMD assets).
+// VMD motions baked at 60 Hz onto a converted PMX model (procedural VMD and model, no MMD assets).
 
 #if defined(PLANA_HAS_COOKER)
 
@@ -258,10 +258,7 @@ public:
 
 }  // namespace
 
-TEST_CASE(
-    "VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a converted model",
-    "[cooker][anim][m8]"
-) {
+TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a converted model", "[cooker][anim]") {
     const std::vector<u8> Vmd = MakeVmd();
     cooker::VmdCookOptions Options{};
     Options.ModelPrefix = "engine://models/test";
@@ -366,7 +363,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m8]") {
+TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]") {
     const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_vmd_cook");
     std::filesystem::create_directories(Directory);
     const std::filesystem::path VmdPath = Directory / "dance.vmd";
@@ -409,7 +406,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim][m
     std::filesystem::remove_all(Directory, Ec);
 }
 
-TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker][anim][m8]") {
+TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker][anim]") {
 #if defined(_WIN32)
     // The executable manifest (cmake/windows/utf8_code_page.manifest) makes narrow strings UTF-8.
     CHECK(GetACP() == CP_UTF8);
@@ -440,7 +437,7 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     std::filesystem::remove_all(Directory.parent_path(), Ec);
 }
 
-TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim][m8]") {
+TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim]") {
     const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), R"({"asset":{"version":"2.0"}})");
     CHECK_FALSE(Baked.Success);
     CHECK(Baked.ErrorMessage.find("extras.mmd") != std::string::npos);
@@ -449,7 +446,7 @@ TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cook
     CHECK_FALSE(cooker::BakeVmdMotion(Truncated, MakeModelGltf()).Success);
 }
 
-TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim][m8]") {
+TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim]") {
     // A node between the root and Center that no skin lists: the glTF cooker makes it a joint and switches to
     // parent-before-child order (root, Gap, Center, mmd_2, mmd_3), so Center is joint 2, not its skins[0] slot 1.
     nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());

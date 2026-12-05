@@ -8,10 +8,10 @@
 #include "plana/rhi/Device.h"
 #include "plana/rhi/ShaderCompiler.h"
 
-TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi][m3]") {
+TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi]") {
     plana::rhi::Device Device;
     plana::rhi::DeviceConfig Config{};
-    Config.ApplicationName = "PlanaM3RhiTest";
+    Config.ApplicationName = "PlanaRhiFeaturesTest";
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     if (!Device.Initialize(Config)) {
@@ -193,7 +193,7 @@ TEST_CASE("RHI M3 Deferred Deletion, Bindless Free-List, Compute Dispatch, and I
     Device.Shutdown();
 }
 
-TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same-pass accesses", "[render][rhi][m3]") {
+TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same-pass accesses", "[render][rhi]") {
     plana::render::RenderGraph Graph;
     const plana::rhi::TextureHandle DummyArrayTexture{.Index = 1, .Generation = 1};
     const plana::rhi::BufferHandle DummyBuffer{.Index = 2, .Generation = 1};

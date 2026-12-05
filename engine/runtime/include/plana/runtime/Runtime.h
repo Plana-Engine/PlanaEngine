@@ -77,8 +77,6 @@ enum class GraphicsMode : u8 {
 // Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Animation -> RenderSync -> Render
 using FrameStage = world::SystemStage;
 
-[[nodiscard]] const char* FrameStageToString(FrameStage Stage) noexcept;
-
 struct FrameContext {
     u64 FrameIndex = 0;
     u64 SimTick = 0;

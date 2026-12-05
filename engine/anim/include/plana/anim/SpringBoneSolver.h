@@ -32,7 +32,7 @@ struct SpringBoneTuningParams {
     u32 Substeps = 2;
     u32 MaxCatchUpTicks = 4;
     u32 CollisionIterations = 2;
-    // 1024 fits MMD models with many physics bodies (e.g. ~950 spring joints on one Stage 1 model).
+    // 1024 fits MMD models with many physics bodies (e.g. ~950 spring joints on one MMD dance model).
     u32 MaxJointsPerEntity = 1024;
     f32 ReferenceRateHz = 60.0f;
 

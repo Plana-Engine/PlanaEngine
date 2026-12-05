@@ -112,9 +112,9 @@ enum class Format : u8 {
         case Format::RGBA32Float:
             return 16;
         case Format::Undefined:
-        default:
-            return 0;
+            break;
     }
+    return 0;
 }
 
 [[nodiscard]] constexpr bool IsDepthFormat(Format PixelFormat) noexcept {
@@ -408,8 +408,5 @@ struct GpuPassTiming {
     std::string Name;
     f64 DurationMs = 0.0;
 };
-
-[[nodiscard]] const char* ResourceStateToString(ResourceState State) noexcept;
-[[nodiscard]] const char* FormatToString(Format PixelFormat) noexcept;
 
 }  // namespace plana::rhi

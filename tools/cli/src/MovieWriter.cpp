@@ -28,12 +28,6 @@ void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
     }
 }
 
-MovieWriteResult Fail(MovieWriteResult Result, std::string Message) {
-    Result.Ok = false;
-    Result.ErrorMessage = std::move(Message);
-    return Result;
-}
-
 bool PrepareDirectory(const std::filesystem::path& Directory, std::string& OutError) {
     std::error_code Error;
     if (std::filesystem::exists(Directory, Error)) {
@@ -102,104 +96,176 @@ bool WriteWavPcm16(
     return static_cast<bool>(Stream);
 }
 
-MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options) {
-    MovieWriteResult Result{};
+MovieRecorder::~MovieRecorder() {
+    StopAudio();
+}
+
+bool MovieRecorder::Fail(std::string Message) {
+    if (Error.empty()) {
+        Error = std::move(Message);
+    }
+    return false;
+}
+
+void MovieRecorder::StopAudio() {
+    if (Engine != nullptr) {
+        Engine->GetAudio().DisableOutputRing();
+        Engine = nullptr;
+    }
+}
+
+bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& TargetDirectory) {
     const runtime::RuntimeConfig& Config = EngineRuntime.GetConfig();
-    render::Renderer* const Renderer = EngineRuntime.GetRenderer();
-    if (!EngineRuntime.IsGraphicsActive() || Renderer == nullptr) {
-        return Fail(Result, "--write-movie needs GPU rendering, which is unavailable");
+    if (!EngineRuntime.IsGraphicsActive() || EngineRuntime.GetRenderer() == nullptr) {
+        return Fail("--write-movie needs GPU rendering, which is unavailable");
     }
     if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
-        return Fail(Result, "--write-movie needs the Headless mode, the deterministic clock and frame readback");
-    }
-    if (Options.Frames == 0u) {
-        return Fail(Result, "--write-movie needs at least one frame");
+        return Fail("--write-movie needs the Headless mode, the deterministic clock and frame readback");
     }
     std::string DirectoryError;
-    if (!PrepareDirectory(Options.Directory, DirectoryError)) {
-        return Fail(Result, DirectoryError);
+    if (!PrepareDirectory(TargetDirectory, DirectoryError)) {
+        return Fail(DirectoryError);
     }
-
+    Engine = &EngineRuntime;
+    Directory = TargetDirectory;
+    LastFrameSeen = EngineRuntime.GetStats().FramesExecuted;
     audio::AudioEngine& Audio = EngineRuntime.GetAudio();
-    const u32 SampleRate = Audio.GetSampleRate();
-    const u32 Channels = audio::DefaultChannels;
+    SampleRate = Audio.GetSampleRate();
+    Channels = audio::DefaultChannels;
     Audio.EnableOutputRing(SampleRate * MovieAudioRingSec);
+    return true;
+}
 
-    const f64 FrameDurationSec = Config.FixedTimestepSec;
-    const u64 TotalFrames = Options.WarmupFrames + Options.Frames;
-    std::vector<f32> AudioSamples;
-    AudioSamples.reserve(
-        static_cast<usize>(AudioFramesBefore(Options.Frames, FrameDurationSec, SampleRate)) * Channels
-    );
-    std::vector<f32> FrameAudio;
-    render::ImageRgba8 Image{};
-    nlohmann::json CaptureMetadata;
+void MovieRecorder::SetPaused(bool PausedNow) noexcept {
+    Paused = PausedNow;
+}
 
-    for (u64 FrameNumber = 0; FrameNumber < TotalFrames; ++FrameNumber) {
-        if (!EngineRuntime.StepFrame()) {
-            Audio.DisableOutputRing();
-            return Fail(Result, std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames));
-        }
-        // Exactly one frame's worth of audio per video frame: paused or slow-motion ticks mix less, and the pull
-        // fills the rest with silence, so sound never drifts against the picture.
-        const auto AudioFrames = static_cast<u32>(
-            AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate) -
-            AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate)
-        );
-        FrameAudio.assign(static_cast<usize>(AudioFrames) * Channels, 0.0f);
-        (void)Audio.PullOutputFrames(AudioFrames, FrameAudio);
-        if (FrameNumber < Options.WarmupFrames) {
-            continue;
-        }
+bool MovieRecorder::IsRecording() const noexcept {
+    return Engine != nullptr && Error.empty();
+}
 
-        if (!Renderer->CaptureOffscreenImage(Image)) {
-            Audio.DisableOutputRing();
-            return Fail(Result, std::format("Reading back frame {} failed", FrameNumber));
-        }
-        for (usize Index = 3; Index < Image.Pixels.size(); Index += 4u) {
-            Image.Pixels[Index] = 255u;
-        }
-        const u64 WrittenIndex = FrameNumber - Options.WarmupFrames;
-        std::string MetadataText;
-        if (WrittenIndex == 0u) {
-            CaptureMetadata = EngineRuntime.BuildCaptureMetadata();
-            MetadataText = core::ToCanonicalJsonText(CaptureMetadata);
-        }
-        const std::filesystem::path FramePath = Options.Directory / std::format("frame_{:06}.png", WrittenIndex);
-        if (!render::SavePng(FramePath, Image, MetadataText)) {
-            Audio.DisableOutputRing();
-            return Fail(Result, std::format("Saving '{}' failed", FramePath.string()));
-        }
-        AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
-        ++Result.FramesWritten;
+u64 MovieRecorder::GetFramesWritten() const noexcept {
+    return FramesWritten;
+}
+
+bool MovieRecorder::CaptureNewFrames() {
+    if (!IsRecording()) {
+        return false;
     }
-    Audio.DisableOutputRing();
+    const u64 FramesExecuted = Engine->GetStats().FramesExecuted;
+    if (FramesExecuted == LastFrameSeen) {
+        return true;
+    }
+    if (FramesExecuted != LastFrameSeen + 1u) {
+        return Fail(
+            std::format(
+                "{} frames ran between two movie captures; call CaptureNewFrames after every frame",
+                FramesExecuted - LastFrameSeen
+            )
+        );
+    }
+    LastFrameSeen = FramesExecuted;
 
-    if (!WriteWavPcm16(Options.Directory / "audio.wav", AudioSamples, Channels, SampleRate)) {
-        return Fail(Result, "Saving audio.wav failed");
+    // Exactly one frame's worth of audio per video frame: paused or slow-motion ticks mix less, and the pull fills
+    // the rest with silence, so sound never drifts against the picture.
+    const f64 FrameDurationSec = Engine->GetConfig().FixedTimestepSec;
+    const u64 FrameNumber = FramesWritten + FramesDropped;
+    const auto AudioFrames = static_cast<u32>(
+        AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate) -
+        AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate)
+    );
+    FrameAudio.assign(static_cast<usize>(AudioFrames) * Channels, 0.0f);
+    (void)Engine->GetAudio().PullOutputFrames(AudioFrames, FrameAudio);
+    if (Paused) {
+        ++FramesDropped;
+        return true;
+    }
+
+    render::ImageRgba8 Image{};
+    if (!Engine->GetRenderer()->CaptureOffscreenImage(Image)) {
+        return Fail(std::format("Reading back frame {} failed", FramesExecuted));
+    }
+    for (usize Index = 3; Index < Image.Pixels.size(); Index += 4u) {
+        Image.Pixels[Index] = 255u;
+    }
+    std::string MetadataText;
+    if (FramesWritten == 0u) {
+        CaptureMetadataText = core::ToCanonicalJsonText(Engine->BuildCaptureMetadata());
+        MetadataText = CaptureMetadataText;
+        Width = Image.Width;
+        Height = Image.Height;
+    }
+    const std::filesystem::path FramePath = Directory / std::format("frame_{:06}.png", FramesWritten);
+    if (!render::SavePng(FramePath, Image, MetadataText)) {
+        return Fail(std::format("Saving '{}' failed", FramePath.string()));
+    }
+    AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
+    ++FramesWritten;
+    return true;
+}
+
+MovieWriteResult MovieRecorder::Finish() {
+    MovieWriteResult Result{};
+    Result.FramesWritten = FramesWritten;
+    const f64 FrameDurationSec = Engine != nullptr ? Engine->GetConfig().FixedTimestepSec : 0.0;
+    const bool WasRecording = Engine != nullptr;
+    StopAudio();
+    if (!Error.empty() || !WasRecording) {
+        Result.ErrorMessage = Error.empty() ? "The movie recording never started" : Error;
+        return Result;
+    }
+    if (!WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate)) {
+        Result.ErrorMessage = "Saving audio.wav failed";
+        return Result;
     }
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
 
     const nlohmann::json Description = {
         {"frame_rate", 1.0 / FrameDurationSec},
-        {"frame_count", Result.FramesWritten},
-        {"warmup_frames", Options.WarmupFrames},
-        {"width", Image.Width},
-        {"height", Image.Height},
+        {"frame_count", FramesWritten},
+        {"dropped_frames", FramesDropped},
+        {"width", Width},
+        {"height", Height},
         {"frame_pattern", "frame_%06d.png"},
         {"audio_path", "audio.wav"},
         {"audio_sample_rate", SampleRate},
         {"audio_channels", Channels},
         {"audio_frame_count", Result.AudioFramesWritten},
-        {"capture_metadata", CaptureMetadata},
+        {"capture_metadata",
+         CaptureMetadataText.empty() ? nlohmann::json::object() : nlohmann::json::parse(CaptureMetadataText)},
     };
-    std::ofstream DescriptionStream(Options.Directory / "movie.json", std::ios::binary | std::ios::trunc);
+    std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);
     if (!DescriptionStream) {
-        return Fail(Result, "Saving movie.json failed");
+        Result.ErrorMessage = "Saving movie.json failed";
+        return Result;
     }
     Result.Ok = true;
     return Result;
+}
+
+MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options) {
+    if (Options.Frames == 0u) {
+        return MovieWriteResult{.ErrorMessage = "--write-movie needs at least one frame"};
+    }
+    MovieRecorder Recorder;
+    if (!Recorder.Start(EngineRuntime, Options.Directory)) {
+        return Recorder.Finish();
+    }
+    const u64 TotalFrames = Options.WarmupFrames + Options.Frames;
+    for (u64 FrameNumber = 0; FrameNumber < TotalFrames; ++FrameNumber) {
+        if (!EngineRuntime.StepFrame()) {
+            MovieWriteResult Result = Recorder.Finish();
+            Result.Ok = false;
+            Result.ErrorMessage = std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames);
+            return Result;
+        }
+        Recorder.SetPaused(FrameNumber < Options.WarmupFrames);
+        if (!Recorder.CaptureNewFrames()) {
+            break;
+        }
+    }
+    return Recorder.Finish();
 }
 
 }  // namespace plana::cli
