@@ -41,7 +41,7 @@ using namespace plana;
     Config.EnableGpuValidation = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m7_spot_shadow.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_spot_shadow.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;
@@ -159,7 +159,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow";
-    Config.InitialScenePath = "engine://scenes/point_shadow.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");

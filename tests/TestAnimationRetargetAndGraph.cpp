@@ -315,7 +315,7 @@ TEST_CASE(
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -731,7 +731,7 @@ TEST_CASE(
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.DemoScene = render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = GetContentDirectory().string();
-        Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.DeterministicClock = true;
         Config.WorkerThreads = 1;

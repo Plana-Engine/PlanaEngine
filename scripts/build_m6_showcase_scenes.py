@@ -3,6 +3,8 @@
 bust, TrackTarget focus with depth of field). General lighting comparisons use the look-dev scenes
 (scripts/build_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
 
+Written to tests/scenes/ (test-only, not listed by the launcher or DevTools).
+
 Usage: python scripts/build_m6_showcase_scenes.py
 """
 
@@ -14,7 +16,7 @@ sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pyc
 from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCENE_DIR = os.path.join(ROOT, "content", "scenes")
+SCENE_DIR = os.path.join(ROOT, "tests", "scenes")  # Test-only scene, loaded by physical path.
 ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
 

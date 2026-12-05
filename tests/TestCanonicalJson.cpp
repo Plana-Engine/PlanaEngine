@@ -96,6 +96,17 @@ TEST_CASE("Committed content JSON files are in canonical form", "[core][json][co
             NotCanonical.push_back(Relative);
         }
     }
+    // Test-only scenes (tests/scenes/) are committed content too.
+    for (const auto& DirectoryEntry : std::filesystem::directory_iterator(PLANA_TEST_SCENE_DIR)) {
+        if (!DirectoryEntry.is_regular_file() || DirectoryEntry.path().extension() != ".json") {
+            continue;
+        }
+        const std::string Text = ReadWholeFile(DirectoryEntry.path());
+        const nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
+        if (Parsed.is_discarded() || plana::core::ToCanonicalJsonText(Parsed) != Text) {
+            NotCanonical.push_back("tests/scenes/" + DirectoryEntry.path().filename().generic_string());
+        }
+    }
     for (const std::string& Path : NotCanonical) {
         UNSCOPED_INFO("not canonical: " << Path);
     }
