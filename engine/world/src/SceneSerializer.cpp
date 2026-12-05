@@ -245,7 +245,10 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         std::string Name;
         std::string Tag;
         const nlohmann::json* Components = nullptr;
-        (void)ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError);
+        // Validation above already parsed every entry; the check keeps Components non-null here.
+        if (!ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError)) {
+            return false;
+        }
 
         const EntityId Created = TargetWorld.CreateEntity(Name, Id);
         if (!Name.empty() || !Tag.empty()) {
@@ -315,7 +318,10 @@ bool SceneSerializer::HotReloadFromJson(
         std::string Name;
         std::string Tag;
         const nlohmann::json* Components = nullptr;
-        (void)ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError);
+        // Validation above already parsed every entry; the check keeps Components non-null here.
+        if (!ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError)) {
+            return false;
+        }
 
         const nlohmann::json* PreviousEntry = nullptr;
         if (Id.IsValid()) {
