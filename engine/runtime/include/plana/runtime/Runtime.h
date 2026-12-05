@@ -48,6 +48,7 @@ class PhysicsWorld;
 }  // namespace plana::physics
 
 namespace plana::gameplay {
+class CameraRigSystem;
 class IGameModule;
 struct GameModuleContext;
 }  // namespace plana::gameplay
@@ -59,10 +60,6 @@ class AudioEngine;
 namespace plana::anim {
 class AnimationSystem;
 }  // namespace plana::anim
-
-namespace plana::runtime {
-class CameraRigSystem;
-}  // namespace plana::runtime
 
 namespace plana::runtime {
 
@@ -368,14 +365,14 @@ public:
     [[nodiscard]] world::SystemScheduler& GetSystems() noexcept;
     [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept;
 
-    [[nodiscard]] CameraRigSystem& GetCameraRig() noexcept;
+    [[nodiscard]] gameplay::CameraRigSystem& GetCameraRig() noexcept;
     [[nodiscard]] ToonLookStore& GetToonLook() noexcept;
     [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept;
     [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept;
     [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept;
     [[nodiscard]] EnvironmentLookStore& GetEnvironmentLook() noexcept;
     [[nodiscard]] const EnvironmentLookStore& GetEnvironmentLook() const noexcept;
-    [[nodiscard]] const CameraRigSystem& GetCameraRig() const noexcept;
+    [[nodiscard]] const gameplay::CameraRigSystem& GetCameraRig() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;

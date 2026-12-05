@@ -26,6 +26,7 @@ target_link_libraries(plana_agent
         plana::render
         plana::physics
         plana::anim
+        plana::gameplay
         plana::runtime
 )
 

@@ -1,4 +1,4 @@
-#include "plana/runtime/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigSystem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include "plana/world/ProfileTuningStoreImpl.h"
 #include "plana/world/World.h"
 
-namespace plana::runtime {
+namespace plana::gameplay {
 
 namespace {
 
@@ -381,13 +381,13 @@ bool CameraRigSystem::Step(
 
 nlohmann::json CameraRigSystem::Inspect() const {
     return nlohmann::json{
-        {"subsystem", "plana::runtime::CameraRigSystem"},
+        {"subsystem", "plana::gameplay::CameraRigSystem"},
         {"active_rigs", LastActiveRigCount},
         {"wants_mouse_lock", WantsMouseLock()},
         {"tuning", Tuning.Inspect()},
     };
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::gameplay
 
-template class plana::world::ProfileTuningStore<plana::runtime::CameraTuningTraits>;
+template class plana::world::ProfileTuningStore<plana::gameplay::CameraTuningTraits>;

@@ -10,7 +10,6 @@ target_include_directories(plana_first_person_sample_lib
 
 target_link_libraries(plana_first_person_sample_lib
     PUBLIC
-        plana::runtime
         plana::gameplay
     PRIVATE
         plana::compiler_options

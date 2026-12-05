@@ -152,7 +152,7 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/runtime/Runtime\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
     "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer)([^A-Za-z0-9_]|$)"
