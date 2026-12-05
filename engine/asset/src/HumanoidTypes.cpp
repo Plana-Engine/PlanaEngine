@@ -674,19 +674,15 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
         ApplySwingIfMapped(static_cast<HumanoidBoneId>(BIndex), RLowerSwing);
     }
 
+    // Feet keep their bind rotation: a model stands flat in its bind pose, so the swing that straightens the leg above
+    // must not tilt them.
     const core::Quat LThighSwing =
         CalibrateLimbSegment(HumanoidBoneId::LeftUpperLeg, HumanoidBoneId::LeftLowerLeg, DownAxis, IdentityQ);
-    const core::Quat LCalfSwing =
-        CalibrateLimbSegment(HumanoidBoneId::LeftLowerLeg, HumanoidBoneId::LeftFoot, DownAxis, LThighSwing);
-    ApplySwingIfMapped(HumanoidBoneId::LeftFoot, LCalfSwing);
-    ApplySwingIfMapped(HumanoidBoneId::LeftToes, LCalfSwing);
+    CalibrateLimbSegment(HumanoidBoneId::LeftLowerLeg, HumanoidBoneId::LeftFoot, DownAxis, LThighSwing);
 
     const core::Quat RThighSwing =
         CalibrateLimbSegment(HumanoidBoneId::RightUpperLeg, HumanoidBoneId::RightLowerLeg, DownAxis, IdentityQ);
-    const core::Quat RCalfSwing =
-        CalibrateLimbSegment(HumanoidBoneId::RightLowerLeg, HumanoidBoneId::RightFoot, DownAxis, RThighSwing);
-    ApplySwingIfMapped(HumanoidBoneId::RightFoot, RCalfSwing);
-    ApplySwingIfMapped(HumanoidBoneId::RightToes, RCalfSwing);
+    CalibrateLimbSegment(HumanoidBoneId::RightLowerLeg, HumanoidBoneId::RightFoot, DownAxis, RThighSwing);
 }
 
 void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {

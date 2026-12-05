@@ -788,6 +788,16 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][huma
             INFO(Label << " bone " << asset::HumanoidBoneIdToVrmName(Bone));
             CHECK(Avatar.Bones[BoneIndex].IsMapped() != ExpectedMissing);
         }
+        // Feet stand flat in the bind pose and stay so in the T-pose reference, however far the legs above swing.
+        for (const asset::HumanoidBoneId Foot :
+             {asset::HumanoidBoneId::LeftFoot,
+              asset::HumanoidBoneId::RightFoot,
+              asset::HumanoidBoneId::LeftToes,
+              asset::HumanoidBoneId::RightToes}) {
+            const asset::HumanoidBoneMapping& Map = Avatar.Bones[static_cast<usize>(Foot)];
+            INFO(Label << " bone " << asset::HumanoidBoneIdToVrmName(Foot));
+            CHECK(std::abs(glm::dot(Map.BindModelRotation, Map.TPoseModelRotation)) > 0.99999f);
+        }
     };
 
     // Standard mannequin (ual_mannequin, Quaternius UAL1, UE bone names): stands on Y = 0, 1.75 m tall (built by

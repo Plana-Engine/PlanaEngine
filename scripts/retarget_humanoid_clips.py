@@ -831,15 +831,41 @@ def move_ankle(pose: dict[str, Quat], side: str, leg: Leg, offset: Vec) -> None:
     pose[f"{side}Foot"] = q_norm(q_mul(q_conj(lower_world), foot_world))
 
 
+def stand_leg(pose: dict[str, Quat], side: str, hip: Vec, ankle: Vec, yaw_rad: float, mannequin: Mannequin) -> None:
+    """Rebuilds a standing leg from hip to ankle: knee, shin and flat foot all face yaw_rad. A nearly straight captured
+    leg has no reliable knee direction, and bending it along the captured one can fold the knee sideways."""
+    upper, lower, foot = (f"{side}{part}" for part in ("UpperLeg", "LowerLeg", "Foot"))
+    upper_length, lower_length = mannequin.leg_lengths[side]
+    turn = q_axis_angle([0.0, 1.0, 0.0], yaw_rad)
+    to_ankle = v_sub(ankle, hip)
+    distance = min(v_len(to_ankle), (upper_length + lower_length) * 0.9995)
+    direction = v_norm(to_ankle)
+    forward = q_rotate(turn, [0.0, 0.0, 1.0])
+    knee_side = v_norm(v_sub(forward, v_scale(direction, v_dot(forward, direction))))
+    along = (upper_length**2 - lower_length**2 + distance**2) / (2.0 * distance)
+    out = math.sqrt(max(0.0, upper_length**2 - along**2))
+    thigh = v_add(v_scale(direction, along), v_scale(knee_side, out))
+    shin = v_sub(v_scale(direction, distance), thigh)
+
+    def facing(segment: tuple[str, str], target: Vec) -> Quat:
+        return q_norm(q_mul(q_shortest_arc(q_rotate(turn, mannequin.segment_direction[segment]), target), turn))
+
+    upper_world = facing((upper, lower), v_norm(thigh))
+    lower_world = facing((lower, foot), v_norm(shin))
+    pose[upper] = q_norm(q_mul(q_conj(pose["hips"]), upper_world))
+    pose[lower] = q_norm(q_mul(q_conj(upper_world), lower_world))
+    pose[foot] = q_norm(q_mul(q_conj(lower_world), turn))
+
+
 def relax_stance(hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Mannequin, fps: float) -> None:
     """Turns a stiff standing loop (straight knees and elbows, even weight) into a relaxed one: weight on the left leg,
     right knee soft with that foot a little ahead and turned out, loose elbows, visible breathing."""
     hip_shift_m, hip_sway_m, hip_drop_m = 0.028, 0.008, 0.005
     right_foot_offset = [-0.015, 0.0, 0.06]
-    foot_out_rad = {"left": math.radians(5.0), "right": math.radians(-10.0)}
+    foot_yaw_rad = {"left": math.radians(7.0), "right": math.radians(-12.0)}
     pelvis_tilt_rad = math.radians(3.0)
     breath_sec = 4.0
-    x_axis, y_axis, z_axis = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+    x_axis, z_axis = [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]
 
     span = len(hips) - 1
     breaths = max(1, round(span / fps / breath_sec))
@@ -848,8 +874,8 @@ def relax_stance(hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Man
         breath = 0.5 - 0.5 * math.cos(breaths * cycle)
         ankles = {}
         for side in ("left", "right"):
-            hip, thigh, shin, _, rotations = leg_segments(hips[frame], pose, mannequin, side)
-            ankles[side] = (v_add(hip, v_add(thigh, shin)), rotations[2])
+            hip, thigh, shin, _, _ = leg_segments(hips[frame], pose, mannequin, side)
+            ankles[side] = v_add(hip, v_add(thigh, shin))
 
         # Pelvis over the left leg, right side lower; the spine bends back up and tips the shoulders the other way.
         tilt = q_axis_angle(z_axis, pelvis_tilt_rad)
@@ -860,14 +886,9 @@ def relax_stance(hips: list[Vec], locals_: list[dict[str, Quat]], mannequin: Man
         sway = hip_shift_m + hip_sway_m * math.sin(cycle)
         hips[frame] = v_add(hips[frame], [sway, -hip_drop_m, 0.0])
         for side in ("left", "right"):
-            hip, thigh, shin, _, _ = leg = leg_segments(hips[frame], pose, mannequin, side)
-            target, foot_world = ankles[side]
-            if side == "right":
-                target = v_add(target, right_foot_offset)
-            foot_world = q_norm(q_mul(q_axis_angle(y_axis, foot_out_rad[side]), foot_world))
-            move_ankle(pose, side, leg, v_sub(target, v_add(hip, v_add(thigh, shin))))
-            lower_world = q_mul(q_mul(pose["hips"], pose[f"{side}UpperLeg"]), pose[f"{side}LowerLeg"])
-            pose[f"{side}Foot"] = q_norm(q_mul(q_conj(lower_world), foot_world))
+            hip = leg_segments(hips[frame], pose, mannequin, side)[0]
+            target = v_add(ankles[side], right_foot_offset) if side == "right" else ankles[side]
+            stand_leg(pose, side, hip, target, foot_yaw_rad[side], mannequin)
 
         # Breathing in lifts the chest and shoulders; the head stays level.
         lift = math.radians(2.2) * breath

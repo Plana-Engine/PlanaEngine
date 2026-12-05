@@ -124,6 +124,29 @@ class RetargetTest(unittest.TestCase):
         left_foot = retarget.q_log(frame["rotations"]["leftFoot"])
         self.assertLess(sum(abs(c) for c in left_foot), 2e-3)
 
+    def test_standing_knees_face_the_feet(self) -> None:
+        # A stiff captured stance whose almost straight right knee leans inward, the case that used to twist the ankle.
+        pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
+        pose["rightUpperLeg"] = retarget.q_axis_angle([0.0, 0.0, 1.0], 0.05)
+        pose["rightLowerLeg"] = retarget.q_axis_angle([0.0, 0.0, 1.0], -0.1)
+        locals_ = [{bone: list(q) for bone, q in pose.items()} for _ in range(31)]
+        hips = [[0.0, self.mannequin.pelvis_height_m - 0.01, 0.0] for _ in locals_]
+        retarget.relax_stance(hips, locals_, self.mannequin, 30.0)
+        for side in ("left", "right"):
+            for frame in range(len(locals_)):
+                _, thigh, shin, _, (_, shin_world, foot_world) = retarget.leg_segments(
+                    hips[frame], locals_[frame], self.mannequin, side
+                )
+                foot_yaw = retarget.q_yaw_of(foot_world)
+                self.assertAlmostEqual(retarget.q_yaw_of(shin_world), foot_yaw, delta=math.radians(3.0))
+                # Flat foot.
+                self.assertAlmostEqual(retarget.q_rotate(foot_world, [0.0, 1.0, 0.0])[1], 1.0, places=4)
+                # The knee bends toward the toes.
+                ankle = retarget.v_norm(retarget.v_add(thigh, shin))
+                knee = retarget.v_sub(thigh, retarget.v_scale(ankle, retarget.v_dot(thigh, ankle)))
+                toes = [math.sin(foot_yaw), 0.0, math.cos(foot_yaw)]
+                self.assertGreater(retarget.v_dot(retarget.v_norm(knee), toes), 0.95)
+
     def test_mirror(self) -> None:
         take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
         motion = retarget.retarget(take, self.mannequin)
