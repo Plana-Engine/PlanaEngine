@@ -22,7 +22,7 @@ flowchart TB
     end
     subgraph Stage2["게임플레이 기반"]
         direction LR
-        M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Basic Particles"] --> S2(["Stage 2<br/>샘플 게임 2종"])
+        M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Particle System"] --> S2(["Stage 2<br/>샘플 게임 2종"])
     end
     subgraph Stage3["소규모 게임"]
         direction LR
@@ -140,13 +140,13 @@ flowchart TB
 
 ---
 
-## M11: Basic Particles (기본 파티클)
-**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 하고, 이후 이펙트가 쌓여도 형식을 바꾸지 않아도 되는 현대적 파티클 시스템의 기반을 둡니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
+## M11: Particle System (파티클 시스템)
+**목표**: 현대적 파티클 시스템을 갖춥니다. 이펙트 파일 형식, GPU 시뮬레이션·정렬, 텍스처·조명·반투명 정렬·안개를 갖춰 게임과 샘플이 이펙트를 쓰고, 이펙트가 쌓여도 형식을 바꾸지 않습니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 `GameParticles::Burst`(엔티티)와 `GameParticles::Play`(파일 경로, 위치, 방향, 파라미터)를 씁니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
 - **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다. 방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다. 파티클은 결정적일 필요가 없습니다.
-- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 샘플 적용(총구 화염·충돌 파편·골 반짝임), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 쇼케이스 씬 `particle_showcase`(모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, `content/particles/showcase/`, `scripts/build_particle_showcase.py`).
+- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 일인칭 샘플 적용(총구 화염·충돌 파편), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 14종 쇼케이스 씬 `particle_showcase`(물·불·금속·나무·흙, 모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, 연기·폭발·피·폭죽, `content/particles/showcase/`, `scripts/build_particle_showcase.py`), 일정 간격 반복 버스트(`burst_interval_sec`).
 - **후보 — 착수 시 재검토**: 표면 충돌, 이벤트·서브 이미터, 리본·트레일, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
 - 날씨 파티클과 데칼은 M18에 남깁니다.
 
@@ -340,6 +340,8 @@ flowchart TB
   1. **`World::CreateEntity` 빈 슬롯 재사용 O(log F)**: `FreeIndices`의 `min_element` + `erase`(O(F))를 min-heap으로 교체해 최소 인덱스 우선 재사용(결정성)을 유지하면서 대량 스폰 히치를 제거합니다.
   2. **`EachDeterministic` 고정 비용 축소**: 첫 번째 템플릿 타입 대신 가장 작은 풀을 순회 기준으로 자동 선택하고(`Transform`을 첫 타입으로 두면 카메라 1개 조회도 전체 Transform을 순회), 풀별 정렬 상태 캐시로 매 호출 정렬을 생략하며, 후보 버퍼를 재사용하고 엔티티당 중복 sparse 조회를 제거합니다.
   3. **`SyncTransforms` 증분화**: 매 호출 살아있는 전체 엔티티를 순회하는 대신 부모가 있는 엔티티 목록과 변경(dirty) 플래그를 `World` 내부 캐시로 유지해 해당 엔티티만 처리합니다(계층 표현은 기존 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않음).
+  4. **시스템 안 데이터 병렬**: 엔티티가 많은 시스템은 `EachDeterministic` 대상을 청크로 나눠 `JobSystem`에서 병렬 처리합니다. 청크 결과는 EntityId 순서로 합쳐 결과가 스레드 수와 상관없이 같게 합니다.
+  5. **같은 단계 시스템 병렬 실행**: 4 뒤에도 한 단계에 서로 순서가 없는 시스템이 많이 쌓였을 때만 켭니다. 먼저 갖출 것: 읽기·쓰기를 구분하는 접근 API와 접근 검사(지금은 건드렸는지만 기록), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록. 순서는 지금처럼 `After`/`Before` 선언으로만 정하고, 접근이 겹치지 않는 시스템만 동시에 돌립니다.
 - **후보 — 착수 시 재검토: 식생**: 지형 위 나무·풀의 GPU 인스턴싱 배치, 바람 흔들림, 거리별 밀도 감소와 HLOD·임포스터 연동.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
@@ -355,7 +357,7 @@ flowchart TB
 
 - **핵심 산출물**
   - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
-  - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 날씨 파티클(기본 파티클 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
+  - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 날씨 파티클(M11 파티클 시스템 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
   - `plana::gameplay` 고도화(M13 `SaveState`/`LoadState` 훅 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M12 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 입력 기록(`.replay.json`) 자동 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
 - **후보 — 착수 시 재검토: 물**: 강·바다·분수 같은 수면(반사·굴절·물결 노멀·물가 거품)과 날씨(비 웅덩이) 연동. 오픈월드 기획에 물이 필요할 때 정합니다.
