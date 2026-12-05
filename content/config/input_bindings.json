@@ -1,39 +1,49 @@
 {
   "default_context": "Default",
-  "schema_version": 2,
+  "schema_version": 3,
   "contexts": {
     "Default": {
       "axes": {},
-      "blocks_gameplay_contexts": false,
-      "evaluate_move_vector": true,
+      "camera_look": true,
       "actions": {
-        "camera_toggle": "CameraToggle",
-        "crouch": "Crouch",
-        "interact": "Interact",
-        "jump": "Jump",
-        "primary_action": "PrimaryAction",
-        "secondary_action": "SecondaryAction",
-        "sprint": "Sprint"
+        "camera_toggle": ["KeyV", "GamepadNorth"],
+        "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
+        "interact": ["KeyE", "KeyF", "GamepadWest"],
+        "jump": ["Space", "GamepadSouth"],
+        "primary_action": ["MouseLeft"],
+        "secondary_action": ["MouseRight"],
+        "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+      },
+      "move": {
+        "backward": ["KeyS"],
+        "forward": ["KeyW"],
+        "left": ["KeyA"],
+        "right": ["KeyD"]
       }
     },
     "FreeCamera": {
       "axes": {},
-      "blocks_gameplay_contexts": false,
-      "evaluate_move_vector": true,
+      "camera_look": true,
       "actions": {
-        "camera_toggle": "CameraToggle",
+        "camera_toggle": ["KeyV", "GamepadNorth"],
         "fly_down": ["KeyQ"],
         "fly_up": ["KeyE"],
-        "sprint": "Sprint"
+        "look": ["MouseRight"],
+        "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+      },
+      "move": {
+        "backward": ["KeyS"],
+        "forward": ["KeyW"],
+        "left": ["KeyA"],
+        "right": ["KeyD"]
       }
     },
     "Ui": {
       "axes": {},
-      "blocks_gameplay_contexts": true,
-      "evaluate_move_vector": false,
+      "camera_look": false,
       "actions": {
-        "ui_cancel": "UiCancel",
-        "ui_confirm": "UiConfirm"
+        "ui_cancel": ["Backspace", "Escape", "GamepadEast", "GamepadStart"],
+        "ui_confirm": ["Enter", "Space", "MouseLeft", "GamepadSouth"]
       }
     }
   },

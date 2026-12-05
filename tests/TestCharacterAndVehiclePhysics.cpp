@@ -68,7 +68,7 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_sh
             // Settle, look slightly right and jump on tick 10.
             Frame.LookDelta = core::Vec2{0.6f, -0.1f};
             if (Index == 10u) {
-                Frame.SetButtonDown(platform::InputButton::Jump, true);
+                Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 120u && Index < 300u) {
             // Walk forward with a slight curve.
@@ -76,10 +76,10 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_sh
         } else if (Index >= 795u && Index < 940u) {
             // Sprint and curve.
             Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
-            Frame.SetButtonDown(platform::InputButton::Sprint, true);
+            Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 940u) {
             // Crouch to rest.
-            Frame.SetButtonDown(platform::InputButton::Crouch, true);
+            Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
         }
     }
     return Script;
@@ -744,7 +744,7 @@ TEST_CASE("Engine without a game module never puts a character into a car", "[ga
     REQUIRE(Engine.StepFrames(20) == 20ULL);
 
     platform::InputFrame InteractFrame{};
-    InteractFrame.SetButtonDown(platform::InputButton::Interact, true);
+    InteractFrame.SetKeyDown(platform::KeyCode::KeyE, true);
     Engine.GetPlatform().InjectInput(InteractFrame);
     REQUIRE(Engine.StepFrames(20) == 20ULL);
 
@@ -800,7 +800,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "IGameModule character input opt-out, raw KeyCode AgentDispatcher injection, and VFS ListFiles",
+    "A game input context without move keys stops the character, raw KeyCode AgentDispatcher injection, and VFS "
+    "ListFiles",
     "[gameplay][platform][guardrails]"
 ) {
     using namespace plana;
@@ -815,10 +816,6 @@ TEST_CASE(
 
         [[nodiscard]] std::string_view GetName() const noexcept override {
             return "custom_input_module";
-        }
-
-        [[nodiscard]] bool HandlesCharacterInput() const noexcept override {
-            return true;
         }
 
         bool OnInitialize(gameplay::GameModuleContext& Context) override {
@@ -851,7 +848,7 @@ TEST_CASE(
 
     CustomInputGameModule Module;
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-custom-input-optout";
+    Config.InstanceName = "plana-custom-input-context";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
@@ -869,16 +866,14 @@ TEST_CASE(
     CHECK(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
     CHECK(std::ranges::find(Scenes, "engine://scenes/lookdev_day.scene.json") != Scenes.end());
 
-    // Inject MoveForward + Sprint + raw KeyI + Digit1 via AgentDispatcher sim.step.
-    // Because Module.HandlesCharacterInput() == true, VrmHeroine must NOT receive default move/sprint input.
+    // Inject W + Left Shift (Default move / sprint) + KeyI + Digit1 via AgentDispatcher sim.step.
+    // The active "Dialogue" context has no move binding or sprint action, so VrmHeroine gets no move/sprint input.
     agent::AgentDispatcher Dispatcher(Engine);
     const nlohmann::json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim.step"},
-        {"params",
-         {{"frames", 2},
-          {"inputs", {{{"buttons", {"MoveForward", "Sprint"}}, {"keys", {"KeyI", "Digit1"}}, {"repeat", 2}}}}}},
+        {"params", {{"frames", 2}, {"inputs", {{{"keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"repeat", 2}}}}}},
     });
     REQUIRE(Response.contains("result"));
 

@@ -108,8 +108,6 @@ struct Runtime::Impl {
     // Edge-triggered input (presses, releases, scroll, rig look) gathered over rendered frames until the next
     // fixed tick consumes it, so an edge that lands on a frame without a tick is never lost (RuntimeInput.cpp).
     struct InputLatch {
-        u64 PressedMask = 0;
-        u64 ReleasedMask = 0;
         std::array<u64, platform::KeyBitWordCount> KeysPressedMask{};
         std::array<u64, platform::KeyBitWordCount> KeysReleasedMask{};
         f32 ScrollDelta = 0.0f;

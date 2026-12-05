@@ -238,10 +238,6 @@ struct Platform::ImplState {
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
-    u64 KeyboardMouseDownMask = 0;
-    u64 GamepadDownMask = 0;
-    u64 CurrentDownMask = 0;
-    u64 PreviousDownMask = 0;
     std::array<u64, KeyBitWordCount> KeyboardMouseKeysDownMask{};
     std::array<u64, KeyBitWordCount> GamepadKeysDownMask{};
     std::array<u64, KeyBitWordCount> CurrentKeysDownMask{};
@@ -291,7 +287,6 @@ struct Platform::ImplState {
             SDL_CloseGamepad(ActiveGamepad);
             ActiveGamepad = nullptr;
             ActiveGamepadId = 0;
-            GamepadDownMask = 0;
             GamepadKeysDownMask = {};
         }
     }
@@ -317,10 +312,6 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     Impl->Config = Config;
     Impl->QuitRequested = false;
     Impl->LastPolledTick = 0;
-    Impl->KeyboardMouseDownMask = 0;
-    Impl->GamepadDownMask = 0;
-    Impl->CurrentDownMask = 0;
-    Impl->PreviousDownMask = 0;
     Impl->KeyboardMouseKeysDownMask = {};
     Impl->GamepadKeysDownMask = {};
     Impl->CurrentKeysDownMask = {};
@@ -454,22 +445,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
             Impl->InjectedFrames.pop_front();
             Injected.Tick = Tick;
             Injected.DeltaSec = DeltaSec;
-            Injected.ComputeTransitions(Impl->PreviousDownMask);
             Injected.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
-            Impl->PreviousDownMask = Injected.DownMask;
-            Impl->CurrentDownMask = Injected.DownMask;
             Impl->PreviousKeysDownMask = Injected.KeysDownMask;
             Impl->CurrentKeysDownMask = Injected.KeysDownMask;
-            if (glm::dot(Injected.MoveAxis, Injected.MoveAxis) < 1e-8f) {
-                const f32 MoveX = (Injected.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) -
-                    (Injected.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
-                const f32 MoveY = (Injected.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
-                    (Injected.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
-                Injected.MoveAxis = core::Vec2{MoveX, MoveY};
-                if (glm::length(Injected.MoveAxis) > 1.0f) {
-                    Injected.MoveAxis = glm::normalize(Injected.MoveAxis);
-                }
-            }
             if (Injected.QuitRequested) {
                 Impl->QuitRequested = true;
             }
@@ -497,8 +475,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_WINDOW_MINIMIZED:
                     Impl->Width = 0;
                     Impl->Height = 0;
-                    Impl->KeyboardMouseDownMask = 0;
-                    Impl->GamepadDownMask = 0;
                     Impl->KeyboardMouseKeysDownMask = {};
                     Impl->GamepadKeysDownMask = {};
                     (void)SDL_CaptureMouse(false);
@@ -517,8 +493,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 }
 
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
-                    Impl->KeyboardMouseDownMask = 0;
-                    Impl->GamepadDownMask = 0;
                     Impl->KeyboardMouseKeysDownMask = {};
                     Impl->GamepadKeysDownMask = {};
                     (void)SDL_CaptureMouse(false);
@@ -552,81 +526,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     if (MappedKey != KeyCode::Count) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, MappedKey, Down);
                     }
-                    auto UpdateButton = [&](InputButton Button) {
-                        if (Down) {
-                            Impl->KeyboardMouseDownMask |= ButtonBit(Button);
-                        } else {
-                            Impl->KeyboardMouseDownMask &= ~ButtonBit(Button);
-                        }
-                    };
-                    switch (Event.key.scancode) {
-                        case SDL_SCANCODE_W:
-                            UpdateButton(InputButton::MoveForward);
-                            break;
-                        case SDL_SCANCODE_S:
-                            UpdateButton(InputButton::MoveBackward);
-                            break;
-                        case SDL_SCANCODE_A:
-                            UpdateButton(InputButton::MoveLeft);
-                            break;
-                        case SDL_SCANCODE_D:
-                            UpdateButton(InputButton::MoveRight);
-                            break;
-                        case SDL_SCANCODE_SPACE:
-                            UpdateButton(InputButton::Jump);
-                            break;
-                        case SDL_SCANCODE_B:
-                            UpdateButton(InputButton::AuxiliaryAction1);
-                            break;
-                        case SDL_SCANCODE_LSHIFT:
-                        case SDL_SCANCODE_RSHIFT:
-                            UpdateButton(InputButton::Sprint);
-                            break;
-                        case SDL_SCANCODE_LCTRL:
-                        case SDL_SCANCODE_C:
-                            UpdateButton(InputButton::Crouch);
-                            break;
-                        case SDL_SCANCODE_E:
-                        case SDL_SCANCODE_F:
-                            UpdateButton(InputButton::Interact);
-                            break;
-                        case SDL_SCANCODE_H:
-                            UpdateButton(InputButton::AuxiliaryAction2);
-                            break;
-                        case SDL_SCANCODE_V:
-                            UpdateButton(InputButton::CameraToggle);
-                            break;
-                        case SDL_SCANCODE_R:
-                            UpdateButton(InputButton::AuxiliaryAction3);
-                            break;
-                        case SDL_SCANCODE_Q:
-                            UpdateButton(InputButton::AuxiliaryAction4);
-                            break;
-                        case SDL_SCANCODE_RETURN:
-                        case SDL_SCANCODE_KP_ENTER:
-                            UpdateButton(InputButton::UiConfirm);
-                            break;
-                        case SDL_SCANCODE_BACKSPACE:
-                            UpdateButton(InputButton::UiCancel);
-                            break;
-                        case SDL_SCANCODE_UP:
-                            UpdateButton(InputButton::UiNavigationUp);
-                            break;
-                        case SDL_SCANCODE_DOWN:
-                            UpdateButton(InputButton::UiNavigationDown);
-                            break;
-                        case SDL_SCANCODE_LEFT:
-                            UpdateButton(InputButton::UiNavigationLeft);
-                            break;
-                        case SDL_SCANCODE_RIGHT:
-                            UpdateButton(InputButton::UiNavigationRight);
-                            break;
-                        case SDL_SCANCODE_ESCAPE:
-                            UpdateButton(InputButton::Pause);
-                            break;
-                        default:
-                            break;
-                    }
                     break;
                 }
 
@@ -643,18 +542,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 case SDL_EVENT_MOUSE_BUTTON_UP: {
                     const bool Down = (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-                    auto UpdateButton = [&](InputButton Button) {
-                        if (Down) {
-                            Impl->KeyboardMouseDownMask |= ButtonBit(Button);
-                        } else {
-                            Impl->KeyboardMouseDownMask &= ~ButtonBit(Button);
-                        }
-                    };
                     if (Event.button.button == SDL_BUTTON_LEFT) {
-                        UpdateButton(InputButton::PrimaryAction);
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseLeft, Down);
                     } else if (Event.button.button == SDL_BUTTON_RIGHT) {
-                        UpdateButton(InputButton::SecondaryAction);
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseRight, Down);
                     } else if (Event.button.button == SDL_BUTTON_MIDDLE) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseMiddle, Down);
@@ -663,9 +553,11 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     } else if (Event.button.button == SDL_BUTTON_X2) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseX2, Down);
                     }
-                    const u64 MouseHeldMask =
-                        ButtonBit(InputButton::PrimaryAction) | ButtonBit(InputButton::SecondaryAction);
-                    (void)SDL_CaptureMouse((Impl->KeyboardMouseDownMask & MouseHeldMask) != 0);
+                    const auto IsHeld = [&](KeyCode Key) {
+                        const auto BitIndex = static_cast<usize>(Key);
+                        return (Impl->KeyboardMouseKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
+                    };
+                    (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
                     break;
                 }
 
@@ -675,35 +567,12 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
         }
 
         if (Impl->ActiveGamepad != nullptr) {
-            u64 GamepadMask = 0;
             std::array<u64, KeyBitWordCount> GamepadKeysMask{};
-            auto MapGamepadButton = [&](SDL_GamepadButton SdlButton, InputButton EngineButton) {
-                if (SDL_GetGamepadButton(Impl->ActiveGamepad, SdlButton)) {
-                    GamepadMask |= ButtonBit(EngineButton);
-                }
-            };
             auto MapGamepadKey = [&](SDL_GamepadButton SdlButton, KeyCode Key) {
                 if (SDL_GetGamepadButton(Impl->ActiveGamepad, SdlButton)) {
                     SetKeyBit(GamepadKeysMask, Key, true);
                 }
             };
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_SOUTH, InputButton::Jump);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_SOUTH, InputButton::UiConfirm);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_EAST, InputButton::AuxiliaryAction1);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_EAST, InputButton::UiCancel);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_WEST, InputButton::Interact);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_NORTH, InputButton::CameraToggle);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_LEFT_STICK, InputButton::Crouch);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_STICK, InputButton::AuxiliaryAction2);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, InputButton::AuxiliaryAction4);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, InputButton::Sprint);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, InputButton::AuxiliaryAction3);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_START, InputButton::Pause);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_DPAD_UP, InputButton::UiNavigationUp);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_DPAD_DOWN, InputButton::UiNavigationDown);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT, InputButton::UiNavigationLeft);
-            MapGamepadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, InputButton::UiNavigationRight);
-
             MapGamepadKey(SDL_GAMEPAD_BUTTON_SOUTH, KeyCode::GamepadSouth);
             MapGamepadKey(SDL_GAMEPAD_BUTTON_EAST, KeyCode::GamepadEast);
             MapGamepadKey(SDL_GAMEPAD_BUTTON_WEST, KeyCode::GamepadWest);
@@ -718,7 +587,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
             MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN, KeyCode::GamepadDpadDown);
             MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_LEFT, KeyCode::GamepadDpadLeft);
             MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, KeyCode::GamepadDpadRight);
-            Impl->GamepadDownMask = GamepadMask;
             Impl->GamepadKeysDownMask = GamepadKeysMask;
 
             const auto NormalizeStick = [](Sint16 Value) noexcept -> f32 {
@@ -745,26 +613,13 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     }
 #endif
 
-    Impl->CurrentDownMask = Impl->KeyboardMouseDownMask | Impl->GamepadDownMask;
     for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
         Impl->CurrentKeysDownMask[Word] = Impl->KeyboardMouseKeysDownMask[Word] | Impl->GamepadKeysDownMask[Word];
     }
-    Frame.DownMask = Impl->CurrentDownMask;
     Frame.KeysDownMask = Impl->CurrentKeysDownMask;
-    Frame.ComputeTransitions(Impl->PreviousDownMask);
     Frame.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
-    Impl->PreviousDownMask = Frame.DownMask;
     Impl->PreviousKeysDownMask = Frame.KeysDownMask;
     Frame.PointerPosition = Impl->PointerPosition;
-
-    const f32 MoveX =
-        (Frame.IsDown(InputButton::MoveRight) ? 1.0f : 0.0f) - (Frame.IsDown(InputButton::MoveLeft) ? 1.0f : 0.0f);
-    const f32 MoveY = (Frame.IsDown(InputButton::MoveForward) ? 1.0f : 0.0f) -
-        (Frame.IsDown(InputButton::MoveBackward) ? 1.0f : 0.0f);
-    Frame.MoveAxis = core::Vec2{MoveX, MoveY};
-    if (glm::length(Frame.MoveAxis) > 1.0f) {
-        Frame.MoveAxis = glm::normalize(Frame.MoveAxis);
-    }
 
     Frame.QuitRequested = Impl->QuitRequested;
 

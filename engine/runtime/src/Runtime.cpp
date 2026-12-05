@@ -107,13 +107,12 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     // FreeCameraEnabled is false while DevTools has the pointer outside the game view.
-    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasPressed(platform::InputButton::PrimaryAction)) {
+    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
     if (!PlatformRef.SetMouseLocked(true)) {
         return;
     }
-    Input.PressedMask &= ~platform::ButtonBit(platform::InputButton::PrimaryAction);
     const auto MouseLeftBit = static_cast<usize>(platform::KeyCode::MouseLeft);
     Input.KeysPressedMask[MouseLeftBit / 64u] &= ~(1ULL << (MouseLeftBit % 64u));
 }
@@ -887,10 +886,10 @@ bool Runtime::StepFrame() {
             (MouseLocked ||
              (Self->FreeCameraEnabled &&
               (Self->Config.Mode == RuntimeMode::Headless ||
-               Context.Input.IsDown(platform::InputButton::SecondaryAction))))
+               Self->InputActions.IsContextActionDown("FreeCamera", "look", Context.Input))))
     );
 
-    if (Self->FreeCameraEnabled && Context.Input.IsDown(platform::InputButton::SecondaryAction)) {
+    if (Self->FreeCameraEnabled && Self->InputActions.IsContextActionDown("FreeCamera", "look", Context.Input)) {
         Self->AccumulatedLookDelta += Context.Input.LookDelta;
         Self->RightMouseLooking = true;
     } else {
@@ -932,8 +931,6 @@ bool Runtime::StepFrame() {
         if (TickOffset == 0) {
             TickRigLookDelta = Self->Latch.ConsumeInto(Context.Input);
         } else {
-            Context.Input.PressedMask = 0;
-            Context.Input.ReleasedMask = 0;
             Context.Input.KeysPressedMask = {};
             Context.Input.KeysReleasedMask = {};
             Context.Input.ScrollDelta = 0.0f;
@@ -999,8 +996,8 @@ bool Runtime::StepFrame() {
         InvokeStage(FrameStage::Animation, Context);
         CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
 
-        Context.Input.PressedMask = 0;
-        Context.Input.ReleasedMask = 0;
+        Context.Input.KeysPressedMask = {};
+        Context.Input.KeysReleasedMask = {};
         ++Self->Stats.SimTicksExecuted;
     }
 

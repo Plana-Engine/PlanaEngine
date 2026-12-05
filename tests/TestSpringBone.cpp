@@ -1765,12 +1765,12 @@ TEST_CASE(
                 Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
                 Frame.LookDelta = core::Vec2{-0.5f, 0.0f};
                 if (Tick == 260u) {
-                    Frame.SetButtonDown(platform::InputButton::Jump, true);
+                    Frame.SetKeyDown(platform::KeyCode::Space, true);
                 }
             } else if (Tick >= 700u) {
                 Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
                 Frame.LookDelta = core::Vec2{0.6f, 0.0f};
-                Frame.SetButtonDown(platform::InputButton::Sprint, true);
+                Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
             }
 
             if (Tick == 450u) {

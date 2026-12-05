@@ -279,12 +279,6 @@ public:
         return {};
     }
 
-    // When true, Runtime skips its built-in PlayerControlled CharacterController input bridge so
-    // the game module owns 100% of character input routing in its Input-stage systems.
-    [[nodiscard]] virtual bool HandlesCharacterInput() const noexcept {
-        return false;
-    }
-
     // Called during Runtime::Initialize before initial scene deserialization.
     virtual void OnRegisterComponents(world::World& TargetWorld) {
         (void)TargetWorld;

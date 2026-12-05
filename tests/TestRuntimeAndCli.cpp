@@ -29,7 +29,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-TEST_CASE("Platform Headless synthetic InputFrame injection and button transitions", "[platform][input]") {
+TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[platform][input]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::platform::Platform PlatformLayer;
@@ -38,31 +38,31 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and button transitio
     REQUIRE(PlatformLayer.Initialize(Config));
 
     plana::platform::InputFrame Frame0{};
-    Frame0.SetButtonDown(plana::platform::InputButton::Jump, true);
-    Frame0.SetButtonDown(plana::platform::InputButton::MoveForward, true);
+    Frame0.SetKeyDown(plana::platform::KeyCode::Space, true);
+    Frame0.SetKeyDown(plana::platform::KeyCode::KeyW, true);
     PlatformLayer.InjectInput(Frame0);
 
     plana::platform::InputFrame Frame1{};
-    Frame1.SetButtonDown(plana::platform::InputButton::Jump, true);
+    Frame1.SetKeyDown(plana::platform::KeyCode::Space, true);
     PlatformLayer.InjectInput(Frame1);
 
     plana::platform::InputFrame Frame2{};
-    Frame2.SetButtonDown(plana::platform::InputButton::Jump, false);
+    Frame2.SetKeyDown(plana::platform::KeyCode::Space, false);
     PlatformLayer.InjectInput(Frame2);
 
     const auto Out0 = PlatformLayer.PollEvents(0, 1.0f / 60.0f);
-    REQUIRE(Out0.IsDown(plana::platform::InputButton::Jump));
-    REQUIRE(Out0.WasPressed(plana::platform::InputButton::Jump));
-    REQUIRE(!Out0.WasReleased(plana::platform::InputButton::Jump));
+    REQUIRE(Out0.IsKeyDown(plana::platform::KeyCode::Space));
+    REQUIRE(Out0.WasKeyPressed(plana::platform::KeyCode::Space));
+    REQUIRE(!Out0.WasKeyReleased(plana::platform::KeyCode::Space));
 
     const auto Out1 = PlatformLayer.PollEvents(1, 1.0f / 60.0f);
-    REQUIRE(Out1.IsDown(plana::platform::InputButton::Jump));
-    REQUIRE(!Out1.WasPressed(plana::platform::InputButton::Jump));
-    REQUIRE(Out1.WasReleased(plana::platform::InputButton::MoveForward));
+    REQUIRE(Out1.IsKeyDown(plana::platform::KeyCode::Space));
+    REQUIRE(!Out1.WasKeyPressed(plana::platform::KeyCode::Space));
+    REQUIRE(Out1.WasKeyReleased(plana::platform::KeyCode::KeyW));
 
     const auto Out2 = PlatformLayer.PollEvents(2, 1.0f / 60.0f);
-    REQUIRE(!Out2.IsDown(plana::platform::InputButton::Jump));
-    REQUIRE(Out2.WasReleased(plana::platform::InputButton::Jump));
+    REQUIRE(!Out2.IsKeyDown(plana::platform::KeyCode::Space));
+    REQUIRE(Out2.WasKeyReleased(plana::platform::KeyCode::Space));
 
     PlatformLayer.Shutdown();
 }
@@ -95,7 +95,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
         const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
         platform::InputFrame Frame{};
-        Frame.SetButtonDown(platform::InputButton::SecondaryAction, RightMouse);
+        Frame.SetKeyDown(platform::KeyCode::MouseRight, RightMouse);
         for (const platform::KeyCode Key : Keys) {
             Frame.SetKeyDown(Key, true);
         }
@@ -119,16 +119,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
         CHECK(StepWithKeys(true, {Key}) == Catch::Approx(0.0));
     }
 
-    // Legacy Space / Left Ctrl bindings no longer move the viewport camera vertically.
-    CHECK(StepWithKeys(true, {platform::KeyCode::Space}) == Catch::Approx(0.0));
-    platform::InputFrame Legacy{};
-    Legacy.SetButtonDown(platform::InputButton::SecondaryAction, true);
-    Legacy.SetButtonDown(platform::InputButton::Jump, true);
-    Legacy.SetButtonDown(platform::InputButton::Crouch, true);
-    const f64 LegacyBefore = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
-    EngineRuntime.GetPlatform().InjectInput(Legacy);
-    REQUIRE(EngineRuntime.StepFrame());
-    CHECK(RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y == Catch::Approx(LegacyBefore));
+    // Space / Left Ctrl (jump / crouch in "Default") do not move the viewport camera vertically.
+    CHECK(StepWithKeys(true, {platform::KeyCode::Space, platform::KeyCode::LeftControl}) == Catch::Approx(0.0));
 
     // Numpad keys round-trip through the agent-facing key-name parser.
     platform::KeyCode Parsed = platform::KeyCode::Count;
@@ -138,7 +130,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActions().PatchFromJson(
-        nlohmann::json::parse(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": "KeyR"}}}})"),
+        nlohmann::json::parse(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
         PatchError
     ));
     CHECK(PatchError.empty());
