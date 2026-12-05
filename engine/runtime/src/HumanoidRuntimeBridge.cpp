@@ -397,6 +397,12 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
             const anim::RootMotionDelta RootDelta = anim::AnimationSystem::ConsumeRootMotionDelta(ActiveWorld, Entity);
+            if (RootDelta.TurnActive) {
+                if (auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity)) {
+                    Character->HasPendingAnimationTurn = true;
+                    Character->PendingAnimationTurnYawDeltaRad += RootDelta.TurnYawDeltaRad;
+                }
+            }
             if (!RootDelta.Active) {
                 return;
             }

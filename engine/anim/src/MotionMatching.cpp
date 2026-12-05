@@ -207,6 +207,9 @@ std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     return Running;
 }
 
+// Below this planar root speed a take stands (labels and wanted phase alike).
+constexpr f32 StandingSpeedMps = 0.2f;
+
 // Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
 // positions) the way stride warping will when the variant plays.
 void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, f32 StrideScale, f32* Out) noexcept {
@@ -436,8 +439,10 @@ MotionDatabase BuildMotionDatabase(
                 continue;
             }
             const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
+            const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz);
             for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
                 Database.FrameRunning.push_back(Running[Sample]);
+                Database.FramePhases.push_back(Phases[Sample]);
                 Database.Frames.push_back(
                     MotionDatabaseFrame{
                         .ClipIndex = DatabaseClip,
@@ -457,6 +462,69 @@ MotionDatabase BuildMotionDatabase(
     }
     NormalizeFeatures(Database, Weights);
     return Database;
+}
+
+std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz) {
+    // A take sets off for this long after standing and comes to a stop over this long before it.
+    constexpr f32 PhaseWindowSec = 0.8f;
+    const usize Count = Roots.size();
+    std::vector<MotionPhase> Phases(Count, MotionPhase::Moving);
+    if (Count < 2 || SampleRateHz <= 0.0f) {
+        return Phases;
+    }
+    std::vector<u8> Standing(Count, 0);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        const usize Before = Sample > 0 ? Sample - 1 : 0;
+        const usize After = std::min(Count - 1, Sample + 1);
+        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
+        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
+        Standing[Sample] = SpeedMps < StandingSpeedMps ? 1 : 0;
+    }
+    const auto Window = static_cast<usize>(std::lround(PhaseWindowSec * SampleRateHz));
+    // Samples since the last standing sample (forward pass) and until the next one (backward pass).
+    constexpr usize Never = std::numeric_limits<usize>::max();
+    std::vector<usize> SinceStanding(Count, Never);
+    std::vector<usize> UntilStanding(Count, Never);
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        if (Standing[Sample] != 0) {
+            SinceStanding[Sample] = 0;
+        } else if (Sample > 0 && SinceStanding[Sample - 1] != Never) {
+            SinceStanding[Sample] = SinceStanding[Sample - 1] + 1;
+        }
+    }
+    for (usize Sample = Count; Sample-- > 0;) {
+        if (Standing[Sample] != 0) {
+            UntilStanding[Sample] = 0;
+        } else if (Sample + 1 < Count && UntilStanding[Sample + 1] != Never) {
+            UntilStanding[Sample] = UntilStanding[Sample + 1] + 1;
+        }
+    }
+    for (usize Sample = 0; Sample < Count; ++Sample) {
+        if (Standing[Sample] != 0) {
+            Phases[Sample] = MotionPhase::Idle;
+        } else if (UntilStanding[Sample] <= Window && UntilStanding[Sample] <= SinceStanding[Sample]) {
+            Phases[Sample] = MotionPhase::Stopping;
+        } else if (SinceStanding[Sample] <= Window) {
+            Phases[Sample] = MotionPhase::Starting;
+        }
+    }
+    return Phases;
+}
+
+std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept {
+    // Setting off: the first segment is slower than this share of the last one.
+    constexpr f32 StartingSpeedShare = 0.6f;
+    constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
+    const f32 FirstSpeedMps = glm::length(Trajectory.PositionsM[0]) / MotionTrajectoryTimesSec[0];
+    const f32 LastSpeedMps = glm::length(Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1]) /
+        (MotionTrajectoryTimesSec[Last] - MotionTrajectoryTimesSec[Last - 1]);
+    if (LastSpeedMps < StandingSpeedMps) {
+        return FirstSpeedMps < StandingSpeedMps ? MotionPhase::Idle : MotionPhase::Stopping;
+    }
+    if (FirstSpeedMps < StartingSpeedShare * LastSpeedMps) {
+        return MotionPhase::Starting;
+    }
+    return std::nullopt;
 }
 
 MotionTrajectoryQuery PredictMotionTrajectory(
@@ -641,10 +709,16 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 namespace {
 
 f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
-    if (Gait.Running < 0 || FrameIndex >= Database.FrameRunning.size()) {
-        return 0.0f;
+    f32 Cost = 0.0f;
+    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size() &&
+        !std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running)) {
+        Cost += Gait.MismatchCost;
     }
-    return std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running) ? 0.0f : Gait.MismatchCost;
+    if (Gait.Phase.has_value() && FrameIndex < Database.FramePhases.size() &&
+        Database.FramePhases[FrameIndex] != *Gait.Phase) {
+        Cost += Gait.PhaseMismatchCost;
+    }
+    return Cost;
 }
 
 }  // namespace

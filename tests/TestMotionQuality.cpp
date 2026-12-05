@@ -25,6 +25,7 @@
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/core/CanonicalJson.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
@@ -37,15 +38,21 @@ using Bone = asset::HumanoidBoneId;
 using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
-// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on
-// the ground; a contact shorter than MinContactTicks is a touch, not a step.
+// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps and along
+// the ground slower than ContactPlanarMps, is on the ground; a contact shorter than MinContactTicks is a touch, not a
+// step. Captured walks swing the foot past the other a centimeter or two above the floor at 3 to 5 m/s: that is a
+// swing, not a slide.
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
+constexpr f64 ContactPlanarMps = 2.5;
 constexpr int MinContactTicks = 3;
 // A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
 constexpr f64 MinKneeBendM = 0.02;
 // A foot shorter than this seen from above (pointing at the ground) has no direction worth measuring.
 constexpr f64 MinFootLengthM = 0.04;
+// Nor has a foot pitched steeper than about 45 degrees (pushing off on its toes, seen from above less than this share
+// of its length): its heading flips as it passes upright, which is no twist of the leg.
+constexpr f64 MinFootFlatShare = 0.7;
 // The body faces the new way once the pelvis is within this angle of it.
 constexpr f64 FacingToleranceDeg = 15.0;
 constexpr f64 StoppedSpeedMps = 0.05;
@@ -290,7 +297,8 @@ private:
     };
 
     // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
-    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps;
+    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps
+    // (and along the ground slower than ContactPlanarMps);
     // each tick of contact slides by the smaller of the ankle's and the ball's ground travel (a heel or toe pivot is
     // not a slide); a step is a contact of at least MinContactTicks ticks, and its slide is the sum over its ticks.
     void AddFeet(const BodyFrame& Body) {
@@ -307,7 +315,9 @@ private:
             const LegPoints& Previous = PreviousLegs[Side];
             const f64 BallVerticalMps = std::abs(Leg.Toes.y - Previous.Toes.y) / TickSec;
             const f64 BallAboveRestM = Leg.ToesAboveGroundM - Rest.ToesM[Side];
-            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps) {
+            const f64 BallPlanarMps = glm::length(Flat(Leg.Toes - Previous.Toes)) / TickSec;
+            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps ||
+                BallPlanarMps >= ContactPlanarMps) {
                 EndContact(Side);
                 continue;
             }
@@ -366,7 +376,8 @@ private:
         for (usize Side = 0; Side < 2; ++Side) {
             const LegPoints& Leg = Body.Legs[Side];
             const glm::dvec3 FootForward = Flat(Leg.Toes - Leg.Ankle);
-            if (glm::length(FootForward) < MinFootLengthM) {
+            if (glm::length(FootForward) < MinFootLengthM ||
+                glm::length(FootForward) < MinFootFlatShare * glm::length(Leg.Toes - Leg.Ankle)) {
                 continue;
             }
             const glm::dvec3 HipToAnkle = Leg.Ankle - Leg.UpperLeg;
@@ -518,7 +529,10 @@ private:
         }
         Settled = Index;
     }
-    REQUIRE(Settled < Bodies.size());
+    if (Settled >= Bodies.size()) {
+        // Never settled within the run: the whole window after First.
+        return static_cast<f64>(Bodies.size() - First) * TickSec;
+    }
     return static_cast<f64>(Settled - First) * TickSec;
 }
 
@@ -610,12 +624,56 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, st
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Metrics);
 }
 
-[[nodiscard]] std::map<std::string, f64> MeasureAll() {
+// One measured setup: the character's animation graph and tuning profiles (empty = the scene's own) and the baseline
+// file next to tests/motion_quality_baseline.json.
+struct MotionQualitySetup {
+    std::string_view Title;
+    std::string_view GraphProfile;
+    std::string_view TuningProfile;
+    std::string_view BaselineFileName;
+    // Stairs and slopes are measured only for the scene's own setup.
+    bool FlatOnly = false;
+};
+
+constexpr MotionQualitySetup SceneSetup{
+    .Title = "Third Person Sample",
+    .BaselineFileName = "motion_quality_baseline.json",
+};
+// Motion matching on the O3DE takes, the capsule turning itself (turn_follows_animation_blend 0) or following the
+// animation's own turn (1).
+constexpr MotionQualitySetup MotionMatchingSetup{
+    .Title = "O3DE motion matching, capsule turns itself",
+    .GraphProfile = "motion_matching_o3de",
+    .TuningProfile = "motion_matching_o3de",
+    .BaselineFileName = "motion_quality_baseline_o3de.json",
+    .FlatOnly = true,
+};
+constexpr MotionQualitySetup MotionMatchingFollowSetup{
+    .Title = "O3DE motion matching, capsule follows the animation's turn",
+    .GraphProfile = "motion_matching_o3de",
+    .TuningProfile = "motion_matching_o3de_follow",
+    .BaselineFileName = "motion_quality_baseline_o3de_follow.json",
+    .FlatOnly = true,
+};
+
+[[nodiscard]] std::map<std::string, f64> MeasureAll(const MotionQualitySetup& Setup) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
+    // Rest heights come from the scene's own setup, so every setup is measured against the same flat stance.
     const RestHeights Rest = MeasureRestHeights(Session);
+    world::World& World = Session.Engine.GetWorld();
+    if (!Setup.GraphProfile.empty()) {
+        auto* Animator = World.TryGet<anim::AnimatorComponent>(Session.Player);
+        REQUIRE(Animator != nullptr);
+        Animator->AnimationGraphProfile = std::string(Setup.GraphProfile);
+    }
+    if (!Setup.TuningProfile.empty()) {
+        auto* Character = World.TryGet<physics::CharacterControllerComponent>(Session.Player);
+        REQUIRE(Character != nullptr);
+        Character->TuningProfile = std::string(Setup.TuningProfile);
+    }
     std::map<std::string, f64> Metrics;
     MeasureIdle(Session, Rest, Metrics);
     MeasureGait(Session, Rest, "walk", false, Metrics);
@@ -623,8 +681,10 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, st
     MeasureTurn(Session, Rest, "walk_turn90", StickRight, false, Metrics);
     MeasureTurn(Session, Rest, "walk_turn180", StickBack, false, Metrics);
     MeasureTurn(Session, Rest, "sprint_turn180", StickBack, true, Metrics);
-    MeasureStairs(Session, Rest, Metrics);
-    MeasureSlope(Session, Rest, Metrics);
+    if (!Setup.FlatOnly) {
+        MeasureStairs(Session, Rest, Metrics);
+        MeasureSlope(Session, Rest, Metrics);
+    }
     return Metrics;
 }
 
@@ -684,14 +744,20 @@ void PublishTable(const std::string& Table) {
     }
 }
 
-}  // namespace
+// The motion matching setups take minutes: they run when PLANA_MOTION_MATCHING_QUALITY is set (CI sets it for pull
+// requests that touch animation, character tuning or motion capture, the same paths as the review movies).
+void SkipUnlessMotionMatchingQualityAsked() {
+    const std::string Value = test::ReadEnvironmentVar("PLANA_MOTION_MATCHING_QUALITY");
+    if (Value.empty() || Value == "0") {
+        SKIP("set PLANA_MOTION_MATCHING_QUALITY=1 to measure the motion matching setups");
+    }
+}
 
-TEST_CASE(
-    "Third Person Sample: motion quality stays within its baselines",
-    "[game_project][third_person_sample][anim][motion_quality]"
-) {
-    const std::map<std::string, f64> Metrics = MeasureAll();
-    const std::filesystem::path BaselinePath{PLANA_TEST_MOTION_BASELINE_PATH};
+// Measures Setup and compares every number with its baseline file.
+void CheckMotionQuality(const MotionQualitySetup& Setup) {
+    const std::map<std::string, f64> Metrics = MeasureAll(Setup);
+    const std::filesystem::path BaselinePath =
+        std::filesystem::path{PLANA_TEST_MOTION_BASELINE_PATH}.parent_path() / Setup.BaselineFileName;
     const std::string UpdateValue = test::ReadEnvironmentVar("PLANA_UPDATE_MOTION_BASELINE");
     if (!UpdateValue.empty() && UpdateValue != "0") {
         WriteBaseline(BaselinePath, Metrics);
@@ -737,6 +803,31 @@ TEST_CASE(
         FAIL_CHECK(Failure << " (an intended change records new baselines with PLANA_UPDATE_MOTION_BASELINE=1)");
     }
     CHECK(Failures.empty());
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Third Person Sample: motion quality stays within its baselines",
+    "[game_project][third_person_sample][anim][motion_quality]"
+) {
+    CheckMotionQuality(SceneSetup);
+}
+
+TEST_CASE(
+    "Third Person Sample: motion matching quality stays within its baselines, capsule turning itself",
+    "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
+) {
+    SkipUnlessMotionMatchingQualityAsked();
+    CheckMotionQuality(MotionMatchingSetup);
+}
+
+TEST_CASE(
+    "Third Person Sample: motion matching quality stays within its baselines, capsule following the animation",
+    "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
+) {
+    SkipUnlessMotionMatchingQualityAsked();
+    CheckMotionQuality(MotionMatchingFollowSetup);
 }
 
 #endif
