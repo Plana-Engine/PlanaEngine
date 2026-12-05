@@ -754,6 +754,22 @@ function Test-ExeStale {
 
 # Builds $Preset when $Exe is missing or older than the sources. A running engine holds the
 # executable open, so it is closed first.
+# Runs scripts/build.ps1 attached straight to this console and returns its exit code. Calling it with `&` inside a
+# function sends its output into the function's return value: the build printed nothing and build.ps1, seeing
+# redirected output, skipped its "빌드 중 42%" progress line.
+function Invoke-BuildScript {
+    param([string]$Preset, [switch]$SkipTests)
+    $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$BuildScript`"", "-Preset", $Preset)
+    if ($SkipTests) { $BuildArgs += "-SkipTests" }
+    # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
+    # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
+    $Proc = Start-Process -FilePath "powershell.exe" -ArgumentList $BuildArgs -WorkingDirectory $RepoRoot `
+        -NoNewWindow -PassThru
+    $null = $Proc.Handle
+    $Proc.WaitForExit()
+    return $Proc.ExitCode
+}
+
 function Invoke-BuildIfStale {
     param([string]$Exe, [string]$Preset, [string]$What)
     if (-not (Test-ExeStale -Exe $Exe)) { return $true }
@@ -763,8 +779,8 @@ function Invoke-BuildIfStale {
     } else {
         Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
     }
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Preset -SkipTests
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) {
+    $Code = Invoke-BuildScript -Preset $Preset -SkipTests
+    if ($Code -ne 0 -or -not (Test-Path $Exe)) {
         Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
         return $false
     }
@@ -792,8 +808,7 @@ function Start-EngineWindow {
     if ($RebuildFirst) {
         Stop-RunningEngine
         Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug -SkipTests
-        if ($LASTEXITCODE -ne 0) {
+        if ((Invoke-BuildScript -Preset "windows-debug" -SkipTests) -ne 0) {
             Write-Host "[오류] 빌드 실패로 실행을 중단합니다." -ForegroundColor Red
             Wait-ForContinue
             return
@@ -967,7 +982,7 @@ function Invoke-AllTests {
     $TestsExe = Get-TestsExe -Preset "windows-debug"
     if (-not (Test-Path $TestsExe)) {
         Stop-RunningEngine
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug
+        $null = Invoke-BuildScript -Preset "windows-debug"
         Wait-ForContinue
         return
     }
@@ -995,7 +1010,7 @@ function Invoke-FullBuildMenu {
 
     Clear-Host
     Stop-RunningEngine
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset $Choice
+    $null = Invoke-BuildScript -Preset $Choice
     Wait-ForContinue
 }
 
