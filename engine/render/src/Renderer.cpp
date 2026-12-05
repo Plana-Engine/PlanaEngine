@@ -25,12 +25,12 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     Impl->Assets = Config.Assets;
     Impl->LastStats = RenderFrameStats{};
     Impl->RenderedFrames = 0;
-    Impl->TemporalSequenceStart = 0;
-    Impl->CameraCuts = 0;
+    Impl->CameraHistory.TemporalSequenceStart = 0;
+    Impl->CameraHistory.CameraCuts = 0;
     Impl->LastFrameCaptured = false;
-    Impl->BrdfLutBaked = false;
-    Impl->IblDirty = true;
-    Impl->ExposureInitialized = false;
+    Impl->Ibl.BrdfLutBaked = false;
+    Impl->Ibl.IblDirty = true;
+    Impl->AutoExposure.ExposureInitialized = false;
 
     rhi::DeviceConfig DeviceConfig{};
     DeviceConfig.ApplicationName = "PlanaEngine";
@@ -100,14 +100,14 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         : std::max<u32>(1u, Config.Height);
 
     if (!Impl->RecreateRenderTargets(InitialWidth, InitialHeight) ||
-        !Impl->EnsureShadowMapArray(Impl->ShadowMapResolution) ||
+        !Impl->EnsureShadowMapArray(Impl->Shadows.ShadowMapResolution) ||
         !Impl->AssetCache.Initialize(Impl->RhiDevice, Impl->MaterialAnisotropySampler)) {
         Shutdown();
         return false;
     }
 
     // Create IBL textures & Bindless registrations
-    Impl->SkyCubeTexture = Impl->RhiDevice.CreateTexture(
+    Impl->Ibl.SkyCubeTexture = Impl->RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = ImplState::SkyCubeDimension,
             .Height = ImplState::SkyCubeDimension,
@@ -119,7 +119,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "IblSkyCubemap",
         }
     );
-    Impl->IrradianceCubeTexture = Impl->RhiDevice.CreateTexture(
+    Impl->Ibl.IrradianceCubeTexture = Impl->RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = ImplState::IrradianceCubeDimension,
             .Height = ImplState::IrradianceCubeDimension,
@@ -131,7 +131,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "IblIrradianceCubemap",
         }
     );
-    Impl->PrefilteredCubeTexture = Impl->RhiDevice.CreateTexture(
+    Impl->Ibl.PrefilteredCubeTexture = Impl->RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = ImplState::PrefilterCubeDimension,
             .Height = ImplState::PrefilterCubeDimension,
@@ -143,7 +143,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "IblPrefilteredCubemap",
         }
     );
-    Impl->BrdfLutTexture = Impl->RhiDevice.CreateTexture(
+    Impl->Ibl.BrdfLutTexture = Impl->RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = ImplState::BrdfLutDimension,
             .Height = ImplState::BrdfLutDimension,
@@ -154,22 +154,24 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "IblBrdfLut",
         }
     );
-    if (!Impl->SkyCubeTexture.IsValid() || !Impl->IrradianceCubeTexture.IsValid() ||
-        !Impl->PrefilteredCubeTexture.IsValid() || !Impl->BrdfLutTexture.IsValid()) {
+    if (!Impl->Ibl.SkyCubeTexture.IsValid() || !Impl->Ibl.IrradianceCubeTexture.IsValid() ||
+        !Impl->Ibl.PrefilteredCubeTexture.IsValid() || !Impl->Ibl.BrdfLutTexture.IsValid()) {
         Shutdown();
         return false;
     }
 
-    Impl->SkyCubeBindless = Impl->RhiDevice.RegisterBindlessCubemap(Impl->SkyCubeTexture, Impl->LinearClampSampler);
-    Impl->IrradianceCubeBindless =
-        Impl->RhiDevice.RegisterBindlessCubemap(Impl->IrradianceCubeTexture, Impl->LinearClampSampler);
-    Impl->PrefilteredCubeBindless =
-        Impl->RhiDevice.RegisterBindlessCubemap(Impl->PrefilteredCubeTexture, Impl->LinearClampSampler);
-    Impl->BrdfLutBindless = Impl->RhiDevice.RegisterBindlessTexture(Impl->BrdfLutTexture, Impl->LinearClampSampler);
+    Impl->Ibl.SkyCubeBindless =
+        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.SkyCubeTexture, Impl->LinearClampSampler);
+    Impl->Ibl.IrradianceCubeBindless =
+        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.IrradianceCubeTexture, Impl->LinearClampSampler);
+    Impl->Ibl.PrefilteredCubeBindless =
+        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.PrefilteredCubeTexture, Impl->LinearClampSampler);
+    Impl->Ibl.BrdfLutBindless =
+        Impl->RhiDevice.RegisterBindlessTexture(Impl->Ibl.BrdfLutTexture, Impl->LinearClampSampler);
 
     // Create Per-Frame Globals, Indirect Count, Histogram, Exposure, Instance/Indirect buffers
     for (u32 Slot = 0; Slot < ImplState::FrameRingSlots; ++Slot) {
-        Impl->GlobalsBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
+        Impl->FrameBuffers.GlobalsBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
             rhi::BufferDescription{
                 .SizeBytes = sizeof(GpuSceneGlobals),
                 .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
@@ -177,7 +179,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
                 .DebugName = "PbrSceneGlobalsBuffer",
             }
         );
-        Impl->DrawCountBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
+        Impl->FrameBuffers.DrawCountBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
             rhi::BufferDescription{
                 .SizeBytes = interop::IndirectViewCount * sizeof(u32),
                 .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
@@ -186,15 +188,18 @@ bool Renderer::Initialize(const RendererConfig& Config) {
                 .DebugName = "PbrIndirectDrawCounts",
             }
         );
-        if (!Impl->GlobalsBuffers[Slot].IsValid() || !Impl->DrawCountBuffers[Slot].IsValid()) {
+        if (!Impl->FrameBuffers.GlobalsBuffers[Slot].IsValid() ||
+            !Impl->FrameBuffers.DrawCountBuffers[Slot].IsValid()) {
             Shutdown();
             return false;
         }
-        Impl->GlobalsBindless[Slot] = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->GlobalsBuffers[Slot]);
-        Impl->DrawCountBindless[Slot] = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->DrawCountBuffers[Slot]);
+        Impl->FrameBuffers.GlobalsBindless[Slot] =
+            Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->FrameBuffers.GlobalsBuffers[Slot]);
+        Impl->FrameBuffers.DrawCountBindless[Slot] =
+            Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->FrameBuffers.DrawCountBuffers[Slot]);
     }
 
-    Impl->LuminanceHistogramBuffer = Impl->RhiDevice.CreateBuffer(
+    Impl->AutoExposure.LuminanceHistogramBuffer = Impl->RhiDevice.CreateBuffer(
         rhi::BufferDescription{
             .SizeBytes = 256 * sizeof(u32),
             .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
@@ -203,7 +208,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "LuminanceHistogramBuffer",
         }
     );
-    Impl->ExposureStateBuffer = Impl->RhiDevice.CreateBuffer(
+    Impl->AutoExposure.ExposureStateBuffer = Impl->RhiDevice.CreateBuffer(
         rhi::BufferDescription{
             .SizeBytes = 4 * sizeof(f32),
             .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
@@ -212,7 +217,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
             .DebugName = "AutoExposureStateBuffer",
         }
     );
-    if (!Impl->LuminanceHistogramBuffer.IsValid() || !Impl->ExposureStateBuffer.IsValid() ||
+    if (!Impl->AutoExposure.LuminanceHistogramBuffer.IsValid() || !Impl->AutoExposure.ExposureStateBuffer.IsValid() ||
         !Impl->EnsureInstanceAndIndirectCapacity(ImplState::InitialMaxInstances) ||
         !Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices) ||
         !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices)) {
@@ -223,10 +228,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     const std::vector<u32> ZeroBins(256, 0u);
     const std::array<f32, 4> InitialExposure = {1.0f, 1.0f, 0.0f, 0.0f};
     (void)Impl->RhiDevice
-        .UploadBufferData(Impl->LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32));
-    (void)Impl->RhiDevice.UploadBufferData(Impl->ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure));
-    Impl->HistogramBindless = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->LuminanceHistogramBuffer);
-    Impl->ExposureBindless = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->ExposureStateBuffer);
+        .UploadBufferData(Impl->AutoExposure.LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32));
+    (void)Impl->RhiDevice
+        .UploadBufferData(Impl->AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure));
+    Impl->AutoExposure.HistogramBindless =
+        Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->AutoExposure.LuminanceHistogramBuffer);
+    Impl->AutoExposure.ExposureBindless =
+        Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->AutoExposure.ExposureStateBuffer);
 
     const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
     if (ShaderDirectory.empty()) {
@@ -266,103 +274,103 @@ void Renderer::Shutdown() {
     Impl->Graph.Reset();
     Impl->Compiler.Shutdown();
     Impl->RhiDevice.Shutdown();
-    Impl->SceneColor = {};
-    Impl->SceneDepth = {};
-    Impl->ReadbackBuffer = {};
-    Impl->ViewportColor = {};
-    Impl->ViewportDepth = {};
-    Impl->HdrSceneColor = {};
-    Impl->VelocityTexture = {};
-    Impl->LdrPostTemporary = {};
-    Impl->SelectionMaskTexture = {};
-    Impl->ParticleReactiveTexture = {};
-    Impl->TaaHistory = {};
-    Impl->PrepassDepth = {};
-    Impl->ScreenOcclusion = {};
-    Impl->ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
-    Impl->DofColor = {};
-    Impl->MotionBlurColor = {};
-    Impl->BloomChain = {};
-    Impl->DiffusionChain = {};
-    Impl->ToonRampAtlasTexture = {};
-    Impl->ToonMatCapTexture = {};
-    Impl->ColorLutTexture = {};
-    Impl->TonyLutTexture = {};
-    Impl->TonyLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->TonyLutAttempted = false;
-    Impl->PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->DofColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ColorLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->UploadedToonRampRevision = 0;
-    Impl->UploadedLutRevision = 0;
-    Impl->UploadedLutSize = 0;
-    Impl->ShadowArrayTexture = {};
-    Impl->SkyCubeTexture = {};
-    Impl->IrradianceCubeTexture = {};
-    Impl->PrefilteredCubeTexture = {};
-    Impl->BrdfLutTexture = {};
-    Impl->SceneColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->VelocityBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->GlobalsBuffers = {};
-    Impl->InstanceBuffers = {};
-    Impl->IndirectBuffers = {};
-    Impl->DrawCountBuffers = {};
-    Impl->BonePaletteBuffers = {};
-    Impl->BonePaletteBindless = {
+    Impl->Targets.SceneColor = {};
+    Impl->Targets.SceneDepth = {};
+    Impl->Targets.ReadbackBuffer = {};
+    Impl->Targets.ViewportColor = {};
+    Impl->Targets.ViewportDepth = {};
+    Impl->Targets.HdrSceneColor = {};
+    Impl->Targets.VelocityTexture = {};
+    Impl->Targets.LdrPostTemporary = {};
+    Impl->Targets.SelectionMaskTexture = {};
+    Impl->Targets.ParticleReactiveTexture = {};
+    Impl->Targets.TaaHistory = {};
+    Impl->Targets.PrepassDepth = {};
+    Impl->Targets.ScreenOcclusion = {};
+    Impl->Targets.ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
+    Impl->Targets.DofColor = {};
+    Impl->Targets.MotionBlurColor = {};
+    Impl->Targets.BloomChain = {};
+    Impl->Targets.DiffusionChain = {};
+    Impl->LookTextures.ToonRampAtlasTexture = {};
+    Impl->LookTextures.ToonMatCapTexture = {};
+    Impl->LookTextures.ColorLutTexture = {};
+    Impl->LookTextures.TonyLutTexture = {};
+    Impl->LookTextures.TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->LookTextures.TonyLutAttempted = false;
+    Impl->Targets.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.DofColorBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->LookTextures.ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->LookTextures.ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->LookTextures.ColorLutBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->LookTextures.UploadedToonRampRevision = 0;
+    Impl->LookTextures.UploadedLutRevision = 0;
+    Impl->LookTextures.UploadedLutSize = 0;
+    Impl->Shadows.ShadowArrayTexture = {};
+    Impl->Ibl.SkyCubeTexture = {};
+    Impl->Ibl.IrradianceCubeTexture = {};
+    Impl->Ibl.PrefilteredCubeTexture = {};
+    Impl->Ibl.BrdfLutTexture = {};
+    Impl->Targets.SceneColorBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.VelocityBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Shadows.ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Ibl.SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Ibl.IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Ibl.PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Ibl.BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->FrameBuffers.GlobalsBuffers = {};
+    Impl->FrameBuffers.InstanceBuffers = {};
+    Impl->FrameBuffers.IndirectBuffers = {};
+    Impl->FrameBuffers.DrawCountBuffers = {};
+    Impl->FrameBuffers.BonePaletteBuffers = {};
+    Impl->FrameBuffers.BonePaletteBindless = {
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
-    Impl->ActiveMorphBuffers = {};
-    Impl->ActiveMorphBindless = {
+    Impl->FrameBuffers.ActiveMorphBuffers = {};
+    Impl->FrameBuffers.ActiveMorphBindless = {
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
-    Impl->OverlayVertexBuffers = {};
-    Impl->OverlayIndexBuffers = {};
-    Impl->DebugLineBuffers = {};
-    Impl->InstanceCapacity = 0;
-    Impl->BonePaletteCapacity = 0;
-    Impl->ActiveMorphCapacity = 0;
-    Impl->LocalLightRing.Reset();
-    Impl->LocalShadowRing.Reset();
-    Impl->LocalShadowAtlasTexture = {};
-    Impl->LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LocalShadowAtlasResolution = 0;
-    Impl->LocalShadowAtlasState = rhi::ResourceState::Undefined;
-    Impl->LocalShadowViews.clear();
-    Impl->ClusterGridRing.Reset();
-    Impl->ClusterIndexRing.Reset();
-    Impl->FogParamsRing.Reset();
-    Impl->FogScatter = {};
-    Impl->FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
-    Impl->FogIntegrated = {};
-    Impl->FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->FogRaw = {};
-    Impl->FogRawBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->FogVolumeCells = 0;
-    Impl->FogActive = false;
-    Impl->FogHistoryValid = false;
+    Impl->Overlay.OverlayVertexBuffers = {};
+    Impl->Overlay.OverlayIndexBuffers = {};
+    Impl->Overlay.DebugLineBuffers = {};
+    Impl->FrameBuffers.InstanceCapacity = 0;
+    Impl->FrameBuffers.BonePaletteCapacity = 0;
+    Impl->FrameBuffers.ActiveMorphCapacity = 0;
+    Impl->LightClusters.LocalLightRing.Reset();
+    Impl->Shadows.LocalShadowRing.Reset();
+    Impl->Shadows.LocalShadowAtlasTexture = {};
+    Impl->Shadows.LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Shadows.LocalShadowAtlasResolution = 0;
+    Impl->Shadows.LocalShadowAtlasState = rhi::ResourceState::Undefined;
+    Impl->Shadows.LocalShadowViews.clear();
+    Impl->LightClusters.ClusterGridRing.Reset();
+    Impl->LightClusters.ClusterIndexRing.Reset();
+    Impl->VolumetricFog.FogParamsRing.Reset();
+    Impl->VolumetricFog.FogScatter = {};
+    Impl->VolumetricFog.FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
+    Impl->VolumetricFog.FogIntegrated = {};
+    Impl->VolumetricFog.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->VolumetricFog.FogRaw = {};
+    Impl->VolumetricFog.FogRawBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->VolumetricFog.FogVolumeCells = 0;
+    Impl->VolumetricFog.FogActive = false;
+    Impl->VolumetricFog.FogHistoryValid = false;
     // The device shutdown above destroyed the probe and occlusion culling resources; forget their handles.
     Impl->Probes = ImplState::ReflectionProbeState{};
     Impl->Occlusion = ImplState::OcclusionCullState{};
     Impl->Particles = ImplState::ParticleGpuState{};
-    Impl->OverlayVertexCapacity = 0;
-    Impl->OverlayIndexCapacity = 0;
+    Impl->Overlay.OverlayVertexCapacity = 0;
+    Impl->Overlay.OverlayIndexCapacity = 0;
     Impl->Initialized = false;
 }
 
@@ -396,7 +404,7 @@ const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() co
 }
 
 void Renderer::SetOverlayDrawList(OverlayDrawList DrawList) {
-    Impl->PendingOverlay = std::move(DrawList);
+    Impl->Overlay.PendingOverlay = std::move(DrawList);
 }
 
 void Renderer::SetViewportCompositionMode(bool Enabled) noexcept {
@@ -439,7 +447,7 @@ u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     if (!Impl) {
         return rhi::Device::InvalidBindlessIndex;
     }
-    return Impl->ViewportCompositionMode ? Impl->ViewportColorBindless : Impl->SceneColorBindless;
+    return Impl->ViewportCompositionMode ? Impl->Targets.ViewportColorBindless : Impl->Targets.SceneColorBindless;
 }
 
 void Renderer::SetSelectedEntityId(u64 EntityId) noexcept {
@@ -583,22 +591,24 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     Impl->LastStats = RenderFrameStats{};
-    Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
-    Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
-    Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
-    Impl->LastStats.AverageLightsPerCluster = Impl->LastClusterStats.AverageLightsPerNonEmptyCluster;
+    Impl->LastStats.LocalLights = Impl->LightClusters.LastClusterStats.LightCount;
+    Impl->LastStats.LightClustersNonEmpty = Impl->LightClusters.LastClusterStats.NonEmptyClusters;
+    Impl->LastStats.MaxLightsPerCluster = Impl->LightClusters.LastClusterStats.MaxLightsPerCluster;
+    Impl->LastStats.AverageLightsPerCluster = Impl->LightClusters.LastClusterStats.AverageLightsPerNonEmptyCluster;
     Impl->Graph.Reset();
 
-    RenderGraphSceneColor = Impl->Graph.ImportTexture("SceneColor", Impl->SceneColor, Impl->SceneColorState);
-    RenderGraphSceneDepth = Impl->Graph.ImportTexture("SceneDepth", Impl->SceneDepth, Impl->SceneDepthState);
+    RenderGraphSceneColor =
+        Impl->Graph.ImportTexture("SceneColor", Impl->Targets.SceneColor, Impl->Targets.SceneColorState);
+    RenderGraphSceneDepth =
+        Impl->Graph.ImportTexture("SceneDepth", Impl->Targets.SceneDepth, Impl->Targets.SceneDepthState);
     RenderGraphReadback =
-        Impl->Graph.ImportBuffer("ReadbackStaging", Impl->ReadbackBuffer, rhi::ResourceState::Undefined);
+        Impl->Graph.ImportBuffer("ReadbackStaging", Impl->Targets.ReadbackBuffer, rhi::ResourceState::Undefined);
 
     RenderGraphViewportColor = Impl->ViewportCompositionMode
-        ? Impl->Graph.ImportTexture("ViewportColor", Impl->ViewportColor, Impl->ViewportColorState)
+        ? Impl->Graph.ImportTexture("ViewportColor", Impl->Targets.ViewportColor, Impl->Targets.ViewportColorState)
         : RenderGraphSceneColor;
     RenderGraphViewportDepth = Impl->ViewportCompositionMode
-        ? Impl->Graph.ImportTexture("ViewportDepth", Impl->ViewportDepth, Impl->ViewportDepthState)
+        ? Impl->Graph.ImportTexture("ViewportDepth", Impl->Targets.ViewportDepth, Impl->Targets.ViewportDepthState)
         : RenderGraphSceneDepth;
     HasSelectionOutline = !SelectedDraws.empty();
 
@@ -635,7 +645,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.MarkSideEffect();
             },
             [this](rhi::CommandList& PassCommand) {
-                PassCommand.CopyTextureToBuffer(Impl->SceneColor, Impl->ReadbackBuffer);
+                PassCommand.CopyTextureToBuffer(Impl->Targets.SceneColor, Impl->Targets.ReadbackBuffer);
             }
         );
     }
@@ -648,7 +658,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
                 Builder.MarkSideEffect();
             },
             [this](rhi::CommandList& PassCommand) {
-                PassCommand.BlitToSwapchain(Impl->SceneColor);
+                PassCommand.BlitToSwapchain(Impl->Targets.SceneColor);
             }
         );
     }
@@ -660,49 +670,50 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
     Impl->Graph.Execute(Command, Impl->RhiDevice);
 
-    Impl->SceneColorState = Impl->Graph.GetFinalTextureState(RenderGraphSceneColor);
-    Impl->SceneDepthState = Impl->Graph.GetFinalTextureState(RenderGraphSceneDepth);
+    Impl->Targets.SceneColorState = Impl->Graph.GetFinalTextureState(RenderGraphSceneColor);
+    Impl->Targets.SceneDepthState = Impl->Graph.GetFinalTextureState(RenderGraphSceneDepth);
     if (Impl->ViewportCompositionMode) {
-        Impl->ViewportColorState = Impl->Graph.GetFinalTextureState(RenderGraphViewportColor);
-        Impl->ViewportDepthState = Impl->Graph.GetFinalTextureState(RenderGraphViewportDepth);
+        Impl->Targets.ViewportColorState = Impl->Graph.GetFinalTextureState(RenderGraphViewportColor);
+        Impl->Targets.ViewportDepthState = Impl->Graph.GetFinalTextureState(RenderGraphViewportDepth);
     }
     if (RenderGraphHdrColor.IsValid()) {
-        Impl->HdrColorState = Impl->Graph.GetFinalTextureState(RenderGraphHdrColor);
+        Impl->Targets.HdrColorState = Impl->Graph.GetFinalTextureState(RenderGraphHdrColor);
     }
     if (RenderGraphVelocity.IsValid()) {
-        Impl->VelocityState = Impl->Graph.GetFinalTextureState(RenderGraphVelocity);
+        Impl->Targets.VelocityState = Impl->Graph.GetFinalTextureState(RenderGraphVelocity);
     }
     if (RenderGraphShadowArray.IsValid()) {
-        Impl->ShadowArrayState = Impl->Graph.GetFinalTextureState(RenderGraphShadowArray);
+        Impl->Shadows.ShadowArrayState = Impl->Graph.GetFinalTextureState(RenderGraphShadowArray);
     }
     if (RenderGraphLocalShadowAtlas.IsValid()) {
-        Impl->LocalShadowAtlasState = Impl->Graph.GetFinalTextureState(RenderGraphLocalShadowAtlas);
+        Impl->Shadows.LocalShadowAtlasState = Impl->Graph.GetFinalTextureState(RenderGraphLocalShadowAtlas);
     }
     if (RenderGraphLdrTemporary.IsValid() && RenderGraphLdrTemporary != RenderGraphViewportColor) {
-        Impl->LdrTemporaryState = Impl->Graph.GetFinalTextureState(RenderGraphLdrTemporary);
+        Impl->Targets.LdrTemporaryState = Impl->Graph.GetFinalTextureState(RenderGraphLdrTemporary);
     }
     if (RenderGraphSelectionMask.IsValid()) {
-        Impl->SelectionMaskState = Impl->Graph.GetFinalTextureState(RenderGraphSelectionMask);
+        Impl->Targets.SelectionMaskState = Impl->Graph.GetFinalTextureState(RenderGraphSelectionMask);
     }
     if (F.RenderGraphParticleReactive.IsValid()) {
-        Impl->ParticleReactiveState = Impl->Graph.GetFinalTextureState(F.RenderGraphParticleReactive);
+        Impl->Targets.ParticleReactiveState = Impl->Graph.GetFinalTextureState(F.RenderGraphParticleReactive);
     }
     if (RenderGraphPrepassDepth.IsValid()) {
-        Impl->PrepassDepthState = Impl->Graph.GetFinalTextureState(RenderGraphPrepassDepth);
+        Impl->Targets.PrepassDepthState = Impl->Graph.GetFinalTextureState(RenderGraphPrepassDepth);
     }
     for (u32 Index = 0; Index < 2u; ++Index) {
         if (RenderGraphScreenOcclusion[Index].IsValid()) {
-            Impl->ScreenOcclusionStates[Index] = Impl->Graph.GetFinalTextureState(RenderGraphScreenOcclusion[Index]);
+            Impl->Targets.ScreenOcclusionStates[Index] =
+                Impl->Graph.GetFinalTextureState(RenderGraphScreenOcclusion[Index]);
         }
     }
     if (RenderGraphDofColor.IsValid()) {
-        Impl->DofColorState = Impl->Graph.GetFinalTextureState(RenderGraphDofColor);
+        Impl->Targets.DofColorState = Impl->Graph.GetFinalTextureState(RenderGraphDofColor);
     }
     if (RenderGraphMotionBlurColor.IsValid()) {
-        Impl->MotionBlurColorState = Impl->Graph.GetFinalTextureState(RenderGraphMotionBlurColor);
+        Impl->Targets.MotionBlurColorState = Impl->Graph.GetFinalTextureState(RenderGraphMotionBlurColor);
     }
-    Impl->StoreBloomChainStates(Impl->BloomChain, F.BloomFrame);
-    Impl->StoreBloomChainStates(Impl->DiffusionChain, F.DiffusionFrame);
+    Impl->StoreBloomChainStates(Impl->Targets.BloomChain, F.BloomFrame);
+    Impl->StoreBloomChainStates(Impl->Targets.DiffusionChain, F.DiffusionFrame);
     Impl->StoreReflectionProbeStates(F);
 
     if (!Impl->RhiDevice.EndFrame(Command)) {
@@ -738,7 +749,7 @@ bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
     OutImage.Height = Impl->TargetHeight;
     OutImage.Pixels.resize(ByteCount);
 
-    if (!Impl->RhiDevice.ReadbackBufferData(Impl->ReadbackBuffer, OutImage.Pixels.data(), ByteCount)) {
+    if (!Impl->RhiDevice.ReadbackBufferData(Impl->Targets.ReadbackBuffer, OutImage.Pixels.data(), ByteCount)) {
         OutImage = ImageRgba8{};
         return false;
     }
@@ -829,10 +840,10 @@ nlohmann::json Renderer::Inspect() const {
         {"viewport_height", GetViewportHeight()},
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
         {"rendered_frames", Impl->RenderedFrames},
-        {"camera_cuts", Impl->CameraCuts},
-        {"csm_splits_view_z", Impl->LastCascadeSplits},
-        {"shadow_map_resolution", Impl->ShadowMapResolution},
-        {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
+        {"camera_cuts", Impl->CameraHistory.CameraCuts},
+        {"csm_splits_view_z", Impl->Shadows.LastCascadeSplits},
+        {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
+        {"ibl_baked", !Impl->Ibl.IblDirty && Impl->Ibl.BrdfLutBaked},
         // Physical light units (ARCHITECTURE 3.3): lights arrive pre-exposed by camera_ev100; auto-exposure then
         // adjusts within [min, max] compensation stops on top of it (+ = brighter).
         {"exposure",
@@ -845,24 +856,29 @@ nlohmann::json Renderer::Inspect() const {
              {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
              {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
              {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
-             {"tony_lut_loaded", Impl->TonyLutBindless != rhi::Device::InvalidBindlessIndex},
+             {"tony_lut_loaded", Impl->LookTextures.TonyLutBindless != rhi::Device::InvalidBindlessIndex},
          }},
         {"local_lights",
          {
              {"light_count", Impl->LastStats.LocalLights},
              {"toon_key_light_index",
-              Impl->LastToonKeyLightIndex == 0xFFFFFFFFu ? -1 : static_cast<i64>(Impl->LastToonKeyLightIndex)},
-             {"cluster_grid", {Impl->ClusterGrid.TilesX, Impl->ClusterGrid.TilesY, Impl->ClusterGrid.Slices}},
+              Impl->LightClusters.LastToonKeyLightIndex == 0xFFFFFFFFu
+                  ? -1
+                  : static_cast<i64>(Impl->LightClusters.LastToonKeyLightIndex)},
+             {"cluster_grid",
+              {Impl->LightClusters.ClusterGrid.TilesX,
+               Impl->LightClusters.ClusterGrid.TilesY,
+               Impl->LightClusters.ClusterGrid.Slices}},
              {"non_empty_clusters", Impl->LastStats.LightClustersNonEmpty},
              {"max_lights_per_cluster", Impl->LastStats.MaxLightsPerCluster},
              {"avg_lights_per_non_empty_cluster", Impl->LastStats.AverageLightsPerCluster},
-             {"dropped_cluster_entries", Impl->LastClusterStats.DroppedIndices},
+             {"dropped_cluster_entries", Impl->LightClusters.LastClusterStats.DroppedIndices},
              {"shadow_atlas_tiles", Impl->LastStats.LocalShadowTiles},
-             {"shadow_atlas_resolution", Impl->LocalShadowAtlasResolution},
+             {"shadow_atlas_resolution", Impl->Shadows.LocalShadowAtlasResolution},
              {"shadow_tile_sizes",
               [this]() {
                   nlohmann::json Sizes = nlohmann::json::array();
-                  for (const ImplState::LocalShadowView& View : Impl->LocalShadowViews) {
+                  for (const ImplState::LocalShadowView& View : Impl->Shadows.LocalShadowViews) {
                       Sizes.push_back(View.Size);
                   }
                   return Sizes;
@@ -870,14 +886,17 @@ nlohmann::json Renderer::Inspect() const {
          }},
         {"volumetrics",
          {
-             {"enabled", Impl->FogActive},
-             {"froxel_grid", {Impl->CpuFogParams.GridX, Impl->CpuFogParams.GridY, Impl->CpuFogParams.GridZ}},
+             {"enabled", Impl->VolumetricFog.FogActive},
+             {"froxel_grid",
+              {Impl->VolumetricFog.CpuFogParams.GridX,
+               Impl->VolumetricFog.CpuFogParams.GridY,
+               Impl->VolumetricFog.CpuFogParams.GridZ}},
              {"froxels", Impl->LastStats.VolumetricFroxels},
              {"beams", Impl->LastStats.VolumetricBeams},
              {"spot_beams_enabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
              {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
-             {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
-             {"max_distance_m", Impl->CpuFogParams.DepthParams.y},
+             {"temporal_history", Impl->VolumetricFog.CpuFogParams.LightScales.w > 0.5f},
+             {"max_distance_m", Impl->VolumetricFog.CpuFogParams.DepthParams.y},
          }},
         {"shader_hot_reload",
          {
@@ -926,12 +945,12 @@ nlohmann::json Renderer::Inspect() const {
          }},
         {"toon",
          {
-             {"ramp_atlas_revision", Impl->UploadedToonRampRevision},
-             {"ramp_atlas_bindless", Impl->ToonRampAtlasBindless},
-             {"matcap_bindless", Impl->ToonMatCapBindless},
-             {"prepass_target_valid", Impl->PrepassDepth.IsValid()},
-             {"color_lut_size", Impl->UploadedLutSize},
-             {"bloom_mip_capacity", Impl->BloomChain.MipCount},
+             {"ramp_atlas_revision", Impl->LookTextures.UploadedToonRampRevision},
+             {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlasBindless},
+             {"matcap_bindless", Impl->LookTextures.ToonMatCapBindless},
+             {"prepass_target_valid", Impl->Targets.PrepassDepth.IsValid()},
+             {"color_lut_size", Impl->LookTextures.UploadedLutSize},
+             {"bloom_mip_capacity", Impl->Targets.BloomChain.MipCount},
          }},
         {"gpu_asset_cache", Impl->AssetCache.Inspect()},
         {"shader_compiler", Impl->Compiler.Inspect()},

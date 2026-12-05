@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "plana/core/Angle.h"
+#include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -471,8 +472,30 @@ struct FieldDescriptor {
     FieldKind Kind = FieldKind::Int32;
     FieldFlags Flags = FieldFlags::Default;
     std::vector<EnumEntry> EnumOptions;
+    // Allowed values of a number field, or of every component of a vector field (TypeBuilder::Range / AtLeast).
+    // WriteJson rejects a value outside them, so agents, DevTools and files all get the same check.
+    std::optional<f64> Minimum;
+    std::optional<f64> Maximum;
+    // Editor drag step for one unit of mouse movement (TypeBuilder::Step); 0 = the editor's default.
+    f64 Step = 0.0;
     std::function<nlohmann::json(const void*)> ReadJson;
     std::function<bool(void*, const nlohmann::json&, std::string&)> WriteJson;
+
+    [[nodiscard]] bool HasRange() const noexcept {
+        return Minimum.has_value() || Maximum.has_value();
+    }
+    [[nodiscard]] bool SupportsRange() const noexcept;
+    // Checks a number, or every number of an array, against Minimum/Maximum; false with a message naming the
+    // allowed range otherwise.
+    [[nodiscard]] bool CheckRange(const nlohmann::json& Json, std::string& OutError) const {
+        return CheckLimits(Minimum, Maximum, Json, OutError);
+    }
+    [[nodiscard]] static bool CheckLimits(
+        std::optional<f64> Min,
+        std::optional<f64> Max,
+        const nlohmann::json& Json,
+        std::string& OutError
+    );
 
     [[nodiscard]] nlohmann::json BuildJsonSchema() const;
 };
@@ -621,11 +644,57 @@ public:
         return *this;
     }
 
+    // Limits the last added field to [Min, Max] (every component of a vector field). Writes outside it fail with
+    // the allowed range in the error. Use it for limits a value can never sensibly cross (a negative mass, a cone
+    // wider than 90 degrees), not for taste.
+    TypeBuilder& Range(f64 Min, f64 Max) {
+        PLANA_ASSERT(Min <= Max, "Range({}, {}): minimum above maximum", Min, Max);
+        return SetLimits(Min, Max);
+    }
+
+    // Limits the last added field to values >= Min (every component of a vector field).
+    TypeBuilder& AtLeast(f64 Min) {
+        return SetLimits(Min, std::nullopt);
+    }
+
+    // DevTools drag step of the last added number or vector field.
+    TypeBuilder& Step(f64 DragStep) {
+        PLANA_ASSERT(!Descriptor.Fields.empty() && DragStep > 0.0, "Step() needs a field before it and a step > 0");
+        if (!Descriptor.Fields.empty()) {
+            Descriptor.Fields.back().Step = DragStep;
+        }
+        return *this;
+    }
+
     [[nodiscard]] TypeDescriptor Build() {
         return std::move(Descriptor);
     }
 
 private:
+    TypeBuilder& SetLimits(f64 Min, std::optional<f64> Max) {
+        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast() needs a field before it");
+        if (Descriptor.Fields.empty()) {
+            return *this;
+        }
+        FieldDescriptor& Last = Descriptor.Fields.back();
+        PLANA_ASSERT(
+            Last.SupportsRange(),
+            "{}.{}: Range()/AtLeast() needs a number or vector field",
+            Descriptor.Name,
+            Last.CppName
+        );
+        PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.CppName);
+        Last.Minimum = Min;
+        Last.Maximum = Max;
+        std::function<bool(void*, const nlohmann::json&, std::string&)> Inner = std::move(Last.WriteJson);
+        Last.WriteJson = [Inner = std::move(Inner),
+                          Min,
+                          Max](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
+            return FieldDescriptor::CheckLimits(Min, Max, Json, OutError) && Inner(RawInstance, Json, OutError);
+        };
+        return *this;
+    }
+
     template <typename MemberType>
     [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(
         std::string_view CppName,
