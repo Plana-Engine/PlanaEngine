@@ -246,7 +246,7 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
     RootMotionDelta& Pending = Item.Carried->PendingRootMotion;
     Pending.TurnActive = true;
-    Pending.TurnYawDeltaRad += WrapAnglePi(To.YawRad - From.YawRad);
+    Pending.TurnYawDeltaRad += core::WrapSignedRad(To.YawRad - From.YawRad);
 }
 
 // Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
