@@ -1,11 +1,11 @@
 # Bevy vs PlanaEngine 심층 비교
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 여러 엔진 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md), Unity Entities는 [UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md)에 있습니다. 그 문서들의 결론(Sparse-Set 유지, M18 조합 쿼리 개선, 읽기 전용 API와 읽기/쓰기 구분, 리소스 접근 기록, 지연 명령 확장과 정렬 키, 프리팹 Uuid 규칙과 월드 밖 템플릿, 블록 단위 쓰기 버전, 파이프라인 렌더링, 쿠킹 해시)은 반복하지 않습니다. 여기서는 Bevy가 **다르게 풀었거나 최근(0.18~0.20)에 바꾼 부분**만 깊게 봅니다.
 
 ## 0. 범위와 출처 표기
 
-**대상 버전**: Bevy **0.20.1**(태그 `v0.20.1`, 2026-10-28). 0.19(2026-06-19), 0.20(2026-10-08) 릴리스 노트도 읽었습니다. 기존 멀티엔진 문서가 "0.19 BSN은 제목 수준만 확인"이라고 남긴 미확인 항목을 이번에 채웁니다.
+**대상 버전**: Bevy **0.20.1**(태그 `v0.20.1`). 0.19, 0.20 릴리스 노트도 읽었습니다. 기존 멀티엔진 문서가 "0.19 BSN은 제목 수준만 확인"이라고 남긴 미확인 항목을 이번에 채웁니다.
 
 **Plana 쪽 기준**: `main` f1291d4의 `engine/world`(`World.h`, `ComponentPool.h`, `SystemScheduler.h`, `World.cpp`의 `SyncTransforms`), `engine/agent/src/AgentDispatcher.cpp`, ROADMAP M12·M18·M20.
 
@@ -15,8 +15,8 @@
 - **[추론]**: 문서에 직접 쓰여 있지 않고, 문서 내용과 Plana 코드에서 이끌어 낸 판단.
 
 **이미 내려진 결정(이 문서도 따름)**
-- M12에 시스템 모호성 검사를 넣지 않습니다. 고정 단계 + After/Before + 등록 순서 동률이면 순서가 충분히 정해집니다(2026-12-02 사용자 결정).
-- 필요 컴포넌트(required components) 관계를 강제하지 않습니다. 필요해지면 그때 넣습니다(2026-12-02 사용자 결정).
+- M12에 시스템 모호성 검사를 넣지 않습니다. 고정 단계 + After/Before + 등록 순서 동률이면 순서가 충분히 정해집니다(사용자 결정).
+- 필요 컴포넌트(required components) 관계를 강제하지 않습니다. 필요해지면 그때 넣습니다(사용자 결정).
 
 ---
 
@@ -143,7 +143,7 @@
   1. **dirty를 조상 방향으로 올리는 방식**: M18 dirty 플래그를 "엔티티별"로만 두면 여전히 부모가 있는 엔티티를 모두 확인합니다. Bevy처럼 바뀐 엔티티에서 루트까지 "하위 트리 변경" 비트를 올리고 루트에서 내려가며 비트가 없는 하위 트리를 통째로 건너뛰면, 정적 무대·도시 소품이 대부분인 M18 장면에서 비용이 바뀐 트리에 비례합니다. Bevy가 동적 장면에선 손해일 수 있다고 적은 만큼, M12 ECS 벤치마크(25% 계층)에 "정적 99% / 동적 50%" 두 경우를 넣어 판단하면 됩니다. M18 항목 3의 구현 세부로, ROADMAP 변경 없이 그때 반영할 수 있습니다.
   2. **부모 파괴 시 자식 처리 규칙**: 지금은 암묵적으로 "자식은 고아로 남아 멈춤"입니다. M12 프리팹이 계층형 묶음을 스폰하고 `entity.destroy`가 생기면 이 규칙이 겉으로 드러납니다. Unity 문서 2.6의 "인스턴스 단위 파괴"는 프리팹 그룹만 다룹니다. 그와 별개로 **일반 계층에서 부모를 지우면 자식을 함께 지울지(Bevy 기본) 루트로 승격할지**를 M12 `entity.destroy` 설계 때 정해야 합니다. 결정성 측면에서는 둘 다 괜찮고, 에이전트에게 예측 가능한 쪽은 Bevy처럼 "하위 트리 전체 삭제 + 응답에 삭제된 엔티티 목록 반환"입니다.
 - 기본 쿼리 필터(비활성 엔티티)는 따라가지 않습니다. Unity 문서의 "템플릿은 월드 밖" 결론과 같은 이유이고, Bevy 문서 스스로 모든 쿼리에 비용이 붙는다고 적습니다.
-- 일반 관계(1급 관계, 다대다)는 필요가 보이지 않습니다. Plana는 `EntityRef`(Uuid 링크 + 캐시)로 임의 참조를 표현하고, 역방향 조회가 필요한 사례가 아직 없습니다. Transform의 부모 정보를 별도 컴포넌트로 분리하자는 제안(2026-12-02, 사용자 결정 대기)과 겹치는 부분은 여기서 다시 제안하지 않습니다.
+- 일반 관계(1급 관계, 다대다)는 필요가 보이지 않습니다. Plana는 `EntityRef`(Uuid 링크 + 캐시)로 임의 참조를 표현하고, 역방향 조회가 필요한 사례가 아직 없습니다. Transform의 부모 정보를 별도 컴포넌트로 분리하자는 제안(사용자 결정 대기)과 겹치는 부분은 여기서 다시 제안하지 않습니다.
 
 ### 2.8 씬: BSN과 `DynamicWorld` (기존 문서의 미확인 항목)
 
@@ -228,7 +228,7 @@
 
 ## 4. Plana에 주는 제안과 ROADMAP 대조
 
-2026-12-02 ROADMAP과 대조했습니다. 2026-12-03 사용자 결정으로 2·3·4·5번을 ROADMAP M12 세부로 반영했고, 1·6·7번은 반영하지 않았습니다. "이미 계획됨"이나 "기존 제안"은 새로 제안하지 않고 근거만 더했습니다.
+ROADMAP과 대조했습니다. 사용자 결정으로 2·3·4·5번을 ROADMAP M12 세부로 반영했고, 1·6·7번은 반영하지 않았습니다. "이미 계획됨"이나 "기존 제안"은 새로 제안하지 않고 근거만 더했습니다.
 
 | # | 항목 | ROADMAP 상태 | 제안 시점 |
 | --- | --- | --- | --- |
@@ -276,6 +276,6 @@
 - 앱·원격: [bevy_app/plugin.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_app/src/plugin.rs), [bevy_remote/lib.rs](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_remote/src/lib.rs)
 
 **Bevy 공식 릴리스 노트**
-- [Bevy 0.18 (2026-01-13)](https://bevy.org/news/bevy-0-18/)
-- [Bevy 0.19 (2026-06-19)](https://bevy.org/news/bevy-0-19/): Next Generation Scenes(BSN), Render Graph as Systems, Resources as Components, Contiguous Query Access, Delayed Commands, Serializing Asset Handles, Render Recovery, Render Big Scenes Faster
-- [Bevy 0.20 (2026-10-08)](https://bevy.org/news/bevy-0-20/): Weak System Ordering, Per-Column Change Ticks, Schedule Randomization, Catching Panics, Faster Bulk Despawning, `Ready` Event, What's Next
+- [Bevy 0.18](https://bevy.org/news/bevy-0-18/)
+- [Bevy 0.19](https://bevy.org/news/bevy-0-19/): Next Generation Scenes(BSN), Render Graph as Systems, Resources as Components, Contiguous Query Access, Delayed Commands, Serializing Asset Handles, Render Recovery, Render Big Scenes Faster
+- [Bevy 0.20](https://bevy.org/news/bevy-0-20/): Weak System Ordering, Per-Column Change Ticks, Schedule Randomization, Catching Panics, Faster Bulk Despawning, `Ready` Event, What's Next

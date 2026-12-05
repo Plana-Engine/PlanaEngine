@@ -1,6 +1,6 @@
 # 게임 엔진 설계 비교 분석 (Unreal 외)
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > Unreal Actor/Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에서 다루므로 여기서는 반복하지 않습니다.
 > Unity Entities(DOTS)의 메모리 레이아웃·커맨드 버퍼·잡 의존성·변경 필터·Baking·프리팹 심층 비교는 [UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md)에 있습니다.
 > Bevy 0.20의 저장·스케줄·변경 감지·필요 컴포넌트·훅/옵저버·관계·BSN 씬·렌더 구조 심층 비교는 [BEVY_ECS_COMPARISON.md](BEVY_ECS_COMPARISON.md)에 있습니다(아래 5장의 Bevy BSN 미확인 항목을 채움).
@@ -90,7 +90,7 @@
 - **id Tech 6/7**: Clustered Forward 렌더링에 거의 모든 것을 맞추고, 디퍼드를 쓰지 않으면서 데칼·머티리얼 다양성을 확보했습니다(SIGGRAPH 2016, 2020) [확인]. id Tech 8(Doom: The Dark Ages)은 레이 트레이싱을 필수로 했습니다(SIGGRAPH 2025 발표) [확인/요약].
 - **Decima**: Horizon Zero Dawn에서 GPU 기반 절차적 배치(GDC 2017)와 조명·AA 개선(SIGGRAPH 2017)을 발표했습니다 [확인].
 
-**Plana의 위치**: 단일 Vulkan 1.3 백엔드 + 서브리소스 단위 의존 추적 RenderGraph + Clustered Forward+는 id Tech 쪽 선택과 같은 방향이며, 멀티 백엔드를 포기한 대신 RHI가 얇습니다. Frostbite FrameGraph 대비 아직 없는 것은 **일시 리소스 메모리 앨리어싱**과 **비동기 컴퓨트 큐 배치**입니다(2026-12-02 `engine/render`·`engine/rhi` 코드 검색 기준).
+**Plana의 위치**: 단일 Vulkan 1.3 백엔드 + 서브리소스 단위 의존 추적 RenderGraph + Clustered Forward+는 id Tech 쪽 선택과 같은 방향이며, 멀티 백엔드를 포기한 대신 RHI가 얇습니다. Frostbite FrameGraph 대비 아직 없는 것은 **일시 리소스 메모리 앨리어싱**과 **비동기 컴퓨트 큐 배치**입니다(`engine/render`·`engine/rhi` 코드 검색 기준).
 
 **판단**:
 - 앨리어싱은 해상도와 효과 수가 늘어나는 M17(대기·시간대)에서 VRAM 여유를 만드는 가장 싼 수단입니다. RenderGraph가 이미 수명을 알고 있으므로 추가 비용이 작습니다.
@@ -190,7 +190,7 @@
 
 ## 4. Plana 로드맵에 주는 교훈
 
-Unreal 비교 문서 3장(조합 쿼리 개선, 청크 단위 병렬 순회, 관찰자 일괄화, 처리 LOD 등)과 겹치는 항목은 빼고, 이 비교에서 새로 나온 것만 적습니다. 우선순위 순입니다. 2026-12-02 ROADMAP과 대조한 결과 2·3번은 이미 반영되어 있고, 새로 적을 만한 것은 1번입니다.
+Unreal 비교 문서 3장(조합 쿼리 개선, 청크 단위 병렬 순회, 관찰자 일괄화, 처리 LOD 등)과 겹치는 항목은 빼고, 이 비교에서 새로 나온 것만 적습니다. 우선순위 순입니다. ROADMAP과 대조한 결과 2·3번은 이미 반영되어 있고, 새로 적을 만한 것은 1번입니다.
 
 1. **스케줄 모호성 검사 (M12 ECS 벤치마크와 함께)**
    - 근거: Bevy 모호성 검출, Unity 잡 안전 시스템.
