@@ -276,7 +276,7 @@ TEST_CASE(
                       100,
                       "tuning_patch",
                       {
-                          {"engine",
+                          {"patch",
                            {
                                {"simulation_speed_scale", 1.0},
                                {"draw_world_origin_axes", false},
@@ -1074,13 +1074,14 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     CHECK_FALSE(Invoke("sim.set_speed", {{"speed", 9.0}}, Error));
     CHECK_FALSE(Invoke("perf.snapshot", {{"anything", 1}}, Error));
 
-    // The MCP catalog shows the same closed objects, so clients see which keys exist. tuning_patch is the one open
-    // object: its field keys sit beside `domain`, and the domain's reflection refuses unknown ones.
+    // The MCP catalog shows the same closed objects, so clients see which keys exist.
     for (const plana::agent::AgentToolSpecification& Tool : Dispatcher.BuildToolCatalog()) {
         INFO("tool " << Tool.McpName);
-        CHECK(Tool.InputSchema.value("additionalProperties", true) == (Tool.McpName == "tuning_patch"));
+        CHECK_FALSE(Tool.InputSchema.value("additionalProperties", true));
     }
-    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"no_such_field", 1.0}}, Error));
+    // tuning.patch takes fields only inside 'patch'; the domain's reflection refuses unknown ones there.
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"total_mass_kg", 80.0}}, Error));
+    CHECK_FALSE(Invoke("tuning.patch", {{"domain", "ragdoll"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
     CHECK(Error.find("no_such_field") != std::string::npos);
 
     Engine.Shutdown();
@@ -1276,8 +1277,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("subsystem.inspect", {{"subsystem", "world"}});
         (void)Invoke("perf.snapshot", nlohmann::json::object());
         (void)Invoke("tuning.get", nlohmann::json::object());
-        (void)Invoke("tuning.patch", {{"engine", {{"simulation_speed_scale", 1.0}}}});
-        (void)Invoke("tuning.patch", {{"patch", {{"engine", {{"simulation_speed_scale", 1.0}}}}}});
+        (void)Invoke("tuning.patch", {{"patch", {{"simulation_speed_scale", 1.0}}}});
         (void)Invoke("debug.draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim.step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -1453,7 +1453,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         (void)Invoke("entity.patch", {{"name", "Post"}, {"set_tag", "edited"}});
         (void)Invoke("entity.spawn", {{"name", "Extra"}});
-        (void)Invoke("tuning.patch", {{"engine", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
+        (void)Invoke("tuning.patch", {{"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
         (void)Invoke("sim.step", {{"frames", 30}});
         CHECK(Journal.EndTurn());
         const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();

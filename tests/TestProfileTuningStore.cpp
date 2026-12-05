@@ -20,27 +20,51 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     const float DefaultWalk = Store.GetProfile("").WalkSpeedMps;
     std::string Error;
 
-    SECTION("a bare field patch edits the default profile") {
+    SECTION("a field patch edits the default profile") {
         REQUIRE(Store.PatchFromJson(json{{"walk_speed_mps", 3.5}}, Error));
         CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(3.5f));
         CHECK(Store.GetProfile("no_such_profile").WalkSpeedMps == Approx(3.5f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
     }
 
-    SECTION("a constraint violation leaves the store untouched and names the profile") {
-        const json Patch = {
-            {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"walk_speed_mps", 0.0}}}}},
+    SECTION("a field patch names another profile by argument, and only an existing one") {
+        const json Root = {
+            {"schema_version", 1},
+            {"profiles", {{"default", json::object()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
         };
-        REQUIRE_FALSE(Store.PatchFromJson(Patch, Error));
-        CHECK(Error.find("profile 'broken'") != std::string::npos);
-        CHECK_FALSE(Store.HasProfile("heavy"));
+        REQUIRE(Store.LoadFromJson(Root, Error));
+        REQUIRE(Store.PatchFromJson(json{{"walk_speed_mps", 2.5}}, Error, "heavy"));
+        CHECK(Store.GetProfile("heavy").WalkSpeedMps == Approx(2.5f));
+        CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(DefaultWalk));
+        CHECK_FALSE(Store.PatchFromJson(json{{"walk_speed_mps", 2.5}}, Error, "light"));
+        CHECK(Error.find("no profile 'light'") != std::string::npos);
+    }
+
+    SECTION("a constraint violation leaves the store untouched") {
+        const plana::u64 Revision = Store.GetRevision();
+        REQUIRE_FALSE(Store.PatchFromJson(json{{"walk_speed_mps", 0.0}}, Error));
         CHECK(Store.GetProfile("").WalkSpeedMps == Approx(DefaultWalk));
+        CHECK(Store.GetRevision() == Revision);
+    }
+
+    SECTION("a patch takes fields only, never the file format") {
+        CHECK_FALSE(Store.PatchFromJson(json{{"profiles", {{"default", {{"walk_speed_mps", 3.5}}}}}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 1}}, Error));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
-    SECTION("unknown envelope keys and foreign schema versions are rejected") {
-        CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 1}, {"profilez", json::object()}}, Error));
-        CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 2}}, Error));
+    SECTION("load names the broken profile, rejects unknown keys and foreign schema versions") {
+        const json Broken = {
+            {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"walk_speed_mps", 0.0}}}}},
+        };
+        REQUIRE_FALSE(Store.LoadFromJson(Broken, Error));
+        CHECK(Error.find("profile 'broken'") != std::string::npos);
+        CHECK_FALSE(Store.HasProfile("heavy"));
+        CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 1}, {"profilez", json::object()}}, Error));
+        CHECK_FALSE(
+            Store.LoadFromJson(json{{"schema_version", 2}, {"profiles", {{"default", json::object()}}}}, Error)
+        );
+        CHECK_FALSE(Store.LoadFromJson(json{{"walk_speed_mps", 3.5}}, Error));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
@@ -63,7 +87,10 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     }
 
     SECTION("ToJson round-trips through LoadFromJson") {
-        REQUIRE(Store.PatchFromJson(json{{"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}}}}, Error));
+        const json Root = {
+            {"profiles", {{"default", json::object()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
+        };
+        REQUIRE(Store.LoadFromJson(Root, Error));
         const json Saved = Store.ToJson();
         plana::physics::CharacterTuningStore Reloaded;
         REQUIRE(Reloaded.LoadFromJson(Saved, Error));
@@ -79,7 +106,7 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
     CHECK(Store.ToJson().at("schema_version") == 2);
     REQUIRE(Store.LoadFromJson(json{{"schema_version", 7}}, Error));
     CHECK(Store.HasProfile("default"));
-    CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 0}}, Error));
+    CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 0}}, Error));
     CHECK_FALSE(Store.PatchFromJson(json{{"arm_length_m", 0.0}}, Error));
 }
 

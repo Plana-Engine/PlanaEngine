@@ -374,19 +374,22 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"search_interval_sec": -1}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"search_interval_sec": -1}})"),
+        Error,
+        "matched"
     ));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"min_cost_improvement": 0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
+        Error,
+        "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"variants": [{"time_scale": 0}]}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
+        Error,
+        "matched"
     ));
     CHECK_FALSE(Store.PatchFromJson(
         nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"root_pull_ratio": -0.5}}}})"),

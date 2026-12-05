@@ -46,7 +46,7 @@ TEST_CASE("Turn-around settings round-trip and reject bad values", "[anim][turna
     anim::AnimationGraphStore Store;
     std::string Error;
     const auto Patch = [&](const nlohmann::json& TurnAround) {
-        return Store.PatchFromJson({{"profiles", {{"default", {{"turn_around", TurnAround}}}}}}, Error);
+        return Store.PatchFromJson({{"turn_around", TurnAround}}, Error);
     };
     REQUIRE(Patch({{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}));
     // A later patch keeps what it does not name.
@@ -186,9 +186,7 @@ TEST_CASE(
     REQUIRE(StartTurn(1.6f));
     std::string Error;
     REQUIRE(Driver.Animation.GetGraphStore().PatchFromJson(
-        {{"profiles",
-          {{"default",
-            {{"turn_around", {{"clips", nlohmann::json::array()}, {"run_clips", nlohmann::json::array()}}}}}}}},
+        {{"turn_around", {{"clips", nlohmann::json::array()}, {"run_clips", nlohmann::json::array()}}}},
         Error
     ));
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);

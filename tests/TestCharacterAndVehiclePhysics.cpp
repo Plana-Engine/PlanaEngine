@@ -265,7 +265,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"chassis_mass_kg", -50.0f}}},
+        {"params", {{"domain", "vehicle"}, {"patch", {{"chassis_mass_kg", -50.0f}}}}},
     });
     CHECK(BadVehiclePatch.contains("error"));
 
@@ -273,9 +273,31 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"max_engine_torque_nm", 720.0f}}},
+        {"params", {{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 720.0f}}}}},
     });
     REQUIRE(GoodVehiclePatch.contains("result"));
+    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
+
+    // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
+    // domain without profiles are refused.
+    for (const nlohmann::json& RefusedParams : {
+             nlohmann::json{{"domain", "vehicle"}, {"max_engine_torque_nm", 700.0f}},
+             nlohmann::json{
+                 {"domain", "vehicle"},
+                 {"patch", {{"profiles", {{"sports_coupe", nlohmann::json::object()}}}}}
+             },
+             nlohmann::json{{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 700.0f}}}, {"profile", "tank"}},
+             nlohmann::json{{"domain", "surfaces"}, {"patch", nlohmann::json::object()}, {"profile", "default"}},
+         }) {
+        const nlohmann::json Refused = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 6},
+            {"method", "tuning.patch"},
+            {"params", RefusedParams},
+        });
+        INFO(RefusedParams.dump());
+        CHECK(Refused.contains("error"));
+    }
     CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
 
     // 3. Scripted sim.step with 'repeat': the player walks forward after a short wait.

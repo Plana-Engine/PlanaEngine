@@ -159,7 +159,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("engine://scenes/live.scene.json", EditedScene.dump(2)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "engine://config/live_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0},"custom":{"weather":"rain"}})"
+        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0}})"
     ));
 
     // Step 1 frame -> hot-reload automatically applies at FrameStage::Input without restart!
@@ -168,7 +168,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
     REQUIRE(EngineRuntime.GetTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
-    REQUIRE(EngineRuntime.GetTuning().GetCustomParams()["weather"] == "rain");
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().CreateEntity("FarCamera");

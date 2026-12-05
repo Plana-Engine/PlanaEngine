@@ -73,11 +73,16 @@ public:
     }
 
     [[nodiscard]] nlohmann::json ToJson() const;
-    // Replaces every profile. On failure the store is left untouched.
+    // Replaces every profile from the file format (`schema_version` / `default_profile` / `profiles`). On failure
+    // the store is left untouched.
     [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    // Accepts either the full envelope (`schema_version` / `default_profile` / `profiles`) or a bare
-    // field patch applied to the default profile. On failure the store is left untouched.
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+    // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
+    // only fields of the profile struct. On failure the store is left untouched.
+    [[nodiscard]] bool PatchFromJson(
+        const nlohmann::json& FieldPatch,
+        std::string& OutError,
+        std::string_view ProfileName = {}
+    );
 
     [[nodiscard]] bool LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
