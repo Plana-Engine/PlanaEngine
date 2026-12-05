@@ -180,6 +180,17 @@ TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a 
         const std::vector<std::string_view> Args{"--headless", "--frames", "4"};
         CHECK(BuildEngineCliArgs(Args, true) == std::vector<std::string>{"--headless", "--frames", "4"});
     }
+    SECTION("each option has one spelling") {
+        for (const std::vector<std::string_view>& Args : std::vector<std::vector<std::string_view>>{
+                 {"--scene", "rotating_cube"},
+                 {"--scene", "tri"},
+                 {"--json"},
+             }) {
+            CHECK_FALSE(plana::cli::ParseArgs(Args).Ok);
+        }
+        const std::vector<std::string_view> Canonical{"--scene", "triangle", "--inspect"};
+        CHECK(plana::cli::ParseArgs(Canonical).Ok);
+    }
 }
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[runtime][game_project]") {

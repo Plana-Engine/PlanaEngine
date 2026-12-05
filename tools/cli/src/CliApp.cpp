@@ -266,11 +266,11 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.SceneExplicit = true;
-            if (Value == "cube" || Value == "rotating_cube") {
+            if (Value == "cube") {
                 Result.Options.DemoScene = render::DemoSceneKind::RotatingCube;
                 Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath.clear();
-            } else if (Value == "triangle" || Value == "tri") {
+            } else if (Value == "triangle") {
                 Result.Options.DemoScene = render::DemoSceneKind::Triangle;
                 Result.Options.StartEmptyWorldScene = false;
                 Result.Options.SceneFilePath.clear();
@@ -353,7 +353,7 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             Result.Options.RpcScriptPath = std::string(Value);
         } else if (Arg == "--mcp") {
             Result.Options.RunMcpStdio = true;
-        } else if (Arg == "--inspect" || Arg == "--json") {
+        } else if (Arg == "--inspect") {
             Result.Options.PrintInspectJson = true;
         } else if (Arg == "--frames") {
             const auto Value = RequireValue(Arg);
