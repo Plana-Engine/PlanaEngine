@@ -5,3 +5,7 @@
 race:libvulkan.so
 race:libvulkan_lvp.so
 race:libLLVM
+# Jolt is a vcpkg library built without -fsanitize=thread: its job reference count (Ref<Job>::Release) synchronizes
+# the worker that ran a job with the thread that frees it, but TSan cannot see that, so freeing a finished job looks
+# like a race with its Execute().
+race:JPH::JobSystem::Job::

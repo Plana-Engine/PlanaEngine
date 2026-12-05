@@ -322,6 +322,9 @@ struct AgentIpcServer::ImplState {
     }
 
     void AcceptLoop() {
+        // Stop() closes ListenSocket and resets the member while this thread may be in accept(); read the handle
+        // once here (it is set before the thread starts) so the two threads never touch the same variable.
+        const NativeSocket Listener = ListenSocket;
         while (Running.load(std::memory_order_acquire)) {
             sockaddr_in ClientAddress{};
 #if defined(_WIN32)
@@ -330,7 +333,7 @@ struct AgentIpcServer::ImplState {
             socklen_t AddressLength = sizeof(ClientAddress);
 #endif
             const NativeSocket Accepted =
-                accept(ListenSocket, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
+                accept(Listener, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
             if (Accepted == InvalidNativeSocket) {
                 if (!Running.load(std::memory_order_acquire)) {
                     break;
