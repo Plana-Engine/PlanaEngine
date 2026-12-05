@@ -23,6 +23,8 @@ namespace {
 // Separate, never-inlined functions so the reported callstack has a known name in it.
 PLANA_TEST_NO_INLINE void CrashProbeWriteThroughNull() {
     int* volatile Target = nullptr;
+    // The crash is the point of this function.
+    // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
     *Target = 42;
 }
 
