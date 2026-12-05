@@ -50,14 +50,14 @@ namespace {
             // Reverse + left strafe transition + jump on tick 140.
             Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
             if (Index == 140u) {
-                Frame.SetButtonDown(platform::InputButton::Jump, true);
+                Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 620u && Index < 910u) {
             // Post-ragdoll-recovery sprint & curve!
             Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
-            Frame.SetButtonDown(platform::InputButton::Sprint, true);
+            Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 910u) {
-            Frame.SetButtonDown(platform::InputButton::Crouch, true);
+            Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
         }
     }
     return Script;
