@@ -14,9 +14,9 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M7 Exit Gate: the night stage (m8_stage_timeline, scripts/build_m8_stage_scene.py) with 100+ local lights, spot
+// The night stage (stage_timeline, scripts/build_stage_timeline_scene.py) with 100+ local lights, spot
 // shadow atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
-// m7_volumetric_beams), the Toon heroine and Bloom + DoF.
+// volumetric_beams), the Toon heroine and Bloom + DoF.
 
 namespace {
 
@@ -32,12 +32,12 @@ using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(u32 Width, u32 Height) {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m7-stage";
+    Config.InstanceName = "plana-stage-lighting";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
     Config.Window.Width = Width;
     Config.Window.Height = Height;
     return Config;
@@ -59,12 +59,12 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel haze", "[render][stage][m7]") {
+TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze", "[render][stage]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(320, 240))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage showcase test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage showcase test");
     }
     Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
     // Render extraction only runs with graphics, so the headless access-check test cannot cover it.
@@ -87,7 +87,7 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     CHECK(Stats.LocalLights >= 100u);
     CHECK(Stats.LocalShadowTiles >= 1u);
     CHECK(Stats.VolumetricFroxels > 0u);
-    // M8 R1: stage_show draws its brightest spots as analytic beams (up to BeamMaxLights 8).
+    // Stage_show draws its brightest spots as analytic beams (up to BeamMaxLights 8).
     CHECK(Stats.VolumetricBeams >= 1u);
     CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
@@ -121,14 +121,14 @@ TEST_CASE("M7 stage showcase lights 100+ local lights with shadows and froxel ha
     Engine.Shutdown();
 }
 
-TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][perf][m7]") {
+TEST_CASE("1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeConfig(1920, 1080);
     Config.EnableGpuValidation = false;
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 stage perf test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage perf test");
     }
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
@@ -144,10 +144,10 @@ TEST_CASE("M7 Exit Gate: 1080p stage showcase holds the 60 FPS GPU budget", "[re
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }
     const f64 AverageGpuMs = TotalGpuMs / 16.0;
-    INFO("M7 1080p stage AverageGpuMs=" << AverageGpuMs);
+    INFO("1080p stage AverageGpuMs=" << AverageGpuMs);
     CHECK(TargetRenderer->GetLastFrameStats().LocalLights >= 100u);
 #if defined(NDEBUG)
-    // M7 Exit Criterion: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
+    // Budget: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
     CHECK(AverageGpuMs < 16.67);
 #endif
 

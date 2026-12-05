@@ -171,5 +171,5 @@ TEST_CASE("Shuffled system order ends in the same state: first person sample", "
 }
 
 TEST_CASE("Shuffled system order ends in the same state: humanoid showcase", "[world][scheduler][determinism]") {
-    CheckOrderIndependent({.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"});
+    CheckOrderIndependent({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
 }

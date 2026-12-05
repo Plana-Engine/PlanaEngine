@@ -1,11 +1,11 @@
 {
-  "scene_name": "m7_spot_shadow",
+  "scene_name": "volumetric_beams",
   "schema_version": 3,
   "entities": [
     {
       "name": "MainCamera",
       "tag": "Camera",
-      "uuid": "018f3a71-0000-4000-8000-000000000001",
+      "uuid": "018f3a72-0000-4000-8000-000000000001",
       "components": {
         "Camera": {
           "exposure_ev100": 5.0,
@@ -27,7 +27,7 @@
     {
       "name": "NightSky",
       "tag": "Lighting",
-      "uuid": "018f3a71-0000-4000-8000-000000000002",
+      "uuid": "018f3a72-0000-4000-8000-000000000002",
       "components": {
         "DirectionalLight": {
           "color": [0.55, 0.62, 0.85],
@@ -39,6 +39,7 @@
           "sun_direction": [0.3, 0.85, 0.4]
         },
         "Environment": {
+          "fog_profile": "stage_haze_beams",
           "ground_color": [0.03, 0.03, 0.035],
           "sky_horizon_color": [0.05, 0.06, 0.09],
           "sky_luminance_nits": 3.84,
@@ -49,7 +50,7 @@
     {
       "name": "StageFloor",
       "tag": "Environment",
-      "uuid": "018f3a71-0000-4000-8000-000000000003",
+      "uuid": "018f3a72-0000-4000-8000-000000000003",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
@@ -72,43 +73,18 @@
       }
     },
     {
-      "name": "Occluder",
-      "tag": "Prop",
-      "uuid": "018f3a71-0000-4000-8000-000000000004",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.85, 0.85, 0.85, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
-        },
-        "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [-0.6, 0.6, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.2, 1.2, 1.2]
-        }
-      }
-    },
-    {
-      "name": "ShadowSpot",
+      "name": "BeamSpot",
       "tag": "Lighting",
-      "uuid": "018f3a71-0000-4000-8000-000000000005",
+      "uuid": "018f3a72-0000-4000-8000-000000000005",
       "components": {
         "SpotLight": {
           "cast_shadows": true,
-          "color": [1.0, 0.9, 0.75],
+          "color": [0.85, 0.9, 1.0],
           "enabled": true,
-          "inner_cone_deg": 20.0,
+          "inner_cone_deg": 12.0,
           "intensity_lm": 21700.0,
-          "outer_cone_deg": 30.0,
-          "range_m": 12.0,
+          "outer_cone_deg": 18.0,
+          "range_m": 8.0,
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
@@ -116,8 +92,8 @@
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [-3.5, 3.0, 0.0],
-          "rotation": [0.7071068, 0.3922323, 0.5883484, 0.0],
+          "position": [0.0, 4.5, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
       }

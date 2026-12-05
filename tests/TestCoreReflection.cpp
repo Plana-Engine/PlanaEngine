@@ -233,7 +233,7 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
-    const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_m2_vfs_test");
+    const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_vfs_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryDirectory, Ec);
     std::filesystem::create_directories(TemporaryDirectory, Ec);

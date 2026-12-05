@@ -381,7 +381,7 @@ TEST_CASE(
     OffscreenRenderer.Shutdown();
 
     // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification
-    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_m1_capture", ".png");
+    const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
     const std::array<std::string_view, 13> CliArgs = {
@@ -417,7 +417,7 @@ TEST_CASE(
     WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
     WindowConfig.EnableGpuValidation = true;
     WindowConfig.EnableVSync = false;
-    WindowConfig.Window.Title = "PlanaEngine M1 Vulkan 1.3 Window Test";
+    WindowConfig.Window.Title = "PlanaEngine Vulkan 1.3 Window Test";
     WindowConfig.Window.Width = 640;
     WindowConfig.Window.Height = 360;
     WindowConfig.Window.Hidden = true;

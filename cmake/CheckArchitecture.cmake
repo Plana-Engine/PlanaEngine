@@ -273,8 +273,9 @@ if(VULKAN_CONTAINMENT_ERRORS)
 endif()
 
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a
-# NOLINTNEXTLINE(readability-function-size) marker. The marker count may only go down: a new marker means a new
-# long function, so split it instead. After splitting an old one, remove its marker and lower the number below.
+# NOLINTNEXTLINE(readability-function-size) marker. The marker count may not go up: a new marker means a new
+# long function, so split it instead. Removing a marker needs no edit here (pull requests run side by side, and
+# each lowering the same number broke the others); lower the number now and then to the current count.
 set(FUNCTION_SIZE_MARKER_MAX 36)
 set(FUNCTION_SIZE_MARKER_COUNT 0)
 set(FUNCTION_SIZE_MARKER_FILES "")
@@ -292,11 +293,6 @@ if(FUNCTION_SIZE_MARKER_COUNT GREATER FUNCTION_SIZE_MARKER_MAX)
         "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers, the allowed maximum is "
         "${FUNCTION_SIZE_MARKER_MAX} (AGENTS.md rule `function-size`). Split the long function into named steps "
         "instead of adding a marker:\n${FUNCTION_SIZE_MARKER_TEXT}")
-elseif(FUNCTION_SIZE_MARKER_COUNT LESS FUNCTION_SIZE_MARKER_MAX)
-    message(FATAL_ERROR
-        "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers but "
-        "FUNCTION_SIZE_MARKER_MAX is ${FUNCTION_SIZE_MARKER_MAX}. Lower FUNCTION_SIZE_MARKER_MAX in "
-        "cmake/CheckArchitecture.cmake to ${FUNCTION_SIZE_MARKER_COUNT} so the limit keeps ratcheting down.")
 endif()
 
 # A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
@@ -441,9 +437,9 @@ if(SOURCE_CONVENTION_ERRORS)
         "a conventions:: function and a known answer in tests/TestSourceConventions.cpp):\n${SOURCE_CONVENTION_TEXT}")
 endif()
 
-# AGENTS.md rule `no-milestone-labels`: comments and strings in engine/, tools/ and games/ describe what the code
-# does now, never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2") added it. Those labels go
-# stale and send an agent to history instead of the code.
+# AGENTS.md rule `no-milestone-labels`: code, tests, scripts and their file names describe what the code does now,
+# never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2", m8_stage_timeline, TestStageM8) added
+# it. Milestones get renumbered, so those labels go stale and send an agent to history instead of the code.
 file(GLOB_RECURSE MILESTONE_SCAN_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -458,28 +454,42 @@ file(GLOB_RECURSE MILESTONE_SCAN_FILES
     "${SOURCE_ROOT}/games/*.json"
     "${SOURCE_ROOT}/games/*.md"
     "${SOURCE_ROOT}/games/*CMakeLists.txt"
+    "${SOURCE_ROOT}/tests/*.h"
+    "${SOURCE_ROOT}/tests/*.cpp"
+    "${SOURCE_ROOT}/tests/*.py"
+    "${SOURCE_ROOT}/tests/*CMakeLists.txt"
+    "${SOURCE_ROOT}/scripts/*.py"
+    "${SOURCE_ROOT}/scripts/*.ps1"
+    "${SOURCE_ROOT}/scripts/*.sh"
+    "${SOURCE_ROOT}/scripts/*.bat"
     "${SOURCE_ROOT}/cmake/*.cmake"
 )
-# A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
-# `float3 M1` are code, not labels, so plain code is not scanned. Content file names (m8_stage_timeline) are
-# lower case and not matched.
+# 1. A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
+#    `float3 M1` and unit suffixes such as `VolumeM3` are code, not labels, so plain code is not scanned for this one.
 set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
+# 2. A label inside a name anywhere: m8_stage, plana-m5-ik, _plana_m8_vmd, MakeM5SceneConfig, a Catch2 tag [m8].
+set(MILESTONE_NAME_REGEX "(^|[^A-Za-z0-9])m[0-9][0-9]?[_-][A-Za-z]|[a-z]M[0-9][0-9]?[A-Z_]|\\[m[0-9][0-9]?\\]")
 set(MILESTONE_LABEL_ERRORS "")
 foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
-    if(FILE_PATH STREQUAL "${SOURCE_ROOT}/cmake/CheckArchitecture.cmake")
+    # The scene migrator and its test hold the old names they rewrite.
+    if(FILE_PATH MATCHES "/(cmake/CheckArchitecture\\.cmake|scripts/migrate_scenes\\.py|tests/scripts/test_migrate_scenes\\.py)$")
         continue()
     endif()
-    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}")
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "(^|[/_-])[mM][0-9][0-9]?[_.-]|[a-z]M[0-9][0-9]?[._]")
+        list(APPEND MILESTONE_LABEL_ERRORS "  - file name ${RELATIVE_FILE}")
+    endif()
+    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}|${MILESTONE_NAME_REGEX}")
     foreach(BAD_LINE IN LISTS MILESTONE_LINES)
         string(STRIP "${BAD_LINE}" BAD_LINE)
-        list(APPEND MILESTONE_LABEL_ERRORS "  - ${FILE_PATH}: ${BAD_LINE}")
+        list(APPEND MILESTONE_LABEL_ERRORS "  - ${RELATIVE_FILE}: ${BAD_LINE}")
     endforeach()
 endforeach()
 if(MILESTONE_LABEL_ERRORS)
     string(JOIN "\n" MILESTONE_LABEL_TEXT ${MILESTONE_LABEL_ERRORS})
     message(FATAL_ERROR
-        "Say what the code does now instead of naming a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`):\n"
-        "${MILESTONE_LABEL_TEXT}")
+        "Name the feature instead of a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`; a renamed scene "
+        "asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
 endif()
 
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created

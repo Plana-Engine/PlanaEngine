@@ -38,7 +38,7 @@
 #>
 param(
     # Scene name under engine://scenes/, or a VFS path / .scene.json path (relative paths start at the repository).
-    [string]$Scene = "tests/scenes/m8_stage_timeline.scene.json",
+    [string]$Scene = "tests/scenes/stage_timeline.scene.json",
     # Recorded length after the timeline starts. 0 = timeline duration + 0.5 s (20 s for scenes without one).
     [double]$Seconds = 0,
     [int]$Width = 1280,
