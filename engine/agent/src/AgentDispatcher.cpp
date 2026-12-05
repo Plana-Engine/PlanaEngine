@@ -1254,31 +1254,6 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
                 OutError = "each entry in 'inputs' must be an object";
                 return false;
             }
-            static constexpr std::array<std::string_view, 13> InputFrameKeys = {
-                "move_axis",
-                "look_delta",
-                "left_trigger",
-                "right_trigger",
-                "raw_left_trigger",
-                "raw_right_trigger",
-                "has_gamepad_analog",
-                "raw_left_stick",
-                "raw_right_stick",
-                "keys",
-                "actions",
-                "axes",
-                "repeat",
-            };
-            for (const auto& [Key, Value] : InObject.items()) {
-                (void)Value;
-                if (std::ranges::find(InputFrameKeys, Key) == InputFrameKeys.end()) {
-                    OutError = std::format(
-                        "unknown key 'inputs.{}' (keys take KeyCode names, actions take input action names)",
-                        Key
-                    );
-                    return false;
-                }
-            }
             platform::InputFrame Frame{};
             if (InObject.contains("move_axis") && !InObject["move_axis"].is_null()) {
                 std::string Error;
@@ -2268,6 +2243,12 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         {"properties", ComponentProperties},
         {"additionalProperties", false},
     };
+    const nlohmann::json Vector2Schema{
+        {"type", "array"},
+        {"items", {{"type", "number"}}},
+        {"minItems", 2},
+        {"maxItems", 2},
+    };
     const nlohmann::json WorldPositionSchema{
         {"type", "array"},
         {"items", {{"type", "number"}}},
@@ -2399,6 +2380,15 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                         {{"type", "object"},
                          {"properties",
                           {
+                              {"move_axis", Vector2Schema},
+                              {"look_delta", Vector2Schema},
+                              {"left_trigger", {{"type", "number"}}},
+                              {"right_trigger", {{"type", "number"}}},
+                              {"raw_left_trigger", {{"type", "number"}}},
+                              {"raw_right_trigger", {{"type", "number"}}},
+                              {"has_gamepad_analog", {{"type", "boolean"}}},
+                              {"raw_left_stick", Vector2Schema},
+                              {"raw_right_stick", Vector2Schema},
                               {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                               {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
                               {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
@@ -2634,6 +2624,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"engine", world::EngineTuningParams::DescribeType().BuildJsonSchema()},
                      {"custom", {{"type", "object"}}},
                  }},
+                // Field keys may also sit next to "domain"; the domain's reflected type refuses unknown fields.
+                {"additionalProperties", true},
             },
         }
     );
