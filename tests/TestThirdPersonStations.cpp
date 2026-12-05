@@ -237,6 +237,9 @@ TEST_CASE(
     "Third Person Sample: movement station frames for review",
     "[game_project][third_person_sample][render][gpu]"
 ) {
+    if (!test::IsTestImageDirectorySet()) {
+        SKIP("Review frames are rendered only when PLANA_TEST_IMAGE_DIR collects them");
+    }
     ThirdPersonSampleSession Session(true);
     if (!Session.Initialized) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping movement station capture");

@@ -745,10 +745,14 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless M6 perf test");
     }
-    REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
-
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
+    if (TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer) {
+        // The 320x240 close-up pass test already checks DoF and Bloom; a software GPU cannot measure the budget.
+        Engine.Shutdown();
+        SKIP("1080p close-up budget is measured on hardware GPUs only");
+    }
+    REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
     f64 TotalGpuMs = 0.0;
     for (int Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
@@ -759,14 +763,9 @@ TEST_CASE(
     CHECK(TargetRenderer->GetLastFrameStats().DepthOfFieldRendered);
     CHECK(TargetRenderer->GetLastFrameStats().BloomMipsRendered >= 4u);
 
-    const rhi::DeviceProperties& Props = TargetRenderer->GetDevice().GetProperties();
 #if defined(NDEBUG)
-    if (!Props.IsSoftwareRasterizer) {
-        // M6 Exit Criterion: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
-        CHECK(AverageGpuMs < 16.67);
-    }
-#else
-    (void)Props;
+    // M6 Exit Criterion: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
+    CHECK(AverageGpuMs < 16.67);
 #endif
 
     Engine.Shutdown();
