@@ -15,6 +15,10 @@ Columns, per period (a pull request counts in the period it was opened):
 - Extra commits per PR: non-merge commits after the first one (fix-ups after review or CI).
 - Later-found regressions: PRs of this period that a later PR named in a `Fixes-regression-from: #N` line
   (see AGENTS.md `workflow`). This is the only column that sees mistakes CI did not catch.
+- CI minutes (median / slowest 10%): wall time of passing PR runs, start to finish. Rises when checks are added;
+  this is the column to watch for CI turning into a bottleneck.
+- Flaky commits: commits whose CI both failed and passed without a code change (a re-run or a second run on the
+  same commit), i.e. a test or job that does not give the same answer twice.
 - Failed main runs: CI runs on main pushes that failed (main was red).
 - Hotspots (below the table): source files ranked by main commits touching them in the last 28 days x their
   current line count, the change-frequency-times-size hotspot measure that tools like CodeScene build on.
@@ -86,6 +90,27 @@ def runs_of_pull_request(pull: dict, runs: list[dict]) -> list[dict]:
         and r["head_branch"] == pull["head"]["ref"]
         and pull["created_at"] <= r["created_at"] <= closed
     ]
+
+
+def run_minutes(run: dict) -> float:
+    return (parse_time(run["updated_at"]) - parse_time(run["run_started_at"])).total_seconds() / 60
+
+
+def percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    return ordered[min(int(len(ordered) * fraction), len(ordered) - 1)]
+
+
+def flaky_commits(runs: list[dict], earlier_attempt_failed) -> set[str]:
+    """Commits whose CI failed and also passed on the same code. `earlier_attempt_failed(run)` says whether a re-run
+    (run_attempt > 1) replaced a failed attempt; the run list only shows a run's latest attempt."""
+    conclusions: dict[str, set[str]] = {}
+    for run in runs:
+        seen = conclusions.setdefault(run["head_sha"], set())
+        seen.add(run["conclusion"])
+        if run["conclusion"] == "success" and run.get("run_attempt", 1) > 1 and earlier_attempt_failed(run):
+            seen.add("failure")
+    return {sha for sha, seen in conclusions.items() if {"failure", "success"} <= seen}
 
 
 def code_metrics(root: Path) -> dict:
@@ -163,6 +188,8 @@ class Period:
     changed_lines: list[int] = field(default_factory=list)
     regressions: list[tuple[int, int]] = field(default_factory=list)  # (fixing PR, PR that introduced it)
     failed_main_runs: int = 0
+    ci_minutes: list[float] = field(default_factory=list)
+    flaky_commits: int = 0
     code: dict = field(default_factory=dict)
     duplicated_percent: float | None = None
 
@@ -181,6 +208,9 @@ class Period:
             "median_changed_lines": int(statistics.median(self.changed_lines)) if self.changed_lines else None,
             "later_found_regressions": len(self.regressions),
             "regressions_per_100_pull_requests": round(100 * len(self.regressions) / count, 1) if count else None,
+            "ci_minutes_median": round(statistics.median(self.ci_minutes)) if self.ci_minutes else None,
+            "ci_minutes_slowest_10_percent": round(percentile(self.ci_minutes, 0.9)) if self.ci_minutes else None,
+            "flaky_commits": self.flaky_commits,
             "failed_main_runs": self.failed_main_runs,
             "duplicated_percent": self.duplicated_percent,
             **self.code,
@@ -286,7 +316,8 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
     pulls = gh_pages(f"repos/{repo}/pulls?state=all&sort=created&direction=desc")
     by_number = {p["number"]: p for p in pulls}
     runs: list[dict] = []
-    day = first_day
+    # The run filter uses UTC dates; a KST period starts nine hours earlier, on the previous UTC day.
+    day = first_day - datetime.timedelta(days=1)
     while day <= today + period_length(bucket):
         # One query per day: a filtered run list stops at 1000 results.
         runs += gh_pages(f"repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?created={day.isoformat()}")
@@ -320,8 +351,31 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
 
     for run in runs:
         period = period_of(run["created_at"])
-        if period and run["event"] == "push" and run["head_branch"] == "main" and run["conclusion"] == "failure":
+        if period is None:
+            continue
+        if run["event"] == "push" and run["head_branch"] == "main" and run["conclusion"] == "failure":
             period.failed_main_runs += 1
+        if run["event"] == "pull_request" and run["conclusion"] == "success" and run.get("run_started_at"):
+            period.ci_minutes.append(run_minutes(run))
+
+    def earlier_attempt_failed(run: dict) -> bool:
+        previous = json.loads(
+            subprocess.run(
+                ["gh", "api", f"repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt'] - 1}"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        return previous.get("conclusion") == "failure"
+
+    first_run_of_commit: dict[str, dict] = {}
+    for run in sorted(runs, key=lambda r: r["created_at"]):
+        first_run_of_commit.setdefault(run["head_sha"], run)
+    for sha in flaky_commits(runs, earlier_attempt_failed):
+        period = period_of(first_run_of_commit[sha]["created_at"])
+        if period is not None:
+            period.flaky_commits += 1
 
     duplicates = load_duplicate_report() if with_duplicates else None
     for start, period in periods.items():
@@ -340,6 +394,9 @@ COLUMNS = (
     ("extra_commits_per_pull_request", "Extra commits / PR"),
     ("median_changed_lines", "Median changed lines"),
     ("later_found_regressions", "Later-found regressions"),
+    ("ci_minutes_median", "CI minutes (median)"),
+    ("ci_minutes_slowest_10_percent", "CI minutes (slowest 10%)"),
+    ("flaky_commits", "Flaky commits"),
     ("failed_main_runs", "Failed main runs"),
     ("tests_per_1000_lines", "Tests / 1000 source lines"),
     ("duplicated_percent", "Duplicated %"),

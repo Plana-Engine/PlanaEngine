@@ -53,6 +53,26 @@ class PullRequestRuns(unittest.TestCase):
         self.assertEqual(trend.runs_of_pull_request(pull, runs), [runs[0]])
 
 
+class CiCost(unittest.TestCase):
+    def test_flaky_commit_needs_failure_and_success_on_same_code(self) -> None:
+        runs = [
+            {"head_sha": "a", "conclusion": "failure"},
+            {"head_sha": "a", "conclusion": "success"},
+            {"head_sha": "b", "conclusion": "failure"},
+            {"head_sha": "c", "conclusion": "success", "run_attempt": 2},
+            {"head_sha": "d", "conclusion": "success", "run_attempt": 2},
+            {"head_sha": "e", "conclusion": "cancelled"},
+            {"head_sha": "e", "conclusion": "success"},
+        ]
+        self.assertEqual(trend.flaky_commits(runs, lambda run: run["head_sha"] == "c"), {"a", "c"})
+
+    def test_minutes_and_slowest_tenth(self) -> None:
+        run_record = {"run_started_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:21:30Z"}
+        self.assertEqual(trend.run_minutes(run_record), 21.5)
+        self.assertEqual(trend.percentile([float(v) for v in range(1, 11)], 0.9), 10.0)
+        self.assertEqual(trend.percentile([5.0], 0.9), 5.0)
+
+
 class Periods(unittest.TestCase):
     def test_weeks_start_on_monday_in_kst(self) -> None:
         # Sunday 2026-12-06 16:00 UTC is Monday 01:00 in Korea.
