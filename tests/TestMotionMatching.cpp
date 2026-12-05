@@ -317,6 +317,29 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
             )
         )
     );
+
+    // The cost split by feature group adds up to the frame cost; a walk frame asked to run carries the gait penalty.
+    const anim::MotionGaitQuery WantRun{.Running = 1, .MismatchCost = 100.0f};
+    const anim::MotionCostBreakdown RunParts =
+        anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Run.FrameIndex), WantRun);
+    CHECK(RunParts.Total() == Approx(Run.Cost));
+    CHECK(RunParts.GaitMismatch == 0.0f);
+    const anim::MotionCostBreakdown WalkParts =
+        anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Walk.FrameIndex), WantRun);
+    CHECK(WalkParts.GaitMismatch == 100.0f);
+    CHECK(
+        WalkParts.Total() ==
+        Approx(anim::MotionFrameCost(Database, Query, static_cast<usize>(Walk.FrameIndex), WantRun))
+    );
+    for (const f32 Part :
+         {WalkParts.FootPosition,
+          WalkParts.FootVelocity,
+          WalkParts.HipsVelocity,
+          WalkParts.TrajectoryPosition,
+          WalkParts.TrajectoryDirection}) {
+        CHECK(Part >= 0.0f);
+    }
+    CHECK_FALSE(std::isfinite(anim::MotionFrameCostBreakdown(Database, Query, Database.Frames.size()).Total()));
 }
 
 TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[anim][motionmatching]") {
@@ -554,6 +577,11 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     Result.JumpCount = Run->MotionMatching.JumpCount;
     const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);
     Result.DatabaseFrames = Inspect.value("motion_matching", nlohmann::json::object()).value("database_frames", 0u);
+    // The last search reports the cost parts of the best other frame.
+    const nlohmann::json BestCosts = Inspect.value("motion_matching", nlohmann::json::object())
+                                         .value("last_search", nlohmann::json::object())["best"];
+    REQUIRE(BestCosts.is_object());
+    CHECK(BestCosts.value("total", -1.0f) >= 0.0f);
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = Animation.FindModelSpaceMatrices(Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
@@ -618,3 +646,25 @@ TEST_CASE(
 }
 
 #endif
+
+TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motionmatching]") {
+    const core::GroundMoveLimits Limits{
+        .AccelerationMps2 = 3.5f,
+        .DecelerationMps2 = 2.0f,
+        .TurnRateRadPerSec = std::numbers::pi_v<f32>,
+        .TurnFrictionPerSec = 3.0f,
+        .FaceBeforeAccelerating = true,
+    };
+    // Walking ahead, asked to go left: the path bends round at walking pace instead of cutting the corner.
+    const anim::MotionTrajectoryQuery Turn =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 1.25f}, core::Vec2{1.0f, 0.0f}, 1.25f, Limits);
+    CHECK(Turn.PositionsM[0].y > 0.25f);
+    CHECK(Turn.PositionsM[2].x > 0.6f);
+    CHECK(Turn.Directions[2].x > 0.95f);
+    // Standing, asked to go back: it turns on the spot first, then walks off the other way.
+    const anim::MotionTrajectoryQuery Pivot =
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, 1.25f, Limits);
+    CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
+    CHECK(Pivot.Directions[0].y < 0.6f);
+    CHECK(Pivot.PositionsM[2].y < -0.05f);
+}

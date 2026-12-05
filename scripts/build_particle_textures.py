@@ -25,7 +25,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_m6_toon_kit import smoothstep, to_byte, write_png  # noqa: E402
+from build_toon_test_kit import smoothstep, to_byte, write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(REPO_ROOT, "content", "particles", "textures")

@@ -330,7 +330,7 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     Push.EmitterCount = State.FrameEmitterCount;
     Push.SortCount = State.FrameSortCount;
     Push.DeltaSec = State.FrameDeltaSec;
-    Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
     Push.RunCount = static_cast<u32>(State.RunSlotCounts.size());
     const u32 SpawnGroups = (State.FrameMaxSpawn + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
@@ -420,9 +420,9 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     const core::Vec3 Up = glm::cross(Right, Forward);
     const u32 RunCount = static_cast<u32>(State.RunSlotCounts.size());
     ParticlePushConstants Push{};
-    Push.GlobalsBufferBindless = GlobalsBindless[RingSlot];
+    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
     Push.DrawBufferBindless = State.DrawBindless;
-    Push.DepthTextureBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
+    Push.DepthTextureBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     Push.SlotCount = State.RunSlotCounts[Run];
     Push.SortKeyBufferBindless = State.SortKeyBindless;
     Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
@@ -434,7 +434,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
 
     if (FirstParticlePass) {
         F.RenderGraphParticleReactive =
-            Graph.ImportTexture("ParticleReactive", ParticleReactiveTexture, ParticleReactiveState);
+            Graph.ImportTexture("ParticleReactive", Targets.ParticleReactiveTexture, Targets.ParticleReactiveState);
     }
     Graph.AddPass(
         "ParticlePass",

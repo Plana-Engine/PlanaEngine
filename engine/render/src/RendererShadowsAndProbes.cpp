@@ -3,22 +3,22 @@
 namespace plana::render {
 
 bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
-    if (LocalShadowAtlasTexture.IsValid() && LocalShadowAtlasResolution == Resolution) {
+    if (Shadows.LocalShadowAtlasTexture.IsValid() && Shadows.LocalShadowAtlasResolution == Resolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureLocalShadowAtlas");
-    if (LocalShadowAtlasTexture.IsValid()) {
+    if (Shadows.LocalShadowAtlasTexture.IsValid()) {
         RhiDevice.WaitIdle();
     }
-    if (LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex) {
-        RhiDevice.UnregisterBindlessShadowArray(LocalShadowAtlasBindless);
-        LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    if (Shadows.LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex) {
+        RhiDevice.UnregisterBindlessShadowArray(Shadows.LocalShadowAtlasBindless);
+        Shadows.LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
     }
-    if (LocalShadowAtlasTexture.IsValid()) {
-        RhiDevice.DestroyTexture(LocalShadowAtlasTexture);
-        LocalShadowAtlasTexture = {};
+    if (Shadows.LocalShadowAtlasTexture.IsValid()) {
+        RhiDevice.DestroyTexture(Shadows.LocalShadowAtlasTexture);
+        Shadows.LocalShadowAtlasTexture = {};
     }
-    LocalShadowAtlasTexture = RhiDevice.CreateTexture(
+    Shadows.LocalShadowAtlasTexture = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = Resolution,
             .Height = Resolution,
@@ -30,20 +30,21 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
             .DebugName = "LocalShadowAtlas",
         }
     );
-    if (!LocalShadowAtlasTexture.IsValid()) {
-        LocalShadowAtlasResolution = 0;
+    if (!Shadows.LocalShadowAtlasTexture.IsValid()) {
+        Shadows.LocalShadowAtlasResolution = 0;
         return false;
     }
-    LocalShadowAtlasBindless = RhiDevice.RegisterBindlessShadowArray(LocalShadowAtlasTexture, ShadowCompareSampler);
-    LocalShadowAtlasResolution = Resolution;
-    LocalShadowAtlasState = rhi::ResourceState::Undefined;
-    return LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex;
+    Shadows.LocalShadowAtlasBindless =
+        RhiDevice.RegisterBindlessShadowArray(Shadows.LocalShadowAtlasTexture, ShadowCompareSampler);
+    Shadows.LocalShadowAtlasResolution = Resolution;
+    Shadows.LocalShadowAtlasState = rhi::ResourceState::Undefined;
+    return Shadows.LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex;
 }
 
 bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
-    LocalShadowViews.clear();
-    CpuLocalShadows.clear();
-    ShadowCandidates.clear();
+    Shadows.LocalShadowViews.clear();
+    Shadows.CpuLocalShadows.clear();
+    Shadows.ShadowCandidates.clear();
     const RenderLocalLightSettings& Settings = ActiveScene.LocalLightSettings;
     if (Settings.MaxShadowedLights == 0u) {
         return true;
@@ -55,9 +56,9 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
         if (!Light.CastShadows || !IsLightSphereInFrustum(Index, Camera)) {
             continue;
         }
-        const core::Vec3 Position = core::Vec3(CpuLocalLights[Index].PositionAndRange);
+        const core::Vec3 Position = core::Vec3(LightClusters.CpuLocalLights[Index].PositionAndRange);
         const f32 Distance = std::max(glm::length(Position), 0.5f);
-        ShadowCandidates.push_back(
+        Shadows.ShadowCandidates.push_back(
             LocalShadowCandidate{
                 .LightIndex = Index,
                 .Priority = std::max(Light.RangeM, 0.01f) / Distance,
@@ -66,27 +67,27 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
         );
     }
     AllocateLocalShadowTiles(
-        ShadowCandidates,
+        Shadows.ShadowCandidates,
         Settings.MaxShadowedLights,
         interop::LocalShadowViewCount,
         Settings.ShadowAtlasResolution,
-        ShadowTiles
+        Shadows.ShadowTiles
     );
-    if (ShadowTiles.empty()) {
+    if (Shadows.ShadowTiles.empty()) {
         return true;
     }
     if (!EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution)) {
         return false;
     }
 
-    const f32 AtlasF = static_cast<f32>(LocalShadowAtlasResolution);
-    for (const LocalShadowTile& Tile : ShadowTiles) {
-        GpuLocalLight& Gpu = CpuLocalLights[Tile.LightIndex];
+    const f32 AtlasF = static_cast<f32>(Shadows.LocalShadowAtlasResolution);
+    for (const LocalShadowTile& Tile : Shadows.ShadowTiles) {
+        GpuLocalLight& Gpu = LightClusters.CpuLocalLights[Tile.LightIndex];
         const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
         if (Tile.Face == 0u) {
-            Gpu.SpotParams.w = static_cast<f32>(LocalShadowViews.size());
+            Gpu.SpotParams.w = static_cast<f32>(Shadows.LocalShadowViews.size());
         }
-        CpuLocalShadows.push_back(
+        Shadows.CpuLocalShadows.push_back(
             GpuLocalShadow{
                 .CameraRelativeViewProj = ViewProj,
                 .AtlasRect = core::Vec4{
@@ -97,7 +98,9 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
                 },
             }
         );
-        LocalShadowViews.push_back(LocalShadowView{.ViewProj = ViewProj, .X = Tile.X, .Y = Tile.Y, .Size = Tile.Size});
+        Shadows.LocalShadowViews.push_back(
+            LocalShadowView{.ViewProj = ViewProj, .X = Tile.X, .Y = Tile.Y, .Size = Tile.Size}
+        );
     }
     return true;
 }
@@ -135,21 +138,21 @@ core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
 
 bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
     const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
-    if (ShadowArrayTexture.IsValid() && ShadowMapResolution == ClampedResolution) {
+    if (Shadows.ShadowArrayTexture.IsValid() && Shadows.ShadowMapResolution == ClampedResolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureShadowMapArray::Recreate");
 
-    if (ShadowArrayBindless != rhi::Device::InvalidBindlessIndex) {
-        RhiDevice.UnregisterBindlessShadowArray(ShadowArrayBindless);
-        ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
+    if (Shadows.ShadowArrayBindless != rhi::Device::InvalidBindlessIndex) {
+        RhiDevice.UnregisterBindlessShadowArray(Shadows.ShadowArrayBindless);
+        Shadows.ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
     }
-    if (ShadowArrayTexture.IsValid()) {
-        RhiDevice.DestroyTexture(ShadowArrayTexture);
-        ShadowArrayTexture = {};
+    if (Shadows.ShadowArrayTexture.IsValid()) {
+        RhiDevice.DestroyTexture(Shadows.ShadowArrayTexture);
+        Shadows.ShadowArrayTexture = {};
     }
 
-    ShadowArrayTexture = RhiDevice.CreateTexture(
+    Shadows.ShadowArrayTexture = RhiDevice.CreateTexture(
         rhi::TextureDescription{
             .Width = ClampedResolution,
             .Height = ClampedResolution,
@@ -161,14 +164,15 @@ bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
             .DebugName = "CsmShadowDepthArray",
         }
     );
-    if (!ShadowArrayTexture.IsValid()) {
+    if (!Shadows.ShadowArrayTexture.IsValid()) {
         return false;
     }
 
-    ShadowArrayBindless = RhiDevice.RegisterBindlessShadowArray(ShadowArrayTexture, ShadowCompareSampler);
-    ShadowMapResolution = ClampedResolution;
-    ShadowArrayState = rhi::ResourceState::Undefined;
-    return ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
+    Shadows.ShadowArrayBindless =
+        RhiDevice.RegisterBindlessShadowArray(Shadows.ShadowArrayTexture, ShadowCompareSampler);
+    Shadows.ShadowMapResolution = ClampedResolution;
+    Shadows.ShadowArrayState = rhi::ResourceState::Undefined;
+    return Shadows.ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
 }
 
 void Renderer::ImplState::AddShadowPasses(FrameState& F) {
@@ -191,7 +195,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
     // Pass 3..6: Directional Cascaded Shadow Map Depth Passes
-    const u32 ShadowResolution = ShadowMapResolution;
+    const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
         const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
         Graph.AddPass(
@@ -221,21 +225,21 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
 
                 ShadowPushConstants Push{};
                 Push.LightViewProj = CascadeMatrix;
-                Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                 Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
                 Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                Push.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+                Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                 Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                Push.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+                Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                 PassCommand.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
                     static_cast<u64>(CascadeIndex) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                 PassCommand.DrawIndexedIndirectCount(
-                    IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot],
                     CommandOffset,
-                    DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot],
                     CascadeIndex * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -247,8 +251,13 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
 
     // Pass 6a: local light shadow atlas, one viewport tile per shadowed spot and six per shadowed point light.
     if (!FrameLocalShadowViews.empty()) {
-        RenderGraphLocalShadowAtlas =
-            Graph.ImportTexture("LocalShadowAtlas", LocalShadowAtlasTexture, LocalShadowAtlasState, 1u, 1u);
+        RenderGraphLocalShadowAtlas = Graph.ImportTexture(
+            "LocalShadowAtlas",
+            Shadows.LocalShadowAtlasTexture,
+            Shadows.LocalShadowAtlasState,
+            1u,
+            1u
+        );
         LastStats.LocalShadowTiles = static_cast<u32>(FrameLocalShadowViews.size());
         Graph.AddPass(
             "LocalShadowAtlasPass",
@@ -284,22 +293,22 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     );
                     ShadowPushConstants Push{};
                     Push.LightViewProj = View.ViewProj;
-                    Push.InstanceBufferBindless = InstanceBindless[RingSlot];
+                    Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                     Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                     Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
                     Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                    Push.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+                    Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                     Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                    Push.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+                    Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                     PassCommand.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                     const u64 CommandOffset =
                         static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCommand.DrawIndexedIndirectCount(
-                        IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot],
                         CommandOffset,
-                        DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot],
                         Slot * sizeof(u32),
                         PbrInstanceCount
                     );
@@ -318,9 +327,10 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     const auto VectorDiff = [](const core::Vec3& A, const core::Vec3& B) {
         return glm::length(A - B) > 0.005f;
     };
-    if (!IblDirty && BrdfLutBaked && !VectorDiff(SafeSunDirection, BakedSunDirection) &&
-        !VectorDiff(Environment.SkyZenithColor, BakedZenith) &&
-        !VectorDiff(Environment.SkyHorizonColor, BakedHorizon) && !VectorDiff(Environment.GroundColor, BakedGround)) {
+    if (!Ibl.IblDirty && Ibl.BrdfLutBaked && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
+        !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
+        !VectorDiff(Environment.SkyHorizonColor, Ibl.BakedHorizon) &&
+        !VectorDiff(Environment.GroundColor, Ibl.BakedGround)) {
         return;
     }
 
@@ -328,7 +338,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     (void)RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
         // 1. Render SkyCube (4 mip levels x 6 faces)
         BakeCommand
-            .TextureTransition(SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
+            .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
         for (u32 Mip = 0; Mip < SkyCubeMips; ++Mip) {
             const u32 MipDimension = std::max(1u, SkyCubeDimension >> Mip);
@@ -338,7 +348,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Info.RenderAreaHeight = MipDimension;
                 Info.ColorAttachments.push_back(
                     rhi::RenderAttachment{
-                        .Texture = SkyCubeTexture,
+                        .Texture = Ibl.SkyCubeTexture,
                         .LoadClear = false,
                         .Store = true,
                         .UseSubresource = true,
@@ -356,7 +366,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.GroundColor = core::Vec4{Environment.GroundColor, 1.0f};
                 Push.Mode = 0;
                 Push.FaceIndex = Face;
-                Push.SourceCubeBindless = SkyCubeBindless;
+                Push.SourceCubeBindless = Ibl.SkyCubeBindless;
                 Push.SampleCount = 1;
                 BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
                 BakeCommand.Draw(3, 1, 0, 0);
@@ -364,11 +374,11 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             }
         }
         BakeCommand
-            .TextureTransition(SkyCubeTexture, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
+            .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 
         // 2. Convolve Diffuse Irradiance Cubemap (32x32 x 6 faces)
         BakeCommand.TextureTransition(
-            IrradianceCubeTexture,
+            Ibl.IrradianceCubeTexture,
             rhi::ResourceState::Undefined,
             rhi::ResourceState::ColorAttachment
         );
@@ -379,7 +389,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             Info.RenderAreaHeight = IrradianceCubeDimension;
             Info.ColorAttachments.push_back(
                 rhi::RenderAttachment{
-                    .Texture = IrradianceCubeTexture,
+                    .Texture = Ibl.IrradianceCubeTexture,
                     .LoadClear = false,
                     .Store = true,
                     .UseSubresource = true,
@@ -393,21 +403,21 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             IblBakePushConstants Push{};
             Push.Mode = 1;
             Push.FaceIndex = Face;
-            Push.SourceCubeBindless = SkyCubeBindless;
+            Push.SourceCubeBindless = Ibl.SkyCubeBindless;
             Push.SampleCount = 64;
             BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
             BakeCommand.Draw(3, 1, 0, 0);
             BakeCommand.EndRendering();
         }
         BakeCommand.TextureTransition(
-            IrradianceCubeTexture,
+            Ibl.IrradianceCubeTexture,
             rhi::ResourceState::ColorAttachment,
             rhi::ResourceState::ShaderRead
         );
 
         // 3. Prefilter GGX Specular Cubemap (5 mip levels x 6 faces)
         BakeCommand.TextureTransition(
-            PrefilteredCubeTexture,
+            Ibl.PrefilteredCubeTexture,
             rhi::ResourceState::Undefined,
             rhi::ResourceState::ColorAttachment
         );
@@ -421,7 +431,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Info.RenderAreaHeight = MipDimension;
                 Info.ColorAttachments.push_back(
                     rhi::RenderAttachment{
-                        .Texture = PrefilteredCubeTexture,
+                        .Texture = Ibl.PrefilteredCubeTexture,
                         .LoadClear = false,
                         .Store = true,
                         .UseSubresource = true,
@@ -436,7 +446,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, Roughness};
                 Push.Mode = 2;
                 Push.FaceIndex = Face;
-                Push.SourceCubeBindless = SkyCubeBindless;
+                Push.SourceCubeBindless = Ibl.SkyCubeBindless;
                 Push.SampleCount = 64;
                 BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
                 BakeCommand.Draw(3, 1, 0, 0);
@@ -444,21 +454,24 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             }
         }
         BakeCommand.TextureTransition(
-            PrefilteredCubeTexture,
+            Ibl.PrefilteredCubeTexture,
             rhi::ResourceState::ColorAttachment,
             rhi::ResourceState::ShaderRead
         );
 
         // 4. Integrate 2D Split-Sum BRDF LUT once
-        if (!BrdfLutBaked) {
-            BakeCommand
-                .TextureTransition(BrdfLutTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
+        if (!Ibl.BrdfLutBaked) {
+            BakeCommand.TextureTransition(
+                Ibl.BrdfLutTexture,
+                rhi::ResourceState::Undefined,
+                rhi::ResourceState::ColorAttachment
+            );
             rhi::RenderingInfo LutInfo{};
             LutInfo.RenderAreaWidth = BrdfLutDimension;
             LutInfo.RenderAreaHeight = BrdfLutDimension;
             LutInfo.ColorAttachments.push_back(
                 rhi::RenderAttachment{
-                    .Texture = BrdfLutTexture,
+                    .Texture = Ibl.BrdfLutTexture,
                     .LoadClear = false,
                     .Store = true,
                 }
@@ -473,17 +486,20 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             BakeCommand.PushConstants(Pipelines.IblBrdfLutPipeline, &Push, sizeof(Push), 0);
             BakeCommand.Draw(3, 1, 0, 0);
             BakeCommand.EndRendering();
-            BakeCommand
-                .TextureTransition(BrdfLutTexture, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
-            BrdfLutBaked = true;
+            BakeCommand.TextureTransition(
+                Ibl.BrdfLutTexture,
+                rhi::ResourceState::ColorAttachment,
+                rhi::ResourceState::ShaderRead
+            );
+            Ibl.BrdfLutBaked = true;
         }
     });
 
-    BakedSunDirection = SafeSunDirection;
-    BakedZenith = Environment.SkyZenithColor;
-    BakedHorizon = Environment.SkyHorizonColor;
-    BakedGround = Environment.GroundColor;
-    IblDirty = false;
+    Ibl.BakedSunDirection = SafeSunDirection;
+    Ibl.BakedZenith = Environment.SkyZenithColor;
+    Ibl.BakedHorizon = Environment.SkyHorizonColor;
+    Ibl.BakedGround = Environment.GroundColor;
+    Ibl.IblDirty = false;
 }
 
 bool Renderer::ImplState::EnsureReflectionProbeTargets() {
@@ -746,16 +762,16 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                     PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
                     PbrPushConstants PbrPush{};
                     PbrPush.GlobalsBufferBindless = FaceGlobalsBindless;
-                    PbrPush.InstanceBufferBindless = InstanceBindless[RingSlot];
+                    PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                     PassCommand.BindGraphicsPipeline(Pipelines.PbrDoubleSidedPipeline);
                     PassCommand.PushConstants(Pipelines.PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
                     const u32 Slot = interop::IndirectViewProbeFace0 + Face;
                     const u64 CommandOffset =
                         static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCommand.DrawIndexedIndirectCount(
-                        IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot],
                         CommandOffset,
-                        DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot],
                         Slot * sizeof(u32),
                         PbrInstanceCount
                     );

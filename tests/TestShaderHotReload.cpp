@@ -15,7 +15,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 
-// M7 W4-B: shader Hot Reload. A copy of the engine shaders is watched; editing one rebuilds every pipeline and the
+// Shader Hot Reload. A copy of the engine shaders is watched; editing one rebuilds every pipeline and the
 // next capture shows it, and a broken edit keeps the previous shaders and reports the error in Inspect().
 
 namespace {
@@ -50,7 +50,7 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
 
 }  // namespace
 
-TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[runtime][render][m7]") {
+TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[runtime][render]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();

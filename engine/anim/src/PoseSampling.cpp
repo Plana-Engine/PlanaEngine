@@ -152,7 +152,10 @@ void SampleAnimationClip(
                 TargetJoint.Scale = glm::mix(S0, S1, Alpha);
                 break;
             }
-            default:
+            case asset::AnimationTargetProperty::MorphWeights:
+            case asset::AnimationTargetProperty::CameraOrbit:
+            case asset::AnimationTargetProperty::EntityField:
+            case asset::AnimationTargetProperty::IkEnabled:
                 break;
         }
     }

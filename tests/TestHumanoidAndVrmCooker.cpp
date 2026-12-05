@@ -333,7 +333,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     });
 
     nlohmann::json GltfJson = {
-        {"asset", {{"version", "2.0"}, {"generator", "PlanaM5SyntheticVrm0"}}},
+        {"asset", {{"version", "2.0"}, {"generator", "PlanaSyntheticVrm0"}}},
         {"extensionsUsed", {"VRM"}},
         {"scene", 0},
         {"scenes", nlohmann::json::array({{{"nodes", {0, MeshNodeIndex}}}})},
@@ -419,10 +419,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
 }  // namespace
 
-TEST_CASE(
-    "M5 Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A-Pose Cooker",
-    "[asset][cooker][vrm][m5]"
-) {
+TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A-Pose Cooker", "[asset][cooker][vrm]") {
     using namespace plana;
 
     STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 16);
@@ -587,7 +584,7 @@ TEST_CASE(
 
 #if defined(PLANA_HAS_COOKER)
     // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
-    plana::test::ScopedTemporaryDirectory Temporary("plana_m5_vrm0_test");
+    plana::test::ScopedTemporaryDirectory Temporary("plana_vrm0_test");
     const std::filesystem::path Vrm0Path = Temporary.Path / "synthetic_vrm0.vrm";
     const std::filesystem::path CookedOutputDirectory = Temporary.Path / "cooked";
     {

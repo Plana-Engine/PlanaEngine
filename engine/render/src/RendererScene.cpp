@@ -388,7 +388,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     }
 
     const core::WorldPosition64 EffectivePreviousCameraOrigin =
-        HasPreviousCamera ? PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin;
+        CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin;
     CameraData PreparedCamera = ActiveScene.Camera;
     const u32 PreparedWidth = ViewportCompositionMode ? ViewportWidth : TargetWidth;
     const u32 PreparedHeight = ViewportCompositionMode ? ViewportHeight : TargetHeight;
@@ -420,13 +420,14 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     const bool WantsSeeThrough = ToonConfig.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
         !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
         Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
-    const bool PrepassAvailable = PrepassDepth.IsValid() && PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
+    const bool PrepassAvailable = Targets.PrepassDepth.IsValid() &&
+        Targets.PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
         Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
     const bool WantsScreenOcclusion = !CpuInstances.empty() &&
         (ActiveScene.PostProcess.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
         Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
-        ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
-        ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+        Targets.ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
+        Targets.ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
     RunDepthPrepass = PrepassAvailable &&
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough)) ||
@@ -454,15 +455,17 @@ void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
     const std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
     const u32 RingSlot = F.RingSlot;
     if (!CpuInstances.empty()) {
-        if (void* MappedInstance = RhiDevice.MapBuffer(InstanceBuffers[RingSlot]); MappedInstance != nullptr) {
+        if (void* MappedInstance = RhiDevice.MapBuffer(FrameBuffers.InstanceBuffers[RingSlot]);
+            MappedInstance != nullptr) {
             std::memcpy(MappedInstance, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
-            RhiDevice.UnmapBuffer(InstanceBuffers[RingSlot]);
+            RhiDevice.UnmapBuffer(FrameBuffers.InstanceBuffers[RingSlot]);
         }
     }
     const usize CurrentBoneCount = ActiveScene.BoneMatrices.size();
     const usize PreviousBoneCount = ActiveScene.PreviousBoneMatrices.size();
     if (CurrentBoneCount + PreviousBoneCount > 0u) {
-        if (void* MappedBones = RhiDevice.MapBuffer(BonePaletteBuffers[RingSlot]); MappedBones != nullptr) {
+        if (void* MappedBones = RhiDevice.MapBuffer(FrameBuffers.BonePaletteBuffers[RingSlot]);
+            MappedBones != nullptr) {
             auto* DestinationMatrices = static_cast<core::Mat4*>(MappedBones);
             if (CurrentBoneCount > 0u) {
                 std::memcpy(
@@ -478,13 +481,14 @@ void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
                     PreviousBoneCount * sizeof(core::Mat4)
                 );
             }
-            RhiDevice.UnmapBuffer(BonePaletteBuffers[RingSlot]);
+            RhiDevice.UnmapBuffer(FrameBuffers.BonePaletteBuffers[RingSlot]);
         }
     }
     if (!CpuActiveMorphs.empty()) {
-        if (void* MappedMorphs = RhiDevice.MapBuffer(ActiveMorphBuffers[RingSlot]); MappedMorphs != nullptr) {
+        if (void* MappedMorphs = RhiDevice.MapBuffer(FrameBuffers.ActiveMorphBuffers[RingSlot]);
+            MappedMorphs != nullptr) {
             std::memcpy(MappedMorphs, CpuActiveMorphs.data(), CpuActiveMorphs.size() * sizeof(GpuActiveMorphChannel));
-            RhiDevice.UnmapBuffer(ActiveMorphBuffers[RingSlot]);
+            RhiDevice.UnmapBuffer(FrameBuffers.ActiveMorphBuffers[RingSlot]);
         }
     }
 }
@@ -510,12 +514,12 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         Camera,
         SafeSun,
         ActiveScene.Environment,
-        ShadowMapResolution,
+        Shadows.ShadowMapResolution,
         ActiveCascadeCount,
         CascadeSplits,
         CascadeMatrices
     );
-    LastCascadeSplits = {CascadeSplits.x, CascadeSplits.y, CascadeSplits.z, CascadeSplits.w};
+    Shadows.LastCascadeSplits = {CascadeSplits.x, CascadeSplits.y, CascadeSplits.z, CascadeSplits.w};
 
     core::Mat4 JitteredProj = Camera.ComputeProjection();
     if (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa) {
@@ -533,7 +537,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     // CameraData::ComputeCameraRelativeView() is pure rotation around (0,0,0), so
     // PreviousUnjitteredViewProj requires no extra camera-origin translation!
     const core::Mat4 PreviousAdjustedViewProj =
-        HasPreviousCamera ? this->PreviousUnjitteredViewProj : UnjitteredViewProj;
+        CameraHistory.HasPreviousCamera ? CameraHistory.PreviousUnjitteredViewProj : UnjitteredViewProj;
 
     GpuSceneGlobals Globals{};
     Globals.CameraRelativeViewProj = JitteredViewProj;
@@ -550,21 +554,21 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
     Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
-    Globals.IrradianceCubeBindless = IrradianceCubeBindless;
-    Globals.PrefilteredCubeBindless = PrefilteredCubeBindless;
-    Globals.SkyCubeBindless = SkyCubeBindless;
-    Globals.BrdfLutBindless = BrdfLutBindless;
-    Globals.ShadowArrayBindless = ShadowArrayBindless;
+    Globals.IrradianceCubeBindless = Ibl.IrradianceCubeBindless;
+    Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;
+    Globals.SkyCubeBindless = Ibl.SkyCubeBindless;
+    Globals.BrdfLutBindless = Ibl.BrdfLutBindless;
+    Globals.ShadowArrayBindless = Shadows.ShadowArrayBindless;
     Globals.CascadeCount = ActiveCascadeCount;
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBias;
-    Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, ShadowMapResolution));
+    Globals.ShadowPcfRadius = 1.25f / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
     Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-    Globals.BonePaletteBufferBindless = BonePaletteBindless[RingSlot];
+    Globals.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
     Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-    Globals.ActiveMorphBufferBindless = ActiveMorphBindless[RingSlot];
+    Globals.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
 
     // Camera + Toon look block. Pixel-authored widths scale with the viewport height.
     const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
@@ -642,11 +646,11 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     };
     Globals.ToonOutlineColorAndBias =
         core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBias};
-    Globals.ToonRampAtlasBindless = ToonRampAtlasBindless;
-    Globals.ToonMatCapBindless = ToonMatCapBindless;
-    Globals.PrepassDepthBindless = RunDepthPrepass ? PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
+    Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlasBindless;
+    Globals.ToonMatCapBindless = LookTextures.ToonMatCapBindless;
+    Globals.PrepassDepthBindless = RunDepthPrepass ? Targets.PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
-        RunScreenOcclusion ? ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+        RunScreenOcclusion ? Targets.ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
@@ -654,17 +658,17 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         return false;
     }
     // Transparent surfaces and particles are drawn after the fog apply pass and fog themselves at their own depth.
-    const u32 FogDepthBindless = ViewportCompositionMode ? ViewportDepthBindless : SceneDepthBindless;
-    if (FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
-        Globals.FogParamsBindless = FogParamsRing.Bindless[RingSlot];
-        Globals.FogIntegratedBindless = FogIntegratedBindless;
+    const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
+    if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+        Globals.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
+        Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
     PrepareOcclusionCulling(F);
 
-    if (void* MappedGlobals = RhiDevice.MapBuffer(GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
+    if (void* MappedGlobals = RhiDevice.MapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
         std::memcpy(MappedGlobals, &Globals, sizeof(GpuSceneGlobals));
-        RhiDevice.UnmapBuffer(GlobalsBuffers[RingSlot]);
+        RhiDevice.UnmapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]);
     }
     return true;
 }
@@ -692,31 +696,51 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
     RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
 
-    RenderGraphHdrColor = Graph.ImportTexture("HdrSceneColor", this->HdrSceneColor, HdrColorState);
-    RenderGraphVelocity = Graph.ImportTexture("VelocityBuffer", VelocityTexture, VelocityState);
-    RenderGraphShadowArray =
-        Graph.ImportTexture("CsmShadowArray", ShadowArrayTexture, ShadowArrayState, 1u, ImplState::MaxShadowCascades);
-    RenderGraphGlobals = Graph.ImportBuffer("PbrGlobals", GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphHdrColor = Graph.ImportTexture("HdrSceneColor", Targets.HdrSceneColor, Targets.HdrColorState);
+    RenderGraphVelocity = Graph.ImportTexture("VelocityBuffer", Targets.VelocityTexture, Targets.VelocityState);
+    RenderGraphShadowArray = Graph.ImportTexture(
+        "CsmShadowArray",
+        Shadows.ShadowArrayTexture,
+        Shadows.ShadowArrayState,
+        1u,
+        ImplState::MaxShadowCascades
+    );
+    RenderGraphGlobals =
+        Graph.ImportBuffer("PbrGlobals", FrameBuffers.GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
     RenderGraphInstances =
-        Graph.ImportBuffer("PbrInstances", InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-    RenderGraphIndirect =
-        Graph.ImportBuffer("PbrIndirectCommands", IndirectBuffers[RingSlot], rhi::ResourceState::Undefined);
-    RenderGraphCounts = Graph.ImportBuffer("PbrDrawCounts", DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
+        Graph.ImportBuffer("PbrInstances", FrameBuffers.InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphIndirect = Graph.ImportBuffer(
+        "PbrIndirectCommands",
+        FrameBuffers.IndirectBuffers[RingSlot],
+        rhi::ResourceState::Undefined
+    );
+    RenderGraphCounts =
+        Graph.ImportBuffer("PbrDrawCounts", FrameBuffers.DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
     RenderGraphMaterials =
         Graph.ImportBuffer("GlobalMaterialTable", AssetCache.GetMaterialBuffer(), rhi::ResourceState::ShaderRead);
     RenderGraphExtraVertex =
         Graph.ImportBuffer("GlobalExtraVertexArena", AssetCache.GetExtraVertexBuffer(), rhi::ResourceState::ShaderRead);
     RenderGraphSkinVertex =
         Graph.ImportBuffer("GlobalSkinVertexArena", AssetCache.GetSkinVertexBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphBones =
-        Graph.ImportBuffer("PbrBonePalettes", BonePaletteBuffers[RingSlot], rhi::ResourceState::ShaderRead);
+    RenderGraphBones = Graph.ImportBuffer(
+        "PbrBonePalettes",
+        FrameBuffers.BonePaletteBuffers[RingSlot],
+        rhi::ResourceState::ShaderRead
+    );
     RenderGraphMorphDeltas =
         Graph.ImportBuffer("GlobalMorphDeltaArena", AssetCache.GetMorphDeltaBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphActiveMorphs =
-        Graph.ImportBuffer("PbrActiveMorphs", ActiveMorphBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-    RenderGraphHistogram =
-        Graph.ImportBuffer("LuminanceHistogram", LuminanceHistogramBuffer, rhi::ResourceState::StorageReadWrite);
-    RenderGraphExposure = Graph.ImportBuffer("ExposureState", ExposureStateBuffer, rhi::ResourceState::ShaderRead);
+    RenderGraphActiveMorphs = Graph.ImportBuffer(
+        "PbrActiveMorphs",
+        FrameBuffers.ActiveMorphBuffers[RingSlot],
+        rhi::ResourceState::ShaderRead
+    );
+    RenderGraphHistogram = Graph.ImportBuffer(
+        "LuminanceHistogram",
+        AutoExposure.LuminanceHistogramBuffer,
+        rhi::ResourceState::StorageReadWrite
+    );
+    RenderGraphExposure =
+        Graph.ImportBuffer("ExposureState", AutoExposure.ExposureStateBuffer, rhi::ResourceState::ShaderRead);
 
     LastStats.InstancesSubmitted = PbrInstanceCount;
     LastStats.TrianglesSubmitted = TotalPbrTriangles;
@@ -738,43 +762,48 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
 }
 
 void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
-    CpuFogParams.BeamCount = 0;
+    VolumetricFog.CpuFogParams.BeamCount = 0;
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
     if (!Fog.Enabled || !Fog.SpotBeamsEnabled || Fog.BeamMaxLights == 0u) {
         return;
     }
     const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
-    BeamCandidates.clear();
+    VolumetricFog.BeamCandidates.clear();
     for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
         const RenderLocalLight& Light = Lights[Index];
         if (Light.Type != RenderLocalLightType::Spot || Light.VolumetricScale <= 0.0f ||
             !IsLightSphereInFrustum(Index, Camera)) {
             continue;
         }
-        const f32 Distance = std::max(glm::length(core::Vec3(CpuLocalLights[Index].PositionAndRange)), 0.5f);
-        BeamCandidates.push_back(
+        const f32 Distance =
+            std::max(glm::length(core::Vec3(LightClusters.CpuLocalLights[Index].PositionAndRange)), 0.5f);
+        VolumetricFog.BeamCandidates.push_back(
             LocalShadowCandidate{.LightIndex = Index, .Priority = std::max(Light.RangeM, 0.01f) / Distance}
         );
     }
-    std::ranges::stable_sort(BeamCandidates, [](const LocalShadowCandidate& Lhs, const LocalShadowCandidate& Rhs) {
-        return Lhs.Priority > Rhs.Priority;
-    });
-    const u32 MaxBeams = std::min<u32>(Fog.BeamMaxLights, static_cast<u32>(CpuFogParams.BeamLightIndices.size()));
-    for (const LocalShadowCandidate& Candidate : BeamCandidates) {
-        if (CpuFogParams.BeamCount >= MaxBeams) {
+    std::ranges::stable_sort(
+        VolumetricFog.BeamCandidates,
+        [](const LocalShadowCandidate& Lhs, const LocalShadowCandidate& Rhs) {
+            return Lhs.Priority > Rhs.Priority;
+        }
+    );
+    const u32 MaxBeams =
+        std::min<u32>(Fog.BeamMaxLights, static_cast<u32>(VolumetricFog.CpuFogParams.BeamLightIndices.size()));
+    for (const LocalShadowCandidate& Candidate : VolumetricFog.BeamCandidates) {
+        if (VolumetricFog.CpuFogParams.BeamCount >= MaxBeams) {
             break;
         }
-        CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
-        CpuFogParams.BeamLightIndices[CpuFogParams.BeamCount++] = Candidate.LightIndex;
+        LightClusters.CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
+        VolumetricFog.CpuFogParams.BeamLightIndices[VolumetricFog.CpuFogParams.BeamCount++] = Candidate.LightIndex;
     }
 }
 
 bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
     const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
-    LastToonKeyLightIndex = 0xFFFFFFFFu;
-    CpuFogParams.BeamCount = 0;
-    CpuLocalLights.clear();
-    CpuLightSpheres.clear();
+    LightClusters.LastToonKeyLightIndex = 0xFFFFFFFFu;
+    VolumetricFog.CpuFogParams.BeamCount = 0;
+    LightClusters.CpuLocalLights.clear();
+    LightClusters.CpuLightSpheres.clear();
     const core::Mat4 View = Camera.ComputeCameraRelativeView();
     for (const RenderLocalLight& Light : Lights) {
         const core::Vec3 Position = Light.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
@@ -785,10 +814,10 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         const bool IsSpot = Light.Type == RenderLocalLightType::Spot;
         const f32 CosOuter = IsSpot ? std::cos(Light.OuterConeRadians) : -1.0f;
         const f32 CosInner = IsSpot ? std::cos(Light.InnerConeRadians) : 1.0f;
-        if (IsSpot && Light.ToonKeyLight && LastToonKeyLightIndex == 0xFFFFFFFFu) {
-            LastToonKeyLightIndex = static_cast<u32>(CpuLocalLights.size());
+        if (IsSpot && Light.ToonKeyLight && LightClusters.LastToonKeyLightIndex == 0xFFFFFFFFu) {
+            LightClusters.LastToonKeyLightIndex = static_cast<u32>(LightClusters.CpuLocalLights.size());
         }
-        CpuLocalLights.push_back(
+        LightClusters.CpuLocalLights.push_back(
             GpuLocalLight{
                 .PositionAndRange = core::Vec4{Position, Range},
                 .RadianceAndType = core::Vec4{Light.Color * std::max(Light.Intensity, 0.0f), IsSpot ? 1.0f : 0.0f},
@@ -806,7 +835,7 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
             Sphere = ComputeSpotBoundingSphere(Position, Direction, Range, Light.OuterConeRadians);
         }
         Sphere.ViewCenter = core::Vec3(View * core::Vec4{Sphere.ViewCenter, 1.0f});
-        CpuLightSpheres.push_back(Sphere);
+        LightClusters.CpuLightSpheres.push_back(Sphere);
     }
 
     const LightClusterView ClusterView{
@@ -815,55 +844,62 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         .NearPlane = Camera.NearPlane,
         .FarPlane = Camera.FarPlane,
     };
-    BuildLightClusters(ClusterGrid, ClusterView, CpuLightSpheres, ClusterScratch);
-    LastClusterStats = ClusterScratch.Stats;
+    BuildLightClusters(
+        LightClusters.ClusterGrid,
+        ClusterView,
+        LightClusters.CpuLightSpheres,
+        LightClusters.ClusterScratch
+    );
+    LightClusters.LastClusterStats = LightClusters.ClusterScratch.Stats;
 
-    Globals.ClusterTilesX = ClusterGrid.TilesX;
-    Globals.ClusterTilesY = ClusterGrid.TilesY;
-    Globals.ClusterSlices = ClusterGrid.Slices;
-    Globals.ClusterZParams = core::Vec4{ClusterScratch.ZScale, ClusterScratch.ZBias, 0.0f, 0.0f};
-    if (CpuLocalLights.empty()) {
-        LocalShadowViews.clear();
+    Globals.ClusterTilesX = LightClusters.ClusterGrid.TilesX;
+    Globals.ClusterTilesY = LightClusters.ClusterGrid.TilesY;
+    Globals.ClusterSlices = LightClusters.ClusterGrid.Slices;
+    Globals.ClusterZParams =
+        core::Vec4{LightClusters.ClusterScratch.ZScale, LightClusters.ClusterScratch.ZBias, 0.0f, 0.0f};
+    if (LightClusters.CpuLocalLights.empty()) {
+        Shadows.LocalShadowViews.clear();
         return true;
     }
     if (!PrepareLocalShadows(Camera)) {
         return false;
     }
-    if (!LocalShadowViews.empty()) {
-        const usize ShadowBytes = CpuLocalShadows.size() * sizeof(GpuLocalShadow);
-        if (!LocalShadowRing.Ensure(RhiDevice, ShadowBytes, "LocalShadowBuffer")) {
+    if (!Shadows.LocalShadowViews.empty()) {
+        const usize ShadowBytes = Shadows.CpuLocalShadows.size() * sizeof(GpuLocalShadow);
+        if (!Shadows.LocalShadowRing.Ensure(RhiDevice, ShadowBytes, "LocalShadowBuffer")) {
             return false;
         }
-        LocalShadowRing.Upload(RhiDevice, RingSlot, CpuLocalShadows.data(), ShadowBytes);
-        Globals.LocalShadowBufferBindless = LocalShadowRing.Bindless[RingSlot];
-        Globals.LocalShadowAtlasBindless = LocalShadowAtlasBindless;
-        Globals.LocalShadowCount = static_cast<u32>(LocalShadowViews.size());
-        Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(LocalShadowAtlasResolution);
+        Shadows.LocalShadowRing.Upload(RhiDevice, RingSlot, Shadows.CpuLocalShadows.data(), ShadowBytes);
+        Globals.LocalShadowBufferBindless = Shadows.LocalShadowRing.Bindless[RingSlot];
+        Globals.LocalShadowAtlasBindless = Shadows.LocalShadowAtlasBindless;
+        Globals.LocalShadowCount = static_cast<u32>(Shadows.LocalShadowViews.size());
+        Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(Shadows.LocalShadowAtlasResolution);
     }
 
     MarkBeamLights(Camera);
-    const usize LightBytes = CpuLocalLights.size() * sizeof(GpuLocalLight);
-    const usize GridBytes = ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
-    const usize IndexBytes = std::max<usize>(ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
-    if (!LocalLightRing.Ensure(RhiDevice, LightBytes, "LocalLightBuffer") ||
-        !ClusterGridRing.Ensure(RhiDevice, GridBytes, "LightClusterGrid") ||
-        !ClusterIndexRing.Ensure(RhiDevice, IndexBytes, "LightClusterIndices")) {
+    const usize LightBytes = LightClusters.CpuLocalLights.size() * sizeof(GpuLocalLight);
+    const usize GridBytes = LightClusters.ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
+    const usize IndexBytes = std::max<usize>(LightClusters.ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
+    if (!LightClusters.LocalLightRing.Ensure(RhiDevice, LightBytes, "LocalLightBuffer") ||
+        !LightClusters.ClusterGridRing.Ensure(RhiDevice, GridBytes, "LightClusterGrid") ||
+        !LightClusters.ClusterIndexRing.Ensure(RhiDevice, IndexBytes, "LightClusterIndices")) {
         return false;
     }
-    LocalLightRing.Upload(RhiDevice, RingSlot, CpuLocalLights.data(), LightBytes);
-    ClusterGridRing.Upload(RhiDevice, RingSlot, ClusterScratch.ClusterOffsetCount.data(), GridBytes);
-    ClusterIndexRing.Upload(
+    LightClusters.LocalLightRing.Upload(RhiDevice, RingSlot, LightClusters.CpuLocalLights.data(), LightBytes);
+    LightClusters.ClusterGridRing
+        .Upload(RhiDevice, RingSlot, LightClusters.ClusterScratch.ClusterOffsetCount.data(), GridBytes);
+    LightClusters.ClusterIndexRing.Upload(
         RhiDevice,
         RingSlot,
-        ClusterScratch.LightIndices.data(),
-        ClusterScratch.LightIndices.size() * sizeof(u32)
+        LightClusters.ClusterScratch.LightIndices.data(),
+        LightClusters.ClusterScratch.LightIndices.size() * sizeof(u32)
     );
 
-    Globals.LocalLightBufferBindless = LocalLightRing.Bindless[RingSlot];
-    Globals.ClusterGridBindless = ClusterGridRing.Bindless[RingSlot];
-    Globals.ClusterLightIndexBindless = ClusterIndexRing.Bindless[RingSlot];
-    Globals.LocalLightCount = static_cast<u32>(CpuLocalLights.size());
-    Globals.ToonKeyLightIndex = LastToonKeyLightIndex;
+    Globals.LocalLightBufferBindless = LightClusters.LocalLightRing.Bindless[RingSlot];
+    Globals.ClusterGridBindless = LightClusters.ClusterGridRing.Bindless[RingSlot];
+    Globals.ClusterLightIndexBindless = LightClusters.ClusterIndexRing.Bindless[RingSlot];
+    Globals.LocalLightCount = static_cast<u32>(LightClusters.CpuLocalLights.size());
+    Globals.ToonKeyLightIndex = LightClusters.LastToonKeyLightIndex;
     return true;
 }
 

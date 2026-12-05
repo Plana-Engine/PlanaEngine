@@ -38,7 +38,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_m6_showcase_scenes import look_at_quat, primitive, transform  # noqa: E402
+from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GLASS_DIR = os.path.join(ROOT, "content", "models", "particle_showcase_glass")

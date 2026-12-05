@@ -37,6 +37,19 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"]["Animator"], {"mode": "AnimationGraph"})
 
+    def test_renames_renamed_engine_assets(self):
+        timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
+        scene = {"entities": [{"components": {"Timeline": timeline}}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"]["Timeline"],
+            {
+                "clip_path": "engine://motions/stage_timeline_camera",
+                "audio_path": "engine://audio/stage_timeline_tone.wav",
+            },
+        )
+
     def test_gives_asset_keys_their_content_root(self):
         mesh = {
             "mesh_asset_path": "wuwa_chisa",

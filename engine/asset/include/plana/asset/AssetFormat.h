@@ -301,7 +301,7 @@ inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
 static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
 
 // Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
-// 1024 (one Stage 1 model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
+// 1024 (one MMD dance model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
 // Skeleton, animation and .paudio header extension contracts.
@@ -461,7 +461,6 @@ struct AssetChunkWriteInput {
 };
 
 [[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
-[[nodiscard]] const char* AssetKindToString(AssetKind Kind) noexcept;
 [[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept;
 
 // Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.

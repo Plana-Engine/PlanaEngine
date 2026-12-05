@@ -14,11 +14,13 @@ add_executable(plana_tests
     TestAudioRuntime.cpp
     TestBuiltinPrimitives.cpp
     TestTimeline.cpp
-    TestStageM8.cpp
+    TestStageTimeline.cpp
     TestPaudio.cpp
     TestCanonicalJson.cpp
+    TestGroundMotion.cpp
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
+    TestMovieWriter.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
     TestCoreReflection.cpp
@@ -29,17 +31,17 @@ add_executable(plana_tests
     TestGpuStructLayout.cpp
     TestHumanoidAndVrmCooker.cpp
     TestVmdCooker.cpp
-    TestHumanoidRenderM5.cpp
+    TestHumanoidRender.cpp
     TestInputActionAndAnimation.cpp
     TestJobSystem.cpp
     TestLightClusters.cpp
     TestLightUnits.cpp
-    TestLocalLightsM7.cpp
-    TestLocalShadowsM7.cpp
+    TestLocalLights.cpp
+    TestLocalShadows.cpp
     TestLocomotionQuality.cpp
     TestLookDevScenes.cpp
-    TestVolumetricsM7.cpp
-    TestStageLightingM7.cpp
+    TestVolumetrics.cpp
+    TestStageLighting.cpp
     TestMmdRig.cpp
     TestBloomDiffusion.cpp
     TestMotionBlur.cpp
@@ -48,13 +50,13 @@ add_executable(plana_tests
     TestMotionQuality.cpp
     TestOcclusionCulling.cpp
     TestParticles.cpp
-    TestPbrAndRenderM3.cpp
+    TestPbrAndRender.cpp
     TestPhysicsJolt.cpp
     TestReflectionProbes.cpp
     TestProfileTuningStore.cpp
     TestRagdollAndHumanoidIk.cpp
     TestRhiAndRender.cpp
-    TestRhiM3Features.cpp
+    TestRhiFeatures.cpp
     TestRuntimeAndCli.cpp
     TestSimulationStep.cpp
     TestShaderHotReload.cpp
@@ -66,7 +68,7 @@ add_executable(plana_tests
     TestSystemScheduler.cpp
     TestTurnAround.cpp
     TestUnitSuffixes.cpp
-    TestCharacterRenderM6.cpp
+    TestCharacterRender.cpp
     TestCharacterAndVehiclePhysics.cpp
     TestThirdPersonSample.cpp
     TestThirdPersonSlopes.cpp
@@ -150,6 +152,10 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_capture_info.py"
     )
     add_test(
+        NAME plana_encode_movie_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_encode_movie.py"
+    )
+    add_test(
         NAME plana_x_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
     )
@@ -174,7 +180,7 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_quality_trend.py"
     )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_encode_movie_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.

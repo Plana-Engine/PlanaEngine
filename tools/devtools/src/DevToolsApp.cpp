@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <charconv>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -19,6 +21,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
+#include <string>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -29,7 +32,9 @@
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/devtools/SceneHandoff.h"
@@ -77,6 +82,22 @@ struct ManagedImGuiTexture {
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
 };
 
+// Drag limits and speed from a field's reflected Range/AtLeast and Step; ImGui treats Min == Max as "no clamp".
+struct DragLimits {
+    f32 Speed = 0.0f;
+    f32 Min = 0.0f;
+    f32 Max = 0.0f;
+};
+
+[[nodiscard]] DragLimits GetDragLimits(const core::FieldDescriptor& Field, f32 DefaultSpeed) {
+    DragLimits Limits{.Speed = Field.Step > 0.0 ? static_cast<f32>(Field.Step) : DefaultSpeed};
+    if (Field.HasRange()) {
+        Limits.Min = Field.Minimum.has_value() ? static_cast<f32>(*Field.Minimum) : -FLT_MAX;
+        Limits.Max = Field.Maximum.has_value() ? static_cast<f32>(*Field.Maximum) : FLT_MAX;
+    }
+    return Limits;
+}
+
 bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void* RawInstance) {
     bool AnyEdited = false;
 
@@ -103,7 +124,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             case core::FieldKind::Int64: {
                 i64 Value = CurrentValue.is_number_integer() ? CurrentValue.get<i64>() : 0;
                 int IntValue = static_cast<int>(Value);
-                if (ImGui::DragInt(Field.CppName.c_str(), &IntValue, 1.0f)) {
+                const DragLimits Limits = GetDragLimits(Field, 1.0f);
+                if (ImGui::DragInt(
+                        Field.CppName.c_str(),
+                        &IntValue,
+                        Limits.Speed,
+                        static_cast<int>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
+                        static_cast<int>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
+                    )) {
                     AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue), WriteError);
                 }
                 break;
@@ -118,7 +146,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::Float32: {
                 f32 Value = CurrentValue.is_number() ? CurrentValue.get<f32>() : 0.0f;
-                if (ImGui::DragFloat(Field.CppName.c_str(), &Value, 0.02f, 0.0f, 0.0f, "%.4f")) {
+                const DragLimits Limits = GetDragLimits(Field, 0.02f);
+                if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
                     AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
@@ -152,7 +181,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     Vector[0] = CurrentValue[0].get<f32>();
                     Vector[1] = CurrentValue[1].get<f32>();
                 }
-                if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), 0.05f)) {
+                const DragLimits Limits = GetDragLimits(Field, 0.05f);
+                if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
                     AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1]}, WriteError);
                 }
                 break;
@@ -166,8 +196,10 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
-                const bool Changed = IsColorField ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
-                                                  : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), 0.05f);
+                const DragLimits Limits = GetDragLimits(Field, 0.05f);
+                const bool Changed = IsColorField
+                    ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
+                    : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
                     AnyEdited |=
                         Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1], Vector[2]}, WriteError);
@@ -183,8 +215,10 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
-                const bool Changed = IsColorField ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
-                                                  : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), 0.05f);
+                const DragLimits Limits = GetDragLimits(Field, 0.05f);
+                const bool Changed = IsColorField
+                    ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
+                    : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
                     AnyEdited |= Field.WriteJson(
                         RawInstance,
@@ -1151,8 +1185,59 @@ struct DevToolsSession::ImplState {
                 }
                 ImGui::PopID();
             }
+            DrawMotionMatchingCosts(WorldRef);
         }
         ImGui::End();
+    }
+
+    // Last motion matching search of the selected entity: cost parts of the clip that kept playing and of the best
+    // other frame, so the feature that decided a jump (or kept the clip) is visible while tuning weights.
+    void DrawMotionMatchingCosts(const world::World& WorldRef) {
+        const nlohmann::json Inspect = RuntimePtr->GetAnimation().InspectEntity(WorldRef, SelectedEntity);
+        const nlohmann::json Motion = Inspect.value("motion_matching", nlohmann::json::object());
+        if (!Motion.value("active", false) || !Motion.contains("last_search")) {
+            return;
+        }
+        if (!ImGui::CollapsingHeader("Motion matching search", ImGuiTreeNodeFlags_DefaultOpen)) {
+            return;
+        }
+        ImGui::Text(
+            "Jumps %u, database frames %u",
+            Motion.value("jump_count", 0u),
+            Motion.value("database_frames", 0u)
+        );
+        const nlohmann::json& Search = Motion["last_search"];
+        f32 LargestTotal = 1e-6f;
+        for (const char* Which : {"current", "best"}) {
+            if (Search.contains(Which) && Search[Which].is_object()) {
+                LargestTotal = std::max(LargestTotal, Search[Which].value("total", 0.0f));
+            }
+        }
+        constexpr std::array<std::pair<const char*, const char*>, 6> Parts{{
+            {"foot_position", "Foot position"},
+            {"foot_velocity", "Foot velocity"},
+            {"hips_velocity", "Hips velocity"},
+            {"trajectory_position", "Trajectory position"},
+            {"trajectory_direction", "Trajectory direction"},
+            {"gait_mismatch", "Gait mismatch"},
+        }};
+        for (const auto& [Which, Label] : std::array<std::pair<const char*, const char*>, 2>{
+                 {{"current", "Playing clip"}, {"best", "Best other frame"}}
+             }) {
+            if (!Search.contains(Which) || !Search[Which].is_object()) {
+                ImGui::TextDisabled("%s: none", Label);
+                continue;
+            }
+            const nlohmann::json& Costs = Search[Which];
+            ImGui::Text("%s: %.3f", Label, Costs.value("total", 0.0f));
+            ImGui::PushID(Which);
+            for (const auto& [Key, PartLabel] : Parts) {
+                const f32 Value = Costs.value(Key, 0.0f);
+                const std::string Overlay = std::format("{} {:.3f}", PartLabel, Value);
+                ImGui::ProgressBar(std::clamp(Value / LargestTotal, 0.0f, 1.0f), ImVec2{-1.0f, 0.0f}, Overlay.c_str());
+            }
+            ImGui::PopID();
+        }
     }
 
     void DrawTuningWindow() {
@@ -1256,10 +1341,12 @@ struct DevToolsSession::ImplState {
 
                 RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
                     [&](world::EntityId CharacterEntity, const physics::CharacterControllerComponent& Character) {
+                        const std::string_view StateName = core::EnumName(Character.State);
                         ImGui::Text(
-                            "Character #%u : State=%s | HorizontalSpeed=%.2f m/s | Grounded=%s",
+                            "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
                             CharacterEntity.Index,
-                            physics::CharacterMovementStateToString(Character.State),
+                            static_cast<int>(StateName.size()),
+                            StateName.data(),
                             Character.HorizontalSpeedMps,
                             Character.IsGrounded ? "Yes" : "No"
                         );

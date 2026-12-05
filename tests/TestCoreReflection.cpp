@@ -233,7 +233,7 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
 }
 
 TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
-    const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_m2_vfs_test");
+    const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_vfs_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryDirectory, Ec);
     std::filesystem::create_directories(TemporaryDirectory, Ec);
@@ -309,4 +309,90 @@ TEST_CASE("Test temp paths are unique per test process and keep their stem and e
     REQUIRE(DirectoryPath.filename().string() == "plana_temp_path_test_" + plana::test::GetProcessTemporaryToken());
     REQUIRE_FALSE(plana::test::GetProcessTemporaryToken().empty());
     REQUIRE(plana::test::MakeUniqueTemporaryPath("plana_temp_path_test") == DirectoryPath);
+}
+
+namespace {
+
+struct RangeProbe {
+    float RadiusM = 0.5f;
+    float AngleDeg = 30.0f;
+    plana::core::Vec3 HalfExtentsM{1.0f, 1.0f, 1.0f};
+    int Count = 2;
+    float Free = 0.0f;
+};
+
+const plana::core::TypeDescriptor& DescribeRangeProbe() {
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RangeProbe>("RangeProbe")
+                                                              .Field("RadiusM", &RangeProbe::RadiusM)
+                                                              .Range(0.05, 2.0)
+                                                              .Step(0.01)
+                                                              .Field("AngleDeg", &RangeProbe::AngleDeg)
+                                                              .Range(0.0, 90.0)
+                                                              .Field("HalfExtentsM", &RangeProbe::HalfExtentsM)
+                                                              .AtLeast(0.0)
+                                                              .Field("Count", &RangeProbe::Count)
+                                                              .Range(1.0, 4.0)
+                                                              .Field("Free", &RangeProbe::Free)
+                                                              .Build();
+    return Descriptor;
+}
+
+}  // namespace
+
+TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the schema", "[core][reflection]") {
+    const plana::core::TypeDescriptor& Description = DescribeRangeProbe();
+    RangeProbe Probe{};
+    std::string Error;
+
+    // In range: accepted, including the bounds themselves.
+    REQUIRE(Description.PatchFromJson(&Probe, {{"radius_m", 2.0}, {"angle_deg", 0.0}, {"count", 4}}, Error));
+    CHECK(Probe.RadiusM == 2.0f);
+    CHECK(Probe.Count == 4);
+
+    // Out of range: rejected with the allowed range, and the patch leaves the instance unchanged.
+    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"angle_deg", 45.0}, {"radius_m", -0.3}}, Error));
+    CHECK(Error == "RangeProbe.radius_m: value -0.3 is out of range: allowed range is 0.05 to 2");
+    CHECK(Probe.AngleDeg == 0.0f);
+    CHECK(Probe.RadiusM == 2.0f);
+
+    // Vector fields check every component; one-sided limits say so.
+    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"half_extents_m", {1.0, -1.0, 1.0}}}, Error));
+    CHECK(Error == "RangeProbe.half_extents_m: value -1.0 is out of range: allowed values are 0 or more");
+    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"count", 5}}, Error));
+
+    // A direct WriteJson (the DevTools Inspector path) gets the same check.
+    const plana::core::FieldDescriptor* Angle = Description.FindField("angle_deg");
+    REQUIRE(Angle != nullptr);
+    CHECK_FALSE(Angle->WriteJson(&Probe, 120.0, Error));
+    CHECK(Angle->WriteJson(&Probe, 60.0, Error));
+    CHECK(Probe.AngleDeg == 60.0f);
+
+    // Fields without a range accept anything their type accepts.
+    CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}, Error));
+
+    const nlohmann::json Schema = Description.BuildJsonSchema();
+    CHECK(Schema["properties"]["radius_m"]["minimum"] == 0.05);
+    CHECK(Schema["properties"]["radius_m"]["maximum"] == 2.0);
+    CHECK(Schema["properties"]["radius_m"]["x_step"] == 0.01);
+    CHECK(Schema["properties"]["half_extents_m"]["items"]["minimum"] == 0.0);
+    CHECK_FALSE(Schema["properties"]["half_extents_m"]["items"].contains("maximum"));
+    CHECK_FALSE(Schema["properties"]["free"].contains("minimum"));
+    CHECK_FALSE(Schema["properties"]["free"].contains("x_step"));
+}
+
+TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflection]") {
+    // A few fields agents often tune: the schema an agent reads carries the limits.
+    const nlohmann::json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
+    CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);
+    CHECK(Light["properties"]["intensity_lm"]["minimum"] == 0.0);
+    const nlohmann::json Camera = plana::world::CameraComponent::DescribeType().BuildJsonSchema();
+    CHECK(Camera["properties"]["fov_y_degrees"]["minimum"] == 1.0);
+    CHECK(Camera["properties"]["fov_y_degrees"]["maximum"] == 179.0);
+
+    plana::world::SpotLightComponent Spot{};
+    std::string Error;
+    CHECK_FALSE(
+        plana::world::SpotLightComponent::DescribeType().PatchFromJson(&Spot, {{"outer_cone_deg", 120.0}}, Error)
+    );
+    CHECK(Error.find("allowed range is 0 to 90") != std::string::npos);
 }
