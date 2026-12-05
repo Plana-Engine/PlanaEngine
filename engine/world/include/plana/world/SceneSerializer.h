@@ -19,7 +19,10 @@ public:
     // camera are rejected as no longer supported.
     // v3 (2026-12-03): physical light units (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3). v1/v2 scenes
     // still load when they hold no light or Environment; others are rejected as no longer supported.
-    static constexpr int CurrentSchemaVersion = 3;
+    // v4 (2026-12-05): a child's Transform position / rotation / scale are relative to its parent; local_offset and
+    // local_rotation are gone, and the world pose is the runtime-only GlobalTransform. v3 scenes still load when no
+    // entity has a parent; others are rejected with a pointer to scripts/migrate_scenes.py.
+    static constexpr int CurrentSchemaVersion = 4;
     static constexpr int MinCameraFreeSchemaVersion = 1;
 
     [[nodiscard]] static nlohmann::json SaveToJson(const World& SourceWorld);

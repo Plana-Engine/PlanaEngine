@@ -78,6 +78,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             "Animator",
             "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
         )
+            .MarkRootOnly()
             .EnumField(
                 "Mode",
                 &AnimatorComponent::Mode,
@@ -465,6 +466,7 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
             "SocketAttachment",
             "Binds entity Transform to a named Bone Socket on a humanoid"
         )
+            .MarkRootOnly()
             .Field(
                 "Enabled",
                 &SocketAttachmentComponent::Enabled,

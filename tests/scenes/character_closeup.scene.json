@@ -1,6 +1,6 @@
 {
   "scene_name": "character_closeup",
-  "schema_version": 3,
+  "schema_version": 4,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -21,8 +21,6 @@
           "sensor_height_mm": 24.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.2, 1.38, 0.72],
           "rotation": [-0.1254382, -0.0043336, 0.9915004, -0.0342541],
@@ -70,8 +68,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -95,8 +91,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.5, -1.6],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -120,8 +114,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.42, 0.48, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -144,8 +136,6 @@
           "visible": true
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.42, 1.43, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -193,8 +183,6 @@
           "wind_scale": 1.0
         },
         "Transform": {
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.38, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],

@@ -216,6 +216,7 @@ const core::TypeDescriptor& VehicleComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<VehicleComponent>("Vehicle", "4-wheel Jolt vehicle physics constraint & wheel telemetry.")
+            .MarkRootOnly()
             .Field("Enabled", &VehicleComponent::Enabled)
             .Field("TuningProfile", &VehicleComponent::TuningProfile)
             .Field("ThrottleInput", &VehicleComponent::ThrottleInput)
@@ -240,6 +241,7 @@ const core::TypeDescriptor& VehicleWheelVisualComponent::DescribeType() {
             "VehicleWheelVisual",
             "Synchronizes a visual wheel mesh entity with a simulated Jolt wheel."
         )
+            .MarkRootOnly()
             .Field(
                 "Vehicle",
                 &VehicleWheelVisualComponent::Vehicle,

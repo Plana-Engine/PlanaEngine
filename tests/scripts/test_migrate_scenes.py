@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
-backup, current scenes stay untouched, and asset keys gain their content root (scenes and scene generators)."""
+backup, current scenes stay untouched, asset keys gain their content root (scenes and scene generators), and parented
+transforms become relative to the parent (schema_version 4)."""
 
 import json
 import os
@@ -89,6 +90,61 @@ class MigrateScenesTest(unittest.TestCase):
                 'MESH = {\r\n    "mesh_asset_path": "engine://models/wuwa_chisa",\r\n'
                 "    \"clip_path\": 'engine://motions/zamza_dance',\r\n}\r\n",
             )
+
+    def test_makes_child_transforms_relative_to_the_parent(self):
+        zero = "00000000-0000-0000-0000-000000000000"
+        parent = "00000000-0000-4000-8000-000000000001"
+        root_transform = {
+            "local_offset": [0.0, 0.0, 0.0],
+            "local_rotation": [1.0, 0.0, 0.0, 0.0],
+            "parent_uuid": zero,
+            "position": [10.0, 0.0, 0.0],
+            "rotation": [0.7071068, 0.0, 0.7071068, 0.0],
+            "scale": [2.0, 4.0, 1.0],
+        }
+        child_transform = {
+            "local_offset": [0.0, 1.0, 0.5],
+            "local_rotation": [0.9659258, 0.2588190, 0.0, 0.0],
+            "parent_uuid": parent,
+            "position": [10.5, 4.0, 0.0],
+            "rotation": [0.683, 0.183, 0.683, -0.183],
+            "scale": [1.0, 2.0, 3.0],
+        }
+        scene = {
+            "schema_version": 3,
+            "entities": [
+                {"uuid": parent, "components": {"Transform": root_transform}},
+                {"uuid": "00000000-0000-4000-8000-000000000002", "components": {"Transform": child_transform}},
+            ],
+        }
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["schema_version"], 4)
+        root, child = (entity["components"]["Transform"] for entity in scene["entities"])
+        self.assertEqual(
+            root,
+            {
+                "parent_uuid": zero,
+                "position": [10.0, 0.0, 0.0],
+                "rotation": [0.7071068, 0.0, 0.7071068, 0.0],
+                "scale": [2.0, 4.0, 1.0],
+            },
+        )
+        # Position and rotation were already parent-relative in local_offset / local_rotation; the scale was a world
+        # scale, so it is divided by the parent's.
+        self.assertEqual(
+            child,
+            {
+                "parent_uuid": parent,
+                "position": [0.0, 1.0, 0.5],
+                "rotation": [0.9659258, 0.258819, 0.0, 0.0],
+                "scale": [0.5, 0.5, 3.0],
+            },
+        )
+        before = json.dumps(scene, sort_keys=True)
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
 
 if __name__ == "__main__":

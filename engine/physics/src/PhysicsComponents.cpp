@@ -9,6 +9,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
+            .MarkRootOnly()
             .EnumField(
                 "MotionKind",
                 &RigidBodyComponent::MotionKind,
@@ -108,6 +109,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             "Collider",
             "Collision shape, SurfaceType material tag, and trigger sensor settings"
         )
+            .MarkRootOnly()
             .EnumField("Shape", &ColliderComponent::Shape, core::FieldFlags::Default, "Geometric collision shape")
             .Field(
                 "HalfExtents",

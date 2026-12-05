@@ -99,6 +99,31 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
             }
         }
     }
+    // Schema v4 stores a child's Transform relative to its parent (v3 stored world values plus local_offset /
+    // local_rotation). A v3 scene without parents means the same in v4; one with parents needs the migrator.
+    if (Version < 4) {
+        for (const nlohmann::json& EntryJson : RootJson["entities"]) {
+            if (!EntryJson.is_object() || !EntryJson.contains("components") || !EntryJson["components"].is_object() ||
+                !EntryJson["components"].contains("Transform") || !EntryJson["components"]["Transform"].is_object()) {
+                continue;
+            }
+            const nlohmann::json& Transform = EntryJson["components"]["Transform"];
+            core::Uuid Parent{};
+            const bool HasParent = Transform.contains("parent_uuid") && Transform["parent_uuid"].is_string() &&
+                core::Uuid::TryParse(Transform["parent_uuid"].get_ref<const std::string&>(), Parent) &&
+                Parent.IsValid();
+            if (HasParent || Transform.contains("local_offset") || Transform.contains("local_rotation")) {
+                OutError = std::format(
+                    "scene schema_version {} stores parented transforms as world values plus local_offset / "
+                    "local_rotation; run python scripts/migrate_scenes.py <scene file> to convert it to schema_version "
+                    "{} (Transform relative to the parent)",
+                    Version,
+                    SceneSerializer::CurrentSchemaVersion
+                );
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -237,6 +262,32 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
     }
 
+    // Parents: a root-only component (physics body, socket, camera rig...) cannot have one, and a chain must end
+    // within World::MaxTransformParentDepth without a cycle. A parent nobody has only warns (below).
+    std::string HierarchyError;
+    Staging.EachDeterministic<TransformComponent>([&](EntityId Entity, const TransformComponent& Transform) {
+        if (!HierarchyError.empty() || !Transform.ParentUuid.IsValid()) {
+            return;
+        }
+        if (const std::string RootOnly = Staging.FindRootOnlyComponent(Entity); !RootOnly.empty()) {
+            HierarchyError = std::format(
+                "entity {} has parent_uuid but its {} component only works on an entity without a parent",
+                Staging.GetUuid(Entity).ToString(),
+                RootOnly
+            );
+            return;
+        }
+        std::string ParentError;
+        if (Staging.FindEntityByUuid(Transform.ParentUuid).IsValid() &&
+            !Staging.ValidateParent(Entity, Transform.ParentUuid, ParentError)) {
+            HierarchyError = std::format("entity {}: {}", Staging.GetUuid(Entity).ToString(), ParentError);
+        }
+    });
+    if (!HierarchyError.empty()) {
+        OutError = HierarchyError;
+        return false;
+    }
+
     // Commit validated scene into TargetWorld.
     TargetWorld.Clear();
     TargetWorld.SetSceneName(Header.SceneName);
@@ -260,7 +311,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable);
     }
-    // A parent_uuid nobody has is silently ignored by SyncTransforms (the child keeps its stored position), so say so.
+    // A parent_uuid nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
     TargetWorld.EachDeterministic<TransformComponent>(
         [&TargetWorld](EntityId Entity, const TransformComponent& Transform) {
             if (Transform.ParentUuid.IsValid() && !TargetWorld.FindEntityByUuid(Transform.ParentUuid).IsValid()) {
@@ -417,10 +468,8 @@ bool SceneSerializer::HotReloadFromJson(
                 continue;
             }
             if (!Components->contains(Description->Name)) {
-                IComponentPool* Pool = TargetWorld.FindPoolByName(Description->Name);
-                if (Pool != nullptr) {
-                    (void)Pool->Remove(Entity);
-                }
+                std::string RemoveError;
+                (void)TargetWorld.RemoveEntityComponentsByName(Entity, {Description->Name}, RemoveError);
             }
         }
     }

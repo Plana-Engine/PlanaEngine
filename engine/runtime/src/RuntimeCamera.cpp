@@ -20,7 +20,7 @@
 namespace plana::runtime {
 
 bool Runtime::ComputeCameraFocusTargetDistance(
-    const world::TransformComponent& CameraTransform,
+    const world::GlobalTransformComponent& CameraTransform,
     const world::CameraComponent& Camera,
     f32& OutDistanceM
 ) const {
@@ -31,7 +31,7 @@ bool Runtime::ComputeCameraFocusTargetDistance(
     if (!Self->ActiveWorld.IsAlive(Target)) {
         return false;
     }
-    const auto* TargetTransform = Self->ActiveWorld.TryGet<world::TransformComponent>(Target);
+    const auto* TargetTransform = Self->ActiveWorld.TryGet<world::GlobalTransformComponent>(Target);
     if (TargetTransform == nullptr) {
         return false;
     }
@@ -66,8 +66,10 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 }
 
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, const world::TransformComponent& Transform, world::CameraComponent& Camera) {
+    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::GlobalTransformComponent& Transform,
+            world::CameraComponent& Camera) {
             f32 Desired = std::max(0.05f, Camera.FocusDistanceM);
             if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
                 (void)ComputeCameraFocusTargetDistance(Transform, Camera, Desired);
@@ -136,9 +138,6 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
                 const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
                 Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
-                if (Transform.ParentUuid.IsValid()) {
-                    Transform.LocalRotation = Transform.Rotation;
-                }
             }
 
             if (HasMove) {
@@ -152,9 +151,6 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                 if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
                     LocalDirection = glm::normalize(LocalDirection);
                     const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSec));
-                    if (Transform.ParentUuid.IsValid()) {
-                        Transform.LocalOffset += StepDelta;
-                    }
                     Transform.Position = Transform.Position.Translated(StepDelta);
                 }
             }

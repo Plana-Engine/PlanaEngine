@@ -37,7 +37,7 @@ class World;
 class SceneEditSet;
 class TuningStore;
 class TuningDomainRegistry;
-struct TransformComponent;
+struct GlobalTransformComponent;
 struct CameraComponent;
 }  // namespace plana::world
 
@@ -420,7 +420,7 @@ private:
     void UpdateMouseLock(platform::InputFrame& Input);
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
-        const world::TransformComponent& CameraTransform,
+        const world::GlobalTransformComponent& CameraTransform,
         const world::CameraComponent& Camera,
         f32& OutDistanceM
     ) const;

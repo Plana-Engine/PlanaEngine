@@ -141,6 +141,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             "ThirdPersonCamera",
             "3rd-person spring-arm orbit & profile-blending chase camera controller."
         )
+            .MarkRootOnly()
             .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
             .Field(
                 "Target",
@@ -183,6 +184,7 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             "FirstPersonCamera",
             "First-person camera at the target character's eyes, turned by the look input."
         )
+            .MarkRootOnly()
             .Field("Enabled", &FirstPersonCameraComponent::Enabled)
             .Field(
                 "Target",
