@@ -242,7 +242,7 @@ flowchart TD
   7. 시선 IK와 손 IK(`ApplyLookAtAndHandIk`).
   8. SpringBone 흔들림(`StepItemSpringBones`), 모프·표정(`EvaluateMorphsAndExpressions`).
 - **애니메이션에서 X를 바꾸려면** `[완료]`:
-  - 이동 속도·캡슐: `content/config/character_tuning.json` (`ground_turn_friction_per_sec`: 방향을 바꿀 때 속도를 유지한 채 속도 벡터만 입력 쪽으로 돌림, 언리얼의 지면 마찰과 같은 방식, 0이면 꺼짐). 블렌드 공간 클립·상태·모션 매칭 설정: `content/config/humanoid_locomotion.animgraph.json`.
+  - 이동 속도·캡슐: `content/config/character_tuning.json` (`ground_turn_friction_per_sec`: 방향을 바꿀 때 속도를 유지한 채 속도 벡터만 입력 쪽으로 돌림(약 100°까지, 반대 방향은 감속 후 재가속), 0이면 꺼짐). 블렌드 공간 클립·상태·모션 매칭 설정: `content/config/humanoid_locomotion.animgraph.json`.
   - 새 상태 추가: 그래프 프로필 `states`에 이름을 넣고 `Animator.LocomotionState = CustomState`, `CustomStateName`으로 재생합니다. 코드 수정은 필요 없습니다.
   - 기울이기·앉기·착지·보폭·발 고정 수치: 각 컴포넌트 필드(`LocomotionAdjustment.h`), 계산은 `engine/anim/src/LocomotionAdjustment.cpp`.
   - 전환 부드러움: `Animator.TransitionHalfLifeSec`(0이면 즉시), 계산은 `engine/anim/src/Inertialization.cpp`.
