@@ -1047,7 +1047,6 @@ bool AgentDispatcher::HandleEntitySpawn(
     if (UndoJournal != nullptr) {
         UndoJournal->AfterEntitySpawned(WorldRef, Created);
     }
-    TargetRuntime.SetSceneMode(render::DemoSceneKind::WorldScene);
     PLANA_LOG_INFO(
         "Agent",
         "Spawned entity '{}' (uuid={}, alive={})",
@@ -2437,7 +2436,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "render_capture",
             .RpcMethod = "render.capture",
             .Kind = AgentToolKind::Control,
-            .Description = "Render current WorldScene offscreen, save PNG, and optionally run Golden Image "
+            .Description = "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
                            "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
                            "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
@@ -2592,7 +2591,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .McpName = "scene_clear",
             .RpcMethod = "scene.clear",
             .Kind = AgentToolKind::Control,
-            .Description = "Clear all entities and switch to an empty WorldScene",
+            .Description = "Clear all entities and switch to an empty scene",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"scene_name", {{"type", "string"}}}}},

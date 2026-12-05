@@ -245,7 +245,6 @@ struct SolverHarness {
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;

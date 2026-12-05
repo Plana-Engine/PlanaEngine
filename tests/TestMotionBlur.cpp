@@ -33,7 +33,6 @@ namespace {
 // gives it screen motion without moving the camera.
 [[nodiscard]] render::RenderScene MakeCubeScene(bool MotionBlur, f64 PreviousOffsetX) {
     render::RenderScene Scene{};
-    Scene.UsePbrPipeline = true;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -73,7 +72,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping motion blur test");
     }

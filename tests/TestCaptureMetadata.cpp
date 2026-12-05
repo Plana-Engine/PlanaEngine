@@ -86,7 +86,6 @@ struct CaptureSceneFixture {
         runtime::RuntimeConfig Config{};
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
-        Config.DemoScene = render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = (TemporaryRoot / "content").generic_string();
         Config.CaptureDirectory = (TemporaryRoot / "captures").generic_string();
         Config.InitialScenePath = "engine://scenes/capture.scene.json";

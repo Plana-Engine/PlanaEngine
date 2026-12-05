@@ -97,7 +97,6 @@ struct RuntimeConfig {
     GraphicsMode Graphics = GraphicsMode::Auto;
     bool EnableGpuValidation = true;
     bool EnableVSync = true;
-    render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
     platform::WindowDescription Window{};
     f64 FixedTimestepSec = 1.0 / 60.0;
     u64 RandomSeed = DefaultRandomSeed;
@@ -209,9 +208,6 @@ public:
     void UnregisterStageCallback(FrameStage Stage, u64 CallbackId);
     u64 RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
     void UnregisterFrameBoundaryHook(u64 HookId);
-
-    void SetSceneMode(render::DemoSceneKind Kind) noexcept;
-    [[nodiscard]] render::DemoSceneKind GetSceneMode() const noexcept;
 
     void SetFreeCameraEnabled(bool Enabled) noexcept;
 

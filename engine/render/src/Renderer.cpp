@@ -49,14 +49,6 @@ bool Renderer::Initialize(const RendererConfig& Config) {
     }
 
     // Create shared samplers BEFORE target creation so Bindless target registrations succeed.
-    Impl->NearestRepeatSampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = false,
-            .LinearMipFilter = false,
-            .AddressClamp = false,
-            .DebugName = "NearestRepeatSampler",
-        }
-    );
     Impl->MaterialAnisotropySampler = Impl->RhiDevice.CreateSampler(
         rhi::SamplerDescription{
             .LinearFilter = true,
@@ -238,7 +230,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
 
     const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
     if (ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (Common.slang)");
+        PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (PbrCommon.slang)");
         Shutdown();
         return false;
     }
@@ -254,122 +246,13 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Upload the unlit demo resources: static triangle, procedural geometry atlas, checker texture and palette
-    const std::array<TriangleVertex, 3> TriangleVertices = {{
-        {.Position = {-0.62f, -0.55f, 0.0f}, .Color = {0.98f, 0.25f, 0.32f}},
-        {.Position = {0.62f, -0.55f, 0.0f}, .Color = {0.22f, 0.92f, 0.48f}},
-        {.Position = {0.00f, 0.62f, 0.0f}, .Color = {0.28f, 0.52f, 0.98f}},
-    }};
-    Impl->TriangleVertexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = sizeof(TriangleVertices),
-            .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "TriangleVertexBuffer",
-        }
-    );
-    if (!Impl->RhiDevice
-             .UploadBufferData(Impl->TriangleVertexBuffer, TriangleVertices.data(), sizeof(TriangleVertices))) {
-        Shutdown();
-        return false;
-    }
-
-    Impl->GeometryAtlas = BuildProceduralGeometryAtlas();
-    Impl->MeshVertexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex),
-            .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "ProceduralMeshVertexBuffer",
-        }
-    );
-    Impl->MeshIndexBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = Impl->GeometryAtlas.Indices.size() * sizeof(u32),
-            .Usage = rhi::BufferUsage::Index | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "ProceduralMeshIndexBuffer",
-        }
-    );
-    if (!Impl->RhiDevice.UploadBufferData(
-            Impl->MeshVertexBuffer,
-            Impl->GeometryAtlas.Vertices.data(),
-            Impl->GeometryAtlas.Vertices.size() * sizeof(StaticMeshVertex)
-        ) ||
-        !Impl->RhiDevice.UploadBufferData(
-            Impl->MeshIndexBuffer,
-            Impl->GeometryAtlas.Indices.data(),
-            Impl->GeometryAtlas.Indices.size() * sizeof(u32)
-        )) {
-        Shutdown();
-        return false;
-    }
-
-    constexpr u32 CheckerDimension = 64;
-    std::vector<u8> CheckerPixels(static_cast<usize>(CheckerDimension) * CheckerDimension * 4ULL, 255u);
-    for (u32 Py = 0; Py < CheckerDimension; ++Py) {
-        for (u32 Px = 0; Px < CheckerDimension; ++Px) {
-            const bool Bright = (((Px / 8u) + (Py / 8u)) % 2u) == 0u;
-            const u8 Value = Bright ? 255u : 196u;
-            const usize Base = (static_cast<usize>(Py) * CheckerDimension + Px) * 4ULL;
-            CheckerPixels[Base + 0] = Value;
-            CheckerPixels[Base + 1] = Value;
-            CheckerPixels[Base + 2] = Value;
-            CheckerPixels[Base + 3] = 255u;
-        }
-    }
-    Impl->CheckerTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = CheckerDimension,
-            .Height = CheckerDimension,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = "BindlessCheckerTexture",
-        }
-    );
-    if (!Impl->RhiDevice.UploadTextureData(
-            Impl->CheckerTexture,
-            CheckerPixels.data(),
-            CheckerPixels.size(),
-            rhi::ResourceState::ShaderRead
-        )) {
-        Shutdown();
-        return false;
-    }
-    Impl->CheckerBindlessIndex =
-        Impl->RhiDevice.RegisterBindlessTexture(Impl->CheckerTexture, Impl->NearestRepeatSampler);
-
-    const std::array<core::Vec4, 4> Palette = {{
-        {1.0f, 1.0f, 1.0f, 1.0f},
-        {0.95f, 0.95f, 1.0f, 1.0f},
-        {1.0f, 0.95f, 0.90f, 1.0f},
-        {0.90f, 1.0f, 0.95f, 1.0f},
-    }};
-    Impl->PaletteStorageBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = sizeof(Palette),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "BindlessPaletteBuffer",
-        }
-    );
-    if (!Impl->RhiDevice.UploadBufferData(Impl->PaletteStorageBuffer, Palette.data(), sizeof(Palette))) {
-        Shutdown();
-        return false;
-    }
-    Impl->PaletteBindlessIndex = Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->PaletteStorageBuffer);
-
-    SyncDemoScene(0, 0, 1.0 / 60.0);
     Impl->Initialized = true;
     PLANA_LOG_INFO(
         "Renderer",
-        "Initialized Renderer ({}x{}, swapchain={}, scene={})",
+        "Initialized Renderer ({}x{}, swapchain={})",
         Impl->TargetWidth,
         Impl->TargetHeight,
-        Config.EnableSwapchain,
-        Config.DemoScene == DemoSceneKind::Triangle
-            ? "Triangle"
-            : (Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube" : "WorldScene")
+        Config.EnableSwapchain
     );
     return true;
 }
@@ -499,59 +382,7 @@ const GpuAssetCache& Renderer::GetGpuAssetCache() const noexcept {
     return Impl->AssetCache;
 }
 
-void Renderer::SetDemoScene(DemoSceneKind Kind) noexcept {
-    Impl->Config.DemoScene = Kind;
-}
-
-void Renderer::SyncDemoScene(u64 FrameIndex, u64 SimTick, f64 FixedDeltaSec) {
-    if (Impl->Config.DemoScene == DemoSceneKind::WorldScene) {
-        Impl->ActiveScene.FrameIndex = FrameIndex;
-        Impl->ActiveScene.SimTick = SimTick;
-        return;
-    }
-
-    RenderScene Scene{};
-    Scene.FrameIndex = FrameIndex;
-    Scene.SimTick = SimTick;
-    Scene.DeltaSec = static_cast<f32>(FixedDeltaSec);
-    Scene.UsePbrPipeline = false;
-    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.55, 3.45};
-    Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.41f, -1.0f});
-    Scene.Camera.Up = core::Vec3{0.0f, 1.0f, 0.0f};
-    Scene.Camera.FovYRadians = glm::radians(50.0f);
-    Scene.Camera.AspectRatio = (Impl->TargetHeight > 0)
-        ? (static_cast<f32>(Impl->TargetWidth) / static_cast<f32>(Impl->TargetHeight))
-        : (16.0f / 9.0f);
-
-    const f32 TimeSec = static_cast<f32>(static_cast<f64>(SimTick) * FixedDeltaSec);
-    const f32 YawAngle = 0.62f + TimeSec * 1.15f;
-    const f32 PitchAngle = 0.34f + 0.18f * std::sin(TimeSec * 0.9f);
-
-    RenderObject CubeObject{};
-    CubeObject.MeshKind = RenderMeshKind::DemoCube;
-    CubeObject.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
-    CubeObject.Rotation = glm::angleAxis(YawAngle, core::Vec3{0.0f, 1.0f, 0.0f}) *
-        glm::angleAxis(PitchAngle, core::Vec3{1.0f, 0.0f, 0.0f});
-    CubeObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
-    if (SimTick > 0) {
-        const f32 PreviousTimeSec = static_cast<f32>(static_cast<f64>(SimTick - 1ULL) * FixedDeltaSec);
-        const f32 PreviousYaw = 0.62f + PreviousTimeSec * 1.15f;
-        const f32 PreviousPitch = 0.34f + 0.18f * std::sin(PreviousTimeSec * 0.9f);
-        CubeObject.PreviousWorldPosition = CubeObject.WorldPosition;
-        CubeObject.PreviousRotation = glm::angleAxis(PreviousYaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
-            glm::angleAxis(PreviousPitch, core::Vec3{1.0f, 0.0f, 0.0f});
-        CubeObject.PreviousScale = CubeObject.Scale;
-        CubeObject.HasPreviousTransform = true;
-    }
-    CubeObject.TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-    CubeObject.UseBindlessChecker = true;
-    Scene.Objects.push_back(CubeObject);
-
-    Impl->ActiveScene = std::move(Scene);
-}
-
 void Renderer::SetRenderScene(RenderScene Scene) {
-    Impl->Config.DemoScene = DemoSceneKind::WorldScene;
     const u32 ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
     const u32 ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
@@ -626,8 +457,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
     ImplState::FrameState F{};
     bool& DoCapture = F.DoCapture;
-    DemoSceneKind& Mode = F.Mode;
-    bool& UsePbr = F.UsePbr;
     bool& HasDebugLines = F.HasDebugLines;
     bool& HasOverlay = F.HasOverlay;
     core::Vec3& SafeSun = F.SafeSun;
@@ -665,8 +494,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RenderGraphTextureHandle& RenderGraphDofColor = F.RenderGraphDofColor;
     RenderGraphTextureHandle& RenderGraphMotionBlurColor = F.RenderGraphMotionBlurColor;
     DoCapture = CaptureFrame || Impl->Config.EnableReadback;
-    Mode = Impl->Config.DemoScene;
-    UsePbr = (Mode != DemoSceneKind::Triangle) && Impl->ActiveScene.UsePbrPipeline;
 
     // 1. Handle swapchain or DevTools docked viewport resizing BEFORE BeginFrame.
     if (Impl->RhiDevice.HasSwapchain()) {
@@ -715,33 +542,8 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     RunScreenOcclusion = false;
     ToonConfig = Impl->ActiveScene.Toon;
 
-    if (UsePbr) {
-        if (!Impl->PreparePbrFrame(F)) {
-            return false;
-        }
-    } else if (Mode != DemoSceneKind::Triangle && Impl->SelectedEntityId != 0ULL) {
-        for (const RenderObject& Object : Impl->ActiveScene.Objects) {
-            if (Object.EntityId != Impl->SelectedEntityId) {
-                continue;
-            }
-            const GpuSubmeshDrawSlice ProceduralSlice =
-                Impl->AssetCache.GetProceduralSlice(Object.MeshKind, Object.UseBindlessChecker);
-            if (ProceduralSlice.IndexCount == 0u) {
-                continue;
-            }
-            SelectedDraws.push_back(
-                SelectedOutlineDrawItem{
-                    .CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(Impl->ActiveScene.Camera.WorldOrigin),
-                    .FirstIndex = ProceduralSlice.FirstIndex,
-                    .IndexCount = ProceduralSlice.IndexCount,
-                    .BaseVertex = ProceduralSlice.BaseVertex,
-                    .MaterialIndex = ProceduralSlice.MaterialIndex,
-                    .UvScale = Object.UvScale,
-                    .TintAlpha = Object.TintColor.w,
-                    .UseMaterialAlphaMask = false,
-                }
-            );
-        }
+    if (!Impl->PreparePbrFrame(F)) {
+        return false;
     }
 
     // 5. Begin RHI Command Recording (waits on InFlightFence for CurrentFrameSlot!)
@@ -776,17 +578,15 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     ActiveCascadeCount = 0;
     UnjitteredViewProj = Camera.ComputeCameraRelativeViewProj();
 
-    if (UsePbr && !Impl->UploadPbrFrameData(F)) {
+    if (!Impl->UploadPbrFrameData(F)) {
         return false;
     }
 
     Impl->LastStats = RenderFrameStats{};
-    if (UsePbr) {
-        Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
-        Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
-        Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
-        Impl->LastStats.AverageLightsPerCluster = Impl->LastClusterStats.AverageLightsPerNonEmptyCluster;
-    }
+    Impl->LastStats.LocalLights = Impl->LastClusterStats.LightCount;
+    Impl->LastStats.LightClustersNonEmpty = Impl->LastClusterStats.NonEmptyClusters;
+    Impl->LastStats.MaxLightsPerCluster = Impl->LastClusterStats.MaxLightsPerCluster;
+    Impl->LastStats.AverageLightsPerCluster = Impl->LastClusterStats.AverageLightsPerNonEmptyCluster;
     Impl->Graph.Reset();
 
     RenderGraphSceneColor = Impl->Graph.ImportTexture("SceneColor", Impl->SceneColor, Impl->SceneColorState);
@@ -802,23 +602,19 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         : RenderGraphSceneDepth;
     HasSelectionOutline = !SelectedDraws.empty();
 
-    if (!UsePbr) {
-        Impl->AddUnlitDemoScenePasses(F);
-    } else {
-        Impl->ImportPbrResources(F);
-        Impl->AddCullPasses(F);
-        Impl->AddShadowPasses(F);
-        Impl->AddReflectionProbeCapturePasses(F);
-        Impl->AddPrepassAndOcclusionPasses(F);
-        Impl->AddOpaquePass(F);
-        Impl->AddOutlineAndSeeThroughPasses(F);
-        Impl->AddVolumetricFogPasses(F);
-        Impl->AddTransparentAndParticlePasses(F);
-        Impl->AddTaaAndDofPasses(F);
-        Impl->AddMotionBlurPass(F);
-        Impl->AddExposureAndBloomPasses(F);
-        Impl->AddToneMapPasses(F);
-    }
+    Impl->ImportPbrResources(F);
+    Impl->AddCullPasses(F);
+    Impl->AddShadowPasses(F);
+    Impl->AddReflectionProbeCapturePasses(F);
+    Impl->AddPrepassAndOcclusionPasses(F);
+    Impl->AddOpaquePass(F);
+    Impl->AddOutlineAndSeeThroughPasses(F);
+    Impl->AddVolumetricFogPasses(F);
+    Impl->AddTransparentAndParticlePasses(F);
+    Impl->AddTaaAndDofPasses(F);
+    Impl->AddMotionBlurPass(F);
+    Impl->AddExposureAndBloomPasses(F);
+    Impl->AddToneMapPasses(F);
 
     if (HasSelectionOutline) {
         Impl->AddSelectionOutlinePass(F);
@@ -1032,13 +828,8 @@ nlohmann::json Renderer::Inspect() const {
         {"viewport_width", GetViewportWidth()},
         {"viewport_height", GetViewportHeight()},
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
-        {"use_pbr_pipeline", Impl->ActiveScene.UsePbrPipeline},
         {"rendered_frames", Impl->RenderedFrames},
         {"camera_cuts", Impl->CameraCuts},
-        {"demo_scene",
-         Impl->Config.DemoScene == DemoSceneKind::Triangle
-             ? "Triangle"
-             : (Impl->Config.DemoScene == DemoSceneKind::RotatingCube ? "RotatingCube" : "WorldScene")},
         {"csm_splits_view_z", Impl->LastCascadeSplits},
         {"shadow_map_resolution", Impl->ShadowMapResolution},
         {"ibl_baked", !Impl->IblDirty && Impl->BrdfLutBaked},
@@ -1086,7 +877,6 @@ nlohmann::json Renderer::Inspect() const {
              {"spot_beams_enabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
              {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
              {"temporal_history", Impl->CpuFogParams.LightScales.w > 0.5f},
-             {"stable_froxels", (Impl->CpuFogParams.Flags & FogFlagStableFroxels) != 0u},
              {"max_distance_m", Impl->CpuFogParams.DepthParams.y},
          }},
         {"shader_hot_reload",
@@ -1145,8 +935,6 @@ nlohmann::json Renderer::Inspect() const {
          }},
         {"gpu_asset_cache", Impl->AssetCache.Inspect()},
         {"shader_compiler", Impl->Compiler.Inspect()},
-        {"lit_cube_vs_reflection", Impl->Shaders.CubeVsReflection.ToJson()},
-        {"lit_cube_fs_reflection", Impl->Shaders.CubeFsReflection.ToJson()},
         {"render_graph", Impl->Graph.Inspect()},
         {"rhi_device", Impl->RhiDevice.Inspect()},
     };

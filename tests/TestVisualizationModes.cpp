@@ -93,7 +93,6 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_local_lights.scene.json";

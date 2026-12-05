@@ -54,12 +54,6 @@ void AddSimulationAndCameraFields(core::TypeBuilder<EngineTuningParams>& Builder
 // Rendering & post-processing fields.
 void AddRenderFields(core::TypeBuilder<EngineTuningParams>& Builder) {
     Builder
-        .Field(
-            "EnablePbrPipeline",
-            &EngineTuningParams::EnablePbrPipeline,
-            core::FieldFlags::Default,
-            "Force HDR Bindless PBR + CSM + PostProcess pipeline even on primitive scenes"
-        )
         .EnumField(
             "ToneMapper",
             &EngineTuningParams::ToneMapper,

@@ -188,7 +188,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         REQUIRE((IsSphere || Object.MeshKind == plana::render::RenderMeshKind::Box));
         REQUIRE(Object.UseBindlessChecker == IsSphere);
     }
-    REQUIRE_FALSE(Extracted.UsePbrPipeline);
     const plana::core::Mat4 RelativeModel =
         Extracted.Objects[0].BuildCameraRelativeModelMatrix(Extracted.Camera.WorldOrigin);
     REQUIRE(std::abs(RelativeModel[3][0]) < 10.0f);
@@ -470,7 +469,6 @@ TEST_CASE(
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
         REQUIRE(Engine.Initialize(Config));
 
         plana::agent::AgentDispatcher Dispatcher(Engine);
@@ -601,7 +599,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     REQUIRE(Engine.Initialize(Config));
 
     const plana::world::World& RuntimeWorld = Engine.GetWorld();
@@ -762,7 +759,6 @@ TEST_CASE(
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.DemoScene = plana::render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = ContentRoot.generic_string();
     Config.EnableHotReload = false;
     REQUIRE(Engine.Initialize(Config));

@@ -19,9 +19,6 @@ struct CliOptions {
     runtime::GraphicsMode Graphics = runtime::GraphicsMode::Auto;
     bool EnableValidation = true;
     bool LaunchDevTools = false;
-    render::DemoSceneKind DemoScene = render::DemoSceneKind::RotatingCube;
-    bool SceneExplicit = false;
-    bool StartEmptyWorldScene = false;
     std::string SceneFilePath;
     std::string ContentRootDirectory;
     std::string CaptureDirectory;

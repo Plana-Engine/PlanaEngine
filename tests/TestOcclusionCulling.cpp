@@ -28,7 +28,6 @@ constexpr u32 HiddenBoxCount = 30u;
 // of small boxes behind it; one box in front of the wall stays visible.
 [[nodiscard]] render::RenderScene MakeWallScene(bool WithWall, bool OcclusionCulling) {
     render::RenderScene Scene{};
-    Scene.UsePbrPipeline = true;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -71,7 +70,6 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     Config.EnableValidation = true;
     Config.EnableSwapchain = false;
     Config.EnableReadback = true;
-    Config.DemoScene = render::DemoSceneKind::WorldScene;
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping occlusion culling test");
     }
