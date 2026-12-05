@@ -30,8 +30,6 @@ enum class CharacterMovementState : u8 {
     RecoveringFromRagdoll = 6,
 };
 
-[[nodiscard]] const char* CharacterMovementStateToString(CharacterMovementState State) noexcept;
-
 struct CharacterTuningParams {
     f32 CapsuleRadiusM = 0.35f;
     f32 StandingCapsuleHalfHeightM = 0.55f;

@@ -34,6 +34,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/devtools/SceneHandoff.h"
@@ -1340,10 +1341,12 @@ struct DevToolsSession::ImplState {
 
                 RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
                     [&](world::EntityId CharacterEntity, const physics::CharacterControllerComponent& Character) {
+                        const std::string_view StateName = core::EnumName(Character.State);
                         ImGui::Text(
-                            "Character #%u : State=%s | HorizontalSpeed=%.2f m/s | Grounded=%s",
+                            "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
                             CharacterEntity.Index,
-                            physics::CharacterMovementStateToString(Character.State),
+                            static_cast<int>(StateName.size()),
+                            StateName.data(),
                             Character.HorizontalSpeedMps,
                             Character.IsGrounded ? "Yes" : "No"
                         );

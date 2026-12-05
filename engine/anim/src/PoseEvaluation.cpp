@@ -1,4 +1,5 @@
 #include "AnimationEvaluation.h"
+#include "plana/core/EnumNames.h"
 
 namespace plana::anim {
 
@@ -109,7 +110,7 @@ void EvaluateAnimatedPose(
             const std::string FinishedName =
                 (Run.ActiveState == LocomotionAnimationState::CustomState && !Run.ActiveCustomStateName.empty())
                 ? Run.ActiveCustomStateName
-                : std::string(LocomotionAnimationStateToKey(Run.ActiveState));
+                : std::string(core::EnumName(Run.ActiveState));
             State.LocalNotifies.push_back(
                 AnimationNotifyEvent{
                     .Entity = Item.Entity,

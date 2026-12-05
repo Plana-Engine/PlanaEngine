@@ -27,7 +27,7 @@ set(_plana_module_dependencies
     "plana::agent|core platform rhi render world physics anim gameplay runtime"
     "plana::cooker_lib|core platform asset"
     "plana::devtools|core platform asset rhi render world physics anim gameplay runtime agent"
-    "plana::cli_lib|core platform rhi render gameplay runtime agent devtools"
+    "plana::cli_lib|core platform rhi render audio gameplay runtime agent devtools"
 )
 
 # Engine modules a target links (PRIVATE and PUBLIC), as canonical plana::<name>, existing targets only.

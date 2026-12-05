@@ -1,6 +1,7 @@
 #include "plana/anim/AnimationSystem.h"
 
 #include "AnimationEvaluation.h"
+#include "plana/core/EnumNames.h"
 
 namespace plana::anim {
 
@@ -553,7 +554,7 @@ void AnimationSystem::Step(
                 const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                         !Animator->CustomStateName.empty())
                     ? Animator->CustomStateName.c_str()
-                    : LocomotionAnimationStateToKey(Animator->LocomotionState);
+                    : core::EnumName(Animator->LocomotionState).data();
                 if (const auto StIt = Profile->StateClips.find(StateKey); StIt != Profile->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
@@ -652,7 +653,7 @@ void AnimationSystem::Step(
                     const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
                                             !Animator->CustomStateName.empty())
                         ? Animator->CustomStateName.c_str()
-                        : LocomotionAnimationStateToKey(Animator->LocomotionState);
+                        : core::EnumName(Animator->LocomotionState).data();
                     if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
                         StIt != Item.GraphProfile->StateClips.end()) {
                         ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
@@ -1146,7 +1147,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
     const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
-        Out["active_state"] = LocomotionAnimationStateToKey(Run->ActiveState);
+        Out["active_state"] = core::EnumName(Run->ActiveState);
         Out["active_custom_state"] = Run->ActiveCustomStateName;
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
