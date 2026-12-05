@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generates the M6 character close-up scene (VRoid heroine with SpringBone hair + the procedural toon_test_kit
+"""Generates the character close-up scene (VRoid heroine with SpringBone hair + the procedural toon_test_kit
 bust, TrackTarget focus with depth of field). General lighting comparisons use the look-dev scenes
 (scripts/build_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
 
 Written to tests/scenes/ (test-only, not listed by the launcher or DevTools).
 
-Usage: python scripts/build_m6_showcase_scenes.py
+Usage: python scripts/build_character_closeup_scene.py
 """
 
 import math
@@ -211,12 +211,12 @@ def build_scene(
     scene = {"schema_version": 3, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIR, f"{name}.scene.json")
     write_canonical(path, scene)
-    print(f"[build_m6_showcase_scenes] wrote {path}")
+    print(f"[build_character_closeup_scene] wrote {path}")
 
 
 def main():
     build_scene(
-        "m6_character_closeup",
+        "character_closeup",
         [-0.20, 1.38, 0.72],
         [-0.38, 1.33, 0.02],
         30.0,

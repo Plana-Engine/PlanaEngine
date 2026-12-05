@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the test-only stage timeline scene (tests/scenes/m8_stage_timeline) and its procedural test media.
+"""Generates the test-only stage timeline scene (tests/scenes/stage_timeline) and its procedural test media.
 
 A procedural night stage (CC0: only engine primitives) with the VRoid sample heroine at center stage, lit by
 more than 100 local lights: a truss of colored spot lights (the front ones cast shadows, all of them scatter
@@ -8,14 +8,14 @@ from one front spot. Volumetric haze uses the "stage_show" environment profile (
 the post-process profile "stage_show" adds Bloom + DoF.
 
 A Timeline entity plays, on the audio clock:
-  - content/motions/m8_stage_camera.vmd: a procedural VMD with four camera shots (three hard cuts) and moon light
-    color / direction keys. It is cooked at build time onto content/motions/m8_stage_rig.gltf, an empty MMD rig
-    (camera and light keys need no bones), into the clip "engine://motions/m8_stage_camera".
-  - content/audio/m8_stage_tone.wav: a procedural test tone (120 BPM clicks, one chord per camera shot), read and
+  - content/motions/stage_timeline_camera.vmd: a procedural VMD with four camera shots (three hard cuts) and moon light
+    color / direction keys. It is cooked at build time onto content/motions/stage_timeline_rig.gltf, an empty MMD rig
+    (camera and light keys need no bones), into the clip "engine://motions/stage_timeline_camera".
+  - content/audio/stage_timeline_tone.wav: a procedural test tone (120 BPM clicks, one chord per camera shot), read and
     decoded at runtime (8-bit mono 11025 Hz keeps it small in the repository).
-Everything is CC0 / generated here. The heroine keeps her idle; a dance needs an MMD model (Stage 1).
+Everything is CC0 / generated here. The heroine keeps her idle; a dance needs an MMD model.
 
-Usage: python scripts/build_m8_stage_scene.py
+Usage: python scripts/build_stage_timeline_scene.py
 """
 
 import json
@@ -25,7 +25,7 @@ import struct
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from build_m6_showcase_scenes import look_at_quat, primitive, transform  # noqa: E402
+from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
 
@@ -361,7 +361,7 @@ def light_key_bytes(frame, color, to_sun):
 
 def build_vmd():
     out = bytearray(b"Vocaloid Motion Data 0002".ljust(30, b"\0"))
-    out += b"m8_stage".ljust(20, b"\0")
+    out += b"stage_timeline".ljust(20, b"\0")
     out += struct.pack("<I", 0)  # Bone keys.
     out += struct.pack("<I", 0)  # Morph keys.
     cameras = []
@@ -399,7 +399,7 @@ def build_tone():
 
 
 def build_scene():
-    scene = {"schema_version": 3, "scene_name": "m8_stage_timeline", "entities": build_stage_entities()}
+    scene = {"schema_version": 3, "scene_name": "stage_timeline", "entities": build_stage_entities()}
     camera = next(entity for entity in scene["entities"] if entity["uuid"] == CAMERA_UUID)
     # The timeline owns this camera; the free-fly camera (tag FreeCamera) would fight it.
     camera["name"] = "TimelineCamera"
@@ -414,9 +414,9 @@ def build_scene():
             "tag": "Timeline",
             "components": {
                 "Timeline": {
-                    "clip_path": "engine://motions/m8_stage_camera",
+                    "clip_path": "engine://motions/stage_timeline_camera",
                     "camera_clip_path": "",
-                    "audio_path": "engine://audio/m8_stage_tone.wav",
+                    "audio_path": "engine://audio/stage_timeline_tone.wav",
                     "audio_offset_sec": 0.0,
                     "camera": CAMERA_UUID,
                     "light": MOON_UUID,
@@ -437,17 +437,17 @@ def write_bytes(path, data):
 
 
 def main():
-    write_bytes(os.path.join(CONTENT, "motions", "m8_stage_camera.vmd"), build_vmd())
+    write_bytes(os.path.join(CONTENT, "motions", "stage_timeline_camera.vmd"), build_vmd())
     rig = {
-        "asset": {"version": "2.0", "generator": "scripts/build_m8_stage_scene.py"},
+        "asset": {"version": "2.0", "generator": "scripts/build_stage_timeline_scene.py"},
         "extras": {"mmd": {"bones": [], "morphs": []}},
     }
     write_bytes(
-        os.path.join(CONTENT, "motions", "m8_stage_rig.gltf"),
+        os.path.join(CONTENT, "motions", "stage_timeline_rig.gltf"),
         (json.dumps(rig, indent=2, sort_keys=True) + "\n").encode("utf-8"),
     )
-    write_bytes(os.path.join(CONTENT, "audio", "m8_stage_tone.wav"), build_tone())
-    path = os.path.join(ROOT, "tests", "scenes", "m8_stage_timeline.scene.json")  # Test-only scene.
+    write_bytes(os.path.join(CONTENT, "audio", "stage_timeline_tone.wav"), build_tone())
+    path = os.path.join(ROOT, "tests", "scenes", "stage_timeline.scene.json")  # Test-only scene.
     write_canonical(path, build_scene())
     print(f"Wrote {os.path.relpath(path, ROOT)}")
 

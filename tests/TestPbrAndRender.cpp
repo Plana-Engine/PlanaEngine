@@ -28,9 +28,9 @@ std::filesystem::path GetContentDirectory() {
 
 }  // namespace
 
-TEST_CASE("M3 glTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[render][pbr][m3]") {
+TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[render][pbr]") {
     plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m3-pbr-test";
+    Config.InstanceName = "plana-pbr-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;

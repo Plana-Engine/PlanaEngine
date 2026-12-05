@@ -95,7 +95,7 @@ TEST_CASE(
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_local_lights.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
     Config.Window.Width = 192;
     Config.Window.Height = 128;
 

@@ -18,7 +18,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// Local light shadow atlas: tile allocation on the CPU, a shadowed spot (m7_spot_shadow) and a shadowed point light
+// Local light shadow atlas: tile allocation on the CPU, a shadowed spot (spot_shadow) and a shadowed point light
 // (point_shadow).
 
 namespace {
@@ -35,12 +35,12 @@ using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m7-spot-shadow";
+    Config.InstanceName = "plana-spot-shadow";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_spot_shadow.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;
@@ -62,7 +62,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render][lights][shadow][m7]") {
+TEST_CASE("Local shadow atlas tiles follow priority and never overlap", "[render][lights][shadow]") {
     CHECK(render::ChooseLocalShadowTileSize(3.0f, 2048u) == 512u);
     CHECK(render::ChooseLocalShadowTileSize(1.0f, 2048u) == 256u);
     CHECK(render::ChooseLocalShadowTileSize(0.1f, 2048u) == 128u);
@@ -186,7 +186,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     (void)test::SaveTestImage("point_shadow_before", Unshadowed);
     (void)test::SaveTestImage("point_shadow_after", Shadowed);
 
-    // Same framing and occluder as m7_spot_shadow; the point light hangs left of the box, so the floor right of the
+    // Same framing and occluder as spot_shadow; the point light hangs left of the box, so the floor right of the
     // box falls in its shadow (one cube face), and the floor in front of it stays lit (another face).
     const double InShadow = MeanLuma(Shadowed, 174, 130, 214, 137);
     const double Lit = MeanLuma(Unshadowed, 174, 130, 214, 137);
@@ -204,12 +204,12 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     Engine.Shutdown();
 }
 
-TEST_CASE("M7 spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow][m7]") {
+TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 spot shadow test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot shadow test");
     }
     Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;

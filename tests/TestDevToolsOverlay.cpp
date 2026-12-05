@@ -37,7 +37,7 @@ std::filesystem::path GetContentDirectory() {
 
 }  // namespace
 
-TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools][m3]") {
+TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -204,7 +204,7 @@ TEST_CASE("plana::devtools starts with a glyph font merged into the default UI f
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 }
 
-TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools][m3]") {
+TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one", "[devtools]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools-load-scene-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -377,7 +377,7 @@ TEST_CASE(
 
 #else
 
-TEST_CASE("plana::devtools excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[devtools][m3]") {
+TEST_CASE("plana::devtools excluded cleanly under PLANA_HEADLESS_ONLY=ON", "[devtools]") {
     SUCCEED("PLANA_HEADLESS_ONLY=ON excludes Dear ImGui and plana::devtools as required");
 }
 

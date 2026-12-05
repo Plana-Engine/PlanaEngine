@@ -22,7 +22,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// M7 W7: volumetric fog (froxels + height fog) and ray-marched spot beams on the m7_volumetric_beams scene.
+// Volumetric fog (froxels + height fog) and ray-marched spot beams on the volumetric_beams scene.
 
 namespace {
 
@@ -38,12 +38,12 @@ using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-m7-volumetrics";
+    Config.InstanceName = "plana-volumetrics";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_volumetric_beams.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;
@@ -83,7 +83,7 @@ struct Regions {
     };
 }
 
-// M8 R1: mean absolute 4-neighbor Laplacian of luma (0..1) over a pixel rectangle: the per-pixel speckle a dithered
+// Mean absolute 4-neighbor Laplacian of luma (0..1) over a pixel rectangle: the per-pixel speckle a dithered
 // beam leaves after TAA. Smooth gradients and soft shadow edges contribute little.
 [[nodiscard]] double HighFrequencyNoise(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
     const auto Luma = [&](u32 X, u32 Y) {
@@ -103,7 +103,7 @@ struct Regions {
     return (Count > 0u) ? (Sum / static_cast<double>(Count)) : 0.0;
 }
 
-// M8 W0: light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
+// Light step harness. Holds the camera still, lets the fog history settle, multiplies every spot light's
 // intensity by IntensityScale between two rendered frames, and records the beam-region luma of each rendered frame
 // after the step. R2 (fog history clamp) asserts FramesTo95Percent <= 2.
 struct LightStepResponse {
@@ -147,7 +147,7 @@ struct LightStepResponse {
 
 }  // namespace
 
-TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volumetrics][m7]") {
+TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volumetrics]") {
     runtime::EnvironmentLookParams Params{};
     std::string Error;
     CHECK(runtime::EnvironmentLookParams::Validate(Params, Error));
@@ -177,12 +177,12 @@ TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volume
     }
 }
 
-TEST_CASE("M7 volumetrics: haze shows spot beams and leaves the dark sky dark", "[render][volumetrics][m7]") {
+TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 volumetrics test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
     Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
@@ -273,13 +273,13 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     Engine.Shutdown();
 }
 
-TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]") {
-    const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / "m7_volumetric_beams_320x240.png";
+TEST_CASE("Volumetric beam golden image", "[render][volumetrics][golden]") {
+    const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / "volumetric_beams_320x240.png";
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M7 volumetric golden");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetric golden");
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     render::ImageRgba8 Captured{};
@@ -298,7 +298,7 @@ TEST_CASE("M7 volumetric beam golden image", "[render][volumetrics][golden][m7]"
     Engine.Shutdown();
 }
 
-TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render][volumetrics][m8]") {
+TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     struct StepCase {
@@ -316,7 +316,7 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
         DYNAMIC_SECTION("Profile " << Case.Profile << " x" << Case.Scale) {
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeConfig())) {
-                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 light step harness");
+                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
             Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
                 Params.AutoExposureEnabled = false;
@@ -337,7 +337,7 @@ TEST_CASE("M8 volumetrics: fog follows a light step within two frames", "[render
             // The step is visible and the history settles within the recorded window.
             CHECK(std::abs(Response.After - Response.Before) > 0.01);
             CHECK(Response.FramesTo95Percent < Response.Series.size());
-            // M8 R2: the clamped history reaches 95% of the new lighting within two frames.
+            // The clamped history reaches 95% of the new lighting within two frames.
             CHECK(Response.FramesTo95Percent <= 2u);
 
             Engine.Shutdown();
@@ -377,10 +377,7 @@ void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position
 
 }  // namespace
 
-TEST_CASE(
-    "M8 camera cut: the frame after a cut does not depend on the view before it",
-    "[render][volumetrics][camera][m8]"
-) {
+TEST_CASE("Camera cut: the frame after a cut does not depend on the view before it", "[render][volumetrics][camera]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const core::WorldPosition64 StartView{0.0, 2.6, 7.2};
@@ -417,7 +414,7 @@ TEST_CASE(
     render::ImageRgba8 CutFromElsewhere{};
     u64 Cuts = 0;
     if (!RenderAfter(StartView, true, CutFromElsewhere, Cuts)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 camera cut test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping camera cut test");
     }
     CHECK(Cuts == 1u);
 
@@ -439,12 +436,12 @@ TEST_CASE(
     CHECK(LagDiff > CutDiff * 4.0);
 }
 
-TEST_CASE("M8 analytic beams cut a shadow shaft for shadow-casting spots", "[render][volumetrics][m8]") {
+TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 analytic beam shadow test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
     Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
@@ -552,12 +549,12 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     Engine.Shutdown();
 }
 
-TEST_CASE("M8 analytic beams match the ray march reference", "[render][volumetrics][m8]") {
+TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping M8 beam method test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
     Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;

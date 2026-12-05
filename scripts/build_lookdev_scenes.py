@@ -26,7 +26,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from build_m6_showcase_scenes import look_at_quat, transform  # noqa: E402
+from build_character_closeup_scene import look_at_quat, transform  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 from sample_scene_parts import ZERO_UUID, normalize, stable_uuid  # noqa: E402
 
@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("Full", "Face", "Feet", "Kit")
 KIT_POSITION = (0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
-SUN_DIRECTION = [0.5503027497914861, 0.600330272499803, 0.5803192634164761]  # same sun as the M6 showcase scenes
+SUN_DIRECTION = [0.5503027497914861, 0.600330272499803, 0.5803192634164761]  # same sun as the character close-up scene
 
 
 def uuid(preset_index, n):
