@@ -195,11 +195,8 @@
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
-          "clip_asset_path": "mpfb2_human/anim_Idle",
           "current_time_sec": 0.0,
           "enable_root_motion": false,
-          "idle_clip_path": "mpfb2_human/anim_Idle",
-          "jump_clip_path": "mpfb2_human/anim_Jump",
           "locomotion_speed_mps": 0.0,
           "locomotion_state": "Grounded",
           "looping": true,
@@ -207,13 +204,8 @@
           "override_clip_path": "mpfb2_human/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
-          "run_clip_path": "mpfb2_human/anim_RunFwd",
-          "run_reference_speed_mps": 6.0,
-          "state_blend_duration": 0.18,
           "upper_body_action": "",
-          "upper_body_weight": 0.0,
-          "walk_clip_path": "mpfb2_human/anim_WalkFwd",
-          "walk_reference_speed_mps": 2.4
+          "upper_body_weight": 0.0
         },
         "CharacterController": {
           "enabled": true,
@@ -288,11 +280,8 @@
       "components": {
         "Animator": {
           "animation_graph_profile": "default",
-          "clip_asset_path": "mpfb2_human/anim_Idle",
           "current_time_sec": 0.15,
           "enable_root_motion": false,
-          "idle_clip_path": "mpfb2_human/anim_Idle",
-          "jump_clip_path": "mpfb2_human/anim_Jump",
           "locomotion_speed_mps": 0.0,
           "locomotion_state": "Grounded",
           "looping": true,
@@ -300,13 +289,8 @@
           "override_clip_path": "mpfb2_human/anim_SitDriving",
           "playback_speed": 1.0,
           "playing": true,
-          "run_clip_path": "mpfb2_human/anim_RunFwd",
-          "run_reference_speed_mps": 6.0,
-          "state_blend_duration": 0.18,
           "upper_body_action": "",
-          "upper_body_weight": 0.0,
-          "walk_clip_path": "mpfb2_human/anim_WalkFwd",
-          "walk_reference_speed_mps": 2.4
+          "upper_body_weight": 0.0
         },
         "FootPlacement": {
           "enabled": true,

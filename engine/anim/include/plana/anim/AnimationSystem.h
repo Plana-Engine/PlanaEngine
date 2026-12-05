@@ -80,7 +80,7 @@ public:
     );
 
     // Transfers physics-driven ragdoll world limb poses onto the entity's evaluated skeleton so
-    // GPU skinning, leaf bones, and subsequent Get-Up crossfades stay continuous.
+    // GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
     void ApplyRagdollWorldPoses(
         world::World& TargetWorld,
         asset::AssetManager& Assets,

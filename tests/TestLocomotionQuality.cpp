@@ -690,7 +690,7 @@ struct TransitionRun {
 
 // Walks the standard animation skeleton forward for 40 ticks (its transform moving at the clip's speed), then switches
 // to Jumping and returns the largest joint jump between the last walking tick and the transition tick.
-TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurationSec) {
+TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -710,8 +710,7 @@ TransitionRun RunWalkThenJump(anim::AnimationTransitionMode Mode, f32 BlendDurat
     Mesh.AvatarAssetPath = "mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Animator.TransitionMode = Mode;
-    Animator.StateBlendDuration = BlendDurationSec;
+    Animator.TransitionHalfLifeSec = TransitionHalfLifeSec;
     World.AddOrReplace<anim::FootLockComponent>(Entity);
     World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     World.AddOrReplace<anim::StrideWarpingComponent>(Entity);
@@ -757,9 +756,10 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    const TransitionRun Snap = RunWalkThenJump(anim::AnimationTransitionMode::Crossfade, 0.0f);
-    const TransitionRun Inertialized = RunWalkThenJump(anim::AnimationTransitionMode::Inertialization, 0.18f);
-    const TransitionRun InertializedAgain = RunWalkThenJump(anim::AnimationTransitionMode::Inertialization, 0.18f);
+    const f32 DefaultHalfLifeSec = anim::AnimatorComponent{}.TransitionHalfLifeSec;
+    const TransitionRun Snap = RunWalkThenJump(0.0f);
+    const TransitionRun Inertialized = RunWalkThenJump(DefaultHalfLifeSec);
+    const TransitionRun InertializedAgain = RunWalkThenJump(DefaultHalfLifeSec);
 
     // Without a blend the jump clip's first pose replaces the walk pose in one tick.
     REQUIRE(Snap.MaxJointJumpM > 0.02f);

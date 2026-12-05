@@ -99,7 +99,9 @@ public:
 
     [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
 
+    // The profile named ProfileName, else the default profile (else any), else nullptr when nothing is loaded.
     [[nodiscard]] const AnimationGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;
+    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const noexcept;
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
     }

@@ -16,7 +16,7 @@
 namespace plana::anim {
 
 // Carried animation state of one SkeletalMesh entity: everything the next anim.step reads back to produce its
-// result (state machine, crossfade source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
+// result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
@@ -25,14 +25,13 @@ struct AnimationRuntimeComponent {
     bool StateInitialized = false;
     LocomotionAnimationState ActiveState = LocomotionAnimationState::Grounded;
     std::string ActiveCustomStateName;
-    f32 StateTransitionElapsed = 1.0f;
     f32 StateLocalTimeSec = 0.0f;
     // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
     i32 StateMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
-    // Last evaluated local pose (the crossfade source and, while ragdoll-driven, the held pose), and the pose
-    // frozen when the active state last changed.
+    // Last evaluated local pose (while ragdoll-driven, the held pose), and the pose frozen when the active state last
+    // changed (the start of the transition).
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<JointLocalTransform> FrozenTransitionPose;
     // LocalPoses before the upper body layer, lean and IK of that tick. Transitions start from it: those adjustments
@@ -59,9 +58,7 @@ struct AnimationRuntimeComponent {
     // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.
     std::vector<core::Mat4> ModelSpaceMatrices;
 
-    // Root motion: previous sample time of the active clip and the delta waiting for the physics hand-off.
-    bool HasPreviousRootSample = false;
-    f32 PreviousRootSampleTime = 0.0f;
+    // Root motion delta waiting for the physics hand-off.
     RootMotionDelta PendingRootMotion{};
 
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.
