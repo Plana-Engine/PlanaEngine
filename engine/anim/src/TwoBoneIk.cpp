@@ -8,10 +8,6 @@ namespace plana::anim {
 
 namespace {
 
-[[nodiscard]] bool IsFiniteVec3(const core::Vec3& V) noexcept {
-    return std::isfinite(V.x) && std::isfinite(V.y) && std::isfinite(V.z);
-}
-
 [[nodiscard]] core::Quat ComputeBindModelRotation(const asset::SkeletonAssetData& Skeleton, usize JointIndex) noexcept {
     const usize JointCount = Skeleton.Joints.size();
     if (JointIndex >= JointCount) {
@@ -132,7 +128,7 @@ bool SolveTwoBoneIk(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !IsFiniteVec3(Target.TargetModelPosition) || !IsFiniteVec3(Target.PoleVectorModelDirection) ||
+        !core::IsFiniteVec3(Target.TargetModelPosition) || !core::IsFiniteVec3(Target.PoleVectorModelDirection) ||
         JointCount == 0 || InOutLocalPoses.size() < JointCount) {
         return false;
     }
@@ -325,7 +321,7 @@ bool SolveLookAtIk(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
+        !core::IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
         std::cmp_greater_equal(Target.HeadJointIndex, JointCount) || InOutLocalPoses.size() < JointCount) {
         return false;
     }

@@ -256,10 +256,6 @@ constexpr f32 MinRodContactParam = 0.1f;
     return core::Vec3{Matrix * core::Vec4{Point, 1.0f}};
 }
 
-[[nodiscard]] bool IsFiniteVec3(const core::Vec3& Vector) noexcept {
-    return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
-}
-
 // Shortest-arc rotation taking unit vector From onto unit vector To.
 [[nodiscard]] core::Quat RotationBetween(const core::Vec3& From, const core::Vec3& To) noexcept {
     const f32 CosAngle = glm::dot(From, To);
@@ -556,8 +552,8 @@ void BuildSpringBoneRig(
     for (usize Index = 0; Index < Description.Colliders.size(); ++Index) {
         const asset::SpringBoneColliderDescription& Source = Description.Colliders[Index];
         const i32 JointIndex = ResolveJoint(Source.JointName, Source.JointIndex);
-        if (JointIndex < 0 || !std::isfinite(Source.Radius) || !IsFiniteVec3(Source.Offset) ||
-            !IsFiniteVec3(Source.Tail)) {
+        if (JointIndex < 0 || !std::isfinite(Source.Radius) || !core::IsFiniteVec3(Source.Offset) ||
+            !core::IsFiniteVec3(Source.Tail)) {
             continue;
         }
         SpringBoneRigCollider Destination{};
@@ -605,7 +601,7 @@ void BuildSpringBoneRig(
             Chain.push_back(static_cast<u32>(JointIndex));
         }
         const usize Count = Chain.size();
-        const bool HasVirtualTail = Count == Spring.Joints.size() && IsFiniteVec3(Spring.EndTailLocalOffset) &&
+        const bool HasVirtualTail = Count == Spring.Joints.size() && core::IsFiniteVec3(Spring.EndTailLocalOffset) &&
             glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
         bool AnySimulated = false;
         for (usize Index = 0; Index < Count; ++Index) {
@@ -1082,13 +1078,13 @@ void StepSpringBones(
 
         core::Vec3 Current = Sim.CurrentTails[SimIndex];
         core::Vec3 Previous = Sim.PreviousTails[SimIndex];
-        if (!WasInitialized || !IsFiniteVec3(Current) || !IsFiniteVec3(Previous)) {
+        if (!WasInitialized || !core::IsFiniteVec3(Current) || !core::IsFiniteVec3(Previous)) {
             Current = RestTail;
             Previous = RestTail;
         }
         core::Vec3 PreviousHead = Sim.PreviousJointHeads[SimIndex];
         core::Vec3 PreviousRestTail = Sim.PreviousRestTails[SimIndex];
-        if (!WasInitialized || !IsFiniteVec3(PreviousHead) || !IsFiniteVec3(PreviousRestTail)) {
+        if (!WasInitialized || !core::IsFiniteVec3(PreviousHead) || !core::IsFiniteVec3(PreviousRestTail)) {
             PreviousHead = JointPosition;
             PreviousRestTail = RestTail;
         }
@@ -1127,7 +1123,7 @@ void StepSpringBones(
                 }
                 SideSwing /= static_cast<f32>(Joint.SideCount);
             }
-            const f32 SideStep = (Linked && WasInitialized && IsFiniteVec3(SideSwing))
+            const f32 SideStep = (Linked && WasInitialized && core::IsFiniteVec3(SideSwing))
                 ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShare, 0.0f, 1.0f), RetentionExponent)
                 : 0.0f;
 
@@ -1147,7 +1143,7 @@ void StepSpringBones(
                 if (glm::dot(AnchorRotationStart, AnchorRotationEnd) < 0.0f) {
                     AnchorRotationEnd = -AnchorRotationEnd;
                 }
-                CarryThisJoint = IsFiniteVec3(AnchorPositionStart) && IsFiniteVec3(AnchorPositionEnd) &&
+                CarryThisJoint = core::IsFiniteVec3(AnchorPositionStart) && core::IsFiniteVec3(AnchorPositionEnd) &&
                     (AnchorPositionStart != AnchorPositionEnd || AnchorRotationStart != AnchorRotationEnd);
             }
 
@@ -1295,7 +1291,7 @@ void StepSpringBones(
             }
         }
 
-        if (!IsFiniteVec3(Current)) {
+        if (!core::IsFiniteVec3(Current)) {
             Current = RestTail;
             Previous = RestTail;
         }
