@@ -332,8 +332,7 @@ struct AgentIpcServer::ImplState {
 #else
             socklen_t AddressLength = sizeof(ClientAddress);
 #endif
-            const NativeSocket Accepted =
-                accept(Listener, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
+            const NativeSocket Accepted = accept(Listener, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
             if (Accepted == InvalidNativeSocket) {
                 if (!Running.load(std::memory_order_acquire)) {
                     break;
