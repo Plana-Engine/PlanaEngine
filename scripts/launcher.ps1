@@ -192,7 +192,6 @@ $Script:EngineSceneLabel = ""
 $Script:EngineSceneRaw = ""
 # Why the last engine window closed with an error; shown in the menu header until the next scene opens.
 $Script:EngineFailure = ""
-$Script:LastSpawnedEntity = ""
 # Last scene opened via "씬 열기" (and its game project, $null = plana.exe); "빠른 빌드 후 재실행" reopens it.
 $Script:LastSceneArg = ""
 $Script:LastSceneProject = $null
@@ -363,7 +362,7 @@ function Get-ItemsSignature {
     param([array]$Items)
     $AliveFlag = if (Test-EngineAlive) { "1" } else { "0" }
     Receive-BuildCleanupWarning
-    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LastSpawnedEntity)`:$($Script:BuildCleanupWarning)`:$($Script:EngineFailure)")
+    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:BuildCleanupWarning)`:$($Script:EngineFailure)")
     foreach ($Item in $Items) {
         $En = if (Test-ItemEnabled $Item) { "1" } else { "0" }
         $Parts += "$($Item.Id)=$En"
@@ -817,13 +816,7 @@ function Start-EngineWindow {
     $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
     $PortToUse = Find-FreeLoopbackPort -PreferredPort 19777
 
-    $SceneLabel = switch ($SceneArg) {
-        "sandbox" { "기본 샘플 씬" }
-        "cube" { "회전 큐브 데모" }
-        "triangle" { "컬러 삼각형 데모" }
-        "empty" { "빈 3D 월드" }
-        default { [System.IO.Path]::GetFileName($SceneArg) }
-    }
+    $SceneLabel = [System.IO.Path]::GetFileName($SceneArg)
     if ($null -ne $Project) {
         $SceneLabel = "{0} / {1}" -f $Project.DisplayName, $SceneLabel
     }
@@ -869,7 +862,6 @@ function Start-EngineWindow {
     $Script:EnginePort = $PortToUse
     $Script:EngineSceneRaw = $SceneArg
     $Script:EngineSceneLabel = $SceneLabel
-    $Script:LastSpawnedEntity = ""
     $Script:LastSceneArg = $SceneArg
     $Script:LastSceneProject = $Project
 }
@@ -885,25 +877,18 @@ function Invoke-ScenePicker {
     # Committed scenes (content/scenes/, any depth) first, then gitignored local-only scenes under
     # content/local/scenes/<asset>/, matching the DevTools "Load Scene" grouping.
     if (Test-Path $ScenesDir) {
-        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" |
-            Where-Object { $_.Name -ne "default_sandbox.scene.json" } |
-            Sort-Object FullName)
+        $SceneFiles += @(Get-ChildItem -File -Recurse -Path $ScenesDir -Filter "*.scene.json" | Sort-Object FullName)
     }
     if (Test-Path $LocalScenesDir) {
         $SceneFiles += @(Get-ChildItem -File -Recurse -Path $LocalScenesDir -Filter "*.scene.json" | Sort-Object FullName)
     }
 
-    $SubItems = @(
-        @{ Id = "sandbox"; Key = "1"; Label = "기본 샘플 씬"; Desc = "바닥/구체/박스/조명이 배치된 기본 3D 월드(default_sandbox.scene.json)입니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "cube"; Key = "2"; Label = "회전 큐브 데모"; Desc = "렌더링 파이프라인 동작 확인용 내장 회전 정육면체 화면입니다."; Color = "White"; Enabled = $true },
-        @{ Id = "triangle"; Key = "3"; Label = "컬러 삼각형 데모"; Desc = "그래픽 장치 초기화 확인용 가장 단순한 내장 삼각형 화면입니다."; Color = "White"; Enabled = $true },
-        @{ Id = "empty"; Key = "4"; Label = "빈 3D 월드"; Desc = "아무 물체도 없는 빈 공간입니다."; Color = "White"; Enabled = $true }
-    )
+    $SubItems = @()
     # Scenes declaring `required_game_module` open in the game executable that provides that module.
     $SceneProjects = @{}
     # Menu item id -> --scene argument (engine scenes use their path as id; game scenes are "<project>|game://...").
     $SceneArgById = @{}
-    $Idx = 5
+    $Idx = 1
     foreach ($File in $SceneFiles) {
         # VFS logical path (engine://scenes/... or engine://local/scenes/...), the same form DevTools "Load Scene" uses.
         $SceneId = "engine://" + $File.FullName.Substring($ContentDir.Length + 1).Replace("\", "/")
@@ -973,145 +958,28 @@ function Invoke-ScenePicker {
     Start-EngineWindow -SceneArg $SceneArgById[$Chosen] -Project $SceneProjects[$Chosen]
 }
 
-function Invoke-HeadlessCapturePreview {
+function Invoke-AllTests {
     Clear-Host
-    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
-        return
-    }
-    $CaptureDir = Join-Path $RepoRoot "scratch\captures"
-    New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
-    $OutPng = Join-Path $CaptureDir "sandbox_preview.png"
-
-    $Exe = Get-PlanaExe -Preset "windows-debug"
-    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 기본 샘플 씬 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
-    & $Exe --headless --scene engine://scenes/default_sandbox.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
-    if ($LASTEXITCODE -eq 0 -and (Test-Path $OutPng)) {
-        Write-Host "[완료] PNG 이미지가 저장되어 바로 엽니다: $OutPng" -ForegroundColor Green
-        Invoke-Item $OutPng
-    } else {
-        Write-Host "[오류] 이미지 렌더링 캡처에 실패했습니다. (종료 코드: $LASTEXITCODE)" -ForegroundColor Red
-    }
-}
-
-function Invoke-LiveIpcSpawnDemo {
-    param([switch]$Silent)
-    if (-not $Silent) {
-        Clear-Host
-    }
-    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
-        return
-    }
-
-    $TargetPort = 19777
-    if (Test-EngineAlive) {
-        $TargetPort = $Script:EnginePort
-    } else {
-        $Listening19777 = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 19777 -State Listen -ErrorAction SilentlyContinue
-        if (-not $Listening19777) {
-            if (-not $Silent) {
-                Write-Host "[자동 시작] 열려 있는 3D 창이 없어 기본 3D 화면을 먼저 엽니다..." -ForegroundColor Yellow
-            }
-            Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json"
-            if (-not (Test-EngineAlive)) {
-                return
-            }
-            $TargetPort = $Script:EnginePort
-            Start-Sleep -Milliseconds 300
-        }
-    }
-
-    $Exe = Get-PlanaExe -Preset "windows-debug"
-    $RandX = [Math]::Round((Get-Random -Minimum -25 -Maximum 26) / 10.0, 2)
-    $RandY = [Math]::Round((Get-Random -Minimum 8 -Maximum 28) / 10.0, 2)
-    $RandZ = [Math]::Round((Get-Random -Minimum -20 -Maximum 21) / 10.0, 2)
-    $Shape = @("sphere", "box")[(Get-Random -Minimum 0 -Maximum 2)]
-    $EntityName = "Live" + $Shape + "_" + (Get-Random -Minimum 100 -Maximum 999)
-
-    $TmpScript = Join-Path $RepoRoot "scratch\launcher_ipc_spawn.jsonl"
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TmpScript) | Out-Null
-
-    $Lines = @(
-        ('{"jsonrpc":"2.0","id":1,"method":"entity.spawn","params":{"name":"' + $EntityName + '","components":{"Transform":{"position":[' + $RandX + ',' + $RandY + ',' + $RandZ + '],"scale":[0.9,0.9,0.9]},"StaticMesh":{"mesh_asset_path":"engine://primitives/' + $Shape + '","material_override_path":"engine://materials/checker","tint_color":[1.0,0.82,0.22,1.0],"wireframe_debug":true},"KinematicMotion":{"angular_velocity_rad":[0.4,1.3,0.2],"enabled":true}}}}'),
-        '{"jsonrpc":"2.0","id":2,"method":"debug.draw","params":{"kind":"axes","origin":[0.0,0.05,0.0],"length":2.0,"duration_frames":0}}',
-        '{"jsonrpc":"2.0","id":3,"method":"perf.snapshot","params":{}}'
-    )
-    [System.IO.File]::WriteAllLines($TmpScript, $Lines, (New-Object System.Text.UTF8Encoding($false)))
-
-    if ($Silent) {
-        & $Exe --connect-port $TargetPort --script $TmpScript >$null 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            $Script:LastSpawnedEntity = $EntityName
-        }
-    } else {
-        Write-Host ("[외부 제어 전송] 실행 중인 3D 창(127.0.0.1:{0})에 새 도형 '{1}' 추가 요청..." -f $TargetPort, $EntityName) -ForegroundColor Cyan
-        & $Exe --connect-port $TargetPort --script $TmpScript
-        if ($LASTEXITCODE -eq 0) {
-            $Script:LastSpawnedEntity = $EntityName
-            Write-Host "`n[완료] 열려 있는 3D 화면에 회전 도형과 좌표축이 실시간으로 추가되었습니다!" -ForegroundColor Green
-        } else {
-            Write-Host "`n[오류] 실행 중인 엔진에 명령을 보내지 못했습니다." -ForegroundColor Red
-        }
-    }
-}
-
-function Invoke-TestMenu {
     if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
         Wait-ForContinue
         return
     }
     $TestsExe = Get-TestsExe -Preset "windows-debug"
     if (-not (Test-Path $TestsExe)) {
-        Clear-Host
         Stop-RunningEngine
         & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug
         Wait-ForContinue
         return
     }
-
-    $TestItems = @(
-        @{ Id = "all"; Key = "1"; Label = "전체 테스트 실행"; Desc = "모든 엔진 모듈의 자동 검증 테스트를 처음부터 끝까지 실행합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "humanoid"; Key = "2"; Label = "휴머노이드 / IK / 래그돌 테스트"; Desc = "VRM 휴머노이드 가져오기, 리타게팅, 발·시선·손 IK, 래그돌, 휴머노이드 렌더링을 검증합니다."; Color = "Cyan"; Enabled = $true },
-        @{ Id = "physics"; Key = "3"; Label = "물리 / 입력 / 애니메이션 기본 테스트"; Desc = "Jolt 물리(차량 포함), 입력 액션, 스켈레탈 애니메이션 블렌드와 2본 IK 기본 동작을 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "agent"; Key = "4"; Label = "외부 제어 / AI 연동 테스트"; Desc = "실행 중인 엔진 원격 제어(IPC)와 AI 연동(MCP) 기능만 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "world"; Key = "5"; Label = "월드 / 실시간 반영 테스트"; Desc = "오브젝트 관리(ECS), 씬 저장/불러오기, 실시간 수정 반영을 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "render"; Key = "6"; Label = "그래픽 렌더링 테스트"; Desc = "그래픽 장치 동작과 렌더링 결과가 기준 이미지와 일치하는지 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "smoke"; Key = "7"; Label = "로컬 씬 로드 점검"; Desc = "content\local\scenes의 로컬 전용 씬(CI가 보지 못함)을 모두 헤드리스로 열어 봅니다."; Color = "White"; Enabled = $true },
-        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "테스트를 실행하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
-    )
-
-    $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-        Write-Host "   자동 테스트 선택" -ForegroundColor Cyan
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-    } -Items $TestItems
-
-    if ([string]::IsNullOrWhiteSpace($Choice) -or $Choice -eq "__CANCEL__") {
-        return
-    }
-
-    Clear-Host
     Push-Location $RepoRoot
-    try {
-        switch ($Choice) {
-            "humanoid" { & $TestsExe "[m5]" }
-            "physics" { & $TestsExe "[m4]" }
-            "agent" { & $TestsExe "[agent]" }
-            "world" { & $TestsExe "[world]" }
-            "render" { & $TestsExe "[render],[rhi]" }
-            "smoke" { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset windows-debug }
-            default { & $TestsExe }
-        }
-    } finally {
-        Pop-Location
-    }
+    try { & $TestsExe } finally { Pop-Location }
     Wait-ForContinue
 }
 
 function Invoke-FullBuildMenu {
     $BuildItems = @(
         @{ Id = "windows-debug"; Key = "1"; Label = "일반 디버그 빌드 (windows-debug)"; Desc = "3D 창 지원 개발용 빌드와 코드 검사/전체 테스트를 실행합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "headless-debug"; Key = "2"; Label = "창 없는 빌드 (headless-debug)"; Desc = "창 기능 없이 동작하는 백그라운드 빌드가 정상인지 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "windows-release"; Key = "3"; Label = "릴리스 최적화 빌드 (windows-release)"; Desc = "실행 속도를 최적화한 배포용 빌드를 만들고 검증합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "windows-release"; Key = "2"; Label = "릴리스 최적화 빌드 (windows-release)"; Desc = "실행 속도를 최적화한 배포용 빌드를 만들고 검증합니다."; Color = "White"; Enabled = $true },
         @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "빌드를 시작하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
     )
 
@@ -1133,15 +1001,13 @@ function Invoke-FullBuildMenu {
 
 $RenderMainHeader = {
     $WinBuilt = Test-Path (Get-PlanaExe -Preset "windows-debug")
-    $HeadlessBuilt = Test-Path (Get-PlanaExe -Preset "headless-debug")
     $StatusWin = if ($WinBuilt) { "준비됨" } else { "미빌드" }
-    $StatusHead = if ($HeadlessBuilt) { "준비됨" } else { "미빌드" }
     $Alive = Test-EngineAlive
 
     Write-Host "============================================================================" -ForegroundColor DarkCyan
     Write-Host "   PlanaEngine 실행기" -ForegroundColor White
     Write-Host "============================================================================" -ForegroundColor DarkCyan
-    Write-Host ("  빌드 상태  : 3D 창 모드 [{0}]  |  창 없는 모드(Headless) [{1}]" -f $StatusWin, $StatusHead) -ForegroundColor DarkGray
+    Write-Host ("  빌드 상태  : windows-debug [{0}]" -f $StatusWin) -ForegroundColor DarkGray
     if ($Alive) {
         $Line = ("  3D 엔진 창 : [실행 중] 씬: {0} | 제어 포트: {1} | PID: {2}          " -f $Script:EngineSceneLabel, $Script:EnginePort, $Script:EngineProcess.Id)
         Write-Host $Line -ForegroundColor Green
@@ -1249,8 +1115,8 @@ function Get-MainMenuItems {
     return @(
         @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 3D 창으로 엽니다. 게임 규칙이 필요한 씬(예: 3인칭 샘플)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
-        @{ Id = "3"; Key = "3"; Label = "자동 테스트 실행"; Desc = "전체 또는 분야별(휴머노이드, 물리, AI 제어, 월드, 렌더링) 자동 테스트를 골라 실행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그/창 없는 모드/릴리스 중 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Desc = "Debug 빌드로 모든 자동 테스트를 실행합니다."; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그 또는 릴리스를 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다. 지우지는 않습니다."; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Desc = "열려 있는 3D 창을 닫고 종료합니다."; Color = "White"; Enabled = $true }
     )
@@ -1269,37 +1135,8 @@ if ($Action -like "game:*") {
 }
 
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
-    switch ($Action.ToLowerInvariant()) {
-        "sandbox" { Start-EngineWindow -SceneArg "sandbox"; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
-        "build-run" { Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
-        "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
-        "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
-        "build-if-stale" {
-            # run_plana.bat calls this before passing its arguments straight to plana.exe.
-            if (-not (Ensure-EngineBuilt -Preset "windows-debug")) { exit 1 }
-            exit 0
-        }
-        "test" {
-            if (-not (Ensure-EngineBuilt -Preset "windows-debug")) { exit 1 }
-            $TestsExe = Get-TestsExe -Preset "windows-debug"
-            if (-not (Test-Path $TestsExe)) {
-                & powershell -NoProfile -ExecutionPolicy Bypass -File $BuildScript -Preset windows-debug
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            Push-Location $RepoRoot
-            try { & $TestsExe } finally { Pop-Location }
-            exit $LASTEXITCODE
-        }
-        "smoke-scenes" {
-            if (-not (Ensure-EngineBuilt -Preset "windows-debug")) { exit 1 }
-            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset windows-debug
-            exit $LASTEXITCODE
-        }
-        default {
-            Write-Host "지원되는 -Action 값: sandbox | build-run | build-if-stale | capture | spawn | test | smoke-scenes | game:<프로젝트 이름>"
-            exit 2
-        }
-    }
+    Write-Host "지원되는 -Action 값: game:<프로젝트 이름>"
+    exit 2
 }
 
 if ($NonInteractive) {
@@ -1347,7 +1184,7 @@ try {
                 Clear-Host
             }
             "3" {
-                Invoke-TestMenu
+                Invoke-AllTests
                 Clear-Host
             }
             "4" {
