@@ -114,7 +114,8 @@ u64 LogHistory::CountAfter(u64 AfterSequence, LogLevel Level) const {
 
 u64 LogHistory::GetLastSequence() const {
     std::scoped_lock Lock(State->Mutex);
-    return State->NextSequence - 1u;
+    const u64 LastSequence = State->NextSequence - 1u;
+    return LastSequence;
 }
 
 bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
