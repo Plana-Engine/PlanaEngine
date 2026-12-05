@@ -392,8 +392,9 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
         "matched"
     ));
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"root_pull_ratio": -0.5}}}})"),
-        Error
+        nlohmann::json::parse(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
+        Error,
+        "matched"
     ));
 }
 
@@ -452,6 +453,7 @@ struct MatchedWalk {
 
 // The standard animation skeleton with the "motion_matching" graph profile: the capsule speeds up to 1.0 m/s, walks,
 // turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the raw matched pose is measured.
+// ProfilePatch holds fields of the "motion_matching" profile.
 MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -467,7 +469,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     }
     if (ProfilePatch != nullptr) {
         std::string Error;
-        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error));
+        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, "motion_matching"));
     }
 
     world::World World;
@@ -603,10 +605,10 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    constexpr const char* Patch = R"({"profiles": {"motion_matching": {"motion_matching": {
+    constexpr const char* Patch = R"({"motion_matching": {
         "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
-        "gait_mismatch_cost": 5}}}})";
+        "gait_mismatch_cost": 5}})";
     const MatchedWalk First = RunMatchedWalk(Patch);
     const MatchedWalk Second = RunMatchedWalk(Patch);
     INFO("jumps " << First.JumpCount << ", foot skate " << First.SteadyFootSkateMps << " m/s");
