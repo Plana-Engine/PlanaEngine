@@ -30,9 +30,9 @@ try {
         }
     }
 
-    $Scenes = @("m8_stage_timeline")
-    foreach ($SceneName in $Scenes) {
-        $ScenePath = "engine://scenes/$SceneName.scene.json"
+    # Test-only scene (tests/scenes/), loaded by its physical path.
+    $Scenes = @((Join-Path $RepoRoot "tests/scenes/m8_stage_timeline.scene.json"))
+    foreach ($ScenePath in $Scenes) {
         Write-Host "[benchmark_m8] Running ${Width}x${Height} stage timeline benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
         $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
         if ($LASTEXITCODE -ne 0) {

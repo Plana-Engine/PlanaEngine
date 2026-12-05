@@ -980,11 +980,11 @@ function Invoke-HeadlessCapturePreview {
     }
     $CaptureDir = Join-Path $RepoRoot "scratch\captures"
     New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
-    $OutPng = Join-Path $CaptureDir "m5_showcase_preview.png"
+    $OutPng = Join-Path $CaptureDir "sandbox_preview.png"
 
     $Exe = Get-PlanaExe -Preset "windows-debug"
-    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 M5 휴머노이드 쇼케이스 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
-    & $Exe --headless --scene engine://scenes/m5_humanoid_showcase.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
+    Write-Host "[화면 캡처] 3D 창을 띄우지 않고 기본 샘플 씬 1280x720 화면을 그리는 중 (15 프레임 진행)..." -ForegroundColor Cyan
+    & $Exe --headless --scene engine://scenes/default_sandbox.scene.json --content-root $ContentDir --frames 15 --width 1280 --height 720 --capture $OutPng
     if ($LASTEXITCODE -eq 0 -and (Test-Path $OutPng)) {
         Write-Host "[완료] PNG 이미지가 저장되어 바로 엽니다: $OutPng" -ForegroundColor Green
         Invoke-Item $OutPng
@@ -1011,7 +1011,7 @@ function Invoke-LiveIpcSpawnDemo {
             if (-not $Silent) {
                 Write-Host "[자동 시작] 열려 있는 3D 창이 없어 기본 3D 화면을 먼저 엽니다..." -ForegroundColor Yellow
             }
-            Start-EngineWindow -SceneArg "engine://scenes/m5_humanoid_showcase.scene.json"
+            Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json"
             if (-not (Test-EngineAlive)) {
                 return
             }
@@ -1241,7 +1241,7 @@ function Invoke-BuildCleanupMenu {
 
 function Get-MainMenuItems {
     $Desc2 = if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 M5 휴머노이드 쇼케이스를 3D 창으로 엽니다."
+        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 기본 샘플 씬을 3D 창으로 엽니다."
     } else {
         ("바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 마지막으로 연 씬({0})을 다시 엽니다." -f [System.IO.Path]::GetFileName($Script:LastSceneArg))
     }
@@ -1271,7 +1271,7 @@ if ($Action -like "game:*") {
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
     switch ($Action.ToLowerInvariant()) {
         "sandbox" { Start-EngineWindow -SceneArg "sandbox"; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
-        "build-run" { Start-EngineWindow -SceneArg "engine://scenes/m5_humanoid_showcase.scene.json" -RebuildFirst; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
+        "build-run" { Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst; exit $(if (Test-EngineAlive) { 0 } else { 1 }) }
         "capture" { Invoke-HeadlessCapturePreview; exit $LASTEXITCODE }
         "spawn" { Invoke-LiveIpcSpawnDemo; exit $LASTEXITCODE }
         "build-if-stale" {
@@ -1340,7 +1340,7 @@ try {
             "2" {
                 Clear-Host
                 if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-                    Start-EngineWindow -SceneArg "engine://scenes/m5_humanoid_showcase.scene.json" -RebuildFirst
+                    Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst
                 } else {
                     Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject -RebuildFirst
                 }

@@ -14,6 +14,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -119,14 +120,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     Config.EnableHotReload = true;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    REQUIRE(
-        plana::world::SceneSerializer::SaveSceneFile(
-            SourceWorld,
-            EngineRuntime.GetVfs(),
-            "engine://scenes/live.scene.json",
-            Error
-        )
-    );
+    REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
+        "engine://scenes/live.scene.json",
+        plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::SaveToJson(SourceWorld))
+    ));
     REQUIRE(EngineRuntime.SaveTuning("engine://config/live_tuning.json", Error));
 
     REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json", Error));
@@ -799,6 +796,9 @@ TEST_CASE(
             });
         }
     }
+    // Test-only scenes (tests/scenes/, loaded by physical path) are engine scenes: no game module.
+    const std::filesystem::path TestsRoot = std::filesystem::path(PLANA_TEST_SCENE_DIR).parent_path();
+    Roots.push_back({.Root = TestsRoot, .Prefix = TestsRoot.generic_string() + "/"});
 
     // 1. Validate every .scene.json under <root>/scenes/ against registered component schemas.
     plana::u32 CheckedScenes = 0;

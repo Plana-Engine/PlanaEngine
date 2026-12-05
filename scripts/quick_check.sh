@@ -151,6 +151,7 @@ COMPILE_ARGS=(
     -DMA_NO_DEVICE_IO
     "-DPLANA_TEST_GOLDEN_DIR=\"tests/golden\""
     "-DPLANA_TEST_CONTENT_DIR=\"content\""
+    "-DPLANA_TEST_SCENE_DIR=\"tests/scenes\""
     "-DPLANA_TEST_STAGED_CONTENT_DIR=\"content\""
     "-DPLANA_SHADER_SOURCE_DIR=\"engine/render/shaders\""
     "${INCLUDE_ARGS[@]}"

@@ -76,7 +76,7 @@ TEST_CASE("M5 Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand 
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -248,7 +248,7 @@ TEST_CASE(
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -408,7 +408,7 @@ TEST_CASE("M5 Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-U
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -579,7 +579,7 @@ TEST_CASE(
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.DemoScene = render::DemoSceneKind::WorldScene;
         Config.ContentRootDirectory = GetContentDirectory().string();
-        Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;

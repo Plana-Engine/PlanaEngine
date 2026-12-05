@@ -133,18 +133,6 @@ const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
     return Self->SceneEdits;
 }
 
-bool Runtime::PatchScene(
-    std::string_view LogicalOrPhysicalPath,
-    std::span<const world::SceneFieldEdit> Edits,
-    std::string& OutError
-) {
-    if (!world::SceneSerializer::PatchSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, Edits, OutError)) {
-        return false;
-    }
-    RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
-    return true;
-}
-
 void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath) {
     const bool MatchesWatched = !Self->WatchedSceneLogicalPath.empty() &&
         (Self->WatchedSceneLogicalPath == LogicalOrPhysicalPath ||

@@ -16,10 +16,10 @@ namespace plana::world {
 
 class World;
 
-// Authored scene changes (agent entity.spawn / entity.patch), recorded at the moment they are made.
-// Saving applies them to the scene file, so a save writes what was asked for and never a value the
-// simulation moved afterwards (AGENTS.md rule `devtools-view-agents-edit`). Each recorded value is copied from the
-// world right after the change, before any tick runs. Only Serializable fields are kept.
+// Authored scene changes (agent entity.spawn / entity.patch, DevTools Inspector edits), recorded at the moment they are
+// made. Saving applies them to the scene file, so a save writes what was asked for and never a value the simulation
+// moved afterwards (AGENTS.md rule `devtools-view-agents-edit`). Each recorded value is copied from the world right
+// after the change, before any tick runs. Only Serializable fields are kept.
 class SceneEditSet {
 public:
     // A new entity: its whole scene entry. Later edits to it update that entry.
