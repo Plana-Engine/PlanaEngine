@@ -148,11 +148,11 @@ M14에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 | 데이터 바인딩 | 바뀐 것만 알리는 방식으로 수렴(Unity 버전 해시, Unreal FieldNotify, Gameface 정밀 갱신) | `UiSync`가 뷰모델 구조체를 채우고 이전 프레임과 비교해 바뀐 최상위 변수만 `DirtyVariable` (5.2) |
 | 애니메이션 | 상태 전환은 CSS류 전환, 연출은 키프레임 툴(uGUI Animator, Animate, After Effects) | RCSS 전환·키프레임 + Lottie 연출 + C++ `Animate`는 숫자 카운트업 등 동적 값만 (5.3) |
 | 텍스트·CJK | Unity·Noesis는 폰트 폴백·RTL·가변 폰트, Bevy는 parley로 교체, ImGui는 셰이핑 미지원 | FreeType 아틀라스 + Noto CJK 폴백, 일본어·중국어 `word-break: break-all`, 셰이핑·SDF는 교체 가능한 폰트 엔진 경계로 보류 (5.5) |
-| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M14은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M18 이후 [추론] |
+| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M14은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M19 이후 [추론] |
 | 입력·게임패드 | Common UI 가상 커서·입력 설정 스택, Godot 포커스 이웃·UI 전용 액션 | RmlUi `nav-*` + 화면 스택이 초기 포커스·복원 담당, UI 전용 액션 세트 (5.1) |
 | ECS 적합성 | Bevy만 UI를 ECS로, 나머지는 별도 트리 | UI는 ECS 밖. 접점은 `UiSync`(읽기)와 `UiAction`(쓰기) 두 개 (5.2) |
 | AI 친화성 | Timberborn: 텍스트 형식이 병합 충돌을 없앰. HTML/CSS가 학습 데이터 최다 | `.rml`/`.rcss`/`.json` 전부 텍스트, CI 린트, 에이전트 UI 명령 (5.6) |
-| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M15 고지 목록에서 확인 [미확인] |
+| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M16 고지 목록에서 확인 [미확인] |
 
 ---
 
@@ -219,7 +219,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 - 외곽선·그림자·글로우는 RmlUi 폰트 효과로 충분합니다. 다만 비트맵 아틀라스라 **크기별로 래스터라이즈**되므로, 큰 제목을 `transform: scale`로 확대하는 연출은 흐려질 수 있습니다. 이 경우 처음부터 큰 크기로 렌더하고 축소하는 RCSS 관례로 우회하고, 필요성이 확인되면 MSDF 폰트 엔진을 RmlUi 폰트 엔진 인터페이스로 교체합니다.
 - 아랍어 등 RTL은 Stage 2 범위 밖으로 봅니다. 필요해지면 HarfBuzz 셰이핑 폰트 엔진이 필요합니다(Noesis·Unity UI Toolkit은 RTL 기본 지원).
 - IME(이름 입력)는 RmlUi 6.3 SDL 백엔드에 추가됐지만 Plana는 자체 SDL3 플랫폼 계층을 쓰고 현재 `InputFrame.h`에는 IME·텍스트 조합 관련 필드가 없으므로[소스], 텍스트 입력·조합 중 문자열 이벤트를 `InputFrame`에 추가하는 작업이 필요합니다.
-- CJK 폰트는 용량이 크므로 M15 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
+- CJK 폰트는 용량이 크므로 M16 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
 
 ### 5.6 AI 에이전트 친화성과 자동 검증
 

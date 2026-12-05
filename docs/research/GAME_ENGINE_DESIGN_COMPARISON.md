@@ -46,7 +46,7 @@
 | Stride | 프로세서 순서 + 스크립트 스케줄러(async) [요약] | Graphics Compositor, Render Feature, SDSL 셰이더 믹스인 [요약] | 에셋 컴파일러 + 오브젝트 DB, URL 기반 콘텐츠 [요약] | C#(.NET 8), 에디터에서 스크립트 리로드 [요약] | Bullet → 4.2부터 Bepu [확인] |
 | Source 2 | [미확인] | [미확인] | 텍스트 소스(KV3 등) → `resourcecompiler` → `_c`, VPK [확인/요약] | VScript, s&box는 C# 핫 리로드 [요약] | Rubikon(사내) [요약] |
 | Frostbite | 잡 그래프 [요약] | FrameGraph [확인] | 데이터베이스형 파이프라인 [미확인] | Schematics(비주얼) [미확인] | [미확인] |
-| **Plana** | 고정 8단계 + After/Before, 순차 실행, `Reads`/`Writes` 검사(#64) | RenderGraph(서브리소스 배리어), RenderScene 추출, Clustered Forward+ | `engine://`·`game://` VFS, Cooker → `.passet`, `.pak`은 M15 | 스크립트 없음, C++ `IGameModule` + JSON `Tuning`/Hot Reload | Jolt(배정밀도) |
+| **Plana** | 고정 8단계 + After/Before, 순차 실행, `Reads`/`Writes` 검사(#64) | RenderGraph(서브리소스 배리어), RenderScene 추출, Clustered Forward+ | `engine://`·`game://` VFS, Cooker → `.passet`, `.pak`은 M16 | 스크립트 없음, C++ `IGameModule` + JSON `Tuning`/Hot Reload | Jolt(배정밀도) |
 
 ---
 
@@ -77,7 +77,7 @@
 
 **판단**:
 - 다음 단계는 Bevy식 **모호성 검사**입니다. 같은 단계 안에서 순서가 정해지지 않았고 한쪽이 쓰는 컴포넌트를 다른 쪽이 읽거나 쓰는 시스템 쌍을 CI에서 보고하면, 병렬 실행을 켜기 전에 결정성 위험을 미리 찾을 수 있습니다. Plana는 결정성이 원칙이므로 "모호하면 실패"가 기본값이어야 합니다.
-- Naughty Dog/Destiny/Bevy 모두 **시뮬레이션 N+1과 렌더 N을 겹치는** 파이프라이닝을 씁니다. Plana는 이미 추출 경계를 갖췄으므로 M17 이전에 켤 수 있는 위치에 있습니다. 단, 겹치면 입력→화면 지연이 한 프레임 늘어나므로 Stage 2 게임(M13~M15)에서 측정하고 켜는 것이 맞습니다.
+- Naughty Dog/Destiny/Bevy 모두 **시뮬레이션 N+1과 렌더 N을 겹치는** 파이프라이닝을 씁니다. Plana는 이미 추출 경계를 갖췄으므로 M18 이전에 켤 수 있는 위치에 있습니다. 단, 겹치면 입력→화면 지연이 한 프레임 늘어나므로 Stage 2 게임(M13~M16)에서 측정하고 켜는 것이 맞습니다.
 
 ### 2.3 렌더링 구조
 
@@ -93,7 +93,7 @@
 **Plana의 위치**: 단일 Vulkan 1.3 백엔드 + 서브리소스 단위 의존 추적 RenderGraph + Clustered Forward+는 id Tech 쪽 선택과 같은 방향이며, 멀티 백엔드를 포기한 대신 RHI가 얇습니다. Frostbite FrameGraph 대비 아직 없는 것은 **일시 리소스 메모리 앨리어싱**과 **비동기 컴퓨트 큐 배치**입니다(2026-12-02 `engine/render`·`engine/rhi` 코드 검색 기준).
 
 **판단**:
-- 앨리어싱은 해상도와 효과 수가 늘어나는 M16(대기·시간대)에서 VRAM 여유를 만드는 가장 싼 수단입니다. RenderGraph가 이미 수명을 알고 있으므로 추가 비용이 작습니다.
+- 앨리어싱은 해상도와 효과 수가 늘어나는 M17(대기·시간대)에서 VRAM 여유를 만드는 가장 싼 수단입니다. RenderGraph가 이미 수명을 알고 있으므로 추가 비용이 작습니다.
 - O3DE의 JSON Pass Template은 Plana의 "선언적 JSON" 원칙과 잘 맞지만, 패스 연결을 데이터로 열면 검증 범위가 넓어집니다. Plana에는 **패스 구성 전체가 아니라 "어떤 패스를 켜고 어떤 순서로 둘지" 정도만 JSON**(지금의 `PostProcessProfile` 방식)으로 두는 편이 맞습니다. 에이전트가 패스를 바꿨을 때 골든 이미지로 검증하는 흐름은 이미 있습니다.
 - Unity Render Graph Viewer처럼 그래프를 볼 수 있어야 디버깅이 됩니다. Plana에서는 `render` 서브시스템 `Inspect()`에 패스·리소스·배리어 목록을 JSON으로 내보내면 에이전트용 뷰어가 됩니다.
 
@@ -152,7 +152,7 @@
 **판단**:
 - **오버라이드 형식은 O3DE처럼 표준을 고르는 편이 낫습니다.** RFC 6902 JSON Patch는 경로(`/components/Transform/Position`)가 명확하고 도구가 많지만 배열 인덱스 경로가 불안정합니다. Plana의 컴포넌트는 이름으로 묶인 필드라 배열 문제가 적으므로, "엔티티 UUID + 컴포넌트 이름 + 필드 경로 → 값" 형태(사실상 RFC 7386 Merge Patch에 UUID 키를 더한 것)가 M12 "통일 편집 모델"에 이미 정해진 Pending Changes 단위와 같습니다. 프리팹 오버라이드도 이 단위를 그대로 쓰면 저장·되돌리기·에이전트 diff가 모두 하나로 맞습니다.
 - **Flecs의 "공유 후 쓰기 시 복사"는 따라가지 않는 편이 낫습니다.** 메모리는 아끼지만 "이 값이 어디서 왔나"를 런타임에 추적해야 해서 결정성·`Inspect()`가 복잡해집니다. Plana는 스폰 시점에 프리팹 값을 컴포넌트에 펼치고, 공유가 필요한 값은 지금처럼 `ProfileTuningStore` 프로필 참조로 두는 것이 맞습니다.
-- **Unity Baking의 교훈은 "저작 형식 ≠ 런타임 형식"을 일찍 나누는 것**입니다. Plana는 지금 `.scene.json`을 런타임이 직접 읽습니다. M17 스트리밍에서 셀 로드 시간이 문제가 되면, Cooker가 씬도 바이너리 셀로 쿠킹하는 경로를 두되 원본은 계속 JSON으로 유지하면 됩니다. M15 `.pak`에 이미 청크 단위 읽기가 계획되어 있으므로, 이 판단은 M17 측정 이후로 미뤄도 됩니다.
+- **Unity Baking의 교훈은 "저작 형식 ≠ 런타임 형식"을 일찍 나누는 것**입니다. Plana는 지금 `.scene.json`을 런타임이 직접 읽습니다. M18 스트리밍에서 셀 로드 시간이 문제가 되면, Cooker가 씬도 바이너리 셀로 쿠킹하는 경로를 두되 원본은 계속 JSON으로 유지하면 됩니다. M16 `.pak`에 이미 청크 단위 읽기가 계획되어 있으므로, 이 판단은 M18 측정 이후로 미뤄도 됩니다.
 
 ### 2.8 물리 통합
 
@@ -165,7 +165,7 @@
 
 **판단**:
 - Godot이 Jolt를 넣으면서 겪은 차이(충돌 마진, 소프트 바디·조인트 일부 차이)를 문서에 정리해 두었습니다 [확인: 문서 존재]. Plana가 래그돌·차량을 확장할 때 참고할 만한 Jolt 실사용 사례입니다.
-- Unity Physics의 "상태 없는 물리"는 결정성·롤백에 강하지만 매 스텝 재구축 비용이 큽니다. Plana는 M19 멀티플레이 롤백이 필요해질 때만 "Jolt 상태 스냅샷(`SaveState`/`RestoreState`)을 컴포넌트 수준 스냅샷과 같이 저장"하는 방식을 검토하면 되고, 지금 구조를 바꿀 필요는 없습니다 [Jolt API 이름은 요약].
+- Unity Physics의 "상태 없는 물리"는 결정성·롤백에 강하지만 매 스텝 재구축 비용이 큽니다. Plana는 M20 멀티플레이 롤백이 필요해질 때만 "Jolt 상태 스냅샷(`SaveState`/`RestoreState`)을 컴포넌트 수준 스냅샷과 같이 저장"하는 방식을 검토하면 되고, 지금 구조를 바꿀 필요는 없습니다 [Jolt API 이름은 요약].
 
 ---
 
@@ -206,7 +206,7 @@ Unreal 비교 문서 3장(조합 쿼리 개선, 청크 단위 병렬 순회, 관
    - 근거: Unity `.meta` GUID, O3DE 소스 UUID, Godot `.import`.
    - 내용: 씬은 파일 경로가 아니라 쿠킹 키로 에셋을 참조하고, ARCHITECTURE 원칙과 M12 재쿠킹 완료 조건이 안정성을 다룹니다. 추가 작업이 필요 없습니다.
 
-4. **증분 쿠킹 해시와 쿠커 감시 모드 (M12~M15)**
+4. **증분 쿠킹 해시와 쿠커 감시 모드 (M12~M16)**
    - 근거: Bevy Asset Processor, O3DE Asset Processor.
    - 내용: 매니페스트에 "소스 해시 + 설정 해시 + 쿠커 버전"을 기록하고, 같으면 건너뜁니다. `plana_cooker --watch`가 별도 프로세스로 돌며 런타임 Hot Reload에 결과를 넘깁니다.
 
@@ -214,17 +214,17 @@ Unreal 비교 문서 3장(조합 쿼리 개선, 청크 단위 병렬 순회, 관
    - 근거: Flecs REST API/Explorer 쿼리 언어와 통계.
    - 내용: 기존 `world.query`에 필드 값 조건과 계층(`ParentUuid`)·`EntityRef` 관계 순회를 추가하고, `SystemScheduler::Inspect()`에 시스템별 처리 엔티티 수를 더합니다.
 
-6. **렌더 그래프 일시 리소스 앨리어싱과 그래프 덤프 (M16 이전)**
+6. **렌더 그래프 일시 리소스 앨리어싱과 그래프 덤프 (M17 이전)**
    - 근거: Frostbite FrameGraph, Unity Render Graph Viewer.
    - 내용: 수명이 겹치지 않는 일시 텍스처의 메모리를 공유하고, 패스·리소스·배리어 목록을 `render` `Inspect()`로 내보냅니다. 비동기 컴퓨트는 프로파일로 이득이 확인될 때만 추가합니다.
 
-7. **시뮬레이션/렌더 파이프라이닝 측정 (Stage 2 이후, M17 이전)**
+7. **시뮬레이션/렌더 파이프라이닝 측정 (Stage 2 이후, M18 이전)**
    - 근거: Naughty Dog, Destiny, Bevy 파이프라인 렌더링.
    - 내용: 이미 있는 `RenderScene` 추출 경계를 이용해 "시뮬레이션 N+1 ∥ 렌더 N"을 옵션으로 켜고, Stage 2 게임에서 프레임 시간 이득과 입력 지연 증가를 함께 측정해 기본값을 정합니다.
 
-8. **씬 쿠킹 (M17에서 측정 후 판단)**
+8. **씬 쿠킹 (M18에서 측정 후 판단)**
    - 근거: Unity Baking, Source 2 소스/컴파일 분리.
-   - 내용: M15에 이미 "청크 단위 읽기(M17 대비)"가 있으므로 `.pak` 형식을 미리 정할 근거는 약합니다. M17에서 JSON 셀 로드 시간이 실제 병목으로 측정될 때만 바이너리 셀 쿠킹을 검토합니다.
+   - 내용: M16에 이미 "청크 단위 읽기(M18 대비)"가 있으므로 `.pak` 형식을 미리 정할 근거는 약합니다. M18에서 JSON 셀 로드 시간이 실제 병목으로 측정될 때만 바이너리 셀 쿠킹을 검토합니다.
 
 9. **스크립트 VM 대신 재실행 루프 강화 (Stage 2에서 측정)**
    - 근거: Unity 도메인 리로드 문제, Godot/Stride/s&box 핫 리로드.
