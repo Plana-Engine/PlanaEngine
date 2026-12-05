@@ -163,13 +163,18 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             core::WrapSignedRad(EntityYawRad - Motion.PreviousEntityYawRad)
         );
         // Pull back toward the capsule, but (when limited) only a share of the clip's own motion this tick: a fast
-        // pull would drag a planted foot. Standing still pulls slowly.
+        // pull would drag a planted foot. A moving capsule also pulls slowly on top; a capsule standing still does not
+        // pull the body across the floor (it settles where the clip stopped and catches up once it moves again).
         const core::Vec2 Pull = Motion.RootOffsetM * (1.0f - std::exp2(-SafeDeltaSec / Settings.RootFollowHalfLifeSec));
         f32 YawPull = Motion.RootYawOffsetRad *
             (1.0f - std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec)));
         core::Vec2 LimitedPull = Pull;
         if (Settings.RootPullRatio > 0.0f) {
-            const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) + Settings.IdlePullSpeedMps * SafeDeltaSec;
+            // Capsule travel per tick below which it stands still.
+            constexpr f32 StandingTravelM = 1e-5f;
+            const bool CapsuleMoves = glm::length(EntityPositionM - Motion.PreviousEntityPositionM) > StandingTravelM;
+            const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) +
+                (CapsuleMoves ? Settings.IdlePullSpeedMps * SafeDeltaSec : 0.0f);
             const f32 PullLength = glm::length(Pull);
             if (PullLength > MaxPullM && PullLength > 1e-7f) {
                 LimitedPull = Pull * (MaxPullM / PullLength);

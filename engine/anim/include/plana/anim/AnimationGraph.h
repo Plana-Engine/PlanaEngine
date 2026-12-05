@@ -91,7 +91,8 @@ struct MotionMatchingDescription {
     f32 TorsoLeadRatio = 0.0f;
     f32 MaxTorsoLeadDeg = 45.0f;
     // Pull limit (0 = none): each tick the pull moves the root at most RootPullRatio times the clip's own motion
-    // (travel and turn), plus the idle rates while it barely moves.
+    // (travel and turn), plus the idle rates (the travel rate only while the capsule moves: standing still, the body
+    // is never dragged across the floor).
     f32 RootPullRatio = 0.0f;
     f32 IdlePullSpeedMps = 0.1f;
     f32 IdleYawPullDegPerSec = 20.0f;
