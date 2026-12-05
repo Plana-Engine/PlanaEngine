@@ -294,6 +294,7 @@ find_package(volk CONFIG REQUIRED)
 find_package(VulkanMemoryAllocator CONFIG REQUIRED)
 find_package(slang CONFIG REQUIRED)
 find_package(lodepng CONFIG REQUIRED)
+find_package(magic_enum CONFIG REQUIRED)
 find_package(Opus CONFIG REQUIRED)
 
 if(NOT PLANA_HEADLESS_ONLY)

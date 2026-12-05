@@ -17,15 +17,6 @@ namespace plana::physics {
 
 namespace {
 
-[[nodiscard]] std::span<const core::EnumEntry> GetVehicleDriveTypeEnumEntries() {
-    static const std::array<core::EnumEntry, 3> Entries = {{
-        {.Name = "RearWheelDrive", .Value = static_cast<i64>(VehicleDriveType::RearWheelDrive)},
-        {.Name = "FrontWheelDrive", .Value = static_cast<i64>(VehicleDriveType::FrontWheelDrive)},
-        {.Name = "AllWheelDrive", .Value = static_cast<i64>(VehicleDriveType::AllWheelDrive)},
-    }};
-    return Entries;
-}
-
 [[nodiscard]] nlohmann::json SerializeTuningProfile(const VehicleTuningParams& Params) {
     nlohmann::json Object = VehicleTuningParams::DescribeType().SerializeToJson(&Params);
     nlohmann::json Gears = nlohmann::json::array();
@@ -161,7 +152,7 @@ const core::TypeDescriptor& VehicleTuningParams::DescribeType() {
             "VehicleTuningParams",
             "Declarative 4-wheel Jolt vehicle physics & drift tuning profile."
         )
-            .EnumField("DriveType", &VehicleTuningParams::DriveType, GetVehicleDriveTypeEnumEntries())
+            .EnumField("DriveType", &VehicleTuningParams::DriveType)
             .Field("ChassisMassKg", &VehicleTuningParams::ChassisMassKg)
             .Field("ChassisHalfExtents", &VehicleTuningParams::ChassisHalfExtents)
             .Field("ChassisShapeLocalOffset", &VehicleTuningParams::ChassisShapeLocalOffset)

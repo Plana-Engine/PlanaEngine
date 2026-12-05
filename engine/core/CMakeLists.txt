@@ -24,6 +24,7 @@ target_link_libraries(plana_core
     PUBLIC
         plana::compiler_options
         glm::glm
+        magic_enum::magic_enum
         nlohmann_json::nlohmann_json
 )
 

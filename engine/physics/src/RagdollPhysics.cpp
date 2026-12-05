@@ -18,16 +18,6 @@ namespace plana::physics {
 
 namespace {
 
-[[nodiscard]] std::span<const core::EnumEntry> GetRagdollStateEnumEntries() {
-    static const std::array<core::EnumEntry, 4> Entries = {{
-        {.Name = "Inactive", .Value = static_cast<i64>(RagdollState::Inactive)},
-        {.Name = "ActivePhysics", .Value = static_cast<i64>(RagdollState::ActivePhysics)},
-        {.Name = "RecoveringFront", .Value = static_cast<i64>(RagdollState::RecoveringFront)},
-        {.Name = "RecoveringBack", .Value = static_cast<i64>(RagdollState::RecoveringBack)},
-    }};
-    return Entries;
-}
-
 enum class LimbConstraintKind : u8 {
     None = 0,
     SwingTwist = 1,
@@ -387,7 +377,7 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .Field("TriggerRequested", &RagdollComponent::TriggerRequested, CommandFlags)
             .Field("RecoverRequested", &RagdollComponent::RecoverRequested, CommandFlags)
             .Field("PendingImpulseNs", &RagdollComponent::PendingImpulseNs, CommandFlags)
-            .EnumField("State", &RagdollComponent::State, GetRagdollStateEnumEntries(), TelemetryFlags)
+            .EnumField("State", &RagdollComponent::State, TelemetryFlags)
             .Field("ActiveTimerSec", &RagdollComponent::ActiveTimerSec, TelemetryFlags)
             .Field("SettledTimerSec", &RagdollComponent::SettledTimerSec, TelemetryFlags)
             .Field("RecoveryTimerSec", &RagdollComponent::RecoveryTimerSec, TelemetryFlags)

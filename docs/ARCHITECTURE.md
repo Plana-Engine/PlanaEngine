@@ -485,8 +485,9 @@ PlanaEngine/
 - **값을 바꿀 때**: DevTools나 `tuning.patch`로 조정한 값을 파일에 저장했다면 같은 커밋에서 구조체 기본값도 바꿉니다. 이름 있는 프로필 값만 바꿨다면 파일만 고칩니다.
 
 ### `json-keys-from-names`: JSON 키는 C++ 이름에서
-- **목적**: 예전에는 필드마다 JSON 키와 C++ 이름을 따로 적어서 씬 컴포넌트는 `snake_case`, 튜닝 파일은 `PascalCase`, 툰 파일은 중첩 멤버를 줄인 이름(`RampSkinDeepThreshold` = `RampSkin.DeepShadowThreshold`)으로 제각각이었고, 패치는 두 철자를 모두 받았습니다. 이제 C++ 이름만 보면 키를 정확히 알 수 있습니다.
+- **목적**: 키를 따로 적으면 파일마다 철자가 갈라지고 패치가 두 철자를 받게 됩니다. C++ 이름만 보면 키를 정확히 알 수 있게 합니다.
 - **규칙**: `TypeBuilder::Field("Member", &Type::Member, ...)`(중첩은 `Field("Outer.Inner", &Type::Outer, &InnerType::Inner, ...)`)만 씁니다. 키는 `core::JsonKeyFromCppName`이 만듭니다: 대문자 앞에 `_`, `.`은 `_`, 전부 소문자(`ChassisMassKg` → `chassis_mass_kg`, `Shading.AmbientScale` → `shading_ambient_scale`). `TypeDescriptor::FindField`와 패치는 이 키만 받습니다.
+- **enum 값**: JSON 철자는 열거자 이름 그대로입니다(`ShadingModelOverride::LitPbr` → `"LitPbr"`). `TypeBuilder::EnumField`와 `core::EnumName`/`core::EnumFromName`([engine/core/include/plana/core/EnumNames.h](../engine/core/include/plana/core/EnumNames.h))이 열거자에서 이름을 만들므로 이름표를 따로 두지 않으며, 정수는 받지 않습니다. 끝의 `Count` 표지는 값이 아닙니다.
 - **멤버 이름을 바꾸면 파일 형식도 바뀝니다**: 같은 커밋에서 `content/` 파일의 키를 함께 바꿉니다. CTest 설정 감사와 씬 감사가 모르는 키를 실패로 잡습니다.
 
 ### `names`: 이름

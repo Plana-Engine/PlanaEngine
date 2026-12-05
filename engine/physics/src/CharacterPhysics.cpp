@@ -17,19 +17,6 @@ namespace plana::physics {
 
 namespace {
 
-[[nodiscard]] std::span<const core::EnumEntry> GetCharacterStateEnumEntries() {
-    static const std::array<core::EnumEntry, 7> Entries = {{
-        {.Name = "Grounded", .Value = static_cast<i64>(CharacterMovementState::Grounded)},
-        {.Name = "Jumping", .Value = static_cast<i64>(CharacterMovementState::Jumping)},
-        {.Name = "Falling", .Value = static_cast<i64>(CharacterMovementState::Falling)},
-        {.Name = "Crouching", .Value = static_cast<i64>(CharacterMovementState::Crouching)},
-        {.Name = "ExternalControl", .Value = static_cast<i64>(CharacterMovementState::ExternalControl)},
-        {.Name = "Ragdoll", .Value = static_cast<i64>(CharacterMovementState::Ragdoll)},
-        {.Name = "RecoveringFromRagdoll", .Value = static_cast<i64>(CharacterMovementState::RecoveringFromRagdoll)},
-    }};
-    return Entries;
-}
-
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
     const f32 SafeR = std::max(0.08f, Radius);
     const f32 SafeHh = std::max(0.05f, HalfHeight);
@@ -116,16 +103,11 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
             .Field("JumpRequested", &CharacterControllerComponent::JumpRequested, CommandFlags)
             .Field("InteractRequested", &CharacterControllerComponent::InteractRequested, CommandFlags)
-            .EnumField("State", &CharacterControllerComponent::State, GetCharacterStateEnumEntries(), TelemetryFlags)
+            .EnumField("State", &CharacterControllerComponent::State, TelemetryFlags)
             .Field("Velocity", &CharacterControllerComponent::Velocity, TelemetryFlags)
             .Field("HorizontalSpeedMps", &CharacterControllerComponent::HorizontalSpeedMps, TelemetryFlags)
             .Field("IsGrounded", &CharacterControllerComponent::IsGrounded, TelemetryFlags)
-            .EnumField(
-                "GroundSurface",
-                &CharacterControllerComponent::GroundSurface,
-                GetSurfaceTypeEnumEntries(),
-                TelemetryFlags
-            )
+            .EnumField("GroundSurface", &CharacterControllerComponent::GroundSurface, TelemetryFlags)
             .Field("CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
             .Field("JumpBufferTimerSec", &CharacterControllerComponent::JumpBufferTimerSec, TelemetryFlags)
             .Field("UsingCrouchShape", &CharacterControllerComponent::UsingCrouchShape, TelemetryFlags)
