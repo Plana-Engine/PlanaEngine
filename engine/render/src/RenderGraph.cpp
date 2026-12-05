@@ -5,6 +5,7 @@
 #include <queue>
 
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Profiler.h"
 
 namespace plana::render {
@@ -18,9 +19,16 @@ constexpr bool IsWriteResourceState(rhi::ResourceState State) noexcept {
         case rhi::ResourceState::ColorAttachment:
         case rhi::ResourceState::DepthAttachmentWrite:
             return true;
-        default:
-            return false;
+        case rhi::ResourceState::Undefined:
+        case rhi::ResourceState::TransferSource:
+        case rhi::ResourceState::VertexAndIndexBuffer:
+        case rhi::ResourceState::ShaderRead:
+        case rhi::ResourceState::DepthAttachmentRead:
+        case rhi::ResourceState::Present:
+        case rhi::ResourceState::IndirectArgument:
+            break;
     }
+    return false;
 }
 
 }  // namespace
@@ -815,15 +823,15 @@ nlohmann::json RenderGraph::Inspect() const {
         for (const rhi::TextureBarrier& Barrier : Pass.SynthesizedTextureBarriers) {
             BarriersJson.push_back({
                 {"kind", "texture"},
-                {"before", rhi::ResourceStateToString(Barrier.Before)},
-                {"after", rhi::ResourceStateToString(Barrier.After)},
+                {"before", core::EnumName(Barrier.Before)},
+                {"after", core::EnumName(Barrier.After)},
             });
         }
         for (const rhi::BufferBarrier& Barrier : Pass.SynthesizedBufferBarriers) {
             BarriersJson.push_back({
                 {"kind", "buffer"},
-                {"before", rhi::ResourceStateToString(Barrier.Before)},
-                {"after", rhi::ResourceStateToString(Barrier.After)},
+                {"before", core::EnumName(Barrier.Before)},
+                {"after", core::EnumName(Barrier.After)},
             });
         }
         ScheduledJson.push_back({
