@@ -163,6 +163,10 @@ void UpdateFootLock(
     const core::Vec3 SupportModel = HasBall ? JointModelPosition(ModelMatrices, Leg.Toes) : AnkleModel;
     const f32 ContactHeightM = HasBall ? Settings.BallContactHeightM : Settings.ContactHeightM;
     const core::WorldPosition64 AnimatedWorld = ModelToWorld(Frame, SupportModel);
+    // Heights are measured from the ground under this foot, which on stairs is not the character's own floor.
+    const f32 SupportHeightM = SupportModel.y - Frame.FootFloorM[Side];
+    const f64 FloorWorldY =
+        Frame.EntityWorldPosition.Y + static_cast<f64>(Frame.FootFloorM[Side] * Frame.EntityWorldScale.y);
 
     if (Frame.DeltaSec > 0.0f) {
         f32 SpeedMps = std::numeric_limits<f32>::max();
@@ -172,7 +176,7 @@ void UpdateFootLock(
         const f32 MaxSpeedMps = Settings.ContactSpeedMps * (Foot.Locked ? LockedSpeedTolerance : 1.0f);
         const bool Contact = Frame.Grounded &&
             (Frame.UsesClipContacts ? Frame.ClipContacts[Side]
-                                    : SupportModel.y <= ContactHeightM && SpeedMps <= MaxSpeedMps);
+                                    : SupportHeightM <= ContactHeightM && SpeedMps <= MaxSpeedMps);
         const f32 UnlockDistanceM = Settings.UnlockDistanceM * (Frame.UsesClipContacts ? ClipContactReachScale : 1.0f);
 
         if (Foot.Locked) {
@@ -184,10 +188,13 @@ void UpdateFootLock(
                 Foot.ReleaseOffsetM =
                     Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
                 Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
+                Foot.ReleaseOffsetM.y = static_cast<f32>(Foot.LockFloorWorldY - FloorWorldY);
+                Foot.ReleaseVelocityMps.y = 0.0f;
             }
         } else if (Contact && !Foot.Settling) {
             Foot.Locked = true;
             Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
+            Foot.LockFloorWorldY = FloorWorldY + static_cast<f64>(Foot.ReleaseOffsetM.y);
             Foot.ReleaseOffsetM = core::Vec3{0.0f};
             Foot.ReleaseVelocityMps = core::Vec3{0.0f};
         }
@@ -200,9 +207,9 @@ void UpdateFootLock(
         if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
             const f32 Swing =
                 glm::smoothstep(Settings.ContactSpeedMps, Settings.ContactSpeedMps * FullSwingSpeedRatio, SpeedMps);
-            const f32 SinkMps = std::min(0.0f, SupportModel.y - Foot.PreviousHeightM) / Frame.DeltaSec;
-            const f32 HeightAheadM = std::max(0.0f, SupportModel.y + (SinkMps * LiftLookaheadSec));
-            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportModel.y, HeightAheadM));
+            const f32 SinkMps = std::min(0.0f, SupportHeightM - Foot.PreviousHeightM) / Frame.DeltaSec;
+            const f32 HeightAheadM = std::max(0.0f, SupportHeightM + (SinkMps * LiftLookaheadSec));
+            LiftGoalM = std::max(0.0f, (Settings.SwingClearanceM * Swing) - std::min(SupportHeightM, HeightAheadM));
         }
         if (Foot.Settling) {
             const f32 ToGoM = glm::length(Foot.ReleaseOffsetM) - SettledDistanceM;
@@ -210,7 +217,7 @@ void UpdateFootLock(
         }
         if (Frame.Grounded) {
             // A blend between a crouched and an upright pose can push the foot through the floor.
-            LiftGoalM = std::max(LiftGoalM, -SupportModel.y);
+            LiftGoalM = std::max(LiftGoalM, -SupportHeightM);
         }
         core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
         core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
@@ -218,7 +225,7 @@ void UpdateFootLock(
         Foot.LiftM = std::max(0.0f, Lift.y);
         Foot.LiftVelocityMps = LiftVelocity.y;
         Foot.PreviousAnimatedWorld = AnimatedWorld;
-        Foot.PreviousHeightM = SupportModel.y;
+        Foot.PreviousHeightM = SupportHeightM;
         Foot.HasPrevious = true;
     }
 
@@ -226,7 +233,11 @@ void UpdateFootLock(
         return;
     }
     // Moving the ankle by the support point's offset keeps the foot's orientation, so the ball lands on the pin.
-    core::Vec3 Offset = Foot.Locked ? PlanarOffset(Foot.LockWorld, AnimatedWorld) : Foot.ReleaseOffsetM;
+    core::Vec3 Offset = Foot.ReleaseOffsetM;
+    if (Foot.Locked) {
+        Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
+        Offset.y = static_cast<f32>(Foot.LockFloorWorldY - FloorWorldY);
+    }
     Offset.y += Foot.LiftM;
     const core::WorldPosition64 AnkleWorld = ModelToWorld(Frame, AnkleModel).Translated(Offset);
     SolveLegTo(Skeleton, Leg, WorldToModel(Frame, AnkleWorld), Pose, ModelMatrices, SkinningMatrices, VisitState);
@@ -672,7 +683,7 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
                 "BallContactHeightM",
                 &FootLockComponent::BallContactHeightM,
                 core::FieldFlags::Default,
-                "A foot counts as planted while its ball (toe joint) is at most this high above the character origin"
+                "A foot counts as planted while its ball (toe joint) is at most this high above the ground under it"
             )
             .Field(
                 "ContactHeightM",

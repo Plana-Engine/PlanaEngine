@@ -403,6 +403,80 @@ TEST_CASE("A pose that pushes a planted foot through the floor is raised back on
     CHECK(ModelPosition(Model, 5).y == Catch::Approx(0.0f).margin(0.002f));
 }
 
+TEST_CASE("A pinned foot stays on the tread it was planted on while the character steps up", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    const f32 DeltaSec = 1.0f / 60.0f;
+    // Knees bent, hips lowered so the ankles stay at their bind height: the leg can reach the lagging lower foot.
+    const auto BentPose = [&Skeleton]() {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        constexpr f32 BendRad = -0.45f;
+        for (const usize Thigh : {usize{3}, usize{6}}) {
+            Pose[Thigh].Rotation = glm::angleAxis(BendRad, core::Vec3{1.0f, 0.0f, 0.0f});
+            Pose[Thigh + 1].Rotation = glm::angleAxis(-2.0f * BendRad, core::Vec3{1.0f, 0.0f, 0.0f});
+            Pose[Thigh + 2].Rotation = glm::angleAxis(BendRad, core::Vec3{1.0f, 0.0f, 0.0f});
+        }
+        return Pose;
+    };
+    std::vector<core::Mat4> BindModel;
+    anim::ComputeModelAndSkinningMatrices(Skeleton, BindPose(Skeleton), BindModel, Skinning, Visit);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, BentPose(), Model, Skinning, Visit);
+    const f32 CrouchM = ModelPosition(BindModel, 5).y - ModelPosition(Model, 5).y;
+    std::optional<f64> PlantedAnkleY;
+    for (int Tick = 0; Tick < 30; ++Tick) {
+        // From tick 10 the capsule climbs a 0.2 m step over 10 ticks. The ground under the planted foot is then below
+        // the character origin, and foot placement (here: the pose) lowers the foot by as much as it has seen so far,
+        // a little behind the capsule.
+        const f32 RiseM = 0.2f * std::clamp(static_cast<f32>(Tick - 10) / 10.0f, 0.0f, 1.0f);
+        const f32 SeenM = 0.2f * std::clamp(static_cast<f32>(Tick - 12) / 10.0f, 0.0f, 1.0f);
+        std::vector<anim::JointLocalTransform> Pose = BentPose();
+        Pose[0].Translation.y += CrouchM - SeenM;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        anim::LocomotionFrameInfo Frame{
+            .EntityWorldPosition = core::WorldPosition64{0.0, static_cast<f64>(RiseM), 0.0},
+            .DeltaSec = DeltaSec,
+        };
+        Frame.FootFloorM = {-SeenM, -SeenM};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+        if (Tick == 0) {
+            continue;  // The first tick has no speed yet.
+        }
+        REQUIRE(State.LeftFoot.Locked);
+        const f64 AnkleWorldY = static_cast<f64>(RiseM) + static_cast<f64>(ModelPosition(Model, 5).y);
+        if (!PlantedAnkleY.has_value()) {
+            PlantedAnkleY = AnkleWorldY;
+        }
+        CHECK(AnkleWorldY == Catch::Approx(*PlantedAnkleY).margin(2e-3));
+    }
+}
+
+TEST_CASE("A foot standing on a tread above the character origin is planted", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    for (int Tick = 0; Tick < 3; ++Tick) {
+        // Foot placement has raised the foot onto a 0.2 m tread: far above the contact height over the origin, but
+        // resting on its own ground.
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        Pose[0].Translation.y += 0.2f;
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f / 60.0f};
+        Frame.FootFloorM = {0.2f, 0.2f};
+        anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning, Visit);
+    }
+    CHECK(State.LeftFoot.Locked);
+    CHECK(State.RightFoot.Locked);
+    // Nothing lifts it: it is not below its ground.
+    CHECK(State.LeftFoot.LiftM < 1e-4f);
+}
+
 TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers", "[anim][landing]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LandingAbsorptionComponent Settings{};
