@@ -107,6 +107,9 @@ struct RuntimeConfig {
     // costs such as shader compilation, pipeline creation, and first asset uploads.
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
+    // Every rendered frame waits for the GPU and copies its image to the readback buffer, so a caller can save each
+    // presented frame (offline movie output) without rendering it a second time. Off: only captures read back.
+    bool EnableFrameReadback = false;
     // Window mode plays the mixed audio on the default sound card, and the card's ring level paces fixed
     // ticks (audio::ComputeAudioPaceScale). Headless never opens a device; no sound card just logs a warning.
     bool EnableAudioDevice = true;

@@ -19,6 +19,7 @@ add_executable(plana_tests
     TestCanonicalJson.cpp
     TestCaptureDeterminism.cpp
     TestCaptureMetadata.cpp
+    TestMovieWriter.cpp
     TestVisualizationModes.cpp
     TestCoreFoundation.cpp
     TestCoreReflection.cpp
@@ -150,6 +151,10 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_capture_info.py"
     )
     add_test(
+        NAME plana_encode_movie_test
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_encode_movie.py"
+    )
+    add_test(
         NAME plana_x_converter_test
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_x_converter.py"
     )
@@ -174,7 +179,7 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_quality_trend.py"
     )
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_encode_movie_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.
