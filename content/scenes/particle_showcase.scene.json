@@ -3,9 +3,9 @@
   "schema_version": 4,
   "entities": [
     {
-      "uuid": "00000000-0000-4000-8000-000000000c01",
       "name": "MainCamera",
       "tag": "FreeCamera",
+      "uuid": "00000000-0000-4000-8000-000000000c01",
       "components": {
         "Camera": {
           "exposure_ev100": 5.5,
@@ -16,292 +16,154 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            6.0,
-            16.5
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.9930728,
-            -0.1175004
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 6.0, 16.5],
+          "rotation": [0.0, 0.0, 0.9930728, -0.1175004],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c02",
       "name": "DuskSky",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c02",
       "components": {
         "DirectionalLight": {
-          "color": [
-            0.62,
-            0.7,
-            1.0
-          ],
+          "color": [0.62, 0.7, 1.0],
           "illuminance_lux": 40.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance": 40.0,
           "shadow_normal_bias": 0.02,
-          "sun_direction": [
-            -0.35,
-            0.5,
-            -0.8
-          ]
+          "sun_direction": [-0.35, 0.5, -0.8]
         },
         "Environment": {
           "fog_profile": "light_haze",
-          "ground_color": [
-            0.03,
-            0.03,
-            0.035
-          ],
-          "sky_horizon_color": [
-            0.2,
-            0.16,
-            0.22
-          ],
+          "ground_color": [0.03, 0.03, 0.035],
+          "sky_horizon_color": [0.2, 0.16, 0.22],
           "sky_luminance_nits": 6.0,
-          "sky_zenith_color": [
-            0.03,
-            0.05,
-            0.12
-          ]
+          "sky_zenith_color": [0.03, 0.05, 0.12]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c03",
       "name": "Ground",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c03",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/plane",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.32,
-            0.3,
-            0.28,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.32, 0.3, 0.28, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            60.0,
-            1.0,
-            60.0
-          ]
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [60.0, 1.0, 60.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c04",
       "name": "FirePit",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c04",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.12,
-            0.1,
-            0.09,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.12, 0.1, 0.09, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -5.0,
-            0.05,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            0.1,
-            1.0
-          ]
+          "position": [-5.0, 0.05, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 0.1, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c05",
       "name": "Anvil",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c05",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.18,
-            0.18,
-            0.2,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.18, 0.18, 0.2, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -1.7,
-            0.45,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.6,
-            0.9,
-            0.4
-          ]
+          "position": [-1.7, 0.45, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.6, 0.9, 0.4]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c06",
       "name": "AuraPlinth",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c06",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.35,
-            0.38,
-            0.42,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.35, 0.38, 0.42, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            1.7,
-            0.1,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.4,
-            0.2,
-            1.4
-          ]
+          "position": [1.7, 0.1, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.2, 1.4]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c07",
       "name": "SteamVent",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c07",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.2,
-            0.2,
-            0.22,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            5.0,
-            0.1,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.5,
-            0.2,
-            0.5
-          ]
+          "position": [5.0, 0.1, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.2, 0.5]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0a",
       "name": "campfire",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c0a",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/campfire.particle.json",
@@ -309,29 +171,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -5.0,
-            0.12,
-            0.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-5.0, 0.12, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0b",
       "name": "welding_sparks",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c0b",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/welding_sparks.particle.json",
@@ -339,29 +188,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -1.7,
-            0.95,
-            0.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-1.7, 0.95, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0c",
       "name": "magic_aura",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c0c",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/magic_aura.particle.json",
@@ -369,29 +205,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            1.7,
-            0.25,
-            0.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [1.7, 0.25, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0d",
       "name": "steam_vent",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c0d",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/steam_vent.particle.json",
@@ -399,29 +222,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            5.0,
-            0.22,
-            0.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [5.0, 0.22, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0e",
       "name": "dust_motes",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c0e",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/dust_motes.particle.json",
@@ -429,37 +239,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            2.0,
-            0.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 2.0, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c0f",
       "name": "FireLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c0f",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            1.0,
-            0.55,
-            0.25
-          ],
+          "color": [1.0, 0.55, 0.25],
           "enabled": true,
           "intensity_lm": 3000.0,
           "range_m": 8.0,
@@ -467,37 +260,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -5.0,
-            0.7,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-5.0, 0.7, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c10",
       "name": "AuraLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c10",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            0.4,
-            1.0,
-            0.6
-          ],
+          "color": [0.4, 1.0, 0.6],
           "enabled": true,
           "intensity_lm": 600.0,
           "range_m": 4.0,
@@ -505,425 +281,223 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            1.7,
-            0.9,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [1.7, 0.9, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c14",
       "name": "GlassPane",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c14",
       "components": {
         "StaticMesh": {
           "cast_shadows": false,
           "material_override_path": "engine://models/particle_showcase_glass/mat_0",
           "mesh_asset_path": "engine://models/particle_showcase_glass/mesh_0",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            1.0,
-            1.0,
-            1.0,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            5.0,
-            0.0,
-            1.6
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [5.0, 0.0, 1.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c15",
       "name": "FountainBasin",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c15",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.4,
-            0.42,
-            0.45,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.4, 0.42, 0.45, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -7.0,
-            0.15,
-            4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.4,
-            0.3,
-            1.4
-          ]
+          "position": [-7.0, 0.15, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.3, 1.4]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c16",
       "name": "Brazier",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c16",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.15,
-            0.12,
-            0.1,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.15, 0.12, 0.1, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -3.5,
-            0.1,
-            4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.9,
-            0.2,
-            0.9
-          ]
+          "position": [-3.5, 0.1, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.9, 0.2, 0.9]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c17",
       "name": "Grinder",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c17",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.25,
-            0.26,
-            0.3,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.25, 0.26, 0.3, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            0.4,
-            4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.5,
-            0.8,
-            0.5
-          ]
+          "position": [0.0, 0.4, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.8, 0.5]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c18",
       "name": "TreeTrunk",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c18",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.3,
-            0.2,
-            0.12,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            3.5,
-            1.4,
-            3.5
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.3,
-            2.8,
-            0.3
-          ]
+          "position": [3.5, 1.4, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.3, 2.8, 0.3]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c19",
       "name": "TreeCrown",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c19",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/sphere",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.2,
-            0.35,
-            0.12,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.2, 0.35, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            3.5,
-            3.4,
-            3.5
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            2.2,
-            1.6,
-            2.2
-          ]
+          "position": [3.5, 3.4, 3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.2, 1.6, 2.2]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c1a",
       "name": "Crater",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1a",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/cylinder",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.22,
-            0.16,
-            0.11,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.22, 0.16, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            7.0,
-            0.02,
-            4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.6,
-            0.04,
-            1.6
-          ]
+          "position": [7.0, 0.02, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.6, 0.04, 1.6]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c1b",
       "name": "BurntCrate",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1b",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/box",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.08,
-            0.07,
-            0.07,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.08, 0.07, 0.07, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -6.5,
-            0.2,
-            -4.5
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.8,
-            0.4,
-            0.8
-          ]
+          "position": [-6.5, 0.2, -4.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.8, 0.4, 0.8]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c1c",
       "name": "TargetDummy",
       "tag": "Environment",
+      "uuid": "00000000-0000-4000-8000-000000000c1c",
       "components": {
         "StaticMesh": {
           "cast_shadows": true,
           "material_override_path": "",
           "mesh_asset_path": "engine://primitives/capsule",
           "shading_override": "FromMaterial",
-          "tint_color": [
-            0.55,
-            0.45,
-            0.32,
-            1.0
-          ],
-          "uv_scale": [
-            1.0,
-            1.0
-          ],
+          "tint_color": [0.55, 0.45, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0],
           "visible": true,
           "wireframe_debug": false
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            9.0,
-            0.9,
-            -4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.5,
-            1.8,
-            0.5
-          ]
+          "position": [9.0, 0.9, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 1.8, 0.5]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c1e",
       "name": "water_fountain",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c1e",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/water_fountain.particle.json",
@@ -931,29 +505,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -7.0,
-            0.35,
-            4.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-7.0, 0.35, 4.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c1f",
       "name": "fire_pillar",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c1f",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/fire_pillar.particle.json",
@@ -961,29 +522,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -3.5,
-            0.2,
-            4.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-3.5, 0.2, 4.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c20",
       "name": "metal_shards",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c20",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/metal_shards.particle.json",
@@ -991,29 +539,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            0.85,
-            4.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 0.85, 4.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c21",
       "name": "falling_leaves",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c21",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/falling_leaves.particle.json",
@@ -1021,29 +556,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            3.5,
-            3.0,
-            4.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [3.5, 3.0, 4.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c22",
       "name": "earth_rubble",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c22",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/earth_rubble.particle.json",
@@ -1051,29 +573,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            7.0,
-            0.05,
-            4.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [7.0, 0.05, 4.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c23",
       "name": "smoke_plume",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c23",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/smoke_plume.particle.json",
@@ -1081,29 +590,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -6.5,
-            0.4,
-            -4.5
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-6.5, 0.4, -4.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c24",
       "name": "explosion",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c24",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/explosion.particle.json",
@@ -1111,29 +607,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            1.0,
-            -4.5
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 1.0, -4.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c25",
       "name": "blood_splatter",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c25",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/blood_splatter.particle.json",
@@ -1141,29 +624,16 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            9.0,
-            1.3,
-            -3.7
-          ],
-          "rotation": [
-            0.9637149,
-            -0.2669336,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [9.0, 1.3, -3.7],
+          "rotation": [0.9637149, -0.2669336, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c26",
       "name": "fireworks",
       "tag": "Effect",
+      "uuid": "00000000-0000-4000-8000-000000000c26",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/showcase/fireworks.particle.json",
@@ -1171,37 +641,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            0.0,
-            10.0,
-            -12.0
-          ],
-          "rotation": [
-            0.7071068,
-            -0.7071068,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 10.0, -12.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c27",
       "name": "PillarLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c27",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            1.0,
-            0.55,
-            0.25
-          ],
+          "color": [1.0, 0.55, 0.25],
           "enabled": true,
           "intensity_lm": 2500.0,
           "range_m": 7.0,
@@ -1209,37 +662,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -3.5,
-            1.2,
-            4.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-3.5, 1.2, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c28",
       "name": "FountainLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c28",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            0.6,
-            0.8,
-            1.0
-          ],
+          "color": [0.6, 0.8, 1.0],
           "enabled": true,
           "intensity_lm": 1500.0,
           "range_m": 6.0,
@@ -1247,37 +683,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            -6.0,
-            2.0,
-            5.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [-6.0, 2.0, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c29",
       "name": "WorkLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c29",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            1.0,
-            0.92,
-            0.8
-          ],
+          "color": [1.0, 0.92, 0.8],
           "enabled": true,
           "intensity_lm": 1500.0,
           "range_m": 7.0,
@@ -1285,37 +704,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            1.5,
-            2.2,
-            5.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [1.5, 2.2, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c2a",
       "name": "DummyLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c2a",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            1.0,
-            0.9,
-            0.8
-          ],
+          "color": [1.0, 0.9, 0.8],
           "enabled": true,
           "intensity_lm": 1500.0,
           "range_m": 6.0,
@@ -1323,37 +725,20 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            8.0,
-            2.2,
-            -2.3
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [8.0, 2.2, -2.3],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000c2b",
       "name": "CraterLight",
       "tag": "Lighting",
+      "uuid": "00000000-0000-4000-8000-000000000c2b",
       "components": {
         "PointLight": {
           "cast_shadows": true,
-          "color": [
-            1.0,
-            0.9,
-            0.75
-          ],
+          "color": [1.0, 0.9, 0.75],
           "enabled": true,
           "intensity_lm": 1200.0,
           "range_m": 6.0,
@@ -1361,22 +746,9 @@
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [
-            6.0,
-            2.0,
-            5.5
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [6.0, 2.0, 5.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }
