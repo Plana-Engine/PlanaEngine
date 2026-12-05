@@ -1,5 +1,5 @@
 // Stand-in for an Agent Client Protocol agent (JSON-RPC 2.0, one message per line on stdin/stdout), used by
-// tests/TestAiChat.cpp so CI checks the DevTools AI chat without any AI login. Arguments:
+// tests/agent/TestAiChat.cpp so CI checks the DevTools AI chat without any AI login. Arguments:
 //   --require-login  session/new fails with auth_required until `authenticate` (method "fake-login") succeeds
 //   --no-load        does not offer session/load
 // session/load replays one earlier exchange. session/prompt answers by the prompt text:

@@ -1,4 +1,4 @@
-// Crashes on purpose so tests/TestCrashHandler.cpp can check the crash handler's report. Arguments:
+// Crashes on purpose so tests/platform/TestCrashHandler.cpp can check the crash handler's report. Arguments:
 //   <report directory> <mode>
 //   mode access-violation: writes through a null pointer
 //   mode assert:           fails a PLANA_VERIFY

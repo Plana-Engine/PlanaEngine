@@ -1,10 +1,11 @@
 // Motion quality of the Third Person Sample player, measured on the CPU with no window: the player is driven with
 // stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
 // bones are read after animation and IK. The numbers (foot slide, feet in or above the ground, joint jerk, response
-// times, knee/foot/palm directions and left/right symmetry) are compared with tests/motion_quality_baseline.json:
-// a number worse than its baseline by more than the tolerance fails the test. Every run prints the whole table (and
-// adds it to the GitHub job summary in CI), so a pull request shows the numbers before and after its change.
-// An intended change records new baselines: run the test with PLANA_UPDATE_MOTION_BASELINE=1 and commit the file.
+// times, knee/foot/palm directions and left/right symmetry) are compared with
+// tests/games/third_person_sample/motion_quality_baseline.json: a number worse than its baseline by more than the
+// tolerance fails the test. Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull
+// request shows the numbers before and after its change. An intended change records new baselines: run the test with
+// PLANA_UPDATE_MOTION_BASELINE=1 and commit the file.
 
 #include <algorithm>
 #include <array>
@@ -626,7 +627,7 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, st
 }
 
 // One measured setup: the character's animation graph and tuning profiles (empty = the scene's own) and the baseline
-// file next to tests/motion_quality_baseline.json.
+// file next to tests/games/third_person_sample/motion_quality_baseline.json.
 struct MotionQualitySetup {
     std::string_view Title;
     std::string_view GraphProfile;
@@ -796,8 +797,9 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
             Failures.push_back(std::format("baseline {} is no longer measured", Name));
         }
     }
-    Table << "\nA number marked better can become the new baseline: run the test with "
-             "PLANA_UPDATE_MOTION_BASELINE=1 and commit tests/motion_quality_baseline.json.\n";
+    Table
+        << "\nA number marked better can become the new baseline: run the test with "
+           "PLANA_UPDATE_MOTION_BASELINE=1 and commit tests/games/third_person_sample/motion_quality_baseline.json.\n";
     PublishTable(Table.str());
 
     for (const std::string& Failure : Failures) {
