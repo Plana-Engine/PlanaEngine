@@ -23,6 +23,9 @@ struct ParticleEmitterState {
     u64 RenderKey = 0;
     // Fraction of a particle carried to the next frame by continuous emission.
     f32 SpawnCarry = 0.0f;
+    // Emitting time left until the next repeated burst (ParticleEmitterDescription::BurstIntervalSec); 0 = at the
+    // next emitting frame.
+    f32 NextBurstInSec = 0.0f;
     // Particles ever spawned by this emitter (a key of the random stream, so every spawn draws new values).
     u64 SpawnedTotal = 0;
     // Particles started this render frame (AdvanceFrame).

@@ -1,0 +1,506 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 192,
+      "name": "red_shell",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.3, 1.9]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [6.0, 7.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.08]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [1.0, 0.2, 0.25, 1.0],
+              [1.0, 0.45, 0.3, 1.0]
+            ]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 6000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/spark_streak",
+        "type": "Sprite",
+        "velocity_stretch_sec": 0.08
+      },
+      "spawn": {
+        "burst_count": 110,
+        "burst_interval_sec": 2.4
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.5, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.6,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1, 1, 1, 1]
+              ],
+              [
+                0.7,
+                [1, 1, 1, 0.8]
+              ],
+              [
+                1.0,
+                [1, 0.5, 0.3, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 128,
+      "name": "red_shell_glitter",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.8, 2.6]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [4.0, 6.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.06, 0.1]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-400.0, 400.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 4000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/sparkle_star",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 50,
+        "burst_interval_sec": 2.4
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.0, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.8,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 1.0],
+              [0.6, 0.8],
+              [1.0, 0.0]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.95, 0.8, 0.0]
+              ],
+              [
+                0.3,
+                [1.0, 0.95, 0.8, 1.0]
+              ],
+              [
+                1.0,
+                [1.0, 0.8, 0.5, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 192,
+      "name": "gold_shell",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.3, 1.9]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [6.0, 7.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.08]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [1.0, 0.75, 0.25, 1.0],
+              [1.0, 0.9, 0.5, 1.0]
+            ]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 6000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/spark_streak",
+        "type": "Sprite",
+        "velocity_stretch_sec": 0.08
+      },
+      "spawn": {
+        "burst_count": 110,
+        "burst_interval_sec": 3.1
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.5, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.6,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1, 1, 1, 1]
+              ],
+              [
+                0.7,
+                [1, 1, 1, 0.8]
+              ],
+              [
+                1.0,
+                [1, 0.5, 0.3, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 128,
+      "name": "gold_shell_glitter",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.8, 2.6]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [4.0, 6.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.06, 0.1]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-400.0, 400.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 4000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/sparkle_star",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 50,
+        "burst_interval_sec": 3.1
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.0, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.8,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 1.0],
+              [0.6, 0.8],
+              [1.0, 0.0]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.95, 0.8, 0.0]
+              ],
+              [
+                0.3,
+                [1.0, 0.95, 0.8, 1.0]
+              ],
+              [
+                1.0,
+                [1.0, 0.8, 0.5, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 192,
+      "name": "blue_shell",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.3, 1.9]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [6.0, 7.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.08]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.3, 0.55, 1.0, 1.0],
+              [0.6, 0.8, 1.0, 1.0]
+            ]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 6000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/spark_streak",
+        "type": "Sprite",
+        "velocity_stretch_sec": 0.08
+      },
+      "spawn": {
+        "burst_count": 110,
+        "burst_interval_sec": 3.7
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.5, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.6,
+          "type": "Drag"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1, 1, 1, 1]
+              ],
+              [
+                0.7,
+                [1, 1, 1, 0.8]
+              ],
+              [
+                1.0,
+                [1, 0.5, 0.3, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "max_particles": 128,
+      "name": "blue_shell_glitter",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.8, 2.6]
+          }
+        },
+        {
+          "radius_m": 0.05,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 180.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [4.0, 6.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.06, 0.1]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 90.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-400.0, 400.0]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "Additive",
+        "emissive_nits": 4000.0,
+        "lighting": "Unlit",
+        "texture": "engine://particles/textures/sparkle_star",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "burst_count": 50,
+        "burst_interval_sec": 3.7
+      },
+      "update": [
+        {
+          "mps2": [0.0, -2.0, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "per_sec": 1.8,
+          "type": "Drag"
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0.0, 1.0],
+              [0.6, 0.8],
+              [1.0, 0.0]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.95, 0.8, 0.0]
+              ],
+              [
+                0.3,
+                [1.0, 0.95, 0.8, 1.0]
+              ],
+              [
+                1.0,
+                [1.0, 0.8, 0.5, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

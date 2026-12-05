@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "max_particles": 512,
+      "name": "motes",
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [5.0, 7.0]
+          }
+        },
+        {
+          "radius_m": 5.0,
+          "type": "SpawnSphere"
+        },
+        {
+          "angle_deg": 90.0,
+          "type": "ConeVelocity",
+          "speed_mps": {
+            "random": [0.05, 0.2]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.015, 0.03]
+          }
+        }
+      ],
+      "render": {
+        "blend_mode": "AlphaBlend",
+        "emissive_nits": 20.0,
+        "lighting": "Lit",
+        "type": "Sprite"
+      },
+      "spawn": {
+        "rate_per_sec": 80.0
+      },
+      "update": [
+        {
+          "mps2": [0.0, 0.02, 0.0],
+          "type": "Acceleration"
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [1.0, 0.95, 0.85, 0.0]
+              ],
+              [
+                0.2,
+                [1.0, 0.95, 0.85, 0.8]
+              ],
+              [
+                0.8,
+                [1.0, 0.95, 0.85, 0.8]
+              ],
+              [
+                1.0,
+                [1.0, 0.95, 0.85, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
