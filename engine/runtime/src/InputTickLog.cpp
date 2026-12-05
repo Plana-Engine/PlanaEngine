@@ -13,7 +13,7 @@ namespace plana::runtime {
 
 namespace {
 
-// Bit equality, so +0 and -0 (or two NaNs) never share a run: a replay must hand systems the same bits.
+// Bit equality (two NaNs of different payloads never share a run): a replay must hand systems the same bits.
 [[nodiscard]] bool SameBits(f32 Lhs, f32 Rhs) noexcept {
     return std::bit_cast<u32>(Lhs) == std::bit_cast<u32>(Rhs);
 }
@@ -55,6 +55,15 @@ constexpr std::string_view DefaultContextName = "Default";
 
 }  // namespace
 
+void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept {
+    // Adding +0 maps -0 to +0 and leaves every other value unchanged.
+    Actions.MoveVector += core::Vec2{0.0f, 0.0f};
+    Actions.LookDelta += core::Vec2{0.0f, 0.0f};
+    for (auto& [Name, Value] : Actions.Axes) {
+        Value += 0.0f;
+    }
+}
+
 void InputTickLog::Reset(u64 MaxTicks) {
     Names.clear();
     NameIndices.clear();
@@ -77,8 +86,8 @@ u32 InputTickLog::InternName(const std::string& Name) {
 void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     PendingRun = Run{};
     PendingRun.SimDeltaSec = SimDeltaSec;
-    PendingRun.MoveVector = Actions.MoveVector;
-    PendingRun.LookDelta = Actions.LookDelta;
+    PendingRun.MoveVector = Actions.MoveVector + core::Vec2{0.0f, 0.0f};
+    PendingRun.LookDelta = Actions.LookDelta + core::Vec2{0.0f, 0.0f};
     PendingRun.Context = InternName(Actions.ActiveContext);
     PendingRun.UiOverlayActive = Actions.UiOverlayActive;
     PendingDown.clear();
@@ -95,7 +104,7 @@ void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f
         }
     }
     for (const auto& [Name, Value] : Actions.Axes) {
-        PendingAxes.emplace_back(InternName(Name), Value);
+        PendingAxes.emplace_back(InternName(Name), Value + 0.0f);
     }
     std::ranges::sort(PendingDown);
     std::ranges::sort(PendingPressed);
@@ -263,7 +272,9 @@ bool InputTickLog::FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec,
                 );
             }
         }
-        if (!Entry.contains("count") || !Entry["count"].is_number_unsigned() || Entry["count"].get<u64>() == 0u) {
+        const bool CountIsPositive = Entry.contains("count") && Entry["count"].is_number_integer() &&
+            (Entry["count"].is_number_unsigned() ? Entry["count"].get<u64>() > 0u : Entry["count"].get<i64>() > 0);
+        if (!CountIsPositive) {
             return Fail("count", "must be a whole number of ticks, at least 1");
         }
         Actions = platform::ResolvedInputActions{};

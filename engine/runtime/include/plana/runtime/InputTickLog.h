@@ -21,6 +21,10 @@ class InputTickLog {
 public:
     InputTickLog() = default;
 
+    // Turns -0 into +0 in the move vector, look delta and axes. The file's JSON numbers cannot keep the sign of zero,
+    // so the runtime applies this to every live tick before systems read it, and a replay hands them the same bits.
+    static void ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept;
+
     // Drops every tick and stops accepting more once MaxTicks are stored (0 = no limit).
     void Reset(u64 MaxTicks);
     // Adds one tick; false (nothing stored) once the log holds MaxTicks.

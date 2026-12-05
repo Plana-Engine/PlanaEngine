@@ -188,7 +188,8 @@ bool Runtime::StartReplay(
         return true;
     };
     const auto IsWholeNumber = [](const nlohmann::json& Value) {
-        return Value.is_number_unsigned();
+        // nlohmann stores a parsed non-negative integer as unsigned, but one built in code may be signed.
+        return Value.is_number_unsigned() || (Value.is_number_integer() && Value.get<i64>() >= 0);
     };
     const auto IsObject = [](const nlohmann::json& Value) {
         return Value.is_object();

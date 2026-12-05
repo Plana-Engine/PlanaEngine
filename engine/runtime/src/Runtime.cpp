@@ -20,6 +20,7 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/InputTickLog.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
@@ -885,6 +886,7 @@ bool Runtime::StepFrame() {
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
         Self->CurrentTick.Resolved = Self->InputActions.Evaluate(ActionInput);
+        InputTickLog::ClearNegativeZeros(Self->CurrentTick.Resolved);
         const bool ReplayCatchingUp = Replaying && IsReplayCatchingUp();
         if (Replaying) {
             ReadReplayTick(Self->CurrentTick.Resolved, EffectiveSimDeltaSec);

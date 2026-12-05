@@ -132,7 +132,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"] = true;
     Jump.ActiveContext = "Vehicle";
     Jump.UiOverlayActive = true;
-    // -0 must not join a run of +0: a replay hands systems the same bits.
+    // JSON numbers cannot keep -0, so the log stores +0 (the runtime clears -0 from live ticks too).
     platform::ResolvedInputActions NegativeZero{};
     NegativeZero.MoveVector = core::Vec2{-0.0f, 0.0f};
     const platform::ResolvedInputActions Idle{};
@@ -152,8 +152,12 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     }
     REQUIRE(Log.GetTickCount() == Ticks.size());
 
+    platform::ResolvedInputActions Cleared = NegativeZero;
+    runtime::InputTickLog::ClearNegativeZeros(Cleared);
+    CHECK(SameBits(Cleared.MoveVector, core::Vec2{0.0f, 0.0f}));
+
     const nlohmann::json Json = Log.ToJson(TickSec);
-    REQUIRE(Json.size() == 5u);
+    REQUIRE(Json.size() == 4u);
     CHECK(Json[0]["count"] == 3);
     CHECK(Json[0]["down"] == nlohmann::json{"sprint"});
     CHECK_FALSE(Json[0].contains("sim_delta_sec"));
@@ -162,8 +166,9 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK(Json[1]["ui_overlay"] == true);
     CHECK(Json[1]["pressed"] == nlohmann::json{"jump"});
     CHECK(Json[1]["sim_delta_sec"] == 0.0);
-    CHECK(Json[2] == nlohmann::json{{"count", 1}});
+    CHECK(Json[2] == nlohmann::json{{"count", 2}});
     CHECK(Json[3]["move"].is_array());
+    CHECK(Json[3].contains("sim_delta_sec"));
 
     // Through the file's text form, as replay.save writes and replay.play reads it.
     const nlohmann::json Reread = nlohmann::json::parse(core::ToCanonicalJsonText(Json));
@@ -176,7 +181,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         platform::ResolvedInputActions Read{};
         f64 DeltaSec = -1.0;
         Loaded.ReadTick(Index, Read, DeltaSec);
-        CheckSameTick(*Ticks[Index].first, Read);
+        CheckSameTick((Ticks[Index].first == &NegativeZero) ? Idle : *Ticks[Index].first, Read);
         CHECK(std::bit_cast<u64>(DeltaSec) == std::bit_cast<u64>(Ticks[Index].second));
     }
     platform::ResolvedInputActions PastEnd = MakeWalk(1.0f);
@@ -201,36 +206,27 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
             CHECK_FALSE(Rejected.FromJson(TicksJson, TickSec, Message));
             return Message;
         };
+        const auto ErrorForText = [&](std::string_view Text) {
+            return ErrorFor(nlohmann::json::parse(Text));
+        };
         CHECK(ErrorFor(nlohmann::json::object()).find("must be an array") != std::string::npos);
-        CHECK(ErrorFor(nlohmann::json::array({1})).find("ticks[0]") != std::string::npos);
-        CHECK(
-            ErrorFor(nlohmann::json::array({{{"count", 1}, {"jump", true}}})).find("unknown key") != std::string::npos
-        );
-        CHECK(ErrorFor(nlohmann::json::array({{{"count", 0}}})).find("count") != std::string::npos);
-        CHECK(
-            ErrorFor(nlohmann::json::array({{{"count", 1}, {"sim_delta_sec", -1.0}}})).find("sim_delta_sec") !=
-            std::string::npos
-        );
-        CHECK(
-            ErrorFor(nlohmann::json::array({{{"count", 1}, {"ui_overlay", 1}}})).find("ui_overlay") != std::string::npos
-        );
-        CHECK(ErrorFor(nlohmann::json::array({{{"count", 1}, {"move", {1.0}}}})).find("move") != std::string::npos);
-        CHECK(ErrorFor(nlohmann::json::array({{{"count", 1}, {"look", "left"}}})).find("look") != std::string::npos);
-        CHECK(ErrorFor(nlohmann::json::array({{{"count", 1}, {"down", {1}}}})).find("down") != std::string::npos);
-        CHECK(
-            ErrorFor(nlohmann::json::array({{{"count", 1}, {"pressed", "jump"}}})).find("pressed") != std::string::npos
-        );
-        CHECK(ErrorFor(nlohmann::json::array({{{"count", 1}, {"axes", {1.0}}}})).find("axes") != std::string::npos);
-        CHECK(
-            ErrorFor(nlohmann::json::array({{{"count", 1}, {"axes", {{"throttle", "full"}}}}})).find("throttle") !=
-            std::string::npos
-        );
+        CHECK(ErrorForText("[1]").find("ticks[0]") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "jump": true}])").find("unknown key") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 0}])").find("count") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "sim_delta_sec": -1.0}])").find("sim_delta_sec") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "ui_overlay": 1}])").find("ui_overlay") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "move": [1.0]}])").find("move") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "look": "left"}])").find("look") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "down": [1]}])").find("down") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "pressed": "jump"}])").find("pressed") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "axes": [1.0]}])").find("axes") != std::string::npos);
+        CHECK(ErrorForText(R"([{"count": 1, "axes": {"throttle": "full"}}])").find("throttle") != std::string::npos);
 
         // A hand-written input script: two seconds forward, then a jump.
         runtime::InputTickLog Script;
         std::string Message;
         REQUIRE(Script.FromJson(
-            nlohmann::json::array({{{"count", 120}, {"move", {0.0, 1.0}}}, {{"count", 1}, {"pressed", {"jump"}}}}),
+            nlohmann::json::parse(R"([{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}])"),
             TickSec,
             Message
         ));
@@ -447,7 +443,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken["ticks"] = nlohmann::json::array();
     CHECK(RefusalFor(Broken).find("no ticks") != std::string::npos);
     Broken = Recording;
-    Broken["ticks"] = nlohmann::json::array({{{"count", 0}}});
+    Broken["ticks"] = nlohmann::json::parse(R"([{"count": 0}])");
     CHECK(RefusalFor(Broken).find("ticks[0].count") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = nlohmann::json{{"entities", "none"}};
