@@ -98,8 +98,6 @@ def write_mull_config(build_directory: Path, base: str, files: list[str]) -> Pat
         "includePaths:",
         *(f"  - '{re.escape(file)}$'" for file in files),
         "quiet: false",
-        "debug:",
-        "  gitDiff: true",
     ]
     build_directory.mkdir(parents=True, exist_ok=True)
     config.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -116,7 +114,6 @@ def run(build_directory: Path, base: str) -> int:
         print("error: no test file includes the changed modules", file=sys.stderr)
         return 1
 
-    subprocess.run(["git", "diff", "-U0", base, "--", *files], cwd=REPOSITORY_ROOT, check=False)
     environment = dict(os.environ)
     environment["MULL_CONFIG"] = str(write_mull_config(build_directory, base, files))
     subprocess.run(["cmake", "--preset", "headless-mutation"], cwd=REPOSITORY_ROOT, env=environment, check=True)

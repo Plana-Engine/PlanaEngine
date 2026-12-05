@@ -64,7 +64,8 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
     }
 
     std::scoped_lock Lock(Mutex);
-    Entry.Sequence = NextSequence++;
+    Entry.Sequence = NextSequence;
+    NextSequence += 1u;
     Entries.push_back(std::move(Entry));
     while (Entries.size() > Capacity) {
         Entries.pop_front();
