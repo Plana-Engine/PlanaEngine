@@ -125,14 +125,20 @@ struct BodyFrame {
 
 [[nodiscard]] glm::dvec3 RequireBone(const ThirdPersonSampleSession& Session, Bone Id) {
     const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Id);
-    REQUIRE(Position.has_value());
+    if (!Position.has_value()) {
+        FAIL("the avatar maps no " << asset::HumanoidBoneIdToPascalName(Id) << " bone");
+        return glm::dvec3{0.0};
+    }
     return ToVector(*Position);
 }
 
 [[nodiscard]] f64 GroundBelow(const ThirdPersonSampleSession& Session, const glm::dvec3& Position) {
     const std::optional<f64> GroundY =
         Session.GroundHeightBelow(core::WorldPosition64{Position.x, Position.y, Position.z});
-    REQUIRE(GroundY.has_value());
+    if (!GroundY.has_value()) {
+        FAIL("no ground under " << Position.x << ", " << Position.z);
+        return 0.0;
+    }
     return *GroundY;
 }
 
@@ -149,18 +155,19 @@ struct BodyFrame {
 }
 
 [[nodiscard]] std::optional<PalmPoints> ReadPalm(const ThirdPersonSampleSession& Session, std::array<Bone, 4> Bones) {
-    std::array<std::optional<core::WorldPosition64>, 4> Positions{};
+    std::array<glm::dvec3, 4> Positions{};
     for (usize Index = 0; Index < Bones.size(); ++Index) {
-        Positions[Index] = Session.BoneWorldPosition(Bones[Index]);
-        if (!Positions[Index].has_value()) {
+        const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Bones[Index]);
+        if (!Position.has_value()) {
             return std::nullopt;
         }
+        Positions[Index] = ToVector(*Position);
     }
     return PalmPoints{
-        .Hand = ToVector(*Positions[0]),
-        .IndexProximal = ToVector(*Positions[1]),
-        .MiddleProximal = ToVector(*Positions[2]),
-        .LittleProximal = ToVector(*Positions[3]),
+        .Hand = Positions[0],
+        .IndexProximal = Positions[1],
+        .MiddleProximal = Positions[2],
+        .LittleProximal = Positions[3],
     };
 }
 
@@ -384,12 +391,12 @@ private:
                 MaxToeOutDeg = std::max(MaxToeOutDeg, std::abs(ToeOutDeg));
             }
         }
-        if (Body.Palms[0].has_value() && Body.Palms[1].has_value()) {
+        const std::optional<PalmPoints>& LeftPalm = Body.Palms[0];
+        const std::optional<PalmPoints>& RightPalm = Body.Palms[1];
+        if (LeftPalm.has_value() && RightPalm.has_value()) {
             const glm::dvec3 ToLeft = glm::cross(glm::dvec3{0.0, 1.0, 0.0}, Forward);
-            for (usize Side = 0; Side < 2; ++Side) {
-                const glm::dvec3 TowardThigh = Side == 0 ? -ToLeft : ToLeft;
-                PalmSumDeg[Side] += AngleBetweenDeg(PalmNormal(*Body.Palms[Side], Side), TowardThigh);
-            }
+            PalmSumDeg[0] += AngleBetweenDeg(PalmNormal(*LeftPalm, 0), -ToLeft);
+            PalmSumDeg[1] += AngleBetweenDeg(PalmNormal(*RightPalm, 1), ToLeft);
             ++PalmTicks;
         }
     }
