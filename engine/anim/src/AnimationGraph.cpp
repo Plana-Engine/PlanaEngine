@@ -31,6 +31,8 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"root_yaw_follow_half_life_sec", Description.RootYawFollowHalfLifeSec},
         {"max_root_offset_m", Description.MaxRootOffsetM},
         {"max_root_yaw_offset_deg", Description.MaxRootYawOffsetDeg},
+        {"torso_lead_ratio", Description.TorsoLeadRatio},
+        {"max_torso_lead_deg", Description.MaxTorsoLeadDeg},
         {"root_pull_ratio", Description.RootPullRatio},
         {"idle_pull_speed_mps", Description.IdlePullSpeedMps},
         {"idle_yaw_pull_deg_per_sec", Description.IdleYawPullDegPerSec},
@@ -77,7 +79,7 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 21> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 23> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
@@ -87,6 +89,8 @@ bool ParseMotionMatching(
         {"root_yaw_follow_half_life_sec", &Parsed.RootYawFollowHalfLifeSec},
         {"max_root_offset_m", &Parsed.MaxRootOffsetM},
         {"max_root_yaw_offset_deg", &Parsed.MaxRootYawOffsetDeg},
+        {"torso_lead_ratio", &Parsed.TorsoLeadRatio},
+        {"max_torso_lead_deg", &Parsed.MaxTorsoLeadDeg},
         {"root_pull_ratio", &Parsed.RootPullRatio},
         {"idle_pull_speed_mps", &Parsed.IdlePullSpeedMps},
         {"idle_yaw_pull_deg_per_sec", &Parsed.IdleYawPullDegPerSec},

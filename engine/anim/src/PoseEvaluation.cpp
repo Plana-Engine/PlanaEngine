@@ -5,6 +5,55 @@ namespace plana::anim {
 
 namespace {
 
+// Root follow shows the body YawLagRad off the capsule's facing: the spine chain turns a share of it back (the torso
+// leads a fast capsule turn while the legs keep the clip's steps), split evenly over its joints about the model up
+// axis.
+void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
+    const MotionMatchingDescription* Settings = Item.MotionSettings;
+    if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
+        return;
+    }
+    const EntityAnimationRuntimeState& State = *Item.State;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    std::vector<JointLocalTransform>& Poses = Item.Carried->LocalPoses;
+    std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
+    const std::ptrdiff_t Valid = std::ranges::count_if(Chain, [&](i32 Joint) {
+        return Joint >= 0 && std::cmp_less(Joint, Poses.size()) &&
+            Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex >= 0;
+    });
+    if (Valid == 0) {
+        return;
+    }
+    const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
+    const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
+    const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Vec3{0.0f, 1.0f, 0.0f});
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        Poses,
+        Scratch.SourceModelMatrices,
+        Item.State->SkinningMatrices,
+        Scratch.VisitState
+    );
+    // A model-space turn about +Y at each joint: Local' = inverse(Parent) * Twist * Parent * Local. Turns about the
+    // same axis commute, so the parents' rotations from before the twist give the summed turn down the chain.
+    for (const i32 Joint : Chain) {
+        if (Joint < 0 || std::cmp_greater_equal(Joint, Poses.size())) {
+            continue;
+        }
+        const i32 Parent = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
+        if (Parent < 0) {
+            continue;
+        }
+        const core::Quat ParentRotation = core::SafeNormalizeQuat(
+            glm::quat_cast(core::Mat3(Scratch.SourceModelMatrices[static_cast<usize>(Parent)]))
+        );
+        JointLocalTransform& Local = Poses[static_cast<usize>(Joint)];
+        Local.Rotation =
+            core::SafeNormalizeQuat(glm::inverse(ParentRotation) * Twist * ParentRotation * Local.Rotation);
+    }
+}
+
 // Blends a LocomotionState change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
 // to the new state's pose.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -153,6 +202,7 @@ void EvaluateAnimatedPose(
             .YawRad = -Yaw,
         };
         RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Run.LocalPoses);
+        LeadTorsoTowardFacing(Item, Yaw);
     }
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);

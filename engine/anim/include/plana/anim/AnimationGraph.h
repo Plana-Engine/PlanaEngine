@@ -85,6 +85,11 @@ struct MotionMatchingDescription {
     f32 RootYawFollowHalfLifeSec = 0.0f;
     f32 MaxRootOffsetM = 0.3f;
     f32 MaxRootYawOffsetDeg = 45.0f;
+    // With root follow, the upper body turns back toward the capsule's facing by this share of the shown body's yaw
+    // lag (spread over spine, chest and upper chest, at most MaxTorsoLeadDeg): in a fast capsule turn the torso
+    // leads while the legs keep the clip's planted steps. 0 = the whole body turns as one.
+    f32 TorsoLeadRatio = 0.0f;
+    f32 MaxTorsoLeadDeg = 45.0f;
     // Pull limit (0 = none): each tick the pull moves the root at most RootPullRatio times the clip's own motion
     // (travel and turn), plus the idle rates while it barely moves.
     f32 RootPullRatio = 0.0f;
