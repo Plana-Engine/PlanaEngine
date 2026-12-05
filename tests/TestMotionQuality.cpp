@@ -497,7 +497,8 @@ private:
     return 0.0;
 }
 
-// Time in seconds from body First until the pelvis faces where the capsule moves at the end of the run (within 15 degrees).
+// Time in seconds from body First until the pelvis faces where the capsule moves at the end of the run (within 15
+// degrees).
 [[nodiscard]] f64 TimeToFaceSec(const std::vector<BodyFrame>& Bodies, usize First) {
     const glm::dvec3 Target = Flat(Bodies.back().CapsuleVelocityMps);
     REQUIRE(glm::length(Target) > 0.5);
@@ -510,7 +511,8 @@ private:
     return 0.0;
 }
 
-// Time in seconds from body First until the body has settled: from then on both feet stay on the ground and the hips stop.
+// Time in seconds from body First until the body has settled: from then on both feet stay on the ground and the hips
+// stop.
 [[nodiscard]] f64 TimeToSettleSec(const std::vector<BodyFrame>& Bodies, usize First, const RestHeights& Rest) {
     usize Settled = Bodies.size();
     for (usize Index = Bodies.size() - 1; Index > First; --Index) {
