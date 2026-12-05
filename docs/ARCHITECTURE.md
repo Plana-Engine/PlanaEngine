@@ -54,8 +54,8 @@ flowchart TD
 
     subgraph Gameplay["Gameplay Framework, AI & Networking"]
         Game["plana::gameplay<br/>(IGameModule / Events / State)"]
-        AI["plana::ai<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
-        Net["plana::net<br/>(Replication / Prediction / AOI)"]
+        AI["plana::ai (planned)<br/>(NavMesh / Crowds / Traffic / Utility AI)"]
+        Net["plana::net (planned)<br/>(Replication / Prediction / AOI)"]
     end
 
     subgraph Subsystems["Engine Subsystems"]
@@ -63,7 +63,7 @@ flowchart TD
         Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
-        UI["plana::ui<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
+        UI["plana::ui (planned)<br/>(Runtime HUD & Menus / RmlUi / UiDrawList)"]
     end
 
     subgraph Data["World Data & Runtime Assets"]
@@ -79,68 +79,54 @@ flowchart TD
 
     Games --> Runtime
     Games --> Game
-    Games --> CLI
+    Games -.->|"executable entry"| CLI
     CLI --> Runtime
     CLI --> Agent
     CLI -.->|"optional (!PLANA_HEADLESS_ONLY)"| DevTools
     DevTools --> Runtime
-    DevTools --> Render
     DevTools --> Agent
     Agent --> Runtime
     Cooker --> Asset
-    Cooker --> Platform
-    Cooker --> Core
 
     Runtime --> Game
-    Runtime --> AI
-    Runtime --> Net
+    Runtime -.->|planned| AI
+    Runtime -.->|planned| Net
+    Runtime -.->|planned| UI
     Runtime --> Render
     Runtime --> Physics
     Runtime --> Anim
     Runtime --> Audio
-    Runtime --> UI
-    Runtime --> World
-    Runtime --> Asset
-    Runtime --> Platform
 
-    Game --> World
-    Game --> AI
     Game --> Physics
-    Game --> Platform
-    AI --> World
-    AI --> Physics
-    Net --> World
-    Net --> Platform
-    Net --> Core
+    Game --> Anim
+    Game -.->|planned| AI
+    AI -.-> Physics
+    Net -.-> World
 
     Render --> RHI
     Render --> Asset
     Physics --> World
     Physics --> Asset
-    Physics --> Core
     Anim --> World
     Anim --> Asset
-    Anim --> Core
     Audio --> Asset
-    Audio --> Platform
-    Audio --> Core
-    UI --> Asset
-    UI --> Platform
-    UI --> Core
+    UI -.-> Asset
 
-    World --> Core
     World --> Platform
     Asset --> Platform
-    Asset --> Core
-
     RHI --> Platform
-    RHI --> Core
     Platform --> Core
 ```
 
+도식은 층 사이의 주요 간선만 그립니다(`core`는 모든 모듈이 쓰므로 생략, 점선은 계획된 모듈이나 실행 파일 진입점). 타깃마다의 정확한 의존성은 2.1 표가 기준입니다.
+
 ### 2.1 모듈 의존성 표
 
-허용되는 엔진 모듈 의존성은 CMake 구성 단계에서 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)가 검사합니다.
+엔진 모듈 의존성은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)의 목록 하나가 정하고, 세 겹으로 지킵니다.
+
+- **컴파일러**: 모듈은 기본으로 `PRIVATE` 링크하고, 공개 헤더가 include하는 모듈만 `PUBLIC`으로 링크합니다. 링크하지 않은 모듈의 헤더는 include 경로에 없어 쓰면 빌드가 실패합니다.
+- **CMake 구성 단계**: 엔진·도구 타깃은 목록에 있는 (이미 존재하는) 모듈을 정확히 링크해야 합니다. 목록에 없는 링크도, 쓰지 않는 허용도 실패입니다.
+- **이 표**: 아래 표의 의존성 칸은 같은 목록과 구성 단계에서 대조합니다. `(planned)`는 아직 없는 모듈입니다.
 
 | Target | Path | Allowed Engine Dependencies | Holds |
 | --- | --- | --- | --- |
@@ -148,19 +134,19 @@ flowchart TD
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
-| `plana::render` | `engine/render` | `core`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
+| `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources, `SystemScheduler`, scenes, `Tuning` |
-| `plana::physics` | `engine/physics` | `core`, `asset`, `world` | Jolt, double precision |
-| `plana::anim` | `engine/anim` | `core`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics` *(+ `ai` once M13 lands)* | `IGameModule` boundary for `games/*` |
-| `plana::runtime` | `engine/runtime` | every engine module above except `rhi` *(+ `ui`, `ai`, `net` once they land)* | Composition root, engine systems (no `agent`/`devtools`) |
-| `plana::agent` | `engine/agent` | `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
+| `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
+| `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `world`, `physics`, `ai` (planned) | `IGameModule` boundary for `games/*` |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
-| `plana::devtools` | `tools/devtools` | `runtime`, `render`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `runtime`, `agent`, `[devtools]` | `plana` CLI, headless runner, MCP host |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay`, `cli_lib` | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay`, `cli_lib` | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
+| `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `runtime`, `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M12–M19 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
