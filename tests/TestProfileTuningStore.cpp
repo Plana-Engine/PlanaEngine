@@ -3,10 +3,13 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "plana/anim/AnimationGraph.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/SurfaceType.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/world/TuningStore.h"
 
 // world::ProfileTuningStore is exercised through its real instantiations so each policy knob is
 // covered by a domain that relies on it.
@@ -138,4 +141,60 @@ TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", 
     CHECK_FALSE(Store.PatchFromJson(json{{"forward_gear_ratios", json::array()}}, Error));
     CHECK_FALSE(Store.PatchFromJson(json{{"chassis_mass_kg", 1.0}}, Error));
     CHECK(Store.GetRevision() == Revision);
+}
+
+TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {
+    std::string Error;
+
+    SECTION("profile stores") {
+        plana::physics::CharacterTuningStore Store;
+        const plana::u64 Revision = Store.GetRevision();
+        CHECK_FALSE(Store.LoadFromJson(json::array(), Error));
+        CHECK_FALSE(
+            Store.LoadFromJson(json{{"schema_version", "1"}, {"profiles", {{"default", json::object()}}}}, Error)
+        );
+        CHECK_FALSE(
+            Store.LoadFromJson(json{{"default_profile", ""}, {"profiles", {{"default", json::object()}}}}, Error)
+        );
+        CHECK_FALSE(Store.LoadFromJson(json{{"profiles", json::array()}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(json::array(), Error));
+        CHECK(Store.GetRevision() == Revision);
+    }
+
+    SECTION("engine tuning") {
+        plana::world::TuningStore Store;
+        REQUIRE(Store.LoadFromJson(json{{"schema_version", 1}, {"engine", {{"simulation_speed_scale", 0.5}}}}, Error));
+        CHECK(Store.GetEngineParams().SimulationSpeedScale == Approx(0.5f));
+        CHECK_FALSE(Store.LoadFromJson(json::array(), Error));
+        CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 2}}, Error));
+        CHECK_FALSE(Store.LoadFromJson(json{{"custom", json::object()}}, Error));
+        CHECK(Error.find("custom") != std::string::npos);
+        CHECK_FALSE(Store.PatchFromJson(json::array(), Error));
+        CHECK_FALSE(Store.PatchFromJson(json{{"engine", {{"simulation_speed_scale", 1.0}}}}, Error));
+        REQUIRE(Store.PatchFromJson(json{{"simulation_speed_scale", 2.0}}, Error));
+        CHECK(Store.GetEngineParams().SimulationSpeedScale == Approx(2.0f));
+    }
+
+    SECTION("physics surfaces") {
+        plana::physics::SurfaceMaterialTable Table;
+        REQUIRE(Table.LoadFromJson(json{{"schema_version", 1}, {"surfaces", {{"Ice", {{"friction", 0.05}}}}}}, Error));
+        CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.05f));
+        CHECK_FALSE(Table.LoadFromJson(json::array(), Error));
+        CHECK_FALSE(Table.LoadFromJson(json{{"schema_version", 2}}, Error));
+        CHECK_FALSE(Table.LoadFromJson(json{{"Ice", {{"friction", 0.1}}}}, Error));
+        CHECK_FALSE(Table.PatchFromJson(json::array(), Error));
+        CHECK_FALSE(Table.PatchFromJson(json{{"surfaces", {{"Ice", {{"friction", 0.1}}}}}}, Error));
+        REQUIRE(Table.PatchFromJson(json{{"Ice", {{"friction", 0.1}}}}, Error));
+        CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.1f));
+    }
+
+    SECTION("animation graph") {
+        plana::anim::AnimationGraphStore Store;
+        CHECK_FALSE(Store.PatchFromJson(json::array(), Error));
+        CHECK_FALSE(Store.PatchFromJson(json{{"blend_weight_half_life_sec", 0.1}}, Error, "no_such_profile"));
+        CHECK(Error.find("no_such_profile") != std::string::npos);
+        CHECK_FALSE(Store.PatchFromJson(json{{"profiles", {{"default", json::object()}}}}, Error));
+        REQUIRE(Store.PatchFromJson(json{{"blend_weight_half_life_sec", 0.1}}, Error));
+        CHECK(Store.FindProfile("")->BlendWeightHalfLifeSec == Approx(0.1f));
+    }
 }

@@ -1973,13 +1973,9 @@ bool AgentDispatcher::HandleTuningPatch(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    std::string Domain;
-    std::string ProfileName;
-    if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError) ||
-        !ReadOptionalString(Params, "profile", "", ProfileName, OutError)) {
-        return false;
-    }
-    // The tool schema already refused other keys and a missing or non-object 'patch'.
+    // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing or non-object 'patch'.
+    const std::string Domain = Params.value("domain", std::string("engine"));
+    const std::string ProfileName = Params.value("profile", std::string());
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }

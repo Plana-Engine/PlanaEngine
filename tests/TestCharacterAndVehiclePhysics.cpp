@@ -298,6 +298,20 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(RefusedParams.dump());
         CHECK(Refused.contains("error"));
     }
+    // Domains without profiles take their fields the same way.
+    for (const nlohmann::json& AcceptedParams : {
+             nlohmann::json{{"domain", "surfaces"}, {"patch", {{"Ice", {{"friction", 0.05f}}}}}},
+             nlohmann::json{{"domain", "input"}, {"patch", {{"default_context", "Default"}}}},
+         }) {
+        const nlohmann::json Accepted = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 7},
+            {"method", "tuning.patch"},
+            {"params", AcceptedParams},
+        });
+        INFO(AcceptedParams.dump());
+        CHECK(Accepted.contains("result"));
+    }
     CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
 
     // 3. Scripted sim.step with 'repeat': the player walks forward after a short wait.
