@@ -53,14 +53,22 @@ namespace {
 
 constexpr std::string_view DefaultContextName = "Default";
 
+// Compares bits instead of adding +0, which compilers may fold away when they ignore signed zeros.
+[[nodiscard]] f32 WithoutNegativeZero(f32 Value) noexcept {
+    return std::bit_cast<u32>(Value) == 0x80000000u ? 0.0f : Value;
+}
+
+[[nodiscard]] core::Vec2 WithoutNegativeZero(const core::Vec2& Value) noexcept {
+    return core::Vec2{WithoutNegativeZero(Value.x), WithoutNegativeZero(Value.y)};
+}
+
 }  // namespace
 
 void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept {
-    // Adding +0 maps -0 to +0 and leaves every other value unchanged.
-    Actions.MoveVector += core::Vec2{0.0f, 0.0f};
-    Actions.LookDelta += core::Vec2{0.0f, 0.0f};
+    Actions.MoveVector = WithoutNegativeZero(Actions.MoveVector);
+    Actions.LookDelta = WithoutNegativeZero(Actions.LookDelta);
     for (auto& [Name, Value] : Actions.Axes) {
-        Value += 0.0f;
+        Value = WithoutNegativeZero(Value);
     }
 }
 
@@ -86,8 +94,8 @@ u32 InputTickLog::InternName(const std::string& Name) {
 void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     PendingRun = Run{};
     PendingRun.SimDeltaSec = SimDeltaSec;
-    PendingRun.MoveVector = Actions.MoveVector + core::Vec2{0.0f, 0.0f};
-    PendingRun.LookDelta = Actions.LookDelta + core::Vec2{0.0f, 0.0f};
+    PendingRun.MoveVector = WithoutNegativeZero(Actions.MoveVector);
+    PendingRun.LookDelta = WithoutNegativeZero(Actions.LookDelta);
     PendingRun.Context = InternName(Actions.ActiveContext);
     PendingRun.UiOverlayActive = Actions.UiOverlayActive;
     PendingDown.clear();
@@ -104,7 +112,7 @@ void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f
         }
     }
     for (const auto& [Name, Value] : Actions.Axes) {
-        PendingAxes.emplace_back(InternName(Name), Value + 0.0f);
+        PendingAxes.emplace_back(InternName(Name), WithoutNegativeZero(Value));
     }
     std::ranges::sort(PendingDown);
     std::ranges::sort(PendingPressed);
