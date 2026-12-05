@@ -9,6 +9,9 @@
 
 namespace plana::test {
 
+// Value of the environment variable Name, or empty when it is unset.
+[[nodiscard]] std::string ReadEnvironmentVar(const char* Name);
+
 // True when the `PLANA_REQUIRE_GPU` environment variable is set to anything but empty or "0". CI sets it on
 // runners that have a Vulkan 1.3 ICD (Linux Lavapipe), so a GPU test that cannot initialize fails there instead
 // of being skipped.

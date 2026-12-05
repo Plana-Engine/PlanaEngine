@@ -28,6 +28,8 @@ CapturedLog& GetCapturedLog() {
     return Log;
 }
 
+}  // namespace
+
 std::string ReadEnvironmentVar(const char* Name) {
 #if defined(_WIN32)
     char* Buffer = nullptr;
@@ -43,6 +45,8 @@ std::string ReadEnvironmentVar(const char* Name) {
     return Value != nullptr ? std::string(Value) : std::string{};
 #endif
 }
+
+namespace {
 
 // Records warnings and errors of the running test case. The sink is added per test case (not once per run)
 // because tests may call `Logger::ClearSinks()`.
