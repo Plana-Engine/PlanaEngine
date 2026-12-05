@@ -102,6 +102,7 @@ std::string ShortcutLabel(DevToolsCommand Command) {
 
 std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs) {
     std::vector<ShortcutInfo> Rows;
+    Rows.reserve(DevToolsShortcuts.size());
     for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
         Rows.push_back({.Group = "DevTools", .Keys = KeyChordLabel(Shortcut.Chord), .Action = Shortcut.Action});
     }
