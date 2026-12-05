@@ -350,6 +350,10 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 # Reproduction info inside any engine PNG (PrtScr in a window, render.capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
+# Motion quality numbers of the Third Person Sample player (foot slide, sink/float, jerk, response times, joint directions) vs tests/motion_quality_baseline.json; CI adds the table to the job summary. Re-record only for an intended motion change, and say why in the commit
+.\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
+$env:PLANA_UPDATE_MOTION_BASELINE = 1; .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"; Remove-Item Env:PLANA_UPDATE_MOTION_BASELINE
+
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 ```

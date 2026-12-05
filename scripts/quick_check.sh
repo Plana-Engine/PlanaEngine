@@ -152,6 +152,7 @@ COMPILE_ARGS=(
     "-DPLANA_TEST_GOLDEN_DIR=\"tests/golden\""
     "-DPLANA_TEST_CONTENT_DIR=\"content\""
     "-DPLANA_TEST_SCENE_DIR=\"tests/scenes\""
+    "-DPLANA_TEST_MOTION_BASELINE_PATH=\"tests/motion_quality_baseline.json\""
     "-DPLANA_TEST_STAGED_CONTENT_DIR=\"content\""
     "-DPLANA_SHADER_SOURCE_DIR=\"engine/render/shaders\""
     "${INCLUDE_ARGS[@]}"
