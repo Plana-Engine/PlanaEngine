@@ -7,6 +7,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::world {
 
@@ -141,13 +142,13 @@ struct CameraComponent {
     f32 ExposureEv100 = 14.5f;
 
     // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
-    // TrackTarget keeps FocusTargetUuid in focus (humanoids: face center) while the camera or the
+    // TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
     // target moves; it falls back to FocusDistanceM when the target is missing.
     CameraFocusMode FocusMode = CameraFocusMode::Manual;
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;
     f32 SensorHeightMm = 24.0f;
-    core::Uuid FocusTargetUuid{};
+    EntityRef FocusTarget{};
     // Exponential focus-pull rate in 1/s. 0 (default) snaps every frame, which is what a freely
     // moved camera needs; set ~4..10 for a cinematic rack focus between targets.
     f32 FocusSmoothingSpeed = 0.0f;

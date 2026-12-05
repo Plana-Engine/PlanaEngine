@@ -14,7 +14,7 @@
           "focus_distance_m": 6.8,
           "focus_mode": "TrackTarget",
           "focus_smoothing_speed": 0.0,
-          "focus_target_uuid": "00000000-0000-4000-8000-000000700004",
+          "focus_target": "00000000-0000-4000-8000-000000700004",
           "fov_y_degrees": 38.0,
           "near_plane": 0.05,
           "primary": true,

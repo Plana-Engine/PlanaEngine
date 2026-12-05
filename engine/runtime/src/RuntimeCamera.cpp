@@ -24,11 +24,8 @@ bool Runtime::ComputeCameraFocusTargetDistance(
     const world::CameraComponent& Camera,
     f32& OutDistanceM
 ) const {
-    if (!Camera.FocusTargetUuid.IsValid()) {
-        return false;
-    }
-    const world::EntityId Target = Self->ActiveWorld.FindEntityByUuid(Camera.FocusTargetUuid);
-    if (!Self->ActiveWorld.IsAlive(Target)) {
+    const world::EntityId Target = Self->ActiveWorld.Resolve(Camera.FocusTarget);
+    if (!Target.IsValid()) {
         return false;
     }
     const auto* TargetTransform = Self->ActiveWorld.TryGet<world::TransformComponent>(Target);

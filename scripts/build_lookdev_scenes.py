@@ -77,7 +77,7 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                         "focus_distance_m": round(focus, 3),
                         "focus_mode": "Manual",
                         "focus_smoothing_speed": 0.0,
-                        "focus_target_uuid": ZERO_UUID,
+                        "focus_target": ZERO_UUID,
                         "fov_y_degrees": fov,
                         "near_plane": 0.05,
                         "primary": name == "Full",

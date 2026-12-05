@@ -43,6 +43,9 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
     },
+    "Camera": {
+        "focus_target_uuid": "focus_target",
+    },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },

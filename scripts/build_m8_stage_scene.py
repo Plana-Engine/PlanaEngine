@@ -168,7 +168,7 @@ def build_stage_entities():
                 "near_plane": 0.05,
                 "primary": True,
                 "focus_mode": "TrackTarget",
-                "focus_target_uuid": heroine_uuid,
+                "focus_target": heroine_uuid,
                 "focus_distance_m": 6.8,
                 "aperture_f_stop": 2.8,
                 "sensor_height_mm": 24.0,

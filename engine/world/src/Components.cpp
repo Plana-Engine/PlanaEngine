@@ -238,8 +238,8 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Range(4.0, 100.0)
             .Step(0.5)
             .Field(
-                "FocusTargetUuid",
-                &CameraComponent::FocusTargetUuid,
+                "FocusTarget",
+                &CameraComponent::FocusTarget,
                 LensFlags,
                 "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
             )

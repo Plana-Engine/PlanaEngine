@@ -356,7 +356,7 @@ TEST_CASE(
     CHECK(LensScene.PostProcess.DepthOfField.SensorHeightMm == Catch::Approx(36.0f));
 
     // 4. A missing target falls back to the manual distance; Manual mode snaps without smoothing.
-    Camera->FocusTargetUuid = core::Uuid::FromName("m6-missing-focus-target");
+    Camera->FocusTarget.Id = core::Uuid::FromName("m6-missing-focus-target");
     Camera->FocusDistanceM = 3.0f;
     Camera->FocusSmoothingSpeed = 0.0f;
     REQUIRE(Engine.StepFrames(1) == 1ULL);

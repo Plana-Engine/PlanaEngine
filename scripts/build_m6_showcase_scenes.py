@@ -97,7 +97,7 @@ def build_scene(
                     # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
                     "exposure_ev100": 14.5,  # sunny day (physical light units, ARCHITECTURE 3.3)
                     "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
-                    "focus_target_uuid": uuid(7) if track_heroine_focus else ZERO_UUID,
+                    "focus_target": uuid(7) if track_heroine_focus else ZERO_UUID,
                     "focus_distance_m": 0.75 if track_heroine_focus else 2.0,
                     "aperture_f_stop": 2.0,
                     "sensor_height_mm": 24.0,
