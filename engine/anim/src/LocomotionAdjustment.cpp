@@ -196,7 +196,7 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     i32 Joint = JointIndex;
     usize Hops = 0;
-    while (IsValidJoint(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
         ++Hops;
@@ -212,7 +212,7 @@ core::Quat FlatFootRotation(
     const core::Vec3& AnkleToBall
 ) noexcept {
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
-    if (!IsValidJoint(Leg.Toes, Skeleton.Joints.size())) {
+    if (!IsValidJointIndex(Leg.Toes, Skeleton.Joints.size())) {
         return Identity;
     }
     const asset::SkeletonJointDescription& Toes = Skeleton.Joints[static_cast<usize>(Leg.Toes)];
