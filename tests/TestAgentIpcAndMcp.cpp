@@ -1407,10 +1407,13 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         AgentSceneFixture Fixture(TemporaryName);
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        // A spawn without a uuid gets a random one (edit-made entity), so a replayed script carries the uuid the
+        // first run's entity.spawn answered with.
         const nlohmann::json Script = nlohmann::json::array({
             {{"method", "entity.spawn"},
              {"params",
               {{"name", "Lamp"},
+               {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
                  {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.5, 0.0}}}}}}}}},
