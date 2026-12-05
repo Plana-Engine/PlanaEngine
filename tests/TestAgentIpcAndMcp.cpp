@@ -1040,6 +1040,35 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     Engine.Shutdown();
 }
 
+TEST_CASE("entity.spawn without a uuid gives a random one, not the game's seeded sequence", "[agent]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Two sessions with the same seed: seeded Uuids would repeat, so scenes edited in different sessions would
+    // share Uuids and collide once combined (prefabs, streaming cells).
+    std::vector<std::string> SpawnedUuids;
+    for (int Session = 0; Session < 2; ++Session) {
+        plana::runtime::Runtime Engine;
+        plana::runtime::RuntimeConfig Config{};
+        Config.Mode = plana::runtime::RuntimeMode::Headless;
+        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        REQUIRE(Engine.Initialize(Config));
+        Engine.ClearWorldScene("random_uuid");
+
+        plana::agent::AgentDispatcher Dispatcher(Engine);
+        nlohmann::json Result;
+        int ErrorCode = 0;
+        std::string Error;
+        REQUIRE(Dispatcher.InvokeMethod("entity.spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
+        const std::string Spawned = Result.value("uuid", "");
+        plana::core::Uuid Parsed{};
+        REQUIRE(plana::core::Uuid::TryParse(Spawned, Parsed));
+        CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetDeterministicSeed(), 1u));
+        SpawnedUuids.push_back(Spawned);
+        Engine.Shutdown();
+    }
+    CHECK(SpawnedUuids[0] != SpawnedUuids[1]);
+}
+
 TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "[agent][guardrails]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -1378,10 +1407,13 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         AgentSceneFixture Fixture(TemporaryName);
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        // A spawn without a uuid gets a random one (edit-made entity), so a replayed script carries the uuid the
+        // first run's entity.spawn answered with.
         const nlohmann::json Script = nlohmann::json::array({
             {{"method", "entity.spawn"},
              {"params",
               {{"name", "Lamp"},
+               {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
                  {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.5, 0.0}}}}}}}}},

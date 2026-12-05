@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "plana/core/Types.h"
 
@@ -39,8 +40,52 @@ struct MovieWriteResult {
     u64 AudioFramesWritten = 0;
 };
 
-// Needs an initialized runtime with graphics active, the Headless mode and the deterministic clock, and
-// RuntimeConfig::EnableFrameReadback (else every frame would render twice).
+// Saves the frames a runtime renders, whoever steps it: WriteMovie below, or a test or tool that steps through
+// `sim.step` and calls CaptureNewFrames from a frame boundary hook (Runtime::RegisterFrameBoundaryHook) and once more
+// after its last step. Needs an initialized runtime with graphics active, the Headless mode, the deterministic clock
+// and RuntimeConfig::EnableFrameReadback (else every frame would render twice).
+class MovieRecorder final {
+public:
+    MovieRecorder() = default;
+    ~MovieRecorder();
+    MovieRecorder(const MovieRecorder&) = delete;
+    MovieRecorder& operator=(const MovieRecorder&) = delete;
+
+    // Checks the runtime, prepares Directory (see MovieWriteOptions::Directory) and starts collecting audio. Frames
+    // the runtime ran before this call are never saved.
+    [[nodiscard]] bool Start(runtime::Runtime& EngineRuntime, const std::filesystem::path& Directory);
+    // Saves the frame the runtime rendered last, with exactly one frame of the audio mixed since. Needs exactly one new
+    // frame since the previous call (none: does nothing); a skipped frame fails the recording, since its picture is
+    // gone. While paused, the new frame and its audio are dropped instead (warm-up, a cut between scenes).
+    [[nodiscard]] bool CaptureNewFrames();
+    void SetPaused(bool Paused) noexcept;
+    // Writes audio.wav and movie.json and stops collecting audio. Fails when any capture failed.
+    [[nodiscard]] MovieWriteResult Finish();
+
+    [[nodiscard]] bool IsRecording() const noexcept;
+    [[nodiscard]] u64 GetFramesWritten() const noexcept;
+
+private:
+    [[nodiscard]] bool Fail(std::string Message);
+    void StopAudio();
+
+    runtime::Runtime* Engine = nullptr;
+    std::filesystem::path Directory;
+    u64 LastFrameSeen = 0;
+    u64 FramesWritten = 0;
+    u64 FramesDropped = 0;
+    u32 SampleRate = 0;
+    u32 Channels = 0;
+    u32 Width = 0;
+    u32 Height = 0;
+    bool Paused = false;
+    std::string Error;
+    std::vector<f32> AudioSamples;
+    std::vector<f32> FrameAudio;
+    std::string CaptureMetadataText;
+};
+
+// Steps the runtime Options.WarmupFrames + Options.Frames frames and saves the last Options.Frames of them.
 [[nodiscard]] MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options);
 
 // Writes interleaved float samples (clamped to [-1, 1]) as a 16-bit PCM WAV file.

@@ -273,7 +273,13 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
             return;
         }
         const std::string Name = Before.Destroyed.value("name", "");
-        Entity = TargetWorld.CreateEntity(Name, Before.Id);
+        Entity = TargetWorld.CreateEntityWithUuid(Name, Before.Id);
+        if (!Entity.IsValid()) {
+            Result.Problems.push_back(
+                std::format("Entity {} cannot come back: another entity has its uuid now", Before.Id.ToString())
+            );
+            return;
+        }
         auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
         NameEntry.Name = Name;
         NameEntry.Tag = Before.Destroyed.value("tag", "");
