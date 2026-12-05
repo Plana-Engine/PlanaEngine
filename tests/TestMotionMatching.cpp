@@ -188,6 +188,73 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     CHECK(Again.Features == Database.Features);
 }
 
+TEST_CASE("Motion matching past trajectory reads where the character came from", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Database =
+        BuildWalkerDatabase(Skeleton, std::vector<WalkerClip>{WalkerClip{.SpeedMps = 1.0f}});
+    auto Raw = [&](usize Frame, usize Column) {
+        return Database.Row(Frame)[Column] * Database.Scale[Column] + Database.Offset[Column];
+    };
+    // A straight 1 m/s frame at 1 s came from 0.7 m behind; at the clip start the past stays at the first sample.
+    const auto Walking = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
+    const usize FarPastZ = anim::MotionFeaturePastPositionOffset + 5;
+    CHECK(Raw(Walking, FarPastZ) == Approx(-anim::MotionTrajectoryPastTimesSec.back()).margin(0.02f));
+    CHECK(Raw(Walking, anim::MotionFeaturePastDirectionOffset + 5) == Approx(1.0f).margin(1e-3f));
+    CHECK(Raw(0, FarPastZ) == Approx(0.0f).margin(1e-3f));
+
+    // Without a history the query copies the playing frame's own past.
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(Database, Walking, anim::MotionTrajectoryQuery{}, Query);
+    for (usize Column = anim::MotionFeaturePastPositionOffset; Column < anim::MotionFeatureCount; ++Column) {
+        CHECK(Query[Column] == Database.Row(Walking)[Column]);
+    }
+
+    // A history walked at 1 m/s facing +X reads the same past in the character frame, at 60 Hz and 144 Hz.
+    for (const f32 RateHz : {60.0f, 144.0f}) {
+        anim::MotionRootHistory History;
+        const f32 YawRad = std::numbers::pi_v<f32> * 0.5f;
+        const auto Ticks = static_cast<int>(RateHz * 1.5f);
+        for (int Tick = 0; Tick <= Ticks; ++Tick) {
+            const f32 TimeSec = static_cast<f32>(Tick) / RateHz;
+            anim::RecordMotionRootHistory(History, core::Vec2{TimeSec, 0.0f}, YawRad, Tick == 0 ? 0.0f : 1.0f / RateHz);
+        }
+        // Samples stay about 1/60 s apart, so the 64 kept cover the whole past window.
+        CHECK(History.Count >= 43u);
+        anim::MotionTrajectoryQuery Path;
+        anim::ReadMotionRootHistory(History, Path);
+        REQUIRE(Path.HasPast);
+        for (usize Point = 0; Point < anim::MotionTrajectoryPastTimesSec.size(); ++Point) {
+            INFO("rate " << RateHz << " Hz, point " << Point);
+            CHECK(Path.PastPositionsM[Point].x == Approx(0.0f).margin(1e-3f));
+            CHECK(Path.PastPositionsM[Point].y == Approx(-anim::MotionTrajectoryPastTimesSec[Point]).margin(0.01f));
+            CHECK(Path.PastDirections[Point].y == Approx(1.0f).margin(1e-4f));
+        }
+    }
+
+    // Turning toward +X at 1 rad/s while walking 1 m/s (a circle around +X): 0.7 s ago the character faced
+    // 0.7 rad the other way and stood behind it on the inside of the circle (+X).
+    anim::MotionRootHistory Turning;
+    for (int Tick = 0; Tick <= 90; ++Tick) {
+        const f32 TimeSec = static_cast<f32>(Tick) / 60.0f;
+        const core::Vec2 Position{1.0f - std::cos(TimeSec), std::sin(TimeSec)};
+        anim::RecordMotionRootHistory(Turning, Position, TimeSec, Tick == 0 ? 0.0f : 1.0f / 60.0f);
+    }
+    anim::MotionTrajectoryQuery Curve;
+    anim::ReadMotionRootHistory(Turning, Curve);
+    const f32 BackSec = anim::MotionTrajectoryPastTimesSec.back();
+    CHECK(std::atan2(Curve.PastDirections.back().x, Curve.PastDirections.back().y) == Approx(-BackSec).margin(0.01f));
+    CHECK(Curve.PastPositionsM.back().x > 0.1f);
+    CHECK(glm::length(Curve.PastPositionsM.back()) == Approx(2.0f * std::sin(BackSec * 0.5f)).margin(0.01f));
+
+    // A fresh history (one sample) reads as standing there.
+    anim::MotionRootHistory Fresh;
+    anim::RecordMotionRootHistory(Fresh, core::Vec2{3.0f, 4.0f}, 1.0f, 0.0f);
+    anim::MotionTrajectoryQuery Standing;
+    anim::ReadMotionRootHistory(Fresh, Standing);
+    CHECK(Standing.HasPast);
+    CHECK(glm::length(Standing.PastPositionsM.back()) == Approx(0.0f).margin(1e-5f));
+}
+
 TEST_CASE("Motion database playback variants play clips faster with longer strides", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{

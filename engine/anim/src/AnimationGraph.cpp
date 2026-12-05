@@ -42,6 +42,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"hips_velocity_weight", Description.Weights.HipsVelocityWeight},
         {"trajectory_position_weight", Description.Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", Description.Weights.TrajectoryDirectionWeight},
+        {"past_trajectory_weight", Description.Weights.PastTrajectoryWeight},
     };
 }
 
@@ -75,7 +76,7 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 19> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 20> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
@@ -95,6 +96,7 @@ bool ParseMotionMatching(
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},
         {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
+        {"past_trajectory_weight", &Weights.PastTrajectoryWeight},
     }};
     for (const auto& [Key, Value] : NonNegativeValues) {
         Reader.Read(Key, *Value);
