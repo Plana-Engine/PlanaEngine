@@ -53,7 +53,7 @@ flowchart TB
 ---
 
 ## 공통 성능 게이트 기준 (Performance Gate Baseline)
-- **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark_m*.ps1`.
+- **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark.ps1`.
 - **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M15 배포 패키지(샘플 게임)에서 1회 수행하고, 완결 게임은 Stage 3, 오픈월드 규모는 Stage 4에서 다시 확인합니다.
 - **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
