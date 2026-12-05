@@ -15,6 +15,7 @@
 
 #include "plana/core/Angle.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -599,12 +600,12 @@ public:
         return *this;
     }
 
+    // The JSON spelling of each value is its enumerator name (core::EnumName); integers are not accepted.
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
     TypeBuilder& EnumField(
         std::string_view CppName,
         EnumType ClassType::* MemberPtr,
-        std::span<const EnumEntry> Options,
         FieldFlags Flags = FieldFlags::Default,
         std::string_view Description = {}
     ) {
@@ -614,46 +615,29 @@ public:
         NewField.Description = std::string(Description);
         NewField.Kind = FieldKind::Enum;
         NewField.Flags = Flags;
-        NewField.EnumOptions.assign(Options.begin(), Options.end());
+        for (const EnumType Value : EnumValues<EnumType>) {
+            NewField.EnumOptions.push_back(
+                EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
+            );
+        }
 
-        std::vector<EnumEntry> CapturedOptions(Options.begin(), Options.end());
-        NewField.ReadJson = [MemberPtr, CapturedOptions](const void* RawInstance) -> nlohmann::json {
+        NewField.ReadJson = [MemberPtr](const void* RawInstance) -> nlohmann::json {
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
-            const auto IntValue = static_cast<i64>(Typed->*MemberPtr);
-            for (const EnumEntry& Option : CapturedOptions) {
-                if (Option.Value == IntValue) {
-                    return Option.Name;
-                }
-            }
-            return IntValue;
+            return std::string(EnumName(Typed->*MemberPtr));
         };
-        NewField.WriteJson =
-            [MemberPtr, CapturedOptions](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
-            auto* Typed = static_cast<ClassType*>(RawInstance);
-            if (Json.is_string()) {
-                const auto& Wanted = Json.get_ref<const std::string&>();
-                for (const EnumEntry& Option : CapturedOptions) {
-                    if (Option.Name == Wanted) {
-                        Typed->*MemberPtr = static_cast<EnumType>(Option.Value);
-                        return true;
-                    }
-                }
+        NewField.WriteJson = [MemberPtr](void* RawInstance, const nlohmann::json& Json, std::string& OutError) -> bool {
+            if (!Json.is_string()) {
+                OutError = "expected an enum name string";
+                return false;
+            }
+            const auto& Wanted = Json.get_ref<const std::string&>();
+            const std::optional<EnumType> Parsed = EnumFromName<EnumType>(Wanted);
+            if (!Parsed.has_value()) {
                 OutError = std::format("unknown enum value '{}'", Wanted);
                 return false;
             }
-            if (Json.is_number_integer()) {
-                const i64 IntValue = Json.get<i64>();
-                for (const EnumEntry& Option : CapturedOptions) {
-                    if (Option.Value == IntValue) {
-                        Typed->*MemberPtr = static_cast<EnumType>(Option.Value);
-                        return true;
-                    }
-                }
-                OutError = std::format("unknown enum integer value {}", IntValue);
-                return false;
-            }
-            OutError = "expected enum string or integer";
-            return false;
+            static_cast<ClassType*>(RawInstance)->*MemberPtr = *Parsed;
+            return true;
         };
 
         Descriptor.Fields.push_back(std::move(NewField));

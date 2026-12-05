@@ -14,6 +14,7 @@
 
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 
@@ -1139,61 +1140,28 @@ bool GpuAssetCache::ResolveCookedMesh(
         bool HasMorphAllocation = false;
         bool UploadCommitted = false;
 
-        struct ArenaRollbackGuard {
-            ImplState* State = nullptr;
-            u32 VertexOffset = 0;
-            u32 VertexCount = 0;
-            u32 IndexOffset = 0;
-            u32 IndexCount = 0;
-            u32 ExtraOffset = 0;
-            u32 ExtraCount = 0;
-            u32 SkinOffset = 0;
-            u32 SkinCount = 0;
-            u32 MorphOffset = 0;
-            u32 MorphCount = 0;
-            bool* HasVertex = nullptr;
-            bool* HasIndex = nullptr;
-            bool* HasExtra = nullptr;
-            bool* HasSkin = nullptr;
-            bool* HasMorph = nullptr;
-            bool* Committed = nullptr;
-
-            ~ArenaRollbackGuard() noexcept {
-                if ((Committed != nullptr && *Committed) || State == nullptr) {
-                    return;
-                }
-                if (HasMorph != nullptr && *HasMorph) {
-                    State->MorphArena.Free(MorphOffset, MorphCount);
-                }
-                if (HasSkin != nullptr && *HasSkin) {
-                    State->SkinArena.Free(SkinOffset, SkinCount);
-                }
-                if (HasExtra != nullptr && *HasExtra) {
-                    State->ExtraArena.Free(ExtraOffset, ExtraCount);
-                }
-                if (HasIndex != nullptr && *HasIndex) {
-                    State->IndexArena.Free(IndexOffset, IndexCount);
-                }
-                if (HasVertex != nullptr && *HasVertex) {
-                    State->VertexArena.Free(VertexOffset, VertexCount);
-                }
+        // Frees whatever this upload allocated unless it committed, so every early return leaves the arenas as
+        // they were.
+        const core::ScopeExit Rollback([&]() noexcept {
+            if (UploadCommitted) {
+                return;
             }
-        };
-
-        ArenaRollbackGuard Rollback{
-            .State = Impl.get(),
-            .VertexCount = NeedVertices,
-            .IndexCount = NeedIndices,
-            .ExtraCount = NeedVertices,
-            .SkinCount = NeedVertices,
-            .MorphCount = NeedMorphDeltas,
-            .HasVertex = &HasVertexAllocation,
-            .HasIndex = &HasIndexAllocation,
-            .HasExtra = &HasExtraAllocation,
-            .HasSkin = &HasSkinAllocation,
-            .HasMorph = &HasMorphAllocation,
-            .Committed = &UploadCommitted,
-        };
+            if (HasMorphAllocation) {
+                Impl->MorphArena.Free(MorphOffset, NeedMorphDeltas);
+            }
+            if (HasSkinAllocation) {
+                Impl->SkinArena.Free(SkinOffset, NeedVertices);
+            }
+            if (HasExtraAllocation) {
+                Impl->ExtraArena.Free(ExtraOffset, NeedVertices);
+            }
+            if (HasIndexAllocation) {
+                Impl->IndexArena.Free(IndexOffset, NeedIndices);
+            }
+            if (HasVertexAllocation) {
+                Impl->VertexArena.Free(VertexOffset, NeedVertices);
+            }
+        });
 
         if (!Impl->VertexArena.Allocate(NeedVertices, VertexOffset)) {
             u32 NewCap = 0u;
@@ -1223,7 +1191,6 @@ bool GpuAssetCache::ResolveCookedMesh(
                 return false;
             }
         }
-        Rollback.VertexOffset = VertexOffset;
         HasVertexAllocation = true;
 
         if (!Impl->IndexArena.Allocate(NeedIndices, IndexOffset)) {
@@ -1254,7 +1221,6 @@ bool GpuAssetCache::ResolveCookedMesh(
                 return false;
             }
         }
-        Rollback.IndexOffset = IndexOffset;
         HasIndexAllocation = true;
 
         if (CpuMesh->HasExtraAttributes()) {
@@ -1286,7 +1252,6 @@ bool GpuAssetCache::ResolveCookedMesh(
                     return false;
                 }
             }
-            Rollback.ExtraOffset = ExtraOffset;
             HasExtraAllocation = true;
         }
 
@@ -1319,7 +1284,6 @@ bool GpuAssetCache::ResolveCookedMesh(
                     return false;
                 }
             }
-            Rollback.SkinOffset = SkinOffset;
             HasSkinAllocation = true;
         }
 
@@ -1352,7 +1316,6 @@ bool GpuAssetCache::ResolveCookedMesh(
                     return false;
                 }
             }
-            Rollback.MorphOffset = MorphOffset;
             HasMorphAllocation = true;
         }
 

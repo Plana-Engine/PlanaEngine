@@ -339,7 +339,9 @@ TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[an
 
 TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][motionmatching]") {
     anim::AnimationGraphStore Store;
-    REQUIRE(Store.LoadFromJsonString(R"({
+    std::string Error;
+    REQUIRE(Store.LoadFromJsonString(
+        R"({
         "profiles": {
             "default": {},
             "matched": {"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
@@ -348,8 +350,11 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
                                             "run_speed_mps": 2.0, "predict_from_intent": true,
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
-        }
-    })"));
+        },
+        "default_profile": "default"
+    })",
+        Error
+    ));
     const anim::AnimationGraphProfile* Matched = Store.FindProfile("matched");
     REQUIRE(Matched != nullptr);
     CHECK(Matched->MotionMatching.IsEnabled());
@@ -368,7 +373,6 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.Variants[0].SpeedScale == Approx(1.8f));
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
-    std::string Error;
     CHECK_FALSE(Store.PatchFromJson(
         nlohmann::json::parse(R"({"profiles": {"matched": {"motion_matching": {"search_interval_sec": -1}}}})"),
         Error
@@ -392,10 +396,14 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
 
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
     anim::AnimationGraphStore Store;
-    REQUIRE(Store.LoadFromJsonString(R"({"profiles": {"default": {"locomotion_notifies": [
+    std::string Error;
+    REQUIRE(Store.LoadFromJsonString(
+        R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
         {"event": "Breath", "phase": 0.5}
-    ]}}})"));
+    ]}}})",
+        Error
+    ));
     const anim::AnimationGraphProfile* Profile = Store.FindProfile("default");
     REQUIRE(Profile != nullptr);
     REQUIRE(Profile->LocomotionNotifies.size() == 2u);
@@ -403,9 +411,24 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Profile->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
 
     anim::AnimationGraphStore Rejected;
-    CHECK_FALSE(Rejected.LoadFromJsonString(R"({"profiles": {"default": {"locomotion_notifies": [
+    CHECK_FALSE(Rejected.LoadFromJsonString(
+        R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
-    ]}}})"));
+    ]}}})",
+        Error
+    ));
+    CHECK(Error.find("foot") != std::string::npos);
+
+    // A misspelled key is an error naming its path, not a silently ignored setting.
+    CHECK_FALSE(Rejected.LoadFromJsonString(
+        R"({"profiles": {"default": {"states": {"Jumping": {
+        "clip": "a/jump", "loopping": true
+    }}}}})",
+        Error
+    ));
+    CHECK(Error.find("profiles.default.states.Jumping") != std::string::npos);
+    CHECK(Error.find("'loopping'") != std::string::npos);
+    CHECK_FALSE(Rejected.LoadFromJsonString(R"({"profiles": {"default": {}}, "default_profile": "missing"})", Error));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -434,7 +457,11 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationSystem Animation;
-    REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json"));
+    {
+        std::string GraphError;
+        REQUIRE(Animation.GetGraphStore()
+                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    }
     if (ProfilePatch != nullptr) {
         std::string Error;
         REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error));
@@ -446,8 +473,8 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr) {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     Animator.AnimationGraphProfile = "motion_matching";

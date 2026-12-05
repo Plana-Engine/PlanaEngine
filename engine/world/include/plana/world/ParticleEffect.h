@@ -121,8 +121,8 @@ struct ParticleEmitterDescription {
     ParticleLighting Lighting = ParticleLighting::Unlit;
     // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
     f32 EmissiveNits = 0.0f;
-    // Cooked texture key (`particles/textures/smoke_puff`); empty = a soft round dot. Its rgb multiplies the color
-    // and its alpha the opacity.
+    // Cooked texture key (`engine://particles/textures/smoke_puff`); empty = a soft round dot. Its rgb multiplies the
+    // color and its alpha the opacity.
     std::string TexturePath;
     // The texture is a grid of FlipbookColumns x FlipbookRows frames, left to right then top to bottom.
     u32 FlipbookColumns = 1;

@@ -17,6 +17,7 @@ namespace plana::physics {
 
 // Shared physical material tag consumed across plana::physics (friction/restitution/tire grip),
 // plana::audio (collision/footstep/skid SoundCue selection, planned), and plana::render/VFX (decals, planned).
+// Names in files and JSON are the enumerator names (core::EnumName / core::EnumFromName).
 enum class SurfaceType : u8 {
     Default = 0,
     Asphalt = 1,
@@ -34,10 +35,6 @@ enum class SurfaceType : u8 {
     Character = 13,
     Count = 14,
 };
-
-[[nodiscard]] const char* SurfaceTypeToString(SurfaceType Type) noexcept;
-[[nodiscard]] bool TryParseSurfaceType(std::string_view Name, SurfaceType& OutType) noexcept;
-[[nodiscard]] std::span<const core::EnumEntry> GetSurfaceTypeEnumEntries();
 
 struct SurfaceMaterialParams {
     f32 Friction = 0.65f;

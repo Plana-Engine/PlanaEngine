@@ -1,14 +1,35 @@
+# clang-analyzer-deadcode.DeadStores is off: release builds compile asserts out, which turns every assert-only
+# `const bool Ok = ...` into a "dead store".
+# clang-analyzer-unix.BlockInCriticalSection is off: it loses track of the unlock inside MSVC's std::future::get and
+# then reports every later recv/sleep as "blocking inside a critical section". The TSan CI job checks real locking.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  clang-analyzer-*,
+  -clang-analyzer-optin.*,
+  -clang-analyzer-deadcode.DeadStores,
+  -clang-analyzer-unix.BlockInCriticalSection,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-special-member-functions,
+  cppcoreguidelines-virtual-class-destructor,
   google-readability-casting,
+  misc-definitions-in-headers,
+  misc-misplaced-const,
+  misc-redundant-expression,
+  misc-unused-alias-decls,
+  misc-unused-parameters,
+  misc-unused-using-decls,
   modernize-*,
   -modernize-use-trailing-return-type,
   performance-*,
   -performance-enum-size,
   readability-function-size,
-  readability-identifier-naming
+  readability-identifier-naming,
+  readability-implicit-bool-conversion,
+  readability-inconsistent-declaration-parameter-name
 WarningsAsErrors: '*'
 # Matched against the path the compiler reports, which is absolute (with backslashes on Windows).
 HeaderFilterRegex: '[/\\](engine|tools|tests|games)[/\\]'
@@ -23,6 +44,12 @@ CheckOptions:
   # every implicitly movable struct holding an unordered_map trip bugprone-exception-escape.
   - key: bugprone-exception-escape.IgnoredExceptions
     value: bad_alloc,bad_array_new_length
+  # A class with a custom destructor (RAII guard, owner) must say what copying and moving do; a class that deletes
+  # copying may leave moves out, since they are then not generated either.
+  - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
+    value: true
+  - key: cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted
+    value: true
   - key: readability-identifier-naming.NamespaceCase
     value: lower_case
   - key: readability-identifier-naming.ClassCase

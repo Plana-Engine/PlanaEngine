@@ -10,7 +10,16 @@ add_library(plana_render STATIC
     src/ReflectionProbePlan.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
+    src/RendererCulling.cpp
+    src/RendererDebugOverlay.cpp
+    src/RendererParticles.cpp
     src/RendererPipelines.cpp
+    src/RendererPostProcess.cpp
+    src/RendererResources.cpp
+    src/RendererScene.cpp
+    src/RendererShadowsAndProbes.cpp
+    src/RendererSurfaces.cpp
+    src/RendererVolumetrics.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp
 )

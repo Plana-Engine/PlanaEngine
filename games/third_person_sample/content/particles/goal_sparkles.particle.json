@@ -42,7 +42,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 40000.0,
         "lighting": "Unlit",
-        "texture": "particles/textures/sparkle_star",
+        "texture": "engine://particles/textures/sparkle_star",
         "type": "Sprite"
       },
       "spawn": {

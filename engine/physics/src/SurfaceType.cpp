@@ -3,78 +3,14 @@
 #include <algorithm>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::physics {
-
-const char* SurfaceTypeToString(SurfaceType Type) noexcept {
-    switch (Type) {
-        case SurfaceType::Default:
-            return "Default";
-        case SurfaceType::Asphalt:
-            return "Asphalt";
-        case SurfaceType::Concrete:
-            return "Concrete";
-        case SurfaceType::Dirt:
-            return "Dirt";
-        case SurfaceType::Grass:
-            return "Grass";
-        case SurfaceType::Gravel:
-            return "Gravel";
-        case SurfaceType::Sand:
-            return "Sand";
-        case SurfaceType::Metal:
-            return "Metal";
-        case SurfaceType::Wood:
-            return "Wood";
-        case SurfaceType::Glass:
-            return "Glass";
-        case SurfaceType::Water:
-            return "Water";
-        case SurfaceType::Ice:
-            return "Ice";
-        case SurfaceType::Rubber:
-            return "Rubber";
-        case SurfaceType::Character:
-            return "Character";
-        case SurfaceType::Count:
-        default:
-            return "Default";
-    }
-}
-
-bool TryParseSurfaceType(std::string_view Name, SurfaceType& OutType) noexcept {
-    for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
-        const auto Candidate = static_cast<SurfaceType>(Index);
-        if (Name == SurfaceTypeToString(Candidate)) {
-            OutType = Candidate;
-            return true;
-        }
-    }
-    return false;
-}
-
-std::span<const core::EnumEntry> GetSurfaceTypeEnumEntries() {
-    static const std::array<core::EnumEntry, static_cast<usize>(SurfaceType::Count)> Options = {{
-        {.Name = "Default", .Value = static_cast<i64>(SurfaceType::Default)},
-        {.Name = "Asphalt", .Value = static_cast<i64>(SurfaceType::Asphalt)},
-        {.Name = "Concrete", .Value = static_cast<i64>(SurfaceType::Concrete)},
-        {.Name = "Dirt", .Value = static_cast<i64>(SurfaceType::Dirt)},
-        {.Name = "Grass", .Value = static_cast<i64>(SurfaceType::Grass)},
-        {.Name = "Gravel", .Value = static_cast<i64>(SurfaceType::Gravel)},
-        {.Name = "Sand", .Value = static_cast<i64>(SurfaceType::Sand)},
-        {.Name = "Metal", .Value = static_cast<i64>(SurfaceType::Metal)},
-        {.Name = "Wood", .Value = static_cast<i64>(SurfaceType::Wood)},
-        {.Name = "Glass", .Value = static_cast<i64>(SurfaceType::Glass)},
-        {.Name = "Water", .Value = static_cast<i64>(SurfaceType::Water)},
-        {.Name = "Ice", .Value = static_cast<i64>(SurfaceType::Ice)},
-        {.Name = "Rubber", .Value = static_cast<i64>(SurfaceType::Rubber)},
-        {.Name = "Character", .Value = static_cast<i64>(SurfaceType::Character)},
-    }};
-    return Options;
-}
 
 const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -268,7 +204,7 @@ nlohmann::json SurfaceMaterialTable::ToJson() const {
     nlohmann::json SurfacesObject = nlohmann::json::object();
     for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
         const auto Type = static_cast<SurfaceType>(Index);
-        SurfacesObject[SurfaceTypeToString(Type)] = Descriptor.SerializeToJson(&Entries[Index]);
+        SurfacesObject[std::string(core::EnumName(Type))] = Descriptor.SerializeToJson(&Entries[Index]);
     }
     return nlohmann::json{
         {"schema_version", 1},
@@ -300,8 +236,8 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         if (It.key() == "schema_version") {
             continue;
         }
-        SurfaceType Type{};
-        if (!TryParseSurfaceType(It.key(), Type)) {
+        const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(It.key());
+        if (!Type.has_value()) {
             OutError = std::format("unknown SurfaceType '{}'", It.key());
             return false;
         }
@@ -309,7 +245,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
             OutError = std::format("surface '{}' must be an object", It.key());
             return false;
         }
-        SurfaceMaterialParams Candidate = Staged[static_cast<usize>(Type)];
+        SurfaceMaterialParams Candidate = Staged[static_cast<usize>(*Type)];
         std::string FieldError;
         if (!Descriptor.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
             OutError = std::format("surface '{}': {}", It.key(), FieldError);
@@ -319,7 +255,7 @@ bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& PatchJson, std::s
         Candidate.Restitution = std::clamp(Candidate.Restitution, 0.0f, 1.0f);
         Candidate.RollingResistance = std::max(0.0f, Candidate.RollingResistance);
         Candidate.TireGripMultiplier = std::max(0.01f, Candidate.TireGripMultiplier);
-        Staged[static_cast<usize>(Type)] = std::move(Candidate);
+        Staged[static_cast<usize>(*Type)] = std::move(Candidate);
     }
 
     Entries = std::move(Staged);

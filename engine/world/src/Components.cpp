@@ -63,13 +63,6 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 4> ShadingOptions = {{
-        {.Name = "FromMaterial", .Value = static_cast<i64>(ShadingModelOverride::FromMaterial)},
-        {.Name = "LitPbr", .Value = static_cast<i64>(ShadingModelOverride::LitPbr)},
-        {.Name = "Unlit", .Value = static_cast<i64>(ShadingModelOverride::Unlit)},
-        {.Name = "Toon", .Value = static_cast<i64>(ShadingModelOverride::Toon)},
-    }};
-
     static const core::TypeDescriptor Description =
         core::TypeBuilder<StaticMeshComponent>(
             "StaticMesh",
@@ -105,7 +98,6 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
             .EnumField(
                 "ShadingOverride",
                 &StaticMeshComponent::ShadingOverride,
-                ShadingOptions,
                 core::FieldFlags::Default,
                 "Debug/preview shading override; keep FromMaterial for unified scene materials"
             )
@@ -183,10 +175,6 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
-    static const std::array<core::EnumEntry, 2> FocusModeOptions = {{
-        {.Name = "Manual", .Value = static_cast<i64>(CameraFocusMode::Manual)},
-        {.Name = "TrackTarget", .Value = static_cast<i64>(CameraFocusMode::TrackTarget)},
-    }};
     constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
 
     static const core::TypeDescriptor Description =
@@ -221,7 +209,6 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .EnumField(
                 "FocusMode",
                 &CameraComponent::FocusMode,
-                FocusModeOptions,
                 LensFlags,
                 "Depth-of-field focus source: Manual distance or TrackTarget entity"
             )

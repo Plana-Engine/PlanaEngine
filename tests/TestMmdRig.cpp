@@ -223,6 +223,17 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset][m8]") {
         asset::ParseMmdRigJson(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u, Parsed, Error)
     );
     CHECK_FALSE(asset::ParseMmdRigJson("not json", 7u, Parsed, Error));
+    // A key the parser does not know is an error that names it, not a silently ignored setting.
+    CHECK_FALSE(
+        asset::ParseMmdRigJson(
+            R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})",
+            7u,
+            Parsed,
+            Error
+        )
+    );
+    CHECK(Error.find("'ratoi'") != std::string::npos);
+    CHECK(Error.find("append[0]") != std::string::npos);
 }
 
 #if defined(PLANA_HAS_COOKER)

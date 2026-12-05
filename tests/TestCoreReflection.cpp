@@ -1,11 +1,14 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
@@ -135,6 +138,50 @@ TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[cor
     CHECK(
         plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"scale", {1.0, 1.0, 1.0}}}, Error)
     );
+}
+
+namespace {
+
+enum class SampleEnumWithCount : plana::u8 {
+    First = 0,
+    Second = 1,
+    Count = 2,
+};
+
+}  // namespace
+
+TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel", "[core][reflection]") {
+    using plana::core::EnumFromName;
+    using plana::core::EnumName;
+    using plana::core::EnumValues;
+
+    REQUIRE(EnumValues<SampleEnumWithCount>.size() == 2u);
+    CHECK(EnumValues<SampleEnumWithCount>[0] == SampleEnumWithCount::First);
+    CHECK(EnumValues<SampleEnumWithCount>[1] == SampleEnumWithCount::Second);
+    CHECK(EnumName(SampleEnumWithCount::Second) == "Second");
+    CHECK(EnumName(SampleEnumWithCount::Count).empty());
+    CHECK(EnumName(static_cast<SampleEnumWithCount>(7)).empty());
+    CHECK(EnumFromName<SampleEnumWithCount>("First") == std::optional{SampleEnumWithCount::First});
+    CHECK_FALSE(EnumFromName<SampleEnumWithCount>("Count").has_value());
+    CHECK_FALSE(EnumFromName<SampleEnumWithCount>("first").has_value());
+
+    // A reflected enum field lists every enumerator, reads back names and accepts only names.
+    using plana::world::ShadingModelOverride;
+    using plana::world::StaticMeshComponent;
+    const plana::core::TypeDescriptor& Description = StaticMeshComponent::DescribeType();
+    const nlohmann::json Schema = Description.BuildJsonSchema();
+    const auto Names = Schema["properties"]["shading_override"]["enum"].get<std::vector<std::string>>();
+    REQUIRE(Names.size() == EnumValues<ShadingModelOverride>.size());
+    for (const ShadingModelOverride Value : EnumValues<ShadingModelOverride>) {
+        CHECK(std::ranges::find(Names, std::string(EnumName(Value))) != Names.end());
+    }
+
+    StaticMeshComponent Mesh{};
+    Mesh.ShadingOverride = ShadingModelOverride::Unlit;
+    CHECK(Description.SerializeToJson(&Mesh)["shading_override"] == "Unlit");
+    std::string Error;
+    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_override", 1}}, Error));
+    CHECK(Mesh.ShadingOverride == ShadingModelOverride::Unlit);
 }
 
 TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {

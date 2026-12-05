@@ -84,17 +84,17 @@ TEST_CASE(
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
         BodySkeleton.MeshAssetPath.clear();
-        BodySkeleton.SkeletonAssetPath = "vroid_sample_a/skeleton";
-        BodySkeleton.AvatarAssetPath = "vroid_sample_a/avatar";
+        BodySkeleton.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
+        BodySkeleton.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
         auto& BodyAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
         BodyAnimation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     }
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
     const std::vector<std::string> PartMeshes{
-        "vroid_sample_a/mesh_0",
-        "vroid_sample_a/mesh_1",
-        "vroid_sample_a/mesh_2",
+        "engine://models/vroid_sample_a/mesh_0",
+        "engine://models/vroid_sample_a/mesh_1",
+        "engine://models/vroid_sample_a/mesh_2",
     };
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.CreateEntity("ModularTestPart");
@@ -131,7 +131,8 @@ TEST_CASE(
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
-    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath = "ual_mannequin/mesh_0";
+    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath =
+        "engine://models/ual_mannequin/mesh_0";
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
@@ -250,13 +251,13 @@ TEST_CASE(
 
             auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
             if ((Index % 2) == 1) {
-                SkeletonMesh.MeshAssetPath = "vroid_sample_a";
-                SkeletonMesh.SkeletonAssetPath = "vroid_sample_a/skeleton";
-                SkeletonMesh.AvatarAssetPath = "vroid_sample_a/avatar";
+                SkeletonMesh.MeshAssetPath = "engine://models/vroid_sample_a";
+                SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
+                SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
             } else {
-                SkeletonMesh.MeshAssetPath = "ual_mannequin/mesh_0";
-                SkeletonMesh.SkeletonAssetPath = "ual_mannequin/skeleton";
-                SkeletonMesh.AvatarAssetPath = "ual_mannequin/avatar";
+                SkeletonMesh.MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
+                SkeletonMesh.SkeletonAssetPath = "engine://models/ual_mannequin/skeleton";
+                SkeletonMesh.AvatarAssetPath = "engine://models/ual_mannequin/avatar";
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates the engine's particle textures into content/particles/textures/ (self-made, CC0-equivalent).
 
-The build cooks every PNG there to the texture key particles/textures/<name> (tools/cooker/CMakeLists.txt), which a
-`.particle.json` names in its render module: `"texture": "particles/textures/smoke_puff_4x4"`.
+The build cooks every PNG there to the texture key engine://particles/textures/<name>
+(tools/cooker/CMakeLists.txt), which a `.particle.json` names in its render module: `"texture": "engine://particles/textures/smoke_puff_4x4"`.
 
 - smoke_puff_4x4.png: 16-frame flipbook (4 x 4) of a billowing puff that thins out, shaded lighter on top.
 - spark_streak.png: a glowing streak for velocity-stretched sparks, hot at the head (top) and fading to the tail.

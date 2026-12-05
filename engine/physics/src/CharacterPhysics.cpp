@@ -17,19 +17,6 @@ namespace plana::physics {
 
 namespace {
 
-[[nodiscard]] std::span<const core::EnumEntry> GetCharacterStateEnumEntries() {
-    static const std::array<core::EnumEntry, 7> Entries = {{
-        {.Name = "Grounded", .Value = static_cast<i64>(CharacterMovementState::Grounded)},
-        {.Name = "Jumping", .Value = static_cast<i64>(CharacterMovementState::Jumping)},
-        {.Name = "Falling", .Value = static_cast<i64>(CharacterMovementState::Falling)},
-        {.Name = "Crouching", .Value = static_cast<i64>(CharacterMovementState::Crouching)},
-        {.Name = "ExternalControl", .Value = static_cast<i64>(CharacterMovementState::ExternalControl)},
-        {.Name = "Ragdoll", .Value = static_cast<i64>(CharacterMovementState::Ragdoll)},
-        {.Name = "RecoveringFromRagdoll", .Value = static_cast<i64>(CharacterMovementState::RecoveringFromRagdoll)},
-    }};
-    return Entries;
-}
-
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
     const f32 SafeR = std::max(0.08f, Radius);
     const f32 SafeHh = std::max(0.05f, HalfHeight);
@@ -159,16 +146,11 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
             .Field("JumpRequested", &CharacterControllerComponent::JumpRequested, CommandFlags)
             .Field("InteractRequested", &CharacterControllerComponent::InteractRequested, CommandFlags)
-            .EnumField("State", &CharacterControllerComponent::State, GetCharacterStateEnumEntries(), TelemetryFlags)
+            .EnumField("State", &CharacterControllerComponent::State, TelemetryFlags)
             .Field("Velocity", &CharacterControllerComponent::Velocity, TelemetryFlags)
             .Field("HorizontalSpeedMps", &CharacterControllerComponent::HorizontalSpeedMps, TelemetryFlags)
             .Field("IsGrounded", &CharacterControllerComponent::IsGrounded, TelemetryFlags)
-            .EnumField(
-                "GroundSurface",
-                &CharacterControllerComponent::GroundSurface,
-                GetSurfaceTypeEnumEntries(),
-                TelemetryFlags
-            )
+            .EnumField("GroundSurface", &CharacterControllerComponent::GroundSurface, TelemetryFlags)
             .Field("CoyoteTimerSec", &CharacterControllerComponent::CoyoteTimerSec, TelemetryFlags)
             .Field("JumpBufferTimerSec", &CharacterControllerComponent::JumpBufferTimerSec, TelemetryFlags)
             .Field("UsingCrouchShape", &CharacterControllerComponent::UsingCrouchShape, TelemetryFlags)
@@ -178,11 +160,13 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     return Descriptor;
 }
 
-bool CharacterTuningTraits::Validate(const Params& P, std::string& OutError) {
-    if (P.CapsuleRadiusM < 0.08f || P.StandingCapsuleHalfHeightM < 0.10f || P.CrouchCapsuleHalfHeightM < 0.05f ||
-        P.CrouchCapsuleHalfHeightM > P.StandingCapsuleHalfHeightM || P.CharacterMassKg < 5.0f ||
-        P.WalkSpeedMps < 0.1f || P.SprintSpeedMps < P.WalkSpeedMps || P.MaxStepHeightM < 0.0f ||
-        P.StickToFloorStepDownM < 0.0f || P.PerchRadiusM < 0.0f || P.PerchRadiusM > P.CapsuleRadiusM) {
+bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+    if (Candidate.CapsuleRadiusM < 0.08f || Candidate.StandingCapsuleHalfHeightM < 0.10f ||
+        Candidate.CrouchCapsuleHalfHeightM < 0.05f ||
+        Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM || Candidate.CharacterMassKg < 5.0f ||
+        Candidate.WalkSpeedMps < 0.1f || Candidate.SprintSpeedMps < Candidate.WalkSpeedMps ||
+        Candidate.MaxStepHeightM < 0.0f || Candidate.StickToFloorStepDownM < 0.0f || Candidate.PerchRadiusM < 0.0f ||
+        Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
         OutError = "character_tuning constraints violated";
         return false;
     }

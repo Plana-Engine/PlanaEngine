@@ -5,6 +5,7 @@ add_library(plana_agent STATIC
     src/AiChatSession.cpp
     src/AgentDispatcher.cpp
     src/AgentUndoJournal.cpp
+    src/JsonSchemaCheck.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
     src/McpServerBridge.cpp

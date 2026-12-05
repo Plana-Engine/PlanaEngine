@@ -70,6 +70,7 @@ struct SystemDescription {
 class SystemScheduler {
 public:
     SystemScheduler() = default;
+    ~SystemScheduler() = default;
 
     SystemScheduler(const SystemScheduler&) = delete;
     SystemScheduler& operator=(const SystemScheduler&) = delete;
