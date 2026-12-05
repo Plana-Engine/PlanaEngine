@@ -76,6 +76,10 @@ jobs:
       - name: Check formatting
         run: CLANG_FORMAT=clang-format scripts/format.sh --check
 
+      # Runs here too because docs-only pull requests skip the build jobs, where CTest runs this check.
+      - name: Check paths named in Markdown documents
+        run: cmake -DSOURCE_ROOT="$GITHUB_WORKSPACE" -P cmake/CheckDocPaths.cmake
+
   # Report only: lists copy-pasted blocks in the job summary and never fails. Not a required check.
   duplicates:
     name: Duplicate code report

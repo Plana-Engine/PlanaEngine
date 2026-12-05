@@ -33,7 +33,8 @@ Checks: >
 WarningsAsErrors: '*'
 # Matched against the path the compiler reports, which is absolute (with backslashes on Windows).
 HeaderFilterRegex: '[/\\](engine|tools|tests|games)[/\\]'
-ExcludeHeaderFilterRegex: '[/\\](build|vcpkg_installed)[/\\]'
+# Not `build`: git worktrees live under build/wt_*/, and their own engine headers must still be checked.
+ExcludeHeaderFilterRegex: '[/\\](vcpkg_installed|generated)[/\\]'
 FormatStyle: file
 CheckOptions:
   # AGENTS.md rule `function-size`: long functions are where agents lose context and edit the wrong spot. Older
