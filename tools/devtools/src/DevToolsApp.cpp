@@ -32,6 +32,7 @@
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
