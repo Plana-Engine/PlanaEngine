@@ -258,13 +258,7 @@ inline std::filesystem::path ResolveShaderDirectory(const std::string& Configure
     };
 
     for (const auto& Directory : Candidates) {
-        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec) &&
-            std::filesystem::exists(Directory / "PbrLit.slang", Ec)) {
-            return Directory;
-        }
-    }
-    for (const auto& Directory : Candidates) {
-        if (!Directory.empty() && std::filesystem::exists(Directory / "Common.slang", Ec)) {
+        if (!Directory.empty() && std::filesystem::exists(Directory / "PbrCommon.slang", Ec)) {
             return Directory;
         }
     }

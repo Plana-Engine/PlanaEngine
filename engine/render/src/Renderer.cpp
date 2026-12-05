@@ -230,7 +230,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
 
     const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
     if (ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (Common.slang)");
+        PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (PbrCommon.slang)");
         Shutdown();
         return false;
     }
