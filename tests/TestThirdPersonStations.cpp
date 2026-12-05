@@ -130,6 +130,46 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Third Person Sample: standing with the capsule over a ledge edge slides off instead of hanging in the air",
+    "[game_project][third_person_sample]"
+) {
+    ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    Session.Step(10);
+    const f64 LedgeX = LedgeXM(1);
+    const f64 LedgeTopM = LedgeHeightsM[1];
+
+    // Axis just past the edge (within perch_radius_m, 0.1 m): the character stays on the ledge.
+    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM - 0.05}, 0.0f);
+    Session.Step(60);
+    CHECK(Session.PlayerTransform().Position.Y > LedgeTopM - 0.05);
+
+    // Axis further out, the round capsule bottom still resting on the edge: it slides down to the ground.
+    for (const f64 OutM : {0.15, 0.2, 0.3}) {
+        INFO("axis " << OutM << " m past the edge");
+        Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM - OutM}, 0.0f);
+        Session.Step(60);
+        INFO("player at y " << Session.PlayerTransform().Position.Y << ", z " << Session.PlayerTransform().Position.Z);
+        CHECK(Session.PlayerTransform().Position.Y < 0.05);
+        CHECK(Session.PlayerCharacter().IsGrounded);
+        CheckAnkleOnGround(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
+        CheckAnkleOnGround(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);
+    }
+
+    // Walking backward off the ledge and stopping right past the edge ends on the ground too.
+    Session.SetCamera(180.0f, 15.0f);  // forward is -Z, off the ledge's near side
+    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM + 0.4}, 180.0f);
+    Session.Step(20);
+    for (int Frame = 0; Frame < 120 && Session.PlayerTransform().Position.Z > LedgeStartZM - 0.15; ++Frame) {
+        Session.Step(1, true);
+    }
+    Session.Step(60);
+    INFO("stopped at y " << Session.PlayerTransform().Position.Y << ", z " << Session.PlayerTransform().Position.Z);
+    CHECK(Session.PlayerTransform().Position.Y < 0.05);
+    CHECK(Session.PlayerCharacter().IsGrounded);
+}
+
+TEST_CASE(
     "Third Person Sample: walking off the drop platforms lands with a hips drop",
     "[game_project][third_person_sample]"
 ) {
@@ -256,6 +296,12 @@ TEST_CASE(
     Session.SetCamera(30.0f, 18.0f);
     Session.Step(45);
     Capture("ledges");
+
+    // Ledge edge: the player placed with its capsule axis 0.2 m past the 0.45 m ledge's edge, seen from the side.
+    Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM - 0.2}, 0.0f);
+    Session.SetCamera(-90.0f, 8.0f);
+    Session.Step(60);
+    Capture("ledge_edge");
 
     // Drop: from the side, just after landing from the 3 m platform.
     Session.PlacePlayer(core::WorldPosition64{DropXM(2), DropHeightsM[2] + 0.05, DropPlatformStartZM + 0.8}, 0.0f);
