@@ -57,13 +57,13 @@ def thigh_angle(time_sec: float) -> float:
     return SWING_RAD * math.sin(2.0 * math.pi * time_sec / CYCLE_SEC)
 
 
-def write_bvh(path: pathlib.Path) -> None:
+def write_bvh(path: pathlib.Path, skeleton: list = SKELETON) -> None:
     lines = ["HIERARCHY"]
-    children = {name: [c for c, p, _ in SKELETON if p == name] for name, _, _ in SKELETON}
+    children = {name: [c for c, p, _ in skeleton if p == name] for name, _, _ in skeleton}
 
     def emit(name: str, depth: int) -> None:
         pad = "  " * depth
-        offset = next(o for n, _, o in SKELETON if n == name)
+        offset = next(o for n, _, o in skeleton if n == name)
         lines.append(f"{pad}{'ROOT' if depth == 0 else 'JOINT'} {name}")
         lines.append(pad + "{")
         lines.append(f"{pad}  OFFSET {offset[0]} {offset[1]} {offset[2]}")
@@ -87,7 +87,7 @@ def write_bvh(path: pathlib.Path) -> None:
     for frame in range(frame_count):
         time_sec = frame / FPS
         values = []
-        for name, _, _ in SKELETON:
+        for name, _, _ in skeleton:
             if name == "Hips":
                 values += [SPEED_CMPS * time_sec, 90.0 + 2.0 * math.cos(4.0 * math.pi * time_sec), 0.0, 0.0, 0.0, 0.0]
             elif name == "LeftHip":
@@ -251,6 +251,37 @@ class RetargetTest(unittest.TestCase):
         # Standing hips land near the builder's standing height.
         mean_height = sum(f["hips"][1] for f in frames) / len(frames)
         self.assertAlmostEqual(mean_height, retarget.STANDING_HIPS_NORMALIZED, delta=0.06)
+
+    def test_two_neck_joints_map_the_named_head(self) -> None:
+        # neck_01 -> neck_02 -> head -> head_top: the head is the joint named head, not the second neck joint.
+        skeleton = [joint for joint in SKELETON if joint[0] != "Head"] + [
+            ("Neck2", "Neck", (0.0, 5.0, 0.0)),
+            ("Head", "Neck2", (0.0, 6.0, 0.0)),
+            ("HeadTop", "Head", (0.0, 15.0, 0.0)),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path, skeleton)
+            take = retarget.read_bvh(path, 60.0)
+        rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+        mapping = retarget.map_humanoid(take, rest_positions)
+        self.assertEqual(take.names[mapping["neck"]], "Neck")
+        self.assertEqual(take.names[mapping["head"]], "Head")
+
+    def test_hips_offset_lowers_the_take(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path)
+            take = retarget.read_bvh(path, 60.0)
+        motion = retarget.retarget(take, self.mannequin)
+        spec = {"name": "Walk", "source_label": "t", "license": "t", "min_loop_sec": 0.7, "max_loop_sec": 1.6}
+        plain = retarget.build_clip(motion, dict(spec), self.mannequin)["frames"]
+        lowered = retarget.build_clip(motion, dict(spec, hips_offset_m=-0.02), self.mannequin)["frames"]
+        self.assertEqual(len(plain), len(lowered))
+        # Frames store normalized hips: 2 cm on the mannequin is 2 cm over its pelvis height.
+        drop = 0.02 * retarget.STANDING_HIPS_NORMALIZED / self.mannequin.pelvis_height_m
+        for a, b in zip(plain, lowered, strict=True):
+            self.assertAlmostEqual(b["hips"][1], a["hips"][1] - drop, places=4)
 
 
 if __name__ == "__main__":

@@ -66,7 +66,6 @@ public:
 
     virtual void LockIteration() noexcept = 0;
     virtual void UnlockIteration() noexcept = 0;
-    [[nodiscard]] virtual bool IsIterationLocked() const noexcept = 0;
 };
 
 // Cache-friendly paged sparse-set component storage keeping active components tightly packed in a
@@ -270,9 +269,6 @@ public:
     void UnlockIteration() noexcept override {
         PLANA_ASSERT(ActiveIterationLocks > 0, "Unbalanced ComponentPool::UnlockIteration");
         --ActiveIterationLocks;
-    }
-    [[nodiscard]] bool IsIterationLocked() const noexcept override {
-        return ActiveIterationLocks > 0;
     }
 
 private:

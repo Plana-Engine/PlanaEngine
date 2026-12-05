@@ -30,7 +30,22 @@ LoggerState& GetState() {
     return State;
 }
 
+thread_local LogContext CurrentLogContext{};
+
 }  // namespace
+
+LogContextScope::LogContextScope(std::string_view SystemName, u64 SimTick) noexcept
+    : Previous(CurrentLogContext) {
+    CurrentLogContext = LogContext{.SystemName = SystemName, .SimTick = SimTick};
+}
+
+LogContextScope::~LogContextScope() noexcept {
+    CurrentLogContext = Previous;
+}
+
+LogContext GetLogContext() noexcept {
+    return CurrentLogContext;
+}
 
 void Logger::SetMinLevel(LogLevel Level) noexcept {
     GetState().MinLevel.store(Level, std::memory_order_relaxed);
@@ -93,6 +108,7 @@ void Logger::Log(
             .Location = Location,
             .TimestampNs = TimestampNs,
             .ThreadHash = ThreadHash,
+            .Context = CurrentLogContext,
         };
 
         std::vector<LogSink> SinksSnapshot;

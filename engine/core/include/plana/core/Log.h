@@ -20,6 +20,34 @@ enum class LogLevel : u8 {
     Off = 6,
 };
 
+// What this thread is running when a line is logged. world::SystemScheduler sets it around every system, so a
+// line logged from inside a system says which system and which simulation tick it came from.
+struct LogContext {
+    // "<module>.<system>" while a scheduled system runs on this thread; empty otherwise.
+    std::string_view SystemName;
+    // Simulation tick of that system run; meaningful only when SystemName is not empty.
+    u64 SimTick = 0;
+};
+
+// Sets this thread's LogContext for its lifetime and restores the previous one when it ends. SystemName must outlive
+// the scope.
+class LogContextScope {
+public:
+    LogContextScope(std::string_view SystemName, u64 SimTick) noexcept;
+    ~LogContextScope() noexcept;
+
+    LogContextScope(const LogContextScope&) = delete;
+    LogContextScope& operator=(const LogContextScope&) = delete;
+    LogContextScope(LogContextScope&&) = delete;
+    LogContextScope& operator=(LogContextScope&&) = delete;
+
+private:
+    LogContext Previous{};
+};
+
+// This thread's current LogContext (empty SystemName outside a scheduled system).
+[[nodiscard]] LogContext GetLogContext() noexcept;
+
 struct LogRecord {
     LogLevel Level = LogLevel::Info;
     std::string_view Category;
@@ -27,6 +55,8 @@ struct LogRecord {
     std::source_location Location;
     u64 TimestampNs = 0;
     u64 ThreadHash = 0;
+    // The logging thread's LogContext when the line was logged.
+    LogContext Context{};
 };
 
 using LogSink = std::function<void(const LogRecord&)>;

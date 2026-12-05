@@ -1,8 +1,13 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -360,4 +365,78 @@ TEST_CASE(
         Violations[1].Components ==
         std::vector<std::string>{"Camera (write)", "Name", "Name (write)", "entities (create/destroy)"}
     );
+}
+
+TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
+    SystemScheduler Scheduler;
+    std::vector<std::string> Log;
+    std::string Error;
+    const std::vector<std::string> Free = {"game.a", "game.b", "game.c", "game.d", "game.e", "game.f", "game.g"};
+    for (const std::string& Name : Free) {
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem(Name, SystemStage::PrePhysics, Log), Error));
+    }
+    // game.last must stay after game.a, game.first before game.g, whatever the seed.
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.last", SystemStage::PrePhysics, Log, {"game.a"}), Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"}), Error));
+    REQUIRE(Scheduler.Build(Error));
+    const std::vector<std::string> Registered = Scheduler.GetStageOrder(SystemStage::PrePhysics);
+    CHECK_FALSE(Scheduler.GetTieOrderSeed().has_value());
+
+    const auto IndexIn = [](const std::vector<std::string>& Order, const char* Name) {
+        return std::ranges::find(Order, Name) - Order.begin();
+    };
+    bool AnyReordered = false;
+    for (plana::u64 Seed = 1; Seed <= 4; ++Seed) {
+        Scheduler.SetTieOrderSeed(Seed);
+        CHECK_FALSE(Scheduler.IsBuilt());
+        REQUIRE(Scheduler.Build(Error));
+        const std::vector<std::string> Shuffled = Scheduler.GetStageOrder(SystemStage::PrePhysics);
+        CHECK(Shuffled.size() == Registered.size());
+        CHECK(IndexIn(Shuffled, "game.a") < IndexIn(Shuffled, "game.last"));
+        CHECK(IndexIn(Shuffled, "game.first") < IndexIn(Shuffled, "game.g"));
+        AnyReordered = AnyReordered || Shuffled != Registered;
+
+        // The same seed always gives the same order.
+        Scheduler.SetTieOrderSeed(std::nullopt);
+        Scheduler.SetTieOrderSeed(Seed);
+        REQUIRE(Scheduler.Build(Error));
+        CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == Shuffled);
+    }
+    CHECK(AnyReordered);
+
+    Scheduler.SetTieOrderSeed(std::nullopt);
+    REQUIRE(Scheduler.Build(Error));
+    CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == Registered);
+}
+
+TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[world][ecs][scheduler][log]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::core::LogHistory History(16);
+    SystemScheduler Scheduler;
+    std::string Error;
+    SystemDescription Noisy{};
+    Noisy.Name = "game.noisy";
+    Noisy.Stage = SystemStage::PrePhysics;
+    Noisy.Run = [](SystemContext& Context) {
+        CHECK(plana::core::GetLogContext().SystemName == "game.noisy");
+        CHECK(plana::core::GetLogContext().SimTick == Context.SimTick);
+        PLANA_LOG_WARN("Test", "scheduler log context marker");
+    };
+    const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy), Error);
+    REQUIRE(NoisyAdded);
+
+    SystemContext Context{};
+    Context.SimTick = 42;
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    CHECK(plana::core::GetLogContext().SystemName.empty());
+    PLANA_LOG_WARN("Test", "scheduler log outside marker");
+
+    const plana::core::LogHistoryReadResult Read = History.Read(0, plana::core::LogLevel::Warn, 16);
+    REQUIRE(Read.Entries.size() == 2u);
+    CHECK(Read.Entries[0].Message == "scheduler log context marker");
+    CHECK(Read.Entries[0].SystemName == "game.noisy");
+    CHECK(Read.Entries[0].SimTick == 42u);
+    CHECK(Read.Entries[1].Message == "scheduler log outside marker");
+    CHECK(Read.Entries[1].SystemName.empty());
+    CHECK(Read.Entries[1].SimTick == 0u);
 }

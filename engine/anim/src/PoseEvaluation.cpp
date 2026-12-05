@@ -132,7 +132,27 @@ void EvaluateAnimatedPose(
     }
 
     BlendStateTransition(Item, SafeDeltaSec);
+    // Transitions start from the pose before the root follow offset (motion matching samples its clips without it).
     Run.BasePoses = Run.LocalPoses;
+    if (Item.HasRootOffset && State.Joints.Hips >= 0) {
+        // Motion matching root follow: the whole pose moves to where the clip's own root motion put it.
+        ComputeModelAndSkinningMatrices(
+            Skeleton,
+            Run.LocalPoses,
+            Scratch.SourceModelMatrices,
+            State.SkinningMatrices,
+            Scratch.VisitState
+        );
+        const f32 Yaw = Item.RootYawOffsetRad;
+        const core::Vec3 Offset = Item.RootOffsetModelM;
+        // RemoveMotionRoot(root) maps P to R(-root yaw) (P - root position): pick the root that gives R(Yaw) P +
+        // Offset.
+        const MotionRoot Shift{
+            .PositionM = glm::angleAxis(-Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * -Offset,
+            .YawRad = -Yaw,
+        };
+        RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Run.LocalPoses);
+    }
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 

@@ -40,13 +40,6 @@ class AgentDispatcher {
 public:
     explicit AgentDispatcher(runtime::Runtime& InRuntime) noexcept;
 
-    [[nodiscard]] runtime::Runtime& GetRuntime() noexcept {
-        return TargetRuntime;
-    }
-    [[nodiscard]] const runtime::Runtime& GetRuntime() const noexcept {
-        return TargetRuntime;
-    }
-
     // True after engine.quit: the transport loops stop and the host exits.
     [[nodiscard]] bool IsQuitRequested() const noexcept {
         return QuitRequested;

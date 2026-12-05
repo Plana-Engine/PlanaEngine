@@ -73,6 +73,12 @@ struct MotionDatabaseFrame {
     f32 TimeSec = 0.0f;
 };
 
+// Root of a sampled clip pose in model space: the hips projected to the ground and their facing yaw.
+struct MotionRoot {
+    core::Vec3 PositionM{0.0f, 0.0f, 0.0f};
+    f32 YawRad = 0.0f;
+};
+
 // Searchable frames of a set of clips and their normalized feature rows. Built once per (skeleton, clip set).
 struct MotionDatabase {
     f32 SampleRateHz = 30.0f;
@@ -84,6 +90,11 @@ struct MotionDatabase {
     std::vector<f32> Features;
     std::array<f32, MotionFeatureCount> Offset{};
     std::array<f32, MotionFeatureCount> Scale{};
+    // Per source clip, the root path at SampleRateHz (hips on the ground and their facing, gait wobble filtered
+    // out): playback moves this root onto the capsule.
+    std::vector<std::vector<MotionRoot>> SourceRoots;
+    // Per frame: 1 = a running gait (both feet leave the ground within a quarter second), 0 = walking or standing.
+    std::vector<u8> FrameRunning;
     // Hips joint bind rotation in model space: its forward axis is the character's facing.
     core::Quat HipsBindModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
@@ -140,6 +151,13 @@ void BuildMotionQuery(
     std::array<f32, MotionFeatureCount>& OutQuery
 );
 
+// Wanted gait (-1 = any): a frame of the other gait costs MismatchCost more, so a walk is never played by a slow jog
+// of the same speed (the trajectory alone cannot tell them apart).
+struct MotionGaitQuery {
+    i32 Running = -1;
+    f32 MismatchCost = 0.0f;
+};
+
 struct MotionSearchResult {
     i64 FrameIndex = -1;
     f32 Cost = 0.0f;
@@ -152,15 +170,20 @@ struct MotionSearchResult {
     std::span<const f32> Query,
     i64 ExcludeClipIndex = -1,
     f32 ExcludeTimeSec = 0.0f,
-    f32 ExcludeWindowSec = 0.0f
+    f32 ExcludeWindowSec = 0.0f,
+    const MotionGaitQuery& Gait = {}
 );
 
 // Squared distance from Query to one frame's row.
 [[nodiscard]] f32 MotionFrameCost(
     const MotionDatabase& Database,
     std::span<const f32> Query,
-    usize FrameIndex
+    usize FrameIndex,
+    const MotionGaitQuery& Gait = {}
 ) noexcept;
+
+// Filtered root of source clip SourceIndex at TimeSec (clamped to the clip).
+[[nodiscard]] MotionRoot SampleMotionRoot(const MotionDatabase& Database, u32 SourceIndex, f32 TimeSec) noexcept;
 
 // Index of the database frame nearest to ClipIndex / TimeSec (-1 = clip has no searchable frames).
 [[nodiscard]] i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept;
@@ -179,15 +202,16 @@ struct MotionMatchingState {
     f32 YawRateRadPerSec = 0.0f;
     // Foot carrying the weight (0 left, 1 right, -1 not measured yet): a change is a footstep.
     i32 LowerFoot = -1;
+    // Root follow: how far the shown root is ahead of the capsule (world [x, z]) and turned from its facing, and the
+    // entity's position and facing yaw last tick.
+    bool HasRootFollow = false;
+    core::Vec2 RootOffsetM{0.0f, 0.0f};
+    f32 RootYawOffsetRad = 0.0f;
+    core::Vec2 PreviousEntityPositionM{0.0f, 0.0f};
+    f32 PreviousEntityYawRad = 0.0f;
     // Telemetry: cost of the last search and how many jumps it made.
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
-};
-
-// Root of a sampled clip pose in model space: the hips projected to the ground and their facing yaw.
-struct MotionRoot {
-    core::Vec3 PositionM{0.0f, 0.0f, 0.0f};
-    f32 YawRad = 0.0f;
 };
 
 // Bind rotation of a joint in model space.

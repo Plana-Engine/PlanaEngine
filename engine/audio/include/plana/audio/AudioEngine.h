@@ -54,7 +54,6 @@ public:
     void Shutdown();
     [[nodiscard]] bool IsInitialized() const noexcept;
     [[nodiscard]] u32 GetSampleRate() const noexcept;
-    [[nodiscard]] u32 GetChannels() const noexcept;
 
     // Opens an encoded stream held in memory: a cooked .paudio container (Raw Opus, the runtime format) or a WAV,
     // FLAC or MP3 file. It decodes on the thread that calls ReadFrames and is converted to the engine's rate and
@@ -87,7 +86,7 @@ public:
     [[nodiscard]] usize GetStreamCount() const noexcept;
 
     // Mixes the next FrameCount frames of every playing stream and advances the engine clock by FrameCount.
-    // Out receives interleaved samples (FrameCount * GetChannels() floats) when it is large enough; an empty span
+    // Out receives interleaved samples (FrameCount * channel count floats) when it is large enough; an empty span
     // mixes and discards. Returns the frames mixed (0 when not initialized).
     u64 ReadFrames(u32 FrameCount, std::span<f32> Out);
     // Frames mixed since Initialize.
@@ -97,7 +96,6 @@ public:
     // (counted as overflow). Resets the ring and its counters.
     void EnableOutputRing(u32 CapacityFrames);
     void DisableOutputRing();
-    [[nodiscard]] bool IsOutputRingEnabled() const noexcept;
     // Consumer side, called by the sound card callback (or a test standing in for one): fills Out with the next
     // queued frames and silence after them. Returns the frames that came from the ring; the rest count as underrun.
     u64 PullOutputFrames(u32 FrameCount, std::span<f32> Out);

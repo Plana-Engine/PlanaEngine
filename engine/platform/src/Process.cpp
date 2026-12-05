@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <format>
 
+#include "ProcessSpawn.h"
+
 #if defined(_WIN32)
 #include <Windows.h>
 // After Windows.h, which it needs.
@@ -66,9 +68,7 @@ std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request) {
 
 #if defined(_WIN32)
 
-namespace {
-
-[[nodiscard]] std::wstring Utf8ToWide(std::string_view Text) {
+std::wstring Utf8ToWide(std::string_view Text) {
     if (Text.empty()) {
         return {};
     }
@@ -77,6 +77,8 @@ namespace {
     (void)MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), Out.data(), Needed);
     return Out;
 }
+
+namespace {
 
 [[nodiscard]] std::string WideToUtf8(std::wstring_view Text) {
     if (Text.empty()) {
@@ -201,21 +203,27 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
+std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vector<std::string>& OutStorage) {
+    OutStorage.clear();
+    OutStorage.reserve(Request.Arguments.size() + 1u);
+    OutStorage.push_back(Request.ExecutablePath);
+    OutStorage.insert(OutStorage.end(), Request.Arguments.begin(), Request.Arguments.end());
+    std::vector<char*> Argv;
+    Argv.reserve(OutStorage.size() + 1u);
+    for (std::string& Item : OutStorage) {
+        Argv.push_back(Item.data());
+    }
+    Argv.push_back(nullptr);
+    return Argv;
+}
+
 bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError) {
     if (Request.ExecutablePath.empty()) {
         OutError = "executable path is empty";
         return false;
     }
     std::vector<std::string> Storage;
-    Storage.reserve(Request.Arguments.size() + 1u);
-    Storage.push_back(Request.ExecutablePath);
-    Storage.insert(Storage.end(), Request.Arguments.begin(), Request.Arguments.end());
-    std::vector<char*> Argv;
-    Argv.reserve(Storage.size() + 1u);
-    for (std::string& Item : Storage) {
-        Argv.push_back(Item.data());
-    }
-    Argv.push_back(nullptr);
+    const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
 
     pid_t Child = 0;
     const int Rc = posix_spawn(&Child, Request.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);

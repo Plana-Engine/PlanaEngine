@@ -19,6 +19,10 @@ struct LogHistoryEntry {
     std::string Message;
     // "File.cpp:123" (file name only) for warnings and worse; empty otherwise.
     std::string Source;
+    // Scheduled system that logged the line ("<module>.<system>"), empty outside a system.
+    std::string SystemName;
+    // Simulation tick of that system run; meaningful only when SystemName is not empty.
+    u64 SimTick = 0;
     u64 TimestampNs = 0;
 };
 
