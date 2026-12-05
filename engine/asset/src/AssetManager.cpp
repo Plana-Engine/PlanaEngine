@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "AssetTable.h"
@@ -21,13 +22,32 @@ namespace plana::asset {
 
 namespace {
 
-std::string NormalizeAssetKey(std::string_view Key) {
-    std::string Clean(Key);
-    std::ranges::replace(Clean, '\\', '/');
-    while (!Clean.empty() && Clean.front() == '/') {
-        Clean.erase(Clean.begin());
+// An asset key names its content root: "engine://models/pbr_test_kit/mesh_0" or "game://models/<name>/mesh_0".
+// Every other spelling (a bare "pbr_test_kit/mesh_0", a content hash, backslashes) is refused and logged once, so
+// each asset has exactly one name. Returns Key, or an empty string when Key is empty or refused.
+std::string CheckAssetKey(std::string_view Key) {
+    if (Key.empty()) {
+        return {};
     }
-    return Clean;
+    const bool HasRoot =
+        (Key.starts_with("engine://") && Key.size() > 9u) || (Key.starts_with("game://") && Key.size() > 7u);
+    if (HasRoot && Key.find('\\') == std::string_view::npos) {
+        return std::string(Key);
+    }
+    static std::mutex WarnedMutex;
+    static std::unordered_set<std::string> Warned;
+    {
+        std::scoped_lock Lock(WarnedMutex);
+        if (Warned.size() < 256u && Warned.emplace(Key).second) {
+            PLANA_LOG_ERROR(
+                "AssetManager",
+                "Asset key '{}' does not name its content root; write it as 'engine://models/<model>/...' "
+                "or 'game://...' (python scripts/migrate_scenes.py converts old scenes)",
+                Key
+            );
+        }
+    }
+    return {};
 }
 
 bool ReadContainerHeaderAndDirectory(
@@ -805,24 +825,13 @@ struct AssetManager::ImplState {
     }
 
     [[nodiscard]] std::string ResolveCookedUnlocked(std::string_view RawKey) const {
-        std::string CleanKey = NormalizeAssetKey(RawKey);
+        std::string CleanKey = CheckAssetKey(RawKey);
         if (CleanKey.empty()) {
             return {};
         }
-
         if (const auto Found = LogicalToCookedPath.find(CleanKey); Found != LogicalToCookedPath.end()) {
             return Found->second;
         }
-
-        // Direct ContentHash UUID fallback -> cooked/<uuid>.passet
-        core::Uuid ParsedUuid{};
-        if (core::Uuid::TryParse(CleanKey, ParsedUuid) && ParsedUuid.IsValid()) {
-            const std::string HashCandidate = "cooked/" + ParsedUuid.ToString() + ".passet";
-            if (Vfs != nullptr && Vfs->Exists(HashCandidate)) {
-                return HashCandidate;
-            }
-        }
-
         return CleanKey;
     }
 
@@ -847,7 +856,7 @@ struct AssetManager::ImplState {
         if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
             return {};
         }
-        std::string Key = NormalizeAssetKey(RawKey);
+        std::string Key = CheckAssetKey(RawKey);
         if (Key.empty()) {
             return {};
         }
@@ -944,7 +953,7 @@ struct AssetManager::ImplState {
         if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
             return {};
         }
-        const std::string Key = NormalizeAssetKey(LogicalKey);
+        const std::string Key = CheckAssetKey(LogicalKey);
         if (Key.empty()) {
             return {};
         }
@@ -1040,20 +1049,30 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         return false;
     }
 
+    if (Root.value("schema_version", 0u) != AssetManifestSchemaVersion) {
+        PLANA_LOG_ERROR(
+            "AssetManager",
+            "Asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
+            ManifestLogicalPath,
+            Root.value("schema_version", 0u),
+            AssetManifestSchemaVersion
+        );
+        return false;
+    }
+
     std::unordered_map<std::string, std::string> NewRoutes;
     std::unordered_map<std::string, CookedModelEntry> NewModels;
 
     if (Root.contains("assets") && Root["assets"].is_object()) {
         for (const auto& [LogicalKey, Value] : Root["assets"].items()) {
-            const std::string NormalizedKey = NormalizeAssetKey(LogicalKey);
+            const std::string AssetKey = CheckAssetKey(LogicalKey);
+            if (AssetKey.empty()) {
+                continue;
+            }
             if (Value.is_string()) {
-                NewRoutes[NormalizedKey] = NormalizeAssetKey(Value.get<std::string>());
+                NewRoutes[AssetKey] = Value.get<std::string>();
             } else if (Value.is_object() && Value.contains("cooked_path") && Value["cooked_path"].is_string()) {
-                const std::string Cooked = NormalizeAssetKey(Value["cooked_path"].get<std::string>());
-                NewRoutes[NormalizedKey] = Cooked;
-                if (Value.contains("content_hash") && Value["content_hash"].is_string()) {
-                    NewRoutes[NormalizeAssetKey(Value["content_hash"].get<std::string>())] = Cooked;
-                }
+                NewRoutes[AssetKey] = Value["cooked_path"].get<std::string>();
             }
         }
     }
@@ -1064,17 +1083,17 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                 continue;
             }
             CookedModelEntry Entry{};
-            Entry.SourceLogicalPath = NormalizeAssetKey(ModelKey);
+            Entry.SourceLogicalPath = CheckAssetKey(ModelKey);
             if (ModelValue.contains("skeleton") && ModelValue["skeleton"].is_string()) {
-                Entry.SkeletonLogicalPath = NormalizeAssetKey(ModelValue["skeleton"].get<std::string>());
+                Entry.SkeletonLogicalPath = CheckAssetKey(ModelValue["skeleton"].get<std::string>());
             }
             if (ModelValue.contains("avatar") && ModelValue["avatar"].is_string()) {
-                Entry.AvatarLogicalPath = NormalizeAssetKey(ModelValue["avatar"].get<std::string>());
+                Entry.AvatarLogicalPath = CheckAssetKey(ModelValue["avatar"].get<std::string>());
             }
             if (ModelValue.contains("animations") && ModelValue["animations"].is_array()) {
                 for (const auto& AnimationItem : ModelValue["animations"]) {
                     if (AnimationItem.is_string()) {
-                        Entry.AnimationLogicalPaths.push_back(NormalizeAssetKey(AnimationItem.get<std::string>()));
+                        Entry.AnimationLogicalPaths.push_back(CheckAssetKey(AnimationItem.get<std::string>()));
                     }
                 }
             }
@@ -1084,13 +1103,13 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                 }
                 CookedModelNodeDescription Node{};
                 Node.Name = core::JsonStringOr(NodeJson, "name");
-                Node.MeshLogicalPath = NormalizeAssetKey(core::JsonStringOr(NodeJson, "mesh"));
+                Node.MeshLogicalPath = CheckAssetKey(core::JsonStringOr(NodeJson, "mesh"));
                 Node.SkeletonLogicalPath =
-                    NormalizeAssetKey(core::JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
+                    CheckAssetKey(core::JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
                 if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
                     for (const auto& MaterialItem : NodeJson["materials"]) {
                         if (MaterialItem.is_string()) {
-                            Node.MaterialSlotPaths.push_back(NormalizeAssetKey(MaterialItem.get<std::string>()));
+                            Node.MaterialSlotPaths.push_back(CheckAssetKey(MaterialItem.get<std::string>()));
                         }
                     }
                 }
@@ -1205,7 +1224,7 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
         return nullptr;
     }
     std::scoped_lock Lock(Impl->TableMutex);
-    const std::string Clean = NormalizeAssetKey(SourceLogicalPath);
+    const std::string Clean = CheckAssetKey(SourceLogicalPath);
     const auto Found = Impl->ModelPrefabs.find(Clean);
     return Found != Impl->ModelPrefabs.end() ? &Found->second : nullptr;
 }
@@ -1214,7 +1233,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
     if (!IsInitialized() || AvatarOrSkeletonKey.empty()) {
         return nullptr;
     }
-    const std::string Clean = NormalizeAssetKey(AvatarOrSkeletonKey);
+    const std::string Clean = CheckAssetKey(AvatarOrSkeletonKey);
     if (Clean.empty()) {
         return nullptr;
     }
@@ -1356,7 +1375,7 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     if (!IsInitialized() || LogicalKey.empty()) {
         return;
     }
-    const std::string Clean = NormalizeAssetKey(LogicalKey);
+    const std::string Clean = CheckAssetKey(LogicalKey);
     Avatar.LogicalPath = Clean;
     auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Avatar));
     std::scoped_lock Lock(Impl->TableMutex);

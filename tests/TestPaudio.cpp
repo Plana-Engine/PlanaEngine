@@ -243,7 +243,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     const cooker::AudioCookSummary Summary = cooker::CookAudioFile(Wav.string(), Cooked.string());
     INFO(Summary.ErrorMessage);
     REQUIRE(Summary.Success);
-    CHECK(Summary.LogicalKey == "music/tone");
+    CHECK(Summary.LogicalKey == "engine://music/tone");
     CHECK(Summary.Channels == 1u);
     CHECK(Summary.TotalFrames >= 47990u);
     CHECK(Summary.TotalFrames <= 48010u);
@@ -254,9 +254,9 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
         std::ifstream ManifestIn(Cooked / "asset_manifest.json");
         return nlohmann::json::parse(ManifestIn);
     }();
-    REQUIRE(Manifest["assets"].contains("music/tone"));
-    CHECK(Manifest["assets"]["music/tone"]["kind"] == "Audio");
-    CHECK(Manifest["assets"]["music/tone"]["cooked_path"] == Summary.CookedRelativePath);
+    REQUIRE(Manifest["assets"].contains("engine://music/tone"));
+    CHECK(Manifest["assets"]["engine://music/tone"]["kind"] == "Audio");
+    CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary.CookedRelativePath);
 
     // Cooking again is a no-op.
     const cooker::AudioCookSummary Again = cooker::CookAudioFile(Wav.string(), Cooked.string());

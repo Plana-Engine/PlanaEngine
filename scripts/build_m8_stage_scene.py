@@ -10,7 +10,7 @@ the post-process profile "stage_show" adds Bloom + DoF.
 A Timeline entity plays, on the audio clock:
   - content/motions/m8_stage_camera.vmd: a procedural VMD with four camera shots (three hard cuts) and moon light
     color / direction keys. It is cooked at build time onto content/motions/m8_stage_rig.gltf, an empty MMD rig
-    (camera and light keys need no bones), into the clip "motions/m8_stage_camera".
+    (camera and light keys need no bones), into the clip "engine://motions/m8_stage_camera".
   - content/audio/m8_stage_tone.wav: a procedural test tone (120 BPM clicks, one chord per camera shot), read and
     decoded at runtime (8-bit mono 11025 Hz keeps it small in the repository).
 Everything is CC0 / generated here. The heroine keeps her idle; a dance needs an MMD model (Stage 1).
@@ -216,7 +216,7 @@ def build_stage_entities():
             {
                 "Animator": {
                     "animation_graph_profile": "default",
-                    "clip_asset_path": "mpfb2_human/anim_Idle",
+                    "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
                     "current_time_sec": 0.0,
                     "enable_root_motion": False,
                     "looping": True,
@@ -226,12 +226,12 @@ def build_stage_entities():
                 },
                 "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.4, "relaxed": 0.1},
                 "SkeletalMesh": {
-                    "avatar_asset_path": "vroid_sample_a/avatar",
+                    "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
                     "cast_shadows": True,
                     "master_pose": ZERO_UUID,
                     "material_override_path": "",
-                    "mesh_asset_path": "vroid_sample_a",
-                    "skeleton_asset_path": "vroid_sample_a/skeleton",
+                    "mesh_asset_path": "engine://models/vroid_sample_a",
+                    "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
                     "tint_color": [1.0, 1.0, 1.0, 1.0],
                     "uv_scale": [1.0, 1.0],
                     "visible": True,
@@ -413,7 +413,7 @@ def build_scene():
             "tag": "Timeline",
             "components": {
                 "Timeline": {
-                    "clip_path": "motions/m8_stage_camera",
+                    "clip_path": "engine://motions/m8_stage_camera",
                     "camera_clip_path": "",
                     "audio_path": "engine://audio/m8_stage_tone.wav",
                     "audio_offset_sec": 0.0,

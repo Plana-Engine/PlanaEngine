@@ -165,7 +165,7 @@ def build_scene(
                 "StaticMesh": {
                     "cast_shadows": True,
                     "material_override_path": "",
-                    "mesh_asset_path": "toon_test_kit",
+                    "mesh_asset_path": "engine://models/toon_test_kit",
                     "shading_override": "FromMaterial",
                     "tint_color": [1.0, 1.0, 1.0, 1.0],
                     "uv_scale": [1.0, 1.0],
@@ -181,7 +181,7 @@ def build_scene(
             "components": {
                 "Animator": {
                     "animation_graph_profile": "default",
-                    "clip_asset_path": "mpfb2_human/anim_Idle",
+                    "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
                     "current_time_sec": 0.0,
                     "enable_root_motion": False,
                     "looping": True,
@@ -191,12 +191,12 @@ def build_scene(
                 },
                 "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.35, "relaxed": 0.2},
                 "SkeletalMesh": {
-                    "avatar_asset_path": "vroid_sample_a/avatar",
+                    "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
                     "cast_shadows": True,
                     "master_pose": ZERO_UUID,
                     "material_override_path": "",
-                    "mesh_asset_path": "vroid_sample_a",
-                    "skeleton_asset_path": "vroid_sample_a/skeleton",
+                    "mesh_asset_path": "engine://models/vroid_sample_a",
+                    "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
                     "tint_color": [1.0, 1.0, 1.0, 1.0],
                     "uv_scale": [1.0, 1.0],
                     "visible": True,

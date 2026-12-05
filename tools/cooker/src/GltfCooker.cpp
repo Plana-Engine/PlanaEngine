@@ -3139,6 +3139,10 @@ GltfCookSummary CookGltfFile(
     const GltfCookOptions& Options
 ) {
     GltfCookSummary Summary{};
+    if (!Options.LogicalPrefix.empty() && !HasContentRoot(Options.LogicalPrefix)) {
+        Summary.ErrorMessage = MissingContentRootError(Options.LogicalPrefix);
+        return Summary;
+    }
 
     std::error_code Ec;
     const std::filesystem::path GltfPath = Utf8ToPath(InputGltfPhysicalPath);

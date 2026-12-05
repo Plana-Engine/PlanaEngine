@@ -46,7 +46,9 @@ class LookDevGeneratorsTest(unittest.TestCase):
     def test_committed_scenes_match_generator(self):
         with tempfile.TemporaryDirectory() as tmp:
             for preset in build_lookdev_scenes.PRESETS:
-                build_lookdev_scenes.build_scene(preset, tmp, "vroid_sample_a", "mpfb2_human/anim_Idle", 1.41)
+                build_lookdev_scenes.build_scene(
+                    preset, tmp, "engine://models/vroid_sample_a", "engine://models/mpfb2_human/anim_Idle", 1.41
+                )
                 name = f"lookdev_{preset}.scene.json"
                 self.assertTrue(
                     filecmp.cmp(os.path.join(tmp, name), os.path.join(ROOT, "content", "scenes", name), shallow=False),

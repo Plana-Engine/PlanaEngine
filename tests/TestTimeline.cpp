@@ -56,7 +56,7 @@ using namespace plana;
     return Config;
 }
 
-constexpr const char* ClipPath = "test_timeline/stage_clip";
+constexpr const char* ClipPath = "engine://test_timeline/stage_clip";
 constexpr f32 CutTime = 2.0f;
 
 void AddChannel(
@@ -317,7 +317,8 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
 
 #if defined(PLANA_HAS_COOKER)
 TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[runtime][timeline][audio][cooker][m8]") {
-    // The cooker files music under "music/<stem>"; the timeline must find it through the manifest, not as a path.
+    // The cooker files music under "engine://music/<stem>"; the timeline must find it through the manifest, not as a
+    // path.
     const std::filesystem::path TemporaryContent = test::MakeUniqueTemporaryPath("plana_timeline_music");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
@@ -328,7 +329,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     );
     INFO(Cooked.ErrorMessage);
     REQUIRE(Cooked.Success);
-    REQUIRE(Cooked.LogicalKey == "music/m8_stage_tone");
+    REQUIRE(Cooked.LogicalKey == "engine://music/m8_stage_tone");
 
     {
         const test::ScopedConsoleSilence Quiet;
@@ -425,7 +426,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
     auto& Authored = World.AddOrReplace<anim::AnimatorComponent>(Dancer);
     Authored.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Authored.ClipAssetPath = "test_timeline/idle";
+    Authored.ClipAssetPath = "engine://test_timeline/idle";
     Authored.Looping = true;
     Authored.CurrentTimeSec = 0.25f;
     World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
@@ -441,7 +442,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     CHECK_FALSE(Animator->ExternalDriveActive);
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
     CHECK(Animator->Mode == anim::AnimationPlaybackMode::AnimationGraph);
-    CHECK(Animator->ClipAssetPath == "test_timeline/idle");
+    CHECK(Animator->ClipAssetPath == "engine://test_timeline/idle");
     CHECK(Animator->Looping);
     CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
 
@@ -471,9 +472,9 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
             .BindTranslation = core::Vec3{0.0f, 1.0f, 0.0f}
         }
     );
-    (void)Assets.RegisterMemorySkeleton("test_timeline/skeleton", Skeleton);
+    (void)Assets.RegisterMemorySkeleton("engine://test_timeline/skeleton", Skeleton);
     asset::AnimationAssetData Dance{};
-    Dance.LogicalPath = "test_timeline/dance";
+    Dance.LogicalPath = "engine://test_timeline/dance";
     Dance.ClipName = "dance";
     Dance.DurationSec = 4.0f;
     Dance.KeyframeTimes = {0.0f, 4.0f};
@@ -484,15 +485,15 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     Slide.Interpolation = asset::AnimationInterpolation::Linear;
     Slide.SampleCount = 2u;
     Dance.Channels.push_back(Slide);
-    (void)Assets.RegisterMemoryAnimation("test_timeline/dance", Dance);
+    (void)Assets.RegisterMemoryAnimation("engine://test_timeline/dance", Dance);
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Dancer = World.CreateEntity("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "test_timeline/skeleton";
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Dancer).Mode = anim::AnimationPlaybackMode::SingleClip;
     world::TimelineComponent& Timeline = GetTimeline(Engine, S);
-    Timeline.ClipPath = "test_timeline/dance";
+    Timeline.ClipPath = "engine://test_timeline/dance";
     Timeline.Performer = World.MakeRef(Dancer);
     Timeline.Playing = true;
 

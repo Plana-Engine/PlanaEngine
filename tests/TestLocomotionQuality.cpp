@@ -706,8 +706,8 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     Animator.TransitionHalfLifeSec = TransitionHalfLifeSec;
@@ -795,8 +795,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
     if (GroundFoot) {
         World.AddOrReplace<anim::FootPlacementComponent>(Entity);
@@ -874,8 +874,8 @@ TEST_CASE(
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
 
     const f32 DeltaSec = 1.0f / 60.0f;

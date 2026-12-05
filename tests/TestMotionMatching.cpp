@@ -343,8 +343,8 @@ MatchedWalk RunMatchedWalk() {
     const world::EntityId Entity = World.CreateEntity("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
     Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     Animator.AnimationGraphProfile = "motion_matching";

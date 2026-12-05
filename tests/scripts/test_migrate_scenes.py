@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
-backup, and current scenes stay untouched."""
+backup, current scenes stay untouched, and asset keys gain their content root (scenes and scene generators)."""
 
 import json
 import os
@@ -36,6 +36,46 @@ class MigrateScenesTest(unittest.TestCase):
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(scene["entities"][0]["components"]["Animator"], {"mode": "AnimationGraph"})
+
+    def test_gives_asset_keys_their_content_root(self):
+        mesh = {
+            "mesh_asset_path": "wuwa_chisa",
+            "skeleton_asset_path": "wuwa_chisa/skeleton",
+            "avatar_asset_path": "engine://models/wuwa_chisa/avatar",
+            "material_override_path": "",
+        }
+        timeline = {"clip_path": "motions/zamza_dance", "audio_path": "music/zamza"}
+        scene = {"entities": [{"components": {"SkeletalMesh": mesh, "Timeline": timeline}}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {
+                "SkeletalMesh": {
+                    "mesh_asset_path": "engine://models/wuwa_chisa",
+                    "skeleton_asset_path": "engine://models/wuwa_chisa/skeleton",
+                    "avatar_asset_path": "engine://models/wuwa_chisa/avatar",
+                    "material_override_path": "",
+                },
+                "Timeline": {"clip_path": "engine://motions/zamza_dance", "audio_path": "engine://music/zamza"},
+            },
+        )
+
+    def test_rewrites_asset_literals_in_a_scene_generator(self):
+        source = (
+            'MESH = {\r\n    "mesh_asset_path": "wuwa_chisa",\r\n    "clip_path": \'motions/zamza_dance\',\r\n}\r\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            generator = Path(directory) / "build_scenes.py"
+            generator.write_bytes(source.encode("utf-8"))
+            backups = Path(directory) / "backups"
+            self.assertTrue(migrate_scenes.migrate_generator(generator, backups))
+            self.assertFalse(migrate_scenes.migrate_generator(generator, backups))
+            self.assertEqual(
+                generator.read_bytes().decode("utf-8"),
+                'MESH = {\r\n    "mesh_asset_path": "engine://models/wuwa_chisa",\r\n'
+                "    \"clip_path\": 'engine://motions/zamza_dance',\r\n}\r\n",
+            )
 
 
 if __name__ == "__main__":

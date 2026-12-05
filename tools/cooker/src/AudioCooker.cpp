@@ -289,6 +289,10 @@ AudioCookSummary CookAudioFile(
     const AudioCookOptions& Options
 ) {
     AudioCookSummary Summary{};
+    if (!Options.LogicalKey.empty() && !HasContentRoot(Options.LogicalKey)) {
+        Summary.ErrorMessage = MissingContentRootError(Options.LogicalKey);
+        return Summary;
+    }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     std::vector<u8> Source;
     {
@@ -310,7 +314,8 @@ AudioCookSummary CookAudioFile(
         return Summary;
     }
 
-    Summary.LogicalKey = Options.LogicalKey.empty() ? ("music/" + PathToUtf8(InPath.stem())) : Options.LogicalKey;
+    Summary.LogicalKey =
+        Options.LogicalKey.empty() ? ("engine://music/" + PathToUtf8(InPath.stem())) : Options.LogicalKey;
     Summary.ContentHash = Cooked.ContentHash;
     Summary.TotalFrames = Cooked.TotalFrames;
     Summary.Channels = Audio.Channels;
