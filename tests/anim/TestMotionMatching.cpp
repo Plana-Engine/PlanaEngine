@@ -16,8 +16,10 @@
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/Angle.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -441,7 +443,8 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
                                             "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
                                             "run_speed_mps": 2.0, "predict_from_intent": true,
-                                            "phase_mismatch_cost": 3.0,
+                                            "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
+                                            "max_torso_lead_deg": 30,
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         },
         "default_profile": "default"
@@ -460,6 +463,8 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.GaitMismatchCost == Approx(5.0f));
     CHECK(Matched->MotionMatching.RunSpeedMps == Approx(2.0f));
     CHECK(Matched->MotionMatching.PhaseMismatchCost == Approx(3.0f));
+    CHECK(Matched->MotionMatching.TorsoLeadRatio == Approx(0.4f));
+    CHECK(Matched->MotionMatching.MaxTorsoLeadDeg == Approx(30.0f));
     CHECK(Matched->MotionMatching.PredictFromIntent);
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
@@ -542,6 +547,8 @@ struct MatchedWalk {
     // Footstep notifies fired by foot touchdowns (motion matching has no cycle phase).
     u32 LeftFootsteps = 0;
     u32 RightFootsteps = 0;
+    // Largest turn of the upper chest's facing against the hips' (model space, about +Y), in radians.
+    f32 MaxTorsoTwistRad = 0.0f;
     std::vector<core::Mat4> FinalModel;
 };
 
@@ -628,6 +635,17 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
             REQUIRE(std::isfinite(Matrix[3].x));
             REQUIRE(std::isfinite(Matrix[3].z));
         }
+        const i32 Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
+        const i32 UpperChest = Avatar->FindJointIndex(asset::HumanoidBoneId::UpperChest);
+        REQUIRE(Hips >= 0);
+        REQUIRE(UpperChest >= 0);
+        const core::Vec3 HipsForward = core::Mat3(Model[static_cast<usize>(Hips)]) * core::Vec3{0.0f, 0.0f, 1.0f};
+        const core::Vec3 ChestForward =
+            core::Mat3(Model[static_cast<usize>(UpperChest)]) * core::Vec3{0.0f, 0.0f, 1.0f};
+        Result.MaxTorsoTwistRad = std::max(
+            Result.MaxTorsoTwistRad,
+            std::abs(core::WrapSignedRad(core::YawOf(ChestForward) - core::YawOf(HipsForward)))
+        );
         const i32 LeftFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
         const i32 RightFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
         REQUIRE(LeftFoot >= 0);
@@ -719,6 +737,30 @@ TEST_CASE(
     for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
         CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
     }
+}
+
+TEST_CASE(
+    "Standard animation skeleton: with torso lead the upper body turns ahead of the legs, which keep their steps",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr const char* Together = R"({"motion_matching": {
+        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
+        "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true}})";
+    constexpr const char* Leading = R"({"motion_matching": {
+        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
+        "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
+        "torso_lead_ratio": 1.0, "max_torso_lead_deg": 30}})";
+    const MatchedWalk Plain = RunMatchedWalk(Together);
+    const MatchedWalk Lead = RunMatchedWalk(Leading);
+    INFO("torso twist plain " << Plain.MaxTorsoTwistRad << " rad, with lead " << Lead.MaxTorsoTwistRad << " rad");
+    // The turn leaves the shown body behind the capsule's facing: the upper body turns part of that back on top of
+    // the clip's own twist, never more than the limit.
+    CHECK(Lead.MaxTorsoTwistRad > Plain.MaxTorsoTwistRad + glm::radians(2.0f));
+    CHECK(Lead.MaxTorsoTwistRad < Plain.MaxTorsoTwistRad + glm::radians(30.0f) + 1e-3f);
+    // Only the spine turns: the search and the legs are the same.
+    CHECK(Lead.JumpCount == Plain.JumpCount);
+    CHECK(Lead.SteadyFootSkateMps == Approx(Plain.SteadyFootSkateMps).margin(1e-5));
 }
 
 TEST_CASE(

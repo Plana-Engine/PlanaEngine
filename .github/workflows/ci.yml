@@ -292,9 +292,11 @@ jobs:
       # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
       # uploaded below.
       PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-release' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
-      # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes minutes: measured on the same
-      # pull requests as the review movies (animation, character tuning, motion capture), in every build job.
-      PLANA_MOTION_MATCHING_QUALITY: ${{ needs.changes.outputs.review_movies == 'true' && '1' || '' }}
+      # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes
+      # minutes: measured on the same pull requests as the review movies (animation, character tuning, motion capture),
+      # in the Linux debug and release jobs. The sanitizer builds run it 7 to 9 times slower (12 to 17 more minutes on
+      # the longest job) and find nothing the blend space setup, run there every time, does not.
+      PLANA_MOTION_MATCHING_QUALITY: ${{ !startsWith(matrix.preset, 'headless-sanitize') && needs.changes.outputs.review_movies == 'true' && '1' || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
