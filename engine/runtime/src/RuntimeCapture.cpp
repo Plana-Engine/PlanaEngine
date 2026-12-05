@@ -144,7 +144,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
                 continue;
             }
             const world::EntityId Entity = WorldRef.FindEntityByUuid(Id);
-            auto* Timeline = WorldRef.IsAlive(Entity) ? WorldRef.TryGet<world::TimelineComponent>(Entity) : nullptr;
+            auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
             if (Timeline == nullptr) {
                 Warnings.push_back(std::format("timeline {} is not in the loaded scene", Id.ToString()));
                 continue;
@@ -165,8 +165,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
             ++FramesStepped;
             bool AllReady = true;
             for (const world::EntityId Entity : WaitForClips) {
-                const auto* Timeline =
-                    WorldRef.IsAlive(Entity) ? WorldRef.TryGet<world::TimelineComponent>(Entity) : nullptr;
+                const auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
                 AllReady = AllReady && (Timeline == nullptr || Timeline->ClipReady);
             }
             if (AllReady) {

@@ -386,8 +386,8 @@ TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflectio
     CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);
     CHECK(Light["properties"]["intensity_lm"]["minimum"] == 0.0);
     const nlohmann::json Camera = plana::world::CameraComponent::DescribeType().BuildJsonSchema();
-    CHECK(Camera["properties"]["fov_y_degrees"]["minimum"] == 1.0);
-    CHECK(Camera["properties"]["fov_y_degrees"]["maximum"] == 179.0);
+    CHECK(Camera["properties"]["fov_y_degrees"]["minimum"] == plana::world::CameraMinFovYDeg.Value);
+    CHECK(Camera["properties"]["fov_y_degrees"]["maximum"] == plana::world::CameraMaxFovYDeg.Value);
 
     plana::world::SpotLightComponent Spot{};
     std::string Error;

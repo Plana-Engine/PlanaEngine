@@ -139,6 +139,8 @@ public:
     void RegisterContext(std::string Name, InputContextBindings Bindings);
     [[nodiscard]] bool HasContext(std::string_view Name) const;
     [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
+    // Every context name, sorted (DevTools Shortcuts window).
+    [[nodiscard]] std::vector<std::string> ListContextNames() const;
     // Query one context without changing the active context or LastResolved (the runtime free camera reads
     // "FreeCamera" while "Default" drives gameplay). An unknown context or action reads as released / zero.
     [[nodiscard]] bool IsContextActionDown(
@@ -151,7 +153,6 @@ public:
     [[nodiscard]] const GamepadCurveParams& GetGamepadCurve() const noexcept {
         return GamepadCurve;
     }
-    void SetGamepadCurve(const GamepadCurveParams& NewCurve);
 
     [[nodiscard]] static core::Vec2 ApplyStickDeadzoneAndCurve(
         core::Vec2 RawStick,

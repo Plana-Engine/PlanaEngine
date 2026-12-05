@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -108,10 +109,11 @@ public:
     [[nodiscard]] const EngineTuningParams& GetEngineParams() const noexcept {
         return EngineParams;
     }
-    [[nodiscard]] EngineTuningParams& GetEngineParamsMutable() noexcept {
-        return EngineParams;
-    }
-    void BumpRevision() noexcept {
+    // The one way to change engine tuning in code: Edit gets the params, then the revision goes up so the renderer
+    // and other readers that cache on GetRevision() pick the change up.
+    template <typename EditFunction>
+    void EditEngineParams(EditFunction&& Edit) {
+        std::forward<EditFunction>(Edit)(EngineParams);
         ++Revision;
     }
     [[nodiscard]] u64 GetRevision() const noexcept {

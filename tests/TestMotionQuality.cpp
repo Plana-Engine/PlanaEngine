@@ -27,6 +27,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/platform/Process.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
 
@@ -737,7 +738,7 @@ void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string
 // Every number with its baseline as a Markdown table: printed, and added to the GitHub job summary in CI.
 void PublishTable(const std::string& Table) {
     std::cout << Table << '\n';
-    const std::string SummaryPath = test::ReadEnvironmentVar("GITHUB_STEP_SUMMARY");
+    const std::string SummaryPath = platform::ReadEnvironmentVariable("GITHUB_STEP_SUMMARY");
     if (!SummaryPath.empty()) {
         std::ofstream Summary(SummaryPath, std::ios::app);
         Summary << Table << '\n';
@@ -747,7 +748,7 @@ void PublishTable(const std::string& Table) {
 // The motion matching setups take minutes: they run when PLANA_MOTION_MATCHING_QUALITY is set (CI sets it for pull
 // requests that touch animation, character tuning or motion capture, the same paths as the review movies).
 void SkipUnlessMotionMatchingQualityAsked() {
-    const std::string Value = test::ReadEnvironmentVar("PLANA_MOTION_MATCHING_QUALITY");
+    const std::string Value = platform::ReadEnvironmentVariable("PLANA_MOTION_MATCHING_QUALITY");
     if (Value.empty() || Value == "0") {
         SKIP("set PLANA_MOTION_MATCHING_QUALITY=1 to measure the motion matching setups");
     }
@@ -758,7 +759,7 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
     const std::map<std::string, f64> Metrics = MeasureAll(Setup);
     const std::filesystem::path BaselinePath =
         std::filesystem::path{PLANA_TEST_MOTION_BASELINE_PATH}.parent_path() / Setup.BaselineFileName;
-    const std::string UpdateValue = test::ReadEnvironmentVar("PLANA_UPDATE_MOTION_BASELINE");
+    const std::string UpdateValue = platform::ReadEnvironmentVariable("PLANA_UPDATE_MOTION_BASELINE");
     if (!UpdateValue.empty() && UpdateValue != "0") {
         WriteBaseline(BaselinePath, Metrics);
         WARN("recorded motion quality baselines in " << BaselinePath.string());

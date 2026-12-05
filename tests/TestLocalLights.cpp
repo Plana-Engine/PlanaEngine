@@ -76,7 +76,9 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
     // Fixed exposure, so the lit / unlit captures compare radiance instead of the auto-exposure response.
-    Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();

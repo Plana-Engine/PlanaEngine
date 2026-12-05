@@ -24,11 +24,8 @@ bool Runtime::ComputeCameraFocusTargetDistance(
     const world::CameraComponent& Camera,
     f32& OutDistanceM
 ) const {
-    if (!Camera.FocusTargetUuid.IsValid()) {
-        return false;
-    }
-    const world::EntityId Target = Self->ActiveWorld.FindEntityByUuid(Camera.FocusTargetUuid);
-    if (!Self->ActiveWorld.IsAlive(Target)) {
+    const world::EntityId Target = Self->ActiveWorld.Resolve(Camera.FocusTarget);
+    if (!Target.IsValid()) {
         return false;
     }
     const auto* TargetTransform = Self->ActiveWorld.TryGet<world::TransformComponent>(Target);
@@ -68,7 +65,7 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
     Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId /*Entity*/, const world::TransformComponent& Transform, world::CameraComponent& Camera) {
-            f32 Desired = std::max(0.05f, Camera.FocusDistanceM);
+            f32 Desired = Camera.FocusDistanceM;
             if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
                 (void)ComputeCameraFocusTargetDistance(Transform, Camera, Desired);
             }
@@ -104,12 +101,9 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    Self->ActiveWorld.EachDeterministic<world::NameComponent, world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::NameComponent& EntityName,
-            world::TransformComponent& Transform,
-            const world::CameraComponent& Camera) {
-            if (!Camera.Primary || EntityName.Tag != "FreeCamera") {
+    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
+        [&](world::EntityId /*Entity*/, world::TransformComponent& Transform, const world::CameraComponent& Camera) {
+            if (!Camera.Primary || !Camera.FreeFly) {
                 return;
             }
 
@@ -124,9 +118,8 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
                     CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
                 // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
                 // +X (the entity's left), so turning right (mouse right) decreases yaw.
-                const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f)
-                    ? std::atan2(CurrentForward.x, CurrentForward.z)
-                    : std::atan2(CurrentRight.z, -CurrentRight.x);
+                const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
+                                                                         : std::atan2(CurrentRight.z, -CurrentRight.x);
 
                 constexpr f32 MaxPitch = glm::radians(89.0f);
                 const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);

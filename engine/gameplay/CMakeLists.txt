@@ -14,6 +14,7 @@ target_link_libraries(plana_gameplay
     PUBLIC
         plana::core
         plana::platform
+        plana::asset
         plana::world
         plana::physics
     PRIVATE

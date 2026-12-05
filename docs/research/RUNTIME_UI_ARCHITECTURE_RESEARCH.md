@@ -1,7 +1,7 @@
 # 런타임 게임 UI 구현 방식 조사 (Unity · Unreal · Godot · Bevy · RmlUi · Noesis · Gameface · 서브컬처 게임)
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
-> ROADMAP M14은 이미 `RmlUi`(MIT)를 `plana::ui` 백엔드로 정해 두었고, 앞선 조사(2026-12-02, "런타임 게임 UI 라이브러리 대안 조사" 스레드)는 상용 대안(Coherent Gameface, NoesisGUI, Ultralight)의 라이선스·출시작·AI 적합성을 비교했습니다. 이 문서는 **라이브러리 선택을 반복하지 않고**, 각 엔진·라이브러리가 UI를 **어떤 구조로** 만드는지 비교해서 M14 `plana::ui`가 RmlUi 위에 무엇을 직접 만들어야 하는지 정리합니다.
+> 기준: PlanaEngine `main` e69a237. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> ROADMAP M14은 이미 `RmlUi`(MIT)를 `plana::ui` 백엔드로 정해 두었고, 앞선 조사("런타임 게임 UI 라이브러리 대안 조사" 스레드)는 상용 대안(Coherent Gameface, NoesisGUI, Ultralight)의 라이선스·출시작·AI 적합성을 비교했습니다. 이 문서는 **라이브러리 선택을 반복하지 않고**, 각 엔진·라이브러리가 UI를 **어떤 구조로** 만드는지 비교해서 M14 `plana::ui`가 RmlUi 위에 무엇을 직접 만들어야 하는지 정리합니다.
 
 ## 0. 범위와 출처 표기
 
@@ -12,7 +12,7 @@
 **Plana 쪽 기준**: `main` e0e48e4의 ROADMAP M8(타임라인·오디오 클럭)·M13(틱 스냅샷 리와인드)·M14(`plana::ui`), ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world.query`, `render.capture`, `sim.step` 등).
 
 **출처 표기**
-- **[문서]**: 공식 문서·README·공식 블로그·발표 보도 원문을 이번에 읽고 확인한 내용(2026-12-02).
+- **[문서]**: 공식 문서·README·공식 블로그·발표 보도 원문을 이번에 읽고 확인한 내용.
 - **[소스]**: 저장소 파일(Plana 소스, vcpkg 포트, 공개 저장소 문서 원본)에서 확인한 사실.
 - **[추론]**: 위 사실과 Plana 구조에서 이끌어 낸 판단.
 - **[미확인]**: 일반적으로 알려져 있지만 이번에 원문을 읽지 못한 내용. 결정 근거로 쓰기 전에 확인이 필요합니다.
@@ -90,7 +90,7 @@ M14에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 
 ### 3.5 RmlUi 6.3 (현재 M14 기준선)
 
-- [소스] vcpkg 포트 `rmlui` 6.3, MIT. 기본 기능 `freetype`, 선택 기능 `lottie`(rlottie), `svg`(lunasvg), `lua`. 릴리스 6.3(8월 22일)에서 RCSS 사용자 정의 속성·`var()`, DX11/DX12·Wayland 백엔드, `@font-face`, `nav: tree-order`가 추가됐습니다[문서].
+- [소스] vcpkg 포트 `rmlui` 6.3, MIT. 기본 기능 `freetype`, 선택 기능 `lottie`(rlottie), `svg`(lunasvg), `lua`. 릴리스 6.3에서 RCSS 사용자 정의 속성·`var()`, DX11/DX12·Wayland 백엔드, `@font-face`, `nav: tree-order`가 추가됐습니다[문서].
 - [문서] 성격: HTML/CSS 유사 파일을 "버텍스, 인덱스, 드로우 명령으로 바꿔 주고, 렌더러는 직접 가져오는" 라이브러리입니다. 백그라운드에서 돌지 않고 `Context::Update()`/`Render()` 호출로만 동작합니다. CSS2 대부분 + Flexbox, 미디어 쿼리, border-radius, 사용자 정의 속성, box-shadow, mask-image, 그라디언트, filter/backdrop-filter를 지원합니다. CSS Grid와 표 지원 여부는 이번에 읽은 문서에 없습니다.
 - [문서] **데이터 바인딩**: MVC 데이터 모델. C++에서 `CreateDataModel` → `Bind("name", &var)`로 변수 포인터를 묶고, RML에서 `{{expr}}`, `data-if`, `data-for`, `data-class-*`, `data-style-*`, `data-attr-*`, `data-value`(양방향), `data-event-*`를 씁니다. 값이 바뀌면 C++에서 `DirtyVariable("name")`을 호출합니다. 제약: **최상위 변수 단위로만 더티 처리**(배열 원소·멤버 단위 불가), `data-for` 안에서 문서 구조를 바꾸면 크래시 가능, 연결 후 추가한 `data-` 속성은 무시, const 객체·멤버 함수·상속 멤버 미지원.
 - [문서] **애니메이션**: RCSS `@keyframes`/`animation`과 `transition`(클래스·의사 클래스가 붙거나 떨어질 때만), 트윈 함수 back·bounce·elastic·cubic 등 11종 × in/out/in-out, C++ `Element::Animate`/`AddAnimationKey`, 함수 포인터로 커스텀 트윈. box-shadow는 애니메이션 불가. 3D 변환(`rotate3d`, `perspective`, `matrix3d`)과 보간을 지원하지만 변환은 클리핑에 영향을 주지 않습니다.
@@ -103,7 +103,7 @@ M14에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 
 ### 3.6 NoesisGUI 4.0.1 (상용, XAML)
 
-- [문서] 최신 4.0.1(2026-10-21). 4.0.0에서 Blend를 대체하는 **Noesis Studio**가 나왔고, Inspector가 리플렉션 속성·이벤트 추적·데이터 브레이크포인트·VS Code 소스 이동을 갖췄습니다. 뷰모델 바인딩 자료구조가 더 효율적으로 바뀌었습니다.
+- [문서] 최신 4.0.1. 4.0.0에서 Blend를 대체하는 **Noesis Studio**가 나왔고, Inspector가 리플렉션 속성·이벤트 추적·데이터 브레이크포인트·VS Code 소스 이동을 갖췄습니다. 뷰모델 바인딩 자료구조가 더 효율적으로 바뀌었습니다.
 - [문서] 연동 구조: 앱이 `RenderDevice` 구현을 제공하고, 매 프레임 `view->Update(전역시간)` → `UpdateRenderTree()` → `RenderOffscreen()` → 메인 타깃에서 `Render()`. `Update`가 프레임 스냅샷을 만들고 렌더 스레드가 소비하는 구조라, Plana의 Sync → 읽기 전용 스냅샷 패턴과 같은 모양입니다.
 - [문서] XAML 핫 리로드는 바뀐 부분만 실행 중인 앱에 보내 UI 상태를 유지합니다. Profile 구성에서만 동작하고 Release에서는 컴파일 단계에서 빠집니다.
 - [문서] 제품 페이지: MVVM, 스타일·스킨, 원본 폰트 파일 기반 벡터 렌더링, 가변 폰트, **평면·3D 공간·VR·월드 내 UI와 렌더 텍스처**, RTL, **Lottie·Rive 연동**.
@@ -148,11 +148,11 @@ M14에 추가로 필요한 것(전부 [추론], 근거는 각 절):
 | 데이터 바인딩 | 바뀐 것만 알리는 방식으로 수렴(Unity 버전 해시, Unreal FieldNotify, Gameface 정밀 갱신) | `UiSync`가 뷰모델 구조체를 채우고 이전 프레임과 비교해 바뀐 최상위 변수만 `DirtyVariable` (5.2) |
 | 애니메이션 | 상태 전환은 CSS류 전환, 연출은 키프레임 툴(uGUI Animator, Animate, After Effects) | RCSS 전환·키프레임 + Lottie 연출 + C++ `Animate`는 숫자 카운트업 등 동적 값만 (5.3) |
 | 텍스트·CJK | Unity·Noesis는 폰트 폴백·RTL·가변 폰트, Bevy는 parley로 교체, ImGui는 셰이핑 미지원 | FreeType 아틀라스 + Noto CJK 폴백, 일본어·중국어 `word-break: break-all`, 셰이핑·SDF는 교체 가능한 폰트 엔진 경계로 보류 (5.5) |
-| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M14은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M18 이후 [추론] |
+| 2D-in-3D | Unity 둘 다, Noesis(3D·VR·월드), Gameface(3D 변환·카메라 캡처) 지원 | M14은 3D 변환 기울임 + 3D 씬을 UI에 넣는 오프스크린 RT까지. UI를 월드 쿼드에 붙이는 것은 M19 이후 [추론] |
 | 입력·게임패드 | Common UI 가상 커서·입력 설정 스택, Godot 포커스 이웃·UI 전용 액션 | RmlUi `nav-*` + 화면 스택이 초기 포커스·복원 담당, UI 전용 액션 세트 (5.1) |
 | ECS 적합성 | Bevy만 UI를 ECS로, 나머지는 별도 트리 | UI는 ECS 밖. 접점은 `UiSync`(읽기)와 `UiAction`(쓰기) 두 개 (5.2) |
 | AI 친화성 | Timberborn: 텍스트 형식이 병합 충돌을 없앰. HTML/CSS가 학습 데이터 최다 | `.rml`/`.rcss`/`.json` 전부 텍스트, CI 린트, 에이전트 UI 명령 (5.6) |
-| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M15 고지 목록에서 확인 [미확인] |
+| 라이선스 | RmlUi·Taffy·ImGui MIT, Noesis·Gameface 상용 | RmlUi 유지. rlottie·lunasvg 라이선스는 M16 고지 목록에서 확인 [미확인] |
 
 ---
 
@@ -219,7 +219,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 - 외곽선·그림자·글로우는 RmlUi 폰트 효과로 충분합니다. 다만 비트맵 아틀라스라 **크기별로 래스터라이즈**되므로, 큰 제목을 `transform: scale`로 확대하는 연출은 흐려질 수 있습니다. 이 경우 처음부터 큰 크기로 렌더하고 축소하는 RCSS 관례로 우회하고, 필요성이 확인되면 MSDF 폰트 엔진을 RmlUi 폰트 엔진 인터페이스로 교체합니다.
 - 아랍어 등 RTL은 Stage 2 범위 밖으로 봅니다. 필요해지면 HarfBuzz 셰이핑 폰트 엔진이 필요합니다(Noesis·Unity UI Toolkit은 RTL 기본 지원).
 - IME(이름 입력)는 RmlUi 6.3 SDL 백엔드에 추가됐지만 Plana는 자체 SDL3 플랫폼 계층을 쓰고 현재 `InputFrame.h`에는 IME·텍스트 조합 관련 필드가 없으므로[소스], 텍스트 입력·조합 중 문자열 이벤트를 `InputFrame`에 추가하는 작업이 필요합니다.
-- CJK 폰트는 용량이 크므로 M15 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
+- CJK 폰트는 용량이 크므로 M16 쿠커에서 실제 사용 글자 + 상용 한자로 서브셋하는 항목을 고려합니다.
 
 ### 5.6 AI 에이전트 친화성과 자동 검증
 

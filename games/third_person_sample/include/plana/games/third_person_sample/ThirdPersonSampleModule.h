@@ -33,9 +33,8 @@ struct CourseRunnerComponent {
 };
 
 // Third-person sample: a player character walks, runs and jumps around an obstacle course behind a spring-arm camera.
-// Movement, camera, animation and particles are engine features (CharacterController, ThirdPersonCamera, Animator,
-// ParticleEffect); this module only adds the course goal rule (goal trigger volumes and per-runner results) and
-// reports runner state to agents.
+// Movement, camera and animation are engine features (CharacterController, ThirdPersonCamera, Animator); this module
+// only adds the course goal rule (goal trigger volumes and per-runner results) and reports runner state to agents.
 class ThirdPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {

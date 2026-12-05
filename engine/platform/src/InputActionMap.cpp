@@ -285,15 +285,6 @@ inline constexpr int InputBindingsSchemaVersion = 3;
     return true;
 }
 
-void SanitizeGamepadCurve(GamepadCurveParams& Curve) noexcept {
-    Curve.RadialDeadzone = std::clamp(Curve.RadialDeadzone, 0.0f, 0.85f);
-    Curve.AxialDeadzone = std::clamp(Curve.AxialDeadzone, 0.0f, 0.50f);
-    Curve.TriggerDeadzone = std::clamp(Curve.TriggerDeadzone, 0.0f, 0.85f);
-    Curve.StickResponseExponent = std::clamp(Curve.StickResponseExponent, 0.25f, 4.0f);
-    Curve.SignedAxisResponseExponent = std::clamp(Curve.SignedAxisResponseExponent, 0.25f, 4.0f);
-    Curve.GamepadLookSensitivity = std::clamp(Curve.GamepadLookSensitivity, 0.05f, 20.0f);
-}
-
 [[nodiscard]] core::Vec2 MoveVectorFromKeys(const InputMoveBinding& Move, const InputFrame& Frame) noexcept {
     const auto Held = [&Frame](const std::vector<KeyCode>& Keys) {
         return AnyKeyDown(Frame, Keys) ? 1.0f : 0.0f;
@@ -334,36 +325,42 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
                 core::FieldFlags::Default,
                 "Radial analog stick inner deadzone [0..0.85]"
             )
+            .Range(0.0, 0.85)
             .Field(
                 "AxialDeadzone",
                 &GamepadCurveParams::AxialDeadzone,
                 core::FieldFlags::Default,
                 "Per-axis cardinal snap deadzone [0..0.5]"
             )
+            .Range(0.0, 0.5)
             .Field(
                 "TriggerDeadzone",
                 &GamepadCurveParams::TriggerDeadzone,
                 core::FieldFlags::Default,
                 "Analog L2/R2 trigger deadzone [0..0.85]"
             )
+            .Range(0.0, 0.85)
             .Field(
                 "StickResponseExponent",
                 &GamepadCurveParams::StickResponseExponent,
                 core::FieldFlags::Default,
                 "Movement/look stick power curve exponent (1.0 = linear)"
             )
+            .Range(0.25, 4.0)
             .Field(
                 "SignedAxisResponseExponent",
                 &GamepadCurveParams::SignedAxisResponseExponent,
                 core::FieldFlags::Default,
                 "Non-linear response curve exponent for signed 1D analog axes"
             )
+            .Range(0.25, 4.0)
             .Field(
                 "GamepadLookSensitivity",
                 &GamepadCurveParams::GamepadLookSensitivity,
                 core::FieldFlags::Default,
                 "Right-stick camera look speed multiplier"
             )
+            .Range(0.05, 20.0)
             .Field(
                 "InvertLookY",
                 &GamepadCurveParams::InvertLookY,
@@ -471,12 +468,6 @@ core::Vec2 InputActionMap::EvaluateContextMoveVector(std::string_view ContextNam
         );
     }
     return CombineMoveVector(*Context->Move, Frame, ShapedLeftStick);
-}
-
-void InputActionMap::SetGamepadCurve(const GamepadCurveParams& NewCurve) {
-    GamepadCurve = NewCurve;
-    SanitizeGamepadCurve(GamepadCurve);
-    ++Revision;
 }
 
 core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
@@ -685,15 +676,19 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     return Out;
 }
 
+std::vector<std::string> InputActionMap::ListContextNames() const {
+    std::vector<std::string> Names;
+    Names.reserve(Contexts.size());
+    for (const auto& [Name, _] : Contexts) {
+        Names.push_back(Name);
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
 nlohmann::json InputActionMap::ToJson() const {
     nlohmann::json ContextsJson = nlohmann::json::object();
-    std::vector<std::string> ContextNames;
-    ContextNames.reserve(Contexts.size());
-    for (const auto& [Name, _] : Contexts) {
-        ContextNames.push_back(Name);
-    }
-    std::ranges::sort(ContextNames);
-    for (const std::string& Name : ContextNames) {
+    for (const std::string& Name : ListContextNames()) {
         ContextsJson[Name] = SerializeContextBindings(Contexts.at(Name));
     }
 
@@ -756,7 +751,6 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
         if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, PatchJson["gamepad"], OutError)) {
             return false;
         }
-        SanitizeGamepadCurve(Staged.GamepadCurve);
     }
 
     if (PatchJson.contains("contexts") && !PatchJson["contexts"].is_null()) {

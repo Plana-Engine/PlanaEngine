@@ -1,16 +1,16 @@
 # M8 오디오 라이브러리 비교 (miniaudio · FMOD · Wwise · SoLoud · OpenAL Soft)
 
-> 작성: 2026-12-02. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
+> 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > ROADMAP M8은 이미 `miniaudio`(+ `libopus` 쿠킹)를 백엔드로 정해 두었습니다. 이 문서는 그 선택을 라이선스·결정성·일시정지/틱 스텝/리와인드 관점에서 다시 검증하고, M8 구현 때 지켜야 할 조건을 정리합니다.
 
 ## 0. 범위와 출처 표기
 
 **비교 대상**: miniaudio 0.11.26, FMOD Engine 2.03(Core/Studio), Wwise(Audiokinetic), SoLoud, OpenAL Soft 1.25.x. 공간 음향 확장 후보로 Steam Audio 4.8.1도 함께 봅니다.
 
-**Plana 쪽 기준**: `main` da21f89의 ROADMAP M8(`plana::audio` 코어, 오디오 클럭, `StepOffline`)·M13(틱 스냅샷 리와인드)·M14(공간 음향·사운드 큐·립싱크)·M15(패키징), `Runtime.h`의 일시정지/`RequestSimulationStep`(DevTools F9 일시정지, F10 단일 틱 스텝).
+**Plana 쪽 기준**: `main` da21f89의 ROADMAP M8(`plana::audio` 코어, 오디오 클럭, `StepOffline`)·M13(틱 스냅샷 리와인드)·M15(공간 음향·사운드 큐·립싱크)·M16(패키징), `Runtime.h`의 일시정지/`RequestSimulationStep`(DevTools F9 일시정지, F10 단일 틱 스텝).
 
 **출처 표기**
-- **[문서]**: 공식 페이지·공식 문서·소스 헤더 원문을 이번에 읽고 확인한 내용. 2026-12-02에 읽었습니다.
+- **[문서]**: 공식 페이지·공식 문서·소스 헤더 원문을 이번에 읽고 확인한 내용.
 - **[소스]**: 저장소 파일(헤더, vcpkg 포트 등)에서 확인한 사실.
 - **[추론]**: 위 사실과 Plana 구조에서 이끌어 낸 판단.
 - **[미확인]**: 일반적으로 알려져 있지만 이번 조사에서 원문을 읽지 못한 내용. 결정 근거로 쓰기 전에 확인이 필요합니다.
@@ -19,7 +19,7 @@
 
 ## 1. 결론 요약
 
-**추천: miniaudio 유지(ROADMAP M8 그대로).** M14 HRTF가 필요해지면 Steam Audio를 `ma_node_graph` 커스텀 노드로 붙입니다.
+**추천: miniaudio 유지(ROADMAP M8 그대로).** M15 HRTF가 필요해지면 Steam Audio를 `ma_node_graph` 커스텀 노드로 붙입니다.
 
 | 항목 | miniaudio | FMOD | Wwise | SoLoud | OpenAL Soft |
 |---|---|---|---|---|---|
@@ -36,7 +36,7 @@
 핵심 이유는 세 가지입니다.
 1. **결정성과 리와인드는 "누가 오디오 시간을 진행시키는가"에 달려 있습니다.** miniaudio는 장치 없이 엔진을 만들고 호출자가 원하는 프레임 수만큼 직접 믹스하므로, 시뮬레이션 틱이 오디오 시간을 소유하는 M8 설계와 정확히 맞습니다. FMOD도 NRT 출력으로 비슷하게 할 수 있지만 한 번의 `update`가 DSP 버퍼 단위로만 진행합니다.
 2. **라이선스·배포 마찰이 없습니다.** 퍼블릭 도메인/MIT-0이라 고지 의무조차 없고, vcpkg 포트가 있어 CI·AI 에이전트가 그대로 빌드합니다. FMOD·Wwise는 SDK 배포 방식 때문에 공개 CI 러너에서 빌드하려면 자격 증명이 필요할 가능성이 높습니다[추론].
-3. **Plana는 데이터 주도(`.soundcue.json` + `Hot Reload` + `Inspect()`)로 사운드를 정의하는 계획입니다(M14).** 미들웨어의 강점인 GUI 저작 도구와 사운드 디자이너 워크플로는 1인·AI 에이전트 중심 개발에서는 이점이 작고, 바이너리 뱅크가 AI 에이전트가 읽고 고치기 어려운 형식이라는 비용이 생깁니다[추론].
+3. **Plana는 데이터 주도(`.soundcue.json` + `Hot Reload` + `Inspect()`)로 사운드를 정의하는 계획입니다(M15).** 미들웨어의 강점인 GUI 저작 도구와 사운드 디자이너 워크플로는 1인·AI 에이전트 중심 개발에서는 이점이 작고, 바이너리 뱅크가 AI 에이전트가 읽고 고치기 어려운 형식이라는 비용이 생깁니다[추론].
 
 ---
 
@@ -44,7 +44,7 @@
 
 ### 2.1 miniaudio
 - [문서] GitHub README: "Your choice of either public domain or MIT No Attribution". vcpkg 포트 라이선스 필드는 `Unlicense OR MIT-0`입니다[소스].
-- [추론] MIT-0은 저작권 고지 보존 의무도 없으므로, 출시 전 서드파티 고지 파일(M15)에 넣지 않아도 됩니다. 넣는 것은 자유입니다. 기존 라이선스 점검 결론(miniaudio MIT-0, libopus BSD는 상업 출시 문제 없음)과 일치합니다.
+- [추론] MIT-0은 저작권 고지 보존 의무도 없으므로, 출시 전 서드파티 고지 파일(M16)에 넣지 않아도 됩니다. 넣는 것은 자유입니다. 기존 라이선스 점검 결론(miniaudio MIT-0, libopus BSD는 상업 출시 문제 없음)과 일치합니다.
 - `libopus`(vcpkg 1.6.1, `BSD-3-Clause`)[소스]는 쿠커와 런타임 디코더 모두에 쓰이며 BSD 고지가 필요합니다.
 
 ### 2.2 FMOD
@@ -71,7 +71,7 @@
 - **SoLoud** [소스]: `LICENSE`가 zlib/libpng이고, 포함된 서드파티도 "no attribution in binary form is required"라고 명시합니다.
 - **OpenAL Soft** [문서]: "LGPL 2 or later". 기본 HRTF 데이터셋(SADIE II 기반)은 Apache 2.0.
   - [추론] LGPL은 정적 링크 시 사용자가 라이브러리를 교체해 재링크할 수 있게 해야 하므로, 사실상 DLL 동적 링크로 배포해야 합니다. 기존 라이선스 점검에서 "GPL/LGPL 없음"을 유지해 온 방침과 어긋납니다.
-- **Steam Audio** [소스]: `LICENSE.md`가 Apache License 2.0이며 vcpkg 포트(4.8.1)도 있습니다. Apache 2.0이므로 M15 고지 파일에 NOTICE를 포함해야 합니다.
+- **Steam Audio** [소스]: `LICENSE.md`가 Apache License 2.0이며 vcpkg 포트(4.8.1)도 있습니다. Apache 2.0이므로 M16 고지 파일에 NOTICE를 포함해야 합니다.
 
 ---
 
@@ -106,7 +106,7 @@ Plana의 요구는 다음과 같습니다.
 
 ### 3.4 SoLoud / OpenAL Soft
 - [미확인] SoLoud는 `mix()`로 호출자가 직접 믹스할 수 있는 것으로 알려져 있고, OpenAL Soft에는 장치 없이 렌더링하는 `ALC_SOFT_loopback` 확장이 있는 것으로 알려져 있습니다. 둘 다 이번에 원문을 확인하지 않았습니다.
-- [소스] SoLoud 저장소의 `src/backend/miniaudio/`에 들어 있는 miniaudio는 v0.10.42(2021-08-22)입니다. 현재 miniaudio는 0.11.26이므로 SoLoud를 쓰면 오래된 miniaudio를 간접 사용하게 됩니다. vcpkg master에 `soloud` 포트도 없습니다.
+- [소스] SoLoud 저장소의 `src/backend/miniaudio/`에 들어 있는 miniaudio는 v0.10.42입니다. 현재 miniaudio는 0.11.26이므로 SoLoud를 쓰면 오래된 miniaudio를 간접 사용하게 됩니다. vcpkg master에 `soloud` 포트도 없습니다.
 
 ---
 
@@ -125,16 +125,16 @@ Plana의 요구는 다음과 같습니다.
 
 ---
 
-## 5. 공간 음향(M14)과 확장성
+## 5. 공간 음향(M15)과 확장성
 
 - **miniaudio 내장** [문서]: 헤더 원문 "roughly on feature parity with OpenAL. HRTF and environmental occlusion are not currently supported". 지원: 리스너·사운드 위치와 방향, 콘, 감쇠 모델 4종(none/inverse/linear/exponential, OpenAL의 `*_DISTANCE_CLAMPED`와 대응), 도플러.
-- **M14 요구와 대응** [추론]:
+- **M15 요구와 대응** [추론]:
   - 거리 감쇠·도플러·콘: miniaudio 내장으로 충분.
   - 차폐 LPF: ROADMAP대로 `plana::runtime`이 시분할 물리 레이캐스트로 차폐값을 계산해 `AudioFrame`에 넣고, miniaudio 저역통과 필터 노드(`ma_lpf_node`)의 컷오프를 바꾸면 됩니다. miniaudio에 차폐 기능이 없다는 점은 문제가 아닙니다. 차폐 판정은 원래 `plana::physics` 쪽 일이기 때문입니다.
   - 리버브 존: 0.11.26 `miniaudio.h`에는 리버브 관련 코드가 없습니다[소스]. 간단한 리버브를 커스텀 노드로 작성하거나 Steam Audio 반사 시뮬레이션을 씁니다.
   - HRTF: Steam Audio(Apache 2.0, vcpkg 4.8.1)를 커스텀 노드로 연결합니다. Steam Audio의 공식 통합 대상은 Unity·Unreal·FMOD Studio·Wwise이고[문서], 커스텀 엔진은 core C API를 직접 써야 합니다. HRTF·반사·경로 기능 자체는 널리 알려져 있지만 이번에 홈페이지 원문은 확인하지 못했습니다[미확인].
 - **OpenAL Soft**는 HRTF와 EFX 리버브·차폐를 기본 제공한다는 장점이 있지만[문서], LGPL 의무와 OpenAL API의 상태 기계 방식(전역 컨텍스트, 소스 핸들)이 PIMPL 경계 뒤에 숨기기에 miniaudio보다 무겁습니다[추론].
-- **FMOD·Wwise**는 이 영역이 가장 강합니다(룸·포털, 리버브, 기본 HRTF 연동, 프로파일러). 다만 Plana의 M14 범위(엔진음 RTPC, 발소리, 환경음, 차폐 LPF, 리버브 존, 립싱크)는 내장 기능 수준으로 충분히 구현 가능하다고 봅니다[추론].
+- **FMOD·Wwise**는 이 영역이 가장 강합니다(룸·포털, 리버브, 기본 HRTF 연동, 프로파일러). 다만 Plana의 M15 범위(엔진음 RTPC, 발소리, 환경음, 차폐 LPF, 리버브 존, 립싱크)는 내장 기능 수준으로 충분히 구현 가능하다고 봅니다[추론].
 
 ---
 
@@ -148,7 +148,7 @@ Plana의 요구는 다음과 같습니다.
 
 ## 7. 추천과 M8 구현 체크리스트
 
-**추천: miniaudio 0.11.x 유지.** 결정 근거는 (1) 호출자 주도 믹싱이 틱 기반 오디오 클럭·일시정지·틱 스텝·리와인드와 구조적으로 맞고, (2) 라이선스 의무와 비용이 없으며, (3) vcpkg·CI·AI 에이전트 워크플로에 추가 마찰이 없다는 것입니다. FMOD·Wwise를 다시 검토할 시점은 외부 사운드 디자이너가 합류하거나, M14 이후 공간 음향 품질이 자체 구현으로 부족할 때입니다. 그때도 Steam Audio 노드를 먼저 시도하는 편이 비용이 작습니다.
+**추천: miniaudio 0.11.x 유지.** 결정 근거는 (1) 호출자 주도 믹싱이 틱 기반 오디오 클럭·일시정지·틱 스텝·리와인드와 구조적으로 맞고, (2) 라이선스 의무와 비용이 없으며, (3) vcpkg·CI·AI 에이전트 워크플로에 추가 마찰이 없다는 것입니다. FMOD·Wwise를 다시 검토할 시점은 외부 사운드 디자이너가 합류하거나, M15 이후 공간 음향 품질이 자체 구현으로 부족할 때입니다. 그때도 Steam Audio 노드를 먼저 시도하는 편이 비용이 작습니다.
 
 M8에서 지킬 조건(ROADMAP 변경 제안이 아니라 구현 메모입니다):
 1. `ma_engine`은 Headless/`PLANA_HEADLESS_ONLY`에서 `noDevice = MA_TRUE`, 48kHz, 2채널로 만들고 `audio.*` 시스템이 매 틱 정확히 `48000 / tickRate` 프레임을 읽습니다. 틱 레이트가 48000을 나누어떨어지지 않으면 프레임 누적 오차를 정수로 관리합니다.
@@ -156,7 +156,7 @@ M8에서 지킬 조건(ROADMAP 변경 제안이 아니라 구현 메모입니다
 3. `.paudio` Opus 디코딩은 Plana 자체 `ma_data_source`로 하고, Headless에서는 리소스 매니저 작업 스레드를 쓰지 않습니다(`jobThreadCount = 0` 또는 동기 로드).
 4. 일시정지 틱은 프레임 0개를 소비하고, F10 스텝은 스텝한 틱 수만큼만 클럭을 진행합니다. 실시간 출력의 음소거/재생은 DevTools 옵션입니다.
 5. 탐색은 "클럭 설정 + 음악 `ma_sound_seek_to_pcm_frame()`"으로만 하고, 같은 시각으로의 탐색이 이전 위치와 무관하게 같은 PCM을 내는지 Headless 테스트로 고정합니다. 이것이 M13 리와인드의 음악 동기화에 그대로 쓰입니다.
-6. M15 서드파티 고지 파일에는 libopus(BSD-3), 추후 Steam Audio(Apache 2.0 NOTICE)를 넣습니다. miniaudio는 고지 의무가 없습니다.
+6. M16 서드파티 고지 파일에는 libopus(BSD-3), 추후 Steam Audio(Apache 2.0 NOTICE)를 넣습니다. miniaudio는 고지 의무가 없습니다.
 
 ---
 

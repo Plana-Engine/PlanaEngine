@@ -4,7 +4,9 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
+#include "Shortcuts.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/TuningStore.h"
@@ -19,7 +21,6 @@ struct VisualizationMenuEntry {
     TuningVisualizationMode Mode = TuningVisualizationMode::Lit;
     // Alt+<Key> selects the mode; ImGuiKey_None for none. Numbers follow Unreal's viewport view modes.
     ImGuiKey Key = ImGuiKey_None;
-    const char* Shortcut = nullptr;
     // Draws a separator above this entry (start of a group).
     bool StartsGroup = false;
 };
@@ -27,10 +28,10 @@ struct VisualizationMenuEntry {
 // Menu order and groups: lighting, material, geometry, performance, Toon. A mode missing here is still listed at the
 // end of the menu (from the reflected enum), so adding a mode never hides it.
 constexpr std::array<VisualizationMenuEntry, 21> MenuEntries = {{
-    {.Mode = TuningVisualizationMode::Lit, .Key = ImGuiKey_4, .Shortcut = "Alt+4"},
-    {.Mode = TuningVisualizationMode::Unlit, .Key = ImGuiKey_3, .Shortcut = "Alt+3"},
-    {.Mode = TuningVisualizationMode::DetailLighting, .Key = ImGuiKey_5, .Shortcut = "Alt+5"},
-    {.Mode = TuningVisualizationMode::LightingOnly, .Key = ImGuiKey_6, .Shortcut = "Alt+6"},
+    {.Mode = TuningVisualizationMode::Lit, .Key = ImGuiKey_4},
+    {.Mode = TuningVisualizationMode::Unlit, .Key = ImGuiKey_3},
+    {.Mode = TuningVisualizationMode::DetailLighting, .Key = ImGuiKey_5},
+    {.Mode = TuningVisualizationMode::LightingOnly, .Key = ImGuiKey_6},
     {.Mode = TuningVisualizationMode::CsmCascades},
     {.Mode = TuningVisualizationMode::ScreenOcclusion},
     {.Mode = TuningVisualizationMode::BaseColor, .StartsGroup = true},
@@ -39,16 +40,20 @@ constexpr std::array<VisualizationMenuEntry, 21> MenuEntries = {{
     {.Mode = TuningVisualizationMode::Roughness},
     {.Mode = TuningVisualizationMode::Metallic},
     {.Mode = TuningVisualizationMode::ShadingModel},
-    {.Mode = TuningVisualizationMode::Wireframe, .Key = ImGuiKey_2, .Shortcut = "Alt+2", .StartsGroup = true},
+    {.Mode = TuningVisualizationMode::Wireframe, .Key = ImGuiKey_2, .StartsGroup = true},
     {.Mode = TuningVisualizationMode::MeshLod},
     {.Mode = TuningVisualizationMode::SceneDepth},
     {.Mode = TuningVisualizationMode::MotionVectors},
-    {.Mode = TuningVisualizationMode::LightComplexity, .Key = ImGuiKey_7, .Shortcut = "Alt+7", .StartsGroup = true},
+    {.Mode = TuningVisualizationMode::LightComplexity, .Key = ImGuiKey_7, .StartsGroup = true},
     {.Mode = TuningVisualizationMode::ToonRamp, .StartsGroup = true},
     {.Mode = TuningVisualizationMode::ToonShadow},
     {.Mode = TuningVisualizationMode::ToonFaceSdf},
     {.Mode = TuningVisualizationMode::PartRole},
 }};
+
+KeyChord ModeChord(const VisualizationMenuEntry& Entry) {
+    return {.Key = Entry.Key, .Alt = true};
+}
 
 const core::FieldDescriptor* FindVisualizationField() {
     return world::EngineTuningParams::DescribeType().FindField("visualization_mode");
@@ -69,8 +74,9 @@ void SetMode(world::TuningStore& Tuning, TuningVisualizationMode Mode) {
     if (Tuning.GetEngineParams().VisualizationMode == Mode) {
         return;
     }
-    Tuning.GetEngineParamsMutable().VisualizationMode = Mode;
-    Tuning.BumpRevision();
+    Tuning.EditEngineParams([Mode](world::EngineTuningParams& Params) {
+        Params.VisualizationMode = Mode;
+    });
 }
 
 bool IsListed(i64 Value) {
@@ -88,7 +94,12 @@ void DrawVisualizationModeItems(world::TuningStore& Tuning) {
         if (Entry.StartsGroup) {
             ImGui::Separator();
         }
-        if (ImGui::MenuItem(ModeName(Entry.Mode), Entry.Shortcut, Current == Entry.Mode)) {
+        const std::string Shortcut = Entry.Key == ImGuiKey_None ? std::string{} : KeyChordLabel(ModeChord(Entry));
+        if (ImGui::MenuItem(
+                ModeName(Entry.Mode),
+                Shortcut.empty() ? nullptr : Shortcut.c_str(),
+                Current == Entry.Mode
+            )) {
             SetMode(Tuning, Entry.Mode);
         }
     }
@@ -115,8 +126,9 @@ void DrawVisualizationModeItems(world::TuningStore& Tuning) {
 void ShowFlagItem(world::TuningStore& Tuning, const char* Label, bool world::EngineTuningParams::* Flag) {
     bool Value = Tuning.GetEngineParams().*Flag;
     if (ImGui::MenuItem(Label, nullptr, &Value)) {
-        Tuning.GetEngineParamsMutable().*Flag = Value;
-        Tuning.BumpRevision();
+        Tuning.EditEngineParams([Flag, Value](world::EngineTuningParams& Params) {
+            Params.*Flag = Value;
+        });
     }
 }
 
@@ -144,12 +156,21 @@ void DrawViewMenu(world::TuningStore& Tuning) {
 }
 
 void HandleViewHotkeys(world::TuningStore& Tuning) {
-    if (!ImGui::GetIO().KeyAlt) {
-        return;
-    }
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != ImGuiKey_None && ImGui::IsKeyPressed(Entry.Key, false)) {
+        if (Entry.Key != ImGuiKey_None && WasChordPressed(ModeChord(Entry), false)) {
             SetMode(Tuning, Entry.Mode);
+        }
+    }
+}
+
+void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
+    for (const VisualizationMenuEntry& Entry : MenuEntries) {
+        if (Entry.Key != ImGuiKey_None) {
+            Out.push_back(
+                {.Group = "View",
+                 .Keys = KeyChordLabel(ModeChord(Entry)),
+                 .Action = std::string("Visualization: ") + ModeName(Entry.Mode)}
+            );
         }
     }
 }

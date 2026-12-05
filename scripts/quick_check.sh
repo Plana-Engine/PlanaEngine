@@ -20,7 +20,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
-# Leftovers under build/ (finished worktrees, idle build folders, old captures; AGENTS.md rule `workflow`): one
+# Leftovers (finished worktrees, idle build folders under build/, old captures; AGENTS.md rule `workflow`): one
 # warning line at the end of every run, whatever the result.
 trap 'python3 -B scripts/clean_build.py --warn 2>/dev/null || true' EXIT
 

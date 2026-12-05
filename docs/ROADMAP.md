@@ -22,19 +22,19 @@ flowchart TB
     end
     subgraph Stage2["게임플레이 기반"]
         direction LR
-        M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Basic Particles"] --> S2(["Stage 2<br/>샘플 게임 2종"])
+        M9["M9<br/>Play-time Development"] --> M10["M10<br/>Locomotion Animation"] --> M11["M11<br/>Particle System"] --> S2(["Stage 2<br/>샘플 게임 2종"])
     end
     subgraph Stage3["소규모 게임"]
         direction LR
-        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& Enemy AI"] --> M14["M14<br/>Runtime UI<br/>& Spatial Audio"] --> M15["M15<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
+        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& NPC AI"] --> M14["M14<br/>Runtime UI"] --> M15["M15<br/>Spatial Audio"] --> M16["M16<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
     end
     subgraph Stage4["오픈월드 게임"]
         direction LR
-        M16["M16<br/>Atmosphere & Time of Day"] --> M17["M17<br/>Open-World Streaming"] --> M18["M18<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
+        M17["M17<br/>Atmosphere & Time of Day"] --> M18["M18<br/>Open-World Streaming"] --> M19["M19<br/>Living Open-World"] --> S4(["Stage 4<br/>오픈월드 게임"])
     end
     subgraph Multiplayer["멀티플레이"]
         direction LR
-        M19["M19<br/>Multiplayer (Listen Server)"] --> M20["M20<br/>Dedicated Server"]
+        M20["M20<br/>Multiplayer (Listen Server)"] --> M21["M21<br/>Dedicated Server"]
     end
     Core --> Character --> Stage1 --> Stage2 --> Stage3 --> Stage4 --> Multiplayer
 
@@ -44,22 +44,22 @@ flowchart TB
     class S2,S3,S4 stage
 ```
 
-- **주 작업 방식은 플레이하며 개발하기**: 앞으로 프라나 엔진의 주 작업 방식은 게임을 플레이하다가 DevTools에 늘 떠 있는 AI 채팅 창에서 AI와 대화하며 그 자리에서 게임을 고치는 것입니다. 이 방식을 M9에서 먼저 만들고, 이후 마일스톤의 편집·재시작 기능(M12 통일 편집 모델, M13 Fast Restart)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
+- **주 작업 방식은 플레이하며 개발하기**: 앞으로 프라나 엔진의 주 작업 방식은 게임을 플레이하다가 DevTools에 늘 떠 있는 AI 채팅 창에서 AI와 대화하며 그 자리에서 게임을 고치는 것입니다. 이 방식을 M9에서 먼저 만들고, 이후 마일스톤의 편집·재시작 기능(M9 Fast Restart, M12 통일 편집 모델)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 
 - **Stage는 앞선 마일스톤의 결과물이 모이는 곳**: 위 그림의 각 묶음은 마일스톤 몇 개와 그 결과물을 모으는 Stage 하나로 이루어지며, 문서에서도 마일스톤을 먼저 적고 Stage를 그 뒤에 둡니다. 같은 묶음의 마일스톤은 번호 순서와 달리 동시에 진행할 수 있습니다(M9~M11은 Stage 2와 함께 진행).
-- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M19 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
+- **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다. 아래 M12 이후 내용은 현재 시점의 초안이며, 특히 M20 멀티플레이는 진행 여부 자체를 Stage 4 결과로 결정합니다.
 - **표시**: 파일 형식·ID 규칙·컴포넌트 구조·씬 스키마와 사용자가 정한 방향만 **(확정)**이고, 나머지는 모두 후보(착수 시 재검토)입니다.
 
 ---
 
 ## 공통 성능 게이트 기준 (Performance Gate Baseline)
 - **측정 기준 하드웨어**: 현재 개발 PC(NVIDIA GeForce RTX 5080 · Intel Core i7-14700KF), Release 빌드(`windows-release`), 1920×1080 Headless 오프스크린 렌더, `scripts/benchmark.ps1`.
-- **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M15 배포 패키지(샘플 게임)에서 1회 수행하고, 완결 게임은 Stage 3, 오픈월드 규모는 Stage 4에서 다시 확인합니다.
+- **최소 사양 목표**: **RTX 4060급 GPU에서 1080p 60 FPS**. 실기기 대신 기준 PC에서 예산을 줄여 근사하며(RTX 5080 ≈ RTX 4060의 약 2.5~3배 래스터 성능), 실기기 검증은 M16 배포 패키지(샘플 게임)에서 1회 수행하고, 완결 게임은 Stage 3, 오픈월드 규모는 Stage 4에서 다시 확인합니다.
 - **각 마일스톤 완료 조건의 "1080p 60 FPS"는 다음 두 게이트를 모두 통과해야 합니다**:
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
-- **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M17 스트리밍 히치 검증에서 다룹니다.
-- **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(UI·공간 음향)·M18(군중·교통) 시점에 도입합니다.
+- **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M18 스트리밍 히치 검증에서 다룹니다.
+- **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(UI)·M15(공간 음향)·M19(군중·교통) 시점에 도입합니다.
 - CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRender`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
 
@@ -109,7 +109,7 @@ flowchart TB
 - **AI 채팅 (확정)**
   - **에이전트 중립 (ACP)**: 엔진은 LLM을 직접 부르지 않고 사용자의 로컬 AI 코딩 에이전트(Claude Code, Codex, Gemini CLI, `ai_chat/agents.json`에 더한 ACP 에이전트)를 자식 프로세스로 띄워 Agent Client Protocol로 대화합니다. 인증은 각 에이전트의 사용자 로그인이고 엔진은 API 키를 다루지 않습니다. 에이전트는 엔진 MCP 브리지로 실행 중인 게임을 조작하고, 자기 도구로 코드를 고칩니다.
   - **권한과 저장**: 에이전트가 묻는 동작은 채팅의 선택지 버튼으로 묻고, 파일 수정은 묻지 않는 세션 모드를 먼저 고릅니다. 씬 저장은 지금 규칙대로 사람의 `Ctrl+S`·"저장해" 요청으로만 합니다.
-  - **재빌드 후 재시작**: AI가 C++를 고치고 `engine_rebuild_restart`를 부르면 응답이 끝난 뒤 엔진이 종료되고, 스크립트가 증분 빌드 후 같은 씬·같은 대화로 다시 띄웁니다(실패하면 이전 실행 파일로 돌아와 빌드 오류를 대화에 넣음). M13 Fast Restart 전까지 씬은 파일 상태로 다시 시작합니다.
+  - **재빌드 후 재시작**: AI가 C++를 고치고 `engine_rebuild_restart`를 부르면 응답이 끝난 뒤 엔진이 종료되고, 스크립트가 증분 빌드 후 같은 씬·같은 대화로 다시 띄웁니다(실패하면 이전 실행 파일로 돌아와 빌드 오류를 대화에 넣음). Fast Restart(아래) 전까지 씬은 파일 상태로 다시 시작합니다.
 - **진행**: AI 채팅의 채팅·승인·재빌드 후 재시작을 만들었고 가짜 ACP 에이전트로 CI에서 검증합니다. 실제 에이전트와 Windows 화면·실제 재빌드는 사용자 PC에서 써 보며 다듬습니다. 설계는 ARCHITECTURE 3.6 "DevTools AI 채팅".
 - **플레이 중 고치기 도구 (완료)**: 플레이 중 고치기를 돕는 장치는 이 마일스톤에 넣습니다.
   - **엔진 로그 읽기**: AI가 `log_read`로 최근 경고·오류를 읽고, 채팅은 메시지마다 새 오류·경고 수를 알려 줍니다.
@@ -118,12 +118,28 @@ flowchart TB
   - **입력 기록과 재생**: 엔진은 씬이 시작된 뒤의 틱별 입력을 늘 기억합니다. 사람이 채팅에 "방금 이상했어"라고 쓰면 AI가 `replay_save`로 파일에 남기고 `replay_play`로 같은 장면을 다시 돌려 보며, 끝 상태가 기록과 같은지 알려 줍니다. 같은 파일을 회귀 테스트와 입력 대본으로도 씁니다.
   - **Visualization mode**: 언리얼 뷰포트 뷰 모드처럼 라이팅만·와이어프레임·LOD·라이트 복잡도 등 21개 모드를 사람(DevTools `View` 메뉴·`Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`)가 함께 씁니다. 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨 표시는 후보입니다. 설계는 ARCHITECTURE 3.2 "Visualization mode".
   - **오프라인 영상 출력**: `plana --write-movie <DIR>`가 결정적 클럭으로 프레임마다 PNG와 정확히 맞는 소리(`audio.wav`)를 저장하고 `scripts/encode_movie.py`가 MP4로 묶습니다(Godot Movie Maker 방식). 화면 녹화와 달리 프레임이 빠지지 않고 GPU 없는 CI에서도 확인 영상을 만듭니다. 설계는 ARCHITECTURE 3.6 "오프라인 영상 출력".
+  - **AI 직접 플레이 경로**: 게임 규칙 상태 보기(`IGameModule::Inspect()`), `sim.step`의 액션 이름 입력과 `observe`. 설계는 ARCHITECTURE 3.6 "AI 직접 플레이 경로".
   - 설계는 ARCHITECTURE 3.6 "플레이 중 고치기 도구". 더 필요한 장치는 실사용 점검에서 정합니다.
+- **후보 — 착수 시 재검토: 엔진 내장 실시간 녹화 (`plana::agent`, `plana::render`, `plana::audio`)**: 지금은 `scripts/record_realtime.ps1`이 ffmpeg 화면 캡처 + WASAPI 루프백으로 녹화하고 엔진 끊김과 녹화기 드롭을 구분합니다(Windows 전용, 외부 ffmpeg 필요). 원격 확인 요청이 계속 잦으면 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 `record.start`/`record.stop` 명령으로 옮깁니다.
+- **Fast Restart·씬 재시작·틱 되감기 (`plana::runtime`, `plana::gameplay`)**: 애니메이션 작업 뒤에 착수합니다. 지금의 재빌드 후 재시작을 멈춘 자리에서 이어 하기로 넓힙니다.
+  - **Fast Restart: C++ 재빌드 후 이어 플레이**: 기획자가 샌드박스에서 플레이하다 없는 기능을 만나면 AI 에이전트에게 C++로 구현시키고, 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다. 엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원합니다. 재빌드 없이 지금 씬을 처음 상태로 되돌리는 **씬 재시작**은 Fast Restart가 아니라 아래 틱 스냅샷의 0틱 복원입니다. 저장 형식 원칙은 ARCHITECTURE Fast Restart 항목을 따릅니다.
+  - **틱 스냅샷 & 리와인드**: 시뮬레이션을 과거 틱으로 되돌리고 거기서 이어 플레이하는 메모리 내 스냅샷. 디버깅·제작 도구로 만들며(게임 기능으로서의 되감기는 각 타이틀이 이 위에 얹음), 씬 재시작과 M20 클라이언트 예측 보정이 재사용합니다. 되감기는 시뮬레이션만 되돌리고 저장 안 된 변경은 지킵니다.
+  - **게임 모듈 상태 훅**: `IGameModule::SaveState()`/`LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID). Fast Restart와 M13 세이브 슬롯이 같은 훅을 씁니다.
+  - **후보 — 착수 시 재검토** (근거: [REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md))
+    - **Fast Restart 흐름**: 에이전트 `runtime.fast_restart`(또는 DevTools 버튼)가 이어하기 파일 저장 후 종료 → Ninja 증분 빌드 → 같은 씬·실행 옵션으로 다시 띄워 복원 → 일시정지 상태로 시작. 빌드 실패 시 기존 실행 파일로 같은 지점에 돌아가고 빌드 오류를 에이전트에게 돌려줌.
+    - **Fast Restart 저장 범위**: 모든 엔티티(실행 중 스폰 포함)·컴포넌트의 저장 가능 필드를 리플렉션 이름 기준 JSON으로, 게임 모듈 `SaveState()`·카메라·활성 입력 컨텍스트·적용 중인 `Tuning` 패치·저장 안 된 변경 세트를 함께 저장(이어하기 파일은 VFS 쓰기 마운트 로컬 경로, 씬 파일은 건드리지 않음). 런타임 전용 컴포넌트와 서브시스템 캐시는 다시 만들고 SpringBone 등은 M8 탐색과 같은 리셋 + 예열, 틱 스냅샷 이력은 버림(결정성 대상 아님). 필드가 추가되면 기본값, 삭제·이름/타입 변경·컴포넌트 타입 삭제는 복원하지 않고 빠진 항목 목록을 로그와 `Inspect()`로 보고. 게임 모듈 `LoadState()` 실패 시 월드만 복원하고 알림.
+    - **스냅샷 내용**: 모든 컴포넌트 풀(런타임 전용 포함, 바이너리), World 리소스·엔티티 할당기·UUID 카운터·틱 번호, Jolt `PhysicsSystem::SaveState()`. 서브시스템 캐시는 저장하지 않고 복원 후 재구성(AGENTS.md 규칙 `ecs-state-placement`). Jolt `RestoreState`의 바디 수·BodyID 일치 조건은 엔티티→BodyID를 함께 저장하고 `CreateBodyWithID`로 맞춤(조사 문서 2.2·5.2).
+    - **키프레임 + 재시뮬레이션**: 일정 틱(예: 30틱)마다 키프레임을 링 버퍼(시간·메모리 예산 `Tuning`)에 쌓고 매 틱 `InputFrame`을 기록. 틱 t 이동 = 가장 가까운 이전 키프레임 복원 + 재시뮬레이션, 재시뮬레이션 중에는 `GameStepInfo` 플래그로 효과음·디버그 드로우·로그를 막고 음악은 M8 오디오 클럭 탐색으로 맞춤.
+    - **리와인드 조작**: DevTools 편집 모드 한 프레임 뒤로·타임라인 스크럽, 에이전트 `sim.seek`(뒤로 가기는 이 명령으로만). 되감은 지점에서 진행하면 이후 기록 폐기. 되감기·재시뮬레이션 직후 저장 안 된 변경을 월드에 다시 적용(예: 100틱에 밝기 10→20, 50틱으로 되감으면 복원 직후 20 재적용).
+    - **비용 목표**: 현재 규모 씬(엔티티 수백, 캐릭터 1~3명)에서 스냅샷 1개 1MB 미만, 임의 틱 이동 50ms 미만, 기록 중 프레임 비용 증가 0.5ms 미만. 오픈월드 규모 델타 스냅샷은 M19에서 판단.
+    - **자동 검증**: `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트, 게임 프로젝트·쇼케이스 씬마다 "스냅샷 → N틱 → 복원 → N틱" 월드 해시 일치 테스트(숨은 이월 상태 검출).
 - **완료 조건 (Exit Criteria)**
   - 창 모드 DevTools를 열면 AI 채팅 창이 에이전트와 연결된 채 보이고, 입력 → AI 답이 흘러나오며 표시되고, AI가 MCP 도구로 바꾼 값이 다음 프레임 화면에 반영됨(사용자 손 확인 + 녹화 클립)
   - 실제 에이전트 대신 정해진 응답을 내는 가짜 ACP 에이전트로 채팅의 메시지 해석·도구 호출 표시·중지·권한 질문·이어 하기를 검사하는 Headless 회귀 테스트 통과(CI에는 AI 로그인 불필요)
   - 재빌드 후 재시작: 성공하면 같은 씬·같은 대화로 돌아오고, 실패하면 이전 exe로 돌아와 빌드 오류가 대화에 들어가는 흐름을 가짜 빌드 명령으로 검사하는 회귀 테스트 통과
   - 고른 에이전트가 설치되지 않았거나 로그인하지 않았으면 채팅 패널에 설치·로그인 안내가 뜨고 게임은 그대로 동작
+  - Third Person Sample에서 달리는 중 Fast Restart(컴포넌트 필드를 바꾼 빌드로 재시작)를 하면 플레이어 위치·속도·게임 모듈 상태·저장 안 된 변경 세트가 이어지고, 복원하지 못한 필드가 보고되는 Headless 회귀 테스트 통과
+  - 두 샘플 게임에서 진행 후 임의 틱으로 되감아 같은 입력으로 다시 진행했을 때 월드 해시가 처음 진행과 일치(물리·애니메이션 포함)하고, 되감은 뒤 저장 안 된 변경이 월드에 다시 적용되며, 씬 재시작(0틱 복원)이 씬 파일을 다시 읽지 않고 처음 상태로 돌아감
   - Claude Code·Codex·Gemini CLI 중 둘 이상으로 같은 작업(MCP로 값 바꾸기, C++ 수정 후 재빌드)을 해 보고 차이를 기록(사용자 손 확인)
 
 ---
@@ -140,15 +156,15 @@ flowchart TB
 
 ---
 
-## M11: Basic Particles (기본 파티클)
-**목표**: 게임에 꼭 필요한 기본 이펙트(총구 화염, 충돌 파편 등)를 Stage 2 샘플에서 쓸 수 있게 하고, 이후 이펙트가 쌓여도 형식을 바꾸지 않아도 되는 현대적 파티클 시스템의 기반을 둡니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
+## M11: Particle System (파티클 시스템)
+**목표**: 현대적 파티클 시스템을 갖춥니다. 이펙트 파일 형식, GPU 시뮬레이션·정렬, 텍스처·조명·반투명 정렬·안개를 갖춰 게임과 샘플이 이펙트를 쓰고, 이펙트가 쌓여도 형식을 바꾸지 않습니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 `GameParticles::Burst`(엔티티)와 `GameParticles::Play`(파일 경로, 위치, 방향, 파라미터)를 씁니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
 - **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다. 방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다. 파티클은 결정적일 필요가 없습니다.
-- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 샘플 적용(총구 화염·충돌 파편·골 반짝임), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 쇼케이스 씬 `particle_showcase`(모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, `content/particles/showcase/`, `scripts/build_particle_showcase.py`).
+- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 일인칭 샘플 적용(총구 화염·충돌 파편), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 14종 쇼케이스 씬 `particle_showcase`(물·불·금속·나무·흙, 모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, 연기·폭발·피·폭죽, `content/particles/showcase/`, `scripts/build_particle_showcase.py`), 일정 간격 반복 버스트(`burst_interval_sec`).
 - **후보 — 착수 시 재검토**: 표면 충돌, 이벤트·서브 이미터, 리본·트레일, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
-- 날씨 파티클과 데칼은 M18에 남깁니다.
+- 날씨 파티클과 데칼은 M19에 남깁니다.
 
 ---
 
@@ -164,7 +180,7 @@ flowchart TB
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
-- **미룬 것 (확정)**: 조준점은 UI라서 M14 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M14 공간 음향 때 넣습니다.
+- **미룬 것 (확정)**: 조준점은 UI라서 M14 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M15 공간 음향 때 넣습니다.
 - **검증 항목**
   - 실행기에서 두 샘플을 Debug 빌드로 열어 기준 PC 60 FPS 유지, Release Headless 1080p 성능 게이트 통과
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
@@ -186,10 +202,9 @@ flowchart TB
   - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: DevTools는 엔티티·컴포넌트 생성/삭제 UI를 두지 않고 월드 편집을 에이전트가 맡으므로, 현재 `entity.spawn`/`entity.patch`만 있는 명령 세트를 `entity.destroy`, `component.add`, `component.remove`, `prefab.spawn`까지 확장하고 MCP 도구로 1:1 노출합니다. 또한 `render.capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다. 모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     - **부모 삭제 시 자식 처리**: 지금 `World::DestroyEntity`는 자식(`TransformComponent::ParentUuid`로 이 엔티티를 가리키는 엔티티)에 전파되지 않아 자식이 고아로 남아 마지막 위치에 멈춥니다. `entity.destroy`는 하위 트리 전체를 함께 삭제하고, 응답에 삭제된 엔티티 UUID 목록을 돌려줍니다(Bevy `ChildOf`/`Children` despawn 전파와 같은 규칙).
     - **컴포넌트 교체 시 반영 규칙**: `component.add`·`entity.patch`가 이미 있는 컴포넌트를 바꾸면 지금은 값만 대입되고(`ComponentPool::EmplaceOrReplace`, 훅 없음) 서브시스템이 다시 만들지 않습니다. 서브시스템마다 컴포넌트 값으로 외부 상태(GPU 리소스, 애니메이션 캐시 등)를 만드는 곳이 교체를 감지하는지 점검해 목록으로 정리하고, 감지하지 못하는 곳은 교체 시 외부 상태를 다시 만들도록 합니다. 물리는 이미 셰이프·설정 해시 비교로 바디를 다시 만들므로 같은 방식을 기준으로 삼습니다.
-  - **AI 직접 플레이 경로 (먼저 완료)**: 게임 규칙 상태 보기(`IGameModule::Inspect()`), `sim.step`의 액션 이름 입력과 `observe`. 설계는 ARCHITECTURE 3.6 "AI 직접 플레이 경로".
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
     - **플레이 모드(Play)**: 일반 창 실행(`--window`) 중 `F1`로 토글하는 인게임 오버레이. 게임이 계속 돌고 게임 카메라를 유지하며 Inspector·`Tuning` 슬라이더·Diagnostics로 실시간 조정합니다. 기즈모는 쓰지 않습니다.
-    - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행(일시정지 `F9`·1틱 진행 `F10`은 이미 있음, 한 프레임 뒤로는 M13 틱 스냅샷), 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
+    - **편집 모드(Edit)**: 도킹 레이아웃(Hierarchy·Inspector 확대), 시뮬레이션 일시정지 + 한 프레임 진행(일시정지 `F9`·1틱 진행 `F10`은 이미 있음, 한 프레임 뒤로는 M9 틱 스냅샷), 자유 카메라, 뷰포트 클릭 피킹 + 3D 이동/회전/스케일 트랜스폼 기즈모. 단축키 하나로 전환하며, 편집 모드에서 나오면 멈춘 지점에서 이어서 플레이합니다(저장된 배치로 리셋하지 않음).
     - 모드는 저장 규칙을 바꾸지 않습니다. 어느 모드든 위 통일 편집 모델을 따릅니다.
   - **변경 표시 (`plana::devtools`)**: Inspector에서 변경 세트에 든 필드를 색으로 강조, 상단에 미저장 변경 개수 배지, 변경 목록에 출처(사람/에이전트) 표시. 사람이 규칙을 외우지 않아도 "강조된 것만 저장된다"가 보이게 합니다.
   - **선언적 프리팹(`.prefab.json`) 스폰 (`plana::world`, `plana::agent`)**: 계층형 엔티티 묶음(무대·레벨 모듈·소품·캐릭터 세트) 프리팹 에셋화, 비파괴 핫리로드. **(확정) 인스턴스 오버라이드 없이 시작합니다**(근거는 [PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)): 씬의 인스턴스는 프리팹 경로와 루트 `Transform`(위치·회전·스케일·`parent_uuid`, 인스턴스 자체 데이터)만 가지며, 다르게 만들려면 프리팹을 하나 더 만듭니다.
@@ -199,11 +214,10 @@ flowchart TB
   - **Blender 에셋 경로 (`tools/cooker`, `scripts`)**: Blender는 **에셋만** 만듭니다. 모델·모듈형 건물 키트·지형(하이트맵/메시)·도로/보도 커브 같은 형상 데이터를 glTF(커스텀 프로퍼티 `extras` 포함)로 내보내고 `tools/cooker`가 에셋으로 쿠킹합니다. Blender 경로는 `.scene.json`/`.prefab.json`을 만들거나 덮어쓰지 않으며, 씬은 그 에셋을 참조하는 엔티티와 Transform만 가집니다. 따라서 씬 파일을 쓰는 주체는 에이전트와 DevTools뿐이고 둘 다 필드 단위로 저장해, 에셋을 다시 내보내도 배치·튜닝이 덮이지 않습니다. 에이전트는 필요하면 Blender CLI 헤드리스 내보내기로 같은 경로를 실행할 수 있지만, CI는 Blender 없이 저장소에 커밋된 내보내기 결과(glTF)만으로 검증합니다.
   - **ECS 규모 회귀 벤치마크 (프리팹 착수 전 선행, `plana::world`)**: 1천·1만·10만 엔티티(25% 계층) 기준 `EachDeterministic`·`SyncTransforms`·대량 스폰 시간을 측정하는 Catch2 벤치마크를 추가해 기준선을 확보하고, 프리팹 도입으로 생기는 성능 회귀를 감지합니다. Release 실측 기준선(10만 엔티티): `EachDeterministic<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
 - **후보 — 착수 시 재검토** (근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.8·4): Bevy 비교에서 나온 구현안입니다. 프리팹 구현 때 실제 필요(대량 스폰 시간, 게임 모듈이 인스턴스 완성 시점을 기다려야 하는지)를 확인하고 정합니다. 씬·프리팹 파일 형식은 바꾸지 않습니다.
-  - **프리팹 해석 결과 캐시**: 프리팹 JSON은 처음 쓸 때 한 번 해석(중첩 프리팹 평탄화, 기본값 채움, 에셋 키 해석)해 캐시하고, 인스턴스 스폰 때는 UUID 재매핑과 루트 `Transform`만 얹습니다. 프리팹 원본이 바뀌면(핫리로드) 캐시를 버립니다. M17 프리팹 대량 스폰(2만 엔티티) 무히치 목표의 전제입니다(Bevy BSN 씬 캐시와 같은 방식).
+  - **프리팹 해석 결과 캐시**: 프리팹 JSON은 처음 쓸 때 한 번 해석(중첩 프리팹 평탄화, 기본값 채움, 에셋 키 해석)해 캐시하고, 인스턴스 스폰 때는 UUID 재매핑과 루트 `Transform`만 얹습니다. 프리팹 원본이 바뀌면(핫리로드) 캐시를 버립니다. M18 프리팹 대량 스폰(2만 엔티티) 무히치 목표의 전제입니다(Bevy BSN 씬 캐시와 같은 방식).
   - **프리팹 인스턴스 준비 완료 콜백**: 인스턴스 스폰은 한 호출 안에서 동기로 끝내고, 모든 엔티티·컴포넌트가 생긴 뒤 인스턴스 루트 단위로 게임 모듈 콜백을 한 번 부릅니다(여러 인스턴스는 생성 순서대로). 씬의 `IGameModule::OnSceneLoaded`에 해당하는 프리팹 단위 지점이며, 의존 에셋 로드를 기다리지 않습니다(엔티티 생성 시점을 로드 타이밍과 무관하게 유지).
   - 채택하면 완료 조건에 추가: 준비 완료 콜백이 인스턴스의 모든 엔티티·컴포넌트가 생긴 뒤 인스턴스 루트마다 정확히 한 번, 생성 순서대로 호출되는 회귀 테스트(중첩 프리팹 포함)
 - **후보 — 원본 에셋 감시 쿠킹 (`tools/cooker`)**: 개발 빌드에서 `plana_cooker --watch`를 별도 프로세스로 띄워 원본(glTF·텍스처·오디오)이 바뀌면 그 에셋만 다시 쿠킹하고 매니페스트를 갱신하며, 실행 중 게임에는 기존 매니페스트 핫 리로드로 반영합니다. Blender에서 다시 내보내면 플레이를 멈추지 않고 결과를 봅니다(Bevy Asset Processor 감시 방식).
-- **후보 — 엔진 내장 실시간 녹화 (`plana::agent`, `plana::render`, `plana::audio`)**: 지금은 `scripts/record_realtime.ps1`이 ffmpeg 화면 캡처 + WASAPI 루프백으로 녹화하고 엔진 끊김과 녹화기 드롭을 구분합니다(Windows 전용, 외부 ffmpeg 필요). 원격 확인 요청이 계속 잦으면 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 `record.start`/`record.stop` 명령으로 옮깁니다.
 - **완료 조건 (Exit Criteria)**
   - 에이전트 명령만으로 엔티티·컴포넌트·프리팹 인스턴스를 만들고 지우고, 카메라를 지정한 `render.capture`로 결과를 확인하는 MCP E2E 시나리오 통과
   - 에이전트로 배치 → 시뮬레이션 진행 → 일부 필드 수정 후 저장했을 때, 디스크 파일의 변경이 수정한 필드뿐이고(정규 JSON 기준 해당 줄만 diff) 시뮬레이션이 움직인 값은 포함되지 않는 회귀 테스트 통과(변경 세트 API로 Headless 검증)
@@ -218,67 +232,70 @@ flowchart TB
 
 ---
 
-## M13: Game Services & Enemy AI (`plana::gameplay`, `plana::ai`)
-**목표**: Stage 3 게임의 규칙 쪽 기반인 **게임 서비스(이벤트·세이브·Fast Restart·틱 스냅샷 리와인드)와 적 NPC AI 기초(정적 NavMesh·시야 감지·행동)**를 완성(선언적 프리팹은 M12)
+## M13: Game Services & NPC AI (`plana::gameplay`, `plana::ai`)
+**목표**: Stage 3 게임의 규칙 쪽 기반인 **게임 서비스(이벤트·세이브·게임 흐름 상태)와 적 NPC AI 기초(정적 NavMesh·시야 감지·행동)**를 완성(선언적 프리팹은 M12, Fast Restart·틱 되감기는 M9)
 
 > **착수 시 재검토**: 아래 "핵심 산출물"은 범위이고, 구현 방식은 "후보" 묶음에 있습니다. 후보는 사전 조사에서 나온 설계안이므로 M13을 시작할 때 Stage 1·M12 결과로 다시 정합니다.
 
 - **핵심 산출물**
-  - **게임 서비스 (`plana::gameplay`, `IGameModule` 경계는 선제 도입 완료)**: 장르 중립 이벤트 버스, `IGameModule::SaveState()`/`LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID)과 VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약. 게임 타이틀 세이브/로드와 아래 Fast Restart가 같은 훅을 씁니다(런타임 상태까지 담는 범용 직렬화·델타 저장·스키마 버전 관리는 M18).
-  - **Fast Restart: C++ 재빌드 후 이어 플레이**: 기획자가 샌드박스에서 플레이하다 없는 기능을 만나면 AI 에이전트에게 C++로 구현시키고, 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다. 엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원합니다. 재빌드 없이 지금 씬을 처음 상태로 되돌리는 **씬 재시작**은 Fast Restart가 아니라 아래 틱 스냅샷의 0틱 복원입니다. 저장 형식 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md) Fast Restart 항목을 따릅니다.
-  - **틱 스냅샷 & 리와인드**: 시뮬레이션을 과거 틱으로 되돌리고 거기서 이어 플레이하는 메모리 내 스냅샷. 디버깅·제작 도구로 만들며(게임 기능으로서의 되감기는 각 타이틀이 이 위에 얹음), 씬 재시작과 M19 클라이언트 예측 보정이 재사용합니다. 되감기는 시뮬레이션만 되돌리고 M12 미저장 변경은 지킵니다.
+  - **게임 서비스 (`plana::gameplay`, `IGameModule` 경계는 선제 도입 완료)**: 장르 중립 이벤트 버스, VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약. 게임 타이틀 세이브/로드는 M9 `IGameModule::SaveState()`/`LoadState()` 훅을 씁니다(런타임 상태까지 담는 범용 직렬화·델타 저장·스키마 버전 관리는 M19).
   - **적 NPC AI 기초 (`plana::ai`)**: 한 장소 규모의 정적 NavMesh 경로 탐색, 시야 감지, 데이터로 정의하는 행동(순찰·추적·공격·후퇴 등). 피해·체력·공격 판정 같은 전투 규칙은 `games/<title>/`의 `IGameModule` 시스템에 둡니다. `ai.*` 스케줄된 시스템(AGENTS.md 규칙 `scheduled-systems`)으로 고정 틱 결정적으로 실행하고 NPC 상태를 `Inspect()`로 노출합니다.
-- **후보 — 착수 시 재검토** (근거: [REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md), [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md), [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md))
-  - **Fast Restart 흐름**: 에이전트 `runtime.fast_restart`(또는 DevTools 버튼)가 이어하기 파일 저장 후 종료 → Ninja 증분 빌드 → 같은 씬·실행 옵션으로 다시 띄워 복원 → 일시정지 상태로 시작. 빌드 실패 시 기존 실행 파일로 같은 지점에 돌아가고 빌드 오류를 에이전트에게 돌려줌.
-  - **Fast Restart 저장 범위**: 모든 엔티티(실행 중 스폰 포함)·컴포넌트의 저장 가능 필드를 리플렉션 이름 기준 JSON으로, 게임 모듈 `SaveState()`·카메라·활성 입력 컨텍스트·적용 중인 `Tuning` 패치·M12 미저장 변경 세트를 함께 저장(이어하기 파일은 VFS 쓰기 마운트 로컬 경로, 씬 파일은 건드리지 않음). 런타임 전용 컴포넌트와 서브시스템 캐시는 다시 만들고 SpringBone 등은 M8 탐색과 같은 리셋 + 예열, 틱 스냅샷 이력은 버림(결정성 대상 아님). 필드가 추가되면 기본값, 삭제·이름/타입 변경·컴포넌트 타입 삭제는 복원하지 않고 빠진 항목 목록을 로그와 `Inspect()`로 보고. 게임 모듈 `LoadState()` 실패 시 월드만 복원하고 알림.
-  - **스냅샷 내용**: 모든 컴포넌트 풀(런타임 전용 포함, 바이너리), World 리소스·엔티티 할당기·UUID 카운터·틱 번호, Jolt `PhysicsSystem::SaveState()`. 서브시스템 캐시는 저장하지 않고 복원 후 재구성(AGENTS.md 규칙 `ecs-state-placement`). Jolt `RestoreState`의 바디 수·BodyID 일치 조건은 엔티티→BodyID를 함께 저장하고 `CreateBodyWithID`로 맞춤(조사 문서 2.2·5.2).
-  - **키프레임 + 재시뮬레이션**: 일정 틱(예: 30틱)마다 키프레임을 링 버퍼(시간·메모리 예산 `Tuning`)에 쌓고 매 틱 `InputFrame`을 기록. 틱 t 이동 = 가장 가까운 이전 키프레임 복원 + 재시뮬레이션, 재시뮬레이션 중에는 `GameStepInfo` 플래그로 효과음·디버그 드로우·로그를 막고 음악은 M8 오디오 클럭 탐색으로 맞춤.
-  - **리와인드 조작**: DevTools 편집 모드 한 프레임 뒤로·타임라인 스크럽, 에이전트 `sim.seek`(뒤로 가기는 이 명령으로만). 되감은 지점에서 진행하면 이후 기록 폐기. 되감기·재시뮬레이션 직후 M12 미저장 변경을 월드에 다시 적용(예: 100틱에 밝기 10→20, 50틱으로 되감으면 복원 직후 20 재적용).
-  - **비용 목표**: 현재 규모 씬(엔티티 수백, 캐릭터 1~3명)에서 스냅샷 1개 1MB 미만, 임의 틱 이동 50ms 미만, 기록 중 프레임 비용 증가 0.5ms 미만. 오픈월드 규모 델타 스냅샷은 M18에서 판단.
+- **후보 — 착수 시 재검토** (근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md), [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md))
   - **게임 흐름 상태**: 게임 모듈이 상태 열거형 하나(예: 메뉴·플레이·게임 오버)를 선언하고, 게임 시스템은 "이 상태에서만 실행"을, 엔티티는 "이 상태를 벗어나면 삭제" 표시를 가질 수 있습니다. 상태 진입·종료 훅이 있고, 상태는 고정 틱에서만 바뀌며 `Inspect()`·세이브·Fast Restart에 들어갑니다. 에이전트는 `game.set_state`로 바로 옮깁니다(Bevy `States`·`DespawnOnExit`와 같은 구조).
   - **이벤트 버스 방식**: 고정 틱 시스템이 메시지를 쓰고, 같은 틱의 뒤 시스템들이 순서대로 읽으며, 틱이 끝나면 비우는 버퍼형 한 가지만 둡니다. 쓰는 즉시 다른 코드를 부르는 옵저버형은 두지 않습니다. 에이전트가 쌓인 메시지를 읽고 넣을 수 있습니다(Bevy BRP `world.write_message`).
-  - **AI 구현 선택**: NavMesh는 Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결(셀 단위 타일·스트리밍은 M17). 감지는 시야각·거리 + 레이캐스트 차단(소리 감지는 필요해지면 M14 사운드 이벤트와 연결). 행동은 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`).
+  - **AI 구현 선택**: NavMesh는 Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결(셀 단위 타일·스트리밍은 M18). 감지는 시야각·거리 + 레이캐스트 차단(소리 감지는 필요해지면 M15 사운드 이벤트와 연결). 행동은 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`).
   - **조종 관계 통일** (적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 판단): 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled`, 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`, 이름 fallback은 제거됨)에 흩어져 있습니다. 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안. 컴포넌트 구조가 바뀌므로 채택 시점에 확정하고 기존 씬은 마이그레이션 스크립트로 변환.
-  - **C# 게임플레이 스크립트** (마일스톤에 묶지 않고 아래 조건이 생기면 판단): 미션·수배·NPC 행동·차량 조작 규칙·상점·무기 같은 게임플레이 시스템을 C#으로 짜서 C++ ECS 컴포넌트를 쿼리하는 안. 렌더·물리·애니메이션·스트리밍·네트워크 동기화 같은 엔진 핵심은 C++에 둡니다. 지금은 AI가 C++로 바로 구현하고 Fast Restart로 이어 플레이하므로 스크립트 언어의 이득(빠른 수정)이 작고, .NET 런타임·바인딩·멀티플레이 규칙 적용 비용만 생겨 보류합니다. **착수 조건**: 게임플레이 코드가 늘어 C++ 재빌드 시간이 Fast Restart를 방해하거나, AI 없이 콘텐츠를 직접 짜는 사람이 합류할 때. **지금 지킬 준비 원칙**: 게임플레이 로직은 ECS 컴포넌트와 공개 쿼리·`gameplay::*` 공개 API만 씁니다(AGENTS.md 규칙 `multiplayer-ready`와 같은 경계). 그래야 나중에 같은 표면에 C# 바인딩만 붙이면 됩니다.
-  - **자동 검증**: `SaveState`/`LoadState` 왕복·Fast Restart 회귀 테스트, NPC 상태·경로 `Inspect()` 어설션, 게임 프로젝트·쇼케이스 씬마다 "스냅샷 → N틱 → 복원 → N틱" 월드 해시 일치 테스트(숨은 이월 상태 검출).
+  - **자동 검증**: 세이브 슬롯 왕복 테스트, NPC 상태·경로 `Inspect()` 어설션.
 - **완료 조건 (Exit Criteria)**
   - 세이브 슬롯 저장 → 재시작 → 로드 후 타이틀 상태·현재 씬이 그대로 복원되는 회귀 테스트 통과
-  - 차량 샌드박스에서 주행 중 Fast Restart(컴포넌트 필드를 바꾼 빌드로 재시작)를 하면 플레이어·차량 위치·속도·승하차 상태·게임 모듈 상태·미저장 변경 세트가 이어지고, 복원하지 못한 필드가 보고되는 Headless 회귀 테스트 통과
-  - 차량 샌드박스와 적 NPC 테스트 장소에서 진행 후 임의 틱으로 되감아 같은 입력으로 다시 진행했을 때 월드 해시가 처음 진행과 일치(물리·애니메이션·AI 포함)하고, 되감은 뒤 M12 미저장 변경이 월드에 다시 적용됨
+  - 적 NPC 테스트 장소에서 진행 후 M9 틱 되감기로 임의 틱에 돌아가 같은 입력으로 다시 진행했을 때 월드 해시가 처음 진행과 일치(NPC AI 포함)
   - 테스트 장소에서 적 NPC 여러 명이 순찰 → 플레이어 감지 → 추적 → 공격 → 놓침 후 복귀를 거치는 Headless 시나리오가 통과하고, 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함)
   - 적 NPC 여러 명이 있는 테스트 장소에서 1080p 60 FPS 유지
 
 ---
 
-## M14: Runtime UI & Spatial Audio (`plana::ui`, `plana::audio`)
-**목표**: Stage 3 게임의 시청각 쪽인 **`RmlUi` 런타임 UI(메뉴·HUD·설정)와 공간 음향·사운드 큐·립싱크**를 완성
+## M14: Runtime UI (`plana::ui`)
+**목표**: Stage 3 게임의 **`RmlUi` 런타임 UI(메뉴·HUD·설정)**를 완성
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
   - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
-  - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimationNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
-  - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD), 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 처리하는 단발 효과음 API(발사·충돌음)
-  - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트, 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출
+  - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD)
+  - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
+- **후보 — 착수 시 재검토: 게임패드 마무리 (`plana::platform`, `plana::ui`)**: 게임패드 버튼·스틱·데드존 입력과 패드 연결·해제는 이미 있습니다(`content/config/input_bindings.json`). 남은 것은 마지막으로 쓴 입력 장치에 맞춰 화면의 버튼 안내 아이콘 바꾸기와 진동(럼블)입니다.
 - **완료 조건 (Exit Criteria)**
   - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
-  - 사운드 카드 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 통과
   - Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::ui` 초기화 생략 확인 및 실시간 씬 60 FPS 유지
 
 ---
 
-## M15: Packaging & Shipping Build (`plana::platform`, `tools/cooker`, `scripts`)
+## M15: Spatial Audio (`plana::audio`)
+**목표**: Stage 3 게임의 **공간 음향·사운드 큐·효과음·립싱크**를 완성
+
+> **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
+
+- **핵심 산출물**
+  - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimationNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
+  - **Stage 2에서 넘어온 항목**: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 처리하는 단발 효과음 API(발사·충돌음)
+  - **Headless/CI 자동 검증**: 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출
+- **완료 조건 (Exit Criteria)**
+  - 사운드 카드 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 통과
+  - 공간 음향을 켠 실시간 씬 60 FPS 유지
+
+---
+
+## M16: Packaging & Shipping Build (`plana::platform`, `tools/cooker`, `scripts`)
 **목표**: **배포 패키징(`.pak`·오프라인 `.spv`·`PLANA_SHIPPING`)**으로 개발 도구 없이 단독 실행되는 배포 패키지를 만들 수 있게 하고, Stage 2 샘플 게임으로 첫 배포 패키지를 검증
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
-  - **VFS `.pak` 아카이브**: 개발 폴더 ↔ `.pak` 투명 전환(동일 논리 경로), 청크 단위 읽기(M17 스트리밍 대비)
+  - **VFS `.pak` 아카이브**: 개발 폴더 ↔ `.pak` 투명 전환(동일 논리 경로), 청크 단위 읽기(M18 스트리밍 대비)
   - **오프라인 `.spv` 셰이더 쿠킹**: `tools/cooker`가 Slang → SPIR-V를 미리 컴파일하고, Shipping 빌드는 런타임 `ShaderCompiler` 없이 쿠킹된 `.spv`만 로드
   - **`PLANA_SHIPPING` 배포 빌드**: `plana::agent`·`plana::devtools`·런타임 Slang 컴파일러·Validation Layers를 컴파일 타임 제외
   - **게임 진입점 분리**: 게임 실행 파일은 도구인 `plana::cli_lib` 대신 얇은 `plana::launch`(runtime만 링크)로 시작하고, `plana::agent`·`plana::devtools`는 개발 빌드에서만 붙습니다. 배포 빌드는 링크 단계에서 둘을 뺍니다
   - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + 런타임 DLL + 라이선스 고지를 하나의 배포 폴더/압축 파일로 생성. 패키지에는 재배포 가능 에셋만 포함되도록 로컬 전용 경로(`content/local/`)를 패키징 단계에서 거부합니다.
-- **후보 — 착수 시 재검토: 업스케일링**: RTX 4060급 실기기 측정에서 1080p 60 FPS가 빠듯하면, 낮은 내부 해상도로 그린 뒤 TAA 기록을 써서 올리는 시간적 업스케일러(FSR 계열 등)를 넣습니다. 라이선스와 Toon 외곽선·얼굴 SDF 그림자의 깨짐을 함께 확인합니다.
 - **완료 조건 (Exit Criteria)**
   - `.pak` 마운트 상태에서 기존 골든 테스트 재통과
   - Stage 2 샘플 게임 2종을 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 깨끗한 Windows PC에서 단독 실행 검증 통과(설치·실행·세이브 경로 확인, RTX 4060급 실기기 1080p 60 FPS 1회 측정)
@@ -287,20 +304,20 @@ flowchart TB
 ---
 
 ## Stage 3: 소규모 완결 게임
-**목표**: M12~M15에서 만든 편집 도구·게임 서비스·적 AI·런타임 UI·공간 음향·배포 패키징을 **처음부터 끝까지 플레이할 수 있는 작은 완결 게임 하나**로 함께 검증합니다. 오픈월드 기술 없이 한 레벨 규모로 만듭니다.
+**목표**: M12~M16에서 만든 편집 도구·게임 서비스·적 AI·런타임 UI·공간 음향·배포 패키징을 **처음부터 끝까지 플레이할 수 있는 작은 완결 게임 하나**로 함께 검증합니다. 오픈월드 기술 없이 한 레벨 규모로 만듭니다.
 
 - **성격 (확정)**: 오픈월드 전에 게임 하나의 전체 흐름(시작 메뉴 → 플레이 → 승패 → 세이브·다시 하기)을 갖춘 작은 게임입니다. 저장소에 커밋하므로 재배포 가능한 에셋만 쓰고(AGENTS.md 규칙 `local-only-content`), 타이틀 고유 규칙은 게임의 `IGameModule`에만 둡니다.
-- **후보 — 착수 시 재검토**: 한 레벨짜리 3인칭 액션 게임(표준 마네킹이 NavMesh로 쫓아오는 적 몇 명을 상대), 조준점·HUD·메뉴(M14 UI), 발사·충돌 효과음과 공간 음향(M14), 체크포인트 세이브와 Fast Restart(M13), 프리팹으로 만든 레벨(M12). 장르·폴더 이름은 M15 종료 후 정합니다.
+- **후보 — 착수 시 재검토**: 한 레벨짜리 3인칭 액션 게임(표준 마네킹이 NavMesh로 쫓아오는 적 몇 명을 상대), 조준점·HUD·메뉴(M14 UI), 발사·충돌 효과음과 공간 음향(M15), 체크포인트 세이브(M13)와 Fast Restart(M9), 프리팹으로 만든 레벨(M12). 장르·폴더 이름은 M16 종료 후 정합니다. 게임이 애니메이션 상태 전환이나 발소리·공격 타이밍 이벤트를 써야 하면 `GamePhysics`처럼 `GameModuleContext`에 `GameAnimation` 창구를 두고 `plana::gameplay`가 `plana::anim`을 링크합니다(지금 게임 모듈은 `plana::anim`을 쓰지 못함).
 - **검증 항목**
   - 배포 패키지(`PLANA_SHIPPING` + `.pak`)로 깨끗한 Windows PC에서 처음부터 끝까지 플레이, RTX 4060급 실기기 1080p 60 FPS
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 레벨을 끝까지 진행하는 자동 테스트
   - 세이브 후 다시 불러와 같은 상태에서 이어지는지 확인하는 자동 테스트
-- **산출물**: 완결 게임 프로젝트와 배포 패키지, 만들며 드러난 엔진 결함·제작 불편 목록(M16 이후 재계획에 사용)
+- **산출물**: 완결 게임 프로젝트와 배포 패키지, 만들며 드러난 엔진 결함·제작 불편 목록(M17 이후 재계획에 사용)
 - **완료 기준**: 배포 패키지로 레벨을 끝까지 플레이할 수 있고, 위 자동 테스트가 CI에서 통과
 
 ---
 
-## M16: Urban Atmosphere & Time of Day (`plana::render`)
+## M17: Urban Atmosphere & Time of Day (`plana::render`)
 **목표**: 시간대·대기·반사 표현을 도시 규모로 확장하고, 그 위에서 Toon 캐릭터 라이팅이 시간대에 맞게 따라가도록 함
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
@@ -309,20 +326,21 @@ flowchart TB
   - **Thin Normal/Roughness Prepass**: M6 `DepthStencilPrepass`에 Thin Normal/Roughness 타깃 1장을 추가하고 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환(SSR·림라이트 공통 입력)
   - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개의 원거리 확장, 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR, Thin Prepass 입력) 기초(선언적 `.environment.json` `Tuning` + `Hot Reload`)
   - **TOD 연동 캐릭터 라이팅**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동)
-  - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(ARCHITECTURE "반사·라이트 프로브 규약"). M16에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
-- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산은 이미 있습니다(ARCHITECTURE 3.2). M16은 이것들을 시간대·도시 규모에 맞춥니다.
+  - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(ARCHITECTURE "반사·라이트 프로브 규약"). M17에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
+- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산은 이미 있습니다(ARCHITECTURE 3.2). M17은 이것들을 시간대·도시 규모에 맞춥니다.
 - **후보 — 착수 시 재검토: 배경·소품 PBR 품질**: 캐릭터는 Toon 셰이더를 그대로 두고, 건물·바닥·금속 같은 배경과 소품만 PBR 품질을 올립니다(원신·명조식 NPR 캐릭터 + PBR 배경 조합). 기본 PBR(Metallic-Roughness, Cook-Torrance GGX, Split-Sum IBL, AO 기반 스페큘러 차폐)은 M3에 이미 있지만, 주변 반사가 씬 전체에 하나뿐인 하늘 큐브맵이라 실내·골목에서는 금속과 매끈한 바닥이 제 질감을 내지 못합니다. 그래서 반사·라이트 프로브가 들어간 뒤에 착수하며, 후보는 다음과 같습니다.
   - 다중 산란 에너지 보정(거친 금속이 어두워지는 문제)
   - glTF 재질 확장 읽기(`KHR_materials_clearcoat`·`sheen`·`anisotropy`·`specular`·`ior`, 지금 쿠커는 `unlit`·`emissive_strength`만 읽음)
   - 큰 배경 면의 반복을 줄이는 디테일 노멀·버텍스 컬러 재질 블렌드
   - 배경 PBR 골든 씬(금속·유리·젖은 바닥·천)으로 프로브 반사와 함께 검증
+- **후보 — 착수 시 재검토: 업스케일링**: RTX 4060급 실기기 측정에서 1080p 60 FPS가 빠듯하면, 낮은 내부 해상도로 그린 뒤 TAA 기록을 써서 올리는 시간적 업스케일러(FSR 계열 등)를 넣습니다. 라이선스와 Toon 외곽선·얼굴 SDF 그림자의 깨짐을 함께 확인합니다.
 - **완료 조건 (Exit Criteria)**
   - 주간·일몰·야간 도시 거리 테스트 씬(다중 광원 + SSR/Bloom/DoF) Golden Image Diff 통과 및 1080p 60 FPS 유지
   - 시간대 전환 중 Toon 캐릭터 클로즈업이 `"toon"` 프로필 커브를 따라 Golden Image Diff 통과
 
 ---
 
-## M17: Open-World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::ai`)
+## M18: Open-World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::ai`)
 **목표**: Stage 1~2에서 다듬은 캐릭터·프리팹 자산을 수 km² 규모의 심리스(Seamless) 오픈월드로 확장
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
@@ -340,6 +358,8 @@ flowchart TB
   1. **`World::CreateEntity` 빈 슬롯 재사용 O(log F)**: `FreeIndices`의 `min_element` + `erase`(O(F))를 min-heap으로 교체해 최소 인덱스 우선 재사용(결정성)을 유지하면서 대량 스폰 히치를 제거합니다.
   2. **`EachDeterministic` 고정 비용 축소**: 첫 번째 템플릿 타입 대신 가장 작은 풀을 순회 기준으로 자동 선택하고(`Transform`을 첫 타입으로 두면 카메라 1개 조회도 전체 Transform을 순회), 풀별 정렬 상태 캐시로 매 호출 정렬을 생략하며, 후보 버퍼를 재사용하고 엔티티당 중복 sparse 조회를 제거합니다.
   3. **`SyncTransforms` 증분화**: 매 호출 살아있는 전체 엔티티를 순회하는 대신 부모가 있는 엔티티 목록과 변경(dirty) 플래그를 `World` 내부 캐시로 유지해 해당 엔티티만 처리합니다(계층 표현은 기존 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않음).
+  4. **시스템 안 데이터 병렬**: 엔티티가 많은 시스템은 `EachDeterministic` 대상을 청크로 나눠 `JobSystem`에서 병렬 처리합니다. 청크 결과는 EntityId 순서로 합쳐 결과가 스레드 수와 상관없이 같게 합니다.
+  5. **같은 단계 시스템 병렬 실행**: 4 뒤에도 한 단계에 서로 순서가 없는 시스템이 많이 쌓였을 때만 켭니다. 먼저 갖출 것: 읽기·쓰기를 구분하는 접근 API와 접근 검사(지금은 건드렸는지만 기록), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록. 순서는 지금처럼 `After`/`Before` 선언으로만 정하고, 접근이 겹치지 않는 시스템만 동시에 돌립니다.
 - **후보 — 착수 시 재검토: 식생**: 지형 위 나무·풀의 GPU 인스턴싱 배치, 바람 흔들림, 거리별 밀도 감소와 HLOD·임포스터 연동.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
@@ -348,38 +368,42 @@ flowchart TB
 
 ---
 
-## M18: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`)
+## M19: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`)
 **목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 4 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
-- **핵심 산출물**
-  - `plana::ai`: 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
-  - **날씨 & 물리 연동 VFX/파티클·데칼 (`plana::render`)**: 비·눈·꽃잎 등 날씨 파티클(기본 파티클 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
-  - `plana::gameplay` 고도화(M13 `SaveState`/`LoadState` 훅 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 2 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M12 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
+- **핵심 산출물**: 세 부분은 서로 기다리지 않고 따로 진행하며, 부분마다 완료 조건이 있습니다.
+- **군중·교통 (`plana::ai`)**
+  - 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
+  - **완료 조건**: 보행자 군중·교통·차량 주행이 도는 도시 구역에서 60 FPS 유지
+- **날씨·데칼 (`plana::render`)**
+  - **날씨 & 물리 연동 VFX/파티클·데칼**: 비·눈·꽃잎 등 날씨 파티클(M11 파티클 시스템 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
+  - **후보 — 착수 시 재검토: 물**: 강·바다·분수 같은 수면(반사·굴절·물결 노멀·물가 거품)과 날씨(비 웅덩이) 연동. 오픈월드 기획에 물이 필요할 때 정합니다.
+  - **완료 조건**: 날씨 VFX와 데칼을 켠 주/야간 다중 광원 도시 구역에서 60 FPS 유지
+- **세이브 확장·검증 도시 (`plana::gameplay`)**
+  - `plana::gameplay` 고도화(M9 `SaveState`/`LoadState` 훅 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 3 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M9 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 입력 기록(`.replay.json`) 자동 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
-- **후보 — 착수 시 재검토: 물**: 강·바다·분수 같은 수면(반사·굴절·물결 노멀·물가 거품)과 날씨(비 웅덩이) 연동. 오픈월드 기획에 물이 필요할 때 정합니다.
-- **완료 조건 (Exit Criteria)**
-  - 보행자 군중·교통·차량 주행·주/야간 다중 광원·날씨 VFX·공간 음향·런타임 UI가 통합된 오픈월드 도시 구역에서 60 FPS 유지
-  - AI 에이전트가 Headless/실시간 환경에서 자동 플레이테스트 및 성능 리포트 생성 가능, 오픈월드 규모 `PLANA_SHIPPING` + 스트리밍 `.pak` 단독 실행 검증 통과
+  - **완료 조건**: 군중·교통·날씨 VFX·공간 음향·런타임 UI가 통합된 검증 도시(`games/mini_city`)에서 60 FPS 유지
+  - **완료 조건**: AI 에이전트가 Headless/실시간 환경에서 자동 플레이테스트 및 성능 리포트 생성 가능, 오픈월드 규모 `PLANA_SHIPPING` + 스트리밍 `.pak` 단독 실행 검증 통과
 
 ---
 
 ## Stage 4: 오픈월드 게임
-**목표**: M16~M18의 오픈월드 엔진 위에 **서브컬처 오픈월드 게임**을 `games/<title>/`로 제작하여 PlanaEngine의 최종 목표(AAA 오픈월드)를 실제 타이틀로 검증
+**목표**: M17~M19의 오픈월드 엔진 위에 **서브컬처 오픈월드 게임**을 `games/<title>/`로 제작하여 PlanaEngine의 최종 목표(AAA 오픈월드)를 실제 타이틀로 검증
 
-- **성격**: Stage 1의 캐릭터 품질, Stage 2 샘플 게임의 기본 조작, Stage 3 완결 게임에서 검증한 편집 도구·게임 루프·UI·패키징(M12~M15), M16~M18의 시간대·스트리밍·군중·날씨를 하나로 묶는 첫 대형 타이틀입니다. 세부 기획(배경 도시·이동 수단·퀘스트 구조)은 Stage 3 종료 후 구체화하며, 배포 패키지에는 재배포 가능한 에셋만 넣습니다.
+- **성격**: Stage 1의 캐릭터 품질, Stage 2 샘플 게임의 기본 조작, Stage 3 완결 게임에서 검증한 편집 도구·게임 루프·UI·패키징(M12~M16), M17~M19의 시간대·스트리밍·군중·날씨를 하나로 묶는 첫 대형 타이틀입니다. 세부 기획(배경 도시·이동 수단·퀘스트 구조)은 Stage 3 종료 후 구체화하며, 배포 패키지에는 재배포 가능한 에셋만 넣습니다.
 - **검증 항목**
   - 심리스 도시 탐험(보행·차량)에서 스트리밍 히치 없이 60 FPS, 장시간 플레이 Soak Test
   - 퀘스트·대화·컷신(Stage 1 타임라인 재사용)·세이브/로드를 타이틀 계층만으로 구현할 수 있는지
   - 오픈월드 규모 배포 패키지의 실기기(RTX 4060급) 성능 재확인
-- **산출물**: 오픈월드 게임 프로젝트와 배포 패키지, M19 멀티플레이에서 지원할 범위(동행·협동 등) 결정
+- **산출물**: 오픈월드 게임 프로젝트와 배포 패키지, M20 멀티플레이에서 지원할 범위(동행·협동 등) 결정
 - **완료 기준**: 배포 패키지로 도시 전역을 보행·차량으로 이동하며 주요 퀘스트 라인을 끝까지 플레이하고, 실기기에서 60 FPS와 장시간 플레이 안정성 확인
 
 ---
 
-## M19: Multiplayer (`plana::net`, `plana::runtime`)
-**목표**: M0~M18 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층을 완성하고, 플레이어 한 명이 호스트가 되는 리슨 서버로 함께 플레이
+## M20: Multiplayer (`plana::net`, `plana::runtime`)
+**목표**: M0~M19 동안 유지해 온 멀티플레이 친화 기반(`InputFrame`, `NetId`, Grid Cell) 위에 서버 권위 멀티플레이 계층을 완성하고, 플레이어 한 명이 호스트가 되는 리슨 서버로 함께 플레이
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
@@ -387,7 +411,7 @@ flowchart TB
   - `plana::runtime` 리슨 서버·클라이언트 모드: 호스트 게임 프로세스가 서버 권위 시뮬레이션과 로컬 플레이어를 함께 구동
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
   - **복제 엔티티 `Uuid`**: 서버가 만든 엔티티는 서버의 `Uuid`를 그대로 쓰고, 클라이언트가 예측으로 직접 만드는 엔티티는 `World::SetUuidNamespace(피어 번호)`로 서버 수열과 겹치지 않게 만든 뒤 서버 확인 시 서버 엔티티로 맞춥니다(ARCHITECTURE 3.5 원칙 2).
-  - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M13 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 차량/원격 엔티티 스냅샷 보간·예측
+  - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M9 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 차량/원격 엔티티 스냅샷 보간·예측
   - `plana::world` 월드 파티션(Grid Cell) 연동 관심 영역(AOI, Area of Interest) 선별 복제
   - 자동 테스트용 Headless 서버·클라이언트(`PLANA_HEADLESS_ONLY`) 통합/패킷 손실 시뮬레이션 테스트
 - **완료 조건 (Exit Criteria)**
@@ -396,19 +420,26 @@ flowchart TB
 
 ---
 
-## M20: Dedicated Server (`plana::runtime`, `plana::platform`, `tools/cooker`, `scripts`)
-**목표**: M19 복제 계층과 M15 배포 패키징 위에, 플레이어 없이 혼자 도는 전용 서버 빌드·패키지를 만들고 많은 접속자를 견디게 함
+## M21: Dedicated Server (`plana::runtime`, `plana::platform`, `tools/cooker`, `scripts`)
+**목표**: M20 복제 계층과 M16 배포 패키징 위에, 플레이어 없이 혼자 도는 전용 서버 빌드·패키지를 만들고 많은 접속자를 견디게 함
 
-> **착수 시 재검토**: 범위만 정한 초안입니다. 진행 여부는 Stage 4에서 정한 멀티플레이 범위로 결정합니다(동행·협동 몇 명이면 M19 리슨 서버로 충분).
+> **착수 시 재검토**: 범위만 정한 초안입니다. 진행 여부는 Stage 4에서 정한 멀티플레이 범위로 결정합니다(동행·협동 몇 명이면 M20 리슨 서버로 충분).
 
 - **핵심 산출물**
   - `plana::runtime` 시뮬레이션 전용 서버 모드(`--server`): 렌더링·Vulkan·`plana::audio`·`plana::ui`를 빌드에서 빼고 GPU 없는 서버에서 구동
-  - 서버 배포 패키지: M15 패키지 스크립트를 넓혀 서버 실행 파일 + 텍스처·셰이더를 뺀 서버용 `.pak`을 생성(Linux 서버 빌드 후보)
+  - 서버 배포 패키지: M16 패키지 스크립트를 넓혀 서버 실행 파일 + 텍스처·셰이더를 뺀 서버용 `.pak`을 생성(Linux 서버 빌드 후보)
   - 서버 운영: 설정 파일, 로그, 크래시 후 자동 재시작, 접속·퇴장 처리
   - 많은 접속자 부하 테스트: 다수 Headless 가상 클라이언트로 서버 틱 예산·대역폭 측정
 - **완료 조건 (Exit Criteria)**
   - 전용 서버 패키지를 GPU 없는 머신에서 띄우고 다수 가상 클라이언트가 접속해 오픈월드 구역을 돌아다니는 부하 테스트에서 틱 예산 안에서 안정 동작
   - 전용 서버 모드에서 렌더링·`plana::audio`·`plana::ui` 초기화 완전 생략 확인
+
+---
+
+## 마일스톤 밖 후보
+마일스톤에 묶지 않고, 적힌 착수 조건이 생기면 판단합니다.
+
+- **C# 게임플레이 스크립트**: 미션·수배·NPC 행동·차량 조작 규칙·상점·무기 같은 게임플레이 시스템을 C#으로 짜서 C++ ECS 컴포넌트를 쿼리하는 안. 렌더·물리·애니메이션·스트리밍·네트워크 동기화 같은 엔진 핵심은 C++에 둡니다. 지금은 AI가 C++로 바로 구현하고 Fast Restart로 이어 플레이하므로 스크립트 언어의 이득(빠른 수정)이 작고, .NET 런타임·바인딩·멀티플레이 규칙 적용 비용만 생겨 보류합니다. **착수 조건**: 게임플레이 코드가 늘어 C++ 재빌드 시간이 Fast Restart를 방해하거나, AI 없이 콘텐츠를 직접 짜는 사람이 합류할 때. **지금 지킬 준비 원칙**: 게임플레이 로직은 ECS 컴포넌트와 공개 쿼리·`gameplay::*` 공개 API만 씁니다(AGENTS.md 규칙 `multiplayer-ready`와 같은 경계). 그래야 나중에 같은 표면에 C# 바인딩만 붙이면 됩니다.
 
 ---
 

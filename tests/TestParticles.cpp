@@ -19,7 +19,6 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
-#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ParticleSlots.h"
 #include "plana/render/Renderer.h"
@@ -35,7 +34,7 @@
 // Particle effect files (world::ParticleEffectDescription: parsing, parameters, curves), their spawning
 // (world::ParticleSimulation: effects on entities and played effects, game time, detaching, hot reload), the GPU slot
 // ranges;
-// the sample games' muzzle flash, impact debris and goal sparkles; and the particle pass drawing them (frames saved for
+// the first-person sample's muzzle flash and impact debris; and the particle pass drawing them (frames saved for
 // review when PLANA_TEST_IMAGE_DIR is set).
 
 namespace {
@@ -590,7 +589,6 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
     for (const char* Relative : {
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "games/third_person_sample/content/particles/goal_sparkles.particle.json",
              "content/particles/benchmark_fountain.particle.json",
              "content/particles/showcase/campfire.particle.json",
              "content/particles/showcase/welding_sparks.particle.json",
@@ -743,7 +741,6 @@ private:
 }
 
 constexpr const char* FirstPersonScene = "game://scenes/first_person_sample.scene.json";
-constexpr const char* ThirdPersonScene = "game://scenes/third_person_sample.scene.json";
 constexpr const char* ImpactDebrisEffect = "game://particles/impact_debris.particle.json";
 
 }  // namespace
@@ -773,17 +770,6 @@ TEST_CASE(
     CHECK(Inspect["effects"].size() >= 2u);
 }
 
-TEST_CASE(
-    "Particles: the third-person sample sparkles over the goal",
-    "[particles][game_project][third_person_sample]"
-) {
-    ParticleSampleSession<games::third_person_sample::ThirdPersonSampleModule> Session(ThirdPersonScene, false);
-    REQUIRE(Session.Initialized);
-    REQUIRE(Session.Step(30).contains("result"));
-    // The goal emits continuously (14 per second).
-    CHECK(Session.SpawnedParticlesOf("GoalSparkles") > 0u);
-}
-
 namespace {
 
 struct CaptureStep {
@@ -805,7 +791,9 @@ template <typename ModuleType>
         if (!Session.Initialized) {
             return std::nullopt;
         }
-        Session.Engine.GetTuning().GetEngineParamsMutable().AutoExposureEnabled = false;
+        Session.Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Params.AutoExposureEnabled = false;
+        });
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
             REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).contains("result"));
@@ -863,22 +851,6 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[particles][
     CHECK(test::MeanAbsoluteDifference((*ShotFrames)[0].first, (*ShotFrames)[0].second) < 1e-3);
     CHECK(test::MeanAbsoluteDifference((*ShotFrames)[1].first, (*ShotFrames)[1].second) > 1e-4);
     CHECK(ShotDifference > 1e-4);
-
-    // Third person: the goal sparkles.
-    const std::vector<CaptureStep> GoalScript = {
-        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "tps_goal_30"},
-        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "tps_goal_60"},
-    };
-    const auto GoalFrames =
-        CaptureWithAndWithout<games::third_person_sample::ThirdPersonSampleModule>(ThirdPersonScene, GoalScript);
-    if (!GoalFrames.has_value()) {
-        FAIL("the third person sample did not initialize");
-        return;
-    }
-    double GoalDifference = 0.0;
-    SaveAndCompare(GoalScript, *GoalFrames, GoalDifference);
-    // The sparkles are small and far from the camera, so they touch few pixels (frames without them are identical).
-    CHECK(GoalDifference > 1e-6);
 }
 
 namespace {

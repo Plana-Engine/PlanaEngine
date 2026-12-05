@@ -280,13 +280,15 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
     REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(17.0));
 
     // Cascading QueueDestroyEntity inside OnEntityDestroyed must not invalidate PendingDestroys
-    TestWorld.AddOnEntityDestroyed([&](plana::world::EntityId Destroyed, const plana::core::Uuid&) {
-        if (Destroyed == Root) {
-            TestWorld.QueueDestroyEntity(Child1);
-            TestWorld.QueueDestroyEntity(Child2);
-            TestWorld.QueueDestroyEntity(Child3);
+    const plana::world::WorldLifecycleSubscription CascadeSubscription = TestWorld.SubscribeEntityDestroyed(
+        [&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
+            if (Destroyed == Root) {
+                TestWorld.QueueDestroyEntity(Child1);
+                TestWorld.QueueDestroyEntity(Child2);
+                TestWorld.QueueDestroyEntity(Child3);
+            }
         }
-    });
+    );
     TestWorld.QueueDestroyEntity(Root);
     TestWorld.FlushCommands();
     REQUIRE(TestWorld.GetAliveEntityCount() == 0);

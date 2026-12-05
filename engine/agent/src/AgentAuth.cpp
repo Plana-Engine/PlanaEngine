@@ -8,26 +8,11 @@
 #include <string>
 #include <system_error>
 
+#include "plana/platform/Process.h"
+
 namespace plana::agent {
 
 namespace {
-
-std::string GetEnvironmentVar(std::string_view Name) {
-    const std::string NameString(Name);
-#if defined(_WIN32)
-    char* Buffer = nullptr;
-    usize Length = 0;
-    if (_dupenv_s(&Buffer, &Length, NameString.c_str()) == 0 && Buffer != nullptr) {
-        std::string Result(Buffer);
-        std::free(Buffer);
-        return Result;
-    }
-    return {};
-#else
-    const char* Value = std::getenv(NameString.c_str());
-    return Value != nullptr ? std::string(Value) : std::string{};
-#endif
-}
 
 std::string TrimWhitespace(const std::string& Text) {
     const usize First = Text.find_first_not_of(" \t\r\n");
@@ -41,18 +26,20 @@ std::string TrimWhitespace(const std::string& Text) {
 }  // namespace
 
 std::filesystem::path GetDefaultAgentTokenDirectory() {
-    if (std::string Override = GetEnvironmentVar(AgentTokenDirectoryEnvironmentVar); !Override.empty()) {
+    if (std::string Override = platform::ReadEnvironmentVariable(AgentTokenDirectoryEnvironmentVar);
+        !Override.empty()) {
         return {Override};
     }
 #if defined(_WIN32)
-    if (std::string LocalAppData = GetEnvironmentVar("LOCALAPPDATA"); !LocalAppData.empty()) {
+    if (std::string LocalAppData = platform::ReadEnvironmentVariable("LOCALAPPDATA"); !LocalAppData.empty()) {
         return std::filesystem::path(LocalAppData) / "PlanaEngine" / "agent";
     }
 #else
-    if (std::string RuntimeDirectory = GetEnvironmentVar("XDG_RUNTIME_DIR"); !RuntimeDirectory.empty()) {
+    if (std::string RuntimeDirectory = platform::ReadEnvironmentVariable("XDG_RUNTIME_DIR");
+        !RuntimeDirectory.empty()) {
         return std::filesystem::path(RuntimeDirectory) / "plana" / "agent";
     }
-    if (std::string Home = GetEnvironmentVar("HOME"); !Home.empty()) {
+    if (std::string Home = platform::ReadEnvironmentVariable("HOME"); !Home.empty()) {
         return std::filesystem::path(Home) / ".local" / "state" / "plana" / "agent";
     }
 #endif
@@ -150,7 +137,7 @@ std::string ResolveClientAgentToken(
     if (!ExplicitToken.empty()) {
         return std::string(ExplicitToken);
     }
-    if (std::string FromEnvironment = TrimWhitespace(GetEnvironmentVar(AgentTokenEnvironmentVar));
+    if (std::string FromEnvironment = TrimWhitespace(platform::ReadEnvironmentVariable(AgentTokenEnvironmentVar));
         !FromEnvironment.empty()) {
         return FromEnvironment;
     }

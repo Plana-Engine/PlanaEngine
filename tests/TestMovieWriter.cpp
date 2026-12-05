@@ -17,6 +17,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 
@@ -255,7 +256,7 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
 }
 
 TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render][audio][review_movie]") {
-    const std::string MovieRoot = test::ReadEnvironmentVar("PLANA_REVIEW_MOVIE_DIR");
+    const std::string MovieRoot = platform::ReadEnvironmentVariable("PLANA_REVIEW_MOVIE_DIR");
     if (MovieRoot.empty()) {
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }

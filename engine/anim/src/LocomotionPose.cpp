@@ -37,11 +37,11 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const core::Vec2 Velocity = Item.Animator->LocalMoveVelocity;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 YawRad = std::atan2(Forward.x, Forward.z);
+    const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
     if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
         Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
-        const f32 MeasuredRate = WrapAnglePi(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
+        const f32 MeasuredRate = core::WrapSignedRad(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
         // Light smoothing: one tick of turn noise must not bend the whole predicted path.
         Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, SafeDeltaSec * 20.0f);
     }
@@ -128,7 +128,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 EntityYawRad = std::atan2(Forward.x, Forward.z);
+    const f32 EntityYawRad = core::YawOf(Forward);
     const core::Vec2 EntityPositionM{
         static_cast<f32>(Item.EntityWorldPosition.X),
         static_cast<f32>(Item.EntityWorldPosition.Z),
@@ -158,9 +158,9 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             -std::sin(ShownYawRad) * Side + std::cos(ShownYawRad) * Ahead,
         };
         Motion.RootOffsetM += Step - (EntityPositionM - Motion.PreviousEntityPositionM);
-        Motion.RootYawOffsetRad = WrapAnglePi(
-            Motion.RootYawOffsetRad + WrapAnglePi(To.YawRad - From.YawRad) -
-            WrapAnglePi(EntityYawRad - Motion.PreviousEntityYawRad)
+        Motion.RootYawOffsetRad = core::WrapSignedRad(
+            Motion.RootYawOffsetRad + core::WrapSignedRad(To.YawRad - From.YawRad) -
+            core::WrapSignedRad(EntityYawRad - Motion.PreviousEntityYawRad)
         );
         // Pull back toward the capsule, but (when limited) only a share of the clip's own motion this tick: a fast
         // pull would drag a planted foot. Standing still pulls slowly.
@@ -174,7 +174,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             if (PullLength > MaxPullM && PullLength > 1e-7f) {
                 LimitedPull = Pull * (MaxPullM / PullLength);
             }
-            const f32 MaxYawPullRad = Settings.RootPullRatio * std::abs(WrapAnglePi(To.YawRad - From.YawRad)) +
+            const f32 MaxYawPullRad = Settings.RootPullRatio * std::abs(core::WrapSignedRad(To.YawRad - From.YawRad)) +
                 glm::radians(Settings.IdleYawPullDegPerSec) * SafeDeltaSec;
             YawPull = std::clamp(YawPull, -MaxYawPullRad, MaxYawPullRad);
         }
@@ -200,7 +200,7 @@ void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
     core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
-    f32 YawRad = std::atan2(Forward.x, Forward.z);
+    f32 YawRad = core::YawOf(Forward);
     if (Motion.HasRootFollow) {
         PositionM += Motion.RootOffsetM;
         YawRad += Motion.RootYawOffsetRad;
@@ -475,7 +475,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
         const f32 ClipSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
         const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, 0.0f, 0.0f, Scratch.PoseA, Scratch);
         const f32 MiddleYaw = SampleTurnAroundClip(Item, ClipIndex, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch);
-        if (WrapAnglePi(MiddleYaw - StartYaw) * Sign <= 0.0f) {
+        if (core::WrapSignedRad(MiddleYaw - StartYaw) * Sign <= 0.0f) {
             continue;
         }
         const auto EntrySteps = static_cast<i32>(std::min(EntryWindowSec, ClipSec * 0.4f) / EntryStepSec);
@@ -497,7 +497,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     }
     if (Best.Active) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        Best.StartYawRad = std::atan2(Forward.x, Forward.z);
+        Best.StartYawRad = core::YawOf(Forward);
         Best.TurnYawRad = TurnRad;
         Run.TurnAround = Best;
     }
@@ -679,8 +679,8 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Run.TurnAround.ElapsedSec += SafeDeltaSec;
     if (WasActive) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        const f32 GoalErrorRad = WrapAnglePi(
-            std::atan2(Forward.x, Forward.z) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
+        const f32 GoalErrorRad = core::WrapSignedRad(
+            core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
         const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
@@ -772,7 +772,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
     const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
-    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - std::atan2(Forward.x, Forward.z);
+    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
     Item.TurnAroundContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
     Item.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping

@@ -208,7 +208,7 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     Push.InverseResolution = core::Vec2{1.0f / Push.Resolution.x, 1.0f / ViewHf};
     Push.NearPlane = F.Camera.NearPlane;
     Push.FarPlane = F.Camera.FarPlane;
-    Push.ShutterFraction = std::clamp(BlurConfig.ShutterFraction, 0.0f, 1.0f);
+    Push.ShutterFraction = BlurConfig.ShutterFraction;
     Push.MaxBlurRadiusPixels = std::clamp(
         BlurConfig.MaxBlurRadiusPixels * ViewHf / std::max(1.0f, BlurConfig.ReferenceHeightPixels),
         1.0f,
@@ -286,7 +286,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             Push.Width = ViewW;
             Push.Height = ViewH;
             Push.DeltaSec = FrameDeltaSec;
-            Push.AdaptationSpeed = std::max(0.1f, PostConfig.AdaptationSpeed);
+            Push.AdaptationSpeed = PostConfig.AdaptationSpeed;
             Push.TargetExposureScale = std::exp2(PostConfig.ExposureCompensationEv);
             Push.AutoExposureEnabled = PostConfig.AutoExposureEnabled ? 1u : 0u;
             Push.ManualExposureLinear = std::exp2(PostConfig.ExposureCompensationEv);
@@ -313,8 +313,8 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             BloomChainRun{
                 .PassPrefix = "Bloom",
                 .Threshold = std::max(BloomConfig.Threshold, 0.0f),
-                .SoftKnee = std::clamp(BloomConfig.SoftKnee, 0.0f, 1.0f),
-                .Scatter = std::clamp(BloomConfig.Scatter, 0.0f, 1.0f),
+                .SoftKnee = BloomConfig.SoftKnee,
+                .Scatter = BloomConfig.Scatter,
                 .MipCount = BloomConfig.MipCount,
             }
         );
@@ -336,7 +336,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
                     .PassPrefix = "BloomDiffusion",
                     .Threshold = 0.0f,
                     .SoftKnee = 0.0f,
-                    .Scatter = std::clamp(BloomConfig.DiffusionScatterFraction, 0.0f, 1.0f),
+                    .Scatter = BloomConfig.DiffusionScatterFraction,
                     .MipCount = BloomConfig.MipCount,
                 }
             );
