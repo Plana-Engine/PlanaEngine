@@ -34,11 +34,11 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1
-    powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m6_toon_showcase -Seconds 15
+    powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene lookdev_day -Seconds 15
 #>
 param(
-    # Scene name under engine://scenes/, or a VFS path / .scene.json path.
-    [string]$Scene = "m8_stage_timeline",
+    # Scene name under engine://scenes/, or a VFS path / .scene.json path (relative paths start at the repository).
+    [string]$Scene = "tests/scenes/m8_stage_timeline.scene.json",
     # Recorded length after the timeline starts. 0 = timeline duration + 0.5 s (20 s for scenes without one).
     [double]$Seconds = 0,
     [int]$Width = 1280,
@@ -167,6 +167,7 @@ try {
     }
 
     if ($Scene -notmatch '://' -and $Scene -notmatch '\.json$') { $Scene = "engine://scenes/$Scene.scene.json" }
+    if ($Scene -notmatch '://' -and -not [IO.Path]::IsPathRooted($Scene)) { $Scene = [IO.Path]::GetFullPath((Join-Path $RepoRoot $Scene)) }
     $SceneName = [IO.Path]::GetFileName($Scene) -replace '\.scene\.json$', '' -replace '\.json$', ''
     if (-not $Out) { $Out = "build\video\${SceneName}_realtime.mp4" }
     $Out = [IO.Path]::GetFullPath((Join-Path $RepoRoot $Out))

@@ -118,10 +118,10 @@ TEST_CASE(
 
     static constexpr std::array<CaptureCase, 4> Cases = {{
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true},
-        {.ScenePath = "engine://scenes/m5_humanoid_showcase.scene.json"},
+        {.ScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json"},
         {.ScenePath = "engine://scenes/lookdev_day.scene.json"},
         // The stage (105 local lights, volumetric fog, animated character) with its timeline driving camera and moon.
-        {.ScenePath = "engine://scenes/m8_stage_timeline.scene.json"},
+        {.ScenePath = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json"},
     }};
 
     for (const CaptureCase& Case : Cases) {

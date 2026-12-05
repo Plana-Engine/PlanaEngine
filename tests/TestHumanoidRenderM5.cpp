@@ -45,7 +45,7 @@ TEST_CASE(
     Config.EnableGpuValidation = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 

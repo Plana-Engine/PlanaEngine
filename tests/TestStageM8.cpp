@@ -29,7 +29,7 @@ namespace {
 
 using namespace plana;
 
-constexpr const char* StageScene = "engine://scenes/m8_stage_timeline.scene.json";
+constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/m8_stage_timeline.scene.json";
 
 [[nodiscard]] std::filesystem::path GetContentDirectory() {
 #if defined(PLANA_TEST_CONTENT_DIR)

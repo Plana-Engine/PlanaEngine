@@ -342,7 +342,7 @@ powershell -ExecutionPolicy Bypass -File scripts/benchmark_m8.ps1
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
 # Real-time window recording with system audio -> build/video/<scene>_realtime.mp4 + .json (recorder drops vs engine hitches; needs ffmpeg, e.g. ShareX's)
-powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene m8_stage_timeline
+powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/m8_stage_timeline.scene.json
 
 # Look-dev before/after: capture every lighting preset x shot, then build a compare page (docs/LOOKDEV.md)
 python scripts/lookdev_capture.py --label before   # ... change + rebuild ...   --label after
@@ -365,8 +365,8 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
 .\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-.\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/m5_humanoid_showcase.scene.json --agent-port 19777
-.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/m5_humanoid_showcase.scene.json
+.\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
+.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/default_sandbox.scene.json
 ```
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (M8 stage, `[golden][m8]`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.
@@ -446,6 +446,7 @@ PlanaEngine/
 - **게임 규칙 상태 노출**: 에이전트가 플레이하는 데 필요한 게임 규칙 상태(운전 여부, 점수, 미션 단계)는 `IGameModule::Inspect()`로 냅니다(에이전트 `subsystem.inspect` `game`, `sim.step` `observe.game`). 요청 시에만 실행되며 상태를 바꾸면 안 됩니다(3.6 "AI 직접 플레이 경로").
 - **경로 접두어**: 코드·데이터의 콘텐츠 파일 경로(씬, 설정, LUT, `default_scene`)는 `engine://`(루트 `content/`) 또는 `game://`(실행 중인 게임의 `games/<이름>/content/`, `IGameModule::GetProjectName()`으로 마운트)를 붙입니다. 접두어 없는 경로는 어느 콘텐츠 루트에도 닿지 않고(읽기 실패 + VFS 로그, `ListFiles`는 `alias://` 디렉터리가 필요), `engine/x`는 `engine://x`의 다른 표기가 아닙니다. 쿠킹된 에셋 키(`pbr_test_kit/mesh_0`)는 파일 경로가 아니므로 접두어를 붙이지 않습니다(3.6 VFS).
 - **소유 방향**: 게임 규칙이 필요한 씬은 `"required_game_module"`을 선언하고 그 게임의 `content/scenes/`에 둡니다. 엔진 씬(루트 `content/`)은 이를 선언하지 않고 `game://`를 참조하지 않습니다(`Vehicle` 같은 엔진 컴포넌트를 소품으로 두는 것은 괜찮고, 게임 규칙이 필요한 테스트는 모듈을 직접 붙임). 게임 `content/`에는 루트 `content/`와 같은 상대 경로의 파일을 두지 않습니다. 한 게임만 쓰는 콘텐츠(씬, 튜닝)는 그 게임 `content/`에 두고, 엔진 테스트·쇼케이스는 `engine://`만 씁니다. CTest `plana_content_paths_check`([cmake/CheckContentPaths.cmake](../cmake/CheckContentPaths.cmake))가 이 방향과 데이터 안의 접두어를 검사합니다.
+- **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 `content/scenes/`가 아니라 [tests/scenes/](../tests/scenes)에 둡니다. 런처와 DevTools 씬 목록에 나오지 않고, 테스트는 `PLANA_TEST_SCENE_DIR`로 물리 경로를 넘겨 엽니다. 엔진 씬과 같은 규칙(접두어, `game://` 금지, 정규 JSON, 시스템 접근 감사)을 적용받습니다. `content/scenes/`에는 사람이 열어 보는 씬(`default_sandbox`, look-dev)만 둡니다.
 - **내장 도형·머티리얼**: 내장 도형은 별도 컴포넌트 없이 `StaticMesh`가 `engine://primitives/<도형>`(파일 없음)을 가리키고, `engine://materials/checker`가 기본 체커 머티리얼입니다(3.6 VFS). 모두 원점 중심·`+Y` 위·미터 단위이며 기본 충돌체 크기와 맞습니다: `box` 1m 정육면체(`Box`, `HalfExtents` 0.5), `sphere` 지름 1m(`Sphere`, `Radius` 0.5), `plane` 1m×1m 위(+Y)만 보이는 면, `capsule` 반지름 0.5m·전체 높이 2m(`Capsule`, `Radius`·`HalfHeight` 0.5), `cylinder` 반지름 0.5m·높이 1m(`Cylinder`, 같은 값), `cone` 밑면 반지름 0.5m·높이 1m, `ramp` 1m 정육면체 안의 쐐기로 정면(+Z)으로 갈수록 높아짐(크기 1에서 45도, `Transform` 배율로 경사 조절). 원뿔·경사로는 분석적 충돌 형상이 없어 `Collider`를 `ConvexHull`로 두고 `mesh_asset_path`에 같은 키를 넣습니다(`StaticTriangleMesh`도 같은 키 허용).
 
 ### `interface-only-inheritance`: 인터페이스 전용 상속

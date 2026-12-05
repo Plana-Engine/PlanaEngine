@@ -1,5 +1,5 @@
-# Content root rules (AGENTS.md rule `game-projects`) for committed data under the root content/ and
-# games/<name>/content/.
+# Content root rules (AGENTS.md rule `game-projects`) for committed data under the root content/,
+# games/<name>/content/ and the test-only engine scenes in tests/scenes/.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckContentPaths.cmake
 #   1. No shadowing: a game content root never holds a file at the same relative path as the root content/
 #      (each file has one owner; a game overrides engine data by pointing at its own game:// file instead).
@@ -48,6 +48,7 @@ file(GLOB_RECURSE CONTENT_DATA_FILES
     "${SOURCE_ROOT}/content/*.gltf"
     "${SOURCE_ROOT}/games/*/content/*.json"
     "${SOURCE_ROOT}/games/*/plana_project.json"
+    "${SOURCE_ROOT}/tests/scenes/*.json"
 )
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/content/(local|cooked|external)/")
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^${SOURCE_ROOT}/games/[^/]+/content/(local|cooked)/")
@@ -58,7 +59,7 @@ set(BARE_PATH_REGEX "\"(config|models|motions|music|particles|prefabs|scenes|ui|
 
 foreach(DATA_PATH IN LISTS CONTENT_DATA_FILES)
     file(RELATIVE_PATH DATA_REL "${SOURCE_ROOT}" "${DATA_PATH}")
-    if(DATA_REL MATCHES "^content/")
+    if(DATA_REL MATCHES "^(content|tests/scenes)/")
         file(STRINGS "${DATA_PATH}" GAME_REF_LINES REGEX "game://")
         foreach(BAD_LINE IN LISTS GAME_REF_LINES)
             string(STRIP "${BAD_LINE}" BAD_LINE)

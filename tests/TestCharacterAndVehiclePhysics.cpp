@@ -38,7 +38,7 @@ namespace {
 #endif
 }
 
-constexpr std::string_view ShowcaseScene = "engine://scenes/m5_humanoid_showcase.scene.json";
+constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
     plana::runtime::RuntimeConfig Config{};
@@ -856,7 +856,7 @@ TEST_CASE(
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Config.InitialScenePath = "engine://scenes/m5_humanoid_showcase.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m5_humanoid_showcase.scene.json";
     Config.GameModule = &Module;
 
     runtime::Runtime Engine;
@@ -867,7 +867,7 @@ TEST_CASE(
     CHECK(Scenes.size() >= 4u);
     CHECK(std::ranges::is_sorted(Scenes));
     CHECK(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
-    CHECK(std::ranges::find(Scenes, "engine://scenes/m5_humanoid_showcase.scene.json") != Scenes.end());
+    CHECK(std::ranges::find(Scenes, "engine://scenes/lookdev_day.scene.json") != Scenes.end());
 
     // Inject MoveForward + Sprint + raw KeyI + Digit1 via AgentDispatcher sim.step.
     // Because Module.HandlesCharacterInput() == true, VrmHeroine must NOT receive default move/sprint input.

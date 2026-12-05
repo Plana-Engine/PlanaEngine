@@ -51,7 +51,7 @@ using namespace plana;
     Config.EnableGpuValidation = true;
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/m7_volumetric_beams.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_volumetric_beams.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;

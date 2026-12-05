@@ -29,9 +29,10 @@ try {
         }
     }
 
-    $Scenes = @("lookdev_day", "lookdev_night", "m6_character_closeup")
-    foreach ($SceneName in $Scenes) {
-        $ScenePath = "engine://scenes/$SceneName.scene.json"
+    # The close-up is a test-only scene (tests/scenes/), loaded by its physical path.
+    $Scenes = @("engine://scenes/lookdev_day.scene.json", "engine://scenes/lookdev_night.scene.json",
+        (Join-Path $RepoRoot "tests/scenes/m6_character_closeup.scene.json"))
+    foreach ($ScenePath in $Scenes) {
         Write-Host "[benchmark_m6] Running ${Width}x${Height} Toon + PostFX benchmark ($Frames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
         $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $Frames --warmup-frames $WarmupFrames --inspect
         if ($LASTEXITCODE -ne 0) {

@@ -61,7 +61,8 @@ namespace {
 // tests write a temp copy of an engine scene that declares the third person sample's module. Loaded by its
 // physical path, so no game:// mount is needed when the module is absent.
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
-    nlohmann::json Scene = ReadJsonFile(GetContentDirectory() / "scenes" / "m5_humanoid_showcase.scene.json");
+    nlohmann::json Scene =
+        ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "m5_humanoid_showcase.scene.json");
     Scene["required_game_module"] = "ThirdPersonSample";
     const std::filesystem::path Path =
         plana::test::MakeUniqueTemporaryPath("plana_requires_third_person", ".scene.json");
@@ -485,6 +486,12 @@ TEST_CASE(
     for (const auto& Entry : std::filesystem::directory_iterator(GetContentDirectory() / "scenes")) {
         if (Entry.path().string().ends_with(".scene.json")) {
             ScenePaths.emplace_back("engine://scenes/" + Entry.path().filename().string(), std::string{});
+        }
+    }
+    // Test-only engine scenes (tests/scenes/), loaded by physical path.
+    for (const auto& Entry : std::filesystem::directory_iterator(PLANA_TEST_SCENE_DIR)) {
+        if (Entry.path().string().ends_with(".scene.json")) {
+            ScenePaths.emplace_back(Entry.path().generic_string(), std::string{});
         }
     }
     for (const std::filesystem::path& Descriptor : FindProjectDescriptors()) {

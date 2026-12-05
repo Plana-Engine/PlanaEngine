@@ -806,6 +806,9 @@ TEST_CASE(
             });
         }
     }
+    // Test-only scenes (tests/scenes/, loaded by physical path) are engine scenes: no game module.
+    const std::filesystem::path TestsRoot = std::filesystem::path(PLANA_TEST_SCENE_DIR).parent_path();
+    Roots.push_back({.Root = TestsRoot, .Prefix = TestsRoot.generic_string() + "/"});
 
     // 1. Validate every .scene.json under <root>/scenes/ against registered component schemas.
     plana::u32 CheckedScenes = 0;

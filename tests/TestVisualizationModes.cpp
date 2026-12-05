@@ -110,7 +110,7 @@ TEST_CASE(
     Config.DemoScene = render::DemoSceneKind::WorldScene;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();
-    Config.InitialScenePath = "engine://scenes/m7_local_lights.scene.json";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/m7_local_lights.scene.json";
     Config.Window.Width = 192;
     Config.Window.Height = 128;
 

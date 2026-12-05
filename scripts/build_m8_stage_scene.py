@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the stage timeline showcase scene (m8_stage_timeline) and its procedural test media.
+"""Generates the test-only stage timeline scene (tests/scenes/m8_stage_timeline) and its procedural test media.
 
 A procedural night stage (CC0: only engine primitives) with the VRoid sample heroine at center stage, lit by
 more than 100 local lights: a truss of colored spot lights (the front ones cast shadows, all of them scatter
@@ -447,7 +447,7 @@ def main():
         (json.dumps(rig, indent=2, sort_keys=True) + "\n").encode("utf-8"),
     )
     write_bytes(os.path.join(CONTENT, "audio", "m8_stage_tone.wav"), build_tone())
-    path = os.path.join(CONTENT, "scenes", "m8_stage_timeline.scene.json")
+    path = os.path.join(ROOT, "tests", "scenes", "m8_stage_timeline.scene.json")  # Test-only scene.
     write_canonical(path, build_scene())
     print(f"Wrote {os.path.relpath(path, ROOT)}")
 
