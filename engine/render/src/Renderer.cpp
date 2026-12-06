@@ -613,6 +613,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     HasSelectionOutline = !SelectedDraws.empty();
 
     Impl->ImportPbrResources(F);
+    Impl->AddParticleStepPasses(F);
     Impl->AddCullPasses(F);
     Impl->AddShadowPasses(F);
     Impl->AddReflectionProbeCapturePasses(F);

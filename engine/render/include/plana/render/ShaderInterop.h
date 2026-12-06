@@ -26,6 +26,8 @@ inline constexpr u32 InstanceFlagHasSkinning = 256u;
 inline constexpr u32 InstanceFlagHasMorph = 512u;
 inline constexpr u32 InstanceFlagAlphaBlend = 1024u;
 inline constexpr u32 InstanceFlagHairStencil = 2048u;
+// A mesh particle (written each frame by ParticleSimulate.slang MeshUpdateMain): left out of probe captures.
+inline constexpr u32 InstanceFlagParticle = 4096u;
 inline constexpr u32 InstanceFlagOutline = 8192u;
 inline constexpr u32 InstanceFlagOutlineNormal = 16384u;
 // Bits 15..16 hold the mesh LOD level the renderer picked (MeshLod visualization mode).
@@ -78,7 +80,8 @@ inline constexpr u32 CullFilterSingleSided = 2u;
 inline constexpr u32 CullFilterDoubleSided = 4u;
 inline constexpr u32 CullFilterOutline = 8u;
 inline constexpr u32 CullFilterHairStencil = 16u;
-// Static geometry only (no skinned instances): reflection probe captures leave out characters.
+// Static geometry only (no skinned instances or mesh particles): reflection probe captures leave out characters and
+// particles.
 inline constexpr u32 CullFilterStaticOnly = 32u;
 
 // Slots of the per-frame indirect draw buffer; each culling dispatch fills one slot. The shadow

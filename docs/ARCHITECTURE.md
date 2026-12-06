@@ -172,7 +172,7 @@ flowchart TD
 - **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 완료 / Thin Prepass M17 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다. Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
 - **Visualization mode (뷰포트 분석 모드)** `[완료: 21개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: 엔진 Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다. 모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **룩 데이터 경계**: 전역 Toon 룩·후처리·안개는 `Tuning` 프로필(`"toon"`, `"postprocess"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고릅니다. 카메라 렌즈 상태는 `world::CameraComponent`, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다. 렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
-- **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌 / 서브 이미터·리본 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님). 엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
+- **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님). 엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
 - **단계적 확장 경로 (고밀도 도심 → 대규모 오픈월드)**: GPU-Driven Frustum Culling + Bindless PBR/CSM/IBL(M3, 완료) → Depth/Stencil Prepass + PBR/Toon 하이브리드 캐릭터 패스(M6, 완료) → Clustered Forward+ 다중 광원·볼류메트릭 산란(M7, 완료) → Thin Normal/Roughness Prepass·TOD 캐릭터 라이팅·대기 산란·SSR(M17) → `BC1`~`BC7` VRAM 스트리밍 예산·HLOD(M18) → 날씨 연동 파티클·데칼 VFX(M19).
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
