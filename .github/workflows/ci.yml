@@ -280,6 +280,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      # vcpkg builds the ports with the compiler in CC/CXX. Plana code and its ports must come from the same compiler:
+      # Clang 19 code calling into the GCC-built Jolt crashed in NarrowPhaseQuery::CastShape.
+      CC: clang-19
+      CXX: clang++-19
       WARM_VCPKG: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout repository
@@ -299,16 +303,16 @@ jobs:
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
-      # Only this image's own entries: archives from another image have other compiler hashes and are never used.
+      # Only this image's own Clang 19 entries: archives from another image or compiler have other ABI hashes.
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
-            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
+            vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
       - name: Decide what to run
         id: work
@@ -328,7 +332,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 ninja-build pkg-config curl zip unzip tar \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 gdb ninja-build pkg-config curl zip unzip tar \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
