@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -26,14 +27,6 @@
 namespace {
 
 using namespace plana;
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
 
 [[nodiscard]] const core::FieldDescriptor& VisualizationField() {
     const core::FieldDescriptor* Field = world::EngineTuningParams::DescribeType().FindField("visualization_mode");
@@ -93,7 +86,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
     Config.Window.Width = 192;

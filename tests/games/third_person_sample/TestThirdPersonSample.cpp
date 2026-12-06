@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
@@ -20,14 +21,6 @@
 #include "plana/world/World.h"
 
 namespace {
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
 
 // Holds "forward" and presses jump on every other tick, so a fresh press is always inside the jump buffer when the
 // character lands (a held button is only one press).
@@ -48,7 +41,7 @@ namespace {
     Config.InstanceName = "plana-third-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;

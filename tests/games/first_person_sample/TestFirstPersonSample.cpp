@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
@@ -19,20 +20,12 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-first-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/first_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -26,18 +27,6 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #endif
-
-namespace {
-
-std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
-}  // namespace
 
 TEST_CASE("Cooked pixel sizes: block-compressed and undefined formats have no per-pixel size", "[asset]") {
     using plana::asset::CookedPixelFormat;
@@ -209,7 +198,8 @@ TEST_CASE("Asset binary format preserves extension headers and Content-Addressed
 
 TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly", "[asset][cooker]") {
     plana::test::ScopedTemporaryDirectory Temporary("plana_cooker_test");
-    const std::filesystem::path SourceGltf = GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
+    const std::filesystem::path SourceGltf =
+        plana::test::GetContentDirectory() / "models" / "pbr_test_kit" / "pbr_test_kit.gltf";
     REQUIRE(std::filesystem::exists(SourceGltf));
 
 #if defined(PLANA_HAS_COOKER)
@@ -405,7 +395,8 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
-    const std::filesystem::path Source = GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
+    const std::filesystem::path Source =
+        plana::test::GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
     REQUIRE(std::filesystem::exists(Source));
     CHECK(plana::cooker::IsImageSourceExtension(".PNG"));
     CHECK_FALSE(plana::cooker::IsImageSourceExtension(".gltf"));

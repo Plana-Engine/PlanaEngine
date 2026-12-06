@@ -12,6 +12,7 @@
 #if !defined(PLANA_HEADLESS_ONLY)
 
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
@@ -28,14 +29,6 @@ namespace {
 #define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
 #endif
 
-std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 }  // namespace
 
 TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewport cleanly", "[devtools]") {
@@ -44,7 +37,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
@@ -183,7 +176,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
@@ -257,7 +250,7 @@ TEST_CASE("plana::devtools starts with a glyph font merged into the default UI f
     Config.InstanceName = "plana-devtools-font-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 640;
     Config.Window.Height = 360;
@@ -281,7 +274,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath.clear();
     Config.Window.Width = 320;
     Config.Window.Height = 240;
@@ -313,7 +306,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
     REQUIRE(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
     if (std::filesystem::exists(
-            GetContentDirectory() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json"
+            plana::test::GetContentDirectory() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json"
         )) {
         REQUIRE(std::ranges::find(Scenes, "engine://local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
     }
@@ -367,7 +360,7 @@ plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceN
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 1280;
     Config.Window.Height = 720;
