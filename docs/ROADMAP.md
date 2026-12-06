@@ -261,13 +261,14 @@ flowchart TB
 ---
 
 ## M14: Runtime UI (`plana::ui`)
-**목표**: Stage 3 게임의 **`RmlUi` 런타임 UI(메뉴·HUD·설정)**를 완성
+**목표**: Stage 3 게임의 **`RmlUi` 런타임 UI(메뉴·HUD·설정)**를 완성하고, 게임 UI와 작업 도구가 함께 쓰는 하나의 UI 기반으로 만듭니다.
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
   - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
   - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD)
+  - **작업 도구도 쓰는 기반 (확정)**: `plana::ui`는 DevTools가 나중에 옮겨 올 수 있도록 도구에 필요한 텍스트 입력·긴 스크롤 목록·도킹 패널을 처음부터 지원하게 설계합니다. DevTools는 그때까지 Dear ImGui를 쓰고, 이후 패널을 하나씩 `plana::ui`로 옮겨 게임과 도구가 같은 UI 기반을 씁니다.
   - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
 - **후보 — 착수 시 재검토: 게임패드 마무리 (`plana::platform`, `plana::ui`)**: 게임패드 버튼·스틱·데드존 입력과 패드 연결·해제는 이미 있습니다(`content/config/input_bindings.json`). 남은 것은 마지막으로 쓴 입력 장치에 맞춰 화면의 버튼 안내 아이콘 바꾸기와 진동(럼블)입니다.
 - **완료 조건 (Exit Criteria)**
