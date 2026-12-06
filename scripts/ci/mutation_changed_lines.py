@@ -21,9 +21,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 MIN_SCORE_PERCENT = 60
+MIN_TIMEOUT_SEC = 30.0
+TIMEOUT_FACTOR = 3.0
 MUTATED_ROOTS = ("engine/", "tools/", "games/")
 NOT_MUTATED_ROOTS = ("engine/rhi/", "engine/render/", "tools/devtools/")
 CPP_SUFFIXES = (".cpp", ".h")
@@ -136,6 +139,7 @@ def run(build_directory: Path, base: str) -> int:
     # reads that from an LLVM profile of one plain run of the same tests.
     profile_raw = build_directory / "mull.profraw"
     profile_data = build_directory / "mull.profdata"
+    coverage_started = time.monotonic()
     coverage_run = subprocess.run(
         [str(test_program), *test_arguments],
         cwd=build_directory / "tests",
@@ -144,7 +148,12 @@ def run(build_directory: Path, base: str) -> int:
         text=True,
         check=False,
     )
-    print("Coverage run of the selected tests:", *coverage_run.stdout.splitlines()[-3:], sep="\n  ")
+    coverage_sec = time.monotonic() - coverage_started
+    print(
+        f"Coverage run of the selected tests ({coverage_sec:.1f} s):",
+        *coverage_run.stdout.splitlines()[-3:],
+        sep="\n  ",
+    )
     if coverage_run.returncode != 0:
         print(coverage_run.stdout, coverage_run.stderr, sep="\n", file=sys.stderr)
         if shutil.which("gdb"):
@@ -172,6 +181,10 @@ def run(build_directory: Path, base: str) -> int:
         "--mutation-score-threshold",
         str(MIN_SCORE_PERCENT),
         "--no-test-output",
+        # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
+        # tests hang still times out, at a few times the plain run.
+        "--timeout",
+        str(int(max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec) * 1000)),
         str(test_program),
         "--",
         *test_arguments,
@@ -188,7 +201,9 @@ def run(build_directory: Path, base: str) -> int:
         f"## Mutation testing (minimum score {MIN_SCORE_PERCENT}%)\n"
         f"Mutated: {', '.join(files)}\n\nTests: {', '.join(test_files)}\n\n```\n" + "\n".join(report[-80:]) + "\n```"
     )
-    if result.returncode != 0:
+    if result.returncode != 0 and "Mutation score" not in result.stdout:
+        print("error: mull-runner stopped before scoring the mutants (see its output above)", file=sys.stderr)
+    elif result.returncode != 0:
         print(
             f"error: the tests notice fewer than {MIN_SCORE_PERCENT}% of the mutants on the changed lines. Each "
             "survivor above is a changed line whose behavior no test checks: add a test that fails when it changes.",
