@@ -22,6 +22,7 @@ foreach(header IN LISTS headers)
     endif()
 endforeach()
 
-file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/magic_enumConfig.cmake" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}")
+# find_package(magic_enum) looks in share/magic_enum (the package name), not share/magic-enum (the port name).
+file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/magic_enumConfig.cmake" DESTINATION "${CURRENT_PACKAGES_DIR}/share/magic_enum")
 file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/usage" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}")
 vcpkg_install_copyright(FILE_LIST "${SOURCE_PATH}/LICENSE")
