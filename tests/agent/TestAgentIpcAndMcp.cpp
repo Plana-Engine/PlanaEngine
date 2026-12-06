@@ -1619,6 +1619,28 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Motion->LinearVelocity.x == 1.0f);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
+        // Destroying a parent takes its child along, and undo brings both back with the link intact.
+        const plana::world::EntityId PostChild = LiveWorld.CreateEntity("PostLamp");
+        LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild).ParentUuid =
+            LiveWorld.GetUuid(RestoredPost);
+        const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
+        Journal.BeginTurn(Fixture.Engine);
+        const nlohmann::json DestroyResult = Invoke("entity.patch", {{"name", "Post"}, {"destroy", true}});
+        CHECK(Journal.EndTurn());
+        CHECK(
+            DestroyResult["destroyed_uuids"] ==
+            nlohmann::json{"018f3a10-0000-4000-8000-0000000000c2", PostChildUuid.ToString()}
+        );
+        REQUIRE_FALSE(LiveWorld.FindEntityByUuid(PostChildUuid).IsValid());
+        CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+        const plana::world::EntityId RestoredChild = LiveWorld.FindEntityByUuid(PostChildUuid);
+        REQUIRE(RestoredChild.IsValid());
+        CHECK(
+            LiveWorld.TryGet<plana::world::TransformComponent>(RestoredChild)->ParentUuid ==
+            LiveWorld.GetUuid(Find("Post"))
+        );
+        CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+
         // A turn that only looks changes nothing and is not kept.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke("world.query", nlohmann::json::object());

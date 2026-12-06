@@ -6,6 +6,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
@@ -20,15 +21,7 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-audio-clock-test";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
-    Config.EnableHotReload = false;
-    return Config;
+    return plana::test::MakeHeadlessConfig("plana-audio-clock-test");
 }
 
 [[nodiscard]] u64 ClockFrames(runtime::Runtime& Engine) {

@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "TestSimulationFingerprint.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
@@ -59,17 +60,8 @@ struct CaptureCase {
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-capture-determinism";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = std::string(ScenePath);
-    Config.Window.Width = 160;
-    Config.Window.Height = 120;
-    Config.FixedTimestepSec = 1.0 / 60.0;
+    runtime::RuntimeConfig Config = plana::test::MakeGpuSceneConfig("plana-capture-determinism", ScenePath, 160, 120);
     Config.RandomSeed = 0x504C414E415F4D37ULL;
-    Config.DeterministicClock = true;
     Config.WorkerThreads = 4;
     Config.EnableHotReload = false;
     Config.GameModule = Module;
