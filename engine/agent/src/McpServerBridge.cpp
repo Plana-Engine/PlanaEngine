@@ -75,16 +75,9 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
 
             // Every header line is checked: a frame without exactly one well-formed Content-Length is refused.
             const auto TryParseContentLengthLine = [&](std::string_view HeaderText) -> bool {
-                switch (ParseContentLengthHeader(HeaderText, ContentLength)) {
-                    case ContentLengthHeader::NotContentLength:
-                        return true;
-                    case ContentLengthHeader::Valid:
-                        ++ContentLengthCount;
-                        return true;
-                    case ContentLengthHeader::Invalid:
-                        return false;
-                }
-                return false;
+                const ContentLengthHeader Header = ParseContentLengthHeader(HeaderText, ContentLength);
+                ContentLengthCount += (Header == ContentLengthHeader::Valid) ? 1u : 0u;
+                return Header != ContentLengthHeader::Invalid;
             };
 
             if (!TryParseContentLengthLine(Line)) {

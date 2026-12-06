@@ -224,3 +224,54 @@ TEST_CASE("JobSystem Shutdown racing Dispatch and DispatchBatch runs or rejects 
         }
     }
 }
+
+TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no job counted", "[core][jobs]") {
+    std::atomic<plana::u32> Reports{0};
+    plana::core::SetAssertionHandler([&Reports](const plana::core::AssertionInfo&) {
+        Reports.fetch_add(1u, std::memory_order_relaxed);
+        return plana::core::AssertionAction::Ignore;
+    });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
+    });
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    std::atomic<bool> ReleaseBlocker{false};
+    const plana::core::JobHandle Blocker = Jobs.Dispatch([&ReleaseBlocker]() {
+        while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    // Shutdown stops accepting jobs, then waits for the blocker with the workers still running.
+    std::thread ShutdownThread([&Jobs]() {
+        Jobs.Shutdown();
+    });
+
+    std::atomic<plana::u32> RanJobs{0};
+    std::vector<plana::core::JobHandle> Accepted;
+    while (true) {
+        const plana::core::JobHandle Single = Jobs.Dispatch([&RanJobs]() {
+            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+        });
+        const plana::core::JobHandle Batch = Jobs.DispatchBatch(3, [&RanJobs](plana::u32) {
+            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+        });
+        if (!Single.IsValid() && !Batch.IsValid()) {
+            break;
+        }
+        Accepted.push_back(Single);
+        Accepted.push_back(Batch);
+        std::this_thread::yield();
+    }
+    CHECK(Reports.load() >= 2u);
+    CHECK(Jobs.Inspect()["in_flight_jobs"].get<plana::u64>() >= 1u);
+
+    ReleaseBlocker.store(true, std::memory_order_release);
+    ShutdownThread.join();
+    CHECK(Blocker.IsComplete());
+    for (const plana::core::JobHandle& Handle : Accepted) {
+        CHECK(Handle.IsComplete());
+    }
+    CHECK_FALSE(Jobs.IsInitialized());
+}

@@ -117,11 +117,7 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
         "JobSystem::Dispatch called before Initialize() or during Shutdown()"
     );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (!Job || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
-        return JobHandle{};
-    }
-
-    if (!TryReserveInFlight(1)) {
+    if (!Job || Count == 0 || !TryReserveInFlight(1)) {
         return JobHandle{};
     }
 
@@ -159,11 +155,7 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
         "JobSystem::DispatchBatch called before Initialize() or during Shutdown()"
     );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (JobCount == 0 || !JobBody || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
-        return JobHandle{};
-    }
-
-    if (!TryReserveInFlight(JobCount)) {
+    if (JobCount == 0 || !JobBody || Count == 0 || !TryReserveInFlight(JobCount)) {
         return JobHandle{};
     }
 

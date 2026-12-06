@@ -263,6 +263,68 @@ TEST_CASE("JSON-RPC Content-Length headers match any letter case and refuse trai
     CHECK(ParseContentLengthHeader("Content-Length: 67108864", Length) == ContentLengthHeader::Valid);
 }
 
+TEST_CASE("JSON-RPC message extraction splits header frames and lines and drops bad headers", "[agent][ipc]") {
+    using plana::agent::ExtractJsonRpcMessage;
+    std::string Payload;
+    bool UsedHeaders = false;
+
+    std::string Buffer = "\r\ncontent-length: 4\r\nContent-Type: x\r\n\r\n{}{}{\"a\":1}\nrest";
+    REQUIRE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Payload == "{}{}");
+    CHECK(UsedHeaders);
+    REQUIRE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Payload == R"({"a":1})");
+    CHECK_FALSE(UsedHeaders);
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Buffer == "rest");
+
+    Buffer = "Content-Length: 10";
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    Buffer = "Content-Length: 10\r\n\r\n{}";
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Buffer.size() == 24u);
+
+    for (const std::string_view BadHeaders :
+         {"Content-Length: 10abc\r\n\r\n",
+          "Content-Type: x\r\n\r\n",
+          "Content-Length: 2\r\ncontent-length: 2\r\n\r\n"}) {
+        INFO(BadHeaders);
+        Buffer = std::string(BadHeaders) + "{}";
+        CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+        CHECK(Buffer == "{}");
+    }
+}
+
+TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number", "[agent][mcp]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
+    plana::agent::McpServerBridge Bridge(Dispatcher);
+    const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
+    std::istringstream Input("CONTENT-TYPE: x\r\nContent-Length: 10abc\r\n\r\n" + PingBody);
+    std::ostringstream Output;
+    (void)Bridge.RunStreamLoop(Input, Output);
+    CHECK(Output.str().find(R"("id":4)") == std::string::npos);
+
+    // JSON-RPC text requests: parse errors, empty batches and batches answer on one line.
+    const nlohmann::json ParseError = nlohmann::json::parse(Dispatcher.ExecuteRequestText("{not json"));
+    CHECK(ParseError["error"]["code"] == -32700);
+    const nlohmann::json EmptyBatch = nlohmann::json::parse(Dispatcher.ExecuteRequestText("[]"));
+    CHECK(EmptyBatch["error"]["code"] == -32600);
+    const std::string BatchText = Dispatcher.ExecuteRequestText(
+        R"([{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}])"
+    );
+    CHECK(BatchText.find('\n') == std::string::npos);
+    CHECK(nlohmann::json::parse(BatchText).size() == 2u);
+
+    EngineRuntime.Shutdown();
+}
+
 TEST_CASE(
     "AI Agent populates empty scene, moves camera, steps, and captures "
     "verified PNG via MCP",

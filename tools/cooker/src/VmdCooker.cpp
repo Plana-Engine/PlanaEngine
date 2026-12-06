@@ -485,9 +485,6 @@ struct ModelBinding {
 
 // True when Object has Key with a value that is not a string (a missing key is fine).
 [[nodiscard]] bool HasNonStringField(const nlohmann::json& Object, std::string_view Key) {
-    if (!Object.is_object()) {
-        return false;
-    }
     const auto It = Object.find(Key);
     return It != Object.end() && !It->is_string();
 }

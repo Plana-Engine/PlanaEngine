@@ -470,7 +470,7 @@ TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the ent
         std::string_view Expected;
         void (*Break)(nlohmann::json& Gltf);
     };
-    const std::array<BrokenCase, 7> Cases{{
+    const std::array<BrokenCase, 8> Cases{{
         {.Expected = "translation",
          .Break =
              [](nlohmann::json& Gltf) {
@@ -495,6 +495,11 @@ TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the ent
          .Break =
              [](nlohmann::json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"", 0.25}};
+             }},
+        {.Expected = "must be an object",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = 5;
              }},
         {.Expected = "finite",
          .Break =

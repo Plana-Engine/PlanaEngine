@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "plana/core/Types.h"
@@ -22,5 +23,10 @@ enum class ContentLengthHeader : u8 {
 
 // Reads one header line (without its line ending). Spaces and tabs around the number are allowed.
 [[nodiscard]] ContentLengthHeader ParseContentLengthHeader(std::string_view Line, usize& OutLength) noexcept;
+
+// Takes the next message off the front of Buffer: a Content-Length framed one (OutUsedHeaders = true) or one
+// newline-terminated JSON line. Returns false while the message is incomplete. A header block without exactly one
+// valid Content-Length is dropped from Buffer and also returns false.
+[[nodiscard]] bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders);
 
 }  // namespace plana::agent

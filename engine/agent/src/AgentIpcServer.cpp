@@ -82,71 +82,6 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     return true;
 }
 
-// Reads either a Content-Length framed message OR a newline-delimited JSON message from Buffer.
-bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders) {
-    // Strip leading CR/LF keep-alive whitespace before message start.
-    while (!Buffer.empty() && (Buffer.front() == '\r' || Buffer.front() == '\n')) {
-        Buffer.erase(Buffer.begin());
-    }
-    if (Buffer.empty()) {
-        return false;
-    }
-
-    if (IsJsonRpcFramingHeader(Buffer)) {
-        const usize HeaderEnd = Buffer.find("\r\n\r\n");
-        if (HeaderEnd == std::string::npos) {
-            return false;
-        }
-        // Every header line is checked: a frame without exactly one well-formed Content-Length is dropped.
-        std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
-        usize ContentLength = 0;
-        usize ContentLengthCount = 0;
-        bool HeadersValid = true;
-        while (HeadersValid && !HeaderBlock.empty()) {
-            const usize LineEnd = HeaderBlock.find("\r\n");
-            const std::string_view Line = HeaderBlock.substr(0, LineEnd);
-            HeaderBlock = (LineEnd == std::string_view::npos) ? std::string_view{} : HeaderBlock.substr(LineEnd + 2);
-            switch (ParseContentLengthHeader(Line, ContentLength)) {
-                case ContentLengthHeader::NotContentLength:
-                    break;
-                case ContentLengthHeader::Valid:
-                    ++ContentLengthCount;
-                    break;
-                case ContentLengthHeader::Invalid:
-                    HeadersValid = false;
-                    break;
-            }
-        }
-        if (!HeadersValid || ContentLengthCount != 1) {
-            Buffer.erase(0, HeaderEnd + 4);
-            return false;
-        }
-
-        const usize TotalFrameLength = HeaderEnd + 4 + ContentLength;
-        if (Buffer.size() < TotalFrameLength) {
-            return false;
-        }
-
-        OutPayload = Buffer.substr(HeaderEnd + 4, ContentLength);
-        OutUsedHeaders = true;
-        Buffer.erase(0, TotalFrameLength);
-        return true;
-    }
-
-    const usize NewlinePosition = Buffer.find('\n');
-    if (NewlinePosition == std::string::npos) {
-        return false;
-    }
-
-    OutPayload = Buffer.substr(0, NewlinePosition);
-    if (!OutPayload.empty() && OutPayload.back() == '\r') {
-        OutPayload.pop_back();
-    }
-    OutUsedHeaders = false;
-    Buffer.erase(0, NewlinePosition + 1);
-    return !OutPayload.empty();
-}
-
 constexpr int RpcAuthError = -32001;
 
 std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
@@ -269,7 +204,7 @@ struct AgentIpcServer::ImplState {
             std::string Payload;
             bool UsedHeaders = false;
             bool CloseConnection = false;
-            while (ExtractNextFramedMessage(ReceiveBuffer, Payload, UsedHeaders)) {
+            while (ExtractJsonRpcMessage(ReceiveBuffer, Payload, UsedHeaders)) {
                 if (!Authenticated) {
                     std::string AuthResponse;
                     const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, AuthResponse);
