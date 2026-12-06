@@ -81,11 +81,11 @@ def format_float(value: float) -> str:
     out = "-" if negative else ""
     if MIN_FIXED_EXPONENT <= exponent <= MAX_FIXED_EXPONENT:
         if exponent >= 0:
-            int_len = exponent + 1
-            if len(digits) <= int_len:
-                out += digits + "0" * (int_len - len(digits)) + ".0"
+            integer_length = exponent + 1
+            if len(digits) <= integer_length:
+                out += digits + "0" * (integer_length - len(digits)) + ".0"
             else:
-                out += digits[:int_len] + "." + digits[int_len:]
+                out += digits[:integer_length] + "." + digits[integer_length:]
         else:
             out += "0." + "0" * (-exponent - 1) + digits
     else:

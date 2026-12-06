@@ -80,7 +80,8 @@ endif()
 # the ones every engine programmer reads the same way (Min, Max, Id, Uuid, Uv, Rgb, Gpu, Cpu, Fps, Ptr, Ref, Info,
 # Params, Impl, Ui, Lod, Ik, Hdr, Lut, file formats) and the unit suffixes of the same rule (Sec, Ms, Deg, M, Mps...).
 # Each entry is "<abbreviation>|<write this instead>". Only PascalCase identifiers are checked (lower-case tokens are
-# third-party or JSON keys).
+# third-party or JSON keys). scripts/check_python_names.py reads this list and EXTERNAL_NAMES from this file and applies
+# them to the names Python files define, word by word (`foo_idx`); keep both lists as `set(<NAME>` ... `)` blocks.
 set(BANNED_ABBREVIATIONS
     "Abs|Absolute"
     "Acc|Accessor or Accumulator"

@@ -21,8 +21,8 @@ import unittest
 import zlib
 
 sys.dont_write_bytecode = True
-SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
-sys.path.insert(0, os.path.abspath(SCRIPTS_DIR))
+SCRIPTS_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
+sys.path.insert(0, os.path.abspath(SCRIPTS_DIRECTORY))
 import bmp_tga_to_png  # noqa: E402
 import convert_pmx_to_gltf  # noqa: E402
 from pmx_reader import read_pmx  # noqa: E402
@@ -34,8 +34,8 @@ class PmxWriter:
     def __init__(self):
         self.data = bytearray()
 
-    def pack(self, fmt, *values):
-        self.data += struct.pack("<" + fmt, *values)
+    def pack(self, struct_format, *values):
+        self.data += struct.pack("<" + struct_format, *values)
 
     def text(self, value):
         raw = value.encode("utf-16-le")
@@ -45,7 +45,7 @@ class PmxWriter:
     def index(self, value):
         self.pack("i", value)
 
-    def vec(self, values):
+    def vector(self, values):
         self.pack(f"{len(values)}f", *values)
 
 
@@ -126,9 +126,9 @@ def write_test_pmx(path):
     vertices = [((0, 10, 0), 1), ((1, 5, 0), 3), ((-1, 5, 0), 6), ((0, 12, 0), 1)]
     w.pack("i", len(vertices))
     for position, bone in vertices:
-        w.vec(position)
-        w.vec((0, 0, -1))
-        w.vec((0.5, 0.5))
+        w.vector(position)
+        w.vector((0, 0, -1))
+        w.vector((0.5, 0.5))
         w.pack("B", 0)
         w.index(bone)
         w.pack("f", 1.0)
@@ -140,12 +140,12 @@ def write_test_pmx(path):
     w.pack("i", 1)
     w.text("体")
     w.text("body")
-    w.vec((0.8, 0.8, 0.8, 1.0))
-    w.vec((0, 0, 0))
+    w.vector((0.8, 0.8, 0.8, 1.0))
+    w.vector((0, 0, 0))
     w.pack("f", 5.0)
-    w.vec((0.5, 0.5, 0.5))
+    w.vector((0.5, 0.5, 0.5))
     w.pack("B", 0x10)
-    w.vec((0, 0, 0, 1))
+    w.vector((0, 0, 0, 1))
     w.pack("f", 1.0)
     w.index(-1)
     w.index(-1)
@@ -159,11 +159,11 @@ def write_test_pmx(path):
     for name, position, parent, layer, flags, extra in BONES:
         w.text(name)
         w.text("")
-        w.vec(position)
+        w.vector(position)
         w.index(parent)
         w.pack("i", layer)
         w.pack("H", flags)
-        w.vec((0, 0, 0))  # tail offset (flag 0x0001 clear)
+        w.vector((0, 0, 0))  # tail offset (flag 0x0001 clear)
         if "append" in extra:
             w.index(extra["append"][0])
             w.pack("f", extra["append"][1])
@@ -177,8 +177,8 @@ def write_test_pmx(path):
                 w.index(link)
                 w.pack("B", 1 if limits else 0)
                 if limits:
-                    w.vec(limits[0])
-                    w.vec(limits[1])
+                    w.vector(limits[0])
+                    w.vector(limits[1])
 
     w.pack("i", len(MORPHS))
     for name, panel, kind, payload in MORPHS:
@@ -190,18 +190,18 @@ def write_test_pmx(path):
         for item in payload:
             if kind == 1:
                 w.index(item[0])
-                w.vec(item[1])
+                w.vector(item[1])
             elif kind in (0, 9):
                 w.index(item[0])
                 w.pack("f", item[1])
             elif kind == 2:
                 w.index(item[0])
-                w.vec(item[1])
-                w.vec(item[2])
+                w.vector(item[1])
+                w.vector(item[2])
             elif kind == 8:
                 w.index(item[0])
                 w.pack("B", item[1])
-                w.vec([0.25] * 28)
+                w.vector([0.25] * 28)
 
     w.pack("i", 1)  # display frames
     w.text("Root")
@@ -221,10 +221,10 @@ def write_test_pmx(path):
         w.pack("B", group)
         w.pack("H", mask)
         w.pack("B", shape)
-        w.vec(size)
-        w.vec(position)
-        w.vec(rotation)
-        w.vec((1.0, 0.5, 0.5, 0.0, 0.5))
+        w.vector(size)
+        w.vector(position)
+        w.vector(rotation)
+        w.vector((1.0, 0.5, 0.5, 0.0, 0.5))
         w.pack("B", mode)
 
     w.pack("i", len(JOINTS))
@@ -235,7 +235,7 @@ def write_test_pmx(path):
         w.index(rigid_a)
         w.index(rigid_b)
         for vector in vectors:
-            w.vec(vector)
+            w.vector(vector)
 
     with open(path, "wb") as handle:
         handle.write(bytes(w.data))
@@ -248,29 +248,29 @@ def close(a, b, tolerance=1e-5):
 class PmxRoundTripTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory()
-        cls.pmx_path = os.path.join(cls.temp.name, "test.pmx")
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        cls.pmx_path = os.path.join(cls.temporary_directory.name, "test.pmx")
         write_test_pmx(cls.pmx_path)
         cls.model = read_pmx(cls.pmx_path)
-        cls.out_dir = os.path.join(cls.temp.name, "converted")
+        cls.output_directory = os.path.join(cls.temporary_directory.name, "converted")
         # The log names Japanese materials, which a non-UTF-8 test console (cp949) cannot print.
         with contextlib.redirect_stdout(io.StringIO()):
-            convert_pmx_to_gltf.convert(cls.pmx_path, cls.out_dir, "test_model", set())
-        with open(os.path.join(cls.out_dir, "test_model.gltf"), encoding="utf-8") as handle:
+            convert_pmx_to_gltf.convert(cls.pmx_path, cls.output_directory, "test_model", set())
+        with open(os.path.join(cls.output_directory, "test_model.gltf"), encoding="utf-8") as handle:
             cls.gltf = json.load(handle)
-        with open(os.path.join(cls.out_dir, "test_model.cook.json"), encoding="utf-8") as handle:
+        with open(os.path.join(cls.output_directory, "test_model.cook.json"), encoding="utf-8") as handle:
             cls.sidecar = json.load(handle)
         cls.rig = cls.gltf["extras"]["mmd"]
 
     @classmethod
     def tearDownClass(cls):
-        cls.temp.cleanup()
+        cls.temporary_directory.cleanup()
 
     def test_command_line_runs_in_a_non_utf8_code_page(self):
         # Korean Windows pipes stdout as cp949, which has no code point for some Japanese material names.
         environment = dict(os.environ, PYTHONIOENCODING="cp949", PYTHONUTF8="0")
-        out_dir = os.path.join(self.temp.name, "converted_cp949")
-        script = os.path.join(SCRIPTS_DIR, "convert_pmx_to_gltf.py")
+        output_directory = os.path.join(self.temporary_directory.name, "converted_cp949")
+        script = os.path.join(SCRIPTS_DIRECTORY, "convert_pmx_to_gltf.py")
         arguments = [
             sys.executable,
             "-B",
@@ -278,13 +278,13 @@ class PmxRoundTripTest(unittest.TestCase):
             "--input",
             self.pmx_path,
             "--output",
-            out_dir,
+            output_directory,
             "--name",
             "test_model",
         ]
         result = subprocess.run(arguments, env=environment, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr.decode("cp949", errors="replace"))
-        self.assertTrue(os.path.isfile(os.path.join(out_dir, "test_model.gltf")))
+        self.assertTrue(os.path.isfile(os.path.join(output_directory, "test_model.gltf")))
 
     def test_reader_parses_every_section(self):
         model = self.model
@@ -393,16 +393,17 @@ class PmxRoundTripTest(unittest.TestCase):
         self.assertTrue(self.sidecar["outline_normals"])
 
     def test_dynamic_rigid_bodies_become_spring_chains(self):
-        spring_ext = self.gltf["extensions"]["VRMC_springBone"]
+        spring_extension = self.gltf["extensions"]["VRMC_springBone"]
         self.assertEqual(self.gltf["extensionsUsed"], ["VRMC_springBone"])
         # 頭 (kinematic sphere on 腰) is the only collider: offset is the body center in 腰's node space.
         self.assertEqual(
-            spring_ext["colliders"], [{"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}]
+            spring_extension["colliders"],
+            [{"node": 2, "shape": {"sphere": {"offset": [0.0, 0.16, 0.0], "radius": 0.08}}}],
         )
-        self.assertEqual(spring_ext["colliderGroups"], [{"name": "mmd_group_0", "colliders": [0]}])
+        self.assertEqual(spring_extension["colliderGroups"], [{"name": "mmd_group_0", "colliders": [0]}])
         # 腰 (髪1) -> 左足 (髪2) -> 左ひざ (first child, tail only).
-        self.assertEqual(len(spring_ext["springs"]), 1)
-        spring = spring_ext["springs"][0]
+        self.assertEqual(len(spring_extension["springs"]), 1)
+        spring = spring_extension["springs"][0]
         self.assertEqual([joint["node"] for joint in spring["joints"]], [2, 3, 4])
         # The chain root body (mask 0xFFFB) collides with every group but its own, so the head group is attached.
         self.assertEqual(spring["colliderGroups"], [0])
@@ -453,14 +454,14 @@ class RigidSpringTest(unittest.TestCase):
             make_body(3, 0, 0, (2.0, 0, 0), (0, 6.5, 0.5), group=1),  # hip sphere containing the hair tip
             make_body(1, 1, 2, (0.2, 1.0, 0), (0, 8, 1), group=2),
         ]
-        ext = self.build(bones, bodies)
-        self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
+        extension = self.build(bones, bodies)
+        self.assertEqual([group["name"] for group in extension["colliderGroups"]], ["mmd_group_0", "mmd_group_1"])
         # The hip group keeps colliding although it contains the hair tip: the solver allows the bind-pose overlap.
-        self.assertEqual(ext["springs"][0]["colliderGroups"], [0, 1])
+        self.assertEqual(extension["springs"][0]["colliderGroups"], [0, 1])
         # No PMX joint: unlimited swing, minimum stiffness.
-        self.assertNotIn("extras", ext["springs"][0]["joints"][0])
-        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["stiffness"], 0.5)
-        self.assertAlmostEqual(ext["springs"][0]["joints"][0]["dragForce"], 0.65)
+        self.assertNotIn("extras", extension["springs"][0]["joints"][0])
+        self.assertAlmostEqual(extension["springs"][0]["joints"][0]["stiffness"], 0.5)
+        self.assertAlmostEqual(extension["springs"][0]["joints"][0]["dragForce"], 0.65)
 
     def test_link_side_strands_ties_named_neighbor_chains(self):
         # Hips with two skirt strands and a coat strand; sideways joints tie skirt-skirt and skirt-coat.
@@ -480,12 +481,12 @@ class RigidSpringTest(unittest.TestCase):
             )
             for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3))
         ]
-        ext = self.build(bones, bodies, joints)
+        extension = self.build(bones, bodies, joints)
         model = types.SimpleNamespace(bones=bones, rigid_bodies=bodies, joints=joints)
-        convert_pmx_to_gltf.link_side_strands(model, [index + 1 for index in range(len(bones))], ext, "Q_")
+        convert_pmx_to_gltf.link_side_strands(model, [index + 1 for index in range(len(bones))], extension, "Q_")
         sides = {
             joint["node"]: joint.get("extras", {}).get("plana", {}).get("sideJoints")
-            for spring in ext["springs"]
+            for spring in extension["springs"]
             for joint in spring["joints"]
         }
         self.assertEqual((sides[2], sides[4], sides[6]), ([4], [2], None))
@@ -499,12 +500,12 @@ class RigidSpringTest(unittest.TestCase):
             make_body(0, 0, 1, (0.25, 0.25, 3.0), (0, 1, 0)),
             make_body(1, 1, 0, (0.3, 0, 0), (5, -1, 0), group=1),
         ]
-        ext = self.build(bones, bodies)
-        capsule = ext["colliders"][0]["shape"]["capsule"]
+        extension = self.build(bones, bodies)
+        capsule = extension["colliders"][0]["shape"]["capsule"]
         self.assertTrue(close(capsule["offset"], [0.0, 0.0, 0.0]))
         self.assertTrue(close(capsule["tail"], [0.32, 0.0, 0.0]))
         self.assertAlmostEqual(capsule["radius"], 0.04)
-        box = ext["colliders"][1]["shape"]["capsule"]
+        box = extension["colliders"][1]["shape"]["capsule"]
         # Z is mirrored: the PMX -Z end becomes the glTF +Z end.
         self.assertTrue(close(box["offset"], [0.0, 0.08, 0.22]))
         self.assertTrue(close(box["tail"], [0.0, 0.08, -0.22]))
@@ -519,8 +520,8 @@ class RigidSpringTest(unittest.TestCase):
         free = types.SimpleNamespace(
             rigid_a=1, rigid_b=2, rotation_min=(-4, 0, 0), rotation_max=(4, 0, 0), spring_rotation=(0, 0, 0)
         )
-        ext = self.build(bones, bodies, [locked, free])
-        joints = ext["springs"][0]["joints"]
+        extension = self.build(bones, bodies, [locked, free])
+        joints = extension["springs"][0]["joints"]
         # A joint with no rotation range flexes a little like Bullet's soft constraint: small cone, no gravity.
         self.assertAlmostEqual(joints[0]["extras"]["plana"]["maxAngle"], math.radians(6.0), places=5)
         self.assertAlmostEqual(joints[0]["stiffness"], 1.0)
@@ -553,10 +554,10 @@ class RigidSpringTest(unittest.TestCase):
         free = types.SimpleNamespace(
             rigid_a=0, rigid_b=2, rotation_min=(-1, 0, 0), rotation_max=(1, 0, 0), spring_rotation=(0, 0, 0)
         )
-        ext = self.build(bones, bodies, [locked, free])
-        self.assertEqual([group["name"] for group in ext["colliderGroups"]], ["mmd_group_0", "mmd_group_4"])
-        self.assertEqual(ext["colliders"][1]["node"], 2)  # the coat body, on its own bone
-        coat, skirt = ext["springs"]
+        extension = self.build(bones, bodies, [locked, free])
+        self.assertEqual([group["name"] for group in extension["colliderGroups"]], ["mmd_group_0", "mmd_group_4"])
+        self.assertEqual(extension["colliders"][1]["node"], 2)  # the coat body, on its own bone
+        coat, skirt = extension["springs"]
         self.assertEqual(coat["colliderGroups"], [0])  # the coat's mask leaves out its own group
         self.assertEqual(skirt["colliderGroups"], [0, 1])  # the skirt is held under the coat
 
@@ -566,9 +567,9 @@ class RigidSpringTest(unittest.TestCase):
             make_bone("Ext_Hair1", 0, (0, 9, 1)),
             make_bone("Ext_Hair2", 1, (0, 8, 1)),
         ]
-        ext = self.build(bones, [make_body(0, 0)])
-        self.assertEqual(len(ext["springs"]), 1)
-        self.assertEqual([joint["node"] for joint in ext["springs"][0]["joints"]], [2, 3])
+        extension = self.build(bones, [make_body(0, 0)])
+        self.assertEqual(len(extension["springs"]), 1)
+        self.assertEqual([joint["node"] for joint in extension["springs"][0]["joints"]], [2, 3])
         self.assertIsNone(self.build(bones[:1], []))
 
 
@@ -671,11 +672,11 @@ class SourceConventionTest(unittest.TestCase):
     (tests/cooker/TestSourceConventions.cpp uses the same numbers; AGENTS.md rule `source-conventions`)."""
 
     def test_positions_scale_to_meters_and_mirror_z(self):
-        for got, want in zip(convert_pmx_to_gltf.to_gltf_vec((1.0, 2.0, 3.0)), (0.08, 0.16, -0.24), strict=True):
+        for got, want in zip(convert_pmx_to_gltf.to_gltf_vector((1.0, 2.0, 3.0)), (0.08, 0.16, -0.24), strict=True):
             self.assertAlmostEqual(got, want, places=6)
 
     def test_model_front_moves_to_positive_z(self):
-        nose = convert_pmx_to_gltf.to_gltf_vec((0.0, 20.0, -1.0))
+        nose = convert_pmx_to_gltf.to_gltf_vector((0.0, 20.0, -1.0))
         self.assertGreater(nose[2], 0.0)
 
     def test_rotations_negate_x_and_y(self):

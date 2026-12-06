@@ -32,13 +32,13 @@ REQUIRED_FILES = {
 }
 
 
-def ensure_raw_files(cache_dir: pathlib.Path) -> None:
-    cache_dir.mkdir(parents=True, exist_ok=True)
+def ensure_raw_files(cache_directory: pathlib.Path) -> None:
+    cache_directory.mkdir(parents=True, exist_ok=True)
     for filename, url in REQUIRED_FILES.items():
-        dest = cache_dir / filename
-        if not dest.exists():
+        destination = cache_directory / filename
+        if not destination.exists():
             print(f"[mpfb2] Downloading {filename}...")
-            urllib.request.urlretrieve(url, dest)
+            urllib.request.urlretrieve(url, destination)
 
 
 def load_target_gz(path: pathlib.Path, scale: float = 1.0) -> dict[int, tuple[float, float, float]]:
@@ -75,18 +75,18 @@ def v_dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def v_len(a):
+def v_length(a):
     return math.sqrt(max(0.0, v_dot(a, a)))
 
 
-def v_norm(a):
-    length = v_len(a)
+def v_normalize(a):
+    length = v_length(a)
     if length < 1e-9:
         return [0.0, 1.0, 0.0]
     return [a[0] / length, a[1] / length, a[2] / length]
 
 
-def quat_norm(q):
+def quat_normalize(q):
     ln = math.sqrt(max(1e-18, q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]))
     return [q[0] / ln, q[1] / ln, q[2] / ln, q[3] / ln]
 
@@ -120,14 +120,14 @@ def mat3_to_quat_xyzw(col0, col1, col2):
         qx = (m02 + m20) / s
         qy = (m12 + m21) / s
         qz = 0.25 * s
-    return quat_norm([qx, qy, qz, qw])
+    return quat_normalize([qx, qy, qz, qw])
 
 
 def quat_conj(q):
     return [-q[0], -q[1], -q[2], q[3]]
 
 
-def quat_mul(a, b):
+def quat_multiply(a, b):
     ax, ay, az, aw = a
     bx, by, bz, bw = b
     return [
@@ -139,7 +139,7 @@ def quat_mul(a, b):
 
 
 def quat_axis_angle(axis, angle_rad: float):
-    u = v_norm(axis)
+    u = v_normalize(axis)
     half = 0.5 * angle_rad
     s = math.sin(half)
     c = math.cos(half)
@@ -150,7 +150,7 @@ def quat_euler_xyz(rx: float, ry: float, rz: float):
     qx = quat_axis_angle([1.0, 0.0, 0.0], rx)
     qy = quat_axis_angle([0.0, 1.0, 0.0], ry)
     qz = quat_axis_angle([0.0, 0.0, 1.0], rz)
-    return quat_mul(quat_mul(qy, qx), qz)
+    return quat_multiply(quat_multiply(qy, qx), qz)
 
 
 def shortest_arc_quat(from_u, to_u):
@@ -158,30 +158,30 @@ def shortest_arc_quat(from_u, to_u):
     if cos_t > 0.99995:
         return [0.0, 0.0, 0.0, 1.0]
     if cos_t < -0.99995:
-        ortho = v_cross([0.0, 0.0, 1.0], from_u)
-        if v_dot(ortho, ortho) < 1e-6:
-            ortho = v_cross([0.0, 1.0, 0.0], from_u)
-        ortho = v_norm(ortho)
-        return [ortho[0], ortho[1], ortho[2], 0.0]
+        orthogonal = v_cross([0.0, 0.0, 1.0], from_u)
+        if v_dot(orthogonal, orthogonal) < 1e-6:
+            orthogonal = v_cross([0.0, 1.0, 0.0], from_u)
+        orthogonal = v_normalize(orthogonal)
+        return [orthogonal[0], orthogonal[1], orthogonal[2], 0.0]
     axis = v_cross(from_u, to_u)
     s = math.sqrt((1.0 + cos_t) * 2.0)
-    inv_s = 1.0 / s
-    return quat_norm([axis[0] * inv_s, axis[1] * inv_s, axis[2] * inv_s, s * 0.5])
+    inverse_s = 1.0 / s
+    return quat_normalize([axis[0] * inverse_s, axis[1] * inverse_s, axis[2] * inverse_s, s * 0.5])
 
 
-def quat_rot_vec(q, v):
+def quat_rotate_vector(q, v):
     qv = [v[0], v[1], v[2], 0.0]
-    res = quat_mul(quat_mul(q, qv), quat_conj(q))
-    return [res[0], res[1], res[2]]
+    result = quat_multiply(quat_multiply(q, qv), quat_conj(q))
+    return [result[0], result[1], result[2]]
 
 
-def mat4_inv_trs(pos, quat_xyzw):
-    inv_q = quat_conj(quat_xyzw)
-    qx, qy, qz, qw = inv_q
+def mat4_inverse_trs(position, quat_xyzw):
+    inverse_q = quat_conj(quat_xyzw)
+    qx, qy, qz, qw = inverse_q
     c0 = [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy + qz * qw), 2.0 * (qx * qz - qy * qw)]
     c1 = [2.0 * (qx * qy - qz * qw), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz + qx * qw)]
     c2 = [2.0 * (qx * qz + qy * qw), 2.0 * (qy * qz - qx * qw), 1.0 - 2.0 * (qx * qx + qy * qy)]
-    t = quat_rot_vec(inv_q, [-pos[0], -pos[1], -pos[2]])
+    t = quat_rotate_vector(inverse_q, [-position[0], -position[1], -position[2]])
     return [
         c0[0],
         c0[1],
@@ -221,27 +221,27 @@ def clip_attributions(data_clips: dict) -> str:
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     # Downloaded CC0 MPFB2 source data, kept beside the GLB it produces (gitignored, re-fetched on demand).
-    cache_dir = repo_root / "content" / "models" / "mpfb2_human" / "source"
-    out_dir = repo_root / "content" / "models" / "mpfb2_human"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    ensure_raw_files(cache_dir)
+    cache_directory = repo_root / "content" / "models" / "mpfb2_human" / "source"
+    output_directory = repo_root / "content" / "models" / "mpfb2_human"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    ensure_raw_files(cache_directory)
 
     # 1. Parse base.obj (positions in decimeters, and the vertices of each named group: the joint cubes)
-    raw_verts: list[list[float]] = []
-    group_vert_sets: dict[str, set[int]] = {}
-    cur_group = "default"
+    raw_vertices: list[list[float]] = []
+    group_vertex_sets: dict[str, set[int]] = {}
+    current_group = "default"
 
-    with open(cache_dir / "base.obj", encoding="utf-8") as f:
+    with open(cache_directory / "base.obj", encoding="utf-8") as f:
         for line in f:
             if line.startswith("v "):
                 p = line.split()
-                raw_verts.append([float(p[1]), float(p[2]), float(p[3])])
+                raw_vertices.append([float(p[1]), float(p[2]), float(p[3])])
             elif line.startswith("g "):
-                cur_group = line.split()[1].strip()
-                group_vert_sets.setdefault(cur_group, set())
+                current_group = line.split()[1].strip()
+                group_vertex_sets.setdefault(current_group, set())
             elif line.startswith("f "):
                 for t in line.split()[1:]:
-                    group_vert_sets.setdefault(cur_group, set()).add(int(t.split("/")[0]) - 1)
+                    group_vertex_sets.setdefault(current_group, set()).add(int(t.split("/")[0]) - 1)
 
     # 2. Bake MPFB2 adult young male macro targets onto raw_verts (still in decimeters)
     macro_recipes = [
@@ -249,50 +249,50 @@ def main() -> None:
         ("cauc_male.target.gz", 0.50),
         ("asian_male.target.gz", 0.50),
     ]
-    for tgt_file, weight in macro_recipes:
-        deltas = load_target_gz(cache_dir / tgt_file, weight)
+    for target_file, weight in macro_recipes:
+        deltas = load_target_gz(cache_directory / target_file, weight)
         for vi, (dx, dy, dz) in deltas.items():
-            if 0 <= vi < len(raw_verts):
-                raw_verts[vi][0] += dx
-                raw_verts[vi][1] += dy
-                raw_verts[vi][2] += dz
+            if 0 <= vi < len(raw_vertices):
+                raw_vertices[vi][0] += dx
+                raw_vertices[vi][1] += dy
+                raw_vertices[vi][2] += dz
 
     # Convert decimeters -> meters (+Y Up, +Z Forward) and ground soles at Y = 0.0!
-    body_min_y_dm = min(v[1] for v in raw_verts[:13380])
-    tights_min_y_dm = min(raw_verts[vi][1] for vi in group_vert_sets["helper-tights"])
+    body_min_y_dm = min(v[1] for v in raw_vertices[:13380])
+    tights_min_y_dm = min(raw_vertices[vi][1] for vi in group_vertex_sets["helper-tights"])
     floor_y_dm = min(body_min_y_dm, tights_min_y_dm)
 
-    verts_m = [[v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1] for v in raw_verts]
+    vertices_m = [[v[0] * 0.1, (v[1] - floor_y_dm) * 0.1, v[2] * 0.1] for v in raw_vertices]
 
     # 3. Build 53-bone MPFB2 Game-Engine skeleton from rig.game_engine.json & joint-* cubes
-    rig_json = json.loads((cache_dir / "rig.game_engine.json").read_text(encoding="utf-8"))
+    rig_json = json.loads((cache_directory / "rig.game_engine.json").read_text(encoding="utf-8"))
 
-    def resolve_endpoint(ep: dict) -> list[float]:
-        strat = ep.get("strategy", "")
+    def resolve_endpoint(endpoint: dict) -> list[float]:
+        strat = endpoint.get("strategy", "")
         if strat == "CUBE":
-            cname = ep["cube_name"]
+            cname = endpoint["cube_name"]
             if cname == "joint-ground":
                 return [0.0, 0.0, 0.0]
-            cverts = group_vert_sets.get(cname)
+            cverts = group_vertex_sets.get(cname)
             if cverts:
-                inv = 1.0 / len(cverts)
+                remaining = 1.0 / len(cverts)
                 return [
-                    sum(verts_m[i][0] for i in cverts) * inv,
-                    sum(verts_m[i][1] for i in cverts) * inv,
-                    sum(verts_m[i][2] for i in cverts) * inv,
+                    sum(vertices_m[i][0] for i in cverts) * remaining,
+                    sum(vertices_m[i][1] for i in cverts) * remaining,
+                    sum(vertices_m[i][2] for i in cverts) * remaining,
                 ]
         elif strat in ("MEAN", "VERTEX"):
-            vidxs = ep.get("vertex_indices", [])
+            vidxs = endpoint.get("vertex_indices", [])
             if isinstance(vidxs, int):
                 vidxs = [vidxs]
             if vidxs:
-                inv = 1.0 / len(vidxs)
+                remaining = 1.0 / len(vidxs)
                 return [
-                    sum(verts_m[i][0] for i in vidxs) * inv,
-                    sum(verts_m[i][1] for i in vidxs) * inv,
-                    sum(verts_m[i][2] for i in vidxs) * inv,
+                    sum(vertices_m[i][0] for i in vidxs) * remaining,
+                    sum(vertices_m[i][1] for i in vidxs) * remaining,
+                    sum(vertices_m[i][2] for i in vidxs) * remaining,
                 ]
-        dp = ep.get("default_position", [0.0, 0.0, 0.0])
+        dp = endpoint.get("default_position", [0.0, 0.0, 0.0])
         return [dp[0], dp[2] - floor_y_dm * 0.1, -dp[1]]
 
     ordered_bones: list[str] = []
@@ -309,45 +309,45 @@ def main() -> None:
         if not progressed:
             break
 
-    bone_index_map = {name: idx for idx, name in enumerate(ordered_bones)}
-    bone_parent_idx: list[int] = []
-    bone_world_pos: list[list[float]] = []
-    bone_world_rot: list[list[float]] = []
+    bone_index_map = {name: index for index, name in enumerate(ordered_bones)}
+    bone_parent_index: list[int] = []
+    bone_world_position: list[list[float]] = []
+    bone_world_rotation: list[list[float]] = []
 
     for bname in ordered_bones:
         bdesc = rig_json[bname]
         pname = bdesc.get("parent", "")
-        bone_parent_idx.append(bone_index_map[pname] if pname and pname in bone_index_map else -1)
+        bone_parent_index.append(bone_index_map[pname] if pname and pname in bone_index_map else -1)
         head_p = resolve_endpoint(bdesc["head"])
         tail_p = resolve_endpoint(bdesc["tail"])
         if bname == "Root":
             head_p = [0.0, 0.0, 0.0]
-            rot_q = [0.0, 0.0, 0.0, 1.0]
+            rotation_q = [0.0, 0.0, 0.0, 1.0]
         else:
-            y_axis = v_norm(v_sub(tail_p, head_p))
+            y_axis = v_normalize(v_sub(tail_p, head_p))
             hint = [0.0, 0.0, 1.0] if abs(y_axis[2]) < 0.92 else [1.0, 0.0, 0.0]
-            x_axis = v_norm(v_cross(y_axis, hint))
-            z_axis = v_norm(v_cross(x_axis, y_axis))
-            rot_q = mat3_to_quat_xyzw(x_axis, y_axis, z_axis)
-        bone_world_pos.append(head_p)
-        bone_world_rot.append(rot_q)
+            x_axis = v_normalize(v_cross(y_axis, hint))
+            z_axis = v_normalize(v_cross(x_axis, y_axis))
+            rotation_q = mat3_to_quat_xyzw(x_axis, y_axis, z_axis)
+        bone_world_position.append(head_p)
+        bone_world_rotation.append(rotation_q)
 
     # Local bind transforms for all 53 joints
     bone_bind_local_t: list[list[float]] = []
     bone_bind_local_r: list[list[float]] = []
     for bidx in range(len(ordered_bones)):
-        pidx = bone_parent_idx[bidx]
+        pidx = bone_parent_index[bidx]
         if pidx >= 0:
-            inv_pq = quat_conj(bone_world_rot[pidx])
-            lt = quat_rot_vec(inv_pq, v_sub(bone_world_pos[bidx], bone_world_pos[pidx]))
-            lr = quat_norm(quat_mul(inv_pq, bone_world_rot[bidx]))
+            inverse_pq = quat_conj(bone_world_rotation[pidx])
+            lt = quat_rotate_vector(inverse_pq, v_sub(bone_world_position[bidx], bone_world_position[pidx]))
+            lr = quat_normalize(quat_multiply(inverse_pq, bone_world_rotation[bidx]))
         else:
-            lt = list(bone_world_pos[bidx])
-            lr = list(bone_world_rot[bidx])
+            lt = list(bone_world_position[bidx])
+            lr = list(bone_world_rotation[bidx])
         bone_bind_local_t.append(lt)
         bone_bind_local_r.append(lr)
 
-    pelvis_idx = bone_index_map.get("pelvis", 0)
+    pelvis_index = bone_index_map.get("pelvis", 0)
 
     # 4. Serialize binary GLB
     bin_blob = bytearray()
@@ -362,79 +362,92 @@ def main() -> None:
         bv: dict = {"buffer": 0, "byteOffset": offset, "byteLength": len(raw)}
         if target is not None:
             bv["target"] = target
-        bv_idx = len(buffer_views)
+        buffer_view_index = len(buffer_views)
         buffer_views.append(bv)
-        return bv_idx
+        return buffer_view_index
 
-    def push_accessor(bv_idx: int, comp_type: int, count: int, acc_type: str, vmin=None, vmax=None) -> int:
-        acc: dict = {
-            "bufferView": bv_idx,
-            "componentType": comp_type,
+    def push_accessor(
+        buffer_view_index: int, component_type: int, count: int, accessor_type: str, vmin=None, vmax=None
+    ) -> int:
+        accessor: dict = {
+            "bufferView": buffer_view_index,
+            "componentType": component_type,
             "count": count,
-            "type": acc_type,
+            "type": accessor_type,
         }
         if vmin is not None:
-            acc["min"] = vmin
+            accessor["min"] = vmin
         if vmax is not None:
-            acc["max"] = vmax
-        idx = len(accessors)
-        accessors.append(acc)
-        return idx
+            accessor["max"] = vmax
+        index = len(accessors)
+        accessors.append(accessor)
+        return index
 
-    ibm_floats: list[float] = []
+    inverse_bind_matrix_floats: list[float] = []
     for bidx in range(len(ordered_bones)):
-        ibm_floats.extend(mat4_inv_trs(bone_world_pos[bidx], bone_world_rot[bidx]))
-    ibm_bv = push_bytes(struct.pack(f"<{len(ibm_floats)}f", *ibm_floats))
-    ibm_acc = push_accessor(ibm_bv, 5126, len(ordered_bones), "MAT4")
+        inverse_bind_matrix_floats.extend(mat4_inverse_trs(bone_world_position[bidx], bone_world_rotation[bidx]))
+    inverse_bind_matrix_view = push_bytes(
+        struct.pack(f"<{len(inverse_bind_matrix_floats)}f", *inverse_bind_matrix_floats)
+    )
+    inverse_bind_matrix_accessor = push_accessor(inverse_bind_matrix_view, 5126, len(ordered_bones), "MAT4")
 
     children_map: dict[int, list[int]] = {i: [] for i in range(len(ordered_bones))}
     for bidx in range(len(ordered_bones)):
-        pidx = bone_parent_idx[bidx]
+        pidx = bone_parent_index[bidx]
         if pidx >= 0:
             children_map[pidx].append(bidx)
 
     nodes: list[dict] = []
     for bidx, bname in enumerate(ordered_bones):
-        node_obj: dict = {
+        node_object: dict = {
             "name": bname,
             "translation": bone_bind_local_t[bidx],
             "rotation": bone_bind_local_r[bidx],
         }
         if children_map[bidx]:
-            node_obj["children"] = children_map[bidx]
-        nodes.append(node_obj)
+            node_object["children"] = children_map[bidx]
+        nodes.append(node_object)
 
     # 5. Calibrate T-pose model rotations (matching HumanoidAutoMapper.cpp) & bake the humanoid clips
-    bone_tpose_rot = [list(q) for q in bone_world_rot]
+    bone_tpose_rotation = [list(q) for q in bone_world_rotation]
     cos_4deg = math.cos(math.radians(4.0))
 
     def calibrate_segment(
-        parent_name: str, child_name: str, ideal_dir: list[float], accum_swing: list[float]
+        parent_name: str, child_name: str, ideal_direction: list[float], accumulated_swing: list[float]
     ) -> list[float]:
         p_i = bone_index_map[parent_name]
         c_i = bone_index_map[child_name]
-        raw_seg = v_sub(bone_world_pos[c_i], bone_world_pos[p_i])
-        seg_len = v_len(raw_seg)
-        if seg_len <= 1e-4:
-            bone_tpose_rot[p_i] = quat_norm(quat_mul(accum_swing, bone_world_rot[p_i]))
-            return accum_swing
-        rot_dir = v_norm(quat_rot_vec(accum_swing, [raw_seg[0] / seg_len, raw_seg[1] / seg_len, raw_seg[2] / seg_len]))
-        cos_ang = max(-1.0, min(1.0, v_dot(rot_dir, ideal_dir)))
-        total_swing = accum_swing
-        if cos_ang < cos_4deg:
-            extra = shortest_arc_quat(rot_dir, ideal_dir)
-            total_swing = quat_norm(quat_mul(extra, accum_swing))
-        bone_tpose_rot[p_i] = quat_norm(quat_mul(total_swing, bone_world_rot[p_i]))
+        raw_segment = v_sub(bone_world_position[c_i], bone_world_position[p_i])
+        segment_length = v_length(raw_segment)
+        if segment_length <= 1e-4:
+            bone_tpose_rotation[p_i] = quat_normalize(quat_multiply(accumulated_swing, bone_world_rotation[p_i]))
+            return accumulated_swing
+        rotated_direction = v_normalize(
+            quat_rotate_vector(
+                accumulated_swing,
+                [raw_segment[0] / segment_length, raw_segment[1] / segment_length, raw_segment[2] / segment_length],
+            )
+        )
+        cos_angle = max(-1.0, min(1.0, v_dot(rotated_direction, ideal_direction)))
+        total_swing = accumulated_swing
+        if cos_angle < cos_4deg:
+            extra = shortest_arc_quat(rotated_direction, ideal_direction)
+            total_swing = quat_normalize(quat_multiply(extra, accumulated_swing))
+        bone_tpose_rotation[p_i] = quat_normalize(quat_multiply(total_swing, bone_world_rotation[p_i]))
         return total_swing
 
     ident_q = [0.0, 0.0, 0.0, 1.0]
     lu_s = calibrate_segment("upperarm_l", "lowerarm_l", [1.0, 0.0, 0.0], ident_q)
     ll_s = calibrate_segment("lowerarm_l", "hand_l", [1.0, 0.0, 0.0], lu_s)
-    bone_tpose_rot[bone_index_map["hand_l"]] = quat_norm(quat_mul(ll_s, bone_world_rot[bone_index_map["hand_l"]]))
+    bone_tpose_rotation[bone_index_map["hand_l"]] = quat_normalize(
+        quat_multiply(ll_s, bone_world_rotation[bone_index_map["hand_l"]])
+    )
 
     ru_s = calibrate_segment("upperarm_r", "lowerarm_r", [-1.0, 0.0, 0.0], ident_q)
     rl_s = calibrate_segment("lowerarm_r", "hand_r", [-1.0, 0.0, 0.0], ru_s)
-    bone_tpose_rot[bone_index_map["hand_r"]] = quat_norm(quat_mul(rl_s, bone_world_rot[bone_index_map["hand_r"]]))
+    bone_tpose_rotation[bone_index_map["hand_r"]] = quat_normalize(
+        quat_multiply(rl_s, bone_world_rotation[bone_index_map["hand_r"]])
+    )
 
     lt_s = calibrate_segment("thigh_l", "calf_l", [0.0, -1.0, 0.0], ident_q)
     calibrate_segment("calf_l", "foot_l", [0.0, -1.0, 0.0], lt_s)
@@ -468,8 +481,8 @@ def main() -> None:
     }
     mpfb_to_vrm = {mpfb: vrm for vrm, mpfb in vrm_to_mpfb.items()}
     mapped_bone_indices = {bone_index_map[m] for m in vrm_to_mpfb.values() if m in bone_index_map}
-    pelvis_bind_pos = bone_world_pos[pelvis_idx]
-    hips_scale = pelvis_bind_pos[1] / 0.94
+    pelvis_bind_position = bone_world_position[pelvis_index]
+    hips_scale = pelvis_bind_position[1] / 0.94
 
     def relaxed_finger_rotations() -> dict[int, list[float]]:
         """Local rotations of a loosely curled hand: the bind pose spreads the fingers, and no clip moves them."""
@@ -479,13 +492,15 @@ def main() -> None:
         def curl(bone: str, axis: list[float], angle_deg: float) -> None:
             bidx = bone_index_map[bone]
             half = 0.5 * math.radians(angle_deg)
-            turn = [*(math.sin(half) * c for c in v_norm(axis)), math.cos(half)]
-            parent_r = bone_world_rot[bone_parent_idx[bidx]]
-            rotations[bidx] = quat_norm(quat_mul(quat_conj(parent_r), quat_mul(turn, bone_world_rot[bidx])))
+            turn = [*(math.sin(half) * c for c in v_normalize(axis)), math.cos(half)]
+            parent_r = bone_world_rotation[bone_parent_index[bidx]]
+            rotations[bidx] = quat_normalize(
+                quat_multiply(quat_conj(parent_r), quat_multiply(turn, bone_world_rotation[bidx]))
+            )
 
         for side in ("l", "r"):
             joints = {
-                f"{finger}_{i}": bone_world_pos[bone_index_map[f"{finger}_0{i}_{side}"]]
+                f"{finger}_{i}": bone_world_position[bone_index_map[f"{finger}_0{i}_{side}"]]
                 for finger in ("thumb", "index", "middle", "ring", "pinky")
                 for i in (1, 2, 3)
             }
@@ -493,7 +508,7 @@ def main() -> None:
             bend = [0.0, 0.0, 0.0]
             for finger in ("index", "middle", "ring"):
                 first = v_sub(joints[f"{finger}_2"], joints[f"{finger}_1"])
-                bend = v_add(bend, v_norm(v_cross(first, v_sub(joints[f"{finger}_3"], joints[f"{finger}_2"]))))
+                bend = v_add(bend, v_normalize(v_cross(first, v_sub(joints[f"{finger}_3"], joints[f"{finger}_2"]))))
             for finger, angles in curl_deg.items():
                 for i, angle_deg in enumerate(angles, start=1):
                     curl(f"{finger}_0{i}_{side}", bend, angle_deg)
@@ -506,94 +521,101 @@ def main() -> None:
 
     finger_rotations = relaxed_finger_rotations()
 
-    def make_clip(name: str, duration: float, num_samples: int, pose_fn) -> dict:
+    def make_clip(name: str, duration: float, num_samples: int, pose_function) -> dict:
         times = [duration * i / (num_samples - 1) for i in range(num_samples)]
         t_bv = push_bytes(struct.pack(f"<{len(times)}f", *times))
-        t_acc = push_accessor(t_bv, 5126, len(times), "SCALAR", [times[0]], [times[-1]])
+        time_accessor = push_accessor(t_bv, 5126, len(times), "SCALAR", [times[0]], [times[-1]])
 
-        pelvis_trans_samples: list[list[float]] = []
-        joint_rot_samples: list[list[list[float]]] = [[] for _ in range(len(ordered_bones))]
+        pelvis_translation_samples: list[list[float]] = []
+        joint_rotation_samples: list[list[list[float]]] = [[] for _ in range(len(ordered_bones))]
 
-        for s_idx, t in enumerate(times):
-            ph = s_idx / (num_samples - 1)
-            hips_pos, rot_dict = pose_fn(t, ph)
+        for sample_index, t in enumerate(times):
+            ph = sample_index / (num_samples - 1)
+            hips_position, rotation_dict = pose_function(t, ph)
 
             scaled_delta = [
-                hips_pos[0] * hips_scale,
-                (hips_pos[1] - 0.94) * hips_scale,
-                hips_pos[2] * hips_scale,
+                hips_position[0] * hips_scale,
+                (hips_position[1] - 0.94) * hips_scale,
+                hips_position[2] * hips_scale,
             ]
-            pelvis_trans_samples.append(
+            pelvis_translation_samples.append(
                 [
-                    pelvis_bind_pos[0] + scaled_delta[0],
-                    pelvis_bind_pos[1] + scaled_delta[1],
-                    pelvis_bind_pos[2] + scaled_delta[2],
+                    pelvis_bind_position[0] + scaled_delta[0],
+                    pelvis_bind_position[1] + scaled_delta[1],
+                    pelvis_bind_position[2] + scaled_delta[2],
                 ]
             )
 
             # 1) Accumulate T-pose model-space rotation deltas down the humanoid hierarchy
             delta_model = [ident_q for _ in range(len(ordered_bones))]
-            target_model_rot = [ident_q for _ in range(len(ordered_bones))]
+            target_model_rotation = [ident_q for _ in range(len(ordered_bones))]
 
             for bidx, bname in enumerate(ordered_bones):
-                pidx = bone_parent_idx[bidx]
+                pidx = bone_parent_index[bidx]
                 parent_delta = delta_model[pidx] if pidx >= 0 else ident_q
                 vrm_name = mpfb_to_vrm.get(bname)
-                local_delta = rot_dict.get(vrm_name, ident_q) if vrm_name else ident_q
-                cur_delta = quat_norm(quat_mul(parent_delta, local_delta))
-                delta_model[bidx] = cur_delta
+                local_delta = rotation_dict.get(vrm_name, ident_q) if vrm_name else ident_q
+                current_delta = quat_normalize(quat_multiply(parent_delta, local_delta))
+                delta_model[bidx] = current_delta
 
-                parent_model_r = target_model_rot[pidx] if pidx >= 0 else ident_q
+                parent_model_r = target_model_rotation[pidx] if pidx >= 0 else ident_q
                 if bidx in mapped_bone_indices:
-                    anim_model_r = quat_norm(quat_mul(cur_delta, bone_tpose_rot[bidx]))
-                    local_r = quat_norm(quat_mul(quat_conj(parent_model_r), anim_model_r))
-                    target_model_rot[bidx] = anim_model_r
+                    animation_model_r = quat_normalize(quat_multiply(current_delta, bone_tpose_rotation[bidx]))
+                    local_r = quat_normalize(quat_multiply(quat_conj(parent_model_r), animation_model_r))
+                    target_model_rotation[bidx] = animation_model_r
                 else:
                     local_r = bone_bind_local_r[bidx]
-                    target_model_rot[bidx] = quat_norm(quat_mul(parent_model_r, local_r))
-                joint_rot_samples[bidx].append(local_r)
+                    target_model_rotation[bidx] = quat_normalize(quat_multiply(parent_model_r, local_r))
+                joint_rotation_samples[bidx].append(local_r)
 
         samplers: list[dict] = []
         channels: list[dict] = []
 
         # Emit pelvis translation channel
-        pt_flat = [c for v in pelvis_trans_samples for c in v]
-        pt_acc = push_accessor(push_bytes(struct.pack(f"<{len(pt_flat)}f", *pt_flat)), 5126, len(times), "VEC3")
+        pelvis_translation_flat = [c for v in pelvis_translation_samples for c in v]
+        pelvis_translation_accessor = push_accessor(
+            push_bytes(struct.pack(f"<{len(pelvis_translation_flat)}f", *pelvis_translation_flat)),
+            5126,
+            len(times),
+            "VEC3",
+        )
         s_i = len(samplers)
-        samplers.append({"input": t_acc, "output": pt_acc, "interpolation": "LINEAR"})
-        channels.append({"sampler": s_i, "target": {"node": pelvis_idx, "path": "translation"}})
+        samplers.append({"input": time_accessor, "output": pelvis_translation_accessor, "interpolation": "LINEAR"})
+        channels.append({"sampler": s_i, "target": {"node": pelvis_index, "path": "translation"}})
 
         # Emit rotation channels for joints that deviate from bind pose
         for bidx in range(len(ordered_bones)):
             bind_q = bone_bind_local_r[bidx]
             deviates = any(
                 abs(q[0] * bind_q[0] + q[1] * bind_q[1] + q[2] * bind_q[2] + q[3] * bind_q[3]) < 0.999995
-                for q in joint_rot_samples[bidx]
+                for q in joint_rotation_samples[bidx]
             )
             if not deviates:
                 continue
-            rq_flat = [c for q in joint_rot_samples[bidx] for c in q]
-            rq_acc = push_accessor(push_bytes(struct.pack(f"<{len(rq_flat)}f", *rq_flat)), 5126, len(times), "VEC4")
+            rotation_flat = [c for q in joint_rotation_samples[bidx] for c in q]
+            rotation_accessor = push_accessor(
+                push_bytes(struct.pack(f"<{len(rotation_flat)}f", *rotation_flat)), 5126, len(times), "VEC4"
+            )
             s_i = len(samplers)
-            samplers.append({"input": t_acc, "output": rq_acc, "interpolation": "LINEAR"})
+            samplers.append({"input": time_accessor, "output": rotation_accessor, "interpolation": "LINEAR"})
             channels.append({"sampler": s_i, "target": {"node": bidx, "path": "rotation"}})
 
         # The relaxed hand never moves, so two keys per finger joint are enough.
         hold_times = [0.0, duration]
-        hold_acc = push_accessor(push_bytes(struct.pack("<2f", *hold_times)), 5126, 2, "SCALAR", [0.0], [duration])
+        hold_accessor = push_accessor(push_bytes(struct.pack("<2f", *hold_times)), 5126, 2, "SCALAR", [0.0], [duration])
         for bidx, rotation in finger_rotations.items():
             hold_bv = push_bytes(struct.pack("<8f", *rotation, *rotation))
             samplers.append(
-                {"input": hold_acc, "output": push_accessor(hold_bv, 5126, 2, "VEC4"), "interpolation": "LINEAR"}
+                {"input": hold_accessor, "output": push_accessor(hold_bv, 5126, 2, "VEC4"), "interpolation": "LINEAR"}
             )
             channels.append({"sampler": len(samplers) - 1, "target": {"node": bidx, "path": "rotation"}})
 
         return {"name": name, "samplers": samplers, "channels": channels}
 
-    def relaxed_arms(l_fwd: float = 0.0, r_fwd: float = 0.0, elbow: float = 0.25) -> dict:
+    def relaxed_arms(left_forward: float = 0.0, right_forward: float = 0.0, elbow: float = 0.25) -> dict:
         return {
-            "leftUpperArm": quat_euler_xyz(l_fwd, 0.0, -1.22),
-            "rightUpperArm": quat_euler_xyz(r_fwd, 0.0, 1.22),
+            "leftUpperArm": quat_euler_xyz(left_forward, 0.0, -1.22),
+            "rightUpperArm": quat_euler_xyz(right_forward, 0.0, 1.22),
             "leftLowerArm": quat_euler_xyz(-elbow, 0.25, 0.0),
             "rightLowerArm": quat_euler_xyz(-elbow, -0.25, 0.0),
         }
@@ -634,38 +656,38 @@ def main() -> None:
         return [0.0, 0.94 - 0.48 * tuck, z_travel], rots
 
     def pose_get_up_front(t: float, ph: float):
-        inv = 1.0 - (ph * ph * (3.0 - 2.0 * ph))
-        rots = relaxed_arms(-0.9 * inv, -0.9 * inv, 1.1 * inv + 0.2)
-        rots["hips"] = quat_euler_xyz(1.45 * inv, 0.0, 0.0)
+        remaining = 1.0 - (ph * ph * (3.0 - 2.0 * ph))
+        rots = relaxed_arms(-0.9 * remaining, -0.9 * remaining, 1.1 * remaining + 0.2)
+        rots["hips"] = quat_euler_xyz(1.45 * remaining, 0.0, 0.0)
         rots["spine"] = quat_euler_xyz(0.35 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["leftUpperLeg"] = quat_euler_xyz(-0.8 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["rightUpperLeg"] = quat_euler_xyz(-0.5 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["leftLowerLeg"] = quat_euler_xyz(1.1 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["rightLowerLeg"] = quat_euler_xyz(0.8 * math.sin(ph * math.pi), 0.0, 0.0)
-        return [0.0, 0.18 * inv + 0.94 * (1.0 - inv), 0.0], rots
+        return [0.0, 0.18 * remaining + 0.94 * (1.0 - remaining), 0.0], rots
 
     def pose_get_up_back(t: float, ph: float):
-        inv = 1.0 - (ph * ph * (3.0 - 2.0 * ph))
-        rots = relaxed_arms(0.6 * inv, 0.6 * inv, 0.9 * inv + 0.2)
-        rots["hips"] = quat_euler_xyz(-1.45 * inv, 0.0, 0.0)
+        remaining = 1.0 - (ph * ph * (3.0 - 2.0 * ph))
+        rots = relaxed_arms(0.6 * remaining, 0.6 * remaining, 0.9 * remaining + 0.2)
+        rots["hips"] = quat_euler_xyz(-1.45 * remaining, 0.0, 0.0)
         rots["spine"] = quat_euler_xyz(0.55 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["leftUpperLeg"] = quat_euler_xyz(-0.9 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["rightUpperLeg"] = quat_euler_xyz(-0.9 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["leftLowerLeg"] = quat_euler_xyz(1.3 * math.sin(ph * math.pi), 0.0, 0.0)
         rots["rightLowerLeg"] = quat_euler_xyz(1.3 * math.sin(ph * math.pi), 0.0, 0.0)
-        return [0.0, 0.18 * inv + 0.94 * (1.0 - inv), 0.0], rots
+        return [0.0, 0.18 * remaining + 0.94 * (1.0 - remaining), 0.0], rots
 
     # Clips retargeted or authored into clips/ (scripts/retarget_humanoid_clips.py, author_*_clips.py).
-    clips_dir = out_dir / "clips"
+    clips_directory = output_directory / "clips"
     data_clips = {}
-    for path in sorted(clips_dir.glob("*.json.gz")):
+    for path in sorted(clips_directory.glob("*.json.gz")):
         data_clips[path.name.removesuffix(".json.gz")] = json.loads(gzip.decompress(path.read_bytes()))
 
-    def data_pose_fn(clip: dict):
+    def data_pose_function(clip: dict):
         frames = clip["frames"]
         last = len(frames) - 1
 
-        def _fn(t: float, ph: float):
+        def _pose(t: float, ph: float):
             position = ph * last
             lower = min(last, int(math.floor(position)))
             upper = min(last, lower + 1)
@@ -676,10 +698,10 @@ def main() -> None:
             for bone, qa in a["rotations"].items():
                 qb = b["rotations"][bone]
                 sign = -1.0 if sum(qa[k] * qb[k] for k in range(4)) < 0.0 else 1.0
-                rots[bone] = quat_norm([qa[k] + (sign * qb[k] - qa[k]) * alpha for k in range(4)])
+                rots[bone] = quat_normalize([qa[k] + (sign * qb[k] - qa[k]) * alpha for k in range(4)])
             return hips, rots
 
-        return _fn
+        return _pose
 
     procedural = [
         ("WaveUpperBody", 1.20, 17, pose_wave_upper),
@@ -693,7 +715,7 @@ def main() -> None:
         if name in {entry[0] for entry in procedural}:
             raise SystemExit(f"[mpfb2] clips/{name}.json.gz has the name of a procedural clip")
         frame_count = len(clip["frames"])
-        animations.append(make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_fn(clip)))
+        animations.append(make_clip(name, (frame_count - 1) / clip["fps"], frame_count, data_pose_function(clip)))
 
     gltf_root = {
         "asset": {
@@ -709,7 +731,7 @@ def main() -> None:
                 "name": "MpfbGameEngineRig",
                 "skeleton": 0,
                 "joints": list(range(len(ordered_bones))),
-                "inverseBindMatrices": ibm_acc,
+                "inverseBindMatrices": inverse_bind_matrix_accessor,
             }
         ],
         "animations": animations,
@@ -724,16 +746,16 @@ def main() -> None:
     while len(bin_blob) % 4 != 0:
         bin_blob.append(0)
 
-    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_blob)
-    out_glb = out_dir / "mpfb2_human.glb"
+    total_length = 12 + 8 + len(json_bytes) + 8 + len(bin_blob)
+    out_glb = output_directory / "mpfb2_human.glb"
     with open(out_glb, "wb") as f:
-        f.write(struct.pack("<III", 0x46546C67, 2, total_len))
+        f.write(struct.pack("<III", 0x46546C67, 2, total_length))
         f.write(struct.pack("<II", len(json_bytes), 0x4E4F534A))
         f.write(json_bytes)
         f.write(struct.pack("<II", len(bin_blob), 0x004E4942))
         f.write(bin_blob)
 
-    (out_dir / "LICENSE.txt").write_text(
+    (output_directory / "LICENSE.txt").write_text(
         "mpfb2_human.glb\n"
         "License: CC0 1.0 Universal (Public Domain)\n"
         "Source: MakeHuman / MPFB2 (https://github.com/makehumancommunity/mpfb2)\n"

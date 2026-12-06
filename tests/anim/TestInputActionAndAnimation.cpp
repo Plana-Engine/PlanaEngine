@@ -543,3 +543,52 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
     SUCCEED("asserts are compiled out in this build");
 #endif
 }
+
+namespace {
+
+// One joint whose translation x follows x = t^2 (keys every KeySpacingSec over one second).
+plana::asset::AnimationAssetData MakeParabolaClip(plana::f32 KeySpacingSec) {
+    plana::asset::AnimationAssetData Clip;
+    Clip.DurationSec = 1.0f;
+    const plana::u32 KeyCount = static_cast<plana::u32>(std::lround(1.0f / KeySpacingSec)) + 1u;
+    for (plana::u32 Key = 0; Key < KeyCount; ++Key) {
+        const plana::f32 TimeSec = static_cast<plana::f32>(Key) * KeySpacingSec;
+        Clip.KeyframeTimes.push_back(TimeSec);
+        Clip.KeyframeValues.insert(Clip.KeyframeValues.end(), {TimeSec * TimeSec, 0.0f, 0.0f});
+    }
+    plana::asset::AnimationChannelBinaryDescription Channel{};
+    Channel.TargetJointIndex = 0;
+    Channel.TargetProperty = plana::asset::AnimationTargetProperty::Translation;
+    Channel.Interpolation = plana::asset::AnimationInterpolation::Linear;
+    Channel.SampleCount = KeyCount;
+    Clip.Channels.push_back(Channel);
+    return Clip;
+}
+
+plana::f32 SampleParabolaX(const plana::asset::AnimationAssetData& Clip, plana::f32 TimeSec) {
+    plana::asset::SkeletonAssetData Skeleton;
+    Skeleton.Joints.push_back(plana::asset::SkeletonJointDescription{.Name = "Root"});
+    std::vector<plana::anim::JointLocalTransform> Pose;
+    plana::anim::SampleAnimationClip(Skeleton, Clip, TimeSec, false, Pose);
+    REQUIRE(Pose.size() == 1u);
+    return Pose[0].Translation.x;
+}
+
+}  // namespace
+
+TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse keys stay straight", "[anim]") {
+    // Halfway between keys at 0.5 and 0.5 + spacing: a straight line lies above the parabola by spacing^2 / 4, the
+    // curve through the neighbouring keys hits it.
+    const plana::f32 Captured = 1.0f / 30.0f;
+    const plana::f32 Mid = 0.5f + (Captured * 0.5f);
+    const plana::asset::AnimationAssetData CapturedClip = MakeParabolaClip(Captured);
+    CHECK(SampleParabolaX(CapturedClip, Mid) == Catch::Approx(Mid * Mid).margin(1e-5));
+    // On a key the curve passes through it.
+    CHECK(SampleParabolaX(CapturedClip, 0.5f) == Catch::Approx(0.25f).margin(1e-5));
+
+    for (const plana::f32 Spacing : {1.0f / 60.0f, 1.0f / 10.0f}) {
+        const plana::f32 Between = 0.5f + (Spacing * 0.5f);
+        const plana::f32 Straight = ((0.5f * 0.5f) + ((0.5f + Spacing) * (0.5f + Spacing))) * 0.5f;
+        CHECK(SampleParabolaX(MakeParabolaClip(Spacing), Between) == Catch::Approx(Straight).margin(1e-5));
+    }
+}

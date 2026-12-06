@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data files
 # (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (ruff.toml: `ruff format`
-# plus `ruff check`).
+# plus `ruff check`) and scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
 #
 #   scripts/format.sh            # rewrite files in place
 #   scripts/format.sh --check    # exit 1 if any file is not formatted (used by CI)
@@ -76,6 +76,8 @@ if [ ${#PY_FILES[@]} -ne 0 ]; then
         "${RUFF}" format "${PY_FILES[@]}" || PY_STATUS=$?
         "${RUFF}" check --fix "${PY_FILES[@]}" || PY_STATUS=$?
     fi
+    # Spelled-out names (AGENTS.md rule `names`); reports only, in both modes.
+    "${PYTHON}" -B scripts/check_python_names.py -- "${PY_FILES[@]}" || PY_STATUS=1
 fi
 [ "${JSON_STATUS}" -eq 0 ] && JSON_STATUS="${PY_STATUS}"
 

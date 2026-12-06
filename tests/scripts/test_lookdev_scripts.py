@@ -20,8 +20,8 @@ import zlib
 
 sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SCRIPTS_DIR = os.path.join(ROOT, "scripts")
-sys.path.insert(0, SCRIPTS_DIR)
+SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
+sys.path.insert(0, SCRIPTS_DIRECTORY)
 import build_lookdev_kit  # noqa: E402
 import build_lookdev_scenes  # noqa: E402
 import lookdev_capture  # noqa: E402
@@ -44,28 +44,36 @@ def write_png(path, rgb):
 
 class LookDevGeneratorsTest(unittest.TestCase):
     def test_committed_scenes_match_generator(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as temporary_directory:
             for preset in build_lookdev_scenes.PRESETS:
                 build_lookdev_scenes.build_scene(
-                    preset, tmp, "engine://models/vroid_sample_a", "engine://models/mpfb2_human/anim_Idle", 1.41
+                    preset,
+                    temporary_directory,
+                    "engine://models/vroid_sample_a",
+                    "engine://models/mpfb2_human/anim_Idle",
+                    1.41,
                 )
                 name = f"lookdev_{preset}.scene.json"
                 self.assertTrue(
-                    filecmp.cmp(os.path.join(tmp, name), os.path.join(ROOT, "content", "scenes", name), shallow=False),
+                    filecmp.cmp(
+                        os.path.join(temporary_directory, name),
+                        os.path.join(ROOT, "content", "scenes", name),
+                        shallow=False,
+                    ),
                     f"{name} differs; rerun scripts/build_lookdev_scenes.py",
                 )
 
     def test_committed_kit_matches_generator(self):
-        original = build_lookdev_kit.MODEL_DIR
-        with tempfile.TemporaryDirectory() as tmp:
-            build_lookdev_kit.MODEL_DIR = tmp
+        original = build_lookdev_kit.MODEL_DIRECTORY
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            build_lookdev_kit.MODEL_DIRECTORY = temporary_directory
             try:
                 build_lookdev_kit.main()
             finally:
-                build_lookdev_kit.MODEL_DIR = original
+                build_lookdev_kit.MODEL_DIRECTORY = original
             for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
                 self.assertTrue(
-                    filecmp.cmp(os.path.join(tmp, name), os.path.join(original, name), shallow=False),
+                    filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
                     f"{name} differs; rerun scripts/build_lookdev_kit.py",
                 )
 
@@ -113,9 +121,9 @@ class LookDevCaptureTest(unittest.TestCase):
 
 class LookDevCompareTest(unittest.TestCase):
     def test_page_lists_both_runs(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as temporary_directory:
             for label, rgb in (("before", (10, 20, 30)), ("after", (12, 20, 30))):
-                folder = os.path.join(tmp, label)
+                folder = os.path.join(temporary_directory, label)
                 os.makedirs(folder)
                 write_png(os.path.join(folder, "day_full.png"), rgb)
                 manifest = {
@@ -130,16 +138,16 @@ class LookDevCompareTest(unittest.TestCase):
                 }
                 with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as handle:
                     json.dump(manifest, handle)
-            out = os.path.join(tmp, "page")
+            out = os.path.join(temporary_directory, "page")
             subprocess.run(
                 [
                     sys.executable,
                     "-B",
-                    os.path.join(SCRIPTS_DIR, "lookdev_compare.py"),
+                    os.path.join(SCRIPTS_DIRECTORY, "lookdev_compare.py"),
                     "--before",
-                    os.path.join(tmp, "before"),
+                    os.path.join(temporary_directory, "before"),
                     "--after",
-                    os.path.join(tmp, "after"),
+                    os.path.join(temporary_directory, "after"),
                     "--out",
                     out,
                 ],

@@ -42,7 +42,7 @@ from build_character_closeup_scene import look_at_quat, primitive, transform  # 
 from sample_scene_parts import write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GLASS_DIR = os.path.join(ROOT, "content", "models", "particle_showcase_glass")
+GLASS_DIRECTORY = os.path.join(ROOT, "content", "models", "particle_showcase_glass")
 SCENE_PATH = os.path.join(ROOT, "content", "scenes", "particle_showcase.scene.json")
 
 GLASS_HALF_WIDTH = 1.2
@@ -120,10 +120,12 @@ def write_glass():
             {"bufferView": 3, "componentType": 5125, "count": 6, "type": "SCALAR"},
         ],
     }
-    os.makedirs(GLASS_DIR, exist_ok=True)
-    with open(os.path.join(GLASS_DIR, "particle_showcase_glass.bin"), "wb") as handle:
+    os.makedirs(GLASS_DIRECTORY, exist_ok=True)
+    with open(os.path.join(GLASS_DIRECTORY, "particle_showcase_glass.bin"), "wb") as handle:
         handle.write(bytes(binary))
-    with open(os.path.join(GLASS_DIR, "particle_showcase_glass.gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(
+        os.path.join(GLASS_DIRECTORY, "particle_showcase_glass.gltf"), "w", encoding="utf-8", newline="\n"
+    ) as handle:
         json.dump(gltf, handle, indent=1)
         handle.write("\n")
 
@@ -275,7 +277,8 @@ def build_scene():
 def main():
     write_glass()
     build_scene()
-    print(f"[build_particle_showcase] wrote {os.path.relpath(GLASS_DIR, ROOT)} and {os.path.relpath(SCENE_PATH, ROOT)}")
+    glass = os.path.relpath(GLASS_DIRECTORY, ROOT)
+    print(f"[build_particle_showcase] wrote {glass} and {os.path.relpath(SCENE_PATH, ROOT)}")
 
 
 if __name__ == "__main__":

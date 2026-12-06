@@ -18,10 +18,10 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from downloads_dir import downloads_dir  # noqa: E402
+from downloads_directory import downloads_directory  # noqa: E402
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCE_PATH = downloads_dir() / "ual" / "UAL1_Standard.glb"
+SOURCE_PATH = downloads_directory() / "ual" / "UAL1_Standard.glb"
 OUTPUT_PATH = REPO_ROOT / "content" / "models" / "ual_mannequin" / "ual_mannequin.glb"
 HEIGHT_M = 1.75
 
