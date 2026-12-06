@@ -59,10 +59,7 @@ template <typename EnumType>
     requires std::is_enum_v<EnumType>
 [[nodiscard]] constexpr std::string_view EnumName(EnumType Value) noexcept {
     const std::string_view Name = magic_enum::enum_name(Value);
-    if (Name.empty() || Name == detail::EnumCountSentinelName) {
-        return detail::EmptyEnumName;
-    }
-    return Name;
+    return Name.empty() || Name == detail::EnumCountSentinelName ? detail::EmptyEnumName : Name;
 }
 
 // The value whose enumerator name is exactly Name (case-sensitive); nullopt for any other text and for "Count".
