@@ -16,6 +16,9 @@ import time
 
 # Characters with a meaning in a Catch2 test specification; a backslash makes the next character literal.
 TEST_SPECIFICATION_SPECIAL_CHARACTERS = '\\"[],~*!'
+# Catch2 exits with 4 when every test case it ran skipped (a GPU test without a GPU); catch_discover_tests gives CTest
+# the same code as SKIP_RETURN_CODE, so a skipped test case is not a failure there either.
+ALL_SKIPPED_EXIT_CODE = 4
 
 
 def exact_name_specification(name: str) -> str:
@@ -48,6 +51,7 @@ def main() -> int:
         return 1
     started = time.monotonic()
     failed: list[str] = []
+    skipped = 0
     for name in names:
         # --warn UnmatchedTestSpec: a name the escaped specification does not match fails instead of passing with
         # zero test cases.
@@ -57,10 +61,13 @@ def main() -> int:
             text=True,
             check=False,
         )
-        if run.returncode != 0:
+        if run.returncode == ALL_SKIPPED_EXIT_CODE:
+            skipped += 1
+        elif run.returncode != 0:
             failed.append(name)
             print(run.stdout, run.stderr, sep="\n")
-    print(f"test cases: {len(names)} run one per process | {len(names) - len(failed)} passed | {len(failed)} failed")
+    passed = len(names) - len(failed) - skipped
+    print(f"test cases: {len(names)} run one per process | {passed} passed | {skipped} skipped | {len(failed)} failed")
     print(f"time: {time.monotonic() - started:.1f} s")
     for name in failed:
         print(f"failed: {name}")
