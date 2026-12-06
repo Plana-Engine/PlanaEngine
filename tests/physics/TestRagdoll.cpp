@@ -429,7 +429,7 @@ TEST_CASE(
                 auto* HeroAnimation = W.TryGet<anim::AnimatorComponent>(Hero);
                 HeroAnimation->LocomotionState = anim::LocomotionAnimationState::CustomState;
                 HeroAnimation->CustomStateName = "Rolling";
-                HeroAnimation->CurrentTimeSec = 0.0f;
+                W.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
             }
             if (Tick == 220u) {
                 // Trigger simultaneous Jolt Ragdolls with asymmetric impulses on Hero & Bravo!
@@ -503,7 +503,11 @@ TEST_CASE(
         const auto* AnimationB = WorldB.TryGet<anim::AnimatorComponent>(EntityB);
         if (AnimationA != nullptr && AnimationB != nullptr) {
             CHECK(AnimationA->LocomotionState == AnimationB->LocomotionState);
-            CHECK(AnimationA->NormalizedPhase == AnimationB->NormalizedPhase);
+        }
+        const auto* RunA = WorldA.TryGet<anim::AnimationRuntimeComponent>(EntityA);
+        const auto* RunB = WorldB.TryGet<anim::AnimationRuntimeComponent>(EntityB);
+        if (RunA != nullptr && RunB != nullptr) {
+            CHECK(RunA->NormalizedPhase == RunB->NormalizedPhase);
         }
 
         const auto* FootA = WorldA.TryGet<anim::FootPlacementComponent>(EntityA);

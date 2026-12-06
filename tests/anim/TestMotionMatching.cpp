@@ -621,10 +621,10 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
-        Driver->LocalMoveVelocity = core::Vec2{0.0f, Speed};
-        Driver->LocalMoveIntent = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
-        Driver->LocomotionSpeedMps = Speed;
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, Speed};
+        Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
+        Motion.LocomotionSpeedMps = Speed;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
         Notifies.clear();
         Animation.DrainNotifyEvents(Notifies);

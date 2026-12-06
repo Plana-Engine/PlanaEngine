@@ -15,6 +15,7 @@ add_executable(plana_tests
     core/TestFramePacer.cpp
     core/TestGroundMotion.cpp
     core/TestJobSystem.cpp
+    core/TestJsonObjectReader.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
     asset/TestAsset.cpp

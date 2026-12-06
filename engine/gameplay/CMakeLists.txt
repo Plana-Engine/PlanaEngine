@@ -17,6 +17,7 @@ target_link_libraries(plana_gameplay
         plana::asset
         plana::world
         plana::physics
+        plana::anim
     PRIVATE
         plana::compiler_options
 )

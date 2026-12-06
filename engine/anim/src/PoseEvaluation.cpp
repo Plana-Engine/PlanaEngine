@@ -113,7 +113,7 @@ void EvaluateAnimatedPose(
     bool ExtractRootThisTick = Animation.EnableRootMotion;
     ResolvedClipRef RootMotionClipRef{};
     f32 RootPreviousEvaluationTime = PreviousGlobalTime;
-    f32 RootCurrentEvaluationTime = Animation.CurrentTimeSec;
+    f32 RootCurrentEvaluationTime = Run.CurrentTimeSec;
     bool RootLooping = Animation.Looping;
     bool CheckStateOnFinish = false;
 
@@ -126,13 +126,13 @@ void EvaluateAnimatedPose(
         // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
         if (!Skeleton.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
             const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
-            const f32 IkTime = ResolveClipTime(Clip, Animation.CurrentTimeSec, Animation.Looping);
+            const f32 IkTime = ResolveClipTime(Clip, Run.CurrentTimeSec, Animation.Looping);
             SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch());
         }
         SampleResolvedClip(
             Skeleton,
             Item.SingleClip,
-            Animation.CurrentTimeSec,
+            Run.CurrentTimeSec,
             Animation.Looping,
             Run.LocalPoses,
             Scratch,
@@ -184,7 +184,7 @@ void EvaluateAnimatedPose(
                     .Entity = Item.Entity,
                     .EventName = "StateFinished:" + FinishedName,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Animation.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Run.LocomotionSpeedMps,
                 }
             );
             if (Item.ActiveStateOnFinish == "Grounded") {
@@ -246,30 +246,30 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     AnimatorComponent& Animation = *Item.Animator;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
-    if (!std::isfinite(Animation.CurrentTimeSec)) {
-        Animation.CurrentTimeSec = 0.0f;
+    if (!std::isfinite(Run.CurrentTimeSec)) {
+        Run.CurrentTimeSec = 0.0f;
     }
-    if (!std::isfinite(Animation.NormalizedPhase)) {
-        Animation.NormalizedPhase = 0.0f;
+    if (!std::isfinite(Run.NormalizedPhase)) {
+        Run.NormalizedPhase = 0.0f;
     }
-    if (!std::isfinite(Animation.UpperBodyTimeSec)) {
-        Animation.UpperBodyTimeSec = 0.0f;
+    if (!std::isfinite(Run.UpperBodyTimeSec)) {
+        Run.UpperBodyTimeSec = 0.0f;
     }
 
     const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeed) ? Animation.PlaybackSpeed : 1.0f;
     const f32 SafeDeltaSec =
         (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
-    const f32 PreviousGlobalTime = Animation.CurrentTimeSec;
-    Animation.CurrentTimeSec += SafeDeltaSec;
-    if (std::abs(Animation.CurrentTimeSec) > 86400.0f) {
-        Animation.CurrentTimeSec = std::fmod(Animation.CurrentTimeSec, 3600.0f);
+    const f32 PreviousGlobalTime = Run.CurrentTimeSec;
+    Run.CurrentTimeSec += SafeDeltaSec;
+    if (std::abs(Run.CurrentTimeSec) > 86400.0f) {
+        Run.CurrentTimeSec = std::fmod(Run.CurrentTimeSec, 3600.0f);
     }
 
-    Animation.NormalizedPhase = std::fmod(Animation.NormalizedPhase, 1.0f);
-    if (Animation.NormalizedPhase < 0.0f) {
-        Animation.NormalizedPhase += 1.0f;
+    Run.NormalizedPhase = std::fmod(Run.NormalizedPhase, 1.0f);
+    if (Run.NormalizedPhase < 0.0f) {
+        Run.NormalizedPhase += 1.0f;
     }
-    const f32 PreviousNormalizedPhase = Animation.NormalizedPhase;
+    const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
 
     // Snapshot the shown pose whenever LocomotionState changes: the transition fades from it (also out of a settled
     // ragdoll into GetUpFront / GetUpBack).

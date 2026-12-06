@@ -128,8 +128,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "RagdollTuningParams.LinearDamping",
     "RagdollTuningParams.AngularDamping",
     "Animator.PlaybackSpeed",
-    "Animator.LocalMoveVelocity",
-    "Animator.LocalMoveIntent",
     "FootPlacement.PelvisInterpSpeed",
     "FootPlacement.BlendOutSpeed",
     "FootPlacement.LeftFootTargetModel",

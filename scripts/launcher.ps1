@@ -806,9 +806,9 @@ function Start-EngineWindow {
     Initialize-LogSessionFiles
     $Script:EngineFailure = ""
 
-    $ModeFlag = "--window"
+    # Scenes open in DevTools: its AI chat window is the main way to work while playing (ARCHITECTURE 3.6).
     $ArgList = @(
-        $ModeFlag,
+        "--devtools",
         "--scene", $SceneArg,
         "--content-root", $ContentDir,
         "--agent-port", "$PortToUse",
@@ -1092,13 +1092,13 @@ function Invoke-BuildCleanupMenu {
 
 function Get-MainMenuItems {
     $Desc2 = if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 기본 샘플 씬을 3D 창으로 엽니다."
+        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 기본 샘플 씬을 DevTools로 엽니다."
     } else {
         ("바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 마지막으로 연 씬({0})을 다시 엽니다." -f [System.IO.Path]::GetFileName($Script:LastSceneArg))
     }
 
     return @(
-        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 3D 창으로 엽니다. 게임 규칙이 필요한 씬(예: 3인칭 샘플)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
+        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 DevTools(AI 채팅 창 포함)로 엽니다. 게임 규칙이 필요한 씬(예: 3인칭 샘플)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Desc = "Debug 빌드로 모든 자동 테스트를 실행합니다."; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그 또는 릴리스를 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
