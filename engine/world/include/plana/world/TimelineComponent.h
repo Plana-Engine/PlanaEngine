@@ -33,11 +33,9 @@ struct TimelineComponent {
     // Entity with a DirectionalLight the DirectionalLight.* field channels drive.
     EntityRef Light{};
 
-    // Command / state: playing advances with the audio clock, paused holds the current time. Playback pauses by
-    // itself at DurationSec (seek to play again).
+    // Playing advances with the audio clock, paused holds the current time. Playback pauses by itself at DurationSec
+    // (seek to play again with a TimelineSeekRequest).
     bool Playing = false;
-    // Command: seek to this time (seconds) on the next tick; negative = none. Cleared when applied.
-    f32 SeekRequestSec = -1.0f;
 
     // Telemetry (not saved).
     f32 TimeSec = 0.0f;
@@ -51,6 +49,15 @@ struct TimelineComponent {
     u32 SeekCount = 0;
     bool ClipReady = false;
     bool AudioReady = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Request (World::SendRequest): jump Target's timeline to TimeSec (a cut: the performer and camera do not blend). Taken
+// by runtime.timeline at the start of the tick; the last one per timeline wins.
+struct TimelineSeekRequest {
+    EntityRef Target{};
+    f32 TimeSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

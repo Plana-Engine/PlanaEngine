@@ -16,6 +16,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 
@@ -585,6 +586,12 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
+    TargetWorld.RegisterRequest<CharacterJumpRequest>();
+    TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
+    TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
+    TargetWorld.RegisterRequest<RagdollActivateRequest>();
+    TargetWorld.RegisterRequest<RagdollRecoverRequest>();
+    TargetWorld.RegisterRequest<BodyImpulseRequest>();
 }
 
 void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
@@ -1075,6 +1082,9 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
     core::Timer StepTimer;
     Sim.ContactCollector.ClearPending();
 
+    for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
+        AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
+    }
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
     StepVehiclesPreUpdate(*Impl, Sim, TargetWorld, FixedDeltaSec);
 

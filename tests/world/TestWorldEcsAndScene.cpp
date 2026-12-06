@@ -659,7 +659,7 @@ TEST_CASE(
                  {"components",
                   {
                       {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-                      {"CharacterController", {{"enabled", true}, {"jump_requested", true}}},
+                      {"CharacterController", {{"enabled", true}, {"sprint_held", true}}},
                       {"Vehicle", {{"enabled", true}, {"throttle_input", 0.5f}}},
                   }},
              }},
@@ -678,14 +678,14 @@ TEST_CASE(
         const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
         CHECK(ActorComponents["CharacterController"].contains("state"));
         CHECK(ActorComponents["CharacterController"].contains("is_grounded"));
-        CHECK(ActorComponents["CharacterController"].contains("jump_requested"));
+        CHECK(ActorComponents["CharacterController"].contains("sprint_held"));
         CHECK(ActorComponents["Vehicle"].contains("speed_kmh"));
         CHECK(ActorComponents["Vehicle"].contains("engine_rpm"));
 
         const nlohmann::json& CharacterSchema =
             QueryResponse["result"]["component_schemas"]["CharacterController"]["properties"];
         CHECK(CharacterSchema["is_grounded"]["readOnly"] == true);
-        CHECK(CharacterSchema["jump_requested"]["readOnly"] == false);
+        CHECK(CharacterSchema["sprint_held"]["readOnly"] == false);
         CHECK(CharacterSchema["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity.patch must fail transactionally!
@@ -715,7 +715,7 @@ TEST_CASE(
         const nlohmann::json SceneJson = plana::world::SceneSerializer::SaveToJson(Engine.GetWorld());
         const nlohmann::json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
         CHECK_FALSE(SavedCharacterJson.contains("is_grounded"));
-        CHECK_FALSE(SavedCharacterJson.contains("jump_requested"));
+        CHECK_FALSE(SavedCharacterJson.contains("sprint_held"));
 
         nlohmann::json TamperedScene = SceneJson;
         TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;

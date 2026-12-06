@@ -10,6 +10,7 @@
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/physics/VehicleComponents.h"
@@ -526,12 +527,12 @@ TEST_CASE(
     REQUIRE(CharacterOf().IsGrounded);
     REQUIRE(VehicleOf().GroundedWheelCount == 4u);
 
-    // Crouching blocks a jump, so the jump press stays buffered in the component; the steering wheel is mid-turn.
+    // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec); the steering wheel is mid-turn.
     CharacterOf().CrouchHeld = true;
     VehicleOf().SteerInput = 1.0f;
     StepTicks(3);
     REQUIRE(CharacterOf().UsingCrouchShape);
-    CharacterOf().JumpRequested = true;
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(1);
     CHECK(CharacterOf().JumpBufferTimerSec > 0.0f);
     CHECK(CharacterOf().CoyoteTimerSec > 0.0f);
@@ -604,7 +605,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
             StepTick();
         }
-        CharacterOf().JumpRequested = true;
+        SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
         StepTick();
         f32 PreviousRiseMps = CharacterOf().Velocity.y;
         REQUIRE(PreviousRiseMps > 2.0f);
@@ -613,7 +614,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         INFO("take-off z " << TakeOffZ);
         for (plana::i32 Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
             CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
-            CharacterOf().JumpRequested = true;
+            SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
             StepTick();
             const f32 RiseMps = CharacterOf().Velocity.y;
             INFO("tick " << Tick << " rise " << PreviousRiseMps << " -> " << RiseMps);
@@ -659,9 +660,12 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         const auto StepTicks = [&](plana::i32 Ticks, f32 TurnDeg, bool Report) {
             for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
                 if (Report) {
-                    auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
-                    Character->HasPendingAnimationTurn = true;
-                    Character->PendingAnimationTurnYawDeltaRad = glm::radians(TurnDeg);
+                    SimWorld.SendRequest(
+                        physics::CharacterAnimationTurnRequest{
+                            .Target = SimWorld.MakeRef(Walker),
+                            .YawDeltaRad = glm::radians(TurnDeg),
+                        }
+                    );
                 }
                 Physics.SyncFromWorld(SimWorld, TickSec);
                 Physics.Step(SimWorld, TickSec);

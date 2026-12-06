@@ -532,6 +532,16 @@ const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<TimelineSeekRequest>("TimelineSeekRequest", "Jumps a timeline to a time")
+            .Field("Target", &TimelineSeekRequest::Target, core::FieldFlags::Default, "Entity with a Timeline")
+            .Field("TimeSec", &TimelineSeekRequest::TimeSec, core::FieldFlags::Default, "Timeline time")
+            .AtLeast(0.0)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& TimelineComponent::DescribeType() {
     constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
@@ -552,12 +562,6 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
             .Field("Camera", &TimelineComponent::Camera)
             .Field("Light", &TimelineComponent::Light)
             .Field("Playing", &TimelineComponent::Playing)
-            .Field(
-                "SeekRequestSec",
-                &TimelineComponent::SeekRequestSec,
-                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
-                "Set >= 0 to seek on the next tick"
-            )
             .Field("TimeSec", &TimelineComponent::TimeSec, Telemetry)
             .Field("DurationSec", &TimelineComponent::DurationSec, Telemetry)
             .Field("AnchorTimeSec", &TimelineComponent::AnchorTimeSec, Telemetry)

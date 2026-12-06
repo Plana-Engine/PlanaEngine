@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <span>
 #include <string>
 
@@ -12,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -402,21 +404,27 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
             const anim::RootMotionDelta RootDelta = anim::AnimationSystem::ConsumeRootMotionDelta(ActiveWorld, Entity);
-            if (RootDelta.TurnActive) {
-                if (auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity)) {
-                    Character->HasPendingAnimationTurn = true;
-                    Character->PendingAnimationTurnYawDeltaRad += RootDelta.TurnYawDeltaRad;
-                }
+            const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
+            if (RootDelta.TurnActive && Character != nullptr) {
+                ActiveWorld.SendRequest(
+                    physics::CharacterAnimationTurnRequest{
+                        .Target = ActiveWorld.MakeRef(Entity),
+                        .YawDeltaRad = RootDelta.TurnYawDeltaRad,
+                    }
+                );
             }
             if (!RootDelta.Active) {
                 return;
             }
             const core::Vec3 WorldDelta = Transform.Rotation * (RootDelta.LocalTranslationDelta * Transform.Scale);
-            if (auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
-                Character != nullptr && Character->Enabled) {
-                Character->HasPendingRootMotion = true;
-                Character->PendingRootMotionWorldDelta += WorldDelta;
-                Character->PendingRootMotionYawDeltaRad += RootDelta.YawDeltaRad;
+            if (Character != nullptr && Character->Enabled) {
+                ActiveWorld.SendRequest(
+                    physics::CharacterRootMotionRequest{
+                        .Target = ActiveWorld.MakeRef(Entity),
+                        .WorldDeltaM = WorldDelta,
+                        .YawDeltaRad = RootDelta.YawDeltaRad,
+                    }
+                );
             } else {
                 if (std::abs(RootDelta.YawDeltaRad) > 1e-6f) {
                     Transform.Rotation = glm::normalize(
@@ -434,25 +442,30 @@ void ActivateRequestedRagdolls(
     physics::PhysicsWorld& Physics,
     const anim::AnimationSystem& Animation
 ) {
-    ActiveWorld.EachDeterministic<world::TransformComponent, physics::RagdollComponent>(
-        [&](world::EntityId Entity,
-            const world::TransformComponent& /*Transform*/,
-            physics::RagdollComponent& Ragdoll) {
-            if (!Ragdoll.Enabled || Ragdoll.IsPhysicsActive() || !Ragdoll.TriggerRequested) {
-                return;
-            }
-            core::Vec3 InheritedVelocity{0.0f, 0.0f, 0.0f};
-            if (const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity)) {
-                InheritedVelocity = Character->Velocity;
-            }
-            const core::Vec3 ImpulseNs = Ragdoll.PendingImpulseNs;
-            Ragdoll.TriggerRequested = false;
-            Ragdoll.PendingImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f};
-            const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
-            const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
-            (void)Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs);
+    // In entity order (like every other physics pass), impulses of one entity summed.
+    std::map<world::EntityId, core::Vec3> Impulses;
+    for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
+        if (const world::EntityId Entity = ActiveWorld.Resolve(Request.Target); Entity.IsValid()) {
+            Impulses.try_emplace(Entity, 0.0f, 0.0f, 0.0f).first->second += Request.ImpulseNs;
         }
-    );
+    }
+    for (const auto& [Entity, ImpulseNs] : Impulses) {
+        const auto* Ragdoll = ActiveWorld.TryGet<physics::RagdollComponent>(Entity);
+        if (Ragdoll == nullptr || !Ragdoll->Enabled) {
+            continue;
+        }
+        if (Ragdoll->IsPhysicsActive()) {
+            Physics.AddImpulse(Entity, ImpulseNs);
+            continue;
+        }
+        core::Vec3 InheritedVelocity{0.0f, 0.0f, 0.0f};
+        if (const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity)) {
+            InheritedVelocity = Character->Velocity;
+        }
+        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
+        (void)Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs);
+    }
 }
 
 void SyncPostPhysicsHumanoidState(

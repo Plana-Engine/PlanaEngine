@@ -225,7 +225,12 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
         // Seek 7 ticks early and play into the time, so TAA / fog history has 7 frames after the seek's cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
-        Timeline.SeekRequestSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0));
+        Engine.GetWorld().SendRequest(
+            world::TimelineSeekRequest{
+                .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
+                .TimeSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0)),
+            }
+        );
         Timeline.Playing = true;
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         CHECK(GetTimeline(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));

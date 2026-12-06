@@ -25,6 +25,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
@@ -1770,8 +1771,12 @@ TEST_CASE(
                 auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
                 REQUIRE(HeroRagdoll != nullptr);
                 HeroRagdoll->TuningProfile = "det_hero";
-                HeroRagdoll->TriggerRequested = true;
-                HeroRagdoll->PendingImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f};
+                W.SendRequest(
+                    physics::RagdollActivateRequest{
+                        .Target = W.MakeRef(Hero),
+                        .ImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f}
+                    }
+                );
             }
 
             for (usize Index = 0; Index < Dancers.size(); ++Index) {

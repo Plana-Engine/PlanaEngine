@@ -17,6 +17,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -93,7 +94,7 @@ bool Runtime::RegisterEngineSystems() {
         .Run = [this](world::SystemContext& /*Context*/) {
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
             Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId /*Entity*/, physics::CharacterControllerComponent& Character) {
+                [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
                     if (!Character.Enabled || !Character.PlayerControlled) {
                         return;
                     }
@@ -102,10 +103,9 @@ bool Runtime::RegisterEngineSystems() {
                     Character.CrouchHeld = Resolved.IsActionDown("crouch");
                     Character.JumpHeld = Resolved.IsActionDown("jump");
                     if (Resolved.WasActionPressed("jump")) {
-                        Character.JumpRequested = true;
-                    }
-                    if (Resolved.WasActionPressed("interact")) {
-                        Character.InteractRequested = true;
+                        Self->ActiveWorld.SendRequest(
+                            physics::CharacterJumpRequest{.Target = Self->ActiveWorld.MakeRef(Entity)}
+                        );
                     }
                 }
             );
@@ -116,8 +116,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
-        .Reads = {"Animator"},
-        .Writes = {"Transform", "CharacterController", "AnimationRuntime"},
+        .Reads = {"Animator", "CharacterController"},
+        .Writes = {"Transform", "AnimationRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             HandOffRootMotionToPhysics(Self->ActiveWorld);
         },

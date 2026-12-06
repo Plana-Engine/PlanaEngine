@@ -101,22 +101,13 @@ struct CharacterControllerComponent {
     core::Radians ReferenceYawRad{0.0f};
     bool SprintHeld = false;
     bool CrouchHeld = false;
-    bool JumpRequested = false;
+    // A jump is a CharacterJumpRequest.
     bool JumpHeld = false;
-    bool InteractRequested = false;
 
     // When true, CharacterVirtual collision/stepping is suspended so external gameplay logic
     // (mounting, cutscenes, ladders, etc.) owns entity Transform and Velocity directly.
     bool ExternalControlActive = false;
 
-    // Transient root-motion displacement consumed on the next StepCharacters fixed tick
-    bool HasPendingRootMotion = false;
-    core::Vec3 PendingRootMotionWorldDelta{0.0f, 0.0f, 0.0f};
-    f32 PendingRootMotionYawDeltaRad = 0.0f;
-    // Transient: the animation's own turn of the last tick (RootMotionDelta::TurnYawDeltaRad), consumed on the next
-    // StepCharacters fixed tick (CharacterTuningParams::TurnFollowsAnimationBlend).
-    bool HasPendingAnimationTurn = false;
-    f32 PendingAnimationTurnYawDeltaRad = 0.0f;
     f32 RecoveryDurationSec = 0.85f;
 
     // Live simulation telemetry
