@@ -203,7 +203,7 @@ TEST_CASE("Pose inertialization can fade each joint with its own half-life", "[a
     anim::PoseInertializationState State;
     anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, State);
     const std::vector<f32> JointHalfLifeSec{0.05f, 0.25f};
-    for (int Tick = 0; Tick < 15; ++Tick) {
+    for (i32 Tick = 0; Tick < 15; ++Tick) {
         anim::StepPoseInertialization(State, JointHalfLifeSec, 0.05f, DeltaSec);
     }
     // After 0.25 s the short half-life has nearly closed the gap; the long one still shows most of it.
@@ -212,7 +212,7 @@ TEST_CASE("Pose inertialization can fade each joint with its own half-life", "[a
     // A list sized for another skeleton falls back to the shared half-life.
     anim::PoseInertializationState Shared;
     anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, Shared);
-    for (int Tick = 0; Tick < 15; ++Tick) {
+    for (i32 Tick = 0; Tick < 15; ++Tick) {
         anim::StepPoseInertialization(Shared, std::vector<f32>{0.25f}, 0.05f, DeltaSec);
     }
     CHECK(Shared.TranslationOffsets[1].x < 0.01f);
@@ -375,10 +375,10 @@ TEST_CASE("A foot that just landed keeps a minimum stance across a motion matchi
         std::vector<core::Mat4> Model;
         std::vector<core::Mat4> Skinning;
         std::vector<u8> Visit;
-        int Pinned = 0;
+        i32 Pinned = 0;
         f32 DriftM = 0.0f;
         core::Vec3 PinnedFoot{0.0f};
-        for (int Tick = 0; Tick < 20; ++Tick) {
+        for (i32 Tick = 0; Tick < 20; ++Tick) {
             const bool Lifted = Tick >= 2;
             std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
             if (Lifted) {
@@ -427,8 +427,8 @@ TEST_CASE(
         std::vector<core::Mat4> Model;
         std::vector<core::Mat4> Skinning;
         std::vector<u8> Visit;
-        int Pinned = 0;
-        for (int Tick = 0; Tick < 40; ++Tick) {
+        i32 Pinned = 0;
+        for (i32 Tick = 0; Tick < 40; ++Tick) {
             const bool Lifted = Tick >= 20;
             std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
             if (Lifted) {
@@ -456,7 +456,7 @@ TEST_CASE(
     // Without a jump the clip lifting the foot releases it at once.
     CHECK(PinnedTicks(false, false) == 0);
     // After a jump to a frame whose foot already swings, the foot stays about 0.1 s instead of being dragged off.
-    const int Held = PinnedTicks(true, false);
+    const i32 Held = PinnedTicks(true, false);
     CHECK(Held >= 4);
     CHECK(Held <= 7);
     // A jump to a frame with both feet in the air does not hold a foot planted long ago: it would only hover.
@@ -950,7 +950,7 @@ TEST_CASE("Body lean tilts the whole body into a turn about the floor under the 
     std::vector<u8> Visit;
     std::vector<anim::JointLocalTransform> Pose;
     // Hold a sideways acceleration toward the character's right (-X) until the lean has settled.
-    for (int Tick = 0; Tick < 120; ++Tick) {
+    for (i32 Tick = 0; Tick < 120; ++Tick) {
         Pose = BindPose(Skeleton);
         anim::ApplyLocomotionLean(
             Skeleton,
