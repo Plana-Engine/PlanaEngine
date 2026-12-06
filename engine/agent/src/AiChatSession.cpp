@@ -201,7 +201,8 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
             .Id = "claude",
             .DisplayName = "Claude Code",
             .Commands = {{"claude-agent-acp"}, {"npx", "-y", "@agentclientprotocol/claude-agent-acp"}},
-            .PreferredModeIds = {"acceptEdits"},
+            // "Auto" (Claude decides permissions) when the account offers it, else accept file edits.
+            .PreferredModeIds = {"auto", "acceptEdits"},
             .SetupHint =
                 "Install Node.js and Claude Code (https://claude.com/claude-code), run 'claude' once to log in, then "
                 "'npm install -g @agentclientprotocol/claude-agent-acp'.",
