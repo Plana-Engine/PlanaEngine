@@ -1270,11 +1270,11 @@ bool ParseHumanoidAvatarFromJson(
             Expression.Read("preset", Out.CustomName);
             Out.Preset = ParseExpressionPresetId(Out.CustomName);
             Expression.Read("is_binary", Out.IsBinary);
-            Expression.ReadArray("morph_binds", Out.MorphBinds, [](core::JsonObjectReader& Bind, auto& Parsed) {
-                Bind.Read("mesh", Parsed.MeshLogicalPath);
-                Bind.Read("morph_name", Parsed.MorphTargetName);
-                Bind.Read("morph_index", Parsed.MorphTargetIndex);
-                Bind.Read("weight_scale", Parsed.WeightScale);
+            Expression.ReadArray("morph_binds", Out.MorphBinds, [](core::JsonObjectReader& Bind, auto& BindOut) {
+                Bind.Read("mesh", BindOut.MeshLogicalPath);
+                Bind.Read("morph_name", BindOut.MorphTargetName);
+                Bind.Read("morph_index", BindOut.MorphTargetIndex);
+                Bind.Read("weight_scale", BindOut.WeightScale);
             });
         }
     );
