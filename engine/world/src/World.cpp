@@ -673,18 +673,18 @@ nlohmann::json World::Inspect() const {
     };
 }
 
-std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> Pools) const {
-    const bool AnyMissing = std::ranges::any_of(Pools, [](const IComponentPool* Pool) {
+std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> IteratedPools) const {
+    const bool AnyMissing = std::ranges::any_of(IteratedPools, [](const IComponentPool* Pool) {
         return Pool == nullptr;
     });
     if (AnyMissing) {
         return {};
     }
     std::vector<EntityId> Candidates;
-    Candidates.reserve(Pools.front()->Size());
-    for (const EntityId Entity : Pools.front()->GetDenseEntities()) {
+    Candidates.reserve(IteratedPools.front()->Size());
+    for (const EntityId Entity : IteratedPools.front()->GetDenseEntities()) {
         const bool HasAll =
-            IsAlive(Entity) && std::ranges::all_of(Pools.subspan(1), [Entity](const IComponentPool* Pool) {
+            IsAlive(Entity) && std::ranges::all_of(IteratedPools.subspan(1), [Entity](const IComponentPool* Pool) {
                 return Pool->Contains(Entity);
             });
         if (HasAll) {
@@ -700,15 +700,15 @@ World::IterationGuard::IterationGuard(
     std::span<const IComponentPool* const> InPools
 ) noexcept
     : LockedWorld(InLockedWorld)
-    , Pools(InPools) {
+    , LockedPools(InPools) {
     ++LockedWorld.IterationLockDepth;
-    for (const IComponentPool* Pool : Pools) {
+    for (const IComponentPool* Pool : LockedPools) {
         Pool->LockIteration();
     }
 }
 
 World::IterationGuard::~IterationGuard() noexcept {
-    for (const IComponentPool* Pool : Pools) {
+    for (const IComponentPool* Pool : LockedPools) {
         Pool->UnlockIteration();
     }
     PLANA_ASSERT(LockedWorld.IterationLockDepth > 0, "Unbalanced World::IterationLockDepth");

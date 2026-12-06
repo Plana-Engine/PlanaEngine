@@ -475,10 +475,12 @@ private:
         }
     }
 
-    // Sorted live EntityIds that hold a component in every pool; empty when a pool is missing. Pools[0] leads.
-    [[nodiscard]] std::vector<EntityId> CollectIterationCandidates(std::span<const IComponentPool* const> Pools) const;
+    // Sorted live EntityIds that hold a component in every pool; empty when a pool is missing. IteratedPools[0] leads.
+    [[nodiscard]] std::vector<EntityId> CollectIterationCandidates(
+        std::span<const IComponentPool* const> IteratedPools
+    ) const;
 
-    // Locks the world and Pools against structural changes for one EachDeterministic call.
+    // Locks the world and InPools against structural changes for one EachDeterministic call.
     class IterationGuard final {
     public:
         IterationGuard(const World& InLockedWorld, std::span<const IComponentPool* const> InPools) noexcept;
@@ -488,7 +490,7 @@ private:
 
     private:
         const World& LockedWorld;
-        std::span<const IComponentPool* const> Pools;
+        std::span<const IComponentPool* const> LockedPools;
     };
 
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
