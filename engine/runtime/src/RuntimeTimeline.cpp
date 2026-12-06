@@ -112,7 +112,7 @@ void Runtime::StepTimelines() {
             }
             if (!Cache.Stream.IsValid()) {
                 Cache.AudioFailed = true;
-                PLANA_LOG_WARN("Runtime", "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
+                PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
             }
             Timeline.Anchored = false;  // Re-anchor so the new stream is positioned at the current time.
         }

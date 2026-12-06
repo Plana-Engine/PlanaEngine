@@ -79,7 +79,7 @@ void WarnUnknownProfileOnce(
         }
     }
     PLANA_LOG_WARN(
-        "Tuning",
+        World,
         "{} has no profile '{}'; using '{}' instead (check the tuning_profile name)",
         DomainKey,
         ProfileName,

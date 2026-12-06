@@ -192,7 +192,7 @@ struct ColliderMeshGeometry {
 // Logs a collider mesh fallback once per mesh path.
 void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
     if (Sim.WarnedColliderMeshes.emplace(MeshPath).second) {
-        PLANA_LOG_WARN("Physics", "Collider mesh '{}' {}", MeshPath, Problem);
+        PLANA_LOG_WARN(Physics, "Collider mesh '{}' {}", MeshPath, Problem);
     }
 }
 
@@ -639,7 +639,7 @@ bool PhysicsWorld::Initialize(
     Impl->Config = InConfig;
     CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO(
-        "Physics",
+        Physics,
         "Initialized Jolt PhysicsWorld (double_precision=true, deterministic={}, "
         "max_bodies={})",
         Impl->Config.Deterministic,
@@ -1082,7 +1082,7 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
     Sim.JobAdapter.WaitForDispatchedJobs();
     if (Error != JPH::EPhysicsUpdateError::None) {
-        PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
+        PLANA_LOG_WARN(Physics, "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
     }
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();

@@ -228,7 +228,7 @@ struct AnimationSystem::ImplState {
             Settings.Weights
         ));
         PLANA_LOG_INFO(
-            "Animation",
+            Animation,
             "Motion matching database '{}': {} frames from {} clips x {} variants",
             Item.GraphProfile->Name,
             Built->Frames.size(),
@@ -568,7 +568,7 @@ void AnimationSystem::Step(
                 State.SpringRigMaxJoints = Impl->SpringTuningSnapshot.MaxJointsPerEntity;
                 if (State.SpringRig.JointsOverBudget > 0u) {
                     PLANA_LOG_WARN(
-                        "Animation",
+                        Animation,
                         "SpringBone budget of {} joints per entity leaves {} swinging joints unsimulated; raise "
                         "solver.max_joints_per_entity",
                         Impl->SpringTuningSnapshot.MaxJointsPerEntity,

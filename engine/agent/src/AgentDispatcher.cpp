@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/anim/AnimationSystem.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
@@ -601,6 +603,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "log.read") {
         return HandleLogRead(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "log.set_level") {
+        return HandleLogSetLevel(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "render.capture") {
         const bool Ok = HandleRenderCapture(Params, OutResult, OutErrorMessage);
         if (!Ok) {
@@ -660,7 +665,7 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "engine.quit") {
         QuitRequested = true;
         TargetRuntime.GetPlatform().RequestQuit();
-        PLANA_LOG_INFO("Agent", "Received engine.quit request");
+        PLANA_LOG_INFO(Agent, "Received engine.quit request");
         OutResult = nlohmann::json{{"quitting", true}};
         return true;
     }
@@ -674,7 +679,7 @@ bool AgentDispatcher::InvokeMethod(
             return false;
         }
         TargetRuntime.RequestRebuildRestart();
-        PLANA_LOG_INFO("Agent", "Received engine.rebuild_restart request");
+        PLANA_LOG_INFO(Agent, "Received engine.rebuild_restart request");
         OutResult = nlohmann::json{
             {"restart_scheduled", true},
             {"next",
@@ -1055,7 +1060,7 @@ bool AgentDispatcher::HandleEntitySpawn(
         UndoJournal->AfterEntitySpawned(WorldRef, Created);
     }
     PLANA_LOG_INFO(
-        "Agent",
+        Agent,
         "Spawned entity '{}' (uuid={}, alive={})",
         Name.empty() ? "<unnamed>" : Name,
         WorldRef.GetUuid(Created).ToString(),
@@ -1792,7 +1797,7 @@ bool AgentDispatcher::HandleSceneLoad(const nlohmann::json& Params, nlohmann::js
     if (!TargetRuntime.LoadScene(Path, OutError)) {
         return false;
     }
-    PLANA_LOG_INFO("Agent", "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
+    PLANA_LOG_INFO(Agent, "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     OutResult = nlohmann::json{
         {"loaded", true},
         {"path", Path},
@@ -1845,7 +1850,7 @@ bool AgentDispatcher::HandleSceneReload(
     if (!TargetRuntime.LoadScene(Path, OutError)) {
         return false;
     }
-    PLANA_LOG_INFO("Agent", "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
+    PLANA_LOG_INFO(Agent, "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     OutResult = nlohmann::json{
         {"reloaded", true},
         {"path", Path},
@@ -2025,20 +2030,59 @@ bool AgentDispatcher::HandleMaterial(
     return TargetRuntime.PatchMaterial(Path, Params["fields"], OutResult, OutError);
 }
 
+namespace {
+
+// Reads the optional "category" parameter: a LogCategory name such as "Physics". OutCategory stays empty when the
+// parameter is missing.
+bool ReadOptionalLogCategory(
+    const nlohmann::json& Params,
+    std::optional<core::LogCategory>& OutCategory,
+    std::string& OutError
+) {
+    std::string Name;
+    if (!ReadOptionalString(Params, "category", {}, Name, OutError)) {
+        return false;
+    }
+    OutCategory.reset();
+    if (Name.empty()) {
+        return true;
+    }
+    OutCategory = core::EnumFromName<core::LogCategory>(Name);
+    if (!OutCategory.has_value()) {
+        OutError = std::format("unknown category '{}'", Name);
+        return false;
+    }
+    return true;
+}
+
+// {"Core": "info", ...}: each category's current minimum level.
+nlohmann::json LogMinLevelsJson() {
+    nlohmann::json MinLevels = nlohmann::json::object();
+    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
+        MinLevels[std::string(core::Logger::CategoryToString(Category))] =
+            core::ToLowerAscii(core::Logger::LevelToString(core::Logger::GetMinLevel(Category)));
+    }
+    return MinLevels;
+}
+
+}  // namespace
+
 bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
     u64 AfterSequence = 0;
     u32 Limit = 50;
     std::string LevelName;
     std::string Contains;
+    std::optional<core::LogCategory> OnlyCategory;
     if (!ReadOptionalU64(Params, "after_sequence", 0u, AfterSequence, OutError) ||
         !ReadOptionalU32(Params, "limit", 50u, Limit, OutError) ||
         !ReadOptionalString(Params, "min_level", "warn", LevelName, OutError) ||
-        !ReadOptionalString(Params, "contains", {}, Contains, OutError)) {
+        !ReadOptionalString(Params, "contains", {}, Contains, OutError) ||
+        !ReadOptionalLogCategory(Params, OnlyCategory, OutError)) {
         return false;
     }
     core::LogLevel MinLevel = core::LogLevel::Warn;
     if (!core::TryParseLogLevel(LevelName, MinLevel)) {
-        OutError = std::format("unknown min_level '{}' (trace, debug, info, warn, error, fatal)", LevelName);
+        OutError = std::format("unknown min_level '{}' (debug, info, warn, error, fatal)", LevelName);
         return false;
     }
     if (Limit < 1u || Limit > 500u) {
@@ -2048,11 +2092,15 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.
-    core::LogHistoryReadResult Read = History.Read(AfterSequence, MinLevel, Contains.empty() ? Limit : 100000u);
-    if (!Contains.empty()) {
-        std::erase_if(Read.Entries, [&Contains](const core::LogHistoryEntry& Entry) {
-            return Entry.Message.find(Contains) == std::string::npos &&
-                Entry.Category.find(Contains) == std::string::npos &&
+    const bool Filtered = !Contains.empty() || OnlyCategory.has_value();
+    core::LogHistoryReadResult Read = History.Read(AfterSequence, MinLevel, Filtered ? 100000u : Limit);
+    if (Filtered) {
+        std::erase_if(Read.Entries, [&Contains, &OnlyCategory](const core::LogHistoryEntry& Entry) {
+            if (OnlyCategory.has_value() && Entry.Category != *OnlyCategory) {
+                return true;
+            }
+            return !Contains.empty() && Entry.Message.find(Contains) == std::string::npos &&
+                core::Logger::CategoryToString(Entry.Category).find(Contains) == std::string_view::npos &&
                 Entry.SystemName.find(Contains) == std::string::npos;
         });
         if (Read.Entries.size() > Limit) {
@@ -2068,7 +2116,7 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
         nlohmann::json Line{
             {"sequence", Entry.Sequence},
             {"level", std::string(core::Logger::LevelToString(Entry.Level))},
-            {"category", Entry.Category},
+            {"category", std::string(core::Logger::CategoryToString(Entry.Category))},
             {"message", Entry.Message},
         };
         if (!Entry.Source.empty()) {
@@ -2089,6 +2137,7 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
         {"errors_since",
          History.CountAfter(AfterSequence, core::LogLevel::Error) +
              History.CountAfter(AfterSequence, core::LogLevel::Fatal)},
+        {"min_levels", LogMinLevelsJson()},
     };
     return true;
 }
@@ -2113,6 +2162,31 @@ bool AgentDispatcher::HandleWorldSendRequest(
         return false;
     }
     OutResult = nlohmann::json{{"sent", true}, {"type", TypeName}};
+    return true;
+}
+
+bool AgentDispatcher::HandleLogSetLevel(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    std::string LevelName;
+    std::optional<core::LogCategory> OnlyCategory;
+    if (!ReadOptionalString(Params, "level", {}, LevelName, OutError) ||
+        !ReadOptionalLogCategory(Params, OnlyCategory, OutError)) {
+        return false;
+    }
+    core::LogLevel Level = core::LogLevel::Info;
+    if (!core::TryParseLogLevel(LevelName, Level)) {
+        OutError = std::format("log.set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName);
+        return false;
+    }
+    if (OnlyCategory.has_value()) {
+        core::Logger::SetMinLevel(*OnlyCategory, Level);
+    } else {
+        core::Logger::SetMinLevel(Level);
+    }
+    OutResult = nlohmann::json{{"min_levels", LogMinLevelsJson()}};
     return true;
 }
 
@@ -2275,6 +2349,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
 
     std::vector<AgentToolSpecification> Tools;
+    nlohmann::json LogCategoryNames = nlohmann::json::array();
+    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
+        LogCategoryNames.push_back(std::string(core::Logger::CategoryToString(Category)));
+    }
     Tools.push_back(
         AgentToolSpecification{
             .McpName = "world_query",
@@ -2543,17 +2621,42 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 "after_sequence = the last_sequence of your previous read to get only new lines; check this "
                 "after changing the game or rebuilding, since problems often show only in the log. A line logged "
                 "inside a scheduled system also has system (its name) and tick (the simulation tick). contains "
-                "filters by text (message, category or system)",
+                "filters by text (message, category or system); category keeps one category (the module that "
+                "logged: Render, Physics, Game ...). min_levels in the reply is each category's lowest kept level "
+                "(log_set_level changes it)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
-                     {"min_level",
-                      {{"type", "string"}, {"enum", {"trace", "debug", "info", "warn", "error", "fatal"}}}},
+                     {"min_level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
                      {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
                      {"contains", {{"type", "string"}}},
+                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
                  }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "log_set_level",
+            .RpcMethod = "log.set_level",
+            .Kind = AgentToolKind::Control,
+            .Description =
+                "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
+                "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
+                "info; use debug on one category while chasing a problem, then set it back to info. "
+                "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
+                "current levels",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
+                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
+                 }},
+                {"required", {"level"}},
             },
         }
     );

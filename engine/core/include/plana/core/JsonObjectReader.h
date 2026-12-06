@@ -125,6 +125,10 @@ public:
     // True when the object holds Key (does not mark it as read).
     [[nodiscard]] bool Has(std::string_view Key) const;
 
+    // Every key of the object (sorted), for objects used as maps ("target_weights": {"3": 0.5}). Read each with
+    // Read(Key, ...); nothing is marked as read here.
+    [[nodiscard]] std::vector<std::string> Keys() const;
+
     // Like Read, but a missing key is an error.
     template <typename ValueType>
     void ReadRequired(std::string_view Key, ValueType& OutValue) {

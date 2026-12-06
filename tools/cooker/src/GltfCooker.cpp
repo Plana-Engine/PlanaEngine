@@ -1845,7 +1845,7 @@ bool GltfCookJob::CookSidecarTexture(
     std::string DecodeError;
     const std::filesystem::path PhysicalFile = BaseDirectory / std::filesystem::path(RelativeFile);
     if (!DecodeImageFile(PhysicalFile.generic_string(), Decoded, DecodeError)) {
-        PLANA_LOG_WARN("Cooker", "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
+        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
         return false;
     }
     std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
@@ -1895,7 +1895,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
         }
         std::string RuleError;
         if (!asset::ApplyMaterialRuleFields(Rule, MaterialData.Description, RuleError)) {
-            PLANA_LOG_WARN("Cooker", "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
+            PLANA_LOG_WARN(Cooker, "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
             continue;
         }
         if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {

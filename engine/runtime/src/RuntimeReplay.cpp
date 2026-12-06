@@ -311,7 +311,7 @@ bool Runtime::StartReplay(
         {"watch_from_tick", Self->Stats.SimTicksExecuted + Replay.FastUntilTick},
         {"warnings", std::move(Warnings)},
     };
-    PLANA_LOG_INFO("Replay", "Replaying {} ticks of '{}'", TickCount, Replay.Source);
+    PLANA_LOG_INFO(Runtime, "Replaying {} ticks of '{}'", TickCount, Replay.Source);
     return true;
 }
 
@@ -388,7 +388,7 @@ void Runtime::FinishReplayIfDone() {
     Self->SimulationPaused = true;
     Self->PendingSimulationSteps = 0;
     PLANA_LOG_INFO(
-        "Replay",
+        Runtime,
         "Replay finished at tick {}: state {}",
         Self->Stats.SimTicksExecuted,
         Replay.ExpectedStateHash.empty()               ? "not compared"

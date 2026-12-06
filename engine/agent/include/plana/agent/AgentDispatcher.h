@@ -139,6 +139,11 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    [[nodiscard]] bool HandleLogSetLevel(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandleSimSetSpeed(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,

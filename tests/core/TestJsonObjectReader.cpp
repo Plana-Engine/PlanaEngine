@@ -2,6 +2,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "plana/core/JsonObjectReader.h"
@@ -172,12 +173,12 @@ TEST_CASE("JsonObjectReader nested objects and arrays of objects report full pat
     const nlohmann::json NotObjectJson = nlohmann::json{{"items", {1}}, {"blend", 2}};
     JsonObjectReader NotObject(NotObjectJson, "graph");
     NotObject.ReadArray("items", Items, ReadItem);
-    CHECK(FinishError(NotObject) == "graph.items[0] must be a JSON object");
+    CHECK(FinishError(NotObject) == "graph.items[0] must be an object");
 
     const nlohmann::json BlendNotObjectJson = nlohmann::json{{"blend", 2}};
     JsonObjectReader BlendNotObject(BlendNotObjectJson, "graph");
     BlendNotObject.ReadObject("blend", [](JsonObjectReader&) {});
-    CHECK(FinishError(BlendNotObject) == "graph.blend: must be a JSON object");
+    CHECK(FinishError(BlendNotObject) == "graph.blend: must be an object");
 
     const nlohmann::json ItemsNotArrayJson = nlohmann::json{{"items", 2}};
     JsonObjectReader ItemsNotArray(ItemsNotArrayJson, "graph");
@@ -201,6 +202,20 @@ TEST_CASE("JsonObjectReader allow-unknown mode and raw passthrough", "[core][jso
     Strict.Read("name", Name);
     Strict.ReadRaw("extras", Extras);
     CHECK(FinishError(Strict) == "spring: unknown key 'vendor_extension' (known: name, extras)");
+
+    // An object used as a map: every key is listed and read by name.
+    const nlohmann::json MapJson = {{"weights", {{"2", 0.5}, {"7", 1.0}}}};
+    JsonObjectReader MapReader(MapJson, "morph");
+    std::vector<std::pair<std::string, f32>> Weights;
+    MapReader.ReadObject("weights", [&Weights](JsonObjectReader& Map) {
+        for (const std::string& Key : Map.Keys()) {
+            f32 Weight = 0.0f;
+            Map.Read(Key, Weight);
+            Weights.emplace_back(Key, Weight);
+        }
+    });
+    CHECK(FinishError(MapReader).empty());
+    CHECK(Weights == std::vector<std::pair<std::string, f32>>{{"2", 0.5f}, {"7", 1.0f}});
 
     // Nested readers inherit the mode.
     const nlohmann::json OuterJson = nlohmann::json{{"inner", {{"extra", 1}}}};
