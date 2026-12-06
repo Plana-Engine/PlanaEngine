@@ -114,6 +114,8 @@ CustomChecks:
     Query: |
       match expr(
           isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          # tests/games/... also contains "games/".
+          unless(isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]")),
           unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
           # Files not converted yet; each conversion pull request removes its names.
           unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|HumanoidTypes|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneCooker|SpringBoneSolver|TuningDomainRegistry|VmdCooker)[.](cpp|h)$")),
