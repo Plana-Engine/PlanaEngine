@@ -1,10 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <concepts>
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -367,96 +369,13 @@ public:
     // Iterates entities possessing all ComponentTypes in deterministic ascending EntityId order.
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
     void EachDeterministic(FunctionType&& Function) {
-        auto* LeadPool = FindPool<FirstType>();
-        if (LeadPool == nullptr || LeadPool->Size() == 0) {
-            return;
-        }
-        const auto RestPools = std::make_tuple(FindPool<RestTypes>()...);
-        bool AnyMissing = false;
-        std::apply(
-            [&](auto*... Ptr) {
-                ((AnyMissing = AnyMissing || (Ptr == nullptr)), ...);
-            },
-            RestPools
-        );
-        if (AnyMissing) {
-            return;
-        }
+        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
+    }
 
-        std::vector<EntityId> Candidates;
-        const auto Entities = LeadPool->GetDenseEntities();
-        Candidates.reserve(Entities.size());
-        for (const EntityId Entity : Entities) {
-            bool HasAll = true;
-            std::apply(
-                [&](auto*... Ptr) {
-                    ((HasAll = HasAll && Ptr->Contains(Entity)), ...);
-                },
-                RestPools
-            );
-            if (HasAll) {
-                Candidates.push_back(Entity);
-            }
-        }
-
-        std::ranges::sort(Candidates);
-
-        struct ScopedIterationLock {
-            World& Owner;
-            IComponentPool* Lead = nullptr;
-            std::tuple<ComponentPool<RestTypes>*...> Rest;
-
-            ScopedIterationLock(
-                World& InOwner,
-                IComponentPool* InLead,
-                const std::tuple<ComponentPool<RestTypes>*...>& InRest
-            ) noexcept
-                : Owner(InOwner)
-                , Lead(InLead)
-                , Rest(InRest) {
-                ++Owner.IterationLockDepth;
-                Lead->LockIteration();
-                std::apply(
-                    [](auto*... Ptr) {
-                        (Ptr->LockIteration(), ...);
-                    },
-                    Rest
-                );
-            }
-
-            ScopedIterationLock(const ScopedIterationLock&) = delete;
-            ScopedIterationLock& operator=(const ScopedIterationLock&) = delete;
-
-            ~ScopedIterationLock() noexcept {
-                std::apply(
-                    [](auto*... Ptr) {
-                        (Ptr->UnlockIteration(), ...);
-                    },
-                    Rest
-                );
-                Lead->UnlockIteration();
-                PLANA_ASSERT(Owner.IterationLockDepth > 0, "Unbalanced World::IterationLockDepth");
-                --Owner.IterationLockDepth;
-            }
-        } const Guard(*this, LeadPool, RestPools);
-
-        for (const EntityId Entity : Candidates) {
-            if (!IsAlive(Entity)) {
-                continue;
-            }
-            auto* FirstPtr = LeadPool->TryGet(Entity);
-            if (FirstPtr == nullptr) {
-                continue;
-            }
-            std::apply(
-                [&](auto*... Ptr) {
-                    if (((Ptr->TryGet(Entity) != nullptr) && ...)) {
-                        Function(Entity, *FirstPtr, *Ptr->TryGet(Entity)...);
-                    }
-                },
-                RestPools
-            );
-        }
+    // Read-only form for readers holding a const World& (render extraction): components arrive as const references.
+    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
+    void EachDeterministic(FunctionType&& Function) const {
+        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
     }
 
     // --- Reflection / Dynamic Agent & Serialization Interface ---
@@ -517,6 +436,63 @@ public:
 private:
     friend class WorldLifecycleSubscription;
 
+    // Shared body of both EachDeterministic forms; WorldType is World or const World. Only the typed lookups and the
+    // callback are templates; collecting and locking live in World.cpp.
+    template <
+        ReflectableComponent FirstType,
+        ReflectableComponent... RestTypes,
+        typename WorldType,
+        typename FunctionType>
+    static void EachDeterministicIn(WorldType& Owner, FunctionType& Function) {
+        auto* LeadPool = Owner.template FindPool<FirstType>();
+        const auto RestPools = std::make_tuple(Owner.template FindPool<RestTypes>()...);
+        const auto AllPools = std::apply(
+            [&](auto*... Pool) {
+                return std::array<const IComponentPool*, sizeof...(RestTypes) + 1>{LeadPool, Pool...};
+            },
+            RestPools
+        );
+        const std::vector<EntityId> Candidates = Owner.CollectIterationCandidates(AllPools);
+        if (Candidates.empty()) {
+            return;
+        }
+        const IterationGuard Guard(Owner, AllPools);
+        for (const EntityId Entity : Candidates) {
+            // One TryGet per pool: the pointers found here are the ones passed to Function.
+            std::apply(
+                [&](auto*... Pool) {
+                    CallWithComponents(Function, Entity, LeadPool->TryGet(Entity), Pool->TryGet(Entity)...);
+                },
+                RestPools
+            );
+        }
+    }
+
+    template <typename FunctionType, typename... ComponentTypes>
+    static void CallWithComponents(FunctionType& Function, EntityId Entity, ComponentTypes*... Components) {
+        if (((Components != nullptr) && ...)) {
+            Function(Entity, *Components...);
+        }
+    }
+
+    // Sorted live EntityIds that hold a component in every pool; empty when a pool is missing. IteratedPools[0] leads.
+    [[nodiscard]] std::vector<EntityId> CollectIterationCandidates(
+        std::span<const IComponentPool* const> IteratedPools
+    ) const;
+
+    // Locks the world and InPools against structural changes for one EachDeterministic call.
+    class IterationGuard final {
+    public:
+        IterationGuard(const World& InLockedWorld, std::span<const IComponentPool* const> InPools) noexcept;
+        ~IterationGuard() noexcept;
+        IterationGuard(const IterationGuard&) = delete;
+        IterationGuard& operator=(const IterationGuard&) = delete;
+
+    private:
+        const World& LockedWorld;
+        std::span<const IComponentPool* const> LockedPools;
+    };
+
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     template <ReflectableComponent ComponentType>
@@ -567,7 +543,8 @@ private:
     LifecycleHookId NextHookId = 1;
     std::vector<EntityId> PendingDestroys;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
-    u32 IterationLockDepth = 0;
+    // Mutable so a const World can still guard its pools against structural changes while iterating them.
+    mutable u32 IterationLockDepth = 0;
     WorldAccessRecorder* AccessRecorder = nullptr;
 
     DebugDrawBuffer DebugDraws;
