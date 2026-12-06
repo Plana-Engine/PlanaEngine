@@ -99,8 +99,8 @@ struct CachedHumanoidJoints {
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
 // AnimationRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimationRuntimeState {
-    // This tick's evaluation copy of the Animator while an external clock drives it (AnimatorComponent
-    // ExternalDrive*): rebuilt from the component every tick, so evaluation never writes the authored fields.
+    // This tick's evaluation copy of the Animator while an external clock drives it (AnimationExternalDriveRequest):
+    // rebuilt from the component every tick, so evaluation never writes the authored fields.
     AnimatorComponent DrivenAnimator;
 
     // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried

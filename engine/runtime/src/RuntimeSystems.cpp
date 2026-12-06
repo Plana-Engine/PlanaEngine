@@ -81,7 +81,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"audio.update"},
         .Before = {"runtime.player_character_input"},
         .Reads = {"AudioClock"},
-        .Writes = {"Timeline", "Animator", "AnimationRuntime", "Transform", "Camera", "DirectionalLight"},
+        .Writes = {"Timeline", "AnimationRuntime", "Transform", "Camera", "DirectionalLight"},
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
         },

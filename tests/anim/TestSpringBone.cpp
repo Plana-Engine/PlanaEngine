@@ -1729,9 +1729,11 @@ TEST_CASE(
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
             Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animator.AnimationGraphProfile = "default";
-            Animator.LocalMoveVelocity = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
-            Animator.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
-            Animator.CurrentTimeSec = 0.11f * static_cast<f32>(Index);
+            Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
+            auto& Motion =
+                W.AddOrReplace<anim::AnimationRuntimeComponent>(Entity, anim::MakeAnimationRuntime(&Animator));
+            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
+            Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
             Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);
             Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Index);

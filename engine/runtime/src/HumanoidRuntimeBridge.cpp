@@ -7,6 +7,7 @@
 #include <string>
 
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -72,7 +73,7 @@ bool LooksGrounded(
     return Physics.RaycastClosest(Ray).Hit;
 }
 
-// Sync CharacterController state & local planar velocity into AnimatorComponent.
+// Sync CharacterController movement into AnimationRuntimeComponent and its state into AnimatorComponent.
 void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWorld& Physics) {
     ActiveWorld
         .EachDeterministic<world::TransformComponent, physics::CharacterControllerComponent, anim::AnimatorComponent>(
@@ -83,17 +84,25 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                 if (!Character.Enabled) {
                     return;
                 }
+                // anim.step adds the component on its first step; this tick may come before it.
+                auto* RunPtr = ActiveWorld.TryGet<anim::AnimationRuntimeComponent>(Entity);
+                if (RunPtr == nullptr) {
+                    RunPtr = &ActiveWorld.AddOrReplace<anim::AnimationRuntimeComponent>(
+                        Entity,
+                        anim::MakeAnimationRuntime(&Animator)
+                    );
+                }
+                anim::AnimationRuntimeComponent& Run = *RunPtr;
                 const core::Vec3 LocalVelocity =
                     glm::inverse(Transform.Rotation) * (Character.Velocity - Character.BlockedVelocityMps);
-                Animator.LocalMoveVelocity = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-                Animator.LocomotionSpeedMps =
-                    std::min(Character.HorizontalSpeedMps, glm::length(Animator.LocalMoveVelocity));
+                Run.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
+                Run.LocomotionSpeedMps = std::min(Character.HorizontalSpeedMps, glm::length(Run.LocalMoveVelocityMps));
                 const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
                 const core::Vec3 Intent = core::YawRight(ReferenceYaw) * Character.MoveInput.x +
                     core::YawForward(ReferenceYaw) * Character.MoveInput.y;
                 const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
-                Animator.LocalMoveIntent = core::Vec2{LocalIntent.x, LocalIntent.z};
-                Animator.LocalMoveLimits =
+                Run.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+                Run.LocalMoveLimits =
                     physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
                 if (auto* Crouch = ActiveWorld.TryGet<anim::CrouchPoseComponent>(Entity); Crouch != nullptr) {
                     Crouch->Crouching = Character.State == physics::CharacterMovementState::Crouching;
@@ -210,7 +219,8 @@ void SolveFootPlacement(
     ActiveWorld.EachDeterministic<world::TransformComponent, anim::FootPlacementComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Transform, anim::FootPlacementComponent& Foot) {
             const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Entity);
-            if (Animator == nullptr) {
+            const auto* Run = ActiveWorld.TryGet<anim::AnimationRuntimeComponent>(Entity);
+            if (Animator == nullptr || Run == nullptr) {
                 return;
             }
             // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
@@ -233,7 +243,7 @@ void SolveFootPlacement(
                 ((Character != nullptr)
                      ? (LooksGrounded(Physics, Entity, Transform, *Character) && !ExternallyControlled)
                      : (Animator->LocomotionState == anim::LocomotionAnimationState::Grounded)) &&
-                Animator->LocomotionSpeedMps < MaxIkSpeed;
+                Run->LocomotionSpeedMps < MaxIkSpeed;
 
             if (GroundedEligible) {
                 const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
