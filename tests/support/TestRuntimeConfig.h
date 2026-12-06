@@ -9,14 +9,18 @@
 
 namespace plana::test {
 
-// Runtime config for a test without a GPU: headless, graphics off, repository content, no hot reload. The fixed
-// 60 Hz step and the deterministic clock are RuntimeConfig defaults. Set InitialScenePath and the rest on the result.
-[[nodiscard]] inline runtime::RuntimeConfig MakeHeadlessConfig(std::string_view InstanceName) {
+// Runtime config for a test without a GPU: headless, graphics off, repository content, no hot reload, loading
+// ScenePath when given. The fixed 60 Hz step and the deterministic clock are RuntimeConfig defaults.
+[[nodiscard]] inline runtime::RuntimeConfig MakeHeadlessConfig(
+    std::string_view InstanceName,
+    std::string_view ScenePath = {}
+) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.InitialScenePath = std::string(ScenePath);
     Config.EnableHotReload = false;
     return Config;
 }

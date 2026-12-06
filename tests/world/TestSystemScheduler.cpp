@@ -243,7 +243,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
 
 TEST_CASE("World requests reach the consuming system in send order and Clear drops them", "[world][ecs]") {
     struct PlayOnce {
-        int Value = 0;
+        plana::i32 Value = 0;
     };
     plana::world::World TargetWorld;
     CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
@@ -257,7 +257,7 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
         Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
         Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
     };
-    std::vector<int> Taken;
+    std::vector<plana::i32> Taken;
     SystemDescription Consumer{};
     Consumer.Name = "engine.consume";
     Consumer.Stage = SystemStage::PrePhysics;
@@ -275,7 +275,7 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
     REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
-    CHECK(Taken == std::vector<int>{1, 2});
+    CHECK(Taken == std::vector<plana::i32>{1, 2});
     CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
 
     TargetWorld.SendRequest(PlayOnce{.Value = 3});
