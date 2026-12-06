@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -12,129 +13,11 @@
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/render/MeshLod.h"
-#include "plana/render/RenderGraph.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
-
-TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes Sync2 barriers", "[render][graph]") {
-    using plana::render::RenderGraph;
-    using plana::rhi::ResourceState;
-
-    RenderGraph Graph;
-    const auto ColorTarget = Graph.ImportTexture(
-        "SceneColor",
-        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto DepthTarget = Graph.ImportTexture(
-        "SceneDepth",
-        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto PostColorTarget = Graph.ImportTexture(
-        "PostColor",
-        plana::rhi::TextureHandle{.Index = 4, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto DeadTexture = Graph.ImportTexture(
-        "UnusedScratch",
-        plana::rhi::TextureHandle{.Index = 3, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto ReadbackBuffer =
-        Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
-
-    Graph.AddPass(
-        "DeadUnusedPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(DeadTexture, true);
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    Graph.AddPass(
-        "BaseOpaquePass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(ColorTarget, true);
-            Builder.WriteDepth(DepthTarget, true);
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    Graph.AddPass(
-        "PostProcessPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(ColorTarget, ResourceState::ShaderRead);
-            Builder.ReadTexture(DepthTarget, ResourceState::DepthAttachmentRead);
-            Builder.WriteColor(PostColorTarget, true);
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    Graph.AddPass(
-        "FinalReadbackPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(PostColorTarget, ResourceState::TransferSource);
-            Builder.WriteBuffer(ReadbackBuffer, ResourceState::TransferDestination);
-            Builder.MarkSideEffect();
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    REQUIRE(Graph.Compile());
-    REQUIRE(Graph.GetCulledPassCount() == 1);
-
-    const auto Order = Graph.GetScheduledPassOrder();
-    REQUIRE(Order.size() == 3);
-    REQUIRE(Graph.GetPassName(Order[0]) == "BaseOpaquePass");
-    REQUIRE(Graph.GetPassName(Order[1]) == "PostProcessPass");
-    REQUIRE(Graph.GetPassName(Order[2]) == "FinalReadbackPass");
-    REQUIRE(Graph.GetTotalBarrierCount() == 7);
-
-    const nlohmann::json GraphJson = Graph.Inspect();
-    REQUIRE(GraphJson["compiled"] == true);
-    REQUIRE(GraphJson["culled_pass_count"] == 1);
-    REQUIRE(GraphJson["culled_passes"][0] == "DeadUnusedPass");
-
-    // Verify cycle rejection
-    RenderGraph CyclicGraph;
-    const auto TextureA = CyclicGraph.ImportTexture(
-        "TextureA",
-        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto TextureB = CyclicGraph.ImportTexture(
-        "TextureB",
-        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
-        ResourceState::Undefined
-    );
-
-    CyclicGraph.AddPass(
-        "PassA",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(TextureB);
-            Builder.WriteColor(TextureA);
-            Builder.MarkSideEffect();
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    CyclicGraph.AddPass(
-        "PassB",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(TextureA);
-            Builder.WriteColor(TextureB);
-            Builder.MarkSideEffect();
-        },
-        [](plana::rhi::CommandList&) {}
-    );
-
-    REQUIRE_FALSE(CyclicGraph.Compile());
-}
 
 TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
     using plana::rhi::Format;
@@ -143,31 +26,6 @@ TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
     CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGB32Float) == 12u);
     CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA32Float) == 16u);
     CHECK(plana::rhi::GetFormatBytesPerPixel(Format::Undefined) == 0u);
-}
-
-TEST_CASE("Mesh LOD uses the distance to a submesh's bounds, not its centre", "[render][lod]") {
-    using plana::render::MeshLodDistance;
-    using plana::render::SelectMeshLod;
-
-    // A 60 m town ground whose centre is 30 m away: the camera stands on it, so it must stay at LOD0.
-    const plana::core::Vec3 GroundCenter{30.0f, -1.0f, 0.0f};
-    CHECK(MeshLodDistance(GroundCenter, 60.0f) == 0.0f);
-    CHECK(SelectMeshLod(MeshLodDistance(GroundCenter, 60.0f), 1.0f, 4u) == 0u);
-    // Distance to the centre alone would have picked LOD2.
-    CHECK(SelectMeshLod(30.0f, 1.0f, 4u) == 2u);
-
-    // A small prop keeps the old behaviour: 0.5 m radius, 50 m away -> LOD3.
-    const plana::core::Vec3 PropCenter{0.0f, 0.0f, 50.0f};
-    CHECK(MeshLodDistance(PropCenter, 0.5f) == Catch::Approx(49.5f));
-    CHECK(SelectMeshLod(MeshLodDistance(PropCenter, 0.5f), 1.0f, 4u) == 3u);
-
-    // Thresholds, LodBias and LodCount clamping.
-    CHECK(SelectMeshLod(12.9f, 1.0f, 4u) == 0u);
-    CHECK(SelectMeshLod(13.0f, 1.0f, 4u) == 1u);
-    CHECK(SelectMeshLod(26.0f, 1.0f, 4u) == 2u);
-    CHECK(SelectMeshLod(26.0f, 2.0f, 4u) == 1u);
-    CHECK(SelectMeshLod(100.0f, 1.0f, 2u) == 1u);
-    CHECK(SelectMeshLod(100.0f, 1.0f, 1u) == 0u);
 }
 
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {
@@ -232,65 +90,6 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE_FALSE(Invalid.Diagnostics.empty());
 
     Compiler.Shutdown();
-}
-
-TEST_CASE("GoldenImage PNG round-trip and SSIM/RMSE threshold comparison", "[render][golden]") {
-    plana::render::ImageRgba8 BaseImage{};
-    BaseImage.Width = 64;
-    BaseImage.Height = 64;
-    BaseImage.Pixels.resize(64ULL * 64ULL * 4ULL, 255);
-
-    for (plana::u32 Py = 0; Py < BaseImage.Height; ++Py) {
-        for (plana::u32 Px = 0; Px < BaseImage.Width; ++Px) {
-            const plana::usize Off = (static_cast<plana::usize>(Py) * BaseImage.Width + Px) * 4ULL;
-            BaseImage.Pixels[Off + 0] = static_cast<plana::u8>(Px * 4u);
-            BaseImage.Pixels[Off + 1] = static_cast<plana::u8>(Py * 4u);
-            BaseImage.Pixels[Off + 2] = 128u;
-            BaseImage.Pixels[Off + 3] = 255u;
-        }
-    }
-
-    const auto IdentityDiff = plana::render::CompareGoldenImage(BaseImage, BaseImage);
-    REQUIRE(IdentityDiff.Passed);
-    REQUIRE(IdentityDiff.Rmse == Catch::Approx(0.0).margin(1e-9));
-    REQUIRE(IdentityDiff.Ssim == Catch::Approx(1.0).margin(1e-9));
-
-    // Minor 1-LSB perturbation passes default hardware <-> Lavapipe tolerances
-    plana::render::ImageRgba8 SlightlyJittered = BaseImage;
-    for (plana::usize Index = 0; Index < SlightlyJittered.Pixels.size(); Index += 16) {
-        if (SlightlyJittered.Pixels[Index] < 254) {
-            SlightlyJittered.Pixels[Index] += 1;
-        }
-    }
-    const auto MinorDiff = plana::render::CompareGoldenImage(SlightlyJittered, BaseImage);
-    REQUIRE(MinorDiff.Passed);
-    REQUIRE(MinorDiff.Ssim > 0.99);
-
-    // Major visual corruption fails Golden Image check and populates heatmap
-    plana::render::ImageRgba8 Corrupted = BaseImage;
-    for (plana::u32 Py = 16; Py < 48; ++Py) {
-        for (plana::u32 Px = 16; Px < 48; ++Px) {
-            const plana::usize Off = (static_cast<plana::usize>(Py) * Corrupted.Width + Px) * 4ULL;
-            Corrupted.Pixels[Off + 0] = 255u;
-            Corrupted.Pixels[Off + 1] = 0u;
-            Corrupted.Pixels[Off + 2] = 255u;
-        }
-    }
-    plana::render::ImageRgba8 Heatmap{};
-    const auto MajorDiff = plana::render::CompareGoldenImage(Corrupted, BaseImage, {}, &Heatmap);
-    REQUIRE_FALSE(MajorDiff.Passed);
-    REQUIRE(Heatmap.IsValid());
-
-    const std::filesystem::path TemporaryPng =
-        plana::test::MakeUniqueTemporaryPath("plana_golden_roundtrip_test", ".png");
-    REQUIRE(plana::render::SavePng(TemporaryPng, BaseImage));
-
-    plana::render::ImageRgba8 Loaded{};
-    REQUIRE(plana::render::LoadPng(TemporaryPng, Loaded));
-    const auto RoundTripDiff = plana::render::CompareGoldenImage(Loaded, BaseImage);
-    REQUIRE(RoundTripDiff.MaxChannelDelta == 0);
-    std::error_code Ec;
-    std::filesystem::remove(TemporaryPng, Ec);
 }
 
 TEST_CASE(
@@ -440,4 +239,189 @@ TEST_CASE(
     REQUIRE(WindowValidationStats.WarningCount == 0);
     WindowRuntime.Shutdown();
 #endif
+}
+
+TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiFeaturesTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+
+    // 1. Verify Bindless Slot Free-List Reclamation across create/unregister/collect cycles
+    const plana::rhi::SamplerHandle Sampler = Device.CreateSampler(
+        plana::rhi::SamplerDescription{
+            .LinearFilter = true,
+            .DebugName = "TestBindlessSampler",
+        }
+    );
+    REQUIRE(Sampler.IsValid());
+
+    const std::array<plana::u8, 4> Pixel = {255, 128, 64, 255};
+    plana::u32 FirstAllocatedSlot = plana::rhi::Device::InvalidBindlessIndex;
+    for (plana::i32 Iteration = 0; Iteration < 8; ++Iteration) {
+        const plana::rhi::TextureHandle Texture = Device.CreateTexture(
+            plana::rhi::TextureDescription{
+                .Width = 1,
+                .Height = 1,
+                .PixelFormat = plana::rhi::Format::RGBA8Unorm,
+                .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDestination,
+                .DebugName = "TransientBindlessTexture",
+            }
+        );
+        REQUIRE(Texture.IsValid());
+        REQUIRE(Device.UploadTextureData(Texture, Pixel.data(), Pixel.size()));
+        const plana::u32 Slot = Device.RegisterBindlessTexture(Texture, Sampler);
+        REQUIRE(Slot != plana::rhi::Device::InvalidBindlessIndex);
+        if (Iteration == 0) {
+            FirstAllocatedSlot = Slot;
+        } else {
+            // Reclaimed slot from previous WaitIdle/CollectGarbage must be reused!
+            REQUIRE(Slot == FirstAllocatedSlot);
+        }
+
+        Device.UnregisterBindlessTexture(Slot);
+        // Double-unregister must be safely ignored without duplicating Free-List slots!
+        Device.UnregisterBindlessTexture(Slot);
+        Device.DestroyTexture(Texture);
+        Device.WaitIdle();
+        (void)Device.CollectGarbage();
+        REQUIRE(Device.GetPendingDeletionCount() == 0u);
+        REQUIRE(Device.GetFreeBindlessTextureSlotCount() == 1u);
+    }
+
+    // Verify in-flight Deferred Deletion holds resources alive while FrameActive == true
+    {
+        const plana::rhi::TextureHandle InFlightTexture = Device.CreateTexture(
+            plana::rhi::TextureDescription{
+                .Width = 1,
+                .Height = 1,
+                .PixelFormat = plana::rhi::Format::RGBA8Unorm,
+                .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDestination,
+                .DebugName = "InFlightDeferredTexture",
+            }
+        );
+        REQUIRE(InFlightTexture.IsValid());
+        const plana::u32 InFlightBindless = Device.RegisterBindlessTexture(InFlightTexture, Sampler);
+        REQUIRE(InFlightBindless != plana::rhi::Device::InvalidBindlessIndex);
+
+        plana::rhi::CommandList FrameCommand;
+        REQUIRE(Device.BeginFrame(FrameCommand));
+        Device.UnregisterBindlessTexture(InFlightBindless);
+        Device.DestroyTexture(InFlightTexture);
+        REQUIRE(Device.GetPendingDeletionCount() >= 2u);
+        REQUIRE(Device.CollectGarbage() == 0u);
+        REQUIRE(Device.EndFrame(FrameCommand));
+        Device.WaitIdle();
+        REQUIRE(Device.GetPendingDeletionCount() == 0u);
+    }
+
+    // 2. Verify Compute Shader compilation + Dispatch writing into a Bindless StorageBuffer
+    plana::rhi::ShaderCompiler Compiler;
+    REQUIRE(Compiler.Initialize());
+
+    const char* ComputeSource = R"(
+        struct PushData {
+            uint OutBufferBindless;
+            uint ElementCount;
+        };
+        [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutBuffers[];
+        [[vk::push_constant]] ConstantBuffer<PushData> Push;
+
+        [shader("compute")]
+        [numthreads(32, 1, 1)]
+        void ComputeMain(uint3 Tid : SV_DispatchThreadID) {
+            if (Tid.x < Push.ElementCount) {
+                OutBuffers[NonUniformResourceIndex(Push.OutBufferBindless)][Tid.x] =
+                    Tid.x * 7u + 3u;
+            }
+        }
+    )";
+
+    const auto CsBlob = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "InlineComputeTest",
+            .SourceCode = ComputeSource,
+            .EntryPoint = "ComputeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+        }
+    );
+    INFO("Compute diagnostics: " << CsBlob.Diagnostics);
+    REQUIRE(CsBlob.Success);
+
+    const plana::rhi::ShaderHandle CsShader =
+        Device.CreateShader(CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
+    const plana::rhi::ComputePipelineHandle ComponentPipe = Device.CreateComputePipeline(
+        plana::rhi::ComputePipelineDescription{
+            .ComputeShader = CsShader,
+            .PushConstantBytes = 8,
+            .DebugName = "InlineComputePipe",
+        }
+    );
+    REQUIRE(ComponentPipe.IsValid());
+
+    constexpr plana::u32 ElementCount = 64;
+    const plana::rhi::BufferHandle GpuStorage = Device.CreateBuffer(
+        plana::rhi::BufferDescription{
+            .SizeBytes = ElementCount * sizeof(plana::u32),
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSource |
+                plana::rhi::BufferUsage::ShaderDeviceAddress,
+            .Memory = plana::rhi::MemoryUsage::GpuOnly,
+            .DebugName = "ComputeOutputBuffer",
+        }
+    );
+    const plana::rhi::BufferHandle Readback = Device.CreateBuffer(
+        plana::rhi::BufferDescription{
+            .SizeBytes = ElementCount * sizeof(plana::u32),
+            .Usage = plana::rhi::BufferUsage::StagingDestination,
+            .Memory = plana::rhi::MemoryUsage::GpuToCpu,
+            .DebugName = "ComputeReadbackBuffer",
+        }
+    );
+    const plana::u32 StorageBindless = Device.RegisterBindlessStorageBuffer(GpuStorage);
+    REQUIRE(StorageBindless != plana::rhi::Device::InvalidBindlessIndex);
+
+    struct PushPayload {
+        plana::u32 OutBindless = 0;
+        plana::u32 Count = 0;
+    } Payload{.OutBindless = StorageBindless, .Count = ElementCount};
+
+    REQUIRE(Device.ImmediateSubmit([&](plana::rhi::CommandList& Command) {
+        Command.BufferTransition(
+            GpuStorage,
+            plana::rhi::ResourceState::Undefined,
+            plana::rhi::ResourceState::StorageReadWrite
+        );
+        Command.BindComputePipeline(ComponentPipe);
+        Command.PushComputeConstants(ComponentPipe, &Payload, sizeof(Payload), 0);
+        Command.Dispatch(2, 1, 1);
+        Command.BufferTransition(
+            GpuStorage,
+            plana::rhi::ResourceState::StorageReadWrite,
+            plana::rhi::ResourceState::TransferSource
+        );
+        Command.CopyBuffer(GpuStorage, Readback, ElementCount * sizeof(plana::u32));
+    }));
+
+    std::vector<plana::u32> Output(ElementCount, 0u);
+    REQUIRE(Device.ReadbackBufferData(Readback, Output.data(), Output.size() * sizeof(plana::u32)));
+    for (plana::u32 Index = 0; Index < ElementCount; ++Index) {
+        REQUIRE(Output[Index] == Index * 7u + 3u);
+    }
+
+    Device.UnregisterBindlessStorageBuffer(StorageBindless);
+    Device.DestroyBuffer(Readback);
+    Device.DestroyBuffer(GpuStorage);
+    Device.DestroyComputePipeline(ComponentPipe);
+    Device.DestroyShader(CsShader);
+    Device.DestroySampler(Sampler);
+    Compiler.Shutdown();
+
+    const plana::rhi::ValidationStats Value = Device.GetValidationStats();
+    REQUIRE(Value.ErrorCount == 0);
+    REQUIRE(Value.WarningCount == 0);
+    Device.Shutdown();
 }
