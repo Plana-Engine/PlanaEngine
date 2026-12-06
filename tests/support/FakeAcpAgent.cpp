@@ -9,12 +9,11 @@
 //   contains "fail": a JSON-RPC error
 //   contains "show setup": replies with the cwd and MCP servers it was given
 //   anything else: streamed "Echo: <text>", one engine tool call with its result, then end_turn
+#include <cstdint>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
-
-#include "plana/core/Types.h"
 
 namespace {
 
@@ -163,9 +162,9 @@ void HandlePermissionAnswer(FakeAgentState& State, const nlohmann::json& Message
     State.OpenPromptId = nullptr;
 }
 
-plana::i32 RunFakeAgent(plana::i32 ArgumentCount, char** Arguments) {
+std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
     FakeAgentState State;
-    for (plana::i32 Index = 1; Index < ArgumentCount; ++Index) {
+    for (std::int32_t Index = 1; Index < ArgumentCount; ++Index) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";
