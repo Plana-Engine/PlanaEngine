@@ -58,6 +58,20 @@
       }
     },
     {
+      "name": "headless-mutation",
+      "displayName": "Headless Debug for Mull mutation testing (Clang 19, CI only)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang-19",
+        "CMAKE_CXX_COMPILER": "clang++-19",
+        "PLANA_HEADLESS_ONLY": "ON",
+        "PLANA_MULL_PLUGIN": "/usr/lib/mull-ir-frontend-19",
+        "PLANA_ENFORCE_STYLE": "OFF",
+        "PLANA_WARNINGS_AS_ERRORS": "OFF"
+      }
+    },
+    {
       "name": "windows-debug",
       "displayName": "Windows Debug (SDL3 + Headless)",
       "inherits": "base",
@@ -130,6 +144,10 @@
     {
       "name": "headless-sanitize-thread",
       "configurePreset": "headless-sanitize-thread"
+    },
+    {
+      "name": "headless-mutation",
+      "configurePreset": "headless-mutation"
     },
     {
       "name": "windows-debug",

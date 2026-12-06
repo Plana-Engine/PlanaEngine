@@ -530,15 +530,13 @@ std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
     const nlohmann::json Parsed = nlohmann::json::parse(RawJsonText, nullptr, false);
     if (Parsed.is_discarded()) {
         ++ErrorsReturned;
-        return MakeErrorResponse(nullptr, RpcParseError, "Invalid JSON payload")
-            .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        return core::ToCompactJsonText(MakeErrorResponse(nullptr, RpcParseError, "Invalid JSON payload"));
     }
 
     if (Parsed.is_array()) {
         if (Parsed.empty()) {
             ++ErrorsReturned;
-            return MakeErrorResponse(nullptr, RpcInvalidRequest, "Empty JSON-RPC batch")
-                .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+            return core::ToCompactJsonText(MakeErrorResponse(nullptr, RpcInvalidRequest, "Empty JSON-RPC batch"));
         }
         nlohmann::json BatchOut = nlohmann::json::array();
         for (const nlohmann::json& Item : Parsed) {
@@ -547,12 +545,11 @@ std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
                 BatchOut.push_back(std::move(Response));
             }
         }
-        return BatchOut.empty() ? std::string{}
-                                : BatchOut.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        return BatchOut.empty() ? std::string{} : core::ToCompactJsonText(BatchOut);
     }
 
     const nlohmann::json Response = ExecuteRequest(Parsed);
-    return Response.is_null() ? std::string{} : Response.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    return Response.is_null() ? std::string{} : core::ToCompactJsonText(Response);
 }
 
 bool AgentDispatcher::InvokeMethod(

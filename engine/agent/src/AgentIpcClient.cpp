@@ -7,6 +7,7 @@
 
 #include "SocketSubsystem.h"
 #include "plana/agent/AgentAuth.h"
+#include "plana/core/CanonicalJson.h"
 
 #if defined(_WIN32)
 #include <WS2tcpip.h>
@@ -281,7 +282,7 @@ bool AgentIpcClient::Call(
     };
 
     std::string RawResponse;
-    if (!SendRawRequest(Request.dump(), RawResponse, OutError)) {
+    if (!SendRawRequest(core::ToCompactJsonText(Request), RawResponse, OutError)) {
         return false;
     }
 

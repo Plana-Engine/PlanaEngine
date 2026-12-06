@@ -102,6 +102,7 @@ private:
         std::deque<JobItem> Deque;
     };
 
+    [[nodiscard]] bool TryReserveInFlight(u32 JobCount);
     void WorkerLoop(u32 WorkerIndex);
     [[nodiscard]] bool TryExecuteOneJob(u32 CallerWorkerIndex);
     [[nodiscard]] bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);

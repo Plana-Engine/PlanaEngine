@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/Process.h"
 
@@ -30,10 +31,6 @@ constexpr i32 AuthRequiredErrorCode = -32000;
 constexpr i32 MethodNotFoundErrorCode = -32601;
 // Put before every line the chat adds to a message, so a replayed conversation can hide them again.
 constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
-
-[[nodiscard]] std::string ToWireText(const nlohmann::json& Value) {
-    return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-}
 
 // Cuts Text to at most MaxCharacters bytes without splitting a UTF-8 sequence.
 [[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
@@ -109,7 +106,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     }
     const auto RawOutput = Update.find("rawOutput");
     if (Text.empty() && RawOutput != Update.end() && !RawOutput->is_null()) {
-        Text = RawOutput->is_string() ? RawOutput->get<std::string>() : ToWireText(*RawOutput);
+        Text = RawOutput->is_string() ? RawOutput->get<std::string>() : core::ToCompactJsonText(*RawOutput);
     }
     return Text;
 }
@@ -125,7 +122,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
             return Value;
         }
     }
-    return ToWireText(*RawInput);
+    return core::ToCompactJsonText(*RawInput);
 }
 
 [[nodiscard]] AiChatPermissionKind ParsePermissionKind(std::string_view Kind) {
@@ -345,7 +342,7 @@ struct AiChatSession::ImplState {
     }
 
     void Write(const nlohmann::json& Message) {
-        (void)Process.WriteLine(ToWireText(Message));
+        (void)Process.WriteLine(core::ToCompactJsonText(Message));
     }
 
     void SendRequest(const char* Method, nlohmann::json Params, PendingRequest Request) {

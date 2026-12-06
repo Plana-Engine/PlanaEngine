@@ -1,6 +1,5 @@
 #include "plana/agent/McpServerBridge.h"
 
-#include <charconv>
 #include <format>
 #include <iostream>
 #include <string>
@@ -8,7 +7,9 @@
 
 #include "JsonRpcErrorCodes.h"
 #include "plana/agent/AgentIpcClient.h"
+#include "plana/agent/JsonRpcFraming.h"
 #include "plana/core/BuildInfo.h"
+#include "plana/core/CanonicalJson.h"
 
 namespace plana::agent {
 
@@ -68,28 +69,15 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
             continue;
         }
 
-        if (Line.starts_with("Content-Length:") || Line.starts_with("content-length:") ||
-            Line.starts_with("Content-Type:") || Line.starts_with("content-type:")) {
+        if (IsJsonRpcFramingHeader(Line)) {
             usize ContentLength = 0;
-            bool HasContentLength = false;
+            usize ContentLengthCount = 0;
 
-            const auto TryParseContentLengthLine = [&](std::string_view HdrLine) -> bool {
-                if (!HdrLine.starts_with("Content-Length:") && !HdrLine.starts_with("content-length:")) {
-                    return true;
-                }
-                const usize Colon = HdrLine.find(':');
-                std::string_view LengthView = HdrLine.substr(Colon + 1);
-                while (!LengthView.empty() && (LengthView.front() == ' ' || LengthView.front() == '\t')) {
-                    LengthView.remove_prefix(1);
-                }
-                constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
-                const auto [Ptr, Ec] =
-                    std::from_chars(LengthView.data(), LengthView.data() + LengthView.size(), ContentLength);
-                if (Ec != std::errc{} || ContentLength > MaxFrameBytes) {
-                    return false;
-                }
-                HasContentLength = true;
-                return true;
+            // Every header line is checked: a frame without exactly one well-formed Content-Length is refused.
+            const auto TryParseContentLengthLine = [&](std::string_view HeaderText) -> bool {
+                const ContentLengthHeader Header = ParseContentLengthHeader(HeaderText, ContentLength);
+                ContentLengthCount += (Header == ContentLengthHeader::Valid) ? 1u : 0u;
+                return Header != ContentLengthHeader::Invalid;
             };
 
             if (!TryParseContentLengthLine(Line)) {
@@ -110,7 +98,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
                 }
             }
 
-            if (!HasContentLength) {
+            if (ContentLengthCount != 1) {
                 return false;
             }
 
@@ -198,7 +186,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
         }
 
         if (!Response.is_null()) {
-            const std::string Body = Response.dump();
+            const std::string Body = core::ToCompactJsonText(Response);
             if (UseContentLength) {
                 Output << "Content-Length: " << Body.size() << "\r\n\r\n" << Body;
             } else {

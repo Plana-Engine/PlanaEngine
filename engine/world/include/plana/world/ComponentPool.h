@@ -64,8 +64,9 @@ public:
     [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 
-    virtual void LockIteration() noexcept = 0;
-    virtual void UnlockIteration() noexcept = 0;
+    // Const so a read-only World::EachDeterministic can lock too; the lock count is not component data.
+    virtual void LockIteration() const noexcept = 0;
+    virtual void UnlockIteration() const noexcept = 0;
 };
 
 // Cache-friendly paged sparse-set component storage keeping active components tightly packed in a
@@ -263,10 +264,10 @@ public:
         SparsePages.clear();
     }
 
-    void LockIteration() noexcept override {
+    void LockIteration() const noexcept override {
         ++ActiveIterationLocks;
     }
-    void UnlockIteration() noexcept override {
+    void UnlockIteration() const noexcept override {
         PLANA_ASSERT(ActiveIterationLocks > 0, "Unbalanced ComponentPool::UnlockIteration");
         --ActiveIterationLocks;
     }
@@ -301,7 +302,7 @@ private:
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
     std::vector<EntityId> DenseEntities;
     std::vector<ComponentType> DenseData;
-    u32 ActiveIterationLocks = 0;
+    mutable u32 ActiveIterationLocks = 0;
 };
 
 }  // namespace plana::world
