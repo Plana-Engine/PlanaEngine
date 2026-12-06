@@ -138,18 +138,18 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
     if (Animation.UpperBodyAction.empty() || Animation.UpperBodyWeight <= 1e-3f) {
         Run.ActiveUpperBodyAction.clear();
-        Animation.UpperBodyTimeSec = 0.0f;
+        Run.UpperBodyTimeSec = 0.0f;
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
         if (Animation.UpperBodyAction != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Animation.UpperBodyTimeSec >= LayerDuration) {
-                Animation.UpperBodyTimeSec = 0.0f;
+            if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Run.UpperBodyTimeSec >= LayerDuration) {
+                Run.UpperBodyTimeSec = 0.0f;
             }
             Run.ActiveUpperBodyAction = Animation.UpperBodyAction;
         }
-        Animation.UpperBodyTimeSec += SafeDeltaSec;
-        if (Item.UpperLayerLooping && std::abs(Animation.UpperBodyTimeSec) > 86400.0f) {
-            Animation.UpperBodyTimeSec = std::fmod(Animation.UpperBodyTimeSec, 3600.0f);
+        Run.UpperBodyTimeSec += SafeDeltaSec;
+        if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
+            Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
         }
         BuildUpperBodyBoneMask(
             Skeleton,
@@ -161,7 +161,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         SampleResolvedClip(
             Skeleton,
             Item.UpperLayerClip,
-            Animation.UpperBodyTimeSec,
+            Run.UpperBodyTimeSec,
             Item.UpperLayerLooping,
             Scratch.PoseC,
             Scratch,
@@ -182,18 +182,18 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             AdditiveRef
         );
         if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
-            Animation.UpperBodyTimeSec >= LayerDuration) {
+            Run.UpperBodyTimeSec >= LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyEvent{
                     .Entity = Item.Entity,
                     .EventName = "UpperBodyFinished:" + Animation.UpperBodyAction,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Animation.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Run.LocomotionSpeedMps,
                 }
             );
             Animation.UpperBodyAction.clear();
             Animation.UpperBodyWeight = 0.0f;
-            Animation.UpperBodyTimeSec = 0.0f;
+            Run.UpperBodyTimeSec = 0.0f;
             Run.ActiveUpperBodyAction.clear();
         }
     }

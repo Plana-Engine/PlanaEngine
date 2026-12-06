@@ -91,9 +91,8 @@ def build_player(player_uuid):
         "components": {
             "Animator": {
                 "animation_graph_profile": "default",
-                "current_time_sec": 0.0,
+                "start_time_sec": 0.0,
                 "enable_root_motion": False,
-                "locomotion_speed_mps": 0.0,
                 "locomotion_state": "Grounded",
                 "looping": True,
                 "mode": "AnimationGraph",

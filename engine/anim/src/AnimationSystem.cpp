@@ -397,7 +397,10 @@ void AnimationSystem::Step(
         }
     });
     for (const world::EntityId Entity : MissingCarried) {
-        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(Entity, AnimationRuntimeComponent{});
+        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+            Entity,
+            MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
+        );
     }
 
     // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
@@ -410,27 +413,39 @@ void AnimationSystem::Step(
     u32 SpringJointsOverBudget = 0;
     const bool Advancing = std::isfinite(DeltaSec) && DeltaSec > 0.0f;
 
+    // External clock drives of this tick, the last one per entity. Every step takes them (a paused tick too, which the
+    // driver also sends for), so none waits for a later step.
+    std::unordered_map<u64, AnimationExternalDriveRequest> Drives;
+    for (AnimationExternalDriveRequest& Drive : TargetWorld.TakeRequests<AnimationExternalDriveRequest>()) {
+        const u64 Key = Drive.Entity.Pack64();
+        Drives.insert_or_assign(Key, std::move(Drive));
+    }
+
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
                                                              SkeletalMeshComponent& SkeletonMesh) {
         EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
         auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
-        // External clock drive: consumed by every advancing step before any early out (the driver sets it again
-        // before each tick), so a removed driver releases the Animator on the next tick. Zero-dt refreshes keep the
-        // last tick's drive instead of falling back to the authored clip for one frame.
-        bool ExternalDrive = false;
-        if (Animator != nullptr) {
-            if (Advancing) {
-                ExternalDrive = std::exchange(Animator->ExternalDriveActive, false);
-                Animator->ExternalDriveApplied = ExternalDrive;
-            } else {
-                ExternalDrive = Animator->ExternalDriveActive || Animator->ExternalDriveApplied;
-            }
-        }
         auto* const CarriedPtr = TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
         if (CarriedPtr == nullptr) {
             return;
         }
         AnimationRuntimeComponent& Run = *CarriedPtr;
+        // External clock drive: an advancing step plays it only when one was sent this tick, so a removed driver
+        // releases the Animator on the next tick. Zero-dt refreshes keep the last tick's drive instead of falling back
+        // to the Animator's clip for one frame.
+        bool ExternalDrive = false;
+        if (Animator != nullptr) {
+            const auto Sent = Drives.find(Entity.Pack64());
+            if (Sent != Drives.end()) {
+                Run.ExternalClipPath = std::move(Sent->second.ClipPath);
+                Run.ExternalTimeSec = Sent->second.TimeSec;
+            }
+            const bool DriveSent = Sent != Drives.end();
+            if (Advancing) {
+                Run.ExternalDriveApplied = DriveSent;
+            }
+            ExternalDrive = DriveSent || Run.ExternalDriveApplied;
+        }
 
         // Zero-Copy MasterPose follower entities reuse their master entity's evaluated pose when
         // skeletons are content-hash compatible!
@@ -501,10 +516,10 @@ void AnimationSystem::Step(
         if (ExternalDrive) {
             State.DrivenAnimator = *Animator;
             State.DrivenAnimator.Mode = AnimationPlaybackMode::SingleClip;
-            State.DrivenAnimator.ClipAssetPath = Animator->ExternalClipPath;
+            State.DrivenAnimator.ClipAssetPath = Run.ExternalClipPath;
             State.DrivenAnimator.Looping = false;
             State.DrivenAnimator.Playing = false;
-            State.DrivenAnimator.CurrentTimeSec = Animator->ExternalTimeSec;
+            Run.CurrentTimeSec = Run.ExternalTimeSec;
             Animator = &State.DrivenAnimator;
         }
 
@@ -860,7 +875,10 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     Impl->PoseWorld = &TargetWorld;
     EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
     if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
-        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(Entity, AnimationRuntimeComponent{});
+        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+            Entity,
+            MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
+        );
     }
     AnimationRuntimeComponent& Run = *TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
@@ -1279,7 +1297,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["upper_body_layer"] = {
             {"action", Animator->UpperBodyAction},
             {"weight", Animator->UpperBodyWeight},
-            {"time_sec", Animator->UpperBodyTimeSec},
+            {"time_sec", Run != nullptr ? Run->UpperBodyTimeSec : 0.0f},
         };
     }
 

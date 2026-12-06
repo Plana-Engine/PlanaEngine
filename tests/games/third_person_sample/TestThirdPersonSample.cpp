@@ -274,7 +274,7 @@ TEST_CASE(
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
     Step(10, 1.0f);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps > 1.0f);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
@@ -282,7 +282,7 @@ TEST_CASE(
         HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
     }
     CHECK(HighestFootM < 0.1f);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps < 0.05f);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});

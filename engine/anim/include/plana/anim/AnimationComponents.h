@@ -8,6 +8,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 
 namespace plana::anim {
@@ -45,6 +46,8 @@ struct SkeletalMeshComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// What the scene and game code ask the animation to play. Playback state the engine writes (clip times, phase, the
+// character's movement, the timeline drive) lives in AnimationRuntimeComponent instead.
 struct AnimatorComponent {
     AnimationPlaybackMode Mode = AnimationPlaybackMode::AnimationGraph;
     LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
@@ -57,17 +60,10 @@ struct AnimatorComponent {
 
     f32 PlaybackSpeed = 1.0f;
     bool Looping = true;
-    f32 CurrentTimeSec = 0.0f;
-    f32 NormalizedPhase = 0.0f;
+    // Clip time the entity starts at (AnimationRuntimeComponent::CurrentTimeSec when its animation state is created),
+    // e.g. to keep two characters playing the same clip out of step.
+    f32 StartTimeSec = 0.0f;
 
-    f32 LocomotionSpeedMps = 0.0f;
-    // Character-local planar velocity [LeftMps (+X), ForwardMps (+Z)] driving 2D BlendSpace (right is -X).
-    core::Vec2 LocalMoveVelocity{0.0f, 0.0f};
-    // Direction the character is asked to go, same frame, length 0 (no input) to 1. Telemetry (not saved).
-    core::Vec2 LocalMoveIntent{0.0f, 0.0f};
-    // The ground rules the character's mover follows (zero when nothing moves it by them): motion matching steps them
-    // forward to predict the path. Telemetry (not saved).
-    core::GroundMoveLimits LocalMoveLimits{};
     // A LocomotionState change plays the new state at once and fades out the offset to the old pose
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
@@ -75,26 +71,22 @@ struct AnimatorComponent {
     // Upper-body masked / additive action layer name (defined in AnimationGraph JSON or direct clip path).
     std::string UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
-    f32 UpperBodyTimeSec = 0.0f;
 
     // Root Motion extraction toggle (auto-enabled on root-motion graph states).
     bool EnableRootMotion = false;
 
     bool Playing = true;
 
-    // Drive by an external clock (`runtime.timeline`): set every tick before anim.step, which consumes it. While
-    // set, anim.step plays ExternalClipPath at ExternalTimeSec (SingleClip, not looping, not advanced) and
-    // suspends auto blink, leaving every authored field above untouched; a driver that stops setting it hands the
-    // entity back to them on the next tick. Telemetry (not saved).
-    bool ExternalDriveActive = false;
-    // Whether the last advancing anim.step played the drive. Zero-dt refreshes (frames without a tick, offscreen
-    // captures) keep evaluating the drive while this is set, so the pose never drops to the authored clip between
-    // ticks. Telemetry (not saved).
-    bool ExternalDriveApplied = false;
-    std::string ExternalClipPath;
-    f32 ExternalTimeSec = 0.0f;
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Plays ClipPath at TimeSec on Entity for this tick instead of its Animator (SingleClip, not looping, not advanced),
+// leaving the Animator untouched; auto blink pauses meanwhile. An external clock (`runtime.timeline`) sends one every
+// tick before anim.step, which takes them; when they stop, the entity goes back to its Animator on the next tick.
+struct AnimationExternalDriveRequest {
+    world::EntityId Entity{};
+    std::string ClipPath;
+    f32 TimeSec = 0.0f;
 };
 
 // Humanoid IK features. Each is its own component: attach it to turn the feature on (Enabled pauses it without
