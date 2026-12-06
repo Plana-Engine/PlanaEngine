@@ -97,15 +97,19 @@ TEST_CASE(
             gameplay::GameSystemDescription Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = gameplay::GameSystemStage::Input;
-            Description.Run = [this](gameplay::GameModuleContext& /*Context*/, const gameplay::GameStepInfo& Step) {
-                if (Step.ResolvedInput->WasActionPressed("inventory")) {
-                    SawInventoryKeyPressed = true;
-                }
-                if (Step.ResolvedInput->IsActionDown("choice_1")) {
-                    SawChoice1KeyDown = true;
-                }
-            };
-            return Systems.Add(std::move(Description), OutError);
+            using InputOnlyWorld = gameplay::GameWorld<gameplay::Reads<>, gameplay::Writes<>>;
+            return Systems.Add<InputOnlyWorld>(
+                std::move(Description),
+                [this](InputOnlyWorld& World) {
+                    if (World.Step().ResolvedInput->WasActionPressed("inventory")) {
+                        SawInventoryKeyPressed = true;
+                    }
+                    if (World.Step().ResolvedInput->IsActionDown("choice_1")) {
+                        SawChoice1KeyDown = true;
+                    }
+                },
+                OutError
+            );
         }
     };
 

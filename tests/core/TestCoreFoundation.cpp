@@ -87,7 +87,7 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
     using plana::core::RandomStream;
 
-    // Same keys -> same sequence; any key change -> a different one (gameplay::MakeTickRandom keys).
+    // Same keys -> same sequence; any key change -> a different one (GameWorld::MakeTickRandom keys).
     RandomStream First = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream Second = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream OtherTick = RandomStream::FromKeys({1U, 43U, 7U});

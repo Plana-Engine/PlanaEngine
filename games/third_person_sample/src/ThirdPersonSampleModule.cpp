@@ -16,14 +16,13 @@ namespace plana::games::third_person_sample {
 
 namespace {
 
+using CourseGoalWorld =
+    gameplay::GameWorld<gameplay::Reads<CourseGoalComponent>, gameplay::Writes<CourseRunnerComponent>>;
+
 // Records the first goal each runner enters. Goals are trigger volumes, so the physics step reports an overlap event
 // when a runner's character enters one; no goal geometry is computed here.
-void RecordFinishedRunners(gameplay::GameModuleContext& Context, const gameplay::GameStepInfo& Step) {
-    if (Context.ActiveWorld == nullptr || !Context.Physics.IsValid()) {
-        return;
-    }
-    world::World& WorldRef = *Context.ActiveWorld;
-    const std::span<const physics::CollisionContactEvent> Contacts = Context.Physics.GetLastStepContacts();
+void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
+    const std::span<const physics::CollisionContactEvent> Contacts = WorldRef.Physics().GetLastStepContacts();
     for (const physics::CollisionContactEvent& Contact : Contacts) {
         if (!Contact.IsTriggerOverlap) {
             continue;
@@ -39,7 +38,7 @@ void RecordFinishedRunners(gameplay::GameModuleContext& Context, const gameplay:
                 continue;
             }
             Runner->Finished = true;
-            Runner->FinishedSimTick = Step.SimTick;
+            Runner->FinishedSimTick = WorldRef.Step().SimTick;
             Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
         }
     }
@@ -83,18 +82,11 @@ bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     gameplay::GameSystemDescription Description{};
     Description.Name = "third_person_sample.course_goal";
     Description.Stage = gameplay::GameSystemStage::PostPhysics;
-    Description.Reads = {"CourseGoal"};
-    Description.Writes = {"CourseRunner"};
-    Description.Run = RecordFinishedRunners;
-    return Systems.Add(std::move(Description), OutError);
+    return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners, OutError);
 }
 
-nlohmann::json ThirdPersonSampleModule::Inspect(const gameplay::GameModuleContext& Context) const {
+nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const {
     nlohmann::json Json = nlohmann::json::object();
-    if (Context.ActiveWorld == nullptr) {
-        return Json;
-    }
-    world::World& WorldRef = *Context.ActiveWorld;
 
     nlohmann::json Runners = nlohmann::json::array();
     WorldRef.EachDeterministic<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
