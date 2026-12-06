@@ -48,7 +48,7 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
     LogHistoryEntry Entry{
         .Sequence = 0,
         .Level = Record.Level,
-        .Category = std::string(Record.Category),
+        .Category = Record.Category,
         .Message = std::string(Record.Message.substr(0, MaxMessageBytes)),
         .Source = {},
         .SystemName = std::string(Record.Context.SystemName),

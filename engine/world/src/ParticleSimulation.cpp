@@ -156,7 +156,7 @@ void ParticleSimulation::ResolveInstance(
     std::vector<std::string> Unknown;
     std::vector<ParticleEmitterDescription> Emitters = Source->ResolveEmitters(Instance.Overrides, &Unknown);
     for (const std::string& Name : Unknown) {
-        PLANA_LOG_WARN("Particles", "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
+        PLANA_LOG_WARN(World, "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
     }
     const bool SameEmitters = std::ranges::equal(
         Emitters,

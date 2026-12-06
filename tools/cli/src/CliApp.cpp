@@ -19,7 +19,9 @@
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
@@ -123,11 +125,11 @@ int RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
         }
     );
     if (!Movie.Ok) {
-        PLANA_LOG_ERROR("CLI", "{}", Movie.ErrorMessage);
+        PLANA_LOG_ERROR(Cli, "{}", Movie.ErrorMessage);
         return 1;
     }
     PLANA_LOG_INFO(
-        "CLI",
+        Cli,
         "Wrote {} frames and {} audio frames to '{}' (MP4: python scripts/encode_movie.py {})",
         Movie.FramesWritten,
         Movie.AudioFramesWritten,
@@ -135,6 +137,32 @@ int RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
         Options.MovieDirectory
     );
     return 0;
+}
+
+// Parses one --log-level value: "<level>" or "<Category>=<level>" (Category = a LogCategory name such as Physics).
+bool ParseLogLevelSetting(std::string_view Value, LogLevelSetting& OutSetting, std::string& OutError) {
+    const usize Equals = Value.find('=');
+    const std::string_view LevelName = Equals == std::string_view::npos ? Value : Value.substr(Equals + 1);
+    OutSetting.Category.reset();
+    if (Equals != std::string_view::npos) {
+        const std::string_view CategoryName = Value.substr(0, Equals);
+        OutSetting.Category = core::EnumFromName<core::LogCategory>(CategoryName);
+        if (!OutSetting.Category.has_value()) {
+            std::string Names;
+            for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
+                Names += Names.empty() ? "" : ", ";
+                Names += core::Logger::CategoryToString(Category);
+            }
+            OutError = std::format("Unknown log category '{}' in --log-level ({})", CategoryName, Names);
+            return false;
+        }
+    }
+    if (!core::TryParseLogLevel(LevelName, OutSetting.Level)) {
+        OutError =
+            std::format("Unknown log level '{}' in --log-level (trace, debug, info, warn, error, fatal)", LevelName);
+        return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -161,6 +189,9 @@ std::string GetUsageText() {
            "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
            "                             (default: every frame headless, 100 window)\n"
            "  --instance <ID>            Instance tag for multi-instance logging & inspection\n"
+           "  --log-level <[CATEGORY=]LEVEL>\n"
+           "                             Lowest log level kept: 'debug' for every category or\n"
+           "                             'Physics=debug' for one (repeatable; default info)\n"
            "  --capture <PNG>            Save final rendered frame to PNG (implies --render)\n"
            "  --golden <PNG>             Compare rendered frame against Golden PNG (SSIM/RMSE)\n"
            "  --diff-out <PNG>           Save visual diff heatmap PNG when --golden is used\n"
@@ -241,6 +272,17 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
                 return Result;
             }
             Result.Options.HotReloadPollIntervalMs = IntervalMs;
+        } else if (Arg == "--log-level") {
+            const auto Value = RequireValue(Arg);
+            if (!Result.Ok) {
+                return Result;
+            }
+            LogLevelSetting Setting;
+            if (!ParseLogLevelSetting(Value, Setting, Result.ErrorMessage)) {
+                Result.Ok = false;
+                return Result;
+            }
+            Result.Options.LogLevels.push_back(Setting);
         } else if (Arg == "--instance") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -533,7 +575,7 @@ int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::st
 int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     const ParseResult Parsed = ParseArgs(Args);
     if (!Parsed.Ok) {
-        PLANA_LOG_ERROR("CLI", "{}", Parsed.ErrorMessage);
+        PLANA_LOG_ERROR(Cli, "{}", Parsed.ErrorMessage);
         std::cerr << GetUsageText();
         return 2;
     }
@@ -542,10 +584,17 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         std::cout << GetUsageText();
         return 0;
     }
+    for (const LogLevelSetting& Setting : Parsed.Options.LogLevels) {
+        if (Setting.Category.has_value()) {
+            core::Logger::SetMinLevel(*Setting.Category, Setting.Level);
+        } else {
+            core::Logger::SetMinLevel(Setting.Level);
+        }
+    }
 
 #if defined(PLANA_HEADLESS_ONLY)
     if (Parsed.Options.LaunchDevTools) {
-        PLANA_LOG_ERROR("CLI", "--devtools is unavailable when built with PLANA_HEADLESS_ONLY=ON");
+        PLANA_LOG_ERROR(Cli, "--devtools is unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
@@ -638,7 +687,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
         core::Logger::SetConsoleEnabled(PreviousConsole);
-        PLANA_LOG_ERROR("CLI", "Failed to initialize PlanaEngine Runtime");
+        PLANA_LOG_ERROR(Cli, "Failed to initialize PlanaEngine Runtime");
         return 1;
     }
 
@@ -734,7 +783,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     if (NeedCapture) {
         render::ImageRgba8 Captured{};
         if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
-            PLANA_LOG_ERROR("CLI", "Failed to capture offscreen frame");
+            PLANA_LOG_ERROR(Cli, "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
             if (!Parsed.Options.CapturePath.empty() &&
@@ -766,7 +815,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
                     }
                     if (!Diff.Passed) {
                         PLANA_LOG_ERROR(
-                            "CLI",
+                            Cli,
                             "Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})",
                             Diff.Rmse,
                             Diff.Ssim
@@ -782,7 +831,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
         if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
             PLANA_LOG_ERROR(
-                "CLI",
+                Cli,
                 "Vulkan Validation Layers reported {} errors, {} warnings",
                 Value.ErrorCount,
                 Value.WarningCount
@@ -819,7 +868,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     if (Handoff.has_value()) {
         std::string HandoffError;
         if (!platform::LaunchDetachedProcess(*Handoff, HandoffError)) {
-            PLANA_LOG_ERROR("CLI", "Scene handoff failed: {}", HandoffError);
+            PLANA_LOG_ERROR(Cli, "Scene handoff failed: {}", HandoffError);
             ExitCode = 1;
         }
     }

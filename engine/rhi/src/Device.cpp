@@ -391,9 +391,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     }
 
     if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
-        PLANA_LOG_ERROR("VulkanValidation", "{}", Message);
+        PLANA_LOG_ERROR(Rhi, "{}", Message);
     } else if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
-        PLANA_LOG_WARN("VulkanValidation", "{}", Message);
+        PLANA_LOG_WARN(Rhi, "{}", Message);
     }
     return VK_FALSE;
 }
@@ -524,7 +524,7 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
 
     VkSwapchainKHR NewSwapchain = VK_NULL_HANDLE;
     if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vkCreateSwapchainKHR failed");
+        PLANA_LOG_ERROR(Rhi, "vkCreateSwapchainKHR failed");
         return false;
     }
 
@@ -729,7 +729,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     if (vkCreateSemaphore(State.LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
         VK_SUCCESS) {
         Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
-        PLANA_LOG_ERROR("RHI", "vkCreateSemaphore failed while abandoning a swapchain image");
+        PLANA_LOG_ERROR(Rhi, "vkCreateSemaphore failed while abandoning a swapchain image");
     }
     State.SwapchainImageAcquired = false;
     State.SwapchainNeedsRecreate = true;
@@ -763,7 +763,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (volkInitialize() != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "volkInitialize failed (no Vulkan loader found on system)");
+        PLANA_LOG_ERROR(Rhi, "volkInitialize failed (no Vulkan loader found on system)");
         return false;
     }
 
@@ -803,7 +803,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
             HasDebugUtilities = HasExtension(ValidationExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
     } else if (Config.EnableValidation) {
-        PLANA_LOG_WARN("RHI", "VK_LAYER_KHRONOS_validation requested but not found by loader");
+        PLANA_LOG_WARN(Rhi, "VK_LAYER_KHRONOS_validation requested but not found by loader");
     }
 
     if (Impl->ValidationEnabled && HasDebugUtilities) {
@@ -812,17 +812,17 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     if (Config.EnableSwapchain) {
 #if defined(PLANA_HEADLESS_ONLY)
-        PLANA_LOG_ERROR("RHI", "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
+        PLANA_LOG_ERROR(Rhi, "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
         return false;
 #else
         if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
-            PLANA_LOG_ERROR("RHI", "EnableSwapchain=true requires an initialized SDL3 window");
+            PLANA_LOG_ERROR(Rhi, "EnableSwapchain=true requires an initialized SDL3 window");
             return false;
         }
         Uint32 SdlExtensionCount = 0;
         const char* const* SdlExtensions = SDL_Vulkan_GetInstanceExtensions(&SdlExtensionCount);
         if (SdlExtensions == nullptr || SdlExtensionCount == 0) {
-            PLANA_LOG_ERROR("RHI", "SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError());
+            PLANA_LOG_ERROR(Rhi, "SDL_Vulkan_GetInstanceExtensions failed: {}", SDL_GetError());
             return false;
         }
         for (Uint32 Index = 0; Index < SdlExtensionCount; ++Index) {
@@ -861,7 +861,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (vkCreateInstance(&InstanceInfo, nullptr, &Impl->Instance) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vkCreateInstance (Vulkan 1.3) failed");
+        PLANA_LOG_ERROR(Rhi, "vkCreateInstance (Vulkan 1.3) failed");
         return false;
     }
     volkLoadInstance(Impl->Instance);
@@ -874,7 +874,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 #if !defined(PLANA_HEADLESS_ONLY)
         auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
         if (!SDL_Vulkan_CreateSurface(Window, Impl->Instance, nullptr, &Impl->Surface)) {
-            PLANA_LOG_ERROR("RHI", "SDL_Vulkan_CreateSurface failed: {}", SDL_GetError());
+            PLANA_LOG_ERROR(Rhi, "SDL_Vulkan_CreateSurface failed: {}", SDL_GetError());
             Shutdown();
             return false;
         }
@@ -884,7 +884,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     u32 PhysicalCount = 0;
     vkEnumeratePhysicalDevices(Impl->Instance, &PhysicalCount, nullptr);
     if (PhysicalCount == 0) {
-        PLANA_LOG_ERROR("RHI", "No Vulkan physical devices detected");
+        PLANA_LOG_ERROR(Rhi, "No Vulkan physical devices detected");
         Shutdown();
         return false;
     }
@@ -983,7 +983,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     }
 
     if (Impl->PhysicalDevice == VK_NULL_HANDLE) {
-        PLANA_LOG_ERROR("RHI", "No Vulkan 1.3 capable physical device found");
+        PLANA_LOG_ERROR(Rhi, "No Vulkan 1.3 capable physical device found");
         Shutdown();
         return false;
     }
@@ -1115,7 +1115,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExtensions.empty() ? nullptr : EnabledDeviceExtensions.data();
 
     if (vkCreateDevice(Impl->PhysicalDevice, &DeviceInfo, nullptr, &Impl->LogicalDevice) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vkCreateDevice failed");
+        PLANA_LOG_ERROR(Rhi, "vkCreateDevice failed");
         Shutdown();
         return false;
     }
@@ -1136,7 +1136,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     AllocationInfo.pVulkanFunctions = &VmaFunctions;
 
     if (vmaCreateAllocator(&AllocationInfo, &Impl->Allocator) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vmaCreateAllocator failed");
+        PLANA_LOG_ERROR(Rhi, "vmaCreateAllocator failed");
         Shutdown();
         return false;
     }
@@ -1339,7 +1339,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     Impl->Initialized = true;
     PLANA_LOG_INFO(
-        "RHI",
+        Rhi,
         "Initialized Vulkan {}.{}.{} on '{}' (validation={}, swapchain={})",
         Impl->Properties.ApiVersionMajor,
         Impl->Properties.ApiVersionMinor,
@@ -1621,7 +1621,7 @@ BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
             &Allocation,
             &AllocationInfo
         ) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vmaCreateBuffer failed ({} bytes)", Description.SizeBytes);
+        PLANA_LOG_ERROR(Rhi, "vmaCreateBuffer failed ({} bytes)", Description.SizeBytes);
         return {};
     }
 
@@ -1839,7 +1839,7 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     VmaAllocation Allocation = VK_NULL_HANDLE;
     if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Image, &Allocation, nullptr) != VK_SUCCESS) {
         PLANA_LOG_ERROR(
-            "RHI",
+            Rhi,
             "vmaCreateImage failed ({}x{}x{})",
             Description.Width,
             Description.Height,
@@ -2177,7 +2177,7 @@ ShaderHandle Device::CreateShader(
 
     VkShaderModule Module = VK_NULL_HANDLE;
     if (vkCreateShaderModule(Impl->LogicalDevice, &ModuleInfo, nullptr, &Module) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("RHI", "vkCreateShaderModule failed for '{}'", DebugName);
+        PLANA_LOG_ERROR(Rhi, "vkCreateShaderModule failed for '{}'", DebugName);
         return {};
     }
 
@@ -2234,7 +2234,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         return {};
     }
     if (Description.Wireframe && !Impl->Properties.SupportsWireframe) {
-        PLANA_LOG_WARN("RHI", "Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
+        PLANA_LOG_WARN(Rhi, "Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
         return {};
     }
 
@@ -2242,7 +2242,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     const ShaderSlot* Fs =
         Description.FragmentShader.IsValid() ? Impl->FindShader(Description.FragmentShader) : nullptr;
     if (Vs == nullptr || (Description.FragmentShader.IsValid() && Fs == nullptr)) {
-        PLANA_LOG_ERROR("RHI", "CreateGraphicsPipeline requires valid shader handles");
+        PLANA_LOG_ERROR(Rhi, "CreateGraphicsPipeline requires valid shader handles");
         return {};
     }
 
@@ -2432,7 +2432,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     if (vkCreateGraphicsPipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) !=
         VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
-        PLANA_LOG_ERROR("RHI", "vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
+        PLANA_LOG_ERROR(Rhi, "vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
         return {};
     }
 
@@ -2492,7 +2492,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
 
     const ShaderSlot* Cs = Impl->FindShader(Description.ComputeShader);
     if (Cs == nullptr) {
-        PLANA_LOG_ERROR("RHI", "CreateComputePipeline requires a valid compute shader");
+        PLANA_LOG_ERROR(Rhi, "CreateComputePipeline requires a valid compute shader");
         return {};
     }
 
@@ -2530,7 +2530,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
     VkPipeline Pipeline = VK_NULL_HANDLE;
     if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) != VK_SUCCESS) {
         vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
-        PLANA_LOG_ERROR("RHI", "vkCreateComputePipelines failed for '{}'", Description.DebugName);
+        PLANA_LOG_ERROR(Rhi, "vkCreateComputePipelines failed for '{}'", Description.DebugName);
         return {};
     }
 

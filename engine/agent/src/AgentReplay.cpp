@@ -104,7 +104,7 @@ bool AgentDispatcher::HandleReplay(
         }
         const u64 TickCount = Recording["tick_count"].get<u64>();
         const f64 TimestepSec = Recording["fixed_timestep_sec"].get<f64>();
-        PLANA_LOG_INFO("Agent", "Saved {} recorded ticks to '{}'", TickCount, Path);
+        PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
         OutResult = nlohmann::json{
             {"path", Path},
             {"scene_path", Recording["scene_path"]},

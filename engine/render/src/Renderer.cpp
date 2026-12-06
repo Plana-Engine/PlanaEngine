@@ -238,7 +238,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
 
     const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
     if (ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR("Renderer", "Could not locate Slang shader directory (PbrCommon.slang)");
+        PLANA_LOG_ERROR(Render, "Could not locate Slang shader directory (PbrCommon.slang)");
         Shutdown();
         return false;
     }
@@ -256,7 +256,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
 
     Impl->Initialized = true;
     PLANA_LOG_INFO(
-        "Renderer",
+        Render,
         "Initialized Renderer ({}x{}, swapchain={})",
         Impl->TargetWidth,
         Impl->TargetHeight,
@@ -810,7 +810,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
         Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
         Impl->LastShaderReloadOk = false;
         Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
-        PLANA_LOG_WARN("Renderer", "Shader Hot Reload failed; keeping the previous shaders");
+        PLANA_LOG_WARN(Render, "Shader Hot Reload failed; keeping the previous shaders");
         return Result;
     }
 
@@ -821,11 +821,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
     ++Impl->ShaderReloadsApplied;
     Impl->LastShaderReloadOk = true;
     Impl->LastShaderReloadDiagnostics.clear();
-    PLANA_LOG_INFO(
-        "Renderer",
-        "Shader Hot Reload applied ({} shaders)",
-        Impl->PipelineRecipes.GetShaderRecipes().size()
-    );
+    PLANA_LOG_INFO(Render, "Shader Hot Reload applied ({} shaders)", Impl->PipelineRecipes.GetShaderRecipes().size());
     Result.Success = true;
     return Result;
 }

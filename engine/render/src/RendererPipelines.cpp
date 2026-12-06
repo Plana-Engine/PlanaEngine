@@ -982,7 +982,7 @@ bool PipelineRegistry::CompileShaders(
         );
         if (!Blob.Success) {
             PLANA_LOG_ERROR(
-                "Renderer",
+                Render,
                 "Shader compile failed ({}:{}): {}",
                 Recipe.FileName,
                 Recipe.EntryPoint,
@@ -1027,7 +1027,7 @@ bool PipelineRegistry::CreatePipelines(
                                                   : (MustCover->*Recipe.ComputeSlot).IsValid());
         }
         if (!Created && Required) {
-            PLANA_LOG_ERROR("Renderer", "Pipeline creation failed: {}", Recipe.Name);
+            PLANA_LOG_ERROR(Render, "Pipeline creation failed: {}", Recipe.Name);
             if (OutDiagnostics != nullptr) {
                 *OutDiagnostics += std::format("pipeline creation failed: {}\n", Recipe.Name);
             }

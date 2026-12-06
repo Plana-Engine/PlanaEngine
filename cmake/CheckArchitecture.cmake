@@ -143,7 +143,8 @@ endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
 # global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from gameplay::MakeTickRandom; time from GameStepInfo.
+# components and Tuning; random numbers come from gameplay::MakeTickRandom; time from GameStepInfo. Game code logs
+# only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/games/*.h"
@@ -153,10 +154,10 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
-    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer)([^A-Za-z0-9_]|$)"
+    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"
 )
 set(GAME_CODE_ERRORS "")
 foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
@@ -173,8 +174,9 @@ endforeach()
 if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
-        "Game code uses the clock, threads, files or unseeded random numbers (ARCHITECTURE.md 3.5; use GameStepInfo "
-        "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
+        "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
+        "3.5; use GameStepInfo for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state, "
+        "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare

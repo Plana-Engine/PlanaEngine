@@ -1,5 +1,6 @@
 #include "plana/core/Log.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -7,6 +8,8 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include "plana/core/EnumNames.h"
 
 namespace plana::core {
 
@@ -18,16 +21,30 @@ struct SinkEntry {
 };
 
 struct LoggerState {
-    std::atomic<LogLevel> MinLevel{LogLevel::Info};
+    // Indexed by LogCategory; every entry starts at Info (set in GetState).
+    std::array<std::atomic<LogLevel>, LogCategoryCount> MinLevels{};
     std::atomic<bool> ConsoleEnabled{true};
     std::mutex Mutex;
     u64 NextSinkId = 1;
     std::vector<SinkEntry> Sinks;
 };
 
-LoggerState& GetState() {
+LoggerState& CreateState() {
     static LoggerState State;
+    for (std::atomic<LogLevel>& MinLevel : State.MinLevels) {
+        MinLevel.store(LogLevel::Info, std::memory_order_relaxed);
+    }
     return State;
+}
+
+LoggerState& GetState() {
+    static LoggerState& State = CreateState();
+    return State;
+}
+
+usize CategoryIndex(LogCategory Category) noexcept {
+    const usize Index = static_cast<usize>(Category);
+    return Index < LogCategoryCount ? Index : 0u;
 }
 
 thread_local LogContext CurrentLogContext{};
@@ -48,11 +65,21 @@ LogContext GetLogContext() noexcept {
 }
 
 void Logger::SetMinLevel(LogLevel Level) noexcept {
-    GetState().MinLevel.store(Level, std::memory_order_relaxed);
+    for (std::atomic<LogLevel>& MinLevel : GetState().MinLevels) {
+        MinLevel.store(Level, std::memory_order_relaxed);
+    }
 }
 
-LogLevel Logger::GetMinLevel() noexcept {
-    return GetState().MinLevel.load(std::memory_order_relaxed);
+void Logger::SetMinLevel(LogCategory Category, LogLevel Level) noexcept {
+    GetState().MinLevels[CategoryIndex(Category)].store(Level, std::memory_order_relaxed);
+}
+
+LogLevel Logger::GetMinLevel(LogCategory Category) noexcept {
+    return GetState().MinLevels[CategoryIndex(Category)].load(std::memory_order_relaxed);
+}
+
+bool Logger::IsEnabled(LogLevel Level, LogCategory Category) noexcept {
+    return Level != LogLevel::Off && Level >= GetMinLevel(Category);
 }
 
 void Logger::SetConsoleEnabled(bool Enabled) noexcept {
@@ -87,13 +114,13 @@ void Logger::ClearSinks() {
 
 void Logger::Log(
     LogLevel Level,
-    std::string_view Category,
+    LogCategory Category,
     std::string_view Message,
     std::source_location Location
 ) noexcept {
     try {
         auto& State = GetState();
-        if (Level < State.MinLevel.load(std::memory_order_relaxed)) {
+        if (!IsEnabled(Level, Category)) {
             return;
         }
 
@@ -116,7 +143,8 @@ void Logger::Log(
             std::scoped_lock Lock(State.Mutex);
             if (State.ConsoleEnabled.load(std::memory_order_relaxed)) {
                 FILE* Stream = (Level >= LogLevel::Warn) ? stderr : stdout;
-                const std::string Line = std::format("[{}][{}] {}\n", LevelToString(Level), Category, Message);
+                const std::string Line =
+                    std::format("[{}][{}] {}\n", LevelToString(Level), CategoryToString(Category), Message);
                 std::fwrite(Line.data(), 1, Line.size(), Stream);
                 std::fflush(Stream);
             }
@@ -154,6 +182,10 @@ std::string_view Logger::LevelToString(LogLevel Level) noexcept {
             return "OFF";
     }
     return "UNKNOWN";
+}
+
+std::string_view Logger::CategoryToString(LogCategory Category) noexcept {
+    return EnumName(Category);
 }
 
 }  // namespace plana::core

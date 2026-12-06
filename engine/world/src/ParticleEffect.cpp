@@ -825,19 +825,19 @@ std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std:
     std::string Text;
     if (Files == nullptr || !Files->ReadText(Path, Text)) {
         Loaded.Error = "file not found";
-        PLANA_LOG_WARN("Particles", "Particle effect '{}' not found", Path);
+        PLANA_LOG_WARN(World, "Particle effect '{}' not found", Path);
         return nullptr;
     }
     NewlyReadPaths.emplace_back(Path);
     const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false, true);
     if (Root.is_discarded()) {
         Loaded.Error = "malformed JSON";
-        PLANA_LOG_WARN("Particles", "Particle effect '{}' is not valid JSON", Path);
+        PLANA_LOG_WARN(World, "Particle effect '{}' is not valid JSON", Path);
         return nullptr;
     }
     auto Effect = std::make_shared<ParticleEffectDescription>();
     if (!ParseParticleEffect(Root, Path, *Effect, Loaded.Error)) {
-        PLANA_LOG_WARN("Particles", "Particle effect '{}' is invalid: {}", Path, Loaded.Error);
+        PLANA_LOG_WARN(World, "Particle effect '{}' is invalid: {}", Path, Loaded.Error);
         return nullptr;
     }
     Loaded.Effect = std::move(Effect);

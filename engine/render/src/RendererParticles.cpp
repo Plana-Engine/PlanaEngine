@@ -141,7 +141,7 @@ bool Renderer::ImplState::LayOutParticleSlots() {
         Required += std::max(Emitter.MaxParticles, 1u);
     }
     if (Required > ParticleMaxSlotCapacity) {
-        PLANA_LOG_WARN("Renderer", "Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
+        PLANA_LOG_WARN(Render, "Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
         return false;
     }
     for (auto& [Key, Range] : State.Ranges) {

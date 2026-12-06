@@ -247,7 +247,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         [&TargetWorld](EntityId Entity, const TransformComponent& Transform) {
             if (Transform.ParentUuid.IsValid() && !TargetWorld.FindEntityByUuid(Transform.ParentUuid).IsValid()) {
                 PLANA_LOG_WARN(
-                    "Scene",
+                    World,
                     "Entity {} has parent_uuid {} but no entity has that Uuid; it is not parented",
                     TargetWorld.GetUuid(Entity).ToString(),
                     Transform.ParentUuid.ToString()
