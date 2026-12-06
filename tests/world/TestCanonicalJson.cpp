@@ -26,7 +26,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Canonical JSON text is stable and line-local", "[core][json]") {
+TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]") {
     using plana::core::ToCanonicalJsonText;
 
     const nlohmann::json Value{
@@ -74,7 +74,7 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[core][json]") {
     CHECK(Reparsed["components"]["Transform"]["position"][0].get<float>() == 0.1f);
 }
 
-TEST_CASE("Committed content JSON files are in canonical form", "[core][json][content]") {
+TEST_CASE("Committed content JSON files are in canonical form", "[world][core][json][content]") {
     // scripts/format_json.py --check enforces this in CI; this test also proves the C++ writer and the
     // Python formatter agree byte for byte on real data.
     const std::filesystem::path ContentDirectory(PLANA_TEST_CONTENT_DIR);
@@ -200,7 +200,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
-TEST_CASE("Compact JSON text is one line and replaces invalid UTF-8 instead of throwing", "[core][json]") {
+TEST_CASE("Compact JSON text is one line and replaces invalid UTF-8 instead of throwing", "[world][core][json]") {
     using plana::core::ToCompactJsonText;
     CHECK(ToCompactJsonText({{"id", 1}, {"ok", true}}) == R"({"id":1,"ok":true})");
     const nlohmann::json BadText = std::string("a\xff");

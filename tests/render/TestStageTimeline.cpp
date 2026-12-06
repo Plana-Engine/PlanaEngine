@@ -122,7 +122,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 
 }  // namespace
 
-TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[runtime][timeline][stage]") {
+TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[render][runtime][timeline][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
@@ -167,7 +167,10 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     Engine.Shutdown();
 }
 
-TEST_CASE("Stage timeline runs 4 minutes on the audio clock without drift (no render)", "[runtime][timeline][stage]") {
+TEST_CASE(
+    "Stage timeline runs 4 minutes on the audio clock without drift (no render)",
+    "[render][runtime][timeline][stage]"
+) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));

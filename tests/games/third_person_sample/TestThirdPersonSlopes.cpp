@@ -89,7 +89,7 @@ void CheckFootOnSlope(const ThirdPersonSampleSession& Session, asset::HumanoidBo
 
 TEST_CASE(
     "Third Person Sample: the player walks up every slope of the slope station",
-    "[game_project][third_person_sample]"
+    "[third_person_sample][game_project]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -120,7 +120,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: foot placement IK puts both feet on each slope",
-    "[game_project][third_person_sample][ik]"
+    "[third_person_sample][game_project][ik]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -158,7 +158,7 @@ TEST_CASE(
     CheckFootOnSlope(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);
 }
 
-TEST_CASE("Third Person Sample: slope station frames for review", "[game_project][third_person_sample][render][gpu]") {
+TEST_CASE("Third Person Sample: slope station frames for review", "[third_person_sample][game_project][render][gpu]") {
     if (!test::IsTestImageDirectorySet()) {
         SKIP("Review frames are rendered only when PLANA_TEST_IMAGE_DIR collects them");
     }

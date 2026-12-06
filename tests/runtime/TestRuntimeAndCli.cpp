@@ -29,7 +29,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[platform][input]") {
+TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[runtime][platform][input]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::platform::Platform PlatformLayer;
@@ -560,7 +560,7 @@ TEST_CASE(
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
+TEST_CASE("CLI argument parser and headless execution entry point", "[runtime][cli]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::array<std::string_view, 7> Args = {
@@ -804,7 +804,7 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values", "[cli][perf]") {
+TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values", "[runtime][cli][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::array<std::string_view, 5> Args = {"--headless", "--frames", "4", "--warmup-frames", "2"};
@@ -880,7 +880,7 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
     }
 }
 
-TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig options", "[cli][hotreload]") {
+TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig options", "[runtime][cli][hotreload]") {
     const std::array<std::string_view, 4> Args = {"--headless", "--no-hot-reload", "--hot-reload-poll-ms", "250"};
     const auto Parsed = plana::cli::ParseArgs(Args);
     REQUIRE(Parsed.Ok);

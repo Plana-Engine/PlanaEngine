@@ -151,7 +151,10 @@ TEST_CASE("Ramp rises toward local +Z, the forward axis", "[asset][primitives][c
     CHECK(HasSlope);
 }
 
-TEST_CASE("Every built-in primitive key has its own slice in the procedural geometry atlas", "[render][primitives]") {
+TEST_CASE(
+    "Every built-in primitive key has its own slice in the procedural geometry atlas",
+    "[asset][render][primitives]"
+) {
     const plana::render::ProceduralGeometryAtlas Atlas = plana::render::BuildProceduralGeometryAtlas();
     std::set<plana::render::RenderMeshKind> SeenKinds;
     for (const std::string_view MeshAssetPath : plana::asset::BuiltinPrimitiveMeshPaths) {
@@ -175,7 +178,7 @@ TEST_CASE("Every built-in primitive key has its own slice in the procedural geom
     CHECK_FALSE(plana::render::FindBuiltinMesh("engine://primitives/torus").has_value());
 }
 
-TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shapes", "[physics][primitives]") {
+TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shapes", "[asset][physics][primitives]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::core::JobSystem Jobs;
