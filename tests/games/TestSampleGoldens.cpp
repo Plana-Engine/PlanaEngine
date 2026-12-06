@@ -48,10 +48,12 @@ void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module
     if (!test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
         render::ImageRgba8 Expected{};
         REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
+        // The golden is a Lavapipe frame: Lavapipe against it is the same renderer, so only thread-order noise is
+        // allowed; a hardware GPU gets the relaxed hardware <-> Lavapipe thresholds of the other goldens.
+        const bool SameRenderer = TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer;
         render::GoldenDiffThresholds Thresholds{};
-        Thresholds.MaxRmse = 0.03;
-        // The golden is a Lavapipe frame, so a hardware GPU gets the relaxed hardware <-> Lavapipe SSIM.
-        Thresholds.MinSsim = TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.96 : 0.94;
+        Thresholds.MaxRmse = SameRenderer ? 0.005 : 0.03;
+        Thresholds.MinSsim = SameRenderer ? 0.995 : 0.94;
         const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
         INFO(Golden << " RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
         CHECK(Diff.Passed);
