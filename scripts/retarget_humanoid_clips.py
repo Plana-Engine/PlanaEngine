@@ -12,6 +12,8 @@ How the source is read:
 - The source rest pose is turned into a T-pose the same way the builder calibrates the mannequin (arms along +-X,
   legs along -Y, feet along the mannequin's foot direction; spine and neck segments along the mannequin's bind
   torso), so A-pose and T-pose rigs both work.
+- Torso lean: an entry with "match_torso_lean": true swings the torso each frame so the mannequin's pelvis-to-head
+  line leans as the source's does (rigs whose spine joints sit where the mannequin's do not: O3DE).
 - The character is turned to face +Z with its left side on +X (the engine's convention).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
@@ -604,6 +606,7 @@ class Mannequin:
             ("rightLowerLeg", "rightFoot"): calibrated("calf_r", "foot_r", [0.0, -1.0, 0.0]),
         }
         # The builder keeps the torso at its bind pose (spine and neck lean as modelled).
+        self.pelvis_to_spine = v_sub(positions[index["spine_01"]], positions[index["pelvis"]])
         self.segment_offset = {
             (a, b): v_sub(positions[index[node_b]], positions[index[node_a]])
             for (a, node_a), (b, node_b) in zip(TORSO_NODES, TORSO_NODES[1:], strict=False)
@@ -647,7 +650,40 @@ def torso_direction(mannequin: Mannequin, parent_bone: str, child_bone: str) -> 
     return v_normalize(total) if v_length(total) > 1e-6 else None
 
 
-def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
+TORSO_SWING_SHARE = {"spine": 0.4, "chest": 0.75}
+LEG_PARTS = ("UpperLeg", "LowerLeg", "Foot", "Toes")
+
+
+def torso_chord(deltas: dict[str, Quat], mannequin: Mannequin) -> Vector:
+    """Pelvis to head of the mannequin posed by world rotation deltas (deltas from retarget, before local_deltas)."""
+    chord = q_rotate(deltas["hips"], mannequin.pelvis_to_spine)
+    torso = ["spine", "chest", "upperChest", "neck", "head"]
+    for parent_bone, child_bone in zip(torso, torso[1:], strict=False):
+        chord = v_add(chord, q_rotate(deltas[parent_bone], mannequin.segment_offset[(parent_bone, child_bone)]))
+    return chord
+
+
+def match_torso_lean(deltas: dict[str, Quat], source_chord: Vector, mannequin: Mannequin) -> None:
+    """Swings the mannequin torso (arms and head with it, legs and pelvis still) so its pelvis-to-head line leans as
+    the source's does. The torso is calibrated per segment, and a short source segment with a kink (O3DE: a straight
+    spine and a backward neck base) then steers the mannequin's long upper-back segment, which leaned whole takes
+    about 8 deg back of the captured actor: off balance over the feet."""
+    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in LEG_PARTS)}
+    target = v_normalize(source_chord)
+    for _ in range(4):  # The lower spine takes a share of the swing, so the chord follows it only partly.
+        current = v_normalize(torso_chord(deltas, mannequin))
+        axis = v_cross(current, target)
+        angle = math.atan2(v_length(axis), v_dot(current, target))
+        if angle < 1e-4:
+            return
+        axis = v_normalize(axis)
+        for bone, delta in deltas.items():
+            if bone not in still:
+                swing = q_axis_angle(axis, angle * TORSO_SWING_SHARE.get(bone, 1.0))
+                deltas[bone] = q_normalize(q_multiply(swing, delta))
+
+
+def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> HumanoidMotion:
     rest_positions, rest_world = take.world(take.rest_translation, take.rest_rotation)
     mapping = map_humanoid(take, rest_positions)
 
@@ -722,6 +758,9 @@ def retarget(take: Take, mannequin: Mannequin) -> HumanoidMotion:
         deltas = {}
         for vrm, joint in mapping.items():
             deltas[vrm] = q_normalize(q_multiply(to_basis_rotation(world[joint]), q_conj(t_pose[vrm])))
+        if match_lean and all(bone in mapping for bone in ("spine", "chest", "upperChest", "neck", "head")):
+            source_chord = q_rotate(basis, v_sub(positions[mapping["head"]], positions[mapping["hips"]]))
+            match_torso_lean(deltas, source_chord, mannequin)
         motion.deltas.append(deltas)
         motion.hips.append(v_scale(q_rotate(basis, positions[mapping["hips"]]), scale))
         motion.left_foot.append(v_scale(q_rotate(basis, positions[mapping["leftFoot"]]), scale))
@@ -763,8 +802,7 @@ def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
     if angle_rad == 0.0:
         return
     share = {"spine": 0.4, "chest": 0.75, "neck": 0.6, "head": 0.25}
-    leg_parts = ("UpperLeg", "LowerLeg", "Foot", "Toes")
-    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in leg_parts)}
+    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in LEG_PARTS)}
     for deltas in motion.deltas:
         for bone, delta in deltas.items():
             if bone not in still:
@@ -1187,7 +1225,7 @@ def main() -> None:
             mapping = map_humanoid(take, rest_positions)
             print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
             continue
-        motion = retarget(take, mannequin)
+        motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
         clip = build_clip(motion, entry, mannequin)
         clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
         for built in clips:

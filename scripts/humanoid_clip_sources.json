@@ -207,6 +207,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Acceleration1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1"
@@ -219,6 +220,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Circles1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1"
@@ -231,6 +233,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1"
@@ -243,6 +246,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming2",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2"
@@ -255,6 +259,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Jog1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1"
@@ -267,6 +272,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_JogPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1"
@@ -279,6 +285,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_MixedLocomotion1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1"
@@ -291,6 +298,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Run1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1"
@@ -303,6 +311,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_RunPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1"
@@ -315,6 +324,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Snake1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1"
@@ -327,6 +337,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_TurnOnSpot1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
@@ -339,6 +350,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Walk1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1"
@@ -351,6 +363,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Walk2",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2"
@@ -363,6 +376,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1"
@@ -375,6 +389,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1"
@@ -387,6 +402,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurnPivot1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1"
@@ -399,6 +415,7 @@
       "in_place": false,
       "license": "Apache-2.0 OR MIT",
       "loop": false,
+      "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkTurns1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1"
