@@ -411,6 +411,58 @@ TEST_CASE("A foot that just landed keeps a minimum stance across a motion matchi
     CHECK(DriftM < 2e-3f);
 }
 
+TEST_CASE(
+    "A long-planted foot holds across a motion matching jump only while the other foot stands",
+    "[anim][footlock]"
+) {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionJointIndices Joints = LegJoints();
+    const anim::FootLockComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+    // Both feet stand for 20 ticks (well past a stance), then the clip lifts the left foot and moves it slowly ahead;
+    // with Jumped, motion matching jumps to that pose on the same tick. With RightSwinging the right foot is already
+    // in the air by then. Returns how many lifted ticks the left foot stays pinned.
+    const auto PinnedTicks = [&](bool Jumped, bool RightSwinging) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        int Pinned = 0;
+        for (int Tick = 0; Tick < 40; ++Tick) {
+            const bool Lifted = Tick >= 20;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            if (Lifted) {
+                Pose[3].Translation.y += 0.2f;
+                Pose[3].Translation.z += 0.005f * static_cast<f32>(Tick - 19);
+            }
+            if (RightSwinging && Tick >= 15) {
+                Pose[6].Translation.y += 0.2f;
+            }
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const anim::LocomotionFrameInfo Frame{
+                .DeltaSec = DeltaSec,
+                .PoseJumpCount = Jumped && Lifted ? 1u : 0u,
+            };
+            anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
+            if (Tick == 19) {
+                REQUIRE(State.LeftFoot.Locked);
+                REQUIRE(State.RightFoot.Locked != RightSwinging);
+            } else if (Lifted && State.LeftFoot.Locked) {
+                ++Pinned;
+            }
+        }
+        return Pinned;
+    };
+    // Without a jump the clip lifting the foot releases it at once.
+    CHECK(PinnedTicks(false, false) == 0);
+    // After a jump to a frame whose foot already swings, the foot stays about 0.1 s instead of being dragged off.
+    const int Held = PinnedTicks(true, false);
+    CHECK(Held >= 4);
+    CHECK(Held <= 7);
+    // A jump to a frame with both feet in the air does not hold a foot planted long ago: it would only hover.
+    CHECK(PinnedTicks(true, true) == 0);
+}
+
 TEST_CASE("A released foot speeds up into the swing instead of jumping to its speed", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::FootLockComponent Settings{.SwingClearanceM = 0.0f};
