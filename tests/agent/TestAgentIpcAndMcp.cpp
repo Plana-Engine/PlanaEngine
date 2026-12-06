@@ -1705,7 +1705,7 @@ TEST_CASE("log.set_level changes one category's lowest kept level", "[agent][log
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
         const plana::core::LogLevel PreviousPhysics =
             plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics);
