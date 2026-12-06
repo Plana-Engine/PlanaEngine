@@ -11,13 +11,12 @@
 namespace plana::core {
 
 enum class LogLevel : u8 {
-    Trace = 0,
-    Debug = 1,
-    Info = 2,
-    Warn = 3,
-    Error = 4,
-    Fatal = 5,
-    Off = 6,
+    Debug = 0,
+    Info = 1,
+    Warn = 2,
+    Error = 3,
+    Fatal = 4,
+    Off = 5,
 };
 
 // Which part of the program logged a line: one value per engine module (`engine/<module>`), per tool
@@ -137,14 +136,6 @@ void LogFormatted(
 }  // namespace plana::core
 
 // Category is a bare LogCategory value name: PLANA_LOG_WARN(Physics, "body {} left the world", Id).
-#define PLANA_LOG_TRACE(Category, Format, ...) \
-    ::plana::core::LogFormatted( \
-        ::plana::core::LogLevel::Trace, \
-        ::plana::core::LogCategory::Category, \
-        std::source_location::current(), \
-        Format __VA_OPT__(, ) __VA_ARGS__ \
-    )
-
 #define PLANA_LOG_DEBUG(Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Debug, \

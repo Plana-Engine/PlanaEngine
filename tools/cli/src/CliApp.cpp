@@ -158,8 +158,7 @@ bool ParseLogLevelOverride(std::string_view Value, LogLevelOverride& OutOverride
         }
     }
     if (!core::TryParseLogLevel(LevelName, OutOverride.Level)) {
-        OutError =
-            std::format("Unknown log level '{}' in --log-level (trace, debug, info, warn, error, fatal)", LevelName);
+        OutError = std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName);
         return false;
     }
     return true;

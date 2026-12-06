@@ -2083,7 +2083,7 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
     }
     core::LogLevel MinLevel = core::LogLevel::Warn;
     if (!core::TryParseLogLevel(LevelName, MinLevel)) {
-        OutError = std::format("unknown min_level '{}' (trace, debug, info, warn, error, fatal)", LevelName);
+        OutError = std::format("unknown min_level '{}' (debug, info, warn, error, fatal)", LevelName);
         return false;
     }
     if (Limit < 1u || Limit > 500u) {
@@ -2156,8 +2156,7 @@ bool AgentDispatcher::HandleLogSetLevel(
     }
     core::LogLevel Level = core::LogLevel::Info;
     if (!core::TryParseLogLevel(LevelName, Level)) {
-        OutError =
-            std::format("log.set_level needs level (trace, debug, info, warn, error, fatal), got '{}'", LevelName);
+        OutError = std::format("log.set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName);
         return false;
     }
     if (OnlyCategory.has_value()) {
@@ -2584,8 +2583,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 {"properties",
                  {
                      {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
-                     {"min_level",
-                      {{"type", "string"}, {"enum", {"trace", "debug", "info", "warn", "error", "fatal"}}}},
+                     {"min_level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
                      {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
                      {"contains", {{"type", "string"}}},
                      {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
@@ -2602,14 +2600,14 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Description =
                 "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
                 "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
-                "info; use debug or trace on one category while chasing a problem, then set it back to info. "
+                "info; use debug on one category while chasing a problem, then set it back to info. "
                 "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
                 "current levels",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
-                     {"level", {{"type", "string"}, {"enum", {"trace", "debug", "info", "warn", "error", "fatal"}}}},
+                     {"level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
                      {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
                  }},
                 {"required", {"level"}},

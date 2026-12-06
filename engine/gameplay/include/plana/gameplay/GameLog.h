@@ -7,7 +7,6 @@
 
 #include "plana/core/Log.h"
 
-#define PLANA_GAME_LOG_TRACE(Format, ...) PLANA_LOG_TRACE(Game, Format __VA_OPT__(, ) __VA_ARGS__)
 #define PLANA_GAME_LOG_DEBUG(Format, ...) PLANA_LOG_DEBUG(Game, Format __VA_OPT__(, ) __VA_ARGS__)
 #define PLANA_GAME_LOG_INFO(Format, ...) PLANA_LOG_INFO(Game, Format __VA_OPT__(, ) __VA_ARGS__)
 #define PLANA_GAME_LOG_WARN(Format, ...) PLANA_LOG_WARN(Game, Format __VA_OPT__(, ) __VA_ARGS__)

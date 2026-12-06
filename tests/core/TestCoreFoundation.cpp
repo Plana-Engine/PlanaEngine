@@ -129,7 +129,7 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     Add(LogLevel::Warn, "five");
 
     // Capacity 3: lines 1 and 2 are gone and reported as dropped.
-    const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Trace, 10);
+    const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Debug, 10);
     REQUIRE(All.Entries.size() == 3u);
     CHECK(All.Entries.front().Message == "three");
     CHECK(All.Entries.back().Sequence == 5u);
@@ -144,7 +144,7 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(Problems.OmittedCount == 1u);
 
     // Reading after the last sequence returns nothing new.
-    CHECK(History.Read(All.LastSequence, LogLevel::Trace, 10).Entries.empty());
+    CHECK(History.Read(All.LastSequence, LogLevel::Debug, 10).Entries.empty());
     CHECK(History.CountAfter(3, LogLevel::Warn) == 1u);
     CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
 

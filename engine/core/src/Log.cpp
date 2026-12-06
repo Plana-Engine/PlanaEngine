@@ -166,8 +166,6 @@ void Logger::Log(
 
 std::string_view Logger::LevelToString(LogLevel Level) noexcept {
     switch (Level) {
-        case LogLevel::Trace:
-            return "TRACE";
         case LogLevel::Debug:
             return "DEBUG";
         case LogLevel::Info:

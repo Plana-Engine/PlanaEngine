@@ -70,7 +70,7 @@ private:
     u64 SinkId = 0;
 };
 
-// Parses "trace", "debug", "info", "warn"/"warning", "error", "fatal" (any case). False for anything else.
+// Parses "debug", "info", "warn"/"warning", "error", "fatal" (any case). False for anything else.
 [[nodiscard]] bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel);
 
 }  // namespace plana::core

@@ -119,9 +119,7 @@ u64 LogHistory::GetLastSequence() const {
 
 bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
     const std::string Lower = ToLowerAscii(Name);
-    if (Lower == "trace") {
-        OutLevel = LogLevel::Trace;
-    } else if (Lower == "debug") {
+    if (Lower == "debug") {
         OutLevel = LogLevel::Debug;
     } else if (Lower == "info") {
         OutLevel = LogLevel::Info;
