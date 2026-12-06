@@ -404,7 +404,7 @@ inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 // GpuParticleEmitter.Texture[0] of an untextured emitter.
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (448 bytes): one RenderParticleEmitter of this frame.
+// Matches GpuParticleEmitter in ParticleSimulate.slang (464 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
@@ -427,8 +427,10 @@ struct GpuParticleEmitter {
     // xyz = spawn origin of the last frame that spawned, relative to the anchor (a ribbon spreads this frame's spawns
     // from there to SpawnOffsetAndRadius.xyz)
     core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
+    // Depth buffer collision: bounce, friction, lifetime loss, surface thickness (m); thickness 0 = no collision
+    core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuParticleEmitter) == 448, "GpuParticleEmitter must be 448 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 464, "GpuParticleEmitter must be 464 bytes");
 
 // Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
@@ -456,8 +458,10 @@ struct ParticleSimulatePushConstants {
     u32 RunCount = 0;
     // Ribbon segments, indexed like the sprites (InvalidBindlessIndex while no emitter is a ribbon).
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
+    // Scene depth that DepthCollision emitters bounce off.
+    u32 DepthTextureBindless = 0;
 };
-static_assert(sizeof(ParticleSimulatePushConstants) == 52, "ParticleSimulatePushConstants must be 52 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 56, "ParticleSimulatePushConstants must be 56 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;

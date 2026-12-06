@@ -163,8 +163,8 @@ flowchart TB
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 요청 `ParticleBurstRequest`(엔티티)와 `ParticlePlayRequest`(파일 경로, 위치, 방향, 파라미터)를 보냅니다. 파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
 - **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다. 방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다. 파티클은 결정적일 필요가 없습니다.
-- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 일인칭 샘플 적용(총구 화염·충돌 파편), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 15종 쇼케이스 씬 `particle_showcase`(물·불·금속·나무·흙, 모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, 연기·폭발·피·빛 리본·폭죽, `content/particles/showcase/`, `scripts/build_particle_showcase.py`), 일정 간격 반복 버스트(`burst_interval_sec`), 리본·트레일 렌더러(`render.type` `Ribbon`, 쇼케이스 `light_ribbons`).
-- **후보 — 착수 시 재검토**: 표면 충돌, 이벤트·서브 이미터, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
+- **완료**: 이펙트 파일과 `ParticleEffect`·`Play`, 연속 방출·버스트·재생 시간, 수명 곡선(크기·색), 중력·감쇠, 조명 받는(`Lit`) 파티클과 발광(가산) 파티클, 소프트 파티클, 파일 핫 리로드, 일인칭 샘플 적용(총구 화염·충돌 파편), GPU 시뮬레이션과 GPU 정렬(게임 시간으로 렌더 프레임마다 진행, 일시정지·재생 속도를 따름), 텍스처·플립북·회전·속도 방향 늘이기 스프라이트와 생성 텍스처, 해 그림자와 클러스터 광원을 받는 파티클, 빠른 파티클의 TAA 번짐 방지, 반투명 메시와 이미터 단위로 섞어 정렬(`sort_priority`), 반투명 메시와 파티클의 볼류메트릭 안개, 측정용 씬 `particle_benchmark`(파티클 약 9만 개), 샘플 이펙트 15종 쇼케이스 씬 `particle_showcase`(물·불·금속·나무·흙, 모닥불·용접 불꽃·마법 오라·유리 뒤 증기·먼지, 연기·폭발·피·빛 리본·폭죽, `content/particles/showcase/`, `scripts/build_particle_showcase.py`), 일정 간격 반복 버스트(`burst_interval_sec`), 리본·트레일 렌더러(`render.type` `Ribbon`, 쇼케이스 `light_ribbons`), 장면 깊이 버퍼 충돌(`DepthCollision`: 튕김·마찰·수명 감소).
+- **후보 — 착수 시 재검토**: 화면 밖에서도 되는 충돌(거리장·물리 형상), 이벤트·서브 이미터, 메시 파티클, 빛을 내는 파티클, 왜곡, 거리별 LOD.
 - 날씨 파티클과 데칼은 M19에 남깁니다.
 
 ---
@@ -261,18 +261,25 @@ flowchart TB
 ---
 
 ## M14: Runtime UI (`plana::ui`)
-**목표**: Stage 3 게임의 **`RmlUi` 런타임 UI(메뉴·HUD·설정)**를 완성하고, 게임 UI와 작업 도구가 함께 쓰는 하나의 UI 기반으로 만듭니다.
+**목표**: Stage 3 게임의 런타임 UI(메뉴·HUD·설정)를 **자체 ECS UI**로 완성하고, DevTools도 옮겨 올 수 있는 게임·도구 공용 UI 기반으로 만듭니다.
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
-  - `plana::ui`: `RmlUi`(MIT, `vcpkg` `rmlui` + `freetype`/`svg`) `.cpp` PIMPL 격리, `.rml`/`.rcss` 선언적 레이아웃·스타일 핫리로드, 다국어 폰트 아틀라스, C++ Data Binding(MVVM), `UiSync → UiDrawList` 추출 및 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성, `InputFrame` 기반 키보드·마우스·게임패드 포커스 내비게이션(`nav-*`)
+  - **자체 ECS UI (확정)**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다. UI 엔티티는 게임 `World`와 분리된 UI 전용 월드에 두어 틱 되감기·세이브·멀티플레이 동기화 대상에 들어가지 않고, 게임 상태는 UI 액션 요청으로만 다음 틱에 바뀝니다. 화면은 씬과 같은 JSON 형식의 `.ui.json` 파일로 저장해 에이전트가 씬과 같은 조회·패치·캡처 도구로 다룹니다. 외부 UI 라이브러리(`RmlUi`, Noesis, HTML 엔진)는 쓰지 않습니다.
+  - **작업 도구도 쓰는 기반 (확정)**: `plana::ui`는 텍스트 입력·긴 스크롤 목록·도킹 패널을 처음부터 지원하게 설계합니다. DevTools는 그때까지 Dear ImGui를 쓰고, M14 이후 패널을 하나씩 `plana::ui`로 옮깁니다.
+  - **후보 — 착수 시 재검토** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
+    - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 IME 조합 표시 포함)
+    - UI 월드는 게임 월드와 다른 타입(예: `ui::UiWorld`, 내부는 `world::World`와 같은 ECS)으로 두어 섞어 쓰면 컴파일 오류
+    - 2D 그리기 목록은 DevTools(ImGui)와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김. `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
+    - 화면 스택과 입력 라우팅(화면별 입력 모드·초기 포커스·포커스 복원), `InputFrame` 기반 키보드·마우스·게임패드 포커스 이동
+    - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
+    - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기, 마지막 입력 장치에 맞춘 포커스·버튼 안내 전환
   - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD)
-  - **작업 도구도 쓰는 기반 (확정)**: `plana::ui`는 DevTools가 나중에 옮겨 올 수 있도록 도구에 필요한 텍스트 입력·긴 스크롤 목록·도킹 패널을 처음부터 지원하게 설계합니다. DevTools는 그때까지 Dear ImGui를 쓰고, 이후 패널을 하나씩 `plana::ui`로 옮겨 게임과 도구가 같은 UI 기반을 씁니다.
-  - **Headless/CI 자동 검증**: `RmlUi` DOM 트리 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
+  - **Headless/CI 자동 검증**: UI 엔티티 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
 - **후보 — 착수 시 재검토: 게임패드 마무리 (`plana::platform`, `plana::ui`)**: 게임패드 버튼·스틱·데드존 입력과 패드 연결·해제는 이미 있습니다(`content/config/input_bindings.json`). 남은 것은 마지막으로 쓴 입력 장치에 맞춰 화면의 버튼 안내 아이콘 바꾸기와 진동(럼블)입니다.
 - **완료 조건 (Exit Criteria)**
-  - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.rml`/`.rcss` UI Golden Diff·포커스 이동 자동 테스트 통과
+  - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 선언적 `.ui.json` UI Golden Diff·포커스 이동 자동 테스트 통과
   - Headless 실행과 `PLANA_HEADLESS_ONLY` 빌드에서 `plana::ui` 초기화 생략 확인 및 실시간 씬 60 FPS 유지
 
 ---

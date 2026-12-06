@@ -84,6 +84,13 @@
               ]
             ]
           }
+        },
+        {
+          "bounce": 0.3,
+          "friction": 0.5,
+          "lifetime_loss": 0.0,
+          "surface_thickness_m": 0.3,
+          "type": "DepthCollision"
         }
       ]
     },
@@ -158,6 +165,13 @@
               ]
             ]
           }
+        },
+        {
+          "bounce": 0.4,
+          "friction": 0.3,
+          "lifetime_loss": 0.1,
+          "surface_thickness_m": 0.3,
+          "type": "DepthCollision"
         }
       ]
     },

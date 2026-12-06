@@ -79,7 +79,7 @@ public:
         : Surface(InSurface) {}
 
     [[nodiscard]] const char* GetDebugName() const override {
-        // magic_enum names are null-terminated static strings.
+        // Jolt keeps the pointer; core::EnumName always views a static, null-terminated string.
         return core::EnumName(Surface).data();
     }
 

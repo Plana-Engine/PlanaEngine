@@ -79,10 +79,17 @@ if [ ! -d "${TOOLS_DIR}/jolt/Jolt" ]; then
     git clone --quiet --depth 1 https://github.com/jrouwe/JoltPhysics "${TOOLS_DIR}/jolt" ||
         echo "quick_check: warning: Jolt headers unavailable; physics files will SKIP" >&2
 fi
-if [ ! -f "${TOOLS_DIR}/include/magic_enum/magic_enum.hpp" ]; then
+# glm and magic_enum sit under plana/core/detail like the vcpkg overlay ports install them
+# (cmake/vcpkg-overlays/ports/glm, magic-enum), so only core/Math.h and core/EnumNames.h can include them.
+DETAIL_INCLUDE_DIR="${TOOLS_DIR}/include/plana/core/detail"
+mkdir -p "${DETAIL_INCLUDE_DIR}"
+if [ ! -f "${DETAIL_INCLUDE_DIR}/glm/glm.hpp" ] && [ -f /usr/include/glm/glm.hpp ]; then
+    cp -r /usr/include/glm "${DETAIL_INCLUDE_DIR}/"
+fi
+if [ ! -f "${DETAIL_INCLUDE_DIR}/magic_enum/magic_enum.hpp" ]; then
     echo "quick_check: fetching magic_enum headers"
     git clone --quiet --depth 1 https://github.com/Neargye/magic_enum "${TOOLS_DIR}/magic_enum_source" &&
-        cp -r "${TOOLS_DIR}/magic_enum_source/include/magic_enum" "${TOOLS_DIR}/include/" ||
+        cp -r "${TOOLS_DIR}/magic_enum_source/include/magic_enum" "${DETAIL_INCLUDE_DIR}/" ||
         echo "quick_check: warning: magic_enum headers unavailable; files using core::EnumNames will SKIP" >&2
 fi
 if [ ! -f "${TOOLS_DIR}/include/miniaudio.h" ]; then

@@ -267,6 +267,11 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .ColorMax = Emitter.Color.Max,
             .AccelerationMps2 = Emitter.AccelerationMps2,
             .DragPerSec = std::max(Emitter.DragPerSec, 0.0f),
+            .DepthCollision = Emitter.DepthCollision.Enabled,
+            .CollisionBounce = Emitter.DepthCollision.Bounce,
+            .CollisionFriction = Emitter.DepthCollision.Friction,
+            .CollisionLifetimeLoss = Emitter.DepthCollision.LifetimeLoss,
+            .CollisionSurfaceThicknessM = Emitter.DepthCollision.SurfaceThicknessM,
             .RotationRadians =
                 core::Vec2{
                     core::ToRadians(core::Degrees{Emitter.RotationDeg.Min}).Value,
