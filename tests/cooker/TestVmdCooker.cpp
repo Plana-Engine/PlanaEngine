@@ -51,7 +51,7 @@ constexpr f32 Pi = std::numbers::pi_v<f32>;
     static constexpr std::string_view Digits = "0123456789abcdef";
     std::string Hex;
     for (const char Ch : Bytes) {
-        const auto Byte = static_cast<unsigned char>(Ch);
+        const auto Byte = static_cast<u8>(Ch);
         Hex.push_back(Digits[Byte >> 4u]);
         Hex.push_back(Digits[Byte & 0x0Fu]);
     }
@@ -463,6 +463,62 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
     REQUIRE(Long != nullptr);
     CHECK(Move->TargetJointIndex == 2u);
     CHECK(Long->TargetJointIndex == 4u);
+}
+
+TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the entry", "[cooker][anim]") {
+    struct BrokenCase {
+        std::string_view Expected;
+        void (*Break)(nlohmann::json& Gltf);
+    };
+    const std::array<BrokenCase, 8> Cases{{
+        {.Expected = "translation",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["nodes"][1]["translation"] = {"x", 0.64, 0.0};
+             }},
+        {.Expected = "name",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["nodes"][2]["name"] = 12;
+             }},
+        {.Expected = "morphs[0]",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][0]["target"] = -1;
+             }},
+        {.Expected = "\"0abc\"",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"0abc", 0.25}};
+             }},
+        {.Expected = "\"\"",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"", 0.25}};
+             }},
+        {.Expected = "must be an object",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = 5;
+             }},
+        {.Expected = "finite",
+         .Break =
+             [](nlohmann::json& Gltf) {
+                 Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"2", "heavy"}};
+             }},
+        {.Expected = "morphs[3]", .Break = [](nlohmann::json& Gltf) {
+             Gltf["extras"]["mmd"]["morphs"].push_back({{"name_sjis", 7}});
+         }},
+    }};
+    for (const BrokenCase& Case : Cases) {
+        nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+        Case.Break(Gltf);
+        cooker::VmdBakeResult Baked;
+        REQUIRE_NOTHROW(Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump()));
+        INFO(Baked.ErrorMessage);
+        CHECK_FALSE(Baked.Success);
+        CHECK(Baked.ErrorMessage.find(Case.Expected) != std::string::npos);
+    }
 }
 
 #endif

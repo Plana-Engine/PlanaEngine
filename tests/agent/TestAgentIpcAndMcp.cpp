@@ -22,9 +22,11 @@
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
+#include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
@@ -36,7 +38,7 @@ namespace {
 
 nlohmann::json CallMcpTool(
     plana::agent::McpServerBridge& Bridge,
-    int Id,
+    plana::i32 Id,
     const std::string& ToolName,
     const nlohmann::json& Args
 ) {
@@ -227,6 +229,99 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     plana::agent::McpServerBridge Bridge2(Dispatcher2);
     REQUIRE(Bridge2.RunStreamLoop(HdrInput, HdrOutput) == 0);
     REQUIRE(HdrOutput.str().find("Content-Length:") != std::string::npos);
+
+    EngineRuntime.Shutdown();
+}
+
+TEST_CASE("JSON-RPC Content-Length headers match any letter case and refuse trailing junk", "[agent][ipc][mcp]") {
+    using plana::agent::ContentLengthHeader;
+    using plana::agent::ParseContentLengthHeader;
+
+    CHECK(plana::agent::IsJsonRpcFramingHeader("Content-Length: 10"));
+    CHECK(plana::agent::IsJsonRpcFramingHeader("CONTENT-LENGTH: 10"));
+    CHECK(plana::agent::IsJsonRpcFramingHeader("content-Type: application/json"));
+    CHECK_FALSE(plana::agent::IsJsonRpcFramingHeader(R"({"jsonrpc":"2.0"})"));
+    CHECK_FALSE(plana::agent::IsJsonRpcFramingHeader("Content-Len"));
+
+    plana::usize Length = 0;
+    CHECK(ParseContentLengthHeader("Content-Length: 10", Length) == ContentLengthHeader::Valid);
+    CHECK(Length == 10u);
+    CHECK(ParseContentLengthHeader("cOnTeNt-LeNgTh:\t42 ", Length) == ContentLengthHeader::Valid);
+    CHECK(Length == 42u);
+    CHECK(ParseContentLengthHeader("Content-Type: text/plain", Length) == ContentLengthHeader::NotContentLength);
+    Length = 7;
+    for (const std::string_view Bad :
+         {"Content-Length: 10abc",
+          "Content-Length: -1",
+          "Content-Length:",
+          "Content-Length: 1 0",
+          "Content-Length: 99999999999999999999999",
+          "Content-Length: 67108865"}) {
+        INFO(Bad);
+        CHECK(ParseContentLengthHeader(Bad, Length) == ContentLengthHeader::Invalid);
+    }
+    CHECK(Length == 7u);
+    CHECK(ParseContentLengthHeader("Content-Length: 67108864", Length) == ContentLengthHeader::Valid);
+}
+
+TEST_CASE("JSON-RPC message extraction splits header frames and lines and drops bad headers", "[agent][ipc]") {
+    using plana::agent::ExtractJsonRpcMessage;
+    std::string Payload;
+    bool UsedHeaders = false;
+
+    std::string Buffer = "\r\ncontent-length: 4\r\nContent-Type: x\r\n\r\n{}{}{\"a\":1}\nrest";
+    REQUIRE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Payload == "{}{}");
+    CHECK(UsedHeaders);
+    REQUIRE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Payload == R"({"a":1})");
+    CHECK_FALSE(UsedHeaders);
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Buffer == "rest");
+
+    Buffer = "Content-Length: 10";
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    Buffer = "Content-Length: 10\r\n\r\n{}";
+    CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+    CHECK(Buffer.size() == 24u);
+
+    for (const std::string_view BadHeaders :
+         {"Content-Length: 10abc\r\n\r\n",
+          "Content-Type: x\r\n\r\n",
+          "Content-Length: 2\r\ncontent-length: 2\r\n\r\n"}) {
+        INFO(BadHeaders);
+        Buffer = std::string(BadHeaders) + "{}";
+        CHECK_FALSE(ExtractJsonRpcMessage(Buffer, Payload, UsedHeaders));
+        CHECK(Buffer == "{}");
+    }
+}
+
+TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number", "[agent][mcp]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
+    plana::agent::McpServerBridge Bridge(Dispatcher);
+    const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
+    std::istringstream Input("CONTENT-TYPE: x\r\nContent-Length: 10abc\r\n\r\n" + PingBody);
+    std::ostringstream Output;
+    (void)Bridge.RunStreamLoop(Input, Output);
+    CHECK(Output.str().find(R"("id":4)") == std::string::npos);
+
+    // JSON-RPC text requests: parse errors, empty batches and batches answer on one line.
+    const nlohmann::json ParseError = nlohmann::json::parse(Dispatcher.ExecuteRequestText("{not json"));
+    CHECK(ParseError["error"]["code"] == -32700);
+    const nlohmann::json EmptyBatch = nlohmann::json::parse(Dispatcher.ExecuteRequestText("[]"));
+    CHECK(EmptyBatch["error"]["code"] == -32600);
+    const std::string BatchText = Dispatcher.ExecuteRequestText(
+        R"([{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}])"
+    );
+    CHECK(BatchText.find('\n') == std::string::npos);
+    CHECK(nlohmann::json::parse(BatchText).size() == 2u);
 
     EngineRuntime.Shutdown();
 }
@@ -537,7 +632,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         CHECK(std::ranges::find(SeenNames, Specification.McpName) == SeenNames.end());
         SeenNames.push_back(Specification.McpName);
         nlohmann::json ProbeResult;
-        int ProbeCode = 0;
+        plana::i32 ProbeCode = 0;
         std::string ProbeError;
         if (Specification.RpcMethod != "engine.quit" && Specification.RpcMethod != "scene.clear") {
             // Empty params: the call may be refused for missing arguments, but never as an unknown method.
@@ -838,7 +933,7 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     plana::agent::AgentDispatcher Dispatcher(Engine);
     const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
         INFO(Method << " " << Params.dump());
         REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
@@ -929,7 +1024,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     plana::agent::AgentDispatcher Dispatcher(Engine);
     const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         OutError.clear();
         return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
     };
@@ -1012,7 +1107,7 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     plana::agent::AgentDispatcher Dispatcher(Engine);
     const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         OutError.clear();
         return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
     };
@@ -1044,7 +1139,7 @@ TEST_CASE("entity.spawn without a uuid gives a random one, not the game's seeded
     // Two sessions with the same seed: seeded Uuids would repeat, so scenes edited in different sessions would
     // share Uuids and collide once combined (prefabs, streaming cells).
     std::vector<std::string> SpawnedUuids;
-    for (int Session = 0; Session < 2; ++Session) {
+    for (plana::i32 Session = 0; Session < 2; ++Session) {
         plana::runtime::Runtime Engine;
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -1054,7 +1149,7 @@ TEST_CASE("entity.spawn without a uuid gives a random one, not the game's seeded
 
         plana::agent::AgentDispatcher Dispatcher(Engine);
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
         REQUIRE(Dispatcher.InvokeMethod("entity.spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
         const std::string Spawned = Result.value("uuid", "");
@@ -1080,7 +1175,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     plana::agent::AgentDispatcher Dispatcher(Engine);
     const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& OutError) {
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         OutError.clear();
         return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
     };
@@ -1196,7 +1291,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         const auto TryInvoke =
             [&Dispatcher](std::string_view Method, const nlohmann::json& Params, std::string& Error) {
                 nlohmann::json Result;
-                int ErrorCode = 0;
+                plana::i32 ErrorCode = 0;
                 Error.clear();
                 return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
             };
@@ -1294,7 +1389,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         // Query and control tools leave the change set empty.
         const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
             nlohmann::json Result;
-            int ErrorCode = 0;
+            plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(Method << " " << Params.dump() << " -> " << Error);
             REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
@@ -1329,7 +1424,7 @@ TEST_CASE("scene.reload restarts the loaded scene from its file", "[agent][scene
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
         const auto TryInvoke =
             [&Dispatcher](std::string_view Method, const nlohmann::json& Params, nlohmann::json& Result) {
-                int ErrorCode = 0;
+                plana::i32 ErrorCode = 0;
                 std::string Error;
                 return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
             };
@@ -1373,7 +1468,7 @@ TEST_CASE("engine.rebuild_restart only works when the DevTools AI chat can carry
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
 
         // Headless or plain runs have no host that rebuilds and relaunches: the command fails and quits nothing.
@@ -1426,7 +1521,7 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         });
         for (const nlohmann::json& Step : Script) {
             nlohmann::json Result;
-            int ErrorCode = 0;
+            plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(Step.dump() << " -> " << Error);
             REQUIRE(
@@ -1434,7 +1529,7 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
             );
         }
         nlohmann::json Final;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
         REQUIRE(Dispatcher.InvokeMethod("world.query", nlohmann::json::object(), Final, ErrorCode, Error));
         return std::make_pair(Final.dump(), Fixture.Engine.GetStats().SimTicksExecuted);
@@ -1457,7 +1552,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
         const auto Invoke = [&Dispatcher](std::string_view Method, const nlohmann::json& Params) {
             nlohmann::json Result;
-            int ErrorCode = 0;
+            plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(Method << " " << Params.dump() << " -> " << Error);
             REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
@@ -1524,6 +1619,28 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Motion->LinearVelocity.x == 1.0f);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
+        // Destroying a parent takes its child along, and undo brings both back with the link intact.
+        const plana::world::EntityId PostChild = LiveWorld.CreateEntity("PostLamp");
+        LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild).ParentUuid =
+            LiveWorld.GetUuid(RestoredPost);
+        const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
+        Journal.BeginTurn(Fixture.Engine);
+        const nlohmann::json DestroyResult = Invoke("entity.patch", {{"name", "Post"}, {"destroy", true}});
+        CHECK(Journal.EndTurn());
+        CHECK(
+            DestroyResult["destroyed_uuids"] ==
+            nlohmann::json{"018f3a10-0000-4000-8000-0000000000c2", PostChildUuid.ToString()}
+        );
+        REQUIRE_FALSE(LiveWorld.FindEntityByUuid(PostChildUuid).IsValid());
+        CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
+        const plana::world::EntityId RestoredChild = LiveWorld.FindEntityByUuid(PostChildUuid);
+        REQUIRE(RestoredChild.IsValid());
+        CHECK(
+            LiveWorld.TryGet<plana::world::TransformComponent>(RestoredChild)->ParentUuid ==
+            LiveWorld.GetUuid(Find("Post"))
+        );
+        CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
+
         // A turn that only looks changes nothing and is not kept.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke("world.query", nlohmann::json::object());
@@ -1548,7 +1665,7 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
 
         PLANA_LOG_WARN(Test, "log read marker {}", 42);
@@ -1642,7 +1759,7 @@ TEST_CASE("sim.set_speed slows the simulation and is refused out of range", "[ag
             return LiveWorld.TryGet<plana::world::TransformComponent>(Mover)->Position.X;
         };
         nlohmann::json Result;
-        int ErrorCode = 0;
+        plana::i32 ErrorCode = 0;
         std::string Error;
 
         // Mover goes 1 m/s; at half speed 60 deterministic frames move it half a meter.

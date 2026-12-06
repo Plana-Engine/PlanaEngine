@@ -106,7 +106,7 @@ struct CaptureSceneFixture {
 
 nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string Error;
     const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
     INFO(Method << " -> " << Error);
@@ -223,7 +223,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
         // A PNG without metadata is refused with a clear error.
         REQUIRE(render::SavePng(PngPath, MakeTestImage()));
         nlohmann::json Result;
-        int ErrorCode = 0;
+        i32 ErrorCode = 0;
         std::string Error;
         CHECK_FALSE(
             Dispatcher

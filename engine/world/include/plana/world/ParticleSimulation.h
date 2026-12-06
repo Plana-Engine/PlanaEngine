@@ -10,6 +10,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/ParticleEffect.h"
 
 namespace plana::world {
@@ -34,7 +35,7 @@ struct ParticleEmitterState {
     u32 LiveParticles = 0;
 };
 
-// One playing effect: on an entity (ParticleEffectComponent) or played once at a place (GameParticles::Play).
+// One playing effect: on an entity (ParticleEffectComponent) or played once at a place (ParticlePlayRequest).
 struct ParticleEffectInstance {
     // The entity's Uuid, or a generated one for a played effect.
     core::Uuid Id{};
@@ -64,14 +65,21 @@ struct ParticleEffectInstance {
     [[nodiscard]] u64 GetSpawnedTotal() const noexcept;
 };
 
-// An effect played once by game code: bursts at Position along Direction, then emits continuously for each emitter's
-// DurationSec.
+// Request (World::SendRequest): play the effect file once at Position along Direction: one burst of every emitter,
+// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters. Missing
+// or invalid files are logged and dropped.
 struct ParticlePlayRequest {
     std::string EffectPath;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     // Zero = world +Z.
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     std::vector<ParticleParameterOverride> Parameters;
+};
+
+// Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
+// local +Z (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
+struct ParticleBurstRequest {
+    EntityRef Effect{};
 };
 
 // Live particle count the renderer read back for one emitter (ParticleEmitterState::RenderKey).
@@ -84,7 +92,8 @@ struct ParticleLiveCount {
 // game code plays at a place. The particles themselves are simulated, sorted and drawn on the GPU in game time; this
 // class only keeps the instances and decides when and where particles start.
 //
-// Two steps: Step, in the "world.particles" fixed-tick system, picks up play and burst requests, follows the entities
+// Two steps: Step, in the "world.particles" fixed-tick system, takes the World's ParticlePlayRequest and
+// ParticleBurstRequest requests, follows the entities
 // and writes each component's LiveParticles. AdvanceFrame, once per rendered frame with that frame's game time (0
 // while paused), ages the instances, counts the particles each emitter starts this frame and drops finished
 // instances. Particles are visual only: nothing in gameplay, physics or the network reads them, so the instances are
@@ -99,11 +108,6 @@ public:
         return Effects;
     }
 
-    // Queues a burst of every emitter of the effect on this entity for the next Step. Unknown entities are dropped.
-    void RequestBurst(const core::Uuid& EffectEntity);
-    // Queues a played effect for the next Step. Missing or invalid files are logged and dropped there.
-    void RequestPlay(ParticlePlayRequest Request);
-
     // Starts the requested played effects, follows every entity with a ParticleEffect, hands the requested bursts to
     // their instances, picks up reloaded effect files, detaches instances whose entity is gone and writes each
     // component's LiveParticles.
@@ -117,7 +121,7 @@ public:
     // Counts the renderer read back (keys it does not list count 0).
     void SetLiveParticleCounts(std::span<const ParticleLiveCount> Counts);
 
-    // Drops every instance and request (scene load). Loaded effect files stay.
+    // Drops every instance (scene load; World::Clear drops the requests). Loaded effect files stay.
     void Clear();
 
     [[nodiscard]] const std::map<core::Uuid, ParticleEffectInstance>& GetEntityInstances() const noexcept {
@@ -143,8 +147,6 @@ private:
     ParticleEffectLibrary Effects;
     std::map<core::Uuid, ParticleEffectInstance> EntityInstances;
     std::vector<ParticleEffectInstance> PlayedInstances;
-    std::vector<core::Uuid> PendingBursts;
-    std::vector<ParticlePlayRequest> PendingPlays;
     u64 PlayedTotal = 0;
     u64 RenderKeyTotal = 0;
     u64 FrameSerial = 0;

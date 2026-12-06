@@ -167,8 +167,8 @@ AudioCookResult CookAudioData(
         Result.ErrorMessage = std::format("audio must be 1 or 2 channel PCM (got {} channels)", Audio.Channels);
         return Result;
     }
-    const auto Channels = static_cast<int>(Audio.Channels);
-    int OpusError = OPUS_OK;
+    const auto Channels = static_cast<i32>(Audio.Channels);
+    i32 OpusError = OPUS_OK;
     const std::unique_ptr<OpusEncoder, OpusEncoderDeleter> Encoder(opus_encoder_create(
         static_cast<opus_int32>(asset::PaudioSampleRate),
         Channels,
@@ -225,7 +225,7 @@ AudioCookResult CookAudioData(
         const opus_int32 Bytes = opus_encode_float(
             Encoder.get(),
             Frame.data(),
-            static_cast<int>(FramesPerPacket),
+            static_cast<i32>(FramesPerPacket),
             PacketBuffer.data(),
             static_cast<opus_int32>(PacketBuffer.size())
         );

@@ -113,7 +113,7 @@ CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
 namespace {
 
 // --input <image>: one color texture.
-int RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
     const ImageCookSummary Image = CookImageFile(
         PathToUtf8(InPath),
         Options.OutputCookedDirectory,
@@ -153,7 +153,7 @@ int RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-int RunCookerCli(std::span<const std::string_view> Args) {
+i32 RunCookerCli(std::span<const std::string_view> Args) {
     const CookerParseResult Parsed = ParseCookerArgs(Args);
     if (!Parsed.Ok) {
         std::cerr << "Error: " << Parsed.ErrorMessage << "\n\n" << GetCookerUsageText();

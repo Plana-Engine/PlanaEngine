@@ -62,7 +62,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     constexpr plana::f64 DeltaSec = 1.0 / 60.0;
     bool ObservedImpactContact = false;
-    for (int Tick = 0; Tick < 180; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
@@ -173,7 +173,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     const plana::world::EntityId BallB = SpawnBall(WorldB);
 
     constexpr plana::f64 DeltaSec = 1.0 / 60.0;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
         PhysicsA.SyncFromWorld(WorldA, DeltaSec);
         PhysicsB.SyncFromWorld(WorldB, DeltaSec);
         PhysicsA.Step(WorldA, DeltaSec);
@@ -242,7 +242,7 @@ TEST_CASE(
     constexpr f64 DeltaSec = 1.0 / 60.0;
 
     // 1. Settle suspension on asphalt for 45 ticks.
-    for (int Tick = 0; Tick < 45; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 45; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
@@ -259,7 +259,7 @@ TEST_CASE(
     CHECK(Vehicle.CurrentGear == 1);
     CHECK(Vehicle.ForwardSpeedMps > 0.0f);
 
-    for (int Tick = 1; Tick < 150; ++Tick) {
+    for (plana::i32 Tick = 1; Tick < 150; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
@@ -290,7 +290,7 @@ TEST_CASE(
     Vehicle.HandbrakeInput = true;
     Vehicle.ThrottleInput = 0.7f;
     bool ObservedDrift = false;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
@@ -309,7 +309,7 @@ TEST_CASE(
     Vehicle.HandbrakeInput = false;
     Vehicle.ThrottleInput = 0.0f;
     Vehicle.BrakeInput = 1.0f;
-    for (int Tick = 0; Tick < 180; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
@@ -350,8 +350,8 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    const auto StepTicks = [&](int Ticks) {
-        for (int Tick = 0; Tick < Ticks; ++Tick) {
+    const auto StepTicks = [&](plana::i32 Ticks) {
+        for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
             Physics.SyncToWorld(SimWorld);
@@ -396,7 +396,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, -1.0f};
     const f32 TurnSpeedDegPerSec = physics::CharacterTuningParams{}.TurnSpeedDegPerSec;
     const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
-    for (int Tick = 0; Tick < 120; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
         const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         StepTicks(1);
         const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
@@ -442,9 +442,9 @@ TEST_CASE(
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning";
 
-        const auto StepTicks = [&](int Ticks) {
+        const auto StepTicks = [&](plana::i32 Ticks) {
             constexpr f64 TickSec = 1.0 / 60.0;
-            for (int Tick = 0; Tick < Ticks; ++Tick) {
+            for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
                 Physics.SyncFromWorld(SimWorld, TickSec);
                 Physics.Step(SimWorld, TickSec);
                 Physics.SyncToWorld(SimWorld);
@@ -455,7 +455,7 @@ TEST_CASE(
         StepTicks(120);
         SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
         f32 Slowest = 100.0f;
-        for (int Tick = 0; Tick < 60; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
             const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
             Slowest = std::min(Slowest, glm::length(core::Vec2{Velocity.x, Velocity.z}));
@@ -509,8 +509,8 @@ TEST_CASE(
     SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    const auto StepTicks = [&](int Ticks) {
-        for (int Tick = 0; Tick < Ticks; ++Tick) {
+    const auto StepTicks = [&](plana::i32 Ticks) {
+        for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
             Physics.SyncToWorld(SimWorld);
@@ -566,7 +566,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     // Sweep the take-off point, so some running jumps brush the top edge of the 0.6 m ledge while still moving up.
-    for (int TakeOffStep = 0; TakeOffStep < 25; ++TakeOffStep) {
+    for (plana::i32 TakeOffStep = 0; TakeOffStep < 25; ++TakeOffStep) {
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
@@ -592,12 +592,12 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             Physics.Step(SimWorld, DeltaSec);
             Physics.SyncToWorld(SimWorld);
         };
-        for (int Tick = 0; Tick < 20; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
             StepTick();
         }
         REQUIRE(CharacterOf().IsGrounded);
 
-        for (int Tick = 0; Tick < 120; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
             if (SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z >= TakeOffZ) {
                 break;
             }
@@ -611,7 +611,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
 
         // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
         INFO("take-off z " << TakeOffZ);
-        for (int Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
             CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
             CharacterOf().JumpRequested = true;
             StepTick();
@@ -656,8 +656,8 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "following";
 
-        const auto StepTicks = [&](int Ticks, f32 TurnDeg, bool Report) {
-            for (int Tick = 0; Tick < Ticks; ++Tick) {
+        const auto StepTicks = [&](plana::i32 Ticks, f32 TurnDeg, bool Report) {
+            for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
                 if (Report) {
                     auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
                     Character->HasPendingAnimationTurn = true;

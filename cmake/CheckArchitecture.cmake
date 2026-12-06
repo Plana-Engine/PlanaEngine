@@ -69,13 +69,15 @@ endforeach()
 if(HEADER_ISOLATION_ERRORS)
     string(JOIN "\n" ISOLATION_TEXT ${HEADER_ISOLATION_ERRORS})
     message(FATAL_ERROR
-        "Public header isolation violation(s) detected (isolate OS/SDK headers in .cpp files):\n${ISOLATION_TEXT}")
+        "Public header isolation violation(s) detected (AGENTS.md rule `header-isolation`; move the OS/SDK/third-party "
+        "include into the .cpp behind PIMPL or an opaque handle):\n${ISOLATION_TEXT}")
 endif()
 
 if(PREFIX_ERRORS)
     string(JOIN "\n" PREFIX_TEXT ${PREFIX_ERRORS})
     message(FATAL_ERROR
-        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `names`):\n${PREFIX_TEXT}")
+        "Forbidden Plana*/plana_* type prefix detected (AGENTS.md rule `names`; drop the prefix, the plana:: namespace "
+        "already says it):\n${PREFIX_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `interface-only-inheritance`: a type may derive only from interfaces (`I[A-Z]*`), every
@@ -434,7 +436,8 @@ if(FUNCTION_SIZE_MARKER_COUNT GREATER FUNCTION_SIZE_MARKER_MAX)
     message(FATAL_ERROR
         "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers, the allowed maximum is "
         "${FUNCTION_SIZE_MARKER_MAX} (AGENTS.md rule `function-size`). Split the long function into named steps "
-        "instead of adding a marker:\n${FUNCTION_SIZE_MARKER_TEXT}")
+        "instead of adding a marker: move the code unchanged first, and put locals the steps share into a work struct "
+        "(GltfCookJob):\n${FUNCTION_SIZE_MARKER_TEXT}")
 endif()
 
 # A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
@@ -630,8 +633,8 @@ endforeach()
 if(MILESTONE_LABEL_ERRORS)
     string(JOIN "\n" MILESTONE_LABEL_TEXT ${MILESTONE_LABEL_ERRORS})
     message(FATAL_ERROR
-        "Name the feature instead of a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`; a renamed scene "
-        "asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
+        "Name the feature instead of a ROADMAP milestone (AGENTS.md rule `no-milestone-labels`; write \"planned\" for "
+        "unbuilt work; a renamed scene asset or field also needs a step in scripts/migrate_scenes.py):\n${MILESTONE_LABEL_TEXT}")
 endif()
 
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created

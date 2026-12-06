@@ -191,11 +191,18 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     std::istringstream AfterLines(PatchedText);
     std::string BeforeLine;
     std::string AfterLine;
-    int ChangedLines = 0;
+    plana::i32 ChangedLines = 0;
     while (std::getline(BeforeLines, BeforeLine) && std::getline(AfterLines, AfterLine)) {
         ChangedLines += BeforeLine != AfterLine ? 1 : 0;
     }
     CHECK(ChangedLines == 1);
 
     std::filesystem::remove_all(TemporaryDirectory, Ec);
+}
+
+TEST_CASE("Compact JSON text is one line and replaces invalid UTF-8 instead of throwing", "[core][json]") {
+    using plana::core::ToCompactJsonText;
+    CHECK(ToCompactJsonText({{"id", 1}, {"ok", true}}) == R"({"id":1,"ok":true})");
+    const nlohmann::json BadText = std::string("a\xff");
+    CHECK(ToCompactJsonText(BadText) == "\"a\xEF\xBF\xBD\"");
 }

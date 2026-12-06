@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/CanonicalJson.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/Process.h"
 
@@ -24,16 +25,12 @@ constexpr std::size_t MaxDetailCharacters = 600;
 // Agents log to stderr; the last lines are shown only when the agent exits.
 constexpr std::size_t MaxStderrLines = 12;
 // ACP version this client speaks.
-constexpr int AcpProtocolVersion = 1;
+constexpr i32 AcpProtocolVersion = 1;
 // JSON-RPC error codes: the agent needs a login (ACP auth_required) / the method is not offered by this client.
-constexpr int AuthRequiredErrorCode = -32000;
-constexpr int MethodNotFoundErrorCode = -32601;
+constexpr i32 AuthRequiredErrorCode = -32000;
+constexpr i32 MethodNotFoundErrorCode = -32601;
 // Put before every line the chat adds to a message, so a replayed conversation can hide them again.
 constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
-
-[[nodiscard]] std::string ToWireText(const nlohmann::json& Value) {
-    return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-}
 
 // Cuts Text to at most MaxCharacters bytes without splitting a UTF-8 sequence.
 [[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
@@ -41,7 +38,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
         return Text;
     }
     std::size_t Cut = MaxCharacters;
-    while (Cut > 0 && (static_cast<unsigned char>(Text[Cut]) & 0xC0u) == 0x80u) {
+    while (Cut > 0 && (static_cast<u8>(Text[Cut]) & 0xC0u) == 0x80u) {
         --Cut;
     }
     Text.resize(Cut);
@@ -109,7 +106,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     }
     const auto RawOutput = Update.find("rawOutput");
     if (Text.empty() && RawOutput != Update.end() && !RawOutput->is_null()) {
-        Text = RawOutput->is_string() ? RawOutput->get<std::string>() : ToWireText(*RawOutput);
+        Text = RawOutput->is_string() ? RawOutput->get<std::string>() : core::ToCompactJsonText(*RawOutput);
     }
     return Text;
 }
@@ -125,7 +122,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
             return Value;
         }
     }
-    return ToWireText(*RawInput);
+    return core::ToCompactJsonText(*RawInput);
 }
 
 [[nodiscard]] AiChatPermissionKind ParsePermissionKind(std::string_view Kind) {
@@ -345,7 +342,7 @@ struct AiChatSession::ImplState {
     }
 
     void Write(const nlohmann::json& Message) {
-        (void)Process.WriteLine(ToWireText(Message));
+        (void)Process.WriteLine(core::ToCompactJsonText(Message));
     }
 
     void SendRequest(const char* Method, nlohmann::json Params, PendingRequest Request) {
@@ -519,7 +516,7 @@ struct AiChatSession::ImplState {
         const bool Failed = Message.contains("error");
         const nlohmann::json Error = Message.value("error", nlohmann::json::object());
         const std::string ErrorText = StringField(Error, "message");
-        const int ErrorCode = Error.value("code", 0);
+        const i32 ErrorCode = Error.value("code", 0);
         const nlohmann::json Result = Message.value("result", nlohmann::json::object());
         switch (Request.Kind) {
             case PendingKind::Initialize:
@@ -568,7 +565,7 @@ struct AiChatSession::ImplState {
 
     void ApplyNewSessionResponse(
         bool Failed,
-        int ErrorCode,
+        i32 ErrorCode,
         const std::string& ErrorText,
         const nlohmann::json& Result
     ) {
@@ -895,7 +892,7 @@ u32 AiChatSession::Poll() {
             }
         }
     }
-    if (const std::optional<int> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
+    if (const std::optional<i32> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
         for (const std::string& Line : Impl->Process.TakeOutputLines()) {
             ApplyOutputLine(Line);
             ++Handled;

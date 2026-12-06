@@ -1,7 +1,6 @@
 #include "plana/agent/AgentIpcServer.h"
 
 #include <atomic>
-#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -19,6 +18,8 @@
 #include "SocketSubsystem.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/JsonRpcFraming.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 
@@ -32,7 +33,7 @@ constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-using NativeSocket = int;
+using NativeSocket = plana::i32;
 constexpr NativeSocket InvalidNativeSocket = -1;
 #endif
 
@@ -69,7 +70,7 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     while (SentTotal < TotalBytes) {
         const usize Remaining = TotalBytes - SentTotal;
 #if defined(_WIN32)
-        const int Sent = send(Socket, Data + SentTotal, static_cast<int>(Remaining), 0);
+        const i32 Sent = send(Socket, Data + SentTotal, static_cast<i32>(Remaining), 0);
 #else
         const ssize_t Sent = send(Socket, Data + SentTotal, Remaining, MSG_NOSIGNAL);
 #endif
@@ -81,83 +82,14 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     return true;
 }
 
-// Reads either a Content-Length framed message OR a newline-delimited JSON message from Buffer.
-bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders) {
-    // Strip leading CR/LF keep-alive whitespace before message start.
-    while (!Buffer.empty() && (Buffer.front() == '\r' || Buffer.front() == '\n')) {
-        Buffer.erase(Buffer.begin());
-    }
-    if (Buffer.empty()) {
-        return false;
-    }
-
-    if (Buffer.starts_with("Content-Length:") || Buffer.starts_with("content-length:") ||
-        Buffer.starts_with("Content-Type:") || Buffer.starts_with("content-type:")) {
-        const usize HeaderEnd = Buffer.find("\r\n\r\n");
-        if (HeaderEnd == std::string::npos) {
-            return false;
-        }
-        const std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
-        usize LengthKeyPosition = HeaderBlock.find("Content-Length:");
-        if (LengthKeyPosition == std::string_view::npos) {
-            LengthKeyPosition = HeaderBlock.find("content-length:");
-        }
-        if (LengthKeyPosition == std::string_view::npos) {
-            Buffer.erase(0, HeaderEnd + 4);
-            return false;
-        }
-        const usize ColonPosition = HeaderBlock.find(':', LengthKeyPosition);
-        std::string_view LengthText = HeaderBlock.substr(ColonPosition + 1);
-        while (!LengthText.empty() && (LengthText.front() == ' ' || LengthText.front() == '\t')) {
-            LengthText.remove_prefix(1);
-        }
-        const usize CrPosition = LengthText.find_first_of("\r\n");
-        if (CrPosition != std::string_view::npos) {
-            LengthText = LengthText.substr(0, CrPosition);
-        }
-
-        constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
-        usize ContentLength = 0;
-        const auto [Ptr, Ec] = std::from_chars(LengthText.data(), LengthText.data() + LengthText.size(), ContentLength);
-        if (Ec != std::errc{} || ContentLength > MaxFrameBytes) {
-            Buffer.erase(0, HeaderEnd + 4);
-            return false;
-        }
-
-        const usize TotalFrameLength = HeaderEnd + 4 + ContentLength;
-        if (Buffer.size() < TotalFrameLength) {
-            return false;
-        }
-
-        OutPayload = Buffer.substr(HeaderEnd + 4, ContentLength);
-        OutUsedHeaders = true;
-        Buffer.erase(0, TotalFrameLength);
-        return true;
-    }
-
-    const usize NewlinePosition = Buffer.find('\n');
-    if (NewlinePosition == std::string::npos) {
-        return false;
-    }
-
-    OutPayload = Buffer.substr(0, NewlinePosition);
-    if (!OutPayload.empty() && OutPayload.back() == '\r') {
-        OutPayload.pop_back();
-    }
-    OutUsedHeaders = false;
-    Buffer.erase(0, NewlinePosition + 1);
-    return !OutPayload.empty();
-}
-
-constexpr int RpcAuthError = -32001;
+constexpr i32 RpcAuthError = -32001;
 
 std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
-    return nlohmann::json{
+    return core::ToCompactJsonText({
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"error", {{"code", RpcAuthError}, {"message", Message}}},
-    }
-        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    });
 }
 
 enum class AuthOutcome : u8 {
@@ -186,13 +118,11 @@ AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view Expected
         OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
         return AuthOutcome::Rejected;
     }
-    OutResponse =
-        nlohmann::json{
-            {"jsonrpc", "2.0"},
-            {"id", Id},
-            {"result", {{"authenticated", true}}},
-        }
-            .dump();
+    OutResponse = core::ToCompactJsonText({
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"result", {{"authenticated", true}}},
+    });
     return AuthOutcome::Accepted;
 }
 
@@ -252,7 +182,7 @@ struct AgentIpcServer::ImplState {
 
         while (Running.load(std::memory_order_acquire)) {
 #if defined(_WIN32)
-            const int BytesRead = recv(ClientSocket, Chunk.data(), static_cast<int>(Chunk.size()), 0);
+            const i32 BytesRead = recv(ClientSocket, Chunk.data(), static_cast<i32>(Chunk.size()), 0);
 #else
             const ssize_t BytesRead = recv(ClientSocket, Chunk.data(), Chunk.size(), 0);
 #endif
@@ -274,7 +204,7 @@ struct AgentIpcServer::ImplState {
             std::string Payload;
             bool UsedHeaders = false;
             bool CloseConnection = false;
-            while (ExtractNextFramedMessage(ReceiveBuffer, Payload, UsedHeaders)) {
+            while (ExtractJsonRpcMessage(ReceiveBuffer, Payload, UsedHeaders)) {
                 if (!Authenticated) {
                     std::string AuthResponse;
                     const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, AuthResponse);
@@ -339,7 +269,7 @@ struct AgentIpcServer::ImplState {
         while (Running.load(std::memory_order_acquire)) {
             sockaddr_in ClientAddress{};
 #if defined(_WIN32)
-            int AddressLength = sizeof(ClientAddress);
+            i32 AddressLength = sizeof(ClientAddress);
 #else
             socklen_t AddressLength = sizeof(ClientAddress);
 #endif
@@ -421,7 +351,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
 #if !defined(_WIN32)
     if (RequestedPort != 0) {
-        const int ReuseOption = 1;
+        const i32 ReuseOption = 1;
         (void)setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
     }
 #endif
@@ -441,7 +371,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
     sockaddr_in ActualAddress{};
 #if defined(_WIN32)
-    int ActualLength = sizeof(ActualAddress);
+    i32 ActualLength = sizeof(ActualAddress);
 #else
     socklen_t ActualLength = sizeof(ActualAddress);
 #endif
@@ -607,12 +537,11 @@ u32 AgentIpcServer::ProcessPendingRequests() {
             Item->ResponsePromise.set_value(std::move(Response));
         } catch (const std::exception& Ex) {
             Item->ResponsePromise.set_value(
-                nlohmann::json{
+                core::ToCompactJsonText({
                     {"jsonrpc", "2.0"},
                     {"id", nullptr},
                     {"error", {{"code", RpcInternalError}, {"message", Ex.what()}}},
-                }
-                    .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)
+                })
             );
         } catch (...) {
             Item->ResponsePromise.set_value(

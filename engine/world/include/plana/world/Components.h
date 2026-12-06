@@ -268,7 +268,7 @@ struct KinematicMotionComponent {
 };
 
 // A particle effect file (`.particle.json`, world::ParticleEffectDescription) played on the entity: it emits along
-// the entity's local +Z, continuously while enabled and in bursts that game code requests (gameplay::GameParticles).
+// the entity's local +Z, continuously while enabled and in bursts that game code requests (ParticleBurstRequest).
 // Particles are not entities: the GPU simulates them (world::ParticleSimulation only decides when they start), they
 // are visual only (never read by gameplay, physics or the network) and keep flying in world space after they leave the
 // entity, also when it is destroyed.

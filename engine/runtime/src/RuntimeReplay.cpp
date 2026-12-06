@@ -34,7 +34,7 @@ constexpr u32 ReplayCatchUpTicksPerFrame = 600;
 constexpr usize MaxUnrepeatedChanges = 64;
 
 [[nodiscard]] u64 HashBytes(u64 Hash, const void* Data, usize Size) noexcept {
-    const auto* Bytes = static_cast<const unsigned char*>(Data);
+    const auto* Bytes = static_cast<const u8*>(Data);
     for (usize Index = 0; Index < Size; ++Index) {
         Hash ^= Bytes[Index];
         Hash *= 0x100000001B3ULL;

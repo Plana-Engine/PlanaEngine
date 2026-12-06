@@ -267,7 +267,7 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     // 2. Repository source directories take precedence over configure-time build copies during dev.
     std::filesystem::path Probe = Impl->ExecutableDirectory;
     std::filesystem::path SourceRepoRoot;
-    for (int Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
+    for (i32 Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
         const bool IsSourceRepoRoot = std::filesystem::exists(Probe / "CMakeLists.txt", Ec);
         if (IsSourceRepoRoot && SourceRepoRoot.empty() && std::filesystem::exists(Probe / "content", Ec)) {
             SourceRepoRoot = Probe;

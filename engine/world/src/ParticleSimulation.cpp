@@ -186,14 +186,6 @@ void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     }
 }
 
-void ParticleSimulation::RequestBurst(const core::Uuid& EffectEntity) {
-    PendingBursts.push_back(EffectEntity);
-}
-
-void ParticleSimulation::RequestPlay(ParticlePlayRequest Request) {
-    PendingPlays.push_back(std::move(Request));
-}
-
 void ParticleSimulation::Step(World& TargetWorld) {
     for (auto& [Id, Instance] : EntityInstances) {
         Instance.Detached = true;
@@ -203,7 +195,7 @@ void ParticleSimulation::Step(World& TargetWorld) {
     }
 
     // Effects on entities: follow the entity and take the requested bursts while enabled.
-    const std::vector<core::Uuid> Bursts = std::exchange(PendingBursts, {});
+    const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     TargetWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
         [&](EntityId Entity, const GlobalTransformComponent& Transform, ParticleEffectComponent& Component) {
             const core::Uuid Id = TargetWorld.GetUuid(Entity);
@@ -220,8 +212,8 @@ void ParticleSimulation::Step(World& TargetWorld) {
             if (Component.Enabled && Instance.Source != nullptr) {
                 // count_if, not count: MSVC's vectorized count rejects 16-byte values.
                 Instance.PendingBursts +=
-                    static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const core::Uuid& Burst) {
-                        return Burst == Id;
+                    static_cast<u32>(std::ranges::count_if(Bursts, [&Id](const ParticleBurstRequest& Burst) {
+                        return Burst.Effect.Id == Id;
                     }));
             }
             Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
@@ -229,7 +221,10 @@ void ParticleSimulation::Step(World& TargetWorld) {
     );
 
     // Effects played this tick: one burst of every emitter on the next frame, continuous emission from then on.
-    for (ParticlePlayRequest& Request : std::exchange(PendingPlays, {})) {
+    for (ParticlePlayRequest& Request : TargetWorld.TakeRequests<ParticlePlayRequest>()) {
+        if (Request.EffectPath.empty()) {
+            continue;
+        }
         std::shared_ptr<const ParticleEffectDescription> Source = Effects.Get(Request.EffectPath);
         if (Source == nullptr) {
             continue;
@@ -291,8 +286,6 @@ void ParticleSimulation::SetLiveParticleCounts(std::span<const ParticleLiveCount
 void ParticleSimulation::Clear() {
     EntityInstances.clear();
     PlayedInstances.clear();
-    PendingBursts.clear();
-    PendingPlays.clear();
 }
 
 usize ParticleSimulation::GetLiveParticleCount() const noexcept {
@@ -316,8 +309,6 @@ nlohmann::json ParticleSimulation::Inspect() const {
     }
     return nlohmann::json{
         {"live_particles", GetLiveParticleCount()},
-        {"pending_bursts", PendingBursts.size()},
-        {"pending_plays", PendingPlays.size()},
         {"frame_delta_sec", FrameDeltaSec},
         {"instances", std::move(Instances)},
         {"effects", Effects.Inspect()},

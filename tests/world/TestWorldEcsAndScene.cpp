@@ -416,6 +416,61 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
     REQUIRE(TestWorld.GetAliveEntityCount() == 0);
 }
 
+TEST_CASE("Destroying an entity also destroys its children and their descendants", "[world][ecs]") {
+    plana::world::World TestWorld;
+    const auto Root = TestWorld.CreateEntity("Root");
+    const auto Child = TestWorld.CreateEntity("Child");
+    const auto Grandchild = TestWorld.CreateEntity("Grandchild");
+    const auto Sibling = TestWorld.CreateEntity("Sibling");
+    const auto OtherRoot = TestWorld.CreateEntity("OtherRoot");
+    const auto OtherChild = TestWorld.CreateEntity("OtherChild");
+
+    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Child).ParentUuid = TestWorld.GetUuid(Root);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild).ParentUuid = TestWorld.GetUuid(Child);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling).ParentUuid = TestWorld.GetUuid(Root);
+    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild).ParentUuid = TestWorld.GetUuid(OtherRoot);
+
+    const std::vector<plana::world::EntityId> Subtree = TestWorld.CollectWithDescendants(Root);
+    REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
+
+    std::vector<plana::world::EntityId> DestroyedOrder;
+    const plana::world::WorldLifecycleSubscription Subscription = TestWorld.SubscribeEntityDestroyed(
+        [&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
+            DestroyedOrder.push_back(Destroyed);
+        }
+    );
+
+    SECTION("DestroyEntity") {
+        REQUIRE(TestWorld.DestroyEntity(Child));
+        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Child, Grandchild});
+        REQUIRE(TestWorld.IsAlive(Root));
+        REQUIRE(TestWorld.IsAlive(Sibling));
+
+        REQUIRE(TestWorld.DestroyEntity(Root));
+        REQUIRE_FALSE(TestWorld.IsAlive(Sibling));
+        REQUIRE_FALSE(TestWorld.DestroyEntity(Root));
+
+        // Unrelated hierarchies stay.
+        CHECK(TestWorld.IsAlive(OtherRoot));
+        CHECK(TestWorld.IsAlive(OtherChild));
+        CHECK(TestWorld.GetAliveEntityCount() == 2u);
+    }
+    SECTION("QueueDestroyEntity") {
+        TestWorld.QueueDestroyEntity(Root);
+        TestWorld.QueueDestroyEntity(Grandchild);  // already in Root's subtree: destroyed once
+        TestWorld.FlushCommands();
+        // Queued entities first (ascending), then the descendants they bring.
+        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Root, Grandchild, Child, Sibling});
+
+        // Unrelated hierarchies stay.
+        CHECK(TestWorld.IsAlive(OtherRoot));
+        CHECK(TestWorld.IsAlive(OtherChild));
+        CHECK(TestWorld.GetAliveEntityCount() == 2u);
+    }
+}
+
 namespace {
 
 struct CustomQuestMarkerComponent {
@@ -511,12 +566,12 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
 namespace {
 
 struct NonCopyableInvalidComponent {
-    std::unique_ptr<int> Handle;
+    std::unique_ptr<plana::i32> Handle;
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType();
 };
 
 struct UnreflectedInvalidComponent {
-    int Value = 0;
+    plana::i32 Value = 0;
 };
 
 static_assert(plana::world::ReflectableComponent<CustomQuestMarkerComponent>);

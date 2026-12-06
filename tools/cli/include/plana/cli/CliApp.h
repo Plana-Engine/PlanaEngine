@@ -70,7 +70,7 @@ struct ParseResult {
 
 [[nodiscard]] ParseResult ParseArgs(std::span<const std::string_view> Args);
 [[nodiscard]] std::string GetUsageText();
-[[nodiscard]] int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule = nullptr);
+[[nodiscard]] i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule = nullptr);
 
 // Argument policy of the engine runner `plana.exe` on top of RunCli: a bare launch with no
 // arguments (double-click, Explorer) opens an empty scene in a maximized window when
@@ -91,6 +91,6 @@ struct ParseResult {
     std::string_view DefaultScene,
     bool BareRunOpensWindow
 );
-[[nodiscard]] int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene);
+[[nodiscard]] i32 RunGameCli(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene);
 
 }  // namespace plana::cli

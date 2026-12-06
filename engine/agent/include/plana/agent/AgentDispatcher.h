@@ -57,7 +57,7 @@ public:
         std::string_view Method,
         const nlohmann::json& Params,
         nlohmann::json& OutResult,
-        int& OutErrorCode,
+        i32& OutErrorCode,
         std::string& OutErrorMessage
     );
 

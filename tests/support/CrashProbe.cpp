@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "plana/core/Assert.h"
+#include "plana/core/Types.h"
 #include "plana/platform/CrashHandler.h"
 
 #if defined(_MSC_VER)
@@ -22,13 +23,13 @@ namespace {
 
 // Separate, never-inlined functions so the reported callstack has a known name in it.
 PLANA_TEST_NO_INLINE void CrashProbeWriteThroughNull() {
-    int* volatile Target = nullptr;
+    plana::i32* volatile Target = nullptr;
     // The crash is the point of this function.
     // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
     *Target = 42;
 }
 
-PLANA_TEST_NO_INLINE void CrashProbeFailVerify(int Value) {
+PLANA_TEST_NO_INLINE void CrashProbeFailVerify(plana::i32 Value) {
     PLANA_VERIFY(Value == 0, "crash probe assertion, value {}", Value);
 }
 

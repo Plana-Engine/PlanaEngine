@@ -8,6 +8,8 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/LocalShadowAtlas.h"
@@ -25,39 +27,8 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-spot-shadow";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json";
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
-    return Config;
-}
-
-[[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
-    double Sum = 0.0;
-    u64 Count = 0;
-    for (u32 Y = Y0; Y < Y1; ++Y) {
-        for (u32 X = X0; X < X1; ++X) {
-            const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
-            Sum += (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
-                (0.0722 * Image.Pixels[Index + 2u]);
-            ++Count;
-        }
-    }
-    return (Count > 0u) ? (Sum / (255.0 * static_cast<double>(Count))) : 0.0;
+    return plana::test::MakeGpuSceneConfig("plana-spot-shadow", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json");
 }
 
 }  // namespace
@@ -188,12 +159,12 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
 
     // Same framing and occluder as spot_shadow; the point light hangs left of the box, so the floor right of the
     // box falls in its shadow (one cube face), and the floor in front of it stays lit (another face).
-    const double InShadow = MeanLuma(Shadowed, 174, 130, 214, 137);
-    const double Lit = MeanLuma(Unshadowed, 174, 130, 214, 137);
+    const double InShadow = plana::test::MeanLuma(Shadowed, 174, 130, 214, 137);
+    const double Lit = plana::test::MeanLuma(Unshadowed, 174, 130, 214, 137);
     INFO("shadow region luma shadowed=" << InShadow << " unshadowed=" << Lit);
     CHECK(InShadow < Lit * 0.7);
-    const double LitFront = MeanLuma(Shadowed, 120, 150, 200, 175);
-    const double LitFrontRef = MeanLuma(Unshadowed, 120, 150, 200, 175);
+    const double LitFront = plana::test::MeanLuma(Shadowed, 120, 150, 200, 175);
+    const double LitFrontRef = plana::test::MeanLuma(Unshadowed, 120, 150, 200, 175);
     INFO("front floor luma shadowed=" << LitFront << " unshadowed=" << LitFrontRef);
     CHECK(LitFront > LitFrontRef * 0.85);
 
@@ -237,13 +208,13 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
 
     // Floor on the far side of the box from the spot (x 0.3..1.8 m, z -0.4..0.4 m in the scene).
-    const double InShadow = MeanLuma(Shadowed, 174, 130, 214, 137);
-    const double Lit = MeanLuma(Unshadowed, 174, 130, 214, 137);
+    const double InShadow = plana::test::MeanLuma(Shadowed, 174, 130, 214, 137);
+    const double Lit = plana::test::MeanLuma(Unshadowed, 174, 130, 214, 137);
     INFO("shadow region luma shadowed=" << InShadow << " unshadowed=" << Lit);
     CHECK(InShadow < Lit * 0.7);
     // The lit floor in front of the box is not darkened by the shadow map (no acne / misplaced tiles).
-    const double LitFront = MeanLuma(Shadowed, 120, 150, 200, 175);
-    const double LitFrontRef = MeanLuma(Unshadowed, 120, 150, 200, 175);
+    const double LitFront = plana::test::MeanLuma(Shadowed, 120, 150, 200, 175);
+    const double LitFrontRef = plana::test::MeanLuma(Unshadowed, 120, 150, 200, 175);
     INFO("front floor luma shadowed=" << LitFront << " unshadowed=" << LitFrontRef);
     CHECK(LitFront > LitFrontRef * 0.85);
 

@@ -347,7 +347,24 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                     Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
                 }
                 SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
-                BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization);
+                // The destination's own motion over the tick before it, so the jump keeps one velocity.
+                const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
+                SampleMotionMatchingClip(
+                    Item,
+                    Target.ClipIndex,
+                    std::max(0.0f, Target.TimeSec - SafeDeltaSec * TargetTimeScale),
+                    Scratch.PoseA,
+                    Scratch
+                );
+                BeginPoseInertialization(
+                    Shown,
+                    Scratch.PoseC,
+                    Scratch.PoseD,
+                    SafeDeltaSec,
+                    Run.Inertialization,
+                    Scratch.PoseA
+                );
+                Motion.OwnsTransition = true;
             }
             Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
             Motion.ClipTimeSec = Target.TimeSec;
@@ -706,6 +723,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Run.FrozenTransitionPose = Run.TransitionSourcePose();
         Run.PendingInertialization = true;
         Run.TurnAround.OwnsTransition = true;
+        Run.MotionMatching.OwnsTransition = false;
     }
 }
 

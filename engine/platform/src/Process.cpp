@@ -5,6 +5,7 @@
 #include <format>
 
 #include "ProcessSpawn.h"
+#include "plana/core/Types.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -72,9 +73,9 @@ std::wstring Utf8ToWide(std::string_view Text) {
     if (Text.empty()) {
         return {};
     }
-    const int Needed = MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), nullptr, 0);
+    const i32 Needed = MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), nullptr, 0);
     std::wstring Out(static_cast<std::size_t>(Needed), L'\0');
-    (void)MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), Out.data(), Needed);
+    (void)MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed);
     return Out;
 }
 
@@ -84,14 +85,14 @@ namespace {
     if (Text.empty()) {
         return {};
     }
-    const int Needed =
-        WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<int>(Text.size()), nullptr, 0, nullptr, nullptr);
+    const i32 Needed =
+        WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), nullptr, 0, nullptr, nullptr);
     std::string Out(static_cast<std::size_t>(Needed), '\0');
     (void)WideCharToMultiByte(
         CP_UTF8,
         0,
         Text.data(),
-        static_cast<int>(Text.size()),
+        static_cast<i32>(Text.size()),
         Out.data(),
         Needed,
         nullptr,
@@ -122,13 +123,13 @@ std::string GetCurrentExecutablePath() {
 }
 
 std::vector<std::string> GetCurrentProcessArguments() {
-    int Count = 0;
+    i32 Count = 0;
     LPWSTR* Arguments = CommandLineToArgvW(GetCommandLineW(), &Count);
     std::vector<std::string> Out;
     if (Arguments == nullptr) {
         return Out;
     }
-    for (int Index = 1; Index < Count; ++Index) {
+    for (i32 Index = 1; Index < Count; ++Index) {
         Out.push_back(WideToUtf8(Arguments[Index]));
     }
     LocalFree(static_cast<HLOCAL>(Arguments));
@@ -226,7 +227,7 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
     const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
 
     pid_t Child = 0;
-    const int Rc = posix_spawn(&Child, Request.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);
+    const i32 Rc = posix_spawn(&Child, Request.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);
     if (Rc != 0) {
         OutError = std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc));
         return false;

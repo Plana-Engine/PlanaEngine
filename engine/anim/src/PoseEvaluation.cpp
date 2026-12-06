@@ -70,11 +70,30 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         );
         Run.PreviousLocalPoses = Run.FrozenTransitionPose;
         Run.PendingInertialization = false;
+        Run.MotionMatching.OwnsTransition = false;
     }
-    const f32 HalfLifeSec = (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr)
-        ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
-        : Animation.TransitionHalfLifeSec;
-    StepPoseInertialization(Run.Inertialization, std::max(0.0f, HalfLifeSec), SafeDeltaSec);
+    const f32 HalfLifeSec = std::max(
+        0.0f,
+        (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr) ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
+                                                                        : Animation.TransitionHalfLifeSec
+    );
+    std::vector<f32>& JointHalfLifeSec = WorkerScratch().BoneMask;
+    JointHalfLifeSec.clear();
+    if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Run.MotionMatching.OwnsTransition &&
+        Item.MotionSettings != nullptr && Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
+        // A motion matching jump: the upper body (by the upper-body layer's feathering) settles more slowly.
+        BuildUpperBodyBoneMask(
+            *Item.Skeleton,
+            Item.State->Avatar.get(),
+            Item.UpperSpineFeather,
+            Item.UpperChestFeather,
+            JointHalfLifeSec
+        );
+        for (f32& Value : JointHalfLifeSec) {
+            Value = glm::mix(HalfLifeSec, Item.MotionSettings->UpperBodyJumpHalfLifeSec, Value);
+        }
+    }
+    StepPoseInertialization(Run.Inertialization, JointHalfLifeSec, HalfLifeSec, SafeDeltaSec);
     ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
 }
 

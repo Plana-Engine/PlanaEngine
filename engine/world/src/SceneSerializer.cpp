@@ -28,7 +28,7 @@ bool ValidateSceneHeader(const nlohmann::json& RootJson, SceneHeader& OutHeader,
 
     // One scene format: older versions are converted on disk by scripts/migrate_scenes.py, never at load time.
     if (!RootJson.contains("schema_version") || !RootJson["schema_version"].is_number_integer() ||
-        RootJson["schema_version"].get<int>() != SceneSerializer::CurrentSchemaVersion) {
+        RootJson["schema_version"].get<i32>() != SceneSerializer::CurrentSchemaVersion) {
         OutError = std::format(
             "scene schema_version must be {} (found {}); convert an older scene with python scripts/migrate_scenes.py",
             SceneSerializer::CurrentSchemaVersion,

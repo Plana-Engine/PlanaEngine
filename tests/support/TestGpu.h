@@ -5,7 +5,12 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
+
+namespace plana::render {
+class Renderer;
+}  // namespace plana::render
 
 namespace plana::test {
 
@@ -32,6 +37,12 @@ namespace plana::test {
 // Mean absolute difference per color channel (alpha ignored) of two captures, in 0..1. Fails the test when the
 // images are empty or differ in size, so a broken capture never reads as "no difference".
 [[nodiscard]] double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::ImageRgba8& Right);
+
+// Mean Rec.709 luma of the pixels X0..X1-1, Y0..Y1-1 of Image, in 0..1 (0 for an empty rectangle).
+[[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1);
+
+// True when the renderer's last frame scheduled a render graph pass named PassName.
+[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName);
 
 // When `PLANA_TEST_IMAGE_DIR` names a directory, saves Image there as <FileStem>.png (creating the directory) so a
 // reviewer can look at a visual test's frames; CI uploads that directory as the `test-images` artifact. Returns the

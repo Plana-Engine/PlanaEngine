@@ -7,12 +7,14 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
 
 #include "plana/core/Log.h"
 #include "plana/platform/Process.h"
+#include "plana/render/Renderer.h"
 
 namespace plana::test {
 namespace {
@@ -106,6 +108,33 @@ bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const rende
     }
     REQUIRE(render::SavePng(GoldenPath, Captured));
     return true;
+}
+
+double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
+    double Sum = 0.0;
+    u64 Count = 0;
+    for (u32 Y = Y0; Y < Y1; ++Y) {
+        for (u32 X = X0; X < X1; ++X) {
+            const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
+            Sum += (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
+                (0.0722 * Image.Pixels[Index + 2u]);
+            ++Count;
+        }
+    }
+    return (Count > 0u) ? (Sum / (255.0 * static_cast<double>(Count))) : 0.0;
+}
+
+bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
+    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
+    if (!GraphJson.contains("scheduled_passes")) {
+        return false;
+    }
+    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
+        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
+            return true;
+        }
+    }
+    return false;
 }
 
 double MeanAbsoluteDifference(const render::ImageRgba8& Left, const render::ImageRgba8& Right) {

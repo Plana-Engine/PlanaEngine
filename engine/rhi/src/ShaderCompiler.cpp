@@ -92,8 +92,8 @@ void AppendBlobText(slang::IBlob* Blob, std::string& OutDiagnostics) {
 }
 
 void ExtractStructFields(slang::TypeLayoutReflection* StructLayout, std::vector<ReflectedStructField>& OutFields) {
-    const unsigned FieldCount = StructLayout->getFieldCount();
-    for (unsigned FieldIndex = 0; FieldIndex < FieldCount; ++FieldIndex) {
+    const u32 FieldCount = StructLayout->getFieldCount();
+    for (u32 FieldIndex = 0; FieldIndex < FieldCount; ++FieldIndex) {
         slang::VariableLayoutReflection* Field = StructLayout->getFieldByIndex(FieldIndex);
         if (Field == nullptr) {
             continue;
@@ -434,8 +434,8 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     slang::ProgramLayout* Layout = LinkedProgram->getLayout(0, DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (Layout != nullptr) {
-        const unsigned GlobalParamCount = Layout->getParameterCount();
-        for (unsigned Index = 0; Index < GlobalParamCount; ++Index) {
+        const u32 GlobalParamCount = Layout->getParameterCount();
+        for (u32 Index = 0; Index < GlobalParamCount; ++Index) {
             ExtractParameterReflection(Layout->getParameterByIndex(Index), Result.Reflection);
         }
 
@@ -452,8 +452,8 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
                     };
                 }
 
-                const unsigned EntryPointParamCount = EntryPointLayout->getParameterCount();
-                for (unsigned Index = 0; Index < EntryPointParamCount; ++Index) {
+                const u32 EntryPointParamCount = EntryPointLayout->getParameterCount();
+                for (u32 Index = 0; Index < EntryPointParamCount; ++Index) {
                     slang::VariableLayoutReflection* EntryPointParam = EntryPointLayout->getParameterByIndex(Index);
                     if (EntryPointParam == nullptr) {
                         continue;
@@ -489,8 +489,8 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
                             EntryPointType->getKind() == slang::TypeReflection::Kind::Struct) {
                             const usize BaseLocation =
                                 EntryPointParam->getOffset(SLANG_PARAMETER_CATEGORY_VARYING_INPUT);
-                            const unsigned StructFields = EntryPointType->getFieldCount();
-                            for (unsigned FIndex = 0; FIndex < StructFields; ++FIndex) {
+                            const u32 StructFields = EntryPointType->getFieldCount();
+                            for (u32 FIndex = 0; FIndex < StructFields; ++FIndex) {
                                 slang::VariableLayoutReflection* Field = EntryPointType->getFieldByIndex(FIndex);
                                 if (Field != nullptr) {
                                     CollectVarying(Field, BaseLocation);

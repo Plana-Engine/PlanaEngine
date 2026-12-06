@@ -1,7 +1,7 @@
 #pragma once
 
 // Tolerant readers for hand-written or tool-written JSON (glTF / VRM extensions, cooked sidecar JSON): a missing key,
-// a value of the wrong type, or a non-finite number gives the default instead of an error.
+// a value of the wrong type, a non-finite number, or an out-of-range integer gives the default instead of an error.
 
 #include <cmath>
 #include <nlohmann/json.hpp>
@@ -40,7 +40,13 @@ namespace plana::core {
 [[nodiscard]] inline i32 JsonIntOr(const nlohmann::json& Object, std::string_view Key, i32 DefaultValue) {
     if (Object.is_object()) {
         if (const auto It = Object.find(Key); It != Object.end() && It->is_number_integer()) {
-            return It->get<i32>();
+            // A value outside the i32 range gives the default instead of a silently truncated number.
+            if (It->is_number_unsigned()) {
+                const u64 Value = It->get<u64>();
+                return std::in_range<i32>(Value) ? static_cast<i32>(Value) : DefaultValue;
+            }
+            const i64 Value = It->get<i64>();
+            return std::in_range<i32>(Value) ? static_cast<i32>(Value) : DefaultValue;
         }
     }
     return DefaultValue;

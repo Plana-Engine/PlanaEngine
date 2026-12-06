@@ -268,14 +268,19 @@ jobs:
 
   # Mutation testing of the changed lines (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the
   # engine/tools/games lines a pull request changes (rendering and DevTools left out) and fails when the tests that
-  # cover those files notice fewer than 60% of them. Pull requests only; a change without such lines ends after the
-  # plan step. The Clang build has no cache entry of its own, to keep the shared cache small.
+  # cover those files notice fewer than 60% of them; a pull request without such lines ends after the plan step. The
+  # Clang build has no build cache entry of its own, to keep the shared cache small.
+  # This job runs on ubuntu-24.04 (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it
+  # keeps its own vcpkg archives: a main push builds the ports once (configure only) when this image has no entry for
+  # the current vcpkg.json, and pull requests restore them instead of rebuilding every port (~23 min).
   mutation:
     name: Mutation (changed lines)
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      WARM_VCPKG: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -285,16 +290,41 @@ jobs:
 
       - name: Find changed C++ lines to mutate
         id: plan
+        if: env.WARM_VCPKG != 'true'
         run: python3 scripts/ci/mutation_changed_lines.py plan HEAD^1
 
       - name: Read runner image version
         id: runner-image
-        if: steps.plan.outputs.mutate == 'true'
+        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
+      # Only this image's own entries: archives from another image have other compiler hashes and are never used.
+      - name: Restore vcpkg binary archives
+        id: vcpkg-cache
+        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          restore-keys: |
+            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
+
+      - name: Decide what to run
+        id: work
+        if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
+        shell: bash
+        run: |
+          if [ "$WARM_VCPKG" != "true" ]; then
+            echo "build=mutate" >> "$GITHUB_OUTPUT"
+          elif [ "${{ steps.vcpkg-cache.outputs.cache-hit }}" != "true" ]; then
+            echo "build=vcpkg" >> "$GITHUB_OUTPUT"
+          else
+            echo "vcpkg archives for this image and vcpkg.json are already cached."
+          fi
+
       - name: Install Clang 19, Mull and build tools
-        if: steps.plan.outputs.mutate == 'true'
+        if: steps.work.outputs.build != ''
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
@@ -304,24 +334,13 @@ jobs:
           ls -l /usr/lib/mull-ir-frontend-19
 
       - name: Set up Python
-        if: steps.plan.outputs.mutate == 'true'
+        if: steps.work.outputs.build != ''
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      # Third-party ports build with the default compiler like in the other Linux jobs, so their archives are reused.
-      - name: Restore vcpkg binary archives
-        if: steps.plan.outputs.mutate == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
-          restore-keys: |
-            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
-            vcpkg-linux-
-
       - name: Locate vcpkg
-        if: steps.plan.outputs.mutate == 'true'
+        if: steps.work.outputs.build != ''
         shell: bash
         run: |
           if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
@@ -329,8 +348,20 @@ jobs:
           fi
 
       - name: Build with Mull and run mutants
-        if: steps.plan.outputs.mutate == 'true'
+        if: steps.work.outputs.build == 'mutate'
         run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation HEAD^1
+
+      # Configuring the preset installs every vcpkg port into the binary archive directory.
+      - name: Build vcpkg ports for the cache
+        if: steps.work.outputs.build == 'vcpkg'
+        run: cmake --preset headless-mutation
+
+      - name: Save vcpkg binary archives
+        if: ${{ !cancelled() && steps.work.outputs.build == 'vcpkg' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
   linux-headless:
     name: Linux (${{ matrix.preset }})

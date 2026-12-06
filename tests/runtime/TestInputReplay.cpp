@@ -71,7 +71,7 @@ void CheckSameTick(const platform::ResolvedInputActions& Expected, const platfor
 // Runs one agent command and returns its result; REQUIREs success.
 nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string Error;
     const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
     INFO(Method << " " << Params.dump() << " -> " << Error);
@@ -82,7 +82,7 @@ nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Metho
 // Runs one agent command that must fail; returns its error message.
 std::string InvokeError(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string Error;
     INFO(Method << " " << Params.dump());
     CHECK_FALSE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));

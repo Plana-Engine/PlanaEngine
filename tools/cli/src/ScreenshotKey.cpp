@@ -40,7 +40,7 @@ std::string MakeLocalTimeStamp() {
 // captures/screenshot_<stamp>.png, or with _2, _3, ... when several shots land in the same second.
 std::string MakeScreenshotPath(const runtime::Runtime& Engine, std::string& OutLogicalPath) {
     const std::string Stamp = MakeLocalTimeStamp();
-    for (int Suffix = 1; Suffix < 100; ++Suffix) {
+    for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
         OutLogicalPath = (Suffix == 1) ? std::format("captures/screenshot_{}.png", Stamp)
                                        : std::format("captures/screenshot_{}_{}.png", Stamp, Suffix);
         std::string Physical = Engine.GetVfs().ResolveMountedWritePath(OutLogicalPath);

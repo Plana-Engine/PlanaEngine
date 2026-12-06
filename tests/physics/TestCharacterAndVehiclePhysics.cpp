@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
@@ -30,25 +32,11 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = InstanceName;
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(InstanceName);
     Config.InitialScenePath = std::string(ScenePath);
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     return Config;
 }
@@ -146,7 +134,7 @@ TEST_CASE(
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{7.0, 0.02, 1.8};
     WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
-    for (int Tick = 0; Tick < 180; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         platform::InputFrame WalkFrame{};
         WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
         Engine.GetPlatform().InjectInput(WalkFrame);
@@ -161,11 +149,11 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(10) == 10);
     auto* CameraRigComponent = WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity);
     REQUIRE(CameraRigComponent != nullptr);
-    for (int Tick = 0; Tick < 60 && CameraRigComponent->CurrentProfileBlend < 1.0f; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 60 && CameraRigComponent->CurrentProfileBlend < 1.0f; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
     REQUIRE(CameraRigComponent->CurrentProfileBlend == 1.0f);
-    for (int Tick = 0; Tick < 60 && CameraRigComponent->WallOccluded; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 60 && CameraRigComponent->WallOccluded; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
     const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
@@ -199,8 +187,8 @@ TEST_CASE(
 
     // The idle player must stay put across the occlude/recover window, so nothing but the panel moves the arm.
     f64 MaxPlayerDriftSquared = 0.0;
-    auto StepAndTrackDrift = [&](int Frames) {
-        for (int Tick = 0; Tick < Frames; ++Tick) {
+    auto StepAndTrackDrift = [&](plana::i32 Frames) {
+        for (plana::i32 Tick = 0; Tick < Frames; ++Tick) {
             REQUIRE(Engine.StepFrame());
             MaxPlayerDriftSquared = std::max(
                 MaxPlayerDriftSquared,
@@ -602,7 +590,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -636,7 +624,7 @@ TEST_CASE(
     auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
     RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
 
-    for (int Tick = 0; Tick < 30; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 30; ++Tick) {
         Physics.SyncFromWorld(World, 1.0 / 60.0);
         Physics.Step(World, 1.0 / 60.0);
         Physics.SyncToWorld(World);
@@ -699,7 +687,7 @@ TEST_CASE(
     REQUIRE(CarComponent != nullptr);
     CarComponent->ParkingBrakeEngaged = false;
     CarComponent->ThrottleInput = 1.0f;
-    for (int Tick = 0; Tick < 180; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         Physics.SyncFromWorld(World, 1.0 / 60.0);
         Physics.Step(World, 1.0 / 60.0);
         Physics.SyncToWorld(World);

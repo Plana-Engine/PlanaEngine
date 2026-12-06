@@ -89,7 +89,7 @@ public:
     }
 
     // Steps Frames ticks; with Forward set, holds the move stick forward on each of them.
-    void Step(int Frames, bool Forward = false) {
+    void Step(i32 Frames, bool Forward = false) {
         if (Forward) {
             StepWithStick(Frames, core::Vec2{0.0f, 1.0f}, false);
             return;
@@ -99,13 +99,13 @@ public:
 
     // Steps Frames ticks holding the move stick at MoveAxis (x = right, y = forward, relative to the camera yaw) and,
     // when Sprint is set, the sprint action.
-    void StepWithStick(int Frames, core::Vec2 MoveAxis, bool Sprint) {
+    void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint) {
         nlohmann::json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
         if (Sprint) {
             Input["actions"] = {"sprint"};
         }
         nlohmann::json Inputs = nlohmann::json::array();
-        for (int Frame = 0; Frame < Frames; ++Frame) {
+        for (i32 Frame = 0; Frame < Frames; ++Frame) {
             Inputs.push_back(Input);
         }
         ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});

@@ -6,6 +6,7 @@ add_library(plana_agent STATIC
     src/AgentDispatcher.cpp
     src/AgentReplay.cpp
     src/AgentUndoJournal.cpp
+    src/JsonRpcFraming.cpp
     src/JsonSchemaCheck.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
