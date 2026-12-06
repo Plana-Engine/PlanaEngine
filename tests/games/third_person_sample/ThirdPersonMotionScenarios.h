@@ -4,8 +4,6 @@
 // (TestMotionQuality.cpp) and the review movies of the same moves (TestMotionReviewMovies.cpp) share these, so a clip
 // shows exactly the motion the numbers measure.
 
-#include <glm/vec3.hpp>
-
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"

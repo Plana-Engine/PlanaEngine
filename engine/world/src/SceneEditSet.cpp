@@ -3,6 +3,7 @@
 #include <format>
 #include <utility>
 
+#include "plana/core/JsonRead.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -11,12 +12,13 @@ namespace {
 
 // The entity's scene entry as SceneSerializer writes it (Serializable fields, runtime-only components left out).
 [[nodiscard]] nlohmann::json MakeEntry(const World& SourceWorld, EntityId Entity) {
-    nlohmann::json Full = SourceWorld.SerializeEntity(Entity);
+    const nlohmann::json Full = SourceWorld.SerializeEntity(Entity);
+    const nlohmann::json* Components = core::JsonFind(Full, "components");
     return nlohmann::json{
         {"uuid", SourceWorld.GetUuid(Entity).ToString()},
-        {"name", Full.value("name", std::string{})},
-        {"tag", Full.value("tag", std::string{})},
-        {"components", Full.contains("components") ? Full["components"] : nlohmann::json::object()},
+        {"name", core::JsonStringOr(Full, "name")},
+        {"tag", core::JsonStringOr(Full, "tag")},
+        {"components", Components != nullptr ? *Components : nlohmann::json::object()},
     };
 }
 
@@ -45,10 +47,12 @@ void SceneEditSet::RecordFields(
     }
     const nlohmann::json Entry = MakeEntry(SourceWorld, Entity);
     const std::string ComponentName(Component);
-    if (!Entry["components"].contains(ComponentName)) {
+    const nlohmann::json* Components = core::JsonFind(Entry, "components");
+    const nlohmann::json* WholePointer = Components != nullptr ? core::JsonFind(*Components, ComponentName) : nullptr;
+    if (WholePointer == nullptr) {
         return;  // Runtime-only component or no Serializable field: nothing a scene file stores.
     }
-    const nlohmann::json& Whole = Entry["components"][ComponentName];
+    const nlohmann::json& Whole = *WholePointer;
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
     Edits.RemovedComponents.erase(ComponentName);
@@ -60,8 +64,8 @@ void SceneEditSet::RecordFields(
         Changed = nlohmann::json::object();
     }
     for (const std::string& Field : Fields) {
-        if (Whole.contains(Field)) {
-            Changed[Field] = Whole[Field];
+        if (const nlohmann::json* Value = core::JsonFind(Whole, Field)) {
+            Changed[Field] = *Value;
         }
     }
 }
@@ -73,8 +77,8 @@ void SceneEditSet::RecordNameAndTag(const World& SourceWorld, EntityId Entity) {
     }
     const nlohmann::json Entry = MakeEntry(SourceWorld, Entity);
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
-    Edits.Header["name"] = Entry["name"];
-    Edits.Header["tag"] = Entry["tag"];
+    Edits.Header["name"] = core::JsonStringOr(Entry, "name");
+    Edits.Header["tag"] = core::JsonStringOr(Entry, "tag");
 }
 
 void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::string_view Component) {
@@ -111,13 +115,15 @@ void SceneEditSet::ApplyTo(nlohmann::json& SceneRoot, std::vector<core::Uuid>& O
 
     // Index of the file entry with this uuid, or the entity count when there is none.
     const auto FindEntryIndex = [&FileEntities](const core::Uuid& Id) -> usize {
-        for (usize Index = 0; Index < FileEntities.size(); ++Index) {
-            const nlohmann::json& Entry = FileEntities[Index];
+        usize Index = 0;
+        for (const nlohmann::json& Entry : std::as_const(FileEntities)) {
+            const nlohmann::json* UuidJson = core::JsonFind(Entry, "uuid");
+            const std::string* UuidText = UuidJson != nullptr ? core::JsonAsString(*UuidJson) : nullptr;
             core::Uuid EntryId{};
-            if (Entry.is_object() && Entry.contains("uuid") && Entry["uuid"].is_string() &&
-                core::Uuid::TryParse(Entry["uuid"].get_ref<const std::string&>(), EntryId) && EntryId == Id) {
+            if (UuidText != nullptr && core::Uuid::TryParse(*UuidText, EntryId) && EntryId == Id) {
                 return Index;
             }
+            ++Index;
         }
         return FileEntities.size();
     };
@@ -146,11 +152,11 @@ void SceneEditSet::ApplyTo(nlohmann::json& SceneRoot, std::vector<core::Uuid>& O
         }
         nlohmann::json& Entry = FileEntities[Index];
 
-        if (Edits.Header.contains("name")) {
-            Entry["name"] = Edits.Header["name"];
+        if (const nlohmann::json* Name = core::JsonFind(Edits.Header, "name")) {
+            Entry["name"] = *Name;
         }
-        if (Edits.Header.contains("tag")) {
-            Entry["tag"] = Edits.Header["tag"];
+        if (const nlohmann::json* Tag = core::JsonFind(Edits.Header, "tag")) {
+            Entry["tag"] = *Tag;
         }
         if (!Entry.contains("components") || !Entry["components"].is_object()) {
             Entry["components"] = nlohmann::json::object();
@@ -175,8 +181,9 @@ nlohmann::json SceneEditSet::Inspect() const {
     nlohmann::json List = nlohmann::json::array();
     for (const auto& [Id, Edits] : Entities) {
         nlohmann::json Components = nlohmann::json::array();
-        if (Edits.Spawned && Edits.Header.contains("components")) {
-            for (const auto& [Component, Value] : Edits.Header["components"].items()) {
+        if (const nlohmann::json* SpawnedComponents = core::JsonFind(Edits.Header, "components");
+            Edits.Spawned && SpawnedComponents != nullptr) {
+            for (const auto& [Component, Value] : SpawnedComponents->items()) {
                 (void)Value;
                 Components.push_back(Component);
             }

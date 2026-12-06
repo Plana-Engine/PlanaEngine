@@ -368,7 +368,6 @@ set(EXCEPTION_TRY_ALLOWLIST
     "engine/agent/src/AgentDispatcher.cpp=1"
     "engine/asset/src/MmdRig.cpp=1"
     "engine/platform/src/InputActionMap.cpp=1"
-    "engine/world/include/plana/world/ProfileTuningStoreImpl.h=1"
     "tools/cooker/src/MmdRigCooker.cpp=1"
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"

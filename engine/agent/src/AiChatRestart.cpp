@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/JsonRead.h"
 #include "plana/platform/ChildProcess.h"
 
 namespace plana::agent {
@@ -161,16 +162,16 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     if (!Plan.has_value()) {
         return std::nullopt;
     }
-    const std::filesystem::path ResultPath(Plan->value("result_path", ""));
+    const std::filesystem::path ResultPath(core::JsonStringOr(*Plan, "result_path"));
     const std::optional<nlohmann::json> Result = ResultPath.empty() ? std::nullopt : ReadJsonFile(ResultPath);
     if (!Result.has_value()) {
         return std::nullopt;
     }
     AiChatRestartInfo Info;
-    Info.BuildExitCode = Result->value("build_exit_code", -1);
-    Info.ScenePath = Plan->value("scene_path", "");
+    Info.BuildExitCode = core::JsonIntOr(*Result, "build_exit_code", -1);
+    Info.ScenePath = core::JsonStringOr(*Plan, "scene_path");
     if (Info.BuildExitCode != 0) {
-        Info.BuildLogTail = ReadLogTail(std::filesystem::path(Plan->value("log_path", "")));
+        Info.BuildLogTail = ReadLogTail(std::filesystem::path(core::JsonStringOr(*Plan, "log_path")));
     }
     std::error_code Error;
     std::filesystem::remove(ResultPath, Error);

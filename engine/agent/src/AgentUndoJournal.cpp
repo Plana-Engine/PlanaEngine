@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/JsonRead.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
@@ -143,8 +144,9 @@ void AgentUndoJournal::BeforeComponentFields(
         return;  // undo removes it, or puts the whole removed component back
     }
     for (const std::string& Field : Fields) {
-        if (!Before.Fields.contains(Field) && Value.is_object() && Value.contains(Field)) {
-            Before.Fields[Field] = Value[Field];
+        if (const nlohmann::json* FieldValue = core::JsonFind(Value, Field);
+            FieldValue != nullptr && !Before.Fields.contains(Field)) {
+            Before.Fields[Field] = *FieldValue;
         }
     }
 }
@@ -186,8 +188,8 @@ void AgentUndoJournal::BeforeEntityDestroyed(const world::World& SourceWorld, wo
     }
     nlohmann::json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFlags::Serializable);
     const nlohmann::json Live = SourceWorld.SerializeEntity(Entity, core::FieldFlags::LiveTunable);
-    if (Live.contains("components")) {
-        for (const auto& [Component, Values] : Live["components"].items()) {
+    if (const nlohmann::json* LiveComponents = core::JsonFind(Live, "components")) {
+        for (const auto& [Component, Values] : LiveComponents->items()) {
             if (!Whole["components"].contains(Component)) {
                 continue;  // runtime-only components come back from their systems
             }
@@ -272,7 +274,7 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
             );
             return;
         }
-        const std::string Name = Before.Destroyed.value("name", "");
+        const std::string Name = core::JsonStringOr(Before.Destroyed, "name");
         Entity = TargetWorld.CreateEntityWithUuid(Name, Before.Id);
         if (!Entity.IsValid()) {
             Result.Problems.push_back(
@@ -282,9 +284,9 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
         }
         auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
         NameEntry.Name = Name;
-        NameEntry.Tag = Before.Destroyed.value("tag", "");
-        if (Before.Destroyed.contains("components") &&
-            !TargetWorld.ApplyEntityComponentsJson(Entity, Before.Destroyed["components"], Error)) {
+        NameEntry.Tag = core::JsonStringOr(Before.Destroyed, "tag");
+        if (const nlohmann::json* Components = core::JsonFind(Before.Destroyed, "components");
+            Components != nullptr && !TargetWorld.ApplyEntityComponentsJson(Entity, *Components, Error)) {
             Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Error));
         }
     }

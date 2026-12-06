@@ -7,6 +7,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JsonRead.h"
 
 namespace plana::cooker {
 
@@ -74,10 +75,12 @@ nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
     }
     const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
     // A manifest of another version (keys without engine:// / game://) is dropped: its assets are cooked again.
-    if (Parsed.is_object() && Parsed.value("schema_version", 0u) == asset::AssetManifestSchemaVersion) {
+    const nlohmann::json* SchemaVersion = core::JsonFind(Parsed, "schema_version");
+    if (SchemaVersion != nullptr && core::JsonAsU32(*SchemaVersion) == asset::AssetManifestSchemaVersion) {
         for (const char* Key : {"assets", "models"}) {
-            if (Parsed.contains(Key) && Parsed[Key].is_object()) {
-                Manifest[Key] = Parsed[Key];
+            if (const nlohmann::json* Section = core::JsonFind(Parsed, Key);
+                Section != nullptr && Section->is_object()) {
+                Manifest[Key] = *Section;
             }
         }
     }

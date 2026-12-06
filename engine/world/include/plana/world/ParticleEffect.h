@@ -47,6 +47,22 @@ enum class ParticleLighting : u8 {
     Lit = 1,
 };
 
+// `DepthCollision` update module: particles bounce off the opaque surfaces the camera sees (the scene depth buffer),
+// like Unity VFX Graph's "Collide with Depth Buffer". A particle is a sphere of half its drawn size. Particles off
+// screen, or hidden behind a surface by more than SurfaceThicknessM, fly on without colliding.
+struct ParticleDepthCollision {
+    bool Enabled = false;
+    // Fraction of the speed into the surface kept, bounced back out (0 = stops on it, 1 = no loss).
+    f32 Bounce = 0.3f;
+    // Fraction of the speed along the surface lost at each collision (0 = slides freely, 1 = sticks).
+    f32 Friction = 0.2f;
+    // Fraction of the particle's lifetime used up by each collision (1 = dies on the first hit).
+    f32 LifetimeLoss = 0.0f;
+    // How far behind the visible surface a particle still collides: thicker than the fastest particle moves in one
+    // frame, thinner than the gaps between objects it should pass behind.
+    f32 SurfaceThicknessM = 0.5f;
+};
+
 // A value drawn once per particle at spawn, uniformly between Min and Max (equal for a constant).
 struct ParticleRange {
     f32 Min = 0.0f;
@@ -118,6 +134,7 @@ struct ParticleEmitterDescription {
     // Multiply the size and color drawn at spawn.
     ParticleCurve SizeOverLife{};
     ParticleGradient ColorOverLife{};
+    ParticleDepthCollision DepthCollision{};
 
     // render (Sprite)
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;

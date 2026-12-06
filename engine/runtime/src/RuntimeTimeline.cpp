@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <glm/gtc/quaternion.hpp>
 #include <numbers>
 #include <unordered_set>
 
@@ -19,6 +18,7 @@
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"

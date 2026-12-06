@@ -16,6 +16,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -241,6 +242,49 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     ColorAsNumber["parameters"] = {{"tint", 1.0}};
     ColorAsNumber["emitters"][0]["init"].push_back({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
     CHECK(ParseError(ColorAsNumber).find("is a number, expected a color") != std::string::npos);
+}
+
+TEST_CASE(
+    "Particles: the DepthCollision module sets the bounce, friction, lifetime loss and thickness",
+    "[render][particles][world]"
+) {
+    const auto WithUpdateModule = [](nlohmann::json Module) {
+        return OneEmitterEffect(
+            nlohmann::json::object(),
+            nlohmann::json::array(),
+            nlohmann::json::array({std::move(Module)})
+        );
+    };
+    const nlohmann::json Collision = {
+        {"type", "DepthCollision"},
+        {"bounce", 0.4},
+        {"friction", 0.25},
+        {"lifetime_loss", 0.1},
+        {"surface_thickness_m", 0.3},
+    };
+    world::ParticleEffectDescription Parsed{};
+    std::string Error;
+    REQUIRE(world::ParseParticleEffect(WithUpdateModule(Collision), TestEffectPath, Parsed, Error));
+    const world::ParticleDepthCollision& Read = Parsed.Emitters[0].DepthCollision;
+    CHECK(Read.Enabled);
+    CHECK(Read.Bounce == Catch::Approx(0.4f));
+    CHECK(Read.Friction == Catch::Approx(0.25f));
+    CHECK(Read.LifetimeLoss == Catch::Approx(0.1f));
+    CHECK(Read.SurfaceThicknessM == Catch::Approx(0.3f));
+
+    // An emitter without the module does not collide.
+    REQUIRE(world::ParseParticleEffect(BurstOnlyEffect(), TestEffectPath, Parsed, Error));
+    CHECK_FALSE(Parsed.Emitters[0].DepthCollision.Enabled);
+
+    nlohmann::json TooBouncy = Collision;
+    TooBouncy["bounce"] = 1.5;
+    CHECK(ParseError(WithUpdateModule(TooBouncy)).starts_with("emitters[0].update[0].bounce: expected 0 to 1"));
+    nlohmann::json NoThickness = Collision;
+    NoThickness["surface_thickness_m"] = 0.0;
+    CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
+    nlohmann::json Missing = Collision;
+    Missing.erase("friction");
+    CHECK(ParseError(WithUpdateModule(Missing)).find("missing \"friction\"") != std::string::npos);
 }
 
 TEST_CASE(
@@ -1071,4 +1115,191 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
         CHECK(Instance["live_particles"].get<u64>() > 0u);
     }
     CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+namespace {
+
+// A spark fountain over a ground plane and a box, under the particle showcase's dusk sky. Sparks fall onto the box
+// top and the ground; WithCollision adds a DepthCollision module.
+[[nodiscard]] nlohmann::json FallingSparksEffect(bool WithCollision) {
+    nlohmann::json Update = nlohmann::json::array({
+        {{"type", "Acceleration"}, {"mps2", {0.0, -9.8, 0.0}}},
+        {{"type", "ColorOverLife"},
+         {"color", {{"gradient", {{0.0, {1.0, 0.85, 0.55, 1.0}}, {1.0, {1.0, 0.35, 0.08, 1.0}}}}}}},
+    });
+    if (WithCollision) {
+        Update.push_back({
+            {"type", "DepthCollision"},
+            {"bounce", 0.35},
+            {"friction", 0.3},
+            {"lifetime_loss", 0.0},
+            {"surface_thickness_m", 0.4},
+        });
+    }
+    return OneEmitterEffect(
+        {{"rate_per_sec", 220.0}},
+        nlohmann::json::array({
+            {{"type", "Lifetime"}, {"sec", 3.0}},
+            {{"type", "ConeVelocity"}, {"angle_deg", 40.0}, {"speed_mps", {{"random", {2.0, 3.5}}}}},
+            {{"type", "Size"}, {"m", 0.07}},
+        }),
+        std::move(Update),
+        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}, {"lighting", "Unlit"}}
+    );
+}
+
+[[nodiscard]] nlohmann::json ScenePrimitive(
+    const char* Uuid,
+    const char* Shape,
+    core::Vec3 Position,
+    core::Vec3 Scale
+) {
+    return {
+        {"name", Shape},
+        {"tag", "Environment"},
+        {"uuid", Uuid},
+        {"components",
+         {{"StaticMesh",
+           {{"cast_shadows", true},
+            {"material_override_path", ""},
+            {"mesh_asset_path", std::format("engine://primitives/{}", Shape)},
+            {"shading_override", "FromMaterial"},
+            {"tint_color", {0.45, 0.43, 0.4, 1.0}},
+            {"uv_scale", {1.0, 1.0}},
+            {"visible", true},
+            {"wireframe_debug", false}}},
+          {"Transform",
+           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
+            {"position", {Position.x, Position.y, Position.z}},
+            {"rotation", {1.0, 0.0, 0.0, 0.0}},
+            {"scale", {Scale.x, Scale.y, Scale.z}}}}}},
+    };
+}
+
+[[nodiscard]] nlohmann::json DepthCollisionScene() {
+    nlohmann::json Entities = nlohmann::json::array();
+    Entities.push_back({
+        {"name", "MainCamera"},
+        {"tag", ""},
+        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a01"},
+        {"components",
+         {{"Camera",
+           {{"exposure_ev100", 5.5},
+            {"far_plane", 100.0},
+            {"fov_y_degrees", 50.0},
+            {"free_fly", true},
+            {"near_plane", 0.1},
+            {"primary", true}}},
+          {"Transform",
+           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
+            {"position", {0.4, 2.2, 5.5}},
+            {"rotation", {0.0, 0.0, 0.9830, -0.1836}},
+            {"scale", {1.0, 1.0, 1.0}}}}}},
+    });
+    Entities.push_back({
+        {"name", "DuskSky"},
+        {"tag", "Lighting"},
+        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a02"},
+        {"components",
+         {{"DirectionalLight",
+           {{"color", {0.62, 0.7, 1.0}},
+            {"illuminance_lux", 40.0},
+            {"shadow_cascade_count", 4},
+            {"shadow_map_resolution", 2048},
+            {"shadow_max_distance", 40.0},
+            {"shadow_normal_bias", 0.02},
+            {"sun_direction", {-0.35, 0.5, -0.8}}}},
+          {"Environment",
+           {{"ground_color", {0.03, 0.03, 0.035}},
+            {"sky_horizon_color", {0.2, 0.16, 0.22}},
+            {"sky_luminance_nits", 6.0},
+            {"sky_zenith_color", {0.03, 0.05, 0.12}}}}}},
+    });
+    Entities.push_back(
+        ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a03", "plane", {0.0f, 0.0f, 0.0f}, {20.0f, 1.0f, 20.0f})
+    );
+    Entities.push_back(
+        ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a04", "box", {1.3f, 0.4f, 0.0f}, {1.2f, 0.8f, 1.6f})
+    );
+    Entities.push_back({
+        {"name", "Sparks"},
+        {"tag", "Effect"},
+        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
+        {"components",
+         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
+          {"Transform",
+           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
+            {"position", {0.3, 1.6, 0.0}},
+            {"rotation", {0.7071068, -0.7071068, 0.0, 0.0}},
+            {"scale", {1.0, 1.0, 1.0}}}}}},
+    });
+    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 4}, {"entities", std::move(Entities)}};
+}
+
+// Pixels whose red channel is above Threshold (the sparks against the dusk set), from row FirstRow down.
+[[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
+    u32 Count = 0;
+    for (usize Pixel = static_cast<usize>(FirstRow) * Image.Width;
+         Pixel < static_cast<usize>(Image.Width) * Image.Height;
+         ++Pixel) {
+        Count += Image.Pixels[Pixel * 4u] > Threshold ? 1u : 0u;
+    }
+    return Count;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_depth_collision");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    const std::filesystem::path ScenePath = GameRoot.Path / "scenes" / "particle_depth_collision.scene.json";
+    std::ofstream(ScenePath) << DepthCollisionScene().dump(2);
+
+    std::vector<render::ImageRgba8> Frames;
+    for (const bool WithCollision : {false, true}) {
+        std::ofstream(GameRoot.Path / "particles" / "falling_sparks.particle.json")
+            << FallingSparksEffect(WithCollision).dump(2);
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-particle-depth-collision";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.EnableGpuValidation = true;
+        Config.ContentRootDirectory = test::GetContentDirectory().string();
+        Config.GameContentRootDirectory = GameRoot.Path.string();
+        Config.InitialScenePath = ScenePath.string();
+        Config.Window.Width = 640;
+        Config.Window.Height = 360;
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+        Config.EnableHotReload = false;
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(Config)) {
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle depth collision test");
+        }
+        Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Params.AutoExposureEnabled = false;
+        });
+        // Two seconds: the first sparks have landed, bounced and come to rest.
+        for (i32 Frame = 0; Frame < 120; ++Frame) {
+            REQUIRE(Engine.StepFrame());
+        }
+        render::ImageRgba8& Image = Frames.emplace_back();
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        CHECK(Engine.Inspect()["particles"]["live_particles"].get<u64>() > 0u);
+        CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+        Engine.Shutdown();
+    }
+    (void)test::SaveTestImage("particles_depth_collision_without", Frames[0]);
+    (void)test::SaveTestImage("particles_depth_collision_with", Frames[1]);
+
+    // Without collision the sparks sink through the ground and the box and fade out there; with it they bounce and
+    // gather on top of them, so many more pixels glow. Only the lower two thirds of the frame count: the sparks
+    // around the emitter above them look the same in both frames (about 1100 pixels).
+    const u32 FirstRow = Frames[0].Height / 3u;
+    const u32 Without = BrightPixelCount(Frames[0], 200u, FirstRow);
+    const u32 With = BrightPixelCount(Frames[1], 200u, FirstRow);
+    UNSCOPED_INFO("bright pixels in the lower two thirds without " << Without << ", with " << With);
+    CHECK(With > 2u * Without + 100u);
 }

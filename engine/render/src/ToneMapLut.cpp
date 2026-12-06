@@ -3,7 +3,8 @@
 #include <cmath>
 #include <cstring>
 #include <format>
-#include <glm/gtc/packing.hpp>
+
+#include "plana/core/Math.h"
 
 namespace plana::render {
 

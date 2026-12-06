@@ -7,7 +7,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <glm/gtc/quaternion.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -17,6 +16,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/core/Math.h"
 #include "plana/platform/Process.h"
 #include "plana/world/Components.h"
 
