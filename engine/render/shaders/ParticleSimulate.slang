@@ -2,11 +2,12 @@
 // state buffer. Each frame, in order (barriers between dispatches):
 //   SpawnMain: thread (i, emitter) starts particle i of the emitter's spawns this frame in slot
 //     SlotOffset + (SpawnStart + i) % Capacity (a full emitter replaces its oldest particle).
-//   UpdateMain: thread (i, emitter) ages, accelerates, drags, turns and moves slot i by DeltaSec, then appends every
-//     live particle to the draw buffer (camera-relative sprite with its light, flipbook frame and stretch: GpuParticle
-//     in Particles.slang) with a sort key, and counts the live particles and sprites (stats words below). A lit
-//     particle takes the sun (cascade shadow), the sky and the clustered local lights (atlas shadows) at its center,
-//     once per frame.
+//   UpdateMain: thread (i, emitter) ages, accelerates, drags, turns and moves slot i by DeltaSec, bounces it off the
+//     scene depth buffer (DepthCollision emitters: this frame's opaque depth, so the simulation runs after the opaque
+//     passes), then appends every live particle to the draw buffer (camera-relative sprite with its light, flipbook
+//     frame and stretch: GpuParticle in Particles.slang) with a sort key, and counts the live particles and sprites
+//     (stats words below). A lit particle takes the sun (cascade shadow), the sky and the clustered local lights
+//     (atlas shadows) at its center, once per frame.
 //   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending. The key is
 //     the emitter's draw run in its top 12 bits and the inverted distance below, so each run's sprites are together,
 //     farthest first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
@@ -34,9 +35,11 @@ struct ParticleSimulatePushConstants {
     uint GlobalsBufferBindless;
     // Draw runs of this frame's emitters (GpuParticleEmitter.Texture.w is the emitter's run).
     uint RunCount;
+    // Scene depth that DepthCollision emitters bounce off.
+    uint DepthTextureBindless;
 };
 
-// Matches GpuParticleEmitter in RendererGpuTypes.h (432 bytes).
+// Matches GpuParticleEmitter in RendererGpuTypes.h (448 bytes).
 struct GpuParticleEmitter {
     float4 AnchorAndDrag;           // xyz = slot anchor relative to the camera, w = drag per second
     float4 SpawnOffsetAndRadius;    // xyz = spawn origin relative to the anchor, w = spawn sphere radius (m)
@@ -54,6 +57,7 @@ struct GpuParticleEmitter {
     float4 Rotation;                // angle min/max (radians), turn rate min/max (radians per second)
     float4 Flipbook;                // x = frames per second (0 = once over the lifetime), y = 1 for a random start
     uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, draw run
+    float4 DepthCollision;          // bounce, friction, lifetime loss, surface thickness (m); thickness 0 = off
 };
 
 // Matches GpuParticleState in RendererGpuTypes.h (48 bytes).
@@ -75,6 +79,7 @@ static const uint ParticleFlagLit = 1u;
 
 static const uint SortLocalSize = 1024u;
 
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleState> StateBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
@@ -211,6 +216,74 @@ float3 ParticleLight(float3 P) {
     return Light * (0.5 / Pi) + Sky * Globals.SunColorAndIblIntensity.w;
 }
 
+// Camera-relative position of the opaque surface at Pixel (texel centers) and its device depth (1 = nothing there).
+float3 SurfaceAtPixel(GpuSceneGlobals Globals, float2 Pixel, out float DeviceDepth) {
+    float2 Uv = (floor(Pixel) + 0.5) * Globals.ViewportSizeAndInverse.zw;
+    DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+    float4 World = mul(Globals.InverseViewProj, float4(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0, DeviceDepth, 1.0));
+    return World.xyz / World.w;
+}
+
+// DepthCollision (Collision = bounce, friction, lifetime loss, surface thickness): when the particle (a sphere of
+// Radius around the camera-relative Position) touches or sinks into the opaque surface the camera sees at its pixel,
+// pushes it out along the surface normal (rebuilt from the neighboring depth texels), reflects the speed into the
+// surface scaled by the bounce, slows the speed along it by the friction and ages it by the lifetime loss. A particle
+// off screen, in front of the camera's near plane or more than the thickness behind the surface flies on.
+void CollideWithDepth(
+    float4 Collision,
+    float Radius,
+    float Lifetime,
+    inout float3 Position,
+    inout float3 Velocity,
+    inout float AgeSec
+) {
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    float4 Clip = mul(Globals.UnjitteredViewProj, float4(Position, 1.0));
+    if (Clip.w <= Globals.CameraParams.x) {
+        return;
+    }
+    float2 Ndc = Clip.xy / Clip.w;
+    float2 Size = Globals.ViewportSizeAndInverse.xy;
+    float2 Pixel = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5) * Size;
+    if (any(Pixel < float2(1.0, 1.0)) || any(Pixel >= Size - float2(1.0, 1.0))) {
+        return;
+    }
+    float Depth;
+    float3 Surface = SurfaceAtPixel(Globals, Pixel, Depth);
+    if (Depth >= 1.0) {
+        return;
+    }
+    // Normal from the nearer neighbor on each axis, so a depth edge next to the pixel does not bend it.
+    float Unused;
+    float3 Right = SurfaceAtPixel(Globals, Pixel + float2(1.0, 0.0), Unused) - Surface;
+    float3 Left = Surface - SurfaceAtPixel(Globals, Pixel - float2(1.0, 0.0), Unused);
+    float3 Down = SurfaceAtPixel(Globals, Pixel + float2(0.0, 1.0), Unused) - Surface;
+    float3 Up = Surface - SurfaceAtPixel(Globals, Pixel - float2(0.0, 1.0), Unused);
+    float3 AlongX = dot(Right, Right) < dot(Left, Left) ? Right : Left;
+    float3 AlongY = dot(Down, Down) < dot(Up, Up) ? Down : Up;
+    float3 Normal = cross(AlongY, AlongX);
+    float NormalLength = length(Normal);
+    if (!(NormalLength > 1e-8)) {
+        return;
+    }
+    Normal /= NormalLength;
+    // The surface faces the camera (at the origin).
+    if (dot(Normal, -Surface) < 0.0) {
+        Normal = -Normal;
+    }
+    float Distance = dot(Position - Surface, Normal);
+    if (Distance >= Radius || Distance < -Collision.w) {
+        return;
+    }
+    Position += Normal * (Radius - Distance);
+    float IntoSurface = dot(Velocity, Normal);
+    if (IntoSurface < 0.0) {
+        float3 Along = Velocity - Normal * IntoSurface;
+        Velocity = Along * (1.0 - Collision.y) - Normal * (IntoSurface * Collision.x);
+        AgeSec += Collision.z * Lifetime;
+    }
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -267,9 +340,16 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     State.OffsetAndAge.w += DeltaSec;
     float3 Velocity = State.VelocityAndLifetime.xyz + Emitter.Acceleration.xyz * DeltaSec;
     Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
-    State.VelocityAndLifetime.xyz = Velocity;
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
     State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
+    if (Emitter.DepthCollision.w > 0.0 && DeltaSec > 0.0) {
+        float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
+        float Radius = 0.5 * max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, Fraction), 0.0);
+        float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
+        CollideWithDepth(Emitter.DepthCollision, Radius, Lifetime, Position, Velocity, State.OffsetAndAge.w);
+        State.OffsetAndAge.xyz = Position - Emitter.AnchorAndDrag.xyz;
+    }
+    State.VelocityAndLifetime.xyz = Velocity;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
     if (State.OffsetAndAge.w >= Lifetime) {
         return;
