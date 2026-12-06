@@ -1,0 +1,7 @@
+{
+  "name": "magic-enum",
+  "version": "0.9.8",
+  "description": "magic_enum, installed under plana/core/detail/magic_enum so only plana/core/EnumNames.h includes it",
+  "homepage": "https://github.com/Neargye/magic_enum",
+  "license": "MIT"
+}
