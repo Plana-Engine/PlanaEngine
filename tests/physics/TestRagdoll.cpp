@@ -322,7 +322,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         REQUIRE(Engine.StepFrame());
         if (HeroRagdoll->IsRecovering()) {
             SawRecoveryPhase = true;
-            const auto AnimationState = WorldRef.TryGet<anim::AnimatorComponent>(Hero)->LocomotionState;
+            const auto AnimationState = WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero)->LocomotionState;
             CHECK(
                 (AnimationState == anim::LocomotionAnimationState::GetUpFront ||
                  AnimationState == anim::LocomotionAnimationState::GetUpBack)
@@ -426,9 +426,7 @@ TEST_CASE(
         for (usize Tick = 0; Tick < Script.size(); ++Tick) {
             if (Tick == 150u) {
                 // Trigger Root-Motion CustomState ("Rolling") on VrmHeroine!
-                auto* HeroAnimation = W.TryGet<anim::AnimatorComponent>(Hero);
-                HeroAnimation->LocomotionState = anim::LocomotionAnimationState::CustomState;
-                HeroAnimation->CustomStateName = "Rolling";
+                W.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
                 W.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
             }
             if (Tick == 220u) {
@@ -499,14 +497,10 @@ TEST_CASE(
             CHECK(RagdollA->SettledTimerSec == RagdollB->SettledTimerSec);
         }
 
-        const auto* AnimationA = WorldA.TryGet<anim::AnimatorComponent>(EntityA);
-        const auto* AnimationB = WorldB.TryGet<anim::AnimatorComponent>(EntityB);
-        if (AnimationA != nullptr && AnimationB != nullptr) {
-            CHECK(AnimationA->LocomotionState == AnimationB->LocomotionState);
-        }
         const auto* RunA = WorldA.TryGet<anim::AnimationRuntimeComponent>(EntityA);
         const auto* RunB = WorldB.TryGet<anim::AnimationRuntimeComponent>(EntityB);
         if (RunA != nullptr && RunB != nullptr) {
+            CHECK(RunA->TargetState == RunB->TargetState);
             CHECK(RunA->NormalizedPhase == RunB->NormalizedPhase);
         }
 

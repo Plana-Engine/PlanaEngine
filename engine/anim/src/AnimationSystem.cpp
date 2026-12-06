@@ -420,6 +420,16 @@ void AnimationSystem::Step(
         const u64 Key = Drive.Entity.Pack64();
         Drives.insert_or_assign(Key, std::move(Drive));
     }
+    // One-shot actions of this tick, the last one per entity.
+    std::unordered_map<u64, std::string> Actions;
+    for (AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
+        Actions.insert_or_assign(Action.Entity.Pack64(), std::move(Action.StateName));
+    }
+    std::unordered_map<u64, AnimationUpperBodyActionRequest> UpperBodyActions;
+    for (AnimationUpperBodyActionRequest& Action : TargetWorld.TakeRequests<AnimationUpperBodyActionRequest>()) {
+        const u64 Key = Action.Entity.Pack64();
+        UpperBodyActions.insert_or_assign(Key, std::move(Action));
+    }
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
                                                              SkeletalMeshComponent& SkeletonMesh) {
@@ -445,6 +455,18 @@ void AnimationSystem::Step(
                 Run.ExternalDriveApplied = DriveSent;
             }
             ExternalDrive = DriveSent || Run.ExternalDriveApplied;
+
+            if (const auto Action = Actions.find(Entity.Pack64()); Action != Actions.end()) {
+                Run.ActionRestart = Action->second == Run.ActionStateName;
+                Run.ActionStateName = std::move(Action->second);
+            }
+            if (const auto Upper = UpperBodyActions.find(Entity.Pack64()); Upper != UpperBodyActions.end()) {
+                Run.UpperBodyActionName = std::move(Upper->second.ActionName);
+                Run.UpperBodyActionWeight = Upper->second.Weight;
+                Run.UpperBodyTimeSec = 0.0f;
+                Run.ActiveUpperBodyAction.clear();
+            }
+            ResolveTargetState(*Animator, Run);
         }
 
         // Zero-Copy MasterPose follower entities reuse their master entity's evaluated pose when
@@ -564,12 +586,12 @@ void AnimationSystem::Step(
         // Distant crowd animation update throttling (never throttles RootMotion or Ragdoll!).
         f32 EffectiveDeltaSec = DeltaSec;
         bool GraphExtractsRootMotion = false;
-        if (Animator != nullptr && Animator->LocomotionState != LocomotionAnimationState::Grounded) {
+        if (Animator != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
             if (const AnimationGraphProfile* Profile = Impl->Graphs.FindProfile(Animator->AnimationGraphProfile)) {
-                const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
-                                        !Animator->CustomStateName.empty())
-                    ? Animator->CustomStateName.c_str()
-                    : core::EnumName(Animator->LocomotionState).data();
+                const char* StateKey =
+                    (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
+                    ? Run.TargetCustomStateName.c_str()
+                    : core::EnumName(Run.TargetState).data();
                 if (const auto StIt = Profile->StateClips.find(StateKey); StIt != Profile->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
@@ -579,8 +601,8 @@ void AnimationSystem::Step(
             !Run.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
             (Animator == nullptr ||
              (!Animator->EnableRootMotion && !GraphExtractsRootMotion &&
-              Animator->LocomotionState != LocomotionAnimationState::CustomState &&
-              Animator->LocomotionState != LocomotionAnimationState::Ragdoll));
+              Run.TargetState != LocomotionAnimationState::CustomState &&
+              Run.TargetState != LocomotionAnimationState::Ragdoll));
         if (CanThrottle && DeltaSec > 0.0f) {
             const core::DVec3 ViewDelta = TransformComponent->Position.OffsetFrom(Impl->ViewerWorldPosition);
             const f64 DistanceM = std::sqrt(glm::dot(ViewDelta, ViewDelta));
@@ -664,11 +686,11 @@ void AnimationSystem::Step(
                 }
                 Impl->ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
                 Impl->ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
-                if (Animator->LocomotionState != LocomotionAnimationState::Grounded) {
-                    const char* StateKey = (Animator->LocomotionState == LocomotionAnimationState::CustomState &&
-                                            !Animator->CustomStateName.empty())
-                        ? Animator->CustomStateName.c_str()
-                        : core::EnumName(Animator->LocomotionState).data();
+                if (Run.TargetState != LocomotionAnimationState::Grounded) {
+                    const char* StateKey =
+                        (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
+                        ? Run.TargetCustomStateName.c_str()
+                        : core::EnumName(Run.TargetState).data();
                     if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
                         StIt != Item.GraphProfile->StateClips.end()) {
                         ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
@@ -696,8 +718,7 @@ void AnimationSystem::Step(
                             ));
                         }
                     } else if (
-                        Animator->LocomotionState == LocomotionAnimationState::CustomState &&
-                        !Animator->OverrideClipPath.empty()
+                        Run.TargetState == LocomotionAnimationState::CustomState && !Animator->OverrideClipPath.empty()
                     ) {
                         Item.ActiveStateClip = Impl->ResolveClipWithRetarget(
                             Assets,
@@ -715,10 +736,10 @@ void AnimationSystem::Step(
             ReportMissingGraphProfile(Impl->Graphs, *Animator, Item.Entity, State);
 
             // Resolve optional Upper-Body layer clip (from GraphProfile or direct clip path).
-            if (!Animator->UpperBodyAction.empty() && Animator->UpperBodyWeight > 1e-3f) {
+            if (!Run.TargetUpperBodyAction.empty() && Run.TargetUpperBodyWeight > 1e-3f) {
                 std::string LayerClipPath;
                 if (Item.GraphProfile != nullptr) {
-                    if (const auto LayerIt = Item.GraphProfile->UpperBodyLayers.find(Animator->UpperBodyAction);
+                    if (const auto LayerIt = Item.GraphProfile->UpperBodyLayers.find(Run.TargetUpperBodyAction);
                         LayerIt != Item.GraphProfile->UpperBodyLayers.end()) {
                         LayerClipPath = LayerIt->second.ClipPath;
                         Item.UpperLayerAdditive = LayerIt->second.Additive;
@@ -727,8 +748,8 @@ void AnimationSystem::Step(
                         Item.UpperChestFeather = LayerIt->second.ChestFeatherWeight;
                     }
                 }
-                if (LayerClipPath.empty() && Animator->UpperBodyAction.find('/') != std::string::npos) {
-                    LayerClipPath = Animator->UpperBodyAction;
+                if (LayerClipPath.empty() && Run.TargetUpperBodyAction.find('/') != std::string::npos) {
+                    LayerClipPath = Run.TargetUpperBodyAction;
                 }
                 if (!LayerClipPath.empty()) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[LayerClipPath];
@@ -971,9 +992,10 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     Run.BasePoses.clear();
     Run.ActiveState = LocomotionAnimationState::Ragdoll;
     Run.StateInitialized = true;
-    if (auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity)) {
-        Animator->LocomotionState = LocomotionAnimationState::Ragdoll;
-    }
+    Run.LocomotionState = LocomotionAnimationState::Ragdoll;
+    Run.TargetState = LocomotionAnimationState::Ragdoll;
+    Run.TargetCustomStateName.clear();
+    Run.ActionStateName.clear();
 }
 
 std::span<const core::Mat4> AnimationSystem::FindSkinningPalette(world::EntityId Entity) const noexcept {
@@ -1293,11 +1315,12 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         };
     }
 
-    if (Animator != nullptr) {
+    if (Animator != nullptr && Run != nullptr) {
         Out["upper_body_layer"] = {
-            {"action", Animator->UpperBodyAction},
-            {"weight", Animator->UpperBodyWeight},
-            {"time_sec", Run != nullptr ? Run->UpperBodyTimeSec : 0.0f},
+            {"action", Run->TargetUpperBodyAction},
+            {"weight", Run->TargetUpperBodyWeight},
+            {"one_shot", !Run->UpperBodyActionName.empty()},
+            {"time_sec", Run->UpperBodyTimeSec},
         };
     }
 
