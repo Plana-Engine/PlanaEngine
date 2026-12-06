@@ -451,18 +451,24 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
         REQUIRE(TestWorld.DestroyEntity(Root));
         REQUIRE_FALSE(TestWorld.IsAlive(Sibling));
         REQUIRE_FALSE(TestWorld.DestroyEntity(Root));
+
+        // Unrelated hierarchies stay.
+        CHECK(TestWorld.IsAlive(OtherRoot));
+        CHECK(TestWorld.IsAlive(OtherChild));
+        CHECK(TestWorld.GetAliveEntityCount() == 2u);
     }
     SECTION("QueueDestroyEntity") {
         TestWorld.QueueDestroyEntity(Root);
         TestWorld.QueueDestroyEntity(Grandchild);  // already in Root's subtree: destroyed once
         TestWorld.FlushCommands();
-        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
-    }
+        // Queued entities first (ascending), then the descendants they bring.
+        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Root, Grandchild, Child, Sibling});
 
-    // Unrelated hierarchies stay.
-    REQUIRE(TestWorld.IsAlive(OtherRoot));
-    REQUIRE(TestWorld.IsAlive(OtherChild));
-    REQUIRE(TestWorld.GetAliveEntityCount() == 2u);
+        // Unrelated hierarchies stay.
+        CHECK(TestWorld.IsAlive(OtherRoot));
+        CHECK(TestWorld.IsAlive(OtherChild));
+        CHECK(TestWorld.GetAliveEntityCount() == 2u);
+    }
 }
 
 namespace {
