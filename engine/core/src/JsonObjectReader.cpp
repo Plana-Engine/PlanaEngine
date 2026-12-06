@@ -41,7 +41,7 @@ JsonObjectReader::JsonObjectReader(const nlohmann::json& InObject, std::string I
     , Path(std::move(InPath))
     , Unknown(InUnknownKeys) {
     if (!Object.is_object()) {
-        Error = std::format("{} must be a JSON object", Path);
+        Error = std::format("{} must be an object", Path);
     }
 }
 
@@ -62,6 +62,16 @@ bool JsonObjectReader::Has(std::string_view Key) const {
     return Object.is_object() && Object.find(Key) != Object.end();
 }
 
+std::vector<std::string> JsonObjectReader::Keys() const {
+    std::vector<std::string> Result;
+    if (Object.is_object()) {
+        for (const auto& [Key, Unused] : Object.items()) {
+            Result.push_back(Key);
+        }
+    }
+    return Result;
+}
+
 const std::string* JsonObjectReader::TakeString(std::string_view Key) {
     const nlohmann::json* Value = Take(Key);
     if (Value == nullptr) {
@@ -77,7 +87,7 @@ const std::string* JsonObjectReader::TakeString(std::string_view Key) {
 const nlohmann::json* JsonObjectReader::TakeObject(std::string_view Key) {
     const nlohmann::json* Value = Take(Key);
     if (Value != nullptr && !Value->is_object()) {
-        Fail(Key, "must be a JSON object");
+        Fail(Key, "must be an object");
         return nullptr;
     }
     return Value;
