@@ -288,7 +288,7 @@ def character(preset_index, model_key, idle_clip):
     }
 
 
-def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
+def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
     preset_index = PRESETS.index(preset)
     exposure, lighting = preset_entities(preset, preset_index)
     entities = (
@@ -335,7 +335,7 @@ def build_scene(preset, out_dir, model_key, idle_clip, eye_height):
         ]
     )
     name = f"lookdev_{preset}"
-    path = os.path.join(out_dir, f"{name}.scene.json")
+    path = os.path.join(output_directory, f"{name}.scene.json")
     write_scene(path, {"schema_version": 4, "scene_name": name, "entities": entities})
     print(f"[build_lookdev_scenes] wrote {path}")
 

@@ -32,7 +32,7 @@ import sys
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmp_tga_to_png  # noqa: E402
-from convert_pmx_to_gltf import BinaryBuilder, png_has_alpha, to_gltf_vec  # noqa: E402
+from convert_pmx_to_gltf import BinaryBuilder, png_has_alpha, to_gltf_vector  # noqa: E402
 
 _TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[{}]|[^\s;,{}"]+')
 _NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$")
@@ -99,27 +99,27 @@ def parse_x(text):
         if tokens[index][0] != "{":
             raise ValueError(f"expected '{{' after {kind}")
         index += 1
-        obj = XObject(kind, name)
+        data_object = XObject(kind, name)
         while tokens[index][0] != "}":
             token_kind, value = tokens[index]
             if token_kind == "{":  # {Name} reference (or {<guid>} which we ignore)
                 end = skip_block(index)
                 inner = tokens[index + 1 : end - 1]
                 if len(inner) == 1 and inner[0][0] == "id":
-                    obj.children.append(("ref", inner[0][1]))
+                    data_object.children.append(("ref", inner[0][1]))
                 index = end
             elif token_kind == "id" and _starts_object(tokens, index):
                 if value == "template":
                     index = skip_block(index)
                 else:
                     child, index = parse_object(index)
-                    obj.children.append(child)
+                    data_object.children.append(child)
             elif token_kind in ("num", "str"):
-                obj.values.append(value)
+                data_object.values.append(value)
                 index += 1
             else:
                 index += 1  # stray identifier (e.g. a guid fragment); ignore
-        return obj, index + 1
+        return data_object, index + 1
 
     objects = []
     while position < len(tokens):
@@ -127,8 +127,8 @@ def parse_x(text):
         if kind == "id" and value == "template":
             position = skip_block(position)
         elif kind == "id":
-            obj, position = parse_object(position)
-            objects.append(obj)
+            data_object, position = parse_object(position)
+            objects.append(data_object)
         else:
             position += 1
     return objects
@@ -151,7 +151,7 @@ def _faces(values, start):
     return faces, position
 
 
-def _mat_mul(a, b):
+def _matrix_multiply(a, b):
     """Row-major 4x4 product a * b (DirectX row-vector convention: v' = v * M)."""
     return [sum(a[r * 4 + k] * b[k * 4 + c] for k in range(4)) for r in range(4) for c in range(4)]
 
@@ -177,12 +177,12 @@ def _transform_normal(m, n):
 
 
 class Material:
-    def __init__(self, obj):
-        v = obj.values
-        self.name = obj.name
+    def __init__(self, data_object):
+        v = data_object.values
+        self.name = data_object.name
         self.diffuse = tuple(float(c) for c in v[0:4]) if len(v) >= 4 else (0.8, 0.8, 0.8, 1.0)
         self.texture = ""
-        for child in obj.children:
+        for child in data_object.children:
             if isinstance(child, XObject) and child.kind == "TextureFilename" and child.values:
                 # MMD writes "main.png*sphere.sph"; keep the part that is not a sphere map.
                 parts = [part for part in str(child.values[0]).split("*") if part]
@@ -193,23 +193,23 @@ class Material:
 def collect_meshes(objects):
     """Yields (Mesh object, world matrix) for every mesh, walking nested frames."""
 
-    def walk(obj, matrix):
-        if obj.kind == "Mesh":
-            yield obj, matrix
+    def walk(data_object, matrix):
+        if data_object.kind == "Mesh":
+            yield data_object, matrix
             return
-        if obj.kind != "Frame":
+        if data_object.kind != "Frame":
             return
         local = IDENTITY
-        for child in obj.children:
+        for child in data_object.children:
             if isinstance(child, XObject) and child.kind == "FrameTransformMatrix" and len(child.values) >= 16:
                 local = [float(v) for v in child.values[:16]]
-        world = _mat_mul(local, matrix)
-        for child in obj.children:
+        world = _matrix_multiply(local, matrix)
+        for child in data_object.children:
             if isinstance(child, XObject):
                 yield from walk(child, world)
 
-    for obj in objects:
-        yield from walk(obj, IDENTITY)
+    for data_object in objects:
+        yield from walk(data_object, IDENTITY)
 
 
 def read_mesh(mesh, matrix, named_materials):
@@ -250,17 +250,21 @@ def read_mesh(mesh, matrix, named_materials):
 
 
 # ---------------------------------------------------------------------------------------------- convert
-def convert(input_path, output_dir, name):
+def convert(input_path, output_directory, name):
     with open(input_path, "rb") as handle:
         raw = handle.read()
     text = raw.decode("cp932", errors="replace")
     objects = parse_x(text)
-    named_materials = {obj.name: Material(obj) for obj in objects if obj.kind == "Material" and obj.name}
+    named_materials = {
+        data_object.name: Material(data_object)
+        for data_object in objects
+        if data_object.kind == "Material" and data_object.name
+    }
     meshes = list(collect_meshes(objects))
     if not meshes:
         raise ValueError("no Mesh found")
-    os.makedirs(output_dir, exist_ok=True)
-    source_dir = os.path.dirname(os.path.abspath(input_path))
+    os.makedirs(output_directory, exist_ok=True)
+    source_directory = os.path.dirname(os.path.abspath(input_path))
 
     builder = BinaryBuilder()
     texture_uris = {}  # relative path -> (uri, local file) or None when missing
@@ -270,7 +274,7 @@ def convert(input_path, output_dir, name):
             return None
         if relative in texture_uris:
             return texture_uris[relative]
-        source = os.path.join(source_dir, relative.replace("\\", os.sep))
+        source = os.path.join(source_directory, relative.replace("\\", os.sep))
         extension = os.path.splitext(source)[1].lower()
         entry = None
         index = len(texture_uris)
@@ -278,11 +282,11 @@ def convert(input_path, output_dir, name):
             print(f"warning: texture {relative} not found; materials using it get no texture", file=sys.stderr)
         elif extension in (".png", ".jpg", ".jpeg"):
             uri = f"tex_{index}{extension}"
-            shutil.copyfile(source, os.path.join(output_dir, uri))
+            shutil.copyfile(source, os.path.join(output_directory, uri))
             entry = (uri, source)
         elif extension in (".bmp", ".tga"):
             uri = f"tex_{index}.png"
-            target = os.path.join(output_dir, uri)
+            target = os.path.join(output_directory, uri)
             try:
                 bmp_tga_to_png.convert_file(source, target)
                 entry = (uri, target)
@@ -335,7 +339,7 @@ def convert(input_path, output_dir, name):
             if not local_indices:
                 continue
 
-            out_positions = [to_gltf_vec(positions[p]) for p, _ in order]
+            out_positions = [to_gltf_vector(positions[p]) for p, _ in order]
             attributes = {
                 "POSITION": builder.add_accessor(
                     b"".join(struct.pack("<3f", *p) for p in out_positions),
@@ -352,7 +356,7 @@ def convert(input_path, output_dir, name):
             if normals is not None:
                 attributes["NORMAL"] = builder.add_accessor(
                     b"".join(
-                        struct.pack("<3f", *to_gltf_vec(normals[n] if n >= 0 else (0.0, 1.0, 0.0), 1.0))
+                        struct.pack("<3f", *to_gltf_vector(normals[n] if n >= 0 else (0.0, 1.0, 0.0), 1.0))
                         for _, n in order
                     ),
                     5126,
@@ -435,9 +439,9 @@ def convert(input_path, output_dir, name):
     if gltf_textures:
         gltf["textures"] = gltf_textures
         gltf["images"] = gltf_images
-    with open(os.path.join(output_dir, name + ".bin"), "wb") as handle:
+    with open(os.path.join(output_directory, name + ".bin"), "wb") as handle:
         handle.write(bytes(builder.data))
-    with open(os.path.join(output_dir, name + ".gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, name + ".gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, ensure_ascii=False)
 
     print(f"[convert_x_to_gltf] {os.path.basename(input_path)}: {len(meshes)} meshes, {len(primitives)} primitives")
@@ -445,9 +449,9 @@ def convert(input_path, output_dir, name):
         # Stored normals should face the same way as the clockwise (DirectX / MMD) winding.
         print(f"  winding check: {winding_agree}/{winding_total} triangles agree with their stored normal")
     for row in report:
-        mesh, material, gltf_name, verts, tris, alpha, texture = row
+        mesh, material, gltf_name, vertices, triangles, alpha, texture = row
         print(
-            f"  mesh {mesh} mat {material:2d} -> {gltf_name!s:<10} verts={verts:6d} tris={tris:6d} "
+            f"  mesh {mesh} mat {material:2d} -> {gltf_name!s:<10} verts={vertices:6d} tris={triangles:6d} "
             f"alpha={alpha!s:<6} tex={texture}"
         )
     return gltf

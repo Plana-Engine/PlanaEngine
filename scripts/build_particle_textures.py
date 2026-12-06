@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_toon_test_kit import smoothstep, to_byte, write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUTPUT_DIR = os.path.join(REPO_ROOT, "content", "particles", "textures")
+OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
 
 
 # ----------------------------------------------------------------------------- noise
@@ -120,9 +120,9 @@ def spark_streak(width=32, height=128):
 
 
 def muzzle_flash(size=128, spikes=7, seed=3):
-    rng = random.Random(seed)
-    lengths = [0.65 + 0.35 * rng.random() for _ in range(spikes)]
-    phase = rng.random() * math.tau
+    random_generator = random.Random(seed)
+    lengths = [0.65 + 0.35 * random_generator.random() for _ in range(spikes)]
+    phase = random_generator.random() * math.tau
     pixels = new_image(size, size)
     for y in range(size):
         v = (y + 0.5) / size * 2.0 - 1.0
@@ -144,13 +144,13 @@ def muzzle_flash(size=128, spikes=7, seed=3):
 
 
 def debris_chunk(size=64, corners=7, seed=5):
-    rng = random.Random(seed)
-    angles = [(index + 0.35 * rng.random()) / corners * math.tau for index in range(corners)]
-    radii = [0.65 + 0.25 * rng.random() for _ in range(corners)]
+    random_generator = random.Random(seed)
+    angles = [(index + 0.35 * random_generator.random()) / corners * math.tau for index in range(corners)]
+    radii = [0.65 + 0.25 * random_generator.random() for _ in range(corners)]
     polygon = [
         (math.cos(angle) * radius, math.sin(angle) * radius) for angle, radius in zip(angles, radii, strict=True)
     ]
-    facet_shades = [0.55 + 0.45 * rng.random() for _ in range(corners)]
+    facet_shades = [0.55 + 0.45 * random_generator.random() for _ in range(corners)]
     pixels = new_image(size, size)
     for y in range(size):
         v = (y + 0.5) / size * 2.0 - 1.0
@@ -246,8 +246,8 @@ def leaf(size=64):
 
 
 def metal_shard(width=32, height=64, seed=11):
-    rng = random.Random(seed)
-    tip_offset = 0.2 * (rng.random() - 0.5)
+    random_generator = random.Random(seed)
+    tip_offset = 0.2 * (random_generator.random() - 0.5)
     pixels = new_image(width, height)
     for y in range(height):
         v = (y + 0.5) / height  # 0 = point (top), 1 = broken base
@@ -280,10 +280,10 @@ TEXTURES = {
 
 
 def main():
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    os.makedirs(OUTPUT_DIRECTORY, exist_ok=True)
     for name, build in TEXTURES.items():
         width, height, pixels = build()
-        path = os.path.join(OUTPUT_DIR, name)
+        path = os.path.join(OUTPUT_DIRECTORY, name)
         write_png(path, width, height, pixels)
         print(f"wrote {os.path.relpath(path, REPO_ROOT)} ({width}x{height})")
 

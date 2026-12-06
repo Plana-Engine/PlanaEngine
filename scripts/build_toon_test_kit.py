@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pyc
 from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL_DIR = os.path.join(ROOT, "content", "models", "toon_test_kit")
+MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "toon_test_kit")
 
 HEAD_RADIUS = 0.11
 
@@ -76,8 +76,8 @@ def build_face_sdf(size=256):
         for px in range(size):
             x = ((px + 0.5) / size) * 2.0 - 1.0
             y = 1.0 - ((py + 0.5) / size) * 2.0
-            radius_sq = min(x * x + y * y, 0.9999)
-            z = math.sqrt(1.0 - radius_sq)
+            radius_squared = min(x * x + y * y, 0.9999)
+            z = math.sqrt(1.0 - radius_squared)
             # Sphere terminator: lit while x * sin(phi) + z * cos(phi) > 0.
             if x > 1e-4:
                 phi = math.pi - math.atan(z / x)
@@ -118,15 +118,15 @@ def build_ramp_cloth(width=256):
 
 def build_matcap_gold(size=64):
     key = (-0.45, 0.55, 0.70)
-    key_len = math.sqrt(sum(c * c for c in key))
-    key = tuple(c / key_len for c in key)
+    key_length = math.sqrt(sum(c * c for c in key))
+    key = tuple(c / key_length for c in key)
     pixels = bytearray(size * size * 4)
     for py in range(size):
         for px in range(size):
             nx = ((px + 0.5) / size) * 2.0 - 1.0
             ny = 1.0 - ((py + 0.5) / size) * 2.0
-            radius_sq = min(nx * nx + ny * ny, 1.0)
-            nz = math.sqrt(1.0 - radius_sq)
+            radius_squared = min(nx * nx + ny * ny, 1.0)
+            nz = math.sqrt(1.0 - radius_squared)
             diffuse = max(nx * key[0] + ny * key[1] + nz * key[2], 0.0)
             # reflect(-view, n) with view = (0, 0, 1)
             rx, ry, rz = 2.0 * nz * nx, 2.0 * nz * ny, 2.0 * nz * nz - 1.0
@@ -190,28 +190,28 @@ def face_uv(position):
     return (0.5 + position[0] / (2.0 * HEAD_RADIUS), 0.5 - position[1] / (2.0 * HEAD_RADIUS))
 
 
-def add_sphere(mesh, center, radii, segments, rings, uv_fn=None, keep_fn=None, color_fn=None):
+def add_sphere(mesh, center, radii, segments, rings, uv_function=None, keep_function=None, color_function=None):
     """UV sphere (CCW outward). keep_fn(unit_dir) drops triangles; color_fn(unit_dir) -> rgba."""
     grid = []
     for ring in range(rings + 1):
         theta = math.pi * ring / rings
         row = []
-        for seg in range(segments + 1):
-            phi = 2.0 * math.pi * seg / segments
+        for segment in range(segments + 1):
+            phi = 2.0 * math.pi * segment / segments
             direction = (math.sin(theta) * math.sin(phi), math.cos(theta), math.sin(theta) * math.cos(phi))
             position = tuple(center[i] + direction[i] * radii[i] for i in range(3))
             normal = tuple(direction[i] / radii[i] for i in range(3))
-            uv = uv_fn(position) if uv_fn else (seg / segments, ring / rings)
-            color = color_fn(direction) if color_fn else (1.0, 1.0, 1.0, 1.0)
+            uv = uv_function(position) if uv_function else (segment / segments, ring / rings)
+            color = color_function(direction) if color_function else (1.0, 1.0, 1.0, 1.0)
             row.append((mesh.add_vertex(position, normal, uv, color), direction))
         grid.append(row)
     for ring in range(rings):
-        for seg in range(segments):
-            a, da = grid[ring][seg]
-            b, db = grid[ring + 1][seg]
-            c, dc = grid[ring + 1][seg + 1]
-            d, dd = grid[ring][seg + 1]
-            if keep_fn and not all(keep_fn(direction) for direction in (da, db, dc, dd)):
+        for segment in range(segments):
+            a, da = grid[ring][segment]
+            b, db = grid[ring + 1][segment]
+            c, dc = grid[ring + 1][segment + 1]
+            d, dd = grid[ring][segment + 1]
+            if keep_function and not all(keep_function(direction) for direction in (da, db, dc, dd)):
                 continue
             if ring != 0:
                 mesh.add_triangle(a, b, d)
@@ -223,17 +223,17 @@ def add_cylinder(mesh, y_top, y_bottom, radius_top, radius_bottom, segments):
     rows = []
     for y, radius in ((y_top, radius_top), (y_bottom, radius_bottom)):
         row = []
-        for seg in range(segments + 1):
-            phi = 2.0 * math.pi * seg / segments
+        for segment in range(segments + 1):
+            phi = 2.0 * math.pi * segment / segments
             direction = (math.sin(phi), 0.0, math.cos(phi))
             slope = (radius_bottom - radius_top) / max(y_top - y_bottom, 1e-6)
             normal = (direction[0], slope, direction[2])
             position = (direction[0] * radius, y, direction[2] * radius)
-            row.append(mesh.add_vertex(position, normal, (seg / segments, 0.0 if y == y_top else 1.0)))
+            row.append(mesh.add_vertex(position, normal, (segment / segments, 0.0 if y == y_top else 1.0)))
         rows.append(row)
-    for seg in range(segments):
-        a, b = rows[0][seg], rows[1][seg]
-        c, d = rows[1][seg + 1], rows[0][seg + 1]
+    for segment in range(segments):
+        a, b = rows[0][segment], rows[1][segment]
+        c, d = rows[1][segment + 1], rows[0][segment + 1]
         mesh.add_triangle(a, b, d)
         mesh.add_triangle(b, c, d)
 
@@ -242,8 +242,8 @@ def add_disc(mesh, center, radius, segments):
     """Disc facing +Z with radial UVs centered at (0.5, 0.5)."""
     hub = mesh.add_vertex(center, (0.0, 0.0, 1.0), (0.5, 0.5))
     rim = []
-    for seg in range(segments + 1):
-        phi = 2.0 * math.pi * seg / segments
+    for segment in range(segments + 1):
+        phi = 2.0 * math.pi * segment / segments
         offset = (math.cos(phi) * radius, math.sin(phi) * radius)
         rim.append(
             mesh.add_vertex(
@@ -252,8 +252,8 @@ def add_disc(mesh, center, radius, segments):
                 (0.5 + 0.5 * math.cos(phi), 0.5 - 0.5 * math.sin(phi)),
             )
         )
-    for seg in range(segments):
-        mesh.add_triangle(hub, rim[seg], rim[seg + 1])
+    for segment in range(segments):
+        mesh.add_triangle(hub, rim[segment], rim[segment + 1])
 
 
 def add_quad(mesh, center, half_width, half_height, tilt):
@@ -281,7 +281,7 @@ def build_parts():
 
     # Face: full head sphere with front-projected UVs (FaceSdf lookup).
     face = MeshBuilder()
-    add_sphere(face, (0.0, 0.0, 0.0), (HEAD_RADIUS, HEAD_RADIUS * 1.08, HEAD_RADIUS), 48, 32, uv_fn=face_uv)
+    add_sphere(face, (0.0, 0.0, 0.0), (HEAD_RADIUS, HEAD_RADIUS * 1.08, HEAD_RADIUS), 48, 32, uv_function=face_uv)
     parts.append(("Face", "Kit_Face_SKIN", face))
 
     # Neck + bust (body skin).
@@ -308,8 +308,8 @@ def build_parts():
         (hair_radius, hair_radius * 1.10, hair_radius),
         48,
         32,
-        keep_fn=hair_keep,
-        color_fn=hair_color,
+        keep_function=hair_keep,
+        color_function=hair_color,
     )
     parts.append(("Hair", "Kit_Hair_HAIR", hair))
 
@@ -414,32 +414,36 @@ def write_gltf(parts):
         vertex_count = len(mesh.positions)
         mins = [min(p[i] for p in mesh.positions) for i in range(3)]
         maxs = [max(p[i] for p in mesh.positions) for i in range(3)]
-        pos_acc = push_accessor(
+        position_accessor = push_accessor(
             push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
             5126,
             vertex_count,
             "VEC3",
             {"min": mins, "max": maxs},
         )
-        nrm_acc = push_accessor(
+        normal_accessor = push_accessor(
             push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, vertex_count, "VEC3"
         )
-        uv_acc = push_accessor(
+        uv_accessor = push_accessor(
             push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, vertex_count, "VEC2"
         )
-        attributes = {"POSITION": pos_acc, "NORMAL": nrm_acc, "TEXCOORD_0": uv_acc}
+        attributes = {"POSITION": position_accessor, "NORMAL": normal_accessor, "TEXCOORD_0": uv_accessor}
         if any(color != (1.0, 1.0, 1.0, 1.0) for color in mesh.colors):
             attributes["COLOR_0"] = push_accessor(
                 push_view(b"".join(struct.pack("<4f", *c) for c in mesh.colors), 34962), 5126, vertex_count, "VEC4"
             )
-        idx_acc = push_accessor(
+        index_accessor = push_accessor(
             push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR"
         )
         meshes.append(
             {
                 "name": name,
                 "primitives": [
-                    {"attributes": attributes, "indices": idx_acc, "material": material_names.index(material_name)}
+                    {
+                        "attributes": attributes,
+                        "indices": index_accessor,
+                        "material": material_names.index(material_name),
+                    }
                 ],
             }
         )
@@ -459,9 +463,9 @@ def write_gltf(parts):
         "bufferViews": buffer_views,
         "accessors": accessors,
     }
-    with open(os.path.join(MODEL_DIR, "toon_test_kit.bin"), "wb") as handle:
+    with open(os.path.join(MODEL_DIRECTORY, "toon_test_kit.bin"), "wb") as handle:
         handle.write(bytes(binary))
-    with open(os.path.join(MODEL_DIR, "toon_test_kit.gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(MODEL_DIRECTORY, "toon_test_kit.gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, indent=1)
         handle.write("\n")
 
@@ -492,14 +496,14 @@ COOK_SIDECAR = {
 
 
 def main():
-    os.makedirs(MODEL_DIR, exist_ok=True)
-    write_png(os.path.join(MODEL_DIR, "face_sdf.png"), *build_face_sdf())
-    write_png(os.path.join(MODEL_DIR, "ramp_cloth.png"), *build_ramp_cloth())
-    write_png(os.path.join(MODEL_DIR, "matcap_gold.png"), *build_matcap_gold())
-    write_png(os.path.join(MODEL_DIR, "iris.png"), *build_iris())
+    os.makedirs(MODEL_DIRECTORY, exist_ok=True)
+    write_png(os.path.join(MODEL_DIRECTORY, "face_sdf.png"), *build_face_sdf())
+    write_png(os.path.join(MODEL_DIRECTORY, "ramp_cloth.png"), *build_ramp_cloth())
+    write_png(os.path.join(MODEL_DIRECTORY, "matcap_gold.png"), *build_matcap_gold())
+    write_png(os.path.join(MODEL_DIRECTORY, "iris.png"), *build_iris())
     write_gltf(build_parts())
-    write_canonical(os.path.join(MODEL_DIR, "toon_test_kit.cook.json"), COOK_SIDECAR)
-    print(f"[build_toon_test_kit] wrote {MODEL_DIR}")
+    write_canonical(os.path.join(MODEL_DIRECTORY, "toon_test_kit.cook.json"), COOK_SIDECAR)
+    print(f"[build_toon_test_kit] wrote {MODEL_DIRECTORY}")
 
 
 if __name__ == "__main__":

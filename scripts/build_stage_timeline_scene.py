@@ -33,8 +33,8 @@ CONTENT = os.path.join(ROOT, "content")
 
 VMD_FPS = 30
 MMD_UNIT_TO_METERS = 0.08
-DURATION_SECONDS = 40
-SHOT_SECONDS = 10
+DURATION_SEC = 40
+SHOT_SEC = 10
 TONE_RATE = 11025
 
 CAMERA_UUID = "00000000-0000-4000-8000-000000700001"
@@ -334,8 +334,8 @@ def build_stage_entities():
     return scene.entities
 
 
-def vmd_frame(seconds, end_of_shot):
-    frame = int(round(seconds * VMD_FPS))
+def vmd_frame(time_sec, end_of_shot):
+    frame = int(round(time_sec * VMD_FPS))
     return frame - 1 if end_of_shot else frame
 
 
@@ -343,12 +343,14 @@ def camera_key_bytes(frame, target, rotation, distance, fov):
     # Inverse of the cooker's mapping (tools/cooker/src/VmdCooker.cpp CameraValues): MMD units, mirrored Z,
     # pitch / yaw as they are and roll negated (VMD camera angles are the view's rotation), and distance negative in
     # front of the target.
-    pos = (target[0] / MMD_UNIT_TO_METERS, target[1] / MMD_UNIT_TO_METERS, -target[2] / MMD_UNIT_TO_METERS)
-    rot = (rotation[0], rotation[1], -rotation[2])
+    position = (target[0] / MMD_UNIT_TO_METERS, target[1] / MMD_UNIT_TO_METERS, -target[2] / MMD_UNIT_TO_METERS)
+    rotation = (rotation[0], rotation[1], -rotation[2])
     # Equal bezier control bytes (x1 == y1, x2 == y2) are the linear curve in any byte order.
     interp = bytes([64] * 24)
     return (
-        struct.pack("<If3f3f", frame, -distance / MMD_UNIT_TO_METERS, *pos, *rot) + interp + struct.pack("<IB", fov, 0)
+        struct.pack("<If3f3f", frame, -distance / MMD_UNIT_TO_METERS, *position, *rotation)
+        + interp
+        + struct.pack("<IB", fov, 0)
     )
 
 
@@ -381,9 +383,9 @@ def build_vmd():
 def build_tone():
     samples = bytearray()
     beat = 60.0 / BPM
-    for index in range(DURATION_SECONDS * TONE_RATE):
+    for index in range(DURATION_SEC * TONE_RATE):
         t = index / TONE_RATE
-        chord = CHORDS[min(int(t // SHOT_SECONDS), len(CHORDS) - 1)]
+        chord = CHORDS[min(int(t // SHOT_SEC), len(CHORDS) - 1)]
         pad = sum(math.sin(2.0 * math.pi * f * t) for f in chord) / len(chord)
         since_beat = t % beat
         # Short decaying click on each beat, louder on the bar.

@@ -21,7 +21,7 @@ import os
 import struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL_DIR = os.path.join(ROOT, "content", "models", "lookdev_kit")
+MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "lookdev_kit")
 
 PEDESTAL_SIZE = (0.36, 0.95, 0.24)
 BALL_RADIUS = 0.085
@@ -116,14 +116,14 @@ def add_sphere(mesh, center, radius, segments=48, rings=24):
     first = len(mesh.positions)
     for ring in range(rings + 1):
         theta = math.pi * ring / rings
-        for seg in range(segments + 1):
-            phi = 2.0 * math.pi * seg / segments
+        for segment in range(segments + 1):
+            phi = 2.0 * math.pi * segment / segments
             d = (math.sin(theta) * math.sin(phi), math.cos(theta), math.sin(theta) * math.cos(phi))
-            mesh.vertex(tuple(center[i] + d[i] * radius for i in range(3)), d, (seg / segments, ring / rings))
+            mesh.vertex(tuple(center[i] + d[i] * radius for i in range(3)), d, (segment / segments, ring / rings))
     stride = segments + 1
     for ring in range(rings):
-        for seg in range(segments):
-            a = first + ring * stride + seg
+        for segment in range(segments):
+            a = first + ring * stride + segment
             b = a + stride
             mesh.indices.extend((a, b, a + 1, a + 1, b, b + 1))
 
@@ -239,17 +239,17 @@ def write_gltf(parts, materials):
         "bufferViews": buffer_views,
         "accessors": accessors,
     }
-    os.makedirs(MODEL_DIR, exist_ok=True)
-    with open(os.path.join(MODEL_DIR, "lookdev_kit.bin"), "wb") as handle:
+    os.makedirs(MODEL_DIRECTORY, exist_ok=True)
+    with open(os.path.join(MODEL_DIRECTORY, "lookdev_kit.bin"), "wb") as handle:
         handle.write(bytes(binary))
-    with open(os.path.join(MODEL_DIR, "lookdev_kit.gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(MODEL_DIRECTORY, "lookdev_kit.gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, indent=1)
         handle.write("\n")
 
 
 def main():
     write_gltf(build_parts(), build_materials())
-    print(f"[build_lookdev_kit] wrote {MODEL_DIR}")
+    print(f"[build_lookdev_kit] wrote {MODEL_DIRECTORY}")
 
 
 if __name__ == "__main__":

@@ -120,7 +120,7 @@ SPRING_PROFILES = [
 
 # The MMD mirror below matches the cooker's tools/cooker/include/plana/cooker/SourceConventions.h; the known answers
 # in tests/scripts/test_pmx_converter.py (SourceConventionTest) and tests/cooker/TestSourceConventions.cpp agree.
-def to_gltf_vec(v, scale=MMD_UNIT_TO_METERS):
+def to_gltf_vector(v, scale=MMD_UNIT_TO_METERS):
     return (v[0] * scale, v[1] * scale, -v[2] * scale)
 
 
@@ -238,7 +238,7 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
                 "collides_with": [group for group in range(16) if body.collision_mask & (1 << group)],
                 "shape": shape,
                 "size": rounded(size),
-                "position": rounded(to_gltf_vec(body.position)),
+                "position": rounded(to_gltf_vector(body.position)),
                 "rotation": rounded(mirror_euler(body.rotation)),
                 "mass": body.mass,
                 "linear_damping": body.linear_damping,
@@ -258,7 +258,7 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
                 "name": joint.name,
                 "rigid_a": joint.rigid_a,
                 "rigid_b": joint.rigid_b,
-                "position": rounded(to_gltf_vec(joint.position)),
+                "position": rounded(to_gltf_vector(joint.position)),
                 "rotation": rounded(mirror_euler(joint.rotation)),
                 "translation_min": rounded(move_low),
                 "translation_max": rounded(move_high),
@@ -290,7 +290,7 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
             entry["bones"] = [
                 {
                     "node": node(offset.bone),
-                    "translation": rounded(to_gltf_vec(offset.translation)),
+                    "translation": rounded(to_gltf_vector(offset.translation)),
                     "rotation": rounded(mirror_quaternion(offset.rotation)),
                 }
                 for offset in morph.bone_offsets
@@ -445,7 +445,7 @@ def rigid_collider_shape(segment, bone_position):
     head, tail, radius = segment
 
     def local(point):
-        return [round(v, 6) for v in to_gltf_vec(tuple(point[i] - bone_position[i] for i in range(3)))]
+        return [round(v, 6) for v in to_gltf_vector(tuple(point[i] - bone_position[i] for i in range(3)))]
 
     if head == tail:
         return {"sphere": {"offset": local(head), "radius": round(radius * MMD_UNIT_TO_METERS, 6)}}
@@ -646,7 +646,7 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
     def bone_offset(from_name, to_name):
         a = model.bones[name_to_bone[from_name]].position
         b = model.bones[name_to_bone[to_name]].position
-        return list(to_gltf_vec((b[0] - a[0], b[1] - a[1], b[2] - a[2])))
+        return list(to_gltf_vector((b[0] - a[0], b[1] - a[1], b[2] - a[2])))
 
     add_collider("head", "頭", {"sphere": {"offset": [0.0, 0.075, 0.005], "radius": 0.088}})
     add_collider("head", "首", {"sphere": {"offset": [0.0, 0.0, 0.0], "radius": 0.045}})
@@ -719,10 +719,10 @@ def build_prefix_spring_extension(model, node_of_bone, joint_names):
     return {"specVersion": "1.0", "colliders": colliders, "colliderGroups": collider_groups, "springs": spring_json}
 
 
-def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=False, link_strands=""):
+def convert(input_path, output_directory, name, skip_materials, rigid_locked_joints=False, link_strands=""):
     model = read_pmx(input_path)
-    source_dir = os.path.dirname(os.path.abspath(input_path))
-    os.makedirs(output_dir, exist_ok=True)
+    source_directory = os.path.dirname(os.path.abspath(input_path))
+    os.makedirs(output_directory, exist_ok=True)
 
     # ---------------------------------------------------------------- textures (ASCII copies)
     texture_uris = {}
@@ -730,19 +730,19 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     for index, relative in enumerate(model.textures):
         if index not in diffuse_indices:
             continue  # sphere / toon maps are not used yet
-        source = os.path.join(source_dir, relative.replace("\\", os.sep))
+        source = os.path.join(source_directory, relative.replace("\\", os.sep))
         extension = os.path.splitext(source)[1].lower()
         if not os.path.isfile(source):
             print(f"warning: texture {relative} not found; materials using it get no texture", file=sys.stderr)
             continue
         if extension in (".png", ".jpg", ".jpeg"):
             uri = f"tex_{index}{extension}"
-            shutil.copyfile(source, os.path.join(output_dir, uri))
+            shutil.copyfile(source, os.path.join(output_directory, uri))
             texture_uris[index] = (uri, source)
         elif extension in (".bmp", ".tga"):
             # The cooker reads PNG / JPEG only, so BMP / TGA (common in MMD models) become PNG.
             uri = f"tex_{index}.png"
-            target = os.path.join(output_dir, uri)
+            target = os.path.join(output_directory, uri)
             try:
                 bmp_tga_to_png.convert_file(source, target)
             except (ValueError, IndexError, struct.error) as error:
@@ -766,7 +766,7 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     node_of_bone = [index + 1 for index in range(len(model.bones))]
     for index, bone in enumerate(model.bones):
         parent_position = model.bones[bone.parent].position if bone.parent >= 0 else (0.0, 0.0, 0.0)
-        local = to_gltf_vec(tuple(bone.position[i] - parent_position[i] for i in range(3)))
+        local = to_gltf_vector(tuple(bone.position[i] - parent_position[i] for i in range(3)))
         nodes.append(
             {
                 "name": joint_names[index],
@@ -781,7 +781,7 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     builder = BinaryBuilder()
     inverse_bind = bytearray(struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1))
     for bone in model.bones:
-        world = to_gltf_vec(bone.position)
+        world = to_gltf_vector(bone.position)
         inverse_bind += struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -world[0], -world[1], -world[2], 1)
     joint_count = len(model.bones) + 1
     inverse_bind_accessor = builder.add_accessor(bytes(inverse_bind), 5126, joint_count, "MAT4")
@@ -823,8 +823,8 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
                     order.append(vertex)
                 local_indices.append(remap[vertex])
 
-        positions = [to_gltf_vec(model.vertices[v].position) for v in order]
-        normals = [to_gltf_vec(model.vertices[v].normal, 1.0) for v in order]
+        positions = [to_gltf_vector(model.vertices[v].position) for v in order]
+        normals = [to_gltf_vector(model.vertices[v].normal, 1.0) for v in order]
         attributes = {
             "POSITION": builder.add_accessor(
                 b"".join(struct.pack("<3f", *p) for p in positions),
@@ -883,7 +883,7 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
                 delta = lookup.get(vertex)
                 if delta is not None:
                     sparse_indices.append(local)
-                    sparse_values.append(to_gltf_vec(delta))
+                    sparse_values.append(to_gltf_vector(delta))
             targets.append({"POSITION": builder.add_sparse_vec3(len(order), sparse_indices, sparse_values)})
 
         role = infer_role(material.name)
@@ -992,11 +992,11 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
     mmd_rig = build_mmd_rig(model, node_of_bone, target_of_morph)
     gltf["extras"] = {"mmd": mmd_rig}
 
-    with open(os.path.join(output_dir, name + ".bin"), "wb") as handle:
+    with open(os.path.join(output_directory, name + ".bin"), "wb") as handle:
         handle.write(bytes(builder.data))
-    with open(os.path.join(output_dir, name + ".gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, name + ".gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, ensure_ascii=False)
-    with open(os.path.join(output_dir, name + ".cook.json"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, name + ".cook.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(
             {"outline_normals": True, "materials": sidecar_rules, "mmd": summarize_mmd_rig(mmd_rig)},
             handle,
@@ -1018,9 +1018,9 @@ def convert(input_path, output_dir, name, skip_materials, rigid_locked_joints=Fa
         )
     print("  mmd rig: " + ", ".join(f"{key} {count}" for key, count in summarize_mmd_rig(mmd_rig).items()))
     for row in report:
-        index, material, gltf_name, verts, tris, alpha, outline = row
+        index, material, gltf_name, vertices, triangles, alpha, outline = row
         print(
-            f"  mat {index:2d} {material!s:<8} -> {gltf_name!s:<24} verts={verts:5d} tris={tris:5d} "
+            f"  mat {index:2d} {material!s:<8} -> {gltf_name!s:<24} verts={vertices:5d} tris={triangles:5d} "
             f"alpha={alpha!s:<6} outline={outline}"
         )
 
