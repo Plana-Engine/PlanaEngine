@@ -1,10 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <concepts>
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -434,7 +436,8 @@ public:
 private:
     friend class WorldLifecycleSubscription;
 
-    // Shared body of both EachDeterministic forms; WorldType is World or const World.
+    // Shared body of both EachDeterministic forms; WorldType is World or const World. Only the typed lookups and the
+    // callback are templates; collecting and locking live in World.cpp.
     template <
         ReflectableComponent FirstType,
         ReflectableComponent... RestTypes,
@@ -442,110 +445,59 @@ private:
         typename FunctionType>
     static void EachDeterministicIn(WorldType& Owner, FunctionType& Function) {
         auto* LeadPool = Owner.template FindPool<FirstType>();
-        if (LeadPool == nullptr || LeadPool->Size() == 0) {
-            return;
-        }
         const auto RestPools = std::make_tuple(Owner.template FindPool<RestTypes>()...);
-        bool AnyMissing = false;
-        std::apply(
+        const auto AllPools = std::apply(
             [&](auto*... Pool) {
-                ((AnyMissing = AnyMissing || (Pool == nullptr)), ...);
+                return std::array<const IComponentPool*, sizeof...(RestTypes) + 1>{LeadPool, Pool...};
             },
             RestPools
         );
-        if (AnyMissing) {
+        const std::vector<EntityId> Candidates = CollectIterationCandidates(AllPools);
+        if (Candidates.empty()) {
             return;
         }
-
-        std::vector<EntityId> Candidates;
-        const auto Entities = LeadPool->GetDenseEntities();
-        Candidates.reserve(Entities.size());
-        for (const EntityId Entity : Entities) {
-            bool HasAll = true;
-            std::apply(
-                [&](auto*... Pool) {
-                    ((HasAll = HasAll && Pool->Contains(Entity)), ...);
-                },
-                RestPools
-            );
-            if (HasAll) {
-                Candidates.push_back(Entity);
-            }
-        }
-
-        std::ranges::sort(Candidates);
-
-        struct ScopedIterationLock {
-            const World& LockedWorld;
-            const IComponentPool* Lead = nullptr;
-            std::tuple<const ComponentPool<RestTypes>*...> Rest;
-
-            ScopedIterationLock(
-                const World& InLockedWorld,
-                const IComponentPool* InLead,
-                const std::tuple<const ComponentPool<RestTypes>*...>& InRest
-            ) noexcept
-                : LockedWorld(InLockedWorld)
-                , Lead(InLead)
-                , Rest(InRest) {
-                ++LockedWorld.IterationLockDepth;
-                Lead->LockIteration();
-                std::apply(
-                    [](auto*... Pool) {
-                        (Pool->LockIteration(), ...);
-                    },
-                    Rest
-                );
-            }
-
-            ScopedIterationLock(const ScopedIterationLock&) = delete;
-            ScopedIterationLock& operator=(const ScopedIterationLock&) = delete;
-
-            ~ScopedIterationLock() noexcept {
-                std::apply(
-                    [](auto*... Pool) {
-                        (Pool->UnlockIteration(), ...);
-                    },
-                    Rest
-                );
-                Lead->UnlockIteration();
-                PLANA_ASSERT(LockedWorld.IterationLockDepth > 0, "Unbalanced World::IterationLockDepth");
-                --LockedWorld.IterationLockDepth;
-            }
-        } const Guard(Owner, LeadPool, RestPools);
-
+        const IterationGuard Guard(Owner, AllPools);
         for (const EntityId Entity : Candidates) {
-            if (!Owner.IsAlive(Entity)) {
-                continue;
-            }
-            auto* FirstComponent = LeadPool->TryGet(Entity);
-            if (FirstComponent == nullptr) {
-                continue;
-            }
             // One TryGet per pool: the pointers found here are the ones passed to Function.
+            auto* FirstComponent = Owner.IsAlive(Entity) ? LeadPool->TryGet(Entity) : nullptr;
             const auto RestComponents = std::apply(
                 [&](auto*... Pool) {
                     return std::make_tuple(Pool->TryGet(Entity)...);
                 },
                 RestPools
             );
-            const bool HasAll = std::apply(
+            const bool RestFound = std::apply(
                 [](const auto*... Component) {
                     return ((Component != nullptr) && ...);
                 },
                 RestComponents
             );
-            if (!HasAll) {
-                continue;
+            if (FirstComponent != nullptr && RestFound) {
+                std::apply(
+                    [&](auto*... Component) {
+                        Function(Entity, *FirstComponent, *Component...);
+                    },
+                    RestComponents
+                );
             }
-            std::apply(
-                [&](auto*... Component) {
-                    Function(Entity, *FirstComponent, *Component...);
-                },
-                RestComponents
-            );
         }
     }
+
+    // Sorted EntityIds that hold a component in every pool; empty when a pool is missing. Pools[0] leads.
+    [[nodiscard]] static std::vector<EntityId> CollectIterationCandidates(std::span<const IComponentPool* const> Pools);
+
+    // Locks the world and Pools against structural changes for one EachDeterministic call.
+    class IterationGuard final {
+    public:
+        IterationGuard(const World& InLockedWorld, std::span<const IComponentPool* const> InPools) noexcept;
+        ~IterationGuard() noexcept;
+        IterationGuard(const IterationGuard&) = delete;
+        IterationGuard& operator=(const IterationGuard&) = delete;
+
+    private:
+        const World& LockedWorld;
+        std::span<const IComponentPool* const> Pools;
+    };
 
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 

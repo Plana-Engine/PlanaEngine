@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <utility>
 
 #include "plana/core/Profiler.h"
@@ -670,6 +671,47 @@ nlohmann::json World::Inspect() const {
         {"resource_count", Resources.size()},
         {"debug_draw", DebugDraws.Inspect()},
     };
+}
+
+std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> Pools) {
+    const bool AnyMissing = std::ranges::any_of(Pools, [](const IComponentPool* Pool) {
+        return Pool == nullptr;
+    });
+    if (AnyMissing) {
+        return {};
+    }
+    std::vector<EntityId> Candidates;
+    Candidates.reserve(Pools.front()->Size());
+    for (const EntityId Entity : Pools.front()->GetDenseEntities()) {
+        const bool HasAll = std::ranges::all_of(Pools.subspan(1), [Entity](const IComponentPool* Pool) {
+            return Pool->Contains(Entity);
+        });
+        if (HasAll) {
+            Candidates.push_back(Entity);
+        }
+    }
+    std::ranges::sort(Candidates);
+    return Candidates;
+}
+
+World::IterationGuard::IterationGuard(
+    const World& InLockedWorld,
+    std::span<const IComponentPool* const> InPools
+) noexcept
+    : LockedWorld(InLockedWorld)
+    , Pools(InPools) {
+    ++LockedWorld.IterationLockDepth;
+    for (const IComponentPool* Pool : Pools) {
+        Pool->LockIteration();
+    }
+}
+
+World::IterationGuard::~IterationGuard() noexcept {
+    for (const IComponentPool* Pool : Pools) {
+        Pool->UnlockIteration();
+    }
+    PLANA_ASSERT(LockedWorld.IterationLockDepth > 0, "Unbalanced World::IterationLockDepth");
+    --LockedWorld.IterationLockDepth;
 }
 
 }  // namespace plana::world
