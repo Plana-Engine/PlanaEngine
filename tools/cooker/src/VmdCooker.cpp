@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -482,6 +483,16 @@ struct ModelBinding {
     return Hex;
 }
 
+// True when Object has Key with a value that is not a string (a missing key is fine).
+[[nodiscard]] bool HasNonStringField(const nlohmann::json& Object, std::string_view Key) {
+    if (!Object.is_object()) {
+        return false;
+    }
+    const auto It = Object.find(Key);
+    return It != Object.end() && !It->is_string();
+}
+
+// Malformed rig entries fail the cook with the entry named, instead of throwing or being dropped quietly.
 [[nodiscard]] bool BindModel(std::string_view GltfJson, ModelBinding& Out, std::string& OutError) {
     const nlohmann::json Gltf = nlohmann::json::parse(GltfJson, nullptr, false);
     if (!Gltf.is_object()) {
@@ -537,13 +548,20 @@ struct ModelBinding {
             continue;
         }
         const nlohmann::json& NodeJson = Nodes[static_cast<usize>(Node)];
+        const std::string NodeLabel = "model node " + std::to_string(Node);
+        if (HasNonStringField(NodeJson, "name") || HasNonStringField(Bone, "name_sjis")) {
+            OutError = NodeLabel + ": name / name_sjis must be a string";
+            return false;
+        }
         BoundBone Bound{.JointIndex = JointIt->second, .JointName = core::JsonStringOr(NodeJson, "name")};
-        // A translation that is not three finite numbers keeps the zero default, like a node without one.
-        if (const auto Translation = NodeJson.find("translation");
-            Translation != NodeJson.end() && Translation->is_array() && Translation->size() == 3u &&
-            std::ranges::all_of(*Translation, [](const nlohmann::json& Value) {
-                return Value.is_number() && std::isfinite(Value.get<f64>());
-            })) {
+        if (const auto Translation = NodeJson.find("translation"); Translation != NodeJson.end()) {
+            if (!Translation->is_array() || Translation->size() != 3u ||
+                !std::ranges::all_of(*Translation, [](const nlohmann::json& Value) {
+                    return Value.is_number() && std::isfinite(Value.get<f64>());
+                })) {
+                OutError = NodeLabel + ": translation must be three finite numbers";
+                return false;
+            }
             for (glm::length_t Axis = 0; Axis < 3; ++Axis) {
                 Bound.BindTranslation[Axis] = static_cast<f32>((*Translation)[static_cast<usize>(Axis)].get<f64>());
             }
@@ -563,30 +581,45 @@ struct ModelBinding {
         }
     }
     if (Rig->contains("morphs") && (*Rig)["morphs"].is_array()) {
-        for (const nlohmann::json& Morph : (*Rig)["morphs"]) {
+        for (usize MorphIndex = 0; MorphIndex < (*Rig)["morphs"].size(); ++MorphIndex) {
+            const nlohmann::json& Morph = (*Rig)["morphs"][MorphIndex];
+            const std::string MorphLabel = "extras.mmd.morphs[" + std::to_string(MorphIndex) + "]";
+            if (HasNonStringField(Morph, "name_sjis")) {
+                OutError = MorphLabel + ": name_sjis must be a string";
+                return false;
+            }
             const std::string Name = HexToBytes(core::JsonStringOr(Morph, "name_sjis"));
             if (Name.empty()) {
                 continue;
             }
             BoundMorph Bound{};
-            // Malformed entries (negative or non-numeric target, non-finite weight) are skipped, not thrown on.
-            if (Morph.contains("target") && Morph["target"].is_number_integer()) {
-                const i64 Target = Morph["target"].get<i64>();
-                if (std::in_range<u32>(Target)) {
-                    Bound.TargetWeights.emplace_back(static_cast<u32>(Target), 1.0f);
+            if (Morph.contains("target")) {
+                const nlohmann::json& Target = Morph["target"];
+                if (!Target.is_number_integer() || !std::in_range<u32>(Target.get<i64>())) {
+                    OutError = MorphLabel + ": target must be a non-negative integer";
+                    return false;
                 }
-            } else if (Morph.contains("target_weights") && Morph["target_weights"].is_object()) {
+                Bound.TargetWeights.emplace_back(static_cast<u32>(Target.get<i64>()), 1.0f);
+            } else if (Morph.contains("target_weights")) {
+                if (!Morph["target_weights"].is_object()) {
+                    OutError = MorphLabel + ": target_weights must be an object";
+                    return false;
+                }
                 for (const auto& [Target, Weight] : Morph["target_weights"].items()) {
                     u32 TargetIndex = 0;
                     const char* const TargetEnd = Target.data() + Target.size();
                     const std::from_chars_result Parsed = std::from_chars(Target.data(), TargetEnd, TargetIndex);
-                    if (Parsed.ec != std::errc{} || Parsed.ptr != TargetEnd || !Weight.is_number()) {
-                        continue;
+                    if (Target.empty() || Parsed.ec != std::errc{} || Parsed.ptr != TargetEnd) {
+                        OutError =
+                            std::format("{}: target_weights key \"{}\" is not a target index", MorphLabel, Target);
+                        return false;
                     }
-                    const auto WeightValue = static_cast<f32>(Weight.get<f64>());
-                    if (std::isfinite(WeightValue)) {
-                        Bound.TargetWeights.emplace_back(TargetIndex, WeightValue);
+                    if (!Weight.is_number() || !std::isfinite(Weight.get<f64>())) {
+                        OutError =
+                            std::format("{}: target_weights[\"{}\"] must be a finite number", MorphLabel, Target);
+                        return false;
                     }
+                    Bound.TargetWeights.emplace_back(TargetIndex, static_cast<f32>(Weight.get<f64>()));
                 }
             }
             std::erase_if(Bound.TargetWeights, [&](const std::pair<u32, f32>& Entry) {
