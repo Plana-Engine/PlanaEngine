@@ -75,7 +75,7 @@ void Logger::RemoveSink(u64 SinkId) {
     auto& State = GetState();
     std::scoped_lock Lock(State.Mutex);
     std::erase_if(State.Sinks, [SinkId](const SinkEntry& Entry) {
-        return Entry.Id == SinkId;
+        return SinkId == Entry.Id;
     });
 }
 
