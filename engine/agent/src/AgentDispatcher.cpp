@@ -1074,14 +1074,20 @@ bool AgentDispatcher::HandleEntityPatch(
     }
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
-        if (UndoJournal != nullptr) {
-            UndoJournal->BeforeEntityDestroyed(WorldRef, Target);
+        // Children go with their parent (World::DestroyEntity), so each one is journaled and saved as destroyed too.
+        nlohmann::json DestroyedUuids = nlohmann::json::array();
+        for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
+            if (UndoJournal != nullptr) {
+                UndoJournal->BeforeEntityDestroyed(WorldRef, Member);
+            }
+            TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
+            DestroyedUuids.push_back(WorldRef.GetUuid(Member).ToString());
         }
-        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Target));
         (void)WorldRef.DestroyEntity(Target);
         OutResult = nlohmann::json{
             {"destroyed", true},
             {"uuid", DeletedUuid},
+            {"destroyed_uuids", std::move(DestroyedUuids)},
         };
         return true;
     }
@@ -2317,7 +2323,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .RpcMethod = "entity.patch",
             .Kind = AgentToolKind::Edit,
             .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
-                           "patch). Axes: right-handed, +Y up, meters; every entity (cameras too) faces local +Z, "
+                           "patch). destroy also removes its children (entities whose parent_uuid chain leads to it) "
+                           "and returns every removed uuid in destroyed_uuids. Axes: right-handed, +Y up, meters; "
+                           "every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",
             .InputSchema = {
                 {"type", "object"},
