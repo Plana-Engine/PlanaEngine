@@ -17,24 +17,26 @@ add_executable(plana_tests
     core/TestJobSystem.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
-    asset/TestAssetAndCooker.cpp
+    asset/TestAsset.cpp
     asset/TestBuiltinPrimitives.cpp
-    rhi/TestRhiAndRender.cpp
-    rhi/TestRhiFeatures.cpp
+    rhi/TestRhi.cpp
     render/TestBloomDiffusion.cpp
     render/TestCharacterRender.cpp
+    render/TestGoldenImage.cpp
     render/TestGpuStructLayout.cpp
     render/TestHumanoidRender.cpp
     render/TestLightClusters.cpp
     render/TestLocalLights.cpp
     render/TestLocalShadows.cpp
     render/TestLookDevScenes.cpp
+    render/TestMeshLod.cpp
     render/TestMotionBlur.cpp
     render/TestMotionHistory.cpp
     render/TestOcclusionCulling.cpp
     render/TestParticles.cpp
     render/TestPbrAndRender.cpp
     render/TestReflectionProbes.cpp
+    render/TestRenderGraph.cpp
     render/TestShaderHotReload.cpp
     render/TestShaderInterop.cpp
     render/TestStageLighting.cpp
@@ -48,7 +50,9 @@ add_executable(plana_tests
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterAndVehiclePhysics.cpp
     physics/TestPhysicsJolt.cpp
-    physics/TestRagdollAndHumanoidIk.cpp
+    physics/TestHumanoidIk.cpp
+    physics/TestRagdoll.cpp
+    gameplay/TestGameModuleGuardrails.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
     anim/TestLocomotionQuality.cpp
@@ -66,9 +70,11 @@ add_executable(plana_tests
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
     runtime/TestTimeline.cpp
+    agent/TestAgentGameplay.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp
+    cooker/TestCooker.cpp
     cooker/TestHumanoidAndVrmCooker.cpp
     cooker/TestMmdRig.cpp
     cooker/TestSourceConventions.cpp
@@ -79,6 +85,7 @@ add_executable(plana_tests
     games/third_person_sample/TestMotionReviewMovies.cpp
     games/third_person_sample/TestThirdPersonSample.cpp
     games/third_person_sample/TestThirdPersonSlopes.cpp
+    games/third_person_sample/TestThirdPersonStairs.cpp
     games/third_person_sample/TestThirdPersonStations.cpp
     games/first_person_sample/TestFirstPersonSample.cpp
     platform/TestCrashHandler.cpp
