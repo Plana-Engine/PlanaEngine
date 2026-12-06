@@ -19,10 +19,13 @@ Middle row:
   - magic_aura.particle.json      spinning stars over soft glow dots (sort_priority 1); a green point light
   - steam_vent.particle.json      lit steam behind a glass pane (transparent surface and particles sorted together)
   - dust_motes.particle.json      lit motes drifting over the whole set, caught by the lights and the haze
+  - mesh_debris.particle.json     a crate burst into spinning wooden splinters and stones (mesh particles that cast
+                                  shadows) in a puff of dust, every 2.5 s
 Back row:
   - smoke_plume.particle.json     a dark lit smoke column that thins and lightens as it rises
   - explosion.particle.json       flash, flipbook fireball, sparks, debris and smoke, every 3 s
   - blood_splatter.particle.json  stretched droplets, chunks and mist from a target dummy, every 1.6 s
+  - light_ribbons.particle.json   four glowing ribbons arcing out of a pedestal in four directions
 In the sky, fireworks.particle.json: red, gold and blue shells of stretched sparks and glitter, each on its own
 burst interval.
 Falling sparks, shards, rocks, droplets and debris bounce off the ground and props (DepthCollision).
@@ -256,6 +259,7 @@ def build_scene():
         prop(26, "Crater", "cylinder", (7.0, 0.02, 4.0), (1.6, 0.04, 1.6), (0.22, 0.16, 0.11, 1.0)),
         prop(27, "BurntCrate", "box", (-6.5, 0.2, -4.5), (0.8, 0.4, 0.8), (0.08, 0.07, 0.07, 1.0)),
         prop(28, "TargetDummy", "capsule", (9.0, 0.9, -4.0), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
+        prop(29, "RibbonPedestal", "cylinder", (4.5, 0.15, -4.5), (0.6, 0.3, 0.6), (0.3, 0.3, 0.34, 1.0)),
         effect(30, "water_fountain", (-7.0, 0.35, 4.0)),
         effect(31, "fire_pillar", (-3.5, 0.2, 4.0)),
         effect(32, "metal_shards", (0.0, 0.85, 4.0)),
@@ -265,6 +269,9 @@ def build_scene():
         effect(36, "explosion", (0.0, 1.0, -4.5)),
         effect(37, "blood_splatter", (9.0, 1.3, -3.7), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, 1.0))),
         effect(38, "fireworks", (0.0, 10.0, -12.0)),
+        effect(44, "light_ribbons", (4.5, 0.3, -4.5)),
+        prop(45, "DebrisCrate", "box", (8.5, 0.15, 0.0), (0.7, 0.3, 0.7), (0.3, 0.2, 0.12, 1.0)),
+        effect(46, "mesh_debris", (8.5, 0.35, 0.0)),
         point_light(39, "PillarLight", (-3.5, 1.2, 4.0), (1.0, 0.55, 0.25), 2500.0, 7.0),
         point_light(40, "FountainLight", (-6.0, 2.0, 5.0), (0.6, 0.8, 1.0), 1500.0, 6.0),
         point_light(41, "WorkLight", (1.5, 2.2, 5.0), (1.0, 0.92, 0.8), 1500.0, 7.0),

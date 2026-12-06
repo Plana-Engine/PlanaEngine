@@ -496,6 +496,29 @@
       }
     },
     {
+      "name": "RibbonPedestal",
+      "tag": "Environment",
+      "uuid": "ef2ef726-ab84-549f-90b1-177eae37aa5e",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/cylinder",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.3, 0.34, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 0.15, -4.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.6, 0.3, 0.6]
+        }
+      }
+    },
+    {
       "name": "water_fountain",
       "tag": "Effect",
       "uuid": "628a4da2-22ed-5f56-bd32-9798b1147cd7",
@@ -643,6 +666,63 @@
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 10.0, -12.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "light_ribbons",
+      "tag": "Effect",
+      "uuid": "b84025ce-428b-5340-84b5-996a8373f87f",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/light_ribbons.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [4.5, 0.3, -4.5],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "DebrisCrate",
+      "tag": "Environment",
+      "uuid": "4f28cdb5-d88e-5957-8f04-e2735c6c6780",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [8.5, 0.15, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.7, 0.3, 0.7]
+        }
+      }
+    },
+    {
+      "name": "mesh_debris",
+      "tag": "Effect",
+      "uuid": "19cc645c-eed0-58c4-bd8c-4d2132ed414e",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/mesh_debris.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [8.5, 0.35, 0.0],
           "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

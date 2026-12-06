@@ -30,6 +30,8 @@ inline constexpr u32 ParticleEffectSchemaVersion = 1;
 inline constexpr u32 ParticleCurveMaxKeys = 8;
 // Largest `max_particles` of one emitter.
 inline constexpr u32 ParticleEmitterMaxParticles = 65536;
+// Largest `max_particles` of a Mesh emitter (each particle is one mesh instance per submesh).
+inline constexpr u32 ParticleMeshEmitterMaxParticles = 4096;
 // Most columns (and most rows) of one flipbook texture.
 inline constexpr u32 ParticleFlipbookMaxSide = 16;
 
@@ -38,6 +40,20 @@ enum class ParticleBlendMode : u8 {
     Additive = 0,
     // Covers what is behind it (dust, smoke, debris).
     AlphaBlend = 1,
+};
+
+// How an emitter's particles are drawn (`render.type`).
+enum class ParticleRendererType : u8 {
+    // Each particle is a camera-facing quad (textured, flipbook, rotated or stretched along its motion).
+    Sprite = 0,
+    // The emitter's particles, in spawn order, are the points of one strip facing the camera (trails, swooshes,
+    // streamers): its width at each point is the particle's size, its color the particle's color, and a texture
+    // runs along it from the newest point (u = 0) to the oldest (u = 1) by life fraction.
+    Ribbon = 1,
+    // Each particle is an opaque instance of a mesh (debris, shards, shell casings, leaves): lit and shadowed like a
+    // StaticMesh by its own material, scaled by the particle's size, tinted by its color (alpha ignored) and tumbling
+    // about a random axis of its own by the Rotation module's angle.
+    Mesh = 2,
 };
 
 enum class ParticleLighting : u8 {
@@ -136,7 +152,9 @@ struct ParticleEmitterDescription {
     ParticleGradient ColorOverLife{};
     ParticleDepthCollision DepthCollision{};
 
-    // render (Sprite)
+    // render (Sprite, Ribbon or Mesh; the flipbook and velocity stretch are Sprite only; blend mode, lighting,
+    // emitted light, texture and sort priority are Sprite and Ribbon only)
+    ParticleRendererType Renderer = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
     // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
@@ -155,6 +173,10 @@ struct ParticleEmitterDescription {
     f32 VelocityStretchSec = 0.0f;
     // Higher draws later (over lower), whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
+    // Mesh only: the mesh key (`engine://primitives/box`, `engine://models/pbr_test_kit/mesh_0`) and an optional
+    // material key that replaces the mesh's own materials.
+    std::string MeshPath;
+    std::string MaterialPath;
 };
 
 // A named value of the effect: a number (`Size` 1) or a linear RGBA color (`Size` 4, in `Value`).

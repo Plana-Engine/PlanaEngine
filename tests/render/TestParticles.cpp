@@ -226,7 +226,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
                          nlohmann::json::object(),
                          nlohmann::json::array(),
                          nlohmann::json::array(),
-                         {{"type", "Ribbon"}}
+                         {{"type", "Beam"}}
                      ))
               .starts_with("emitters[0].render.type"));
     nlohmann::json Twice = WithStartModule({{"type", "Size"}, {"m", 0.1}});
@@ -348,6 +348,104 @@ TEST_CASE(
             )
         ).find("missing \"speed_deg_per_sec\"") != std::string::npos
     );
+}
+
+TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
+    const auto WithRender = [](nlohmann::json Init, const nlohmann::json& Render) {
+        return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), nlohmann::json::array(), Render);
+    };
+    const nlohmann::json Effect = WithRender(
+        nlohmann::json::array({{{"type", "Size"}, {"m", 0.2}}}),
+        {{"type", "Ribbon"},
+         {"blend_mode", "Additive"},
+         {"texture", "engine://particles/textures/spark_streak"},
+         {"sort_priority", 2}}
+    );
+    world::ParticleEffectDescription Parsed{};
+    std::string Error;
+    REQUIRE(world::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
+    const world::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
+    CHECK(Emitter.Renderer == world::ParticleRendererType::Ribbon);
+    CHECK(Emitter.BlendMode == world::ParticleBlendMode::Additive);
+    CHECK(Emitter.TexturePath == "engine://particles/textures/spark_streak");
+    CHECK(Emitter.SortPriority == 2);
+    CHECK(world::ParticleEmitterDescription{}.Renderer == world::ParticleRendererType::Sprite);
+
+    // A flipbook, a velocity stretch and a sprite angle mean nothing on a ribbon.
+    CHECK(ParseError(
+              WithRender(
+                  nlohmann::json::array(),
+                  {{"type", "Ribbon"}, {"texture", "t"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}}
+              )
+    ).starts_with("emitters[0].render.flipbook: applies to a Sprite"));
+    CHECK(ParseError(WithRender(nlohmann::json::array(), {{"type", "Ribbon"}, {"velocity_stretch_sec", 0.1}}))
+              .starts_with("emitters[0].render.velocity_stretch_sec: applies to a Sprite"));
+    CHECK(
+        ParseError(WithRender(
+                       nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 10.0}, {"speed_deg_per_sec", 0.0}}}),
+                       {{"type", "Ribbon"}}
+                   ))
+            .starts_with("emitters[0].init[0].type: Rotation does not apply to a Ribbon")
+    );
+}
+
+TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its material", "[render][particles][world]") {
+    const auto WithRender = [](const nlohmann::json& Render) {
+        return OneEmitterEffect(
+            {{"burst_count", 8}},
+            nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 0.0}, {"speed_deg_per_sec", 360.0}}}),
+            nlohmann::json::array(),
+            Render
+        );
+    };
+    world::ParticleEffectDescription Parsed{};
+    std::string Error;
+    REQUIRE(
+        world::ParseParticleEffect(
+            WithRender(
+                {{"type", "Mesh"}, {"mesh", "engine://primitives/box"}, {"material", "engine://materials/checker"}}
+            ),
+            TestEffectPath,
+            Parsed,
+            Error
+        )
+    );
+    const world::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
+    CHECK(Emitter.Renderer == world::ParticleRendererType::Mesh);
+    CHECK(Emitter.MeshPath == "engine://primitives/box");
+    CHECK(Emitter.MaterialPath == "engine://materials/checker");
+    CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(360.0f));
+
+    CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with(R"(emitters[0].render: a Mesh needs "mesh")"));
+    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", ""}})).starts_with("emitters[0].render.mesh: expected"));
+    // The camera-facing renderers' look keys mean nothing on a mesh, and the mesh keys nothing on them.
+    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"blend_mode", "Additive"}}))
+              .starts_with("emitters[0].render.blend_mode: applies to a Sprite or a Ribbon, not a Mesh"));
+    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"texture", "t"}}))
+              .starts_with("emitters[0].render.texture: applies to a Sprite or a Ribbon, not a Mesh"));
+    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"mesh", "m"}}))
+              .starts_with("emitters[0].render.mesh: applies to a Mesh only"));
+    CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"material", "m"}}))
+              .starts_with("emitters[0].render.material: applies to a Mesh only"));
+
+    nlohmann::json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "m"}});
+    TooMany["emitters"][0]["max_particles"] = world::ParticleMeshEmitterMaxParticles + 1u;
+    CHECK(ParseError(TooMany).starts_with("emitters[0].max_particles: a Mesh emitter draws at most 4096"));
+
+    // Mesh particles move before the opaque depth they would bounce off exists.
+    const nlohmann::json Colliding = OneEmitterEffect(
+        {{"burst_count", 8}},
+        nlohmann::json::array(),
+        nlohmann::json::array(
+            {{{"type", "DepthCollision"},
+              {"bounce", 0.5},
+              {"friction", 0.2},
+              {"lifetime_loss", 0.0},
+              {"surface_thickness_m", 0.5}}}
+        ),
+        {{"type", "Mesh"}, {"mesh", "m"}}
+    );
+    CHECK(ParseError(Colliding).starts_with("emitters[0].update[0].type: DepthCollision does not apply to a Mesh"));
 }
 
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
@@ -648,6 +746,8 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
              "content/particles/showcase/smoke_plume.particle.json",
              "content/particles/showcase/explosion.particle.json",
              "content/particles/showcase/blood_splatter.particle.json",
+             "content/particles/showcase/light_ribbons.particle.json",
+             "content/particles/showcase/mesh_debris.particle.json",
              "content/particles/showcase/fireworks.particle.json",
          }) {
         INFO(Relative);
@@ -1021,6 +1121,198 @@ TEST_CASE(
     CHECK(Validation.ErrorCount == 0u);
 }
 
+namespace {
+
+// Renders Frames frames of one emitter moving from From to To at 3 m in front of the camera (one spawning frame
+// each), in an empty scene without sun.
+[[nodiscard]] render::ImageRgba8 RenderMovingEmitter(
+    render::Renderer& TargetRenderer,
+    render::RenderParticleEmitter Emitter,
+    i32 Frames,
+    core::Vec3 From,
+    core::Vec3 To
+) {
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.3f;
+    Scene.ParticleDeltaSec = 1.0f / 60.0f;
+    for (i32 Frame = 0; Frame < Frames; ++Frame) {
+        const f32 Along = static_cast<f32>(Frame) / static_cast<f32>(std::max(Frames - 1, 1));
+        const core::Vec3 Position = glm::mix(From, To, Along);
+        Emitter.Origin = core::WorldPosition64{Position.x, Position.y, Position.z};
+        Scene.ParticleEmitters = {Emitter};
+        Scene.ParticleFrameSerial = static_cast<u64>(Frame) + 1u;
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    return Image;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip", "[render][particles][gpu]") {
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle ribbon test");
+    }
+
+    // A glowing emitter sweeps 2.4 m across the view in 8 frames: as sprites its particles are dots 0.3 m apart, as
+    // a ribbon one strip from end to end.
+    render::RenderParticleEmitter Emitter = TestSprite(20u);
+    Emitter.MaxParticles = 64u;
+    Emitter.SizeM = core::Vec2{0.1f, 0.1f};
+    Emitter.ColorMin = core::Vec4{0.3f, 0.8f, 1.0f, 1.0f};
+    Emitter.ColorMax = Emitter.ColorMin;
+    Emitter.Lit = false;
+    Emitter.EmissiveScale = 2.0f;
+    const core::Vec3 From{-1.2f, -0.3f, -3.0f};
+    const core::Vec3 To{1.2f, 0.3f, -3.0f};
+    const render::ImageRgba8 Dots = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
+    Emitter.Key = 21u;
+    Emitter.Ribbon = true;
+    const render::ImageRgba8 Strip = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
+    // Four particles a frame spread along the path draw the same strip.
+    Emitter.Key = 22u;
+    Emitter.SpawnCount = 4u;
+    const render::ImageRgba8 Spread = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
+    // A textured ribbon: the texture runs along the strip.
+    Emitter.Key = 23u;
+    Emitter.SpawnCount = 1u;
+    Emitter.TexturePath = "engine://particles/textures/spark_streak";
+    const render::ImageRgba8 Textured = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
+    const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
+    (void)test::SaveTestImage("particles_ribbon_without", Dots);
+    (void)test::SaveTestImage("particles_ribbon_with", Strip);
+    (void)test::SaveTestImage("particles_ribbon_spread", Spread);
+    (void)test::SaveTestImage("particles_ribbon_textured", Textured);
+    const double DotsCover = test::MeanAbsoluteDifference(Dots, Empty);
+    const double StripCover = test::MeanAbsoluteDifference(Strip, Empty);
+    UNSCOPED_INFO("dots " << DotsCover << ", strip " << StripCover);
+    CHECK(StripCover > DotsCover * 1.8);
+    // The strip passes the center between two dots (the path crosses it at 3 m).
+    CHECK(CenterChannelMean(Strip, 2u) > CenterChannelMean(Dots, 2u) + 20.0);
+    CHECK(test::MeanAbsoluteDifference(Spread, Empty) > DotsCover * 1.8);
+    CHECK(test::MeanAbsoluteDifference(Textured, Empty) > 1e-3);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+}
+
+namespace {
+
+// Debris: one burst of small spinning chunks thrown up from 3 m in front of the camera, falling back under gravity
+// onto a floor in the sun. Renders Frames frames and returns the last.
+[[nodiscard]] render::ImageRgba8 RenderDebris(
+    render::Renderer& TargetRenderer,
+    const render::RenderParticleEmitter& Debris,
+    i32 Frames
+) {
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.6, 0.0};
+    Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.25f, -1.0f});
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    render::RenderObject Floor{};
+    Floor.MeshKind = render::RenderMeshKind::Box;
+    Floor.UseBindlessChecker = false;
+    Floor.WorldPosition = core::WorldPosition64{0.0, -0.7, -3.0};
+    Floor.Scale = core::Vec3{8.0f, 0.2f, 8.0f};
+    Floor.TintColor = core::Vec4{0.7f, 0.7f, 0.72f, 1.0f};
+    Scene.Objects.push_back(Floor);
+    Scene.ParticleDeltaSec = 1.0f / 60.0f;
+    for (i32 Frame = 0; Frame < Frames; ++Frame) {
+        render::RenderParticleEmitter Emitter = Debris;
+        Emitter.SpawnCount = Frame == 0 ? Debris.SpawnCount : 0u;
+        Scene.ParticleEmitters = {Emitter};
+        Scene.ParticleFrameSerial = static_cast<u64>(Frame) + 1u;
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    return Image;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: mesh particles draw as lit mesh instances and vanish when they die", "[render][particles][gpu]") {
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping mesh particle test");
+    }
+
+    // One motionless gray box 3 m in front of the camera covers the center.
+    render::RenderParticleEmitter Box = TestSprite(30u);
+    Box.MeshPath = "engine://primitives/box";
+    const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
+    const render::ImageRgba8 BoxImage = RenderSprites(TargetRenderer, {Box});
+    UNSCOPED_INFO("center green " << CenterChannelMean(Empty, 1u) << " -> " << CenterChannelMean(BoxImage, 1u));
+    CHECK(std::abs(CenterChannelMean(BoxImage, 1u) - CenterChannelMean(Empty, 1u)) > 10.0);
+    // Its color tints the mesh.
+    render::RenderParticleEmitter RedBox = Box;
+    RedBox.Key = 31u;
+    RedBox.ColorMin = core::Vec4{1.0f, 0.05f, 0.05f, 1.0f};
+    RedBox.ColorMax = RedBox.ColorMin;
+    const render::ImageRgba8 RedImage = RenderSprites(TargetRenderer, {RedBox});
+    CHECK(CenterChannelMean(RedImage, 0u) > CenterChannelMean(RedImage, 1u) + 10.0);
+    // A particle that dies in its first frame draws nothing (its instances get no indices).
+    render::RenderParticleEmitter ShortLived = Box;
+    ShortLived.Key = 32u;
+    ShortLived.LifetimeSec = core::Vec2{0.001f, 0.001f};
+    CHECK(test::MeanAbsoluteDifference(RenderSprites(TargetRenderer, {ShortLived}), Empty) < 1e-3);
+
+    // Debris as sprites (what an effect could draw before mesh particles) and as spinning boxes that cast shadows.
+    render::RenderParticleEmitter Debris{};
+    Debris.Key = 40u;
+    Debris.MaxParticles = 32u;
+    Debris.SpawnCount = 24u;
+    Debris.SpawnSeed = 7u;
+    Debris.Origin = core::WorldPosition64{0.0, -0.5, -3.0};
+    Debris.Axis = core::Vec3{0.0f, 1.0f, 0.0f};
+    Debris.ConeHalfAngleRadians = 0.6f;
+    Debris.SpeedMps = core::Vec2{2.0f, 3.5f};
+    Debris.LifetimeSec = core::Vec2{3.0f, 3.0f};
+    Debris.SizeM = core::Vec2{0.08f, 0.18f};
+    Debris.ColorMin = core::Vec4{0.45f, 0.32f, 0.22f, 1.0f};
+    Debris.ColorMax = core::Vec4{0.65f, 0.55f, 0.45f, 1.0f};
+    Debris.AccelerationMps2 = core::Vec3{0.0f, -9.8f, 0.0f};
+    Debris.RotationSpeedRadiansPerSec = core::Vec2{3.0f, 9.0f};
+    Debris.Lit = true;
+    const render::ImageRgba8 Sprites = RenderDebris(TargetRenderer, Debris, 20);
+    Debris.Key = 41u;
+    Debris.MeshPath = "engine://primitives/box";
+    const render::ImageRgba8 Meshes = RenderDebris(TargetRenderer, Debris, 20);
+    (void)test::SaveTestImage("particles_mesh_without", Sprites);
+    (void)test::SaveTestImage("particles_mesh_with", Meshes);
+    UNSCOPED_INFO("sprites vs meshes " << test::MeanAbsoluteDifference(Sprites, Meshes));
+    CHECK(test::MeanAbsoluteDifference(Sprites, Meshes) > 1e-3);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+}
+
 TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[render][particles][gpu]") {
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -1109,7 +1401,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
 
     // Every effect file loaded and its particles are alive on the GPU (counted a few frames late).
     const nlohmann::json Particles = Engine.Inspect()["particles"];
-    CHECK(Particles["instances"].size() == 14u);
+    CHECK(Particles["instances"].size() == 16u);
     for (const nlohmann::json& Instance : Particles["instances"]) {
         INFO(Instance["effect_path"].get<std::string>());
         CHECK(Instance["live_particles"].get<u64>() > 0u);
