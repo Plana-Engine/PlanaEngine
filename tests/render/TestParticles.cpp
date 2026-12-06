@@ -15,6 +15,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
@@ -107,14 +108,6 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
     std::string Error;
     CHECK_FALSE(world::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
     return Error;
-}
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
 }
 
 }  // namespace
@@ -606,7 +599,7 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
              "content/particles/showcase/fireworks.particle.json",
          }) {
         INFO(Relative);
-        std::ifstream File(GetContentDirectory().parent_path() / Relative);
+        std::ifstream File(test::GetContentDirectory().parent_path() / Relative);
         REQUIRE(File.is_open());
         const nlohmann::json Root = nlohmann::json::parse(File, nullptr, false, true);
         REQUIRE_FALSE(Root.is_discarded());
@@ -624,7 +617,7 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
             REQUIRE(Emitter.TexturePath.starts_with(EngineRoot));
             CHECK(
                 std::filesystem::exists(
-                    GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
+                    test::GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
                 )
             );
         }
@@ -645,7 +638,7 @@ public:
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
         Config.EnableGpuValidation = WithGraphics;
-        Config.ContentRootDirectory = GetContentDirectory().string();
+        Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = ScenePath;
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
@@ -1043,7 +1036,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/particle_showcase.scene.json";
     Config.Window.Width = 640;
     Config.Window.Height = 360;
