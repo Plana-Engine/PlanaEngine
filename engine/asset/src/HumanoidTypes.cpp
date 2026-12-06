@@ -4,10 +4,14 @@
 #include <cctype>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
 
@@ -116,41 +120,19 @@ constexpr bool EqualsAlnumIgnoreCase(std::string_view Lhs, std::string_view Rhs)
     }
 }
 
-bool ParseQuatWxyzJson(const nlohmann::json& Array, core::Quat& OutQuat) {
-    if (!Array.is_array() || Array.size() != 4u) {
-        return false;
+// A rotation stored as [w, x, y, z]; normalized, and identity when it has no length. Absent keeps OutQuat.
+void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Quat& OutQuat) {
+    std::optional<core::Vec4> Wxyz;
+    Reader.Read(Key, Wxyz);
+    if (Wxyz) {
+        const core::Quat Raw{Wxyz->x, Wxyz->y, Wxyz->z, Wxyz->w};
+        const f32 LengthSquared = glm::dot(Raw, Raw);
+        OutQuat = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
-    std::array<f32, 4> Values{};
-    for (usize Index = 0; Index < 4u; ++Index) {
-        if (!Array[Index].is_number()) {
-            return false;
-        }
-        Values[Index] = static_cast<f32>(Array[Index].get<f64>());
-        if (!std::isfinite(Values[Index])) {
-            return false;
-        }
-    }
-    const core::Quat Raw{Values[0], Values[1], Values[2], Values[3]};
-    const f32 LengthSquared = glm::dot(Raw, Raw);
-    OutQuat = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    return true;
 }
 
-bool ParseVec3Json(const nlohmann::json& Array, core::Vec3& OutVector) {
-    if (!Array.is_array() || Array.size() != 3u) {
-        return false;
-    }
-    for (usize Index = 0; Index < 3u; ++Index) {
-        if (!Array[Index].is_number()) {
-            return false;
-        }
-        const auto Value = static_cast<f32>(Array[Index].get<f64>());
-        if (!std::isfinite(Value)) {
-            return false;
-        }
-        OutVector[static_cast<i32>(Index)] = Value;
-    }
-    return true;
+[[nodiscard]] f32 NonNegativeOr(f32 Value, f32 Fallback) noexcept {
+    return Value >= 0.0f ? Value : Fallback;
 }
 
 core::Quat ShortestArcQuat(const core::Vec3& FromUnit, const core::Vec3& ToUnit) noexcept {
@@ -1036,126 +1018,108 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
     };
 }
 
-// Tolerant parser: malformed entries are skipped while indices stay consistent (collider groups and
-// springs only keep references to entries that survived validation).
-void ParseSpringBonesFromJson(const nlohmann::json& Object, SpringBoneSetDescription& OutSet) {
-    OutSet = SpringBoneSetDescription{};
-    if (!Object.is_object()) {
+struct SpringBoneSource {
+    std::vector<SpringBoneColliderDescription> Colliders;
+    std::vector<SpringBoneColliderGroupDescription> ColliderGroups;
+    std::vector<SpringBoneSpringDescription> Springs;
+};
+
+void ReadSpringCollider(core::JsonObjectReader& Reader, SpringBoneColliderDescription& Out) {
+    Reader.Read("joint_name", Out.JointName);
+    Reader.Read("joint_index", Out.JointIndex);
+    std::string Shape = "sphere";
+    Reader.Read("shape", Shape);
+    if (Shape != "sphere" && Shape != "capsule") {
+        Reader.Fail("shape", "must be sphere or capsule");
+    }
+    Out.Shape = Shape == "capsule" ? SpringBoneColliderShape::Capsule : SpringBoneColliderShape::Sphere;
+    Reader.Read("offset", Out.Offset);
+    Out.Tail = Out.Offset;
+    Reader.Read("tail", Out.Tail);
+    Reader.Read("radius", Out.Radius);
+    Out.Radius = NonNegativeOr(Out.Radius, 0.0f);
+}
+
+void ReadSpringJoint(core::JsonObjectReader& Reader, SpringBoneJointDescription& Out) {
+    Reader.Read("joint_name", Out.JointName);
+    Reader.Read("joint_index", Out.JointIndex);
+    Reader.Read("hit_radius", Out.HitRadius);
+    Reader.Read("stiffness", Out.Stiffness);
+    Reader.Read("gravity_power", Out.GravityPower);
+    Reader.Read("gravity_direction", Out.GravityDirection);
+    Reader.Read("drag_force", Out.DragForce);
+    Reader.Read("max_angle_rad", Out.MaxAngleRad);
+    Reader.Read("rigid", Out.Rigid);
+    Reader.Read("pose_pull", Out.PosePull);
+    Reader.Read("side_joints", Out.SideJointNames);
+    Out.HitRadius = NonNegativeOr(Out.HitRadius, 0.0f);
+    Out.Stiffness = NonNegativeOr(Out.Stiffness, 1.0f);
+    Out.DragForce = std::clamp(Out.DragForce, 0.0f, 1.0f);
+    Out.MaxAngleRad = NonNegativeOr(Out.MaxAngleRad, 0.0f);
+    Out.PosePull = std::clamp(Out.PosePull, 0.0f, 1.0f);
+}
+
+void ReadSpring(core::JsonObjectReader& Reader, SpringBoneSpringDescription& Out) {
+    Reader.Read("name", Out.Name);
+    Reader.Read("center_joint_name", Out.CenterJointName);
+    Reader.Read("center_joint_index", Out.CenterJointIndex);
+    if (Out.CenterJointName.empty()) {
+        Out.CenterJointIndex = -1;
+    }
+    Reader.Read("end_tail_local_offset", Out.EndTailLocalOffset);
+    Reader.Read("collider_groups", Out.ColliderGroupIndices);
+    Reader.ReadArray("joints", Out.Joints, ReadSpringJoint);
+}
+
+// Entries without a joint name are dropped; collider groups and springs keep only references to colliders and groups
+// that are kept, renumbered.
+void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& OutSet) {
+    SpringBoneSource Source;
+    Reader.ReadArray("colliders", Source.Colliders, ReadSpringCollider);
+    Reader.ReadArray("collider_groups", Source.ColliderGroups, [](core::JsonObjectReader& Group, auto& Parsed) {
+        Group.Read("name", Parsed.Name);
+        Group.Read("colliders", Parsed.ColliderIndices);
+    });
+    Reader.ReadArray("springs", Source.Springs, ReadSpring);
+    if (Reader.HasError()) {
         return;
     }
-    const auto SafeNonNegative = [](f32 Value, f32 Fallback) {
-        return (std::isfinite(Value) && Value >= 0.0f) ? Value : Fallback;
+
+    SpringBoneSetDescription Set;
+    std::vector<i32> ColliderRemap(Source.Colliders.size(), -1);
+    for (usize Index = 0; Index < Source.Colliders.size(); ++Index) {
+        if (!Source.Colliders[Index].JointName.empty()) {
+            ColliderRemap[Index] = static_cast<i32>(Set.Colliders.size());
+            Set.Colliders.push_back(std::move(Source.Colliders[Index]));
+        }
+    }
+    const auto Remap = [](const std::vector<u32>& Raw, const std::vector<i32>& Table, std::vector<u32>& Out) {
+        Out.clear();
+        for (const u32 Index : Raw) {
+            if (Index < Table.size() && Table[Index] >= 0) {
+                Out.push_back(static_cast<u32>(Table[Index]));
+            }
+        }
     };
-
-    std::vector<i32> ColliderRemap;
-    if (const auto It = Object.find("colliders"); It != Object.end() && It->is_array()) {
-        ColliderRemap.assign(It->size(), -1);
-        for (usize Index = 0; Index < It->size(); ++Index) {
-            const auto& ColorJson = (*It)[Index];
-            if (!ColorJson.is_object()) {
-                continue;
-            }
-            SpringBoneColliderDescription Collider{};
-            Collider.JointName = core::JsonStringOr(ColorJson, "joint_name");
-            if (Collider.JointName.empty()) {
-                continue;
-            }
-            Collider.JointIndex = core::JsonIntOr(ColorJson, "joint_index", -1);
-            Collider.Shape = (core::JsonStringOr(ColorJson, "shape", "sphere") == "capsule")
-                ? SpringBoneColliderShape::Capsule
-                : SpringBoneColliderShape::Sphere;
-            if (ColorJson.contains("offset")) {
-                ParseVec3Json(ColorJson["offset"], Collider.Offset);
-            }
-            Collider.Tail = Collider.Offset;
-            if (ColorJson.contains("tail")) {
-                ParseVec3Json(ColorJson["tail"], Collider.Tail);
-            }
-            Collider.Radius = SafeNonNegative(core::JsonFloatOr(ColorJson, "radius", 0.0f), 0.0f);
-            ColliderRemap[Index] = static_cast<i32>(OutSet.Colliders.size());
-            OutSet.Colliders.push_back(std::move(Collider));
+    std::vector<i32> GroupRemap(Source.ColliderGroups.size(), -1);
+    for (usize Index = 0; Index < Source.ColliderGroups.size(); ++Index) {
+        SpringBoneColliderGroupDescription Group = std::move(Source.ColliderGroups[Index]);
+        const std::vector<u32> RawColliders = std::move(Group.ColliderIndices);
+        Remap(RawColliders, ColliderRemap, Group.ColliderIndices);
+        GroupRemap[Index] = static_cast<i32>(Set.ColliderGroups.size());
+        Set.ColliderGroups.push_back(std::move(Group));
+    }
+    for (SpringBoneSpringDescription& Spring : Source.Springs) {
+        const std::vector<u32> RawGroups = std::move(Spring.ColliderGroupIndices);
+        Remap(RawGroups, GroupRemap, Spring.ColliderGroupIndices);
+        std::erase_if(Spring.Joints, [](const SpringBoneJointDescription& Joint) {
+            return Joint.JointName.empty();
+        });
+        if (!Spring.Joints.empty()) {
+            Set.Springs.push_back(std::move(Spring));
         }
     }
-
-    std::vector<i32> GroupRemap;
-    if (const auto It = Object.find("collider_groups"); It != Object.end() && It->is_array()) {
-        GroupRemap.assign(It->size(), -1);
-        for (usize Index = 0; Index < It->size(); ++Index) {
-            const auto& GroupJson = (*It)[Index];
-            if (!GroupJson.is_object()) {
-                continue;
-            }
-            SpringBoneColliderGroupDescription Group{};
-            Group.Name = core::JsonStringOr(GroupJson, "name");
-            std::vector<u32> RawIndices;
-            core::JsonAppendIndices(GroupJson, "colliders", ColliderRemap.size(), RawIndices);
-            for (const u32 Raw : RawIndices) {
-                if (ColliderRemap[Raw] >= 0) {
-                    Group.ColliderIndices.push_back(static_cast<u32>(ColliderRemap[Raw]));
-                }
-            }
-            GroupRemap[Index] = static_cast<i32>(OutSet.ColliderGroups.size());
-            OutSet.ColliderGroups.push_back(std::move(Group));
-        }
-    }
-
-    if (const auto It = Object.find("springs"); It != Object.end() && It->is_array()) {
-        for (const auto& SpringJson : *It) {
-            if (!SpringJson.is_object() || !SpringJson.contains("joints") || !SpringJson["joints"].is_array()) {
-                continue;
-            }
-            SpringBoneSpringDescription Spring{};
-            Spring.Name = core::JsonStringOr(SpringJson, "name");
-            Spring.CenterJointName = core::JsonStringOr(SpringJson, "center_joint_name");
-            Spring.CenterJointIndex =
-                Spring.CenterJointName.empty() ? -1 : core::JsonIntOr(SpringJson, "center_joint_index", -1);
-            if (SpringJson.contains("end_tail_local_offset")) {
-                ParseVec3Json(SpringJson["end_tail_local_offset"], Spring.EndTailLocalOffset);
-            }
-            std::vector<u32> RawGroups;
-            core::JsonAppendIndices(SpringJson, "collider_groups", GroupRemap.size(), RawGroups);
-            for (const u32 Raw : RawGroups) {
-                if (GroupRemap[Raw] >= 0) {
-                    Spring.ColliderGroupIndices.push_back(static_cast<u32>(GroupRemap[Raw]));
-                }
-            }
-            for (const auto& JointJson : SpringJson["joints"]) {
-                if (!JointJson.is_object()) {
-                    continue;
-                }
-                SpringBoneJointDescription Joint{};
-                Joint.JointName = core::JsonStringOr(JointJson, "joint_name");
-                if (Joint.JointName.empty()) {
-                    continue;
-                }
-                Joint.JointIndex = core::JsonIntOr(JointJson, "joint_index", -1);
-                Joint.HitRadius = SafeNonNegative(core::JsonFloatOr(JointJson, "hit_radius", 0.0f), 0.0f);
-                Joint.Stiffness = SafeNonNegative(core::JsonFloatOr(JointJson, "stiffness", 1.0f), 1.0f);
-                Joint.GravityPower = core::JsonFloatOr(JointJson, "gravity_power", 0.0f);
-                if (JointJson.contains("gravity_direction")) {
-                    ParseVec3Json(JointJson["gravity_direction"], Joint.GravityDirection);
-                }
-                Joint.DragForce = std::clamp(core::JsonFloatOr(JointJson, "drag_force", 0.5f), 0.0f, 1.0f);
-                Joint.MaxAngleRad = SafeNonNegative(core::JsonFloatOr(JointJson, "max_angle_rad", 0.0f), 0.0f);
-                Joint.Rigid = core::JsonBoolOr(JointJson, "rigid", false);
-                Joint.PosePull = std::clamp(core::JsonFloatOr(JointJson, "pose_pull", 0.0f), 0.0f, 1.0f);
-                if (!std::isfinite(Joint.PosePull)) {
-                    Joint.PosePull = 0.0f;
-                }
-                if (JointJson.contains("side_joints") && JointJson["side_joints"].is_array()) {
-                    for (const auto& SideJson : JointJson["side_joints"]) {
-                        if (SideJson.is_string()) {
-                            Joint.SideJointNames.push_back(SideJson.get<std::string>());
-                        }
-                    }
-                }
-                Spring.Joints.push_back(std::move(Joint));
-            }
-            if (!Spring.Joints.empty()) {
-                OutSet.Springs.push_back(std::move(Spring));
-            }
-        }
-    }
+    OutSet = std::move(Set);
 }
 
 }  // namespace
@@ -1241,107 +1205,87 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
 bool ParseHumanoidAvatarFromJson(
     std::string_view JsonText,
     HumanoidAvatarData& OutAvatar,
+    std::string& OutError,
     const SkeletonAssetData* OptionalSkeleton
 ) {
+    // Comments are allowed: a model's hand-written override sidecar uses the same format.
     const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
-    if (!Root.is_object()) {
-        return false;
-    }
-
+    core::JsonObjectReader Reader(Root, "avatar");
     HumanoidAvatarData Parsed{};
-    Parsed.SkeletonLogicalPath = core::JsonStringOr(Root, "skeleton_path");
-    Parsed.ReferenceHipsHeightM = std::max(0.10f, core::JsonFloatOr(Root, "reference_hips_height_m", 0.94f));
-    Parsed.TotalHeightM = std::max(0.20f, core::JsonFloatOr(Root, "total_height_m", 1.72f));
-    Parsed.NormalizedFromNegativeZ = core::JsonBoolOr(Root, "normalized_from_negative_z", false);
-
-    if (!std::isfinite(Parsed.ReferenceHipsHeightM) || !std::isfinite(Parsed.TotalHeightM)) {
-        return false;
+    u32 SchemaVersion = 1;
+    Reader.Read("schema_version", SchemaVersion);
+    if (SchemaVersion != 1) {
+        Reader.Fail("schema_version", "must be 1");
     }
+    Reader.Read("skeleton_path", Parsed.SkeletonLogicalPath);
+    Reader.Read("reference_hips_height_m", Parsed.ReferenceHipsHeightM);
+    Reader.Read("total_height_m", Parsed.TotalHeightM);
+    Reader.Read("normalized_from_negative_z", Parsed.NormalizedFromNegativeZ);
+    Parsed.ReferenceHipsHeightM = std::max(0.10f, Parsed.ReferenceHipsHeightM);
+    Parsed.TotalHeightM = std::max(0.20f, Parsed.TotalHeightM);
 
-    if (Root.contains("bones") && Root["bones"].is_object()) {
-        for (const auto& [Key, Value] : Root["bones"].items()) {
+    // "bones": VRM bone name -> {joint_index, joint_name, rotations}, or just the joint name.
+    Reader.ReadObject("bones", [&Parsed](core::JsonObjectReader& Bones) {
+        for (const std::string& Key : Bones.Keys()) {
             const HumanoidBoneId BoneId = ParseHumanoidBoneId(Key);
             if (BoneId == HumanoidBoneId::Invalid) {
-                continue;
+                Bones.Fail(Key, "is not a humanoid bone name");
+                return;
             }
             HumanoidBoneMapping& Entry = Parsed.Bones[static_cast<usize>(BoneId)];
-            if (Value.is_string()) {
-                Entry.JointName = Value.get<std::string>();
-            } else if (Value.is_object()) {
-                Entry.JointIndex = core::JsonIntOr(Value, "joint_index", -1);
-                Entry.JointName = core::JsonStringOr(Value, "joint_name");
-                if (Value.contains("bind_model_rotation")) {
-                    ParseQuatWxyzJson(Value["bind_model_rotation"], Entry.BindModelRotation);
-                }
-                if (Value.contains("tpose_model_rotation")) {
-                    ParseQuatWxyzJson(Value["tpose_model_rotation"], Entry.TPoseModelRotation);
-                } else {
-                    Entry.TPoseModelRotation = Entry.BindModelRotation;
-                }
-            }
-        }
-    }
-
-    if (Root.contains("sockets") && Root["sockets"].is_array()) {
-        for (const auto& SocketJson : Root["sockets"]) {
-            if (!SocketJson.is_object()) {
+            const nlohmann::json* Value = Bones.Find(Key);
+            if (Value != nullptr && Value->is_string()) {
+                Bones.Read(Key, Entry.JointName);
                 continue;
             }
-            BoneSocketDescription Socket{};
-            Socket.Name = core::JsonStringOr(SocketJson, "name");
-            if (Socket.Name.empty()) {
-                continue;
-            }
-            Socket.ParentBone = ParseHumanoidBoneId(core::JsonStringOr(SocketJson, "parent_bone"));
-            Socket.JointName = core::JsonStringOr(SocketJson, "joint_name");
-            Socket.JointIndex = core::JsonIntOr(SocketJson, "joint_index", -1);
-            if (SocketJson.contains("local_offset")) {
-                ParseVec3Json(SocketJson["local_offset"], Socket.LocalOffset);
-            }
-            if (SocketJson.contains("local_rotation")) {
-                ParseQuatWxyzJson(SocketJson["local_rotation"], Socket.LocalRotation);
-            }
-            if (SocketJson.contains("local_scale")) {
-                ParseVec3Json(SocketJson["local_scale"], Socket.LocalScale);
-            }
-            Parsed.Sockets.push_back(std::move(Socket));
+            Bones.ReadObject(Key, [&Entry](core::JsonObjectReader& Bone) {
+                Bone.Read("joint_index", Entry.JointIndex);
+                Bone.Read("joint_name", Entry.JointName);
+                ReadQuatWxyz(Bone, "bind_model_rotation", Entry.BindModelRotation);
+                Entry.TPoseModelRotation = Entry.BindModelRotation;
+                ReadQuatWxyz(Bone, "tpose_model_rotation", Entry.TPoseModelRotation);
+            });
         }
-    }
+    });
 
-    if (Root.contains("expressions") && Root["expressions"].is_array()) {
-        for (const auto& ExpressionJson : Root["expressions"]) {
-            if (!ExpressionJson.is_object()) {
-                continue;
-            }
-            ExpressionBindingDescription Expression{};
-            const std::string PresetString = core::JsonStringOr(ExpressionJson, "preset");
-            Expression.Preset = ParseExpressionPresetId(PresetString);
-            Expression.CustomName = PresetString;
-            Expression.IsBinary = core::JsonBoolOr(ExpressionJson, "is_binary", false);
-            if (ExpressionJson.contains("morph_binds") && ExpressionJson["morph_binds"].is_array()) {
-                for (const auto& BindJson : ExpressionJson["morph_binds"]) {
-                    if (!BindJson.is_object()) {
-                        continue;
-                    }
-                    MorphTargetBindDescription Bind{};
-                    Bind.MeshLogicalPath = core::JsonStringOr(BindJson, "mesh");
-                    Bind.MorphTargetName = core::JsonStringOr(BindJson, "morph_name");
-                    Bind.MorphTargetIndex = core::JsonIntOr(BindJson, "morph_index", -1);
-                    Bind.WeightScale = core::JsonFloatOr(BindJson, "weight_scale", 1.0f);
-                    if (!std::isfinite(Bind.WeightScale)) {
-                        Bind.WeightScale = 1.0f;
-                    }
-                    Expression.MorphBinds.push_back(std::move(Bind));
-                }
-            }
-            Parsed.Expressions.push_back(std::move(Expression));
+    Reader.ReadArray("sockets", Parsed.Sockets, [](core::JsonObjectReader& Socket, BoneSocketDescription& Out) {
+        Socket.ReadRequired("name", Out.Name);
+        std::string ParentBone;
+        Socket.Read("parent_bone", ParentBone);
+        Out.ParentBone = ParseHumanoidBoneId(ParentBone);
+        if (!ParentBone.empty() && Out.ParentBone == HumanoidBoneId::Invalid) {
+            Socket.Fail("parent_bone", "is not a humanoid bone name");
         }
-    }
+        Socket.Read("joint_name", Out.JointName);
+        Socket.Read("joint_index", Out.JointIndex);
+        Socket.Read("local_offset", Out.LocalOffset);
+        ReadQuatWxyz(Socket, "local_rotation", Out.LocalRotation);
+        Socket.Read("local_scale", Out.LocalScale);
+    });
 
-    if (const auto SpringIt = Root.find("spring_bones"); SpringIt != Root.end()) {
-        ParseSpringBonesFromJson(*SpringIt, Parsed.SpringBones);
-    }
+    Reader.ReadArray(
+        "expressions",
+        Parsed.Expressions,
+        [](core::JsonObjectReader& Expression, ExpressionBindingDescription& Out) {
+            Expression.Read("preset", Out.CustomName);
+            Out.Preset = ParseExpressionPresetId(Out.CustomName);
+            Expression.Read("is_binary", Out.IsBinary);
+            Expression.ReadArray("morph_binds", Out.MorphBinds, [](core::JsonObjectReader& Bind, auto& Parsed) {
+                Bind.Read("mesh", Parsed.MeshLogicalPath);
+                Bind.Read("morph_name", Parsed.MorphTargetName);
+                Bind.Read("morph_index", Parsed.MorphTargetIndex);
+                Bind.Read("weight_scale", Parsed.WeightScale);
+            });
+        }
+    );
 
+    Reader.ReadObject("spring_bones", [&Parsed](core::JsonObjectReader& SpringBones) {
+        ReadSpringBones(SpringBones, Parsed.SpringBones);
+    });
+
+    if (!Reader.Finish(OutError)) {
+        return false;
+    }
     if (OptionalSkeleton != nullptr) {
         Parsed.ResolveJointIndices(*OptionalSkeleton);
     }
