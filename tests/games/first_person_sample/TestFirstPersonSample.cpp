@@ -104,7 +104,7 @@ private:
 
 TEST_CASE(
     "First Person Sample: an agent fires a ball that knocks the block wall",
-    "[game_project][first_person_sample]"
+    "[first_person_sample][game_project]"
 ) {
     using namespace plana;
     SampleSession Session;
@@ -151,7 +151,7 @@ TEST_CASE(
     CHECK(LargestMoveM > 0.1);
 }
 
-TEST_CASE("First Person Sample: balls expire and the live count stays capped", "[game_project][first_person_sample]") {
+TEST_CASE("First Person Sample: balls expire and the live count stays capped", "[first_person_sample][game_project]") {
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
@@ -189,7 +189,7 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
 
 TEST_CASE(
     "First Person Sample: looking turns the camera and the walking direction",
-    "[game_project][first_person_sample]"
+    "[first_person_sample][game_project]"
 ) {
     using namespace plana;
     SampleSession Session;

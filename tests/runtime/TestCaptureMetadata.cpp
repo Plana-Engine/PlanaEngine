@@ -116,7 +116,7 @@ nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Metho
 
 }  // namespace
 
-TEST_CASE("Build info names a commit and the build configuration", "[core][capture]") {
+TEST_CASE("Build info names a commit and the build configuration", "[runtime][core][capture]") {
     const core::BuildInfo Build = core::GetBuildInfo();
     CHECK_FALSE(Build.Commit.empty());
     CHECK_FALSE(Build.Config.empty());
@@ -126,7 +126,7 @@ TEST_CASE("Build info names a commit and the build configuration", "[core][captu
     CHECK((IsHash || Build.Commit == "unknown"));
 }
 
-TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[render][capture]") {
+TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runtime][render][capture]") {
     const std::filesystem::path Path = test::MakeUniqueTemporaryPath("plana_capture_meta", ".png");
     const render::ImageRgba8 Image = MakeTestImage();
     // UTF-8 (Korean scene name) must survive: the chunk is iTXt, not Latin-1 tEXt.
@@ -157,7 +157,7 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[rend
     std::filesystem::remove(Path, Ec);
 }
 
-TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[agent][capture]") {
+TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[runtime][agent][capture]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
@@ -233,7 +233,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[a
     }
 }
 
-TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[platform][capture]") {
+TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[runtime][platform][capture]") {
     // 2x2: top row red, green; bottom row blue, white. Rows are padded to 4 bytes (2 px * 3 = 6 -> 8).
     const std::vector<u8> Rgba{
         255,

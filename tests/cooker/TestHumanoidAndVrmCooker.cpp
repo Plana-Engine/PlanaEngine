@@ -412,7 +412,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
 
 }  // namespace
 
-TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A-Pose Cooker", "[asset][cooker][vrm]") {
+TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A-Pose Cooker", "[cooker][asset][vrm]") {
     using namespace plana;
 
     STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 16);
@@ -739,7 +739,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
 // The standard humanoid (docs/ARCHITECTURE.md "표준 휴머노이드"): the one mannequin samples and tests show, the
 // animation skeleton every clip is made for, and the default character capsule sized for the mannequin. A change to
 // the mannequin, the clips, or the capsule must keep this.
-TEST_CASE("Standard mannequin matches the standard humanoid spec", "[asset][humanoid][standard-humanoid]") {
+TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][asset][humanoid][standard-humanoid]") {
     using namespace plana;
 
     core::JobSystem Jobs;
