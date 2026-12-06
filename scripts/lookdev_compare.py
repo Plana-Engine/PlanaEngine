@@ -43,16 +43,16 @@ def main():
     default_name = (
         f"compare_{labels['before']}_vs_{labels['after']}" if "before" in runs else f"sheet_{labels['after']}"
     )
-    out_dir = os.path.abspath(args.out or os.path.join(ROOT, "scratch", "lookdev", default_name))
-    os.makedirs(out_dir, exist_ok=True)
+    output_directory = os.path.abspath(args.out or os.path.join(ROOT, "scratch", "lookdev", default_name))
+    os.makedirs(output_directory, exist_ok=True)
 
     keys = []
     available = {}
     for side, (folder, manifest) in runs.items():
-        os.makedirs(os.path.join(out_dir, side), exist_ok=True)
+        os.makedirs(os.path.join(output_directory, side), exist_ok=True)
         available[side] = set()
         for image in manifest["images"]:
-            shutil.copyfile(os.path.join(folder, image["file"]), os.path.join(out_dir, side, image["file"]))
+            shutil.copyfile(os.path.join(folder, image["file"]), os.path.join(output_directory, side, image["file"]))
             key = (image["preset"], image["shot"], image["view"], image["file"])
             available[side].add(image["file"])
             if key not in keys:
@@ -78,9 +78,9 @@ def main():
         page = handle.read()
     page = page.replace("__TITLE__", html.escape(title))
     page = page.replace("__DATA__", json.dumps({"items": items, "runs": meta}).replace("</", "<\\/"))
-    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, "index.html"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(page)
-    print(f"[lookdev_compare] {len(items)} entries -> {os.path.join(out_dir, 'index.html')}")
+    print(f"[lookdev_compare] {len(items)} entries -> {os.path.join(output_directory, 'index.html')}")
 
 
 if __name__ == "__main__":

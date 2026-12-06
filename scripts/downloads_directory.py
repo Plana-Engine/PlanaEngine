@@ -8,7 +8,7 @@ import subprocess
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def downloads_dir() -> pathlib.Path:
+def downloads_directory() -> pathlib.Path:
     local = REPO_ROOT / "downloads"
     if local.is_dir():
         return local

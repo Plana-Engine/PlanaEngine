@@ -42,7 +42,7 @@ ARGS = [
 MAX_LISTED = 40
 
 
-def run_jscpd(out_dir: Path, root: Path = ROOT) -> dict | None:
+def run_jscpd(output_directory: Path, root: Path = ROOT) -> dict | None:
     """Scans `root` (the repository, or an extracted older snapshot of it; scripts/ci/quality_trend.py passes one)."""
     npx = shutil.which("npx")
     if npx is None:
@@ -50,11 +50,11 @@ def run_jscpd(out_dir: Path, root: Path = ROOT) -> dict | None:
         return None
     # An older snapshot may lack some folders (games/ is newer than engine/); jscpd stops on a missing path.
     scan_dirs = [name for name in SCAN_DIRS if (root / name).is_dir()]
-    cmd = [npx, "--yes", JSCPD, *scan_dirs, *ARGS, "--output", str(out_dir)]
-    proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
-    report = out_dir / "jscpd-report.json"
+    command = [npx, "--yes", JSCPD, *scan_dirs, *ARGS, "--output", str(output_directory)]
+    process = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    report = output_directory / "jscpd-report.json"
     if not report.is_file():
-        print(f"duplicate report: jscpd failed (exit {proc.returncode})\n{proc.stdout}\n{proc.stderr}")
+        print(f"duplicate report: jscpd failed (exit {process.returncode})\n{process.stdout}\n{process.stderr}")
         return None
     return json.loads(report.read_text(encoding="utf-8"))
 
@@ -64,7 +64,7 @@ def location(f: dict) -> str:
     return f"{f['name']}:{f['start']}"
 
 
-def build_markdown(data: dict, seconds: float) -> str:
+def build_markdown(data: dict, elapsed_sec: float) -> str:
     clones = data.get("duplicates", [])
     cross = sorted((c for c in clones if c["firstFile"]["name"] != c["secondFile"]["name"]), key=lambda c: -c["tokens"])
     same = [c for c in clones if c["firstFile"]["name"] == c["secondFile"]["name"]]
@@ -74,7 +74,7 @@ def build_markdown(data: dict, seconds: float) -> str:
         "## Duplicate code report (jscpd, report only)",
         "",
         f"{total['clones']} copied blocks ({total['percentage']:.2f}% of {total['lines']} lines) in "
-        f"{total['sources']} files, {seconds:.1f}s. Copies across files: {len(cross)}, within one file: "
+        f"{total['sources']} files, {elapsed_sec:.1f}s. Copies across files: {len(cross)}, within one file: "
         f"{len(same)}. tests/ is not scanned.",
         "",
         "Merge a block only when both copies must stay identical. This check never fails the build.",
@@ -110,17 +110,17 @@ def main() -> int:
     parser.add_argument("--summary", type=Path, help="append the Markdown report to this file")
     args = parser.parse_args()
 
-    out_dir = Path(tempfile.mkdtemp(prefix="plana-jscpd-"))
+    output_directory = Path(tempfile.mkdtemp(prefix="plana-jscpd-"))
     try:
         start = time.monotonic()
-        data = run_jscpd(out_dir)
-        seconds = time.monotonic() - start
+        data = run_jscpd(output_directory)
+        elapsed_sec = time.monotonic() - start
     finally:
-        shutil.rmtree(out_dir, ignore_errors=True)
+        shutil.rmtree(output_directory, ignore_errors=True)
     if data is None:
         return 0
 
-    text = build_markdown(data, seconds)
+    text = build_markdown(data, elapsed_sec)
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:

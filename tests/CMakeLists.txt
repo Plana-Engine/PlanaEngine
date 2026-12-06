@@ -164,8 +164,9 @@ if(Python3_Interpreter_FOUND)
     plana_add_script_test(plana_retarget_clips_test test_retarget_humanoid_clips.py)
     plana_add_script_test(plana_gait_clips_test test_author_gait_clips.py)
     plana_add_script_test(plana_quality_trend_test test_quality_trend.py)
+    plana_add_script_test(plana_python_names_test test_check_python_names.py)
 else()
-    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_encode_movie_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test and plana_quality_trend_test are not registered.")
+    message(WARNING "Python 3 not found; plana_pmx_converter_test, plana_lookdev_scripts_test, plana_clean_build_test, plana_capture_info_test, plana_encode_movie_test, plana_x_converter_test, plana_launcher_projects_test, plana_migrate_scenes_test, plana_retarget_clips_test, plana_gait_clips_test, plana_quality_trend_test and plana_python_names_test are not registered.")
 endif()
 
 # License guard (AGENTS.md rule `local-only-content`), independent of PLANA_ENFORCE_STYLE.

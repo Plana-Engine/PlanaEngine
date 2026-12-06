@@ -160,14 +160,14 @@ def remove_empty_dirs(repo_root: str) -> list[str]:
     return removed
 
 
-def collect_scratch(scratch_dir: str, output_days: float, now: float) -> list[dict]:
+def collect_scratch(scratch_directory: str, output_days: float, now: float) -> list[dict]:
     """Outputs in scratch/ older than output_days: top-level files, and the entries inside each top-level folder."""
     old: list[dict] = []
-    if not os.path.isdir(scratch_dir):
+    if not os.path.isdir(scratch_directory):
         return old
     entries: list[str] = []
-    for name in sorted(os.listdir(scratch_dir)):
-        path = os.path.join(scratch_dir, name)
+    for name in sorted(os.listdir(scratch_directory)):
+        path = os.path.join(scratch_directory, name)
         if os.path.isdir(path) and not os.path.islink(path):
             entries.extend(os.path.join(path, child) for child in sorted(os.listdir(path)))
         else:
@@ -180,10 +180,10 @@ def collect_scratch(scratch_dir: str, output_days: float, now: float) -> list[di
 
 
 def collect(
-    build_dir: str, scratch_dir: str, build_days: float, output_days: float, now: float
+    build_directory: str, scratch_directory: str, build_days: float, output_days: float, now: float
 ) -> tuple[list[dict], list[dict]]:
     """(leftovers, kept): each item has path, size and a reason."""
-    leftovers: list[dict] = collect_scratch(scratch_dir, output_days, now)
+    leftovers: list[dict] = collect_scratch(scratch_directory, output_days, now)
     kept: list[dict] = []
     trees = worktrees()
     tree_paths = {path_key(t["path"]) for t in trees}
@@ -195,10 +195,10 @@ def collect(
             leftovers.append({**item, "reason": f"worktree, {tree['reason']}"})
         else:
             kept.append({**item, "reason": f"worktree in use ({tree['branch']})"})
-    if not os.path.isdir(build_dir):
+    if not os.path.isdir(build_directory):
         return leftovers, kept
-    for name in sorted(os.listdir(build_dir)):
-        path = os.path.join(build_dir, name)
+    for name in sorted(os.listdir(build_directory)):
+        path = os.path.join(build_directory, name)
         if path_key(path) in tree_paths:
             continue
         if name in KEEP_FOLDERS:
@@ -234,9 +234,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {os.path.relpath(path, REPO_ROOT)}")
         return 0
 
-    build_dir = os.path.abspath(args.build_dir)
+    build_directory = os.path.abspath(args.build_dir)
     leftovers, kept = collect(
-        build_dir, os.path.abspath(args.scratch_dir), args.build_days, args.output_days, time.time()
+        build_directory, os.path.abspath(args.scratch_dir), args.build_days, args.output_days, time.time()
     )
     total = sum(item["size"] for item in leftovers)
     stale_trees = sum(1 for item in leftovers if item.get("worktree"))

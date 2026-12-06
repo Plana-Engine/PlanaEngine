@@ -26,14 +26,14 @@ from retarget_humanoid_clips import (
     STANDING_HIPS_NORMALIZED,
     Mannequin,
     Quat,
-    Vec,
+    Vector,
     leg_segments,
     move_ankle,
     q_axis_angle,
     q_conj,
     q_identity,
-    q_mul,
-    q_norm,
+    q_multiply,
+    q_normalize,
     q_rotate,
     q_slerp,
     v_add,
@@ -126,8 +126,8 @@ def rotations(*steps: tuple[str, float]) -> Quat:
     """Product of axis rotations, the last one applied first."""
     result = q_identity()
     for axis, angle_deg in steps:
-        result = q_mul(result, rotation(axis, angle_deg))
-    return q_norm(result)
+        result = q_multiply(result, rotation(axis, angle_deg))
+    return q_normalize(result)
 
 
 def spline(knots: list[tuple[float, float]], start_slope: float, end_slope: float, x: float) -> float:
@@ -198,7 +198,7 @@ class Walker:
 
     # -- trunk
 
-    def hips_at(self, phase: float) -> tuple[Vec, Quat]:
+    def hips_at(self, phase: float) -> tuple[Vector, Quat]:
         gait = self.gait
         bob = gait.bob_m * math.cos(2.0 * TAU * (phase - gait.highest_phase))
         sway = gait.sway_m * math.cos(TAU * (phase - 0.5 * gait.duty))
@@ -209,7 +209,7 @@ class Walker:
         )
         return [sway, self.hips_height_m + bob, 0.0], turn
 
-    def hip_joint(self, phase: float) -> Vec:
+    def hip_joint(self, phase: float) -> Vector:
         """Left hip joint (the right one is the same, half a cycle later, mirrored)."""
         hips, turn = self.hips_at(phase)
         return v_add(hips, q_rotate(turn, self.mannequin.hip_offset["left"]))
@@ -282,7 +282,7 @@ class Walker:
 
     # -- whole pose
 
-    def pose(self, phase: float) -> tuple[Vec, dict[str, Quat]]:
+    def pose(self, phase: float) -> tuple[Vector, dict[str, Quat]]:
         gait = self.gait
         hips, pelvis = self.hips_at(phase)
         world = {"hips": pelvis}
@@ -304,8 +304,8 @@ class Walker:
             world[f"{side}LowerLeg"] = rotation("x", knee - thigh)
             pitch = self.leg_angles(phase + start)[2]
             out = rotation("y", 5.0 * sign)
-            world[f"{side}Foot"] = q_mul(out, rotation("x", pitch))
-            world[f"{side}Toes"] = q_mul(out, rotation("x", self.toe_pitch(phase + start, pitch)))
+            world[f"{side}Foot"] = q_multiply(out, rotation("x", pitch))
+            world[f"{side}Toes"] = q_multiply(out, rotation("x", self.toe_pitch(phase + start, pitch)))
         pose = {bone: self.local(world, bone) for bone in HUMANOID_ORDER}
         for side, sign in (("left", 1.0), ("right", -1.0)):
             leg = leg_segments(hips, pose, self.mannequin, side)
@@ -329,16 +329,16 @@ class Walker:
         swing = gait.arm_center + gait.arm_swing * forward
         elbow = gait.elbow - gait.elbow_swing * math.cos(TAU * (phase - 0.08))
         shoulder = rotation("y", -sign * 0.12 * gait.arm_swing * forward)
-        world[f"{side}Shoulder"] = q_norm(q_mul(chest, shoulder))
+        world[f"{side}Shoulder"] = q_normalize(q_multiply(chest, shoulder))
         upper = rotations(("x", -swing), ("z", -sign * (90.0 - gait.arm_out)), ("x", gait.arm_in_turn))
-        world[f"{side}UpperArm"] = q_norm(q_mul(chest, upper))
-        world[f"{side}LowerArm"] = q_norm(q_mul(world[f"{side}UpperArm"], rotation("y", -sign * elbow)))
+        world[f"{side}UpperArm"] = q_normalize(q_multiply(chest, upper))
+        world[f"{side}LowerArm"] = q_normalize(q_multiply(world[f"{side}UpperArm"], rotation("y", -sign * elbow)))
         hand = rotation("y", -sign * (6.0 - 5.0 * math.cos(TAU * (phase - 0.14))))
-        world[f"{side}Hand"] = q_norm(q_mul(world[f"{side}LowerArm"], hand))
+        world[f"{side}Hand"] = q_normalize(q_multiply(world[f"{side}LowerArm"], hand))
 
     def local(self, world: dict[str, Quat], bone: str) -> Quat:
         parent = HUMANOID_PARENT[bone]
-        return q_norm(q_mul(q_conj(world[parent]), world[bone])) if parent else world[bone]
+        return q_normalize(q_multiply(q_conj(world[parent]), world[bone])) if parent else world[bone]
 
 
 def build_clip(gait: Gait, mannequin: Mannequin) -> dict:
@@ -367,12 +367,12 @@ def build_clip(gait: Gait, mannequin: Mannequin) -> dict:
 
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    model_dir = repo_root / "content" / "models" / "mpfb2_human"
+    model_directory = repo_root / "content" / "models" / "mpfb2_human"
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=pathlib.Path, default=model_dir / "clips")
+    parser.add_argument("--out", type=pathlib.Path, default=model_directory / "clips")
     parser.add_argument("--only", nargs="*", default=None, help="clip names to write (default: all)")
     args = parser.parse_args()
-    mannequin = Mannequin(model_dir / "mpfb2_human.glb")
+    mannequin = Mannequin(model_directory / "mpfb2_human.glb")
     for gait in GAITS:
         if args.only and gait.name not in args.only:
             continue

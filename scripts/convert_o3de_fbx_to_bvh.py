@@ -15,7 +15,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from downloads_dir import downloads_dir  # noqa: E402
+from downloads_directory import downloads_directory  # noqa: E402
 
 SKIPPED_TAKES = ("Crouching1", "OutofRange1")
 OUTPUT_FPS = 60
@@ -54,13 +54,13 @@ def convert(source: pathlib.Path, output: pathlib.Path) -> None:
 
 
 def main() -> None:
-    source_dir = downloads_dir() / "o3de_mm"
-    output_dir = source_dir / "bvh"
-    os.makedirs(output_dir, exist_ok=True)
-    for source in sorted(source_dir.glob("*.fbx")):
+    source_directory = downloads_directory() / "o3de_mm"
+    output_directory = source_directory / "bvh"
+    os.makedirs(output_directory, exist_ok=True)
+    for source in sorted(source_directory.glob("*.fbx")):
         if source.stem.startswith(SKIPPED_TAKES):
             continue
-        convert(source, output_dir / f"{source.stem}.bvh")
+        convert(source, output_directory / f"{source.stem}.bvh")
 
 
 main()

@@ -264,9 +264,11 @@ def changed_line_count(pull: dict) -> int | None:
 
 
 def load_duplicate_report():
-    spec = importlib.util.spec_from_file_location("duplicate_report", ROOT / "scripts" / "ci" / "duplicate_report.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module_specification = importlib.util.spec_from_file_location(
+        "duplicate_report", ROOT / "scripts" / "ci" / "duplicate_report.py"
+    )
+    module = importlib.util.module_from_spec(module_specification)
+    module_specification.loader.exec_module(module)
     return module
 
 

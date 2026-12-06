@@ -23,8 +23,8 @@ from retarget_humanoid_clips import (
     STANDING_HIPS_NORMALIZED,
     Mannequin,
     q_conj,
-    q_mul,
-    q_norm,
+    q_multiply,
+    q_normalize,
     q_slerp,
 )
 
@@ -105,18 +105,22 @@ def jump_pose(value: dict[str, float], lead: str) -> dict:
         role = "lead" if side == lead else "trail"
         thigh, knee, pitch = (value[f"{role}_{part}"] for part in ("thigh", "knee", "pitch"))
         spread = rotation("z", 3.0 * sign)
-        world[f"{side}UpperLeg"] = q_mul(spread, rotation("x", -thigh))
-        world[f"{side}LowerLeg"] = q_mul(spread, rotation("x", knee - thigh))
+        world[f"{side}UpperLeg"] = q_multiply(spread, rotation("x", -thigh))
+        world[f"{side}LowerLeg"] = q_multiply(spread, rotation("x", knee - thigh))
         out = rotation("y", 5.0 * sign)
-        world[f"{side}Foot"] = q_mul(out, rotation("x", pitch))
-        world[f"{side}Toes"] = q_mul(out, rotation("x", pitch))
+        world[f"{side}Foot"] = q_multiply(out, rotation("x", pitch))
+        world[f"{side}Toes"] = q_multiply(out, rotation("x", pitch))
         world[f"{side}Shoulder"] = chest
         upper = rotations(("x", -value[f"{role}_arm"]), ("z", -sign * (90.0 - value["arm_out"])), ("x", 12.0))
-        world[f"{side}UpperArm"] = q_norm(q_mul(chest, upper))
-        world[f"{side}LowerArm"] = q_norm(q_mul(world[f"{side}UpperArm"], rotation("y", -sign * value["elbow"])))
-        world[f"{side}Hand"] = q_norm(q_mul(world[f"{side}LowerArm"], rotation("y", -sign * 6.0)))
+        world[f"{side}UpperArm"] = q_normalize(q_multiply(chest, upper))
+        world[f"{side}LowerArm"] = q_normalize(
+            q_multiply(world[f"{side}UpperArm"], rotation("y", -sign * value["elbow"]))
+        )
+        world[f"{side}Hand"] = q_normalize(q_multiply(world[f"{side}LowerArm"], rotation("y", -sign * 6.0)))
     return {
-        bone: q_norm(q_mul(q_conj(world[HUMANOID_PARENT[bone]]), world[bone])) if HUMANOID_PARENT[bone] else world[bone]
+        bone: q_normalize(q_multiply(q_conj(world[HUMANOID_PARENT[bone]]), world[bone]))
+        if HUMANOID_PARENT[bone]
+        else world[bone]
         for bone in HUMANOID_ORDER
     }
 
@@ -130,11 +134,11 @@ def build_clips(mannequin: Mannequin) -> list[dict]:
 
 
 def main() -> None:
-    model_dir = pathlib.Path(__file__).resolve().parent.parent / "content" / "models" / "mpfb2_human"
+    model_directory = pathlib.Path(__file__).resolve().parent.parent / "content" / "models" / "mpfb2_human"
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=pathlib.Path, default=model_dir / "clips")
+    parser.add_argument("--out", type=pathlib.Path, default=model_directory / "clips")
     args = parser.parse_args()
-    for clip in build_clips(Mannequin(model_dir / "mpfb2_human.glb")):
+    for clip in build_clips(Mannequin(model_directory / "mpfb2_human.glb")):
         text = json.dumps(clip, separators=(",", ":")) + "\n"
         (args.out / f"{clip['name']}.json.gz").write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
         print(f"[jump] {clip['name']}: {len(clip['frames'])} frames")
