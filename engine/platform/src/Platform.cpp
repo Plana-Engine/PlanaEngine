@@ -271,7 +271,7 @@ struct Platform::ImplState {
                     ActiveGamepadId = Pads[Index];
                     const char* GamepadName = SDL_GetGamepadName(Opened);
                     PLANA_LOG_INFO(
-                        "Platform",
+                        Platform,
                         "Connected SDL3 Gamepad '{}'",
                         GamepadName != nullptr ? GamepadName : "Gamepad"
                     );
@@ -326,16 +326,16 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Impl->Width = Config.Window.Width;
         Impl->Height = Config.Window.Height;
         Impl->Initialized = true;
-        PLANA_LOG_INFO("Platform", "Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
+        PLANA_LOG_INFO(Platform, "Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
         return true;
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    PLANA_LOG_ERROR("Platform", "Window mode requested, but binary was built with PLANA_HEADLESS_ONLY=ON");
+    PLANA_LOG_ERROR(Platform, "Window mode requested, but binary was built with PLANA_HEADLESS_ONLY=ON");
     return false;
 #else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-        PLANA_LOG_ERROR("Platform", "SDL_Init failed: {}", SDL_GetError());
+        PLANA_LOG_ERROR(Platform, "SDL_Init failed: {}", SDL_GetError());
         return false;
     }
     Impl->SdlInitialized = true;
@@ -366,7 +366,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Flags
     );
     if (Impl->SdlWindow == nullptr) {
-        PLANA_LOG_ERROR("Platform", "SDL_CreateWindow failed: {}", SDL_GetError());
+        PLANA_LOG_ERROR(Platform, "SDL_CreateWindow failed: {}", SDL_GetError());
         Impl->CloseActiveGamepad();
         if (Impl->SdlGamepadInitialized) {
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
@@ -390,7 +390,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     }
     Impl->Initialized = true;
 
-    PLANA_LOG_INFO("Platform", "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
+    PLANA_LOG_INFO(Platform, "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
     return true;
 #endif
 }
@@ -692,7 +692,7 @@ bool Platform::CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> R
     const size_t MimeCount = Image->Png.empty() ? 1U : 2U;
     ClipboardImage* Owned = Image.release();
     if (!SDL_SetClipboardData(ProvideClipboardImage, ReleaseClipboardImage, Owned, MimeTypes.data(), MimeCount)) {
-        PLANA_LOG_WARN("Platform", "Clipboard image copy failed: {}", SDL_GetError());
+        PLANA_LOG_WARN(Platform, "Clipboard image copy failed: {}", SDL_GetError());
         return false;
     }
     return true;

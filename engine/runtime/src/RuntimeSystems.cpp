@@ -36,7 +36,7 @@ bool Runtime::RegisterEngineSystems() {
     const auto Add = [&](world::SystemDescription Description) {
         std::string Error;
         if (!Self->Systems.AddSystem(std::move(Description), Error)) {
-            PLANA_LOG_ERROR("Runtime", "Engine system registration failed: {}", Error);
+            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Error);
             AllAdded = false;
         }
     };
@@ -368,14 +368,14 @@ bool Runtime::RegisterEngineSystems() {
             Module->GetProjectName().empty() ? Module->GetName() : Module->GetProjectName();
         gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", ProjectName));
         if (!Module->OnRegisterSystems(Registrar, ModuleError)) {
-            PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
+            PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
             AllAdded = false;
         }
     }
 
     std::string BuildError;
     if (!AllAdded || !Self->Systems.Build(BuildError)) {
-        PLANA_LOG_ERROR("Runtime", "Engine system schedule is invalid: {}", BuildError);
+        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: {}", BuildError);
         return false;
     }
     return true;

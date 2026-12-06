@@ -40,7 +40,7 @@ std::string CheckAssetKey(std::string_view Key) {
         std::scoped_lock Lock(WarnedMutex);
         if (Warned.size() < 256u && Warned.emplace(Key).second) {
             PLANA_LOG_ERROR(
-                "AssetManager",
+                Asset,
                 "Asset key '{}' does not name its content root; write it as 'engine://models/<model>/...' "
                 "or 'game://...' (python scripts/migrate_scenes.py converts old scenes)",
                 Key
@@ -606,7 +606,7 @@ bool ParseSkeletonContainerFromVfs(
                 OutSkeleton.MmdRig,
                 RigError
             )) {
-            PLANA_LOG_ERROR("AssetManager", "Skeleton '{}': {}", LogicalKey, RigError);
+            PLANA_LOG_ERROR(Asset, "Skeleton '{}': {}", LogicalKey, RigError);
             return false;
         }
     }
@@ -906,7 +906,7 @@ struct AssetManager::ImplState {
             } else {
                 FailedLoads.fetch_add(1, std::memory_order_relaxed);
                 PLANA_LOG_WARN(
-                    "AssetManager",
+                    Asset,
                     "Failed to load {} '{}' (cooked='{}')",
                     KindName,
                     JobContext->Key,
@@ -1045,13 +1045,13 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
 
     const nlohmann::json Root = nlohmann::json::parse(RawText, nullptr, false, true);
     if (!Root.is_object()) {
-        PLANA_LOG_WARN("AssetManager", "Malformed asset manifest '{}'", ManifestLogicalPath);
+        PLANA_LOG_WARN(Asset, "Malformed asset manifest '{}'", ManifestLogicalPath);
         return false;
     }
 
     if (Root.value("schema_version", 0u) != AssetManifestSchemaVersion) {
         PLANA_LOG_ERROR(
-            "AssetManager",
+            Asset,
             "Asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
             ManifestLogicalPath,
             Root.value("schema_version", 0u),

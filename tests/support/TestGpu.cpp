@@ -50,7 +50,12 @@ public:
             CapturedLog& Target = GetCapturedLog();
             std::scoped_lock Lock(Target.Mutex);
             Target.Lines.push_back(
-                std::format("[{}][{}] {}", core::Logger::LevelToString(Record.Level), Record.Category, Record.Message)
+                std::format(
+                    "[{}][{}] {}",
+                    core::Logger::LevelToString(Record.Level),
+                    core::Logger::CategoryToString(Record.Category),
+                    Record.Message
+                )
             );
             if (Target.Lines.size() > MaxCapturedLogLines) {
                 Target.Lines.pop_front();

@@ -6,11 +6,18 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::cli {
+
+// One --log-level value: "debug" sets every category, "Physics=debug" one category.
+struct LogLevelOverride {
+    std::optional<core::LogCategory> Category;
+    core::LogLevel Level = core::LogLevel::Info;
+};
 
 struct CliOptions {
     std::string InstanceName = "plana-0";
@@ -24,6 +31,8 @@ struct CliOptions {
     std::string CaptureDirectory;
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
+    // --log-level values in command-line order (later ones win).
+    std::vector<LogLevelOverride> LogLevels;
 
     u64 Frames = 1;
     bool FramesExplicit = false;

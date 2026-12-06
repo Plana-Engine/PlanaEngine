@@ -138,7 +138,7 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         std::cout << Report.dump(2) << "\n";
     } else {
         PLANA_LOG_INFO(
-            "Cooker",
+            Cooker,
             "Cooked texture '{}' -> {} ({}x{}{})",
             Image.LogicalKey,
             Image.CookedRelativePath,
@@ -201,7 +201,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             std::cout << Report.dump(2) << "\n";
         } else {
             PLANA_LOG_INFO(
-                "Cooker",
+                Cooker,
                 "Cooked audio '{}' -> {} ({} frames, {} ch{})",
                 Audio.LogicalKey,
                 Audio.CookedRelativePath,
@@ -253,7 +253,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             std::cout << Report.dump(2) << "\n";
         } else {
             PLANA_LOG_INFO(
-                "Cooker",
+                Cooker,
                 "Cooked motion '{}' -> {} ({:.2f} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched "
                 "morphs{})",
                 Motion.LogicalKey,
@@ -349,7 +349,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         std::cout << Report.dump(2) << "\n";
     } else {
         PLANA_LOG_INFO(
-            "Cooker",
+            Cooker,
             "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
             "skeletons, {} animations ({} cached)",
             GltfFiles.size(),

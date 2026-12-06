@@ -84,7 +84,7 @@ bool SystemScheduler::AddSystem(SystemDescription Description, std::string& OutE
 
 bool SystemScheduler::RemoveSystem(std::string_view Name) {
     if (Running) {
-        PLANA_LOG_ERROR("World", "Cannot remove system '{}' while a stage is running", Name);
+        PLANA_LOG_ERROR(World, "Cannot remove system '{}' while a stage is running", Name);
         return false;
     }
     const auto Found = std::ranges::find_if(Systems, [&](const SystemEntry& Entry) {
@@ -100,7 +100,7 @@ bool SystemScheduler::RemoveSystem(std::string_view Name) {
 
 usize SystemScheduler::RemoveSystemsWithPrefix(std::string_view Prefix) {
     if (Running) {
-        PLANA_LOG_ERROR("World", "Cannot remove systems '{}*' while a stage is running", Prefix);
+        PLANA_LOG_ERROR(World, "Cannot remove systems '{}*' while a stage is running", Prefix);
         return 0;
     }
     const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
@@ -154,7 +154,7 @@ bool SystemScheduler::Build(std::string& OutError) {
         LastBuildError = OutError;
         StageOrder.clear();
         Dirty = true;
-        PLANA_LOG_ERROR("World", "System schedule build failed: {}", LastBuildError);
+        PLANA_LOG_ERROR(World, "System schedule build failed: {}", LastBuildError);
         return false;
     };
 
@@ -330,7 +330,7 @@ void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAcce
         if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
             return;
         }
-        PLANA_LOG_WARN("World", "System '{}': {} {}", Entry.Description.Name, Item, Why);
+        PLANA_LOG_WARN(World, "System '{}': {} {}", Entry.Description.Name, Item, Why);
         Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Item), std::move(Item));
     };
     for (std::string& Name : Recorder.GetTouchedNames()) {

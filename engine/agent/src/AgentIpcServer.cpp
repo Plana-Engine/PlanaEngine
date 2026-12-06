@@ -333,7 +333,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     }
 
     if (!AcquireSocketSubsystem()) {
-        PLANA_LOG_ERROR("AgentIPC", "Failed to initialize OS socket subsystem");
+        PLANA_LOG_ERROR(Agent, "Failed to initialize OS socket subsystem");
         return false;
     }
     Impl->SocketSubsystemAcquired = true;
@@ -345,7 +345,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     if (Impl->ListenSocket == InvalidNativeSocket) {
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR("AgentIPC", "socket() creation failed");
+        PLANA_LOG_ERROR(Agent, "socket() creation failed");
         return false;
     }
 
@@ -365,7 +365,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR("AgentIPC", "Failed to bind 127.0.0.1:{}", RequestedPort);
+        PLANA_LOG_ERROR(Agent, "Failed to bind 127.0.0.1:{}", RequestedPort);
         return false;
     }
 
@@ -394,7 +394,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             ShutdownAndCloseSocket(Impl->ListenSocket);
             ReleaseSocketSubsystem();
             Impl->SocketSubsystemAcquired = false;
-            PLANA_LOG_ERROR("AgentIPC", "Failed to write agent token file '{}'", TokenPath.string());
+            PLANA_LOG_ERROR(Agent, "Failed to write agent token file '{}'", TokenPath.string());
             return false;
         }
         Impl->TokenFilePath = TokenPath;
@@ -404,7 +404,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         ShutdownAndCloseSocket(Impl->ListenSocket);
         ReleaseSocketSubsystem();
         Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR("AgentIPC", "listen() failed on 127.0.0.1:{}", Impl->BoundPort);
+        PLANA_LOG_ERROR(Agent, "listen() failed on 127.0.0.1:{}", Impl->BoundPort);
         return false;
     }
 
@@ -419,7 +419,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         Impl->AcceptLoop();
     });
     PLANA_LOG_INFO(
-        "AgentIPC",
+        Agent,
         "Listening on 127.0.0.1:{} (instance='{}')",
         Impl->BoundPort,
         Impl->OwnerRuntime.GetConfig().InstanceName

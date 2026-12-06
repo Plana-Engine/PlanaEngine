@@ -84,7 +84,7 @@ void Runtime::CheckSceneGameModuleRequirement() {
     const bool Mismatch = !Required.empty() && Required != Active;
     if (Mismatch && !Self->SceneGameModuleMismatch) {
         PLANA_LOG_WARN(
-            "Runtime",
+            Runtime,
             "Scene '{}' requires game module '{}' but {}; its game-rule interactions are inactive. "
             "Launch the game executable that provides '{}' (see its plana_project.json).",
             Self->ActiveWorld.GetSceneName(),
@@ -247,7 +247,7 @@ void Runtime::WatchShaderSources() {
             "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         (void)Self->ShaderWatcher.WatchFile(Logical, Source.string());
     }
-    PLANA_LOG_INFO("HotReload", "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
+    PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
 }
 
 u32 Runtime::PollShaderHotReload() {
@@ -263,7 +263,7 @@ u32 Runtime::PollShaderHotReload() {
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
     if (!Result.Success) {
         PLANA_LOG_WARN(
-            "HotReload",
+            Runtime,
             "Shader reload after '{}' failed; previous shaders kept:\n{}",
             Events.front().LogicalPath,
             Result.Diagnostics
@@ -271,7 +271,7 @@ u32 Runtime::PollShaderHotReload() {
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    PLANA_LOG_INFO("HotReload", "Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    PLANA_LOG_INFO(Runtime, "Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
     return 1;
 }
 
@@ -294,7 +294,7 @@ u32 Runtime::PollHotReload() {
     for (const platform::WatchedFileEvent& Event : Events) {
         const nlohmann::json Parsed = nlohmann::json::parse(Event.Content, nullptr, false, true);
         if (Parsed.is_discarded()) {
-            PLANA_LOG_WARN("HotReload", "Ignored malformed JSON in '{}'", Event.LogicalPath);
+            PLANA_LOG_WARN(Runtime, "Ignored malformed JSON in '{}'", Event.LogicalPath);
             continue;
         }
 
@@ -313,32 +313,32 @@ u32 Runtime::PollHotReload() {
                 Self->LastLoadedSceneText = Event.Content;
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
+                PLANA_LOG_INFO(Runtime, "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
                 CheckSceneGameModuleRequirement();
             } else {
-                PLANA_LOG_WARN("HotReload", "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(Runtime, "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
             if (Self->Tuning.LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
+                PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
-                PLANA_LOG_WARN("HotReload", "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(Runtime, "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
         } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
             if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
+                PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
             if (Self->Particles.GetEffects().LoadFromJson(Event.LogicalPath, Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded particle effect '{}'", Event.LogicalPath);
+                PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN("HotReload", "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
@@ -347,9 +347,9 @@ u32 Runtime::PollHotReload() {
             if (Domain->LoadFromJsonFunction(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO("HotReload", "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
+                PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN("HotReload", "Tuning '{}' reload failed: {}", Domain->Name, Error);
+                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Error);
             }
         }
     }

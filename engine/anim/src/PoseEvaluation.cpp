@@ -513,7 +513,7 @@ void ReportMissingGraphProfile(
     }
     State.ReportedMissingProfile = Animator.AnimationGraphProfile;
     PLANA_LOG_WARN(
-        "Animation",
+        Animation,
         "Entity {}:{} asks for animation graph profile '{}', which is not loaded; {}",
         Entity.Index,
         Entity.Generation,
