@@ -322,7 +322,7 @@
         "hips_velocity_weight": 1.0,
         "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150.0,
-        "min_cost_improvement": 1.0,
+        "min_cost_improvement": 4.0,
         "predict_from_intent": true,
         "root_follow_half_life_sec": 0.3,
         "root_pull_ratio": 0.25,

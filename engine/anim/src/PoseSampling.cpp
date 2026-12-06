@@ -99,6 +99,47 @@ void AccumulateMorphWeight(
     );
 }
 
+namespace {
+
+// Linear keys spaced like captured motion (20 to 45 per second, motion capture is often 30) are sampled on a
+// Catmull-Rom curve through the neighbouring keys: straight lines between them change velocity at every key, which
+// shows as a fine shake at 60 Hz. Denser keys are already smooth; sparser keys are hand-set poses that a curve would
+// overshoot.
+constexpr f32 MinCurveKeySpacingSec = 1.0f / 45.0f;
+constexpr f32 MaxCurveKeySpacingSec = 1.0f / 20.0f;
+
+core::Vec3 CatmullRom(const core::Vec3& P0, const core::Vec3& P1, const core::Vec3& P2, const core::Vec3& P3, f32 T) {
+    const f32 T2 = T * T;
+    const f32 T3 = T2 * T;
+    return 0.5f *
+        ((2.0f * P1) + ((P2 - P0) * T) + ((2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T2) +
+         ((-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T3));
+}
+
+core::Quat CatmullRom(core::Quat P0, const core::Quat& P1, core::Quat P2, core::Quat P3, f32 T) {
+    if (glm::dot(P0, P1) < 0.0f) {
+        P0 = -P0;
+    }
+    if (glm::dot(P2, P1) < 0.0f) {
+        P2 = -P2;
+    }
+    if (glm::dot(P3, P2) < 0.0f) {
+        P3 = -P3;
+    }
+    const core::Vec4 A{P0.x, P0.y, P0.z, P0.w};
+    const core::Vec4 B{P1.x, P1.y, P1.z, P1.w};
+    const core::Vec4 C{P2.x, P2.y, P2.z, P2.w};
+    const core::Vec4 D{P3.x, P3.y, P3.z, P3.w};
+    const f32 T2 = T * T;
+    const f32 T3 = T2 * T;
+    const core::Vec4 R = 0.5f *
+        ((2.0f * B) + ((C - A) * T) + ((2.0f * A - 5.0f * B + 4.0f * C - D) * T2) +
+         ((-A + 3.0f * B - 3.0f * C + D) * T3));
+    return core::SafeNormalizeQuat(core::Quat{R.w, R.x, R.y, R.z});
+}
+
+}  // namespace
+
 void SampleAnimationClip(
     const asset::SkeletonAssetData& Skeleton,
     const asset::AnimationAssetData& Clip,
@@ -132,17 +173,42 @@ void SampleAnimationClip(
         JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
         const u32 ValueBase0 = Ch.FirstValueIndex + Frame0 * Stride;
         const u32 ValueBase1 = Ch.FirstValueIndex + Frame1 * Stride;
+        const f32 KeySpacingSec = Times[Frame1] - Times[Frame0];
+        const bool Smooth = Ch.Interpolation == asset::AnimationInterpolation::Linear && Frame1 > Frame0 &&
+            KeySpacingSec > MinCurveKeySpacingSec && KeySpacingSec <= MaxCurveKeySpacingSec;
+        const u32 ValueBaseBefore = Ch.FirstValueIndex + (Frame0 > 0u ? Frame0 - 1u : Frame0) * Stride;
+        const u32 ValueBaseAfter = Ch.FirstValueIndex + std::min(Frame1 + 1u, Ch.SampleCount - 1u) * Stride;
 
         switch (Ch.TargetProperty) {
             case asset::AnimationTargetProperty::Translation: {
                 const core::Vec3 V0 = ReadVec3At(Clip.KeyframeValues, ValueBase0);
                 const core::Vec3 V1 = ReadVec3At(Clip.KeyframeValues, ValueBase1);
+                if (Smooth) {
+                    TargetJoint.Translation = CatmullRom(
+                        ReadVec3At(Clip.KeyframeValues, ValueBaseBefore),
+                        V0,
+                        V1,
+                        ReadVec3At(Clip.KeyframeValues, ValueBaseAfter),
+                        Alpha
+                    );
+                    break;
+                }
                 TargetJoint.Translation = glm::mix(V0, V1, Alpha);
                 break;
             }
             case asset::AnimationTargetProperty::Rotation: {
                 const core::Quat Q0 = ReadQuatAt(Clip.KeyframeValues, ValueBase0);
                 const core::Quat Q1 = ReadQuatAt(Clip.KeyframeValues, ValueBase1);
+                if (Smooth) {
+                    TargetJoint.Rotation = CatmullRom(
+                        ReadQuatAt(Clip.KeyframeValues, ValueBaseBefore),
+                        Q0,
+                        Q1,
+                        ReadQuatAt(Clip.KeyframeValues, ValueBaseAfter),
+                        Alpha
+                    );
+                    break;
+                }
                 TargetJoint.Rotation = core::SlerpShortest(Q0, Q1, Alpha);
                 break;
             }
