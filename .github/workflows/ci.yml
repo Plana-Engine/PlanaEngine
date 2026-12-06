@@ -6,6 +6,10 @@ on:
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the full run.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Merge queue: GitHub tests each queued pull request merged on top of main and the pull requests ahead of it,
+  # and merges only if this run passes. Two pull requests that pass alone but break main together fail here.
+  merge_group:
+    types: [checks_requested]
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
   # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
@@ -21,13 +25,15 @@ permissions:
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
+# A merge queue entry has its own temporary branch (gh-readonly-queue/main/pr-...), so github.ref gives each entry its
+# own group; the queue itself cancels the runs of entries it removes.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides whether the C++ matrix must build. Only pull requests that touch nothing but docs/ and *.md files
-  # skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
+  # Decides whether the C++ matrix must build. Only pull requests and merge queue entries that touch nothing but
+  # docs/ and *.md files skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
   # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
   # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
   changes:
@@ -58,7 +64,7 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -68,17 +74,20 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A merge queue entry is compared with main as it was when the entry was made (merge_group.base_sha), so
+          # the diff holds this pull request and every pull request queued ahead of it.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           code=true
           # Review movies (tests tagged [review_movie], ARCHITECTURE 3.6 Offline Movie Output) take minutes on
           # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
+          # Merge queue entries skip them: the pull request run already rendered them for review.
           review_movies=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             review_movies=true
           fi
-          if [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
             if changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
               echo "Changed files:"
               echo "$changed"
@@ -87,7 +96,7 @@ jobs:
                 code=false
               fi
               motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
-              if echo "$changed" | grep -Eq "$motion_paths"; then
+              if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
             else
@@ -276,6 +285,8 @@ jobs:
   mutation:
     name: Mutation (changed lines)
     needs: changes
+    # Pull requests and main pushes only: merge queue entries skip it (a skipped job reports success), because the
+    # pull request run already mutated the same changed lines.
     if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
