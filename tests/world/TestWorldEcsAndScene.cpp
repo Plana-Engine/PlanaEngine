@@ -111,6 +111,18 @@ TEST_CASE("EachDeterministic on a const World visits the same entities and locks
     CHECK_FALSE(ReadOnlyWorld.IsIterating());
     CHECK(ReadOnlyVisits == WithBoth);
     CHECK(ReadOnlyVisits == MutableVisits);
+
+    // A component type this world never registered has no pool: nothing is visited.
+    REQUIRE(ReadOnlyWorld.FindPool<plana::physics::RagdollComponent>() == nullptr);
+    plana::u32 VisitsWithoutPool = 0;
+    ReadOnlyWorld.EachDeterministic<plana::world::TransformComponent, plana::physics::RagdollComponent>(
+        [&](plana::world::EntityId /*Entity*/,
+            const plana::world::TransformComponent& /*Transform*/,
+            const plana::physics::RagdollComponent& /*Ragdoll*/) {
+            ++VisitsWithoutPool;
+        }
+    );
+    CHECK(VisitsWithoutPool == 0u);
 }
 
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {

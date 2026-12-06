@@ -673,7 +673,7 @@ nlohmann::json World::Inspect() const {
     };
 }
 
-std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> Pools) {
+std::vector<EntityId> World::CollectIterationCandidates(std::span<const IComponentPool* const> Pools) const {
     const bool AnyMissing = std::ranges::any_of(Pools, [](const IComponentPool* Pool) {
         return Pool == nullptr;
     });
@@ -683,9 +683,10 @@ std::vector<EntityId> World::CollectIterationCandidates(std::span<const ICompone
     std::vector<EntityId> Candidates;
     Candidates.reserve(Pools.front()->Size());
     for (const EntityId Entity : Pools.front()->GetDenseEntities()) {
-        const bool HasAll = std::ranges::all_of(Pools.subspan(1), [Entity](const IComponentPool* Pool) {
-            return Pool->Contains(Entity);
-        });
+        const bool HasAll =
+            IsAlive(Entity) && std::ranges::all_of(Pools.subspan(1), [Entity](const IComponentPool* Pool) {
+                return Pool->Contains(Entity);
+            });
         if (HasAll) {
             Candidates.push_back(Entity);
         }

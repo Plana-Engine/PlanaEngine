@@ -452,39 +452,31 @@ private:
             },
             RestPools
         );
-        const std::vector<EntityId> Candidates = CollectIterationCandidates(AllPools);
+        const std::vector<EntityId> Candidates = Owner.CollectIterationCandidates(AllPools);
         if (Candidates.empty()) {
             return;
         }
         const IterationGuard Guard(Owner, AllPools);
         for (const EntityId Entity : Candidates) {
             // One TryGet per pool: the pointers found here are the ones passed to Function.
-            auto* FirstComponent = Owner.IsAlive(Entity) ? LeadPool->TryGet(Entity) : nullptr;
-            const auto RestComponents = std::apply(
+            std::apply(
                 [&](auto*... Pool) {
-                    return std::make_tuple(Pool->TryGet(Entity)...);
+                    CallWithComponents(Function, Entity, LeadPool->TryGet(Entity), Pool->TryGet(Entity)...);
                 },
                 RestPools
             );
-            const bool RestFound = std::apply(
-                [](const auto*... Component) {
-                    return ((Component != nullptr) && ...);
-                },
-                RestComponents
-            );
-            if (FirstComponent != nullptr && RestFound) {
-                std::apply(
-                    [&](auto*... Component) {
-                        Function(Entity, *FirstComponent, *Component...);
-                    },
-                    RestComponents
-                );
-            }
         }
     }
 
-    // Sorted EntityIds that hold a component in every pool; empty when a pool is missing. Pools[0] leads.
-    [[nodiscard]] static std::vector<EntityId> CollectIterationCandidates(std::span<const IComponentPool* const> Pools);
+    template <typename FunctionType, typename... ComponentTypes>
+    static void CallWithComponents(FunctionType& Function, EntityId Entity, ComponentTypes*... Components) {
+        if (((Components != nullptr) && ...)) {
+            Function(Entity, *Components...);
+        }
+    }
+
+    // Sorted live EntityIds that hold a component in every pool; empty when a pool is missing. Pools[0] leads.
+    [[nodiscard]] std::vector<EntityId> CollectIterationCandidates(std::span<const IComponentPool* const> Pools) const;
 
     // Locks the world and Pools against structural changes for one EachDeterministic call.
     class IterationGuard final {
