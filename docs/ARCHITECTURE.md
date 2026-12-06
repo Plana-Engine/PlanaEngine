@@ -159,6 +159,7 @@ flowchart TD
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스). M0에서는 안전하게 검증된 Mutex 보호 Work-Stealing + `JobCounter`로 시작하고, 프로파일링 병목 시 내부 큐만 Lock-Free로 무중단 교체합니다. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
 - **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다. 정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.
+- **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값(`bool` + `OutError`, `nullptr`, `std::optional`)으로 알립니다. `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: nlohmann::json 접근, 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`). 잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다. JSON은 가능하면 `json::parse(Text, nullptr, false)`와 타입 확인으로 예외 없이 읽습니다. 허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPosition64`) 타입 분리.
 
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
