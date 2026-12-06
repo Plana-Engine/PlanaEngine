@@ -67,7 +67,7 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
     Entry.Sequence = NextSequence;
     NextSequence += 1u;
     Entries.push_back(std::move(Entry));
-    while (Entries.size() > Capacity) {
+    while (Capacity < Entries.size()) {
         Entries.pop_front();
     }
 }
