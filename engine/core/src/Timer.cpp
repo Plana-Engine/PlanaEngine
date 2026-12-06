@@ -48,8 +48,8 @@ FixedStepResult FixedTimestepStepper::Advance(f64 FrameDeltaSec) noexcept {
     }
 
     u32 Ticks = 0;
-    while (AccumulatorSec + 1e-12 >= StepSec && Ticks < MaxTicksPerFrame) {
-        AccumulatorSec -= StepSec;
+    while (StepSec <= AccumulatorSec + 1e-12 && Ticks < MaxTicksPerFrame) {
+        AccumulatorSec = AccumulatorSec - StepSec;
         if (AccumulatorSec < 0.0) {
             AccumulatorSec = 0.0;
         }

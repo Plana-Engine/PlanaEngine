@@ -212,6 +212,7 @@ def run(build_directory: Path, base: str) -> int:
         "--mutation-score-threshold",
         str(MIN_SCORE_PERCENT),
         "--no-test-output",
+        "--ide-reporter-show-killed",
         # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
         # tests hang still times out, at a few times the plain run.
         "--timeout",
