@@ -77,6 +77,11 @@ TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or n
     CHECK(core::JsonFloatOr(nlohmann::json{{"big", 1e300}}, "big", 7.0f) == Approx(7.0f));
     CHECK(core::JsonIntOr(Object, "count", -1) == 3);
     CHECK(core::JsonIntOr(Object, "weight", -1) == -1);
+    CHECK(core::JsonIntOr(nlohmann::json{{"big", 4294967296LL}}, "big", 7) == 7);
+    CHECK(core::JsonIntOr(nlohmann::json{{"big", 2147483648ULL}}, "big", 7) == 7);
+    CHECK(core::JsonIntOr(nlohmann::json{{"big", 18446744073709551615ULL}}, "big", 7) == 7);
+    CHECK(core::JsonIntOr(nlohmann::json{{"small", -2147483649LL}}, "small", 7) == 7);
+    CHECK(core::JsonIntOr(nlohmann::json{{"edge", -2147483648LL}}, "edge", 7) == std::numeric_limits<i32>::min());
     CHECK(core::JsonBoolOr(Object, "flag", false));
     CHECK_FALSE(core::JsonBoolOr(Object, "count", false));
     CHECK(core::JsonFloatOr(nlohmann::json::array({1, 2}), "weight", 4.0f) == Approx(4.0f));

@@ -465,4 +465,20 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
     CHECK(Long->TargetJointIndex == 4u);
 }
 
+TEST_CASE("VMD cooker skips malformed rig entries instead of throwing", "[cooker][anim]") {
+    nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+    Gltf["nodes"][1]["translation"] = {"x", 0.64, 0.0};
+    Gltf["nodes"][2]["name"] = 12;
+    nlohmann::json& Morphs = Gltf["extras"]["mmd"]["morphs"];
+    Morphs[0]["target"] = -1;
+    Morphs[2]["target_weights"] = {{"0abc", 0.25}, {"-1", 0.3}, {"", 0.1}, {"2", "heavy"}, {"1", 0.5}};
+    Morphs.push_back({{"name_sjis", 7}, {"target", 0}});
+
+    cooker::VmdBakeResult Baked;
+    REQUIRE_NOTHROW(Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump()));
+    INFO(Baked.ErrorMessage);
+    REQUIRE(Baked.Success);
+    CHECK(FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center") != nullptr);
+}
+
 #endif

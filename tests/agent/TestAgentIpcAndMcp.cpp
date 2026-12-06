@@ -22,6 +22,7 @@
 #include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -229,6 +230,37 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(HdrOutput.str().find("Content-Length:") != std::string::npos);
 
     EngineRuntime.Shutdown();
+}
+
+TEST_CASE("JSON-RPC Content-Length headers match any letter case and refuse trailing junk", "[agent][ipc][mcp]") {
+    using plana::agent::ContentLengthHeader;
+    using plana::agent::ParseContentLengthHeader;
+
+    CHECK(plana::agent::IsJsonRpcFramingHeader("Content-Length: 10"));
+    CHECK(plana::agent::IsJsonRpcFramingHeader("CONTENT-LENGTH: 10"));
+    CHECK(plana::agent::IsJsonRpcFramingHeader("content-Type: application/json"));
+    CHECK_FALSE(plana::agent::IsJsonRpcFramingHeader(R"({"jsonrpc":"2.0"})"));
+    CHECK_FALSE(plana::agent::IsJsonRpcFramingHeader("Content-Len"));
+
+    plana::usize Length = 0;
+    CHECK(ParseContentLengthHeader("Content-Length: 10", Length) == ContentLengthHeader::Valid);
+    CHECK(Length == 10u);
+    CHECK(ParseContentLengthHeader("cOnTeNt-LeNgTh:\t42 ", Length) == ContentLengthHeader::Valid);
+    CHECK(Length == 42u);
+    CHECK(ParseContentLengthHeader("Content-Type: text/plain", Length) == ContentLengthHeader::NotContentLength);
+    Length = 7;
+    for (const std::string_view Bad :
+         {"Content-Length: 10abc",
+          "Content-Length: -1",
+          "Content-Length:",
+          "Content-Length: 1 0",
+          "Content-Length: 99999999999999999999999",
+          "Content-Length: 67108865"}) {
+        INFO(Bad);
+        CHECK(ParseContentLengthHeader(Bad, Length) == ContentLengthHeader::Invalid);
+    }
+    CHECK(Length == 7u);
+    CHECK(ParseContentLengthHeader("Content-Length: 67108864", Length) == ContentLengthHeader::Valid);
 }
 
 TEST_CASE(

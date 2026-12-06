@@ -1,7 +1,6 @@
 #include "plana/agent/AgentIpcServer.h"
 
 #include <atomic>
-#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -19,6 +18,8 @@
 #include "SocketSubsystem.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/JsonRpcFraming.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 
@@ -91,35 +92,32 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
         return false;
     }
 
-    if (Buffer.starts_with("Content-Length:") || Buffer.starts_with("content-length:") ||
-        Buffer.starts_with("Content-Type:") || Buffer.starts_with("content-type:")) {
+    if (IsJsonRpcFramingHeader(Buffer)) {
         const usize HeaderEnd = Buffer.find("\r\n\r\n");
         if (HeaderEnd == std::string::npos) {
             return false;
         }
-        const std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
-        usize LengthKeyPosition = HeaderBlock.find("Content-Length:");
-        if (LengthKeyPosition == std::string_view::npos) {
-            LengthKeyPosition = HeaderBlock.find("content-length:");
-        }
-        if (LengthKeyPosition == std::string_view::npos) {
-            Buffer.erase(0, HeaderEnd + 4);
-            return false;
-        }
-        const usize ColonPosition = HeaderBlock.find(':', LengthKeyPosition);
-        std::string_view LengthText = HeaderBlock.substr(ColonPosition + 1);
-        while (!LengthText.empty() && (LengthText.front() == ' ' || LengthText.front() == '\t')) {
-            LengthText.remove_prefix(1);
-        }
-        const usize CrPosition = LengthText.find_first_of("\r\n");
-        if (CrPosition != std::string_view::npos) {
-            LengthText = LengthText.substr(0, CrPosition);
-        }
-
-        constexpr usize MaxFrameBytes = 64ULL * 1024ULL * 1024ULL;
+        // Every header line is checked: a frame without exactly one well-formed Content-Length is dropped.
+        std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
         usize ContentLength = 0;
-        const auto [Ptr, Ec] = std::from_chars(LengthText.data(), LengthText.data() + LengthText.size(), ContentLength);
-        if (Ec != std::errc{} || ContentLength > MaxFrameBytes) {
+        usize ContentLengthCount = 0;
+        bool HeadersValid = true;
+        while (HeadersValid && !HeaderBlock.empty()) {
+            const usize LineEnd = HeaderBlock.find("\r\n");
+            const std::string_view Line = HeaderBlock.substr(0, LineEnd);
+            HeaderBlock = (LineEnd == std::string_view::npos) ? std::string_view{} : HeaderBlock.substr(LineEnd + 2);
+            switch (ParseContentLengthHeader(Line, ContentLength)) {
+                case ContentLengthHeader::NotContentLength:
+                    break;
+                case ContentLengthHeader::Valid:
+                    ++ContentLengthCount;
+                    break;
+                case ContentLengthHeader::Invalid:
+                    HeadersValid = false;
+                    break;
+            }
+        }
+        if (!HeadersValid || ContentLengthCount != 1) {
             Buffer.erase(0, HeaderEnd + 4);
             return false;
         }
@@ -152,12 +150,11 @@ bool ExtractNextFramedMessage(std::string& Buffer, std::string& OutPayload, bool
 constexpr int RpcAuthError = -32001;
 
 std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
-    return nlohmann::json{
+    return core::ToCompactJsonText({
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"error", {{"code", RpcAuthError}, {"message", Message}}},
-    }
-        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    });
 }
 
 enum class AuthOutcome : u8 {
@@ -186,13 +183,11 @@ AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view Expected
         OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
         return AuthOutcome::Rejected;
     }
-    OutResponse =
-        nlohmann::json{
-            {"jsonrpc", "2.0"},
-            {"id", Id},
-            {"result", {{"authenticated", true}}},
-        }
-            .dump();
+    OutResponse = core::ToCompactJsonText({
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"result", {{"authenticated", true}}},
+    });
     return AuthOutcome::Accepted;
 }
 
@@ -607,12 +602,11 @@ u32 AgentIpcServer::ProcessPendingRequests() {
             Item->ResponsePromise.set_value(std::move(Response));
         } catch (const std::exception& Ex) {
             Item->ResponsePromise.set_value(
-                nlohmann::json{
+                core::ToCompactJsonText({
                     {"jsonrpc", "2.0"},
                     {"id", nullptr},
                     {"error", {{"code", RpcInternalError}, {"message", Ex.what()}}},
-                }
-                    .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)
+                })
             );
         } catch (...) {
             Item->ResponsePromise.set_value(
