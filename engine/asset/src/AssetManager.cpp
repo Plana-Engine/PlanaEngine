@@ -1324,7 +1324,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         HumanoidAvatarData Parsed{};
         std::string ParseError;
         if (!ParseHumanoidAvatarFromJson(JsonText, Parsed, ParseError, ReadySkeleton.get())) {
-            PLANA_LOG_WARN("AssetManager", "Humanoid avatar '{}': {}", VfsPath, ParseError);
+            PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParseError);
             continue;
         }
         {

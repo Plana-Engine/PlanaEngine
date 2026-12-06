@@ -651,12 +651,7 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                 OverrideAvatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
                 return OverrideAvatar;
             }
-            PLANA_LOG_WARN(
-                "Cooker",
-                "Sidecar avatar '{}' ignored: {}",
-                OptionalSidecarAvatarJson.string(),
-                SidecarError
-            );
+            PLANA_LOG_WARN(Cooker, "Sidecar avatar '{}' ignored: {}", OptionalSidecarAvatarJson.string(), SidecarError);
         }
     }
 
