@@ -83,3 +83,36 @@ CustomChecks:
       - BindName: Default
         Message: "switch over an engine enum has a 'default:'; list every enumerator instead so a new one is a compile error (or use core::EnumName for names)"
         Level: Warning
+  # custom-json-throwing-access (AGENTS.md rule `exception-boundary`): engine, tool and game code reads JSON only through
+  # core/JsonRead.h (JsonAs*, JsonFind, JsonElement, Json*Or) or core::JsonObjectReader, which check the type first.
+  # Banned on nlohmann::json because they throw or assert on a wrong type, a missing key or bad UTF-8: get, get_ref,
+  # get_to, at, value, front, back, implicit conversions, operator[] on a const json, parse without
+  # allow_exceptions = false, and dump (use core::ToCompactJsonText / core::ToCanonicalJsonText). Writing with
+  # operator[] on a mutable json and get_ptr stay allowed. Tests are not checked.
+  - Name: json-throwing-access
+    Query: |
+      match expr(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
+          # Files not converted yet; each conversion pull request removes its names.
+          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|HumanoidTypes|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneCooker|SpringBoneSolver|TuningDomainRegistry|VmdCooker)[.](cpp|h)$")),
+          anyOf(
+              cxxMemberCallExpr(callee(cxxMethodDecl(
+                  ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")),
+                  hasAnyName("get", "get_ref", "get_to", "at", "value", "front", "back", "dump")
+              ))),
+              cxxMemberCallExpr(callee(cxxConversionDecl(ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))))),
+              cxxOperatorCallExpr(
+                  hasOverloadedOperatorName("[]"),
+                  callee(cxxMethodDecl(isConst(), ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))))
+              ),
+              callExpr(
+                  callee(cxxMethodDecl(hasName("parse"), ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")))),
+                  unless(hasArgument(2, ignoringImplicit(cxxBoolLiteral(equals(false)))))
+              )
+          )
+      ).bind("Access")
+    Diagnostic:
+      - BindName: Access
+        Message: "this nlohmann::json call throws or asserts on bad input; read with core::JsonAs*/JsonFind/JsonElement/Json*Or (core/JsonRead.h), parse with allow_exceptions = false, write text with core::ToCompactJsonText (AGENTS.md rule `exception-boundary`)"
+        Level: Warning

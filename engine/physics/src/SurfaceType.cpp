@@ -8,6 +8,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JsonRead.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::physics {
@@ -211,7 +212,7 @@ bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::str
     SurfaceMaterialTable Staged;
     for (const auto& [Key, Value] : RootJson.items()) {
         if (Key == "schema_version") {
-            if (!Value.is_number_integer() || Value.get<i64>() != 1) {
+            if (core::JsonAsI64(Value) != 1) {
                 OutError = "physics surfaces schema_version must be 1";
                 return false;
             }

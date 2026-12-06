@@ -1,7 +1,10 @@
 #include "JsonSchemaCheck.h"
 
 #include <format>
+#include <optional>
 
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/JsonRead.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -39,18 +42,20 @@ namespace {
     std::string_view Path,
     std::string& OutError
 ) {
-    if (AllowedTypes.is_string()) {
-        if (MatchesTypeName(Value, AllowedTypes.get_ref<const std::string&>())) {
+    if (const std::string* TypeName = core::JsonAsString(AllowedTypes)) {
+        if (MatchesTypeName(Value, *TypeName)) {
             return true;
         }
     } else if (AllowedTypes.is_array()) {
         for (const nlohmann::json& Option : AllowedTypes) {
-            if (Option.is_string() && MatchesTypeName(Value, Option.get_ref<const std::string&>())) {
+            if (const std::string* OptionName = core::JsonAsString(Option);
+                OptionName != nullptr && MatchesTypeName(Value, *OptionName)) {
                 return true;
             }
         }
     }
-    OutError = std::format("{} must be of type {} (got {})", Path, AllowedTypes.dump(), Value.type_name());
+    OutError =
+        std::format("{} must be of type {} (got {})", Path, core::ToCompactJsonText(AllowedTypes), Value.type_name());
     return false;
 }
 
@@ -76,8 +81,8 @@ namespace {
 
     if (const auto RequiredIt = Schema.find("required"); RequiredIt != Schema.end() && RequiredIt->is_array()) {
         for (const nlohmann::json& RequiredKey : *RequiredIt) {
-            if (RequiredKey.is_string() && !Value.contains(RequiredKey.get_ref<const std::string&>())) {
-                OutError = std::format("{} is missing required '{}'", Path, RequiredKey.get<std::string>());
+            if (const std::string* Key = core::JsonAsString(RequiredKey); Key != nullptr && !Value.contains(*Key)) {
+                OutError = std::format("{} is missing required '{}'", Path, *Key);
                 return false;
             }
         }
@@ -91,7 +96,7 @@ namespace {
             }
             continue;
         }
-        if (AdditionalIt == Schema.end() || (AdditionalIt->is_boolean() && AdditionalIt->get<bool>())) {
+        if (AdditionalIt == Schema.end() || core::JsonAsBool(*AdditionalIt) == true) {
             continue;
         }
         if (AdditionalIt->is_object()) {
@@ -112,20 +117,25 @@ namespace {
     std::string_view Path,
     std::string& OutError
 ) {
-    if (const auto MinIt = Schema.find("minItems"); MinIt != Schema.end() && Value.size() < MinIt->get<usize>()) {
-        OutError = std::format("{} needs at least {} items (got {})", Path, MinIt->get<usize>(), Value.size());
+    const nlohmann::json* MinItems = core::JsonFind(Schema, "minItems");
+    if (const std::optional<u64> Min = MinItems != nullptr ? core::JsonAsU64(*MinItems) : std::nullopt;
+        Min && Value.size() < *Min) {
+        OutError = std::format("{} needs at least {} items (got {})", Path, *Min, Value.size());
         return false;
     }
-    if (const auto MaxIt = Schema.find("maxItems"); MaxIt != Schema.end() && Value.size() > MaxIt->get<usize>()) {
-        OutError = std::format("{} allows at most {} items (got {})", Path, MaxIt->get<usize>(), Value.size());
+    const nlohmann::json* MaxItems = core::JsonFind(Schema, "maxItems");
+    if (const std::optional<u64> Max = MaxItems != nullptr ? core::JsonAsU64(*MaxItems) : std::nullopt;
+        Max && Value.size() > *Max) {
+        OutError = std::format("{} allows at most {} items (got {})", Path, *Max, Value.size());
         return false;
     }
     const auto ItemsIt = Schema.find("items");
     if (ItemsIt == Schema.end() || !ItemsIt->is_object()) {
         return true;
     }
-    for (usize Index = 0; Index < Value.size(); ++Index) {
-        if (!CheckJsonAgainstSchema(Value[Index], *ItemsIt, std::format("{}[{}]", Path, Index), OutError)) {
+    usize Index = 0;
+    for (const nlohmann::json& Item : Value) {
+        if (!CheckJsonAgainstSchema(Item, *ItemsIt, std::format("{}[{}]", Path, Index++), OutError)) {
             return false;
         }
     }
@@ -138,13 +148,21 @@ namespace {
     std::string_view Path,
     std::string& OutError
 ) {
-    const f64 Number = Value.get<f64>();
-    if (const auto MinIt = Schema.find("minimum"); MinIt != Schema.end() && Number < MinIt->get<f64>()) {
-        OutError = std::format("{} must be >= {} (got {})", Path, MinIt->dump(), Value.dump());
+    const std::optional<f64> Number = core::JsonAsF64(Value);
+    if (!Number) {
+        OutError = std::format("{} must be a finite number", Path);
         return false;
     }
-    if (const auto MaxIt = Schema.find("maximum"); MaxIt != Schema.end() && Number > MaxIt->get<f64>()) {
-        OutError = std::format("{} must be <= {} (got {})", Path, MaxIt->dump(), Value.dump());
+    const nlohmann::json* MinimumJson = core::JsonFind(Schema, "minimum");
+    if (const std::optional<f64> Minimum = MinimumJson != nullptr ? core::JsonAsF64(*MinimumJson) : std::nullopt;
+        Minimum && *Number < *Minimum) {
+        OutError = std::format("{} must be >= {} (got {})", Path, *Minimum, *Number);
+        return false;
+    }
+    const nlohmann::json* MaximumJson = core::JsonFind(Schema, "maximum");
+    if (const std::optional<f64> Maximum = MaximumJson != nullptr ? core::JsonAsF64(*MaximumJson) : std::nullopt;
+        Maximum && *Number > *Maximum) {
+        OutError = std::format("{} must be <= {} (got {})", Path, *Maximum, *Number);
         return false;
     }
     return true;
@@ -170,7 +188,12 @@ bool CheckJsonAgainstSchema(
             Found = Found || Option == Value;
         }
         if (!Found) {
-            OutError = std::format("{} must be one of {} (got {})", Path, EnumIt->dump(), Value.dump());
+            OutError = std::format(
+                "{} must be one of {} (got {})",
+                Path,
+                core::ToCompactJsonText(*EnumIt),
+                core::ToCompactJsonText(Value)
+            );
             return false;
         }
     }

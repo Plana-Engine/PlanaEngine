@@ -1,28 +1,14 @@
 #include "plana/core/JsonObjectReader.h"
 
 #include <algorithm>
-#include <cmath>
+#include <array>
 #include <format>
-#include <limits>
+#include <optional>
 #include <utility>
 
+#include "plana/core/JsonRead.h"
+
 namespace plana::core {
-
-namespace {
-
-[[nodiscard]] bool ReadFiniteFloat(const nlohmann::json& Value, f32& OutValue) {
-    if (!Value.is_number()) {
-        return false;
-    }
-    const f64 Wide = Value.get<f64>();
-    if (!std::isfinite(Wide) || std::abs(Wide) > static_cast<f64>(std::numeric_limits<f32>::max())) {
-        return false;
-    }
-    OutValue = static_cast<f32>(Wide);
-    return true;
-}
-
-}  // namespace
 
 JsonObjectReader::JsonObjectReader(const nlohmann::json& InObject, std::string InPath)
     : Object(InObject)
@@ -57,86 +43,96 @@ std::string JsonObjectReader::ChildPath(std::string_view Key) const {
 
 void JsonObjectReader::Read(std::string_view Key, bool& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!Value->is_boolean()) {
+        const std::optional<bool> Parsed = JsonAsBool(*Value);
+        if (!Parsed) {
             Fail(Key, "must be true or false");
             return;
         }
-        InOutValue = Value->get<bool>();
+        InOutValue = *Parsed;
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, f32& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!ReadFiniteFloat(*Value, InOutValue)) {
+        const std::optional<f32> Parsed = JsonAsF32(*Value);
+        if (!Parsed) {
             Fail(Key, "must be a finite number");
+            return;
         }
+        InOutValue = *Parsed;
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, i64& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!Value->is_number_integer()) {
+        const std::optional<i64> Parsed = JsonAsI64(*Value);
+        if (!Parsed) {
             Fail(Key, "must be an integer");
             return;
         }
-        InOutValue = Value->get<i64>();
+        InOutValue = *Parsed;
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, u32& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!Value->is_number_integer() || Value->get<i64>() < 0 ||
-            Value->get<i64>() > static_cast<i64>(std::numeric_limits<u32>::max())) {
+        const std::optional<u32> Parsed = JsonAsU32(*Value);
+        if (!Parsed) {
             Fail(Key, "must be an integer from 0 to 4294967295");
             return;
         }
-        InOutValue = static_cast<u32>(Value->get<i64>());
+        InOutValue = *Parsed;
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, std::string& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!Value->is_string()) {
+        const std::string* Parsed = JsonAsString(*Value);
+        if (Parsed == nullptr) {
             Fail(Key, "must be a string");
             return;
         }
-        InOutValue = Value->get<std::string>();
+        InOutValue = *Parsed;
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, std::vector<std::string>& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        if (!Value->is_array() || !std::ranges::all_of(*Value, [](const nlohmann::json& Item) {
-                return Item.is_string();
-            })) {
+        std::vector<std::string> Parsed;
+        const bool AllStrings = Value->is_array() && std::ranges::all_of(*Value, [&Parsed](const nlohmann::json& Item) {
+                                    const std::string* Text = JsonAsString(Item);
+                                    if (Text != nullptr) {
+                                        Parsed.push_back(*Text);
+                                    }
+                                    return Text != nullptr;
+                                });
+        if (!AllStrings) {
             Fail(Key, "must be an array of strings");
             return;
         }
-        InOutValue = Value->get<std::vector<std::string>>();
+        InOutValue = std::move(Parsed);
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, Vec2& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        Vec2 Parsed{};
-        if (!Value->is_array() || Value->size() != 2u || !ReadFiniteFloat((*Value)[0], Parsed.x) ||
-            !ReadFiniteFloat((*Value)[1], Parsed.y)) {
+        std::array<f32, 2> Parsed{};
+        if (!JsonAsFloats(*Value, Parsed)) {
             Fail(Key, "must be an array of 2 finite numbers");
             return;
         }
-        InOutValue = Parsed;
+        InOutValue = Vec2{Parsed[0], Parsed[1]};
     }
 }
 
 void JsonObjectReader::Read(std::string_view Key, Vec3& InOutValue) {
     if (const nlohmann::json* Value = Take(Key)) {
-        Vec3 Parsed{};
-        if (!Value->is_array() || Value->size() != 3u || !ReadFiniteFloat((*Value)[0], Parsed.x) ||
-            !ReadFiniteFloat((*Value)[1], Parsed.y) || !ReadFiniteFloat((*Value)[2], Parsed.z)) {
+        std::array<f32, 3> Parsed{};
+        if (!JsonAsFloats(*Value, Parsed)) {
             Fail(Key, "must be an array of 3 finite numbers");
             return;
         }
-        InOutValue = Parsed;
+        InOutValue = Vec3{Parsed[0], Parsed[1], Parsed[2]};
     }
 }
 
