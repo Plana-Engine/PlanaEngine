@@ -278,7 +278,8 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
-    // Particles last: game systems of this tick have queued their bursts and every emitter transform is final.
+    // Particles last: game systems of this tick have sent their play and burst requests and every emitter transform is
+    // final.
     Add(world::SystemDescription{
         .Name = "world.particles",
         .Stage = world::SystemStage::Animation,

@@ -12,6 +12,7 @@
 #include <tuple>
 #include <typeindex>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Reflection.h"
@@ -367,6 +368,26 @@ public:
         return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
     }
 
+    // --- Requests ---
+    // One-shot commands game code sends to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an
+    // effect once, burst an emitter. The consuming engine system takes them in the same fixed tick, so the queue of a
+    // type is empty between ticks. Lasting state (an emitter that keeps emitting) is a component field instead.
+    // Clear() drops pending requests; resources stay.
+    template <std::movable RequestType>
+    void SendRequest(RequestType Request) {
+        GetRequestQueue<RequestType>().Pending.push_back(std::move(Request));
+    }
+
+    // Every pending request of this type in the order sent; the queue is empty afterwards.
+    template <std::movable RequestType>
+    [[nodiscard]] std::vector<RequestType> TakeRequests() {
+        const auto Found = RequestQueues.find(std::type_index(typeid(RequestType)));
+        if (Found == RequestQueues.end()) {
+            return {};
+        }
+        return std::exchange(static_cast<RequestQueue<RequestType>&>(*Found->second).Pending, {});
+    }
+
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
     }
@@ -543,6 +564,28 @@ private:
     std::unordered_map<std::string, usize> PoolsByName;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+
+    struct IRequestQueue {
+        virtual ~IRequestQueue() = default;
+        virtual void Clear() noexcept = 0;
+    };
+    template <typename RequestType>
+    struct RequestQueue final : IRequestQueue {
+        std::vector<RequestType> Pending;
+        void Clear() noexcept override {
+            Pending.clear();
+        }
+    };
+    template <typename RequestType>
+    RequestQueue<RequestType>& GetRequestQueue() {
+        std::unique_ptr<IRequestQueue>& Queue = RequestQueues[std::type_index(typeid(RequestType))];
+        if (Queue == nullptr) {
+            Queue = std::make_unique<RequestQueue<RequestType>>();
+        }
+        return static_cast<RequestQueue<RequestType>&>(*Queue);
+    }
+    // See SendRequest.
+    std::unordered_map<std::type_index, std::unique_ptr<IRequestQueue>> RequestQueues;
 
     struct LifecycleHookEntry {
         LifecycleHookId Id = 0;
