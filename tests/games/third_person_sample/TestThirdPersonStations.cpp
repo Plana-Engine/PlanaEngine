@@ -105,7 +105,7 @@ void CheckAnkleOnGround(
 
 TEST_CASE(
     "Third Person Sample: the 0.3 and 0.45 m ledges are walked onto, the 0.6 m one blocks",
-    "[game_project][third_person_sample]"
+    "[third_person_sample][game_project]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -131,7 +131,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: standing with the capsule over a ledge edge slides off instead of hanging in the air",
-    "[game_project][third_person_sample]"
+    "[third_person_sample][game_project]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -171,7 +171,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: walking off the drop platforms lands with a hips drop",
-    "[game_project][third_person_sample]"
+    "[third_person_sample][game_project]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -210,7 +210,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: the 50 degree slope cannot be walked up and is slid down",
-    "[game_project][third_person_sample]"
+    "[third_person_sample][game_project]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -238,7 +238,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: the player crosses the uneven ground and stands on it with both feet",
-    "[game_project][third_person_sample][ik]"
+    "[third_person_sample][game_project][ik]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -275,7 +275,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: movement station frames for review",
-    "[game_project][third_person_sample][render][gpu]"
+    "[third_person_sample][game_project][render][gpu]"
 ) {
     if (!test::IsTestImageDirectorySet()) {
         SKIP("Review frames are rendered only when PLANA_TEST_IMAGE_DIR collects them");
