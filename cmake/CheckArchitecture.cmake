@@ -2,7 +2,8 @@
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
-# (rule `vulkan-in-rhi`), plus the function-size ratchet, reflected field names and milestone labels in code.
+# (rule `vulkan-in-rhi`), log categories matching the module folder, plus the function-size ratchet, reflected field
+# names and milestone labels in code.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -177,6 +178,63 @@ if(GAME_CODE_ERRORS)
         "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
         "3.5; use GameStepInfo for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state, "
         "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
+endif()
+
+# Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> logs as that module's
+# core::LogCategory, tools/<tool> as that tool's. games/* use PLANA_GAME_LOG_* (checked above). tests/* are not
+# checked: they log as Test but also log other categories to test per-category levels.
+# Catches a log call copied from another module together with its category.
+set(LOG_CATEGORY_BY_FOLDER
+    "engine/core:Core"
+    "engine/platform:Platform"
+    "engine/rhi:Rhi"
+    "engine/render:Render"
+    "engine/asset:Asset"
+    "engine/audio:Audio"
+    "engine/physics:Physics"
+    "engine/anim:Animation"
+    "engine/world:World"
+    "engine/gameplay:Gameplay"
+    "engine/runtime:Runtime"
+    "engine/agent:Agent"
+    "tools/cli:Cli"
+    "tools/cooker:Cooker"
+    "tools/devtools:DevTools"
+)
+set(LOG_CATEGORY_ERRORS "")
+foreach(LOG_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH LOG_RELATIVE "${SOURCE_ROOT}" "${LOG_PATH}")
+    # The macro definitions themselves take a parameter named Category.
+    if(LOG_RELATIVE MATCHES "^engine/core/include/plana/core/Log\\.h$|^engine/gameplay/include/plana/gameplay/GameLog\\.h$")
+        continue()
+    endif()
+    set(EXPECTED_CATEGORY "")
+    foreach(LOG_ENTRY IN LISTS LOG_CATEGORY_BY_FOLDER)
+        string(REPLACE ":" ";" LOG_PAIR "${LOG_ENTRY}")
+        list(GET LOG_PAIR 0 LOG_FOLDER)
+        list(GET LOG_PAIR 1 LOG_CATEGORY)
+        if(LOG_RELATIVE MATCHES "^${LOG_FOLDER}/")
+            set(EXPECTED_CATEGORY "${LOG_CATEGORY}")
+        endif()
+    endforeach()
+    if(EXPECTED_CATEGORY STREQUAL "")
+        continue()
+    endif()
+    file(READ "${LOG_PATH}" LOG_TEXT)
+    string(REGEX MATCHALL "PLANA_LOG_(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\\([ \t\r\n]*[A-Za-z0-9_]+" LOG_CALLS "${LOG_TEXT}")
+    foreach(LOG_CALL IN LISTS LOG_CALLS)
+        string(REGEX REPLACE "^.*[( \t\r\n]([A-Za-z0-9_]+)$" "\\1" USED_CATEGORY "${LOG_CALL}")
+        if(NOT USED_CATEGORY STREQUAL EXPECTED_CATEGORY)
+            list(APPEND LOG_CATEGORY_ERRORS "  - ${LOG_RELATIVE}: ${USED_CATEGORY} (expected ${EXPECTED_CATEGORY})")
+        endif()
+    endforeach()
+endforeach()
+if(LOG_CATEGORY_ERRORS)
+    list(REMOVE_DUPLICATES LOG_CATEGORY_ERRORS)
+    string(JOIN "\n" LOG_CATEGORY_TEXT ${LOG_CATEGORY_ERRORS})
+    message(FATAL_ERROR
+        "Log calls use another module's category (ARCHITECTURE.md 3.1, Log: the category is the module the file "
+        "lives in):\n${LOG_CATEGORY_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare

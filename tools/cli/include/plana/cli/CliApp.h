@@ -14,7 +14,7 @@
 namespace plana::cli {
 
 // One --log-level value: "debug" sets every category, "Physics=debug" one category.
-struct LogLevelSetting {
+struct LogLevelOverride {
     std::optional<core::LogCategory> Category;
     core::LogLevel Level = core::LogLevel::Info;
 };
@@ -32,7 +32,7 @@ struct CliOptions {
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
     // --log-level values in command-line order (later ones win).
-    std::vector<LogLevelSetting> LogLevels;
+    std::vector<LogLevelOverride> LogLevels;
 
     u64 Frames = 1;
     bool FramesExplicit = false;

@@ -140,14 +140,14 @@ int RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
 }
 
 // Parses one --log-level value: "<level>" or "<Category>=<level>" (Category = a LogCategory name such as Physics).
-bool ParseLogLevelSetting(std::string_view Value, LogLevelSetting& OutSetting, std::string& OutError) {
+bool ParseLogLevelOverride(std::string_view Value, LogLevelOverride& OutOverride, std::string& OutError) {
     const usize Equals = Value.find('=');
     const std::string_view LevelName = Equals == std::string_view::npos ? Value : Value.substr(Equals + 1);
-    OutSetting.Category.reset();
+    OutOverride.Category.reset();
     if (Equals != std::string_view::npos) {
         const std::string_view CategoryName = Value.substr(0, Equals);
-        OutSetting.Category = core::EnumFromName<core::LogCategory>(CategoryName);
-        if (!OutSetting.Category.has_value()) {
+        OutOverride.Category = core::EnumFromName<core::LogCategory>(CategoryName);
+        if (!OutOverride.Category.has_value()) {
             std::string Names;
             for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
                 Names += Names.empty() ? "" : ", ";
@@ -157,7 +157,7 @@ bool ParseLogLevelSetting(std::string_view Value, LogLevelSetting& OutSetting, s
             return false;
         }
     }
-    if (!core::TryParseLogLevel(LevelName, OutSetting.Level)) {
+    if (!core::TryParseLogLevel(LevelName, OutOverride.Level)) {
         OutError =
             std::format("Unknown log level '{}' in --log-level (trace, debug, info, warn, error, fatal)", LevelName);
         return false;
@@ -277,12 +277,12 @@ ParseResult ParseArgs(std::span<const std::string_view> Args) {
             if (!Result.Ok) {
                 return Result;
             }
-            LogLevelSetting Setting;
-            if (!ParseLogLevelSetting(Value, Setting, Result.ErrorMessage)) {
+            LogLevelOverride LevelOverride;
+            if (!ParseLogLevelOverride(Value, LevelOverride, Result.ErrorMessage)) {
                 Result.Ok = false;
                 return Result;
             }
-            Result.Options.LogLevels.push_back(Setting);
+            Result.Options.LogLevels.push_back(LevelOverride);
         } else if (Arg == "--instance") {
             const auto Value = RequireValue(Arg);
             if (!Result.Ok) {
@@ -584,11 +584,11 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         std::cout << GetUsageText();
         return 0;
     }
-    for (const LogLevelSetting& Setting : Parsed.Options.LogLevels) {
-        if (Setting.Category.has_value()) {
-            core::Logger::SetMinLevel(*Setting.Category, Setting.Level);
+    for (const LogLevelOverride& LevelOverride : Parsed.Options.LogLevels) {
+        if (LevelOverride.Category.has_value()) {
+            core::Logger::SetMinLevel(*LevelOverride.Category, LevelOverride.Level);
         } else {
-            core::Logger::SetMinLevel(Setting.Level);
+            core::Logger::SetMinLevel(LevelOverride.Level);
         }
     }
 
