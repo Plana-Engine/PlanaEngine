@@ -5,6 +5,7 @@
 #include <format>
 
 #include "ProcessSpawn.h"
+#include "plana/core/Types.h"
 
 #if defined(_WIN32)
 #include <Windows.h>

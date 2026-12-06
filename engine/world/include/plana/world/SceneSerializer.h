@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Types.h"
+
 namespace plana::platform {
 class VirtualFileSystem;
 }

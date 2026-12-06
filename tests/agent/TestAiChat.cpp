@@ -18,6 +18,7 @@
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
+#include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 
 // tests/CMakeLists.txt passes the built fake agent's path; the fallback only serves tools that parse this file alone.

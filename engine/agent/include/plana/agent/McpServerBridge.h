@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/Types.h"
 
 namespace plana::agent {
 

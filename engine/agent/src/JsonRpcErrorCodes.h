@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plana/core/Types.h"
+
 namespace plana::agent {
 
 // JSON-RPC 2.0 error codes used by the agent server and the MCP bridge.

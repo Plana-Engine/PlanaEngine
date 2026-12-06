@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Types.h"
 #include "plana/platform/Process.h"
 
 namespace plana::agent {

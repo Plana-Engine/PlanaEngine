@@ -11,6 +11,7 @@
 #include <string>
 #include <system_error>
 
+#include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 

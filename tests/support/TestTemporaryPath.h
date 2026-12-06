@@ -9,6 +9,8 @@
 #include <string_view>
 #include <system_error>
 
+#include "plana/core/Types.h"
+
 namespace plana::test {
 
 // Random token generated once per test process, so parallel `plana_tests` runs (several git worktrees on one
