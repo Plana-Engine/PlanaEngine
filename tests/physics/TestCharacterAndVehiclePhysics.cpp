@@ -11,6 +11,7 @@
 
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
@@ -34,14 +35,8 @@ namespace {
 constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = InstanceName;
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(InstanceName);
     Config.InitialScenePath = std::string(ScenePath);
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     return Config;
 }

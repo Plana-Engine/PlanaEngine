@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
@@ -37,15 +38,7 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-timeline-test";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
-    Config.EnableHotReload = false;
-    return Config;
+    return plana::test::MakeHeadlessConfig("plana-timeline-test");
 }
 
 constexpr const char* ClipPath = "engine://test_timeline/stage_clip";

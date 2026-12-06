@@ -15,6 +15,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "TestSimulationFingerprint.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -79,17 +80,10 @@ struct ShuffleCase {
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-system-order-shuffle";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
+    runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-system-order-shuffle");
     Config.InitialScenePath = std::string(ScenePath);
-    Config.FixedTimestepSec = 1.0 / 60.0;
     Config.RandomSeed = 0x504C414E415F5348ULL;
-    Config.DeterministicClock = true;
     Config.WorkerThreads = 4;
-    Config.EnableHotReload = false;
     Config.GameModule = Module;
     return Config;
 }

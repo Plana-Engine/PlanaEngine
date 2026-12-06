@@ -11,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -35,16 +36,10 @@ using namespace plana;
 constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(bool Graphics) {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-stage-timeline";
-    Config.Mode = runtime::RuntimeMode::Headless;
+    runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-stage-timeline");
     Config.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
     Config.EnableGpuValidation = Graphics;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = StageScene;
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
-    Config.EnableHotReload = false;
     Config.Window.Width = 320;
     Config.Window.Height = 240;
     return Config;
