@@ -40,6 +40,16 @@ enum class ParticleBlendMode : u8 {
     AlphaBlend = 1,
 };
 
+// How an emitter's particles are drawn (`render.type`).
+enum class ParticleRendererType : u8 {
+    // Each particle is a camera-facing quad (textured, flipbook, rotated or stretched along its motion).
+    Sprite = 0,
+    // The emitter's particles, in spawn order, are the points of one strip facing the camera (trails, swooshes,
+    // streamers): its width at each point is the particle's size, its color the particle's color, and a texture
+    // runs along it from the newest point (u = 0) to the oldest (u = 1) by life fraction.
+    Ribbon = 1,
+};
+
 enum class ParticleLighting : u8 {
     // Shows only the color (and emitted light): sparks, glows, most stylized effects.
     Unlit = 0,
@@ -119,7 +129,8 @@ struct ParticleEmitterDescription {
     ParticleCurve SizeOverLife{};
     ParticleGradient ColorOverLife{};
 
-    // render (Sprite)
+    // render (Sprite or Ribbon; the flipbook and velocity stretch are Sprite only)
+    ParticleRendererType Renderer = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
     // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).

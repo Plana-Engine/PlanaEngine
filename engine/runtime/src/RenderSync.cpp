@@ -286,6 +286,7 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
             .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
             .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
+            .Ribbon = Emitter.Renderer == world::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.SortPriority,
         };
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);

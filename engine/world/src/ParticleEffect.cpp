@@ -582,10 +582,22 @@ bool ReadRender(
         "sort_priority",
     };
     if (!Render.is_object() || !CheckKeys(Context, Render, Where, Keys)) {
-        return Context.Fail(Where, R"(expected {"type": "Sprite", ...})");
+        return Context.Fail(Where, R"(expected {"type": "Sprite" or "Ribbon", ...})");
     }
-    if (!Render.contains("type") || Render["type"] != "Sprite") {
-        return Context.Fail(std::format("{}.type", Where), "unknown renderer (known: Sprite)");
+    if (Render.contains("type") && Render["type"] == "Sprite") {
+        Emitter.Renderer = ParticleRendererType::Sprite;
+    } else if (Render.contains("type") && Render["type"] == "Ribbon") {
+        Emitter.Renderer = ParticleRendererType::Ribbon;
+    } else {
+        return Context.Fail(std::format("{}.type", Where), "unknown renderer (known: Sprite, Ribbon)");
+    }
+    if (Emitter.Renderer == ParticleRendererType::Ribbon) {
+        for (const std::string_view SpriteOnly :
+             {std::string_view{"flipbook"}, std::string_view{"velocity_stretch_sec"}}) {
+            if (Render.contains(SpriteOnly)) {
+                return Context.Fail(std::format("{}.{}", Where, SpriteOnly), "applies to a Sprite, not a Ribbon");
+            }
+        }
     }
     if (Render.contains("blend_mode")) {
         const nlohmann::json& Mode = Render["blend_mode"];
@@ -685,12 +697,26 @@ bool ReadEmitter(
     if (!Value.contains("render")) {
         return Context.Fail(Where, R"(missing "render")");
     }
-    return (!Value.contains("spawn") || ReadSpawn(Context, Value["spawn"], std::format("{}.spawn", Where), Emitter)) &&
-        (!Value.contains("init") ||
-         ReadStage(Context, Value["init"], std::format("{}.init", Where), Emitter, ReadStartModule)) &&
-        (!Value.contains("update") ||
-         ReadStage(Context, Value["update"], std::format("{}.update", Where), Emitter, ReadUpdateModule)) &&
-        ReadRender(Context, Value["render"], std::format("{}.render", Where), Emitter);
+    if (!((!Value.contains("spawn") || ReadSpawn(Context, Value["spawn"], std::format("{}.spawn", Where), Emitter)) &&
+          (!Value.contains("init") ||
+           ReadStage(Context, Value["init"], std::format("{}.init", Where), Emitter, ReadStartModule)) &&
+          (!Value.contains("update") ||
+           ReadStage(Context, Value["update"], std::format("{}.update", Where), Emitter, ReadUpdateModule)) &&
+          ReadRender(Context, Value["render"], std::format("{}.render", Where), Emitter))) {
+        return false;
+    }
+    // A ribbon point has no angle of its own: the strip turns with the path.
+    if (Emitter.Renderer == ParticleRendererType::Ribbon && Value.contains("init")) {
+        for (usize Index = 0; Index < Value["init"].size(); ++Index) {
+            if (Value["init"][Index].value("type", std::string{}) == "Rotation") {
+                return Context.Fail(
+                    std::format("{}.init[{}].type", Where, Index),
+                    "Rotation does not apply to a Ribbon"
+                );
+            }
+        }
+    }
+    return true;
 }
 
 bool ReadParameters(ParseContext& Context, const nlohmann::json& Parameters) {

@@ -156,9 +156,9 @@ inline constexpr usize RenderParticleCurveMaxKeys = 8;
 // this frame. The renderer keeps MaxParticles particles per Key on the GPU, simulates them by
 // RenderScene::ParticleDeltaSec, sorts them back to front and draws them as sprites between the transparent surfaces
 // (by SortPriority, then the distance of Origin): textured (flipbook) or soft round, turned by their angle or
-// stretched along their motion. An emitter missing from the scene loses its particles. Lit particles take the sun
-// (cascade shadow), the sky and the clustered local lights (atlas shadows) on their color; the color times
-// EmissiveScale (pre-exposed) adds light either way.
+// stretched along their motion, or as one ribbon through the emitter's particles. An emitter missing from the scene
+// loses its particles. Lit particles take the sun (cascade shadow), the sky and the clustered local lights (atlas
+// shadows) on their color; the color times EmissiveScale (pre-exposed) adds light either way.
 struct RenderParticleEmitter {
     u64 Key = 0;
     u32 MaxParticles = 256;
@@ -200,6 +200,10 @@ struct RenderParticleEmitter {
     bool FlipbookRandomStartFrame = false;
     // > 0: stretched along the motion by speed x this many seconds.
     f32 VelocityStretchSec = 0.0f;
+    // The particles, in spawn order, are the points of one camera-facing strip (width = size) instead of sprites.
+    // The particles one frame starts are spread along the emitter's path since its last spawning frame, so a fast
+    // emitter leaves a smooth trail. No flipbook, rotation or stretch.
+    bool Ribbon = false;
     // Higher draws over lower, whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
 };

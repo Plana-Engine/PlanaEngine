@@ -380,14 +380,31 @@ struct GpuParticle {
 };
 static_assert(sizeof(GpuParticle) == 64, "GpuParticle must be 64 bytes");
 
+// Matches GpuParticleRibbonSegment in Particles.slang (112 bytes): the strip between two neighboring particles of a
+// ribbon emitter. Positions are camera-relative; a side is the half-width offset across the strip at that end.
+struct GpuParticleRibbonSegment {
+    core::Vec4 NewerAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = newer point, w = texture u (its life fraction)
+    core::Vec4 OlderAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = older point, w = texture u
+    core::Vec4 NewerSide{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 OlderSide{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 NewerRadianceAndOpacity{0.0f, 0.0f, 0.0f, 0.0f};  // pre-exposed radiance, a = opacity
+    core::Vec4 OlderRadianceAndOpacity{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<u32, 4> Texture{0xFFFFFFFFu, 0u, 0u, 0u};  // bindless texture (ParticleNoTexture = soft strip), flags
+};
+static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
+
 // GpuParticleEmitter.Keys[3] and GpuParticle.Sprite[3] bits (keep in sync with ParticleSimulate.slang and
 // Particles.slang).
 inline constexpr u32 ParticleFlagLit = 1u;
 inline constexpr u32 ParticleFlagAdditive = 2u;
+// The emitter draws one ribbon through its particles (GpuParticleRibbonSegment) instead of sprites.
+inline constexpr u32 ParticleFlagRibbon = 4u;
+// Set in the draw index of a sort pair that names a ribbon segment (ParticleRibbonSegments) instead of a sprite.
+inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 // GpuParticleEmitter.Texture[0] of an untextured emitter.
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (432 bytes): one RenderParticleEmitter of this frame.
+// Matches GpuParticleEmitter in ParticleSimulate.slang (448 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
@@ -407,8 +424,11 @@ struct GpuParticleEmitter {
     // x = flipbook frames per second (0 = once over the lifetime), y = 1 for a random start frame
     core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
+    // xyz = spawn origin of the last frame that spawned, relative to the anchor (a ribbon spreads this frame's spawns
+    // from there to SpawnOffsetAndRadius.xyz)
+    core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuParticleEmitter) == 432, "GpuParticleEmitter must be 432 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 448, "GpuParticleEmitter must be 448 bytes");
 
 // Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
@@ -434,8 +454,10 @@ struct ParticleSimulatePushConstants {
     u32 GlobalsBufferBindless = 0;
     // Draw runs of this frame's emitters (TransparentOrder.h).
     u32 RunCount = 0;
+    // Ribbon segments, indexed like the sprites (InvalidBindlessIndex while no emitter is a ribbon).
+    u32 RibbonBufferBindless = 0xFFFFFFFFu;
 };
-static_assert(sizeof(ParticleSimulatePushConstants) == 48, "ParticleSimulatePushConstants must be 48 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 52, "ParticleSimulatePushConstants must be 52 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;
@@ -450,8 +472,10 @@ struct ParticlePushConstants {
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
     core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};
+    // Ribbon segments (ParticleSimulatePushConstants::RibbonBufferBindless).
+    u32 RibbonBufferBindless = 0xFFFFFFFFu;
 };
-static_assert(sizeof(ParticlePushConstants) == 80, "ParticlePushConstants must be 80 bytes");
+static_assert(sizeof(ParticlePushConstants) == 84, "ParticlePushConstants must be 84 bytes");
 
 struct TaaPushConstants {
     u32 CurrentHdrBindless = 0;

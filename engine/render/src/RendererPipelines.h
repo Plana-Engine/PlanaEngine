@@ -67,6 +67,7 @@ struct RendererShaders {
     rhi::ShaderHandle FogApplyFs{};
     rhi::ShaderHandle ParticleSpawnCs{};
     rhi::ShaderHandle ParticleUpdateCs{};
+    rhi::ShaderHandle ParticleRibbonCs{};
     rhi::ShaderHandle ParticleSortLocalCs{};
     rhi::ShaderHandle ParticleSortStepCs{};
     rhi::ShaderHandle ParticleSortMergeCs{};
@@ -118,6 +119,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ParticlePipeline{};
     rhi::ComputePipelineHandle ParticleSpawnPipeline{};
     rhi::ComputePipelineHandle ParticleUpdatePipeline{};
+    rhi::ComputePipelineHandle ParticleRibbonPipeline{};
     rhi::ComputePipelineHandle ParticleSortLocalPipeline{};
     rhi::ComputePipelineHandle ParticleSortStepPipeline{};
     rhi::ComputePipelineHandle ParticleSortMergePipeline{};

@@ -522,6 +522,9 @@ struct Renderer::ImplState {
         u32 SpawnCursor = 0;
         // Particle positions are stored relative to this (the emitter's origin when the range was made).
         core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
+        // Emitter origin of the last frame that spawned (a ribbon spreads the next spawns from there).
+        core::WorldPosition64 LastSpawnOrigin{0.0, 0.0, 0.0};
+        bool HasSpawned = false;
         bool Seen = false;
     };
     struct ParticleGpuState {
@@ -535,6 +538,11 @@ struct Renderer::ImplState {
         rhi::BufferHandle DrawBuffer{};
         u32 DrawBindless = rhi::Device::InvalidBindlessIndex;
         rhi::ResourceState DrawBufferState = rhi::ResourceState::Undefined;
+        // Ribbon segments, one per sprite slot (made the first frame a ribbon emitter draws).
+        rhi::BufferHandle RibbonBuffer{};
+        u32 RibbonBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState RibbonBufferState = rhi::ResourceState::Undefined;
+        u32 RibbonCapacity = 0;
         rhi::BufferHandle SortKeyBuffer{};
         u32 SortKeyBindless = rhi::Device::InvalidBindlessIndex;
         rhi::ResourceState SortKeyBufferState = rhi::ResourceState::Undefined;
@@ -553,6 +561,7 @@ struct Renderer::ImplState {
         u32 FrameSlotCount = 0;
         u32 FrameSortCount = 0;
         f32 FrameDeltaSec = 0.0f;
+        bool FrameHasRibbons = false;
         // Draw run of each RenderScene::ParticleEmitters entry, and the slots of each run's emitters.
         std::vector<u32> EmitterRuns;
         std::vector<u32> RunSlotCounts;
@@ -945,6 +954,7 @@ struct Renderer::ImplState {
     void ReadParticleLiveCounts(u32 RingSlot);
     [[nodiscard]] bool LayOutParticleSlots();
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
+    [[nodiscard]] bool EnsureParticleRibbonBuffer();
     void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
     // Bindless index of the emitter's texture (loaded on first use), ParticleNoTexture when it has none or the texture
     // cannot be loaded (then it draws round dots).
@@ -1043,6 +1053,8 @@ struct Renderer::ImplState {
         RenderGraphBufferHandle RenderGraphGlobals{};
         RenderGraphBufferHandle RenderGraphParticleSprites{};
         RenderGraphBufferHandle RenderGraphParticleSortPairs{};
+        // Invalid while no emitter is a ribbon.
+        RenderGraphBufferHandle RenderGraphParticleRibbons{};
         RenderGraphBufferHandle RenderGraphParticleStats{};
         RenderGraphBufferHandle RenderGraphInstances{};
         RenderGraphBufferHandle RenderGraphMaterials{};

@@ -6,7 +6,11 @@
 //     live particle to the draw buffer (camera-relative sprite with its light, flipbook frame and stretch: GpuParticle
 //     in Particles.slang) with a sort key, and counts the live particles and sprites (stats words below). A lit
 //     particle takes the sun (cascade shadow), the sky and the clustered local lights (atlas shadows) at its center,
-//     once per frame.
+//     once per frame. A ribbon emitter's particles are only moved here (RibbonMain draws them).
+//   RibbonMain: thread (i, emitter) of a ribbon emitter appends the segment from slot i to the slot spawned just
+//     before it (GpuParticleRibbonSegment in Particles.slang) when both are alive, with the same append counter and
+//     sort key as a sprite and ParticleRibbonDrawBit in its sort pair. Slots hold the particles in spawn order, so
+//     neighboring slots are neighboring ribbon points, except that the newest particle's next slot is the oldest.
 //   SortLocalMain / SortStepMain / SortMergeMain: bitonic sort of the (key, draw index) pairs ascending. The key is
 //     the emitter's draw run in its top 12 bits and the inverted distance below, so each run's sprites are together,
 //     farthest first. SortCount is a power of two >= 1024; unused pairs hold key 0xFFFFFFFF and sort last.
@@ -34,9 +38,11 @@ struct ParticleSimulatePushConstants {
     uint GlobalsBufferBindless;
     // Draw runs of this frame's emitters (GpuParticleEmitter.Texture.w is the emitter's run).
     uint RunCount;
+    // Ribbon segments, indexed like the sprites (0xFFFFFFFF while no emitter is a ribbon).
+    uint RibbonBufferBindless;
 };
 
-// Matches GpuParticleEmitter in RendererGpuTypes.h (432 bytes).
+// Matches GpuParticleEmitter in RendererGpuTypes.h (448 bytes).
 struct GpuParticleEmitter {
     float4 AnchorAndDrag;           // xyz = slot anchor relative to the camera, w = drag per second
     float4 SpawnOffsetAndRadius;    // xyz = spawn origin relative to the anchor, w = spawn sphere radius (m)
@@ -54,6 +60,7 @@ struct GpuParticleEmitter {
     float4 Rotation;                // angle min/max (radians), turn rate min/max (radians per second)
     float4 Flipbook;                // x = frames per second (0 = once over the lifetime), y = 1 for a random start
     uint4 Texture;                  // bindless texture (0xFFFFFFFF = round dot), flipbook columns, rows, draw run
+    float4 PreviousSpawnOffset;     // xyz = spawn origin of the last spawning frame relative to the anchor
 };
 
 // Matches GpuParticleState in RendererGpuTypes.h (48 bytes).
@@ -71,13 +78,27 @@ struct GpuParticle {
     uint4 Sprite;
 };
 
+// Matches GpuParticleRibbonSegment in Particles.slang.
+struct GpuParticleRibbonSegment {
+    float4 NewerAndCoordinate;
+    float4 OlderAndCoordinate;
+    float4 NewerSide;
+    float4 OlderSide;
+    float4 NewerRadianceAndOpacity;
+    float4 OlderRadianceAndOpacity;
+    uint4 Texture;
+};
+
 static const uint ParticleFlagLit = 1u;
+static const uint ParticleFlagRibbon = 4u;
+static const uint ParticleRibbonDrawBit = 0x80000000u;
 
 static const uint SortLocalSize = 1024u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleState> StateBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleRibbonSegment> RibbonBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint2> SortKeyBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> StatsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -211,6 +232,13 @@ float3 ParticleLight(float3 P) {
     return Light * (0.5 / Pi) + Sky * Globals.SunColorAndIblIntensity.w;
 }
 
+// Ascending keys put the earlier runs first and the farthest first inside a run. The top 20 bits of a positive float
+// keep its order; a live key never equals the unused key (runs stay below 4095).
+uint ParticleSortKey(uint Run, float3 Position) {
+    uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u) >> 11u;
+    return (Run << 20u) | (0xFFFFFu - DistanceBits);
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -238,8 +266,17 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float Angle = RandomInRange(Random, Emitter.Rotation.xy);
     float TurnRate = RandomInRange(Random, Emitter.Rotation.zw);
 
+    // A ribbon spreads this frame's spawns along the emitter's path since the last spawning frame (the newest at the
+    // emitter), each as old as the time since the emitter passed there, so a fast emitter leaves a smooth trail.
+    float3 Origin = Emitter.SpawnOffsetAndRadius.xyz;
+    float Age = 0.0;
+    if ((Emitter.Keys.w & ParticleFlagRibbon) != 0u) {
+        float Along = float(SpawnIndex + 1u) / float(Emitter.Slots.w);
+        Origin = lerp(Emitter.PreviousSpawnOffset.xyz, Origin, Along);
+        Age = (1.0 - Along) * Push.DeltaSec;
+    }
     GpuParticleState State;
-    State.OffsetAndAge = float4(Emitter.SpawnOffsetAndRadius.xyz + Offset, 0.0);
+    State.OffsetAndAge = float4(Origin + Offset, Age);
     State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
     State.SizeBlendAndRotation = float4(Size, ColorBlend, Angle, TurnRate);
     uint Slot = Emitter.Slots.x + (Emitter.Slots.z + SpawnIndex) % Capacity;
@@ -275,6 +312,9 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + EmitterIndex], 1u);
+    if ((Emitter.Keys.w & ParticleFlagRibbon) != 0u) {
+        return;
+    }
 
     float LifeFraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
     float Size = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
@@ -303,11 +343,114 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                             asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
                             Flags);
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
-    // Ascending keys put the earlier runs first and the farthest first inside a run. The top 20 bits of a positive
-    // float keep its order; a live key never equals the unused key (runs stay below 4095).
-    uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u) >> 11u;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
-        uint2((Run << 20u) | (0xFFFFFu - DistanceBits), DrawIndex);
+        uint2(ParticleSortKey(Run, Position), DrawIndex);
+}
+
+// One end of a ribbon segment: a particle of a ribbon emitter.
+struct RibbonPoint {
+    float3 Position;            // camera-relative
+    float3 Side;                // half the width across the strip, facing the camera
+    float4 RadianceAndOpacity;  // pre-exposed
+    float Coordinate;           // texture u: the life fraction
+};
+
+bool IsAlive(GpuParticleState State) {
+    return State.OffsetAndAge.w < State.VelocityAndLifetime.w;
+}
+
+GpuParticleState LoadRibbonState(GpuParticleEmitter Emitter, uint Local) {
+    return StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Emitter.Slots.x + Local];
+}
+
+// True when the live particles in local slots Older and Older + 1 are neighboring points of the ribbon: the slot
+// after the newest particle holds the oldest one (or nothing), which is no neighbor.
+bool RibbonLinked(GpuParticleEmitter Emitter, uint Older) {
+    uint Capacity = Emitter.Slots.y;
+    uint Newest = (Emitter.Slots.z + Emitter.Slots.w + Capacity - 1u) % Capacity;
+    return Capacity > 1u && Older != Newest && IsAlive(LoadRibbonState(Emitter, Older)) &&
+        IsAlive(LoadRibbonState(Emitter, (Older + 1u) % Capacity));
+}
+
+float3 RibbonPosition(GpuParticleEmitter Emitter, GpuParticleState State) {
+    return Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
+}
+
+// The ribbon point of the live particle in local slot Local; its side is across the path between its linked
+// neighbors (or itself where it has none) as seen from the camera.
+RibbonPoint MakeRibbonPoint(GpuParticleEmitter Emitter, uint Local) {
+    uint Capacity = Emitter.Slots.y;
+    GpuParticleState State = LoadRibbonState(Emitter, Local);
+    RibbonPoint Point;
+    Point.Position = RibbonPosition(Emitter, State);
+    uint OlderLocal = (Local + Capacity - 1u) % Capacity;
+    uint NewerLocal = (Local + 1u) % Capacity;
+    float3 Older = RibbonLinked(Emitter, OlderLocal) ? RibbonPosition(Emitter, LoadRibbonState(Emitter, OlderLocal))
+                                                     : Point.Position;
+    float3 Newer = RibbonLinked(Emitter, Local) ? RibbonPosition(Emitter, LoadRibbonState(Emitter, NewerLocal))
+                                                : Point.Position;
+    float Lifetime = State.VelocityAndLifetime.w;
+    float LifeFraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
+    float Width = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
+    float3 Across = cross(Newer - Older, Point.Position);
+    if (dot(Across, Across) < 1e-12) {
+        // Along the view ray (or a lone point): any direction across the view.
+        Across = cross(float3(0.0, 1.0, 0.0), Point.Position);
+        if (dot(Across, Across) < 1e-12) {
+            Across = float3(1.0, 0.0, 0.0);
+        }
+    }
+    Point.Side = normalize(Across) * (Width * 0.5);
+    float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeBlendAndRotation.y) *
+        EvaluateColorGradient(Emitter, LifeFraction);
+    float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
+    if ((Emitter.Keys.w & ParticleFlagLit) != 0u) {
+        Radiance += Color.rgb * ParticleLight(Point.Position);
+    }
+    Point.RadianceAndOpacity = float4(Radiance, max(Color.a, 0.0));
+    Point.Coordinate = LifeFraction;
+    return Point;
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    uint EmitterIndex = DispatchThreadId.y;
+    if (EmitterIndex >= Push.EmitterCount) {
+        return;
+    }
+    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    uint Capacity = Emitter.Slots.y;
+    uint Local = DispatchThreadId.x;
+    if ((Emitter.Keys.w & ParticleFlagRibbon) == 0u || Local >= Capacity) {
+        return;
+    }
+    uint OlderLocal = (Local + Capacity - 1u) % Capacity;
+    if (!RibbonLinked(Emitter, OlderLocal)) {
+        return;
+    }
+    RibbonPoint Newer = MakeRibbonPoint(Emitter, Local);
+    RibbonPoint Older = MakeRibbonPoint(Emitter, OlderLocal);
+    if (!(Newer.RadianceAndOpacity.a > 0.0) && !(Older.RadianceAndOpacity.a > 0.0)) {
+        return;
+    }
+    uint DrawIndex = 0u;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][0], 1u, DrawIndex);
+    uint Run = Emitter.Texture.w;
+    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][1u + Push.EmitterCount + Run], 1u);
+
+    GpuParticleRibbonSegment Segment;
+    Segment.NewerAndCoordinate = float4(Newer.Position, Newer.Coordinate);
+    Segment.OlderAndCoordinate = float4(Older.Position, Older.Coordinate);
+    Segment.NewerSide = float4(Newer.Side, 0.0);
+    Segment.OlderSide = float4(Older.Side, 0.0);
+    Segment.NewerRadianceAndOpacity = Newer.RadianceAndOpacity;
+    Segment.OlderRadianceAndOpacity = Older.RadianceAndOpacity;
+    Segment.Texture = uint4(Emitter.Texture.x, Emitter.Keys.w, 0u, 0u);
+    RibbonBuffers[NonUniformResourceIndex(Push.RibbonBufferBindless)][DrawIndex] = Segment;
+    float3 Middle = (Newer.Position + Older.Position) * 0.5;
+    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
+        uint2(ParticleSortKey(Run, Middle), DrawIndex | ParticleRibbonDrawBit);
 }
 
 [shader("compute")]
