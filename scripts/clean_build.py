@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""Lists leftovers (git worktrees, build/ and scratch/) with sizes (AGENTS.md rule `workflow`). It never deletes
+"""Lists leftovers (git worktrees, build/ and scratch/) with sizes (AGENTS.md rule `workflow`). Listing never deletes
 them: the person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
-The one deletion is --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are
-removed directly (bottom-up, so nested empty folders go too) and each removed path is printed.
+Two options delete, and print each removed path:
+  - --remove-finished-worktrees removes finished worktrees and their local branches: only worktrees on a branch
+    pushed as origin/<same name> that is merged into origin/main or whose upstream is gone after `git fetch --prune`
+    (squash-merged PR), with no uncommitted or untracked files. Links inside (content/local junctions) are unlinked
+    first, so their targets stay. Detached worktrees, branches never pushed (local experiments), build folders,
+    scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start (SessionStart
+    hook in .claude/settings.json).
+  - --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are removed directly
+    (bottom-up, so nested empty folders go too).
 
 Leftovers are:
   - git worktrees wherever they are (../PlanaEngine.worktrees/<name>/, or build/ for older ones) whose branch is merged
@@ -18,6 +25,7 @@ repository; outputs go to the gitignored scratch/ at the repository root, which 
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
+  python scripts/clean_build.py --remove-finished-worktrees   # remove merged worktrees and their branches
   python scripts/clean_build.py --remove-empty-dirs   # remove empty folders outside .git and git-ignored folders
 
 --remove-empty-dirs never enters .git, folders git ignores (build/, scratch/, downloads/, vcpkg_installed/,
@@ -160,6 +168,58 @@ def remove_empty_dirs(repo_root: str) -> list[str]:
     return removed
 
 
+def unlink_links(folder: str) -> int:
+    """Removes every symlink and junction under folder (the link only, never its target) and returns the size of the
+    remaining files, so deleting folder afterwards cannot reach outside it."""
+    total = 0
+    pending = [folder]
+    while pending:
+        current = pending.pop()
+        try:
+            entries = list(os.scandir(current))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
+                    try:
+                        os.unlink(entry.path)
+                    except OSError:
+                        os.rmdir(entry.path)
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                else:
+                    total += entry.stat(follow_symlinks=False).st_size
+            except OSError:
+                pass
+    return total
+
+
+def remove_finished_worktrees() -> tuple[list[dict], list[dict]]:
+    """(removed, failed): finished worktrees on a branch (merged or upstream gone), clean, removed with their branch."""
+    git("fetch", "--prune", "--quiet", "origin")  # marks squash-merged branches [gone]; fails quietly offline
+    removed: list[dict] = []
+    failed: list[dict] = []
+    for tree in worktrees():
+        if tree["branch"] is None or tree["dirty"] or not tree["reason"] or not os.path.isdir(tree["path"]):
+            continue
+        # Only pushed work: a fresh branch cut from main (tracking origin/main or nothing) also looks merged.
+        upstream = git("for-each-ref", "--format=%(upstream:short)", f"refs/heads/{tree['branch']}").strip()
+        if upstream != f"origin/{tree['branch']}":
+            continue
+        size = unlink_links(tree["path"])
+        result = subprocess.run(
+            ["git", "worktree", "remove", tree["path"]], cwd=REPO_ROOT, capture_output=True, text=True, check=False
+        )
+        if result.returncode != 0:
+            failed.append({**tree, "error": result.stderr.strip()})
+            continue
+        git("branch", "-D", tree["branch"])
+        removed.append({**tree, "size": size})
+    git("worktree", "prune")
+    return removed, failed
+
+
 def collect_scratch(scratch_directory: str, output_days: float, now: float) -> list[dict]:
     """Outputs in scratch/ older than output_days: top-level files, and the entries inside each top-level folder."""
     old: list[dict] = []
@@ -219,6 +279,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--warn", action="store_true", help="print one warning line when leftovers pile up")
     parser.add_argument(
+        "--remove-finished-worktrees",
+        action="store_true",
+        help="remove clean worktrees whose branch is merged or whose upstream is gone, with their branches",
+    )
+    parser.add_argument(
         "--remove-empty-dirs", action="store_true", help="remove empty folders outside .git and git-ignored folders"
     )
     parser.add_argument("--build-days", type=float, default=14.0)
@@ -226,6 +291,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir", default=os.path.join(REPO_ROOT, "build"))
     parser.add_argument("--scratch-dir", default=os.path.join(REPO_ROOT, "scratch"))
     args = parser.parse_args(argv)
+
+    if args.remove_finished_worktrees:
+        removed, failed = remove_finished_worktrees()
+        for tree in removed:
+            print(f"Removed worktree {tree['path']} and branch {tree['branch']} ({format_size(tree['size'])}).")
+        for tree in failed:
+            print(f"Kept worktree {tree['path']}: git worktree remove failed: {tree['error']}")
+        if removed:
+            print(f"Freed {format_size(sum(tree['size'] for tree in removed))}.")
+        return 0
 
     if args.remove_empty_dirs:
         removed = remove_empty_dirs(REPO_ROOT)
