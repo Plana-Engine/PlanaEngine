@@ -186,7 +186,12 @@ public:
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
     [[nodiscard]] EntityId CreateEntityWithUuid(std::string_view Name, core::Uuid Id);
+    // Destroys Entity and every descendant (each entity whose TransformComponent::ParentUuid chain leads to it), like
+    // Bevy's recursive despawn, so no child is left with a missing parent. Returns false when Entity is not alive.
     [[nodiscard]] bool DestroyEntity(EntityId Entity);
+    // Entity followed by its descendants (children, then grandchildren, ...; ascending EntityId within each level).
+    // Empty when Entity is not alive. These are the entities DestroyEntity(Entity) removes.
+    [[nodiscard]] std::vector<EntityId> CollectWithDescendants(EntityId Entity) const;
     void Clear();
 
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept;
@@ -435,6 +440,11 @@ public:
 
 private:
     friend class WorldLifecycleSubscription;
+
+    // Appends to Entities (alive entities, no duplicates) every descendant not already in it, level by level.
+    void AppendDescendants(std::vector<EntityId>& Entities) const;
+    // Destroys one alive entity only (hooks, components, slot); DestroyEntity and FlushCommands add the descendants.
+    void DestroySingleEntity(EntityId Entity);
 
     // Shared body of both EachDeterministic forms; WorldType is World or const World. Only the typed lookups and the
     // callback are templates; collecting and locking live in World.cpp.
