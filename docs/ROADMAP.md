@@ -157,7 +157,7 @@ flowchart TB
 
 ---
 
-## M11: Particle System (파티클 시스템)
+## M11: Particle System (파티클 시스템, 완료)
 **목표**: 현대적 파티클 시스템을 갖춥니다. 이펙트 파일 형식, GPU 시뮬레이션·정렬, 텍스처·조명·반투명 정렬·안개를 갖춰 게임과 샘플이 이펙트를 쓰고, 이펙트가 쌓여도 형식을 바꾸지 않습니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
