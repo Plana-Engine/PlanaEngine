@@ -104,15 +104,17 @@ public:
     template <typename ElementType, typename ParseFunction>
     void ReadArray(std::string_view Key, std::vector<ElementType>& InOutValue, ParseFunction&& Parse) {
         if (const nlohmann::json* Value = TakeArray(Key)) {
-            std::vector<ElementType> Parsed(Value->size());
-            for (usize Index = 0; Index < Parsed.size() && !HasError(); ++Index) {
-                JsonObjectReader Item((*Value)[Index], ElementPath(Key, Index), Unknown);
-                Parse(Item, Parsed[Index]);
+            std::vector<ElementType> Parsed;
+            Parsed.reserve(Value->size());
+            for (const nlohmann::json& Element : *Value) {
+                JsonObjectReader Item(Element, ElementPath(Key, Parsed.size()), Unknown);
+                Parse(Item, Parsed.emplace_back());
                 Absorb(Item);
+                if (HasError()) {
+                    return;
+                }
             }
-            if (!HasError()) {
-                InOutValue = std::move(Parsed);
-            }
+            InOutValue = std::move(Parsed);
         }
     }
 
