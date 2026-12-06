@@ -44,7 +44,7 @@ nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
     };
 }
 
-nlohmann::json MakeMcpError(const nlohmann::json& Id, int Code, std::string_view Message) {
+nlohmann::json MakeMcpError(const nlohmann::json& Id, i32 Code, std::string_view Message) {
     return nlohmann::json{
         {"jsonrpc", "2.0"},
         {"id", Id},
@@ -172,7 +172,7 @@ nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
     return MakeMcpError(IdValue, RpcMethodNotFound, std::format("Method '{}' not found", Method));
 }
 
-int McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
+i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     std::string RawPayload;
     bool UseContentLength = false;
 
@@ -260,7 +260,7 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
     std::string ErrorMessage;
 
     if (LocalDispatcher != nullptr) {
-        int ErrorCode = 0;
+        i32 ErrorCode = 0;
         if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrorCode, ErrorMessage)) {
             IsError = true;
         }

@@ -35,7 +35,7 @@ struct WavContents {
 [[nodiscard]] u32 ReadLittleEndian(const std::vector<char>& Bytes, usize Offset, usize ByteCount) {
     u32 Value = 0;
     for (usize Index = 0; Index < ByteCount; ++Index) {
-        Value |= static_cast<u32>(static_cast<unsigned char>(Bytes[Offset + Index])) << (8u * Index);
+        Value |= static_cast<u32>(static_cast<u8>(Bytes[Offset + Index])) << (8u * Index);
     }
     return Value;
 }

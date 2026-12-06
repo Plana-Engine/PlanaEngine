@@ -33,7 +33,7 @@ constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-using NativeSocket = int;
+using NativeSocket = plana::i32;
 constexpr NativeSocket InvalidNativeSocket = -1;
 #endif
 
@@ -70,7 +70,7 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     while (SentTotal < TotalBytes) {
         const usize Remaining = TotalBytes - SentTotal;
 #if defined(_WIN32)
-        const int Sent = send(Socket, Data + SentTotal, static_cast<int>(Remaining), 0);
+        const i32 Sent = send(Socket, Data + SentTotal, static_cast<i32>(Remaining), 0);
 #else
         const ssize_t Sent = send(Socket, Data + SentTotal, Remaining, MSG_NOSIGNAL);
 #endif
@@ -82,7 +82,7 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     return true;
 }
 
-constexpr int RpcAuthError = -32001;
+constexpr i32 RpcAuthError = -32001;
 
 std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
     return core::ToCompactJsonText({
@@ -182,7 +182,7 @@ struct AgentIpcServer::ImplState {
 
         while (Running.load(std::memory_order_acquire)) {
 #if defined(_WIN32)
-            const int BytesRead = recv(ClientSocket, Chunk.data(), static_cast<int>(Chunk.size()), 0);
+            const i32 BytesRead = recv(ClientSocket, Chunk.data(), static_cast<i32>(Chunk.size()), 0);
 #else
             const ssize_t BytesRead = recv(ClientSocket, Chunk.data(), Chunk.size(), 0);
 #endif
@@ -269,7 +269,7 @@ struct AgentIpcServer::ImplState {
         while (Running.load(std::memory_order_acquire)) {
             sockaddr_in ClientAddress{};
 #if defined(_WIN32)
-            int AddressLength = sizeof(ClientAddress);
+            i32 AddressLength = sizeof(ClientAddress);
 #else
             socklen_t AddressLength = sizeof(ClientAddress);
 #endif
@@ -351,7 +351,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
 #if !defined(_WIN32)
     if (RequestedPort != 0) {
-        const int ReuseOption = 1;
+        const i32 ReuseOption = 1;
         (void)setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
     }
 #endif
@@ -371,7 +371,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 
     sockaddr_in ActualAddress{};
 #if defined(_WIN32)
-    int ActualLength = sizeof(ActualAddress);
+    i32 ActualLength = sizeof(ActualAddress);
 #else
     socklen_t ActualLength = sizeof(ActualAddress);
 #endif

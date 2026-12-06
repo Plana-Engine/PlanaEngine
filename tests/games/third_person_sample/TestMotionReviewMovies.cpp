@@ -115,8 +115,8 @@ public:
         Session.StepWithStick(Input.Ticks, Input.MoveAxis, Input.Sprint);
     }
 
-    void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, int MaxTicks) {
-        for (int Tick = 0; Tick < MaxTicks; ++Tick) {
+    void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, i32 MaxTicks) {
+        for (i32 Tick = 0; Tick < MaxTicks; ++Tick) {
             const f64 ZM = Session.PlayerTransform().Position.Z;
             if (Increasing ? ZM >= TargetZM : ZM <= TargetZM) {
                 return;

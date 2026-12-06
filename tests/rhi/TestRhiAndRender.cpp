@@ -399,7 +399,7 @@ TEST_CASE(
         "--capture",
         CaptureArg,
     };
-    const int CliResult = plana::cli::RunCli(CliArgs);
+    const plana::i32 CliResult = plana::cli::RunCli(CliArgs);
     REQUIRE(std::filesystem::exists(CliOutPng));
     plana::render::ImageRgba8 CliImage{};
     REQUIRE(plana::render::LoadPng(CliOutPng, CliImage));

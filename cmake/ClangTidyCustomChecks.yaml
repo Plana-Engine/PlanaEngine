@@ -83,6 +83,26 @@ CustomChecks:
       - BindName: Default
         Message: "switch over an engine enum has a 'default:'; list every enumerator instead so a new one is a compile error (or use core::EnumName for names)"
         Level: Warning
+  # custom-fixed-width-integers (AGENTS.md rule `names`): integers are spelled with their width, like Unreal's int32:
+  # i8/i16/i32/i64, u8/u16/u32/u64 and usize from plana/core/Types.h. `long` is 32 bits on Windows and 64 on Linux,
+  # so a saved or sent value would differ by platform; one spelling also leaves an agent nothing to choose. Matched on
+  # the written type, so the aliases themselves (typedefs of these types) pass. `char` and `bool` stay; only the
+  # signature of `int main(int, char**)` may spell `int`. An OS or library pointer parameter that needs the exact
+  # type (`long*`) takes `// NOLINT(custom-fixed-width-integers): <API> takes long*`.
+  - Name: fixed-width-integers
+    Query: |
+      match typeLoc(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games|tests)[/\\\\]"),
+          loc(qualType(builtinType(), anyOf(
+              asString("short"), asString("unsigned short"), asString("int"), asString("unsigned int"),
+              asString("long"), asString("unsigned long"), asString("long long"), asString("unsigned long long"),
+              asString("signed char"), asString("unsigned char")
+          ))),
+          unless(allOf(hasAncestor(functionDecl(isMain())), unless(hasAncestor(compoundStmt()))))
+      ).bind("Type")
+    Diagnostic:
+      - BindName: Type
+        Message: "spell the integer width: i8/i16/i32/i64, u8/u16/u32/u64 or usize from plana/core/Types.h, not int/unsigned/short/long (AGENTS.md rule `names`)"
   # custom-json-throwing-access (AGENTS.md rule `exception-boundary`): engine, tool and game code reads JSON only through
   # core/JsonRead.h (JsonAs*, JsonFind, JsonElement, Json*Or) or core::JsonObjectReader, which check the type first.
   # Banned on nlohmann::json because they throw or assert on a wrong type, a missing key or bad UTF-8: get, get_ref,

@@ -6,6 +6,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -23,21 +24,13 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeLookDevConfig(std::string_view Preset, u32 Width, u32 Height) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-lookdev-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
     Config.Window.Width = Width;
     Config.Window.Height = Height;

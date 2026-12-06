@@ -3,6 +3,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Types.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/platform/CrashHandler.h"
 
@@ -12,7 +13,7 @@ int main(int Argc, char** Argv) {
         std::vector<std::string_view> Args;
         if (Argc > 1) {
             Args.reserve(static_cast<std::size_t>(Argc - 1));
-            for (int Index = 1; Index < Argc; ++Index) {
+            for (plana::i32 Index = 1; Index < Argc; ++Index) {
                 Args.emplace_back(Argv[Index]);
             }
         }

@@ -146,22 +146,22 @@ TEST_CASE(
     for (const f32 SpeedMps : {1.6f, 4.0f}) {
         CAPTURE(SpeedMps);
         MannequinDriver Driver;
-        for (int Tick = 0; Tick < 60; ++Tick) {
+        for (i32 Tick = 0; Tick < 60; ++Tick) {
             REQUIRE_FALSE(Driver.Step(SpeedMps).TurnAround.Active);  // starting from rest is not a turn-around
         }
         const f32 DurationSec = Driver.Animation.GetGraphStore().FindProfile("default")->TurnAround.DurationSec;
         REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
         // The body turns behind the capsule, which is round after a third of a second.
-        for (int Tick = 0; Tick < 10; ++Tick) {
+        for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(-SpeedMps);
         }
         CHECK(std::abs(Driver.PelvisYawRad()) < Driver.YawRad);
-        int ActiveTicks = 11;
+        i32 ActiveTicks = 11;
         while (Driver.Step(-SpeedMps).TurnAround.Active && ActiveTicks < 120) {
             ++ActiveTicks;
         }
         CHECK(static_cast<f32>(ActiveTicks) * TickSec == Catch::Approx(DurationSec).margin(0.04f));
-        for (int Tick = 0; Tick < 40; ++Tick) {
+        for (i32 Tick = 0; Tick < 40; ++Tick) {
             REQUIRE_FALSE(Driver.Step(-SpeedMps).TurnAround.Active);
         }
         CHECK(std::cos(Driver.PelvisYawRad()) < -0.85f);
@@ -175,7 +175,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence Quiet;
     MannequinDriver Driver;
     const auto StartTurn = [&Driver](f32 SpeedMps) {
-        for (int Tick = 0; Tick < 60; ++Tick) {
+        for (i32 Tick = 0; Tick < 60; ++Tick) {
             Driver.Step(SpeedMps);
         }
         return Driver.Step(-SpeedMps).TurnAround.Active;
@@ -194,10 +194,10 @@ TEST_CASE(
     // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
     Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity).Crouching = true;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
         Crouched.Step(1.6f);
     }
-    for (int Tick = 0; Tick < 30; ++Tick) {
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
         REQUIRE_FALSE(Crouched.Step(-1.6f).TurnAround.Active);
     }
 }
@@ -209,7 +209,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence Quiet;
     MannequinDriver Driver;
     // Accelerating hard: the spine leans into it.
-    for (int Tick = 0; Tick < 18; ++Tick) {
+    for (i32 Tick = 0; Tick < 18; ++Tick) {
         Driver.Step(4.0f);
     }
     REQUIRE(
@@ -226,9 +226,9 @@ TEST_CASE(
 TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
     const plana::test::ScopedConsoleSilence Quiet;
     std::array<bool, 2> Chosen{};
-    for (int ExtraTicks = 0; ExtraTicks < 48; ExtraTicks += 12) {
+    for (i32 ExtraTicks = 0; ExtraTicks < 48; ExtraTicks += 12) {
         MannequinDriver Driver;
-        for (int Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
+        for (i32 Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
             Driver.Step(4.0f);
         }
         Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
@@ -257,7 +257,7 @@ TEST_CASE(
     std::vector<f32> FirstPhases;
     for (const f32 StalePhase : {0.0f, 0.25f, 0.5f, 0.75f}) {
         MannequinDriver Driver;
-        for (int Tick = 0; Tick < 10; ++Tick) {
+        for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(0.0f);
         }
         auto* Animator = Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity);

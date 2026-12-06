@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/author_gait_clips.py and scripts/author_jump_clips.py (CTest `plana_gait_clips_test`).
+"""Test for scripts/author_gait_clips.py and scripts/author_jump_clips.py (CTest `plana_author_gait_clips_test`).
 
 Every gait must close its loop, keep the planted foot moving back at exactly the clip's speed (no sliding), keep both
 feet above the ground and bend every knee forward. Jumps must land with a foot at the ground and bend the knees

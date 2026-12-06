@@ -85,7 +85,7 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     CHECK(GraphHasPass(TargetRenderer, "MotionBlurPass"));
     CHECK(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
     const render::ImageDiffResult StillDiff = render::CompareGoldenImage(StillBlurred, StillSharp);
-    INFO("Still RMSE=" << StillDiff.Rmse << " MaxDelta=" << static_cast<int>(StillDiff.MaxChannelDelta));
+    INFO("Still RMSE=" << StillDiff.Rmse << " MaxDelta=" << static_cast<i32>(StillDiff.MaxChannelDelta));
     CHECK(StillDiff.MaxChannelDelta <= 1u);
     CHECK(StillDiff.Rmse < 0.001);
 
@@ -95,7 +95,7 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     (void)test::SaveTestImage("motion_blur_before", MovingSharp);
     (void)test::SaveTestImage("motion_blur_after", MovingBlurred);
     const render::ImageDiffResult MovingDiff = render::CompareGoldenImage(MovingBlurred, MovingSharp);
-    INFO("Moving RMSE=" << MovingDiff.Rmse << " MaxDelta=" << static_cast<int>(MovingDiff.MaxChannelDelta));
+    INFO("Moving RMSE=" << MovingDiff.Rmse << " MaxDelta=" << static_cast<i32>(MovingDiff.MaxChannelDelta));
     CHECK(MovingDiff.Rmse > 0.002);
     CHECK(MovingDiff.MaxChannelDelta > 24u);
 

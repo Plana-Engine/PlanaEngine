@@ -29,7 +29,7 @@ inline constexpr core::Vec2 StickRight{1.0f, 0.0f};
 
 // Stick input held for a number of ticks.
 struct StickHold {
-    int Ticks = 0;
+    i32 Ticks = 0;
     core::Vec2 MoveAxis{0.0f, 0.0f};
     bool Sprint = false;
 };

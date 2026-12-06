@@ -15,7 +15,7 @@ namespace {
     return Z ^ (Z >> 31u);
 }
 
-[[nodiscard]] constexpr int HexValue(char Ch) noexcept {
+[[nodiscard]] constexpr i32 HexValue(char Ch) noexcept {
     if (Ch >= '0' && Ch <= '9') {
         return Ch - '0';
     }
@@ -86,7 +86,7 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
             }
             continue;
         }
-        const int Value = HexValue(Ch);
+        const i32 Value = HexValue(Ch);
         if (Value < 0) {
             return false;
         }

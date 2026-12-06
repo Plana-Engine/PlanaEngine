@@ -586,7 +586,7 @@ bool ParseSkeletonContainerFromVfs(
         Destination.BindScale = core::Vec3{Source.BindScale[0], Source.BindScale[1], Source.BindScale[2]};
         for (usize Column = 0; Column < 4u; ++Column) {
             for (usize Row = 0; Row < 4u; ++Row) {
-                Destination.InverseBindMatrix[static_cast<int>(Column)][static_cast<int>(Row)] =
+                Destination.InverseBindMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)] =
                     Source.InverseBindColumnMajor[Column * 4u + Row];
             }
         }
@@ -1128,7 +1128,7 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
                                 ValidMatrix = false;
                                 break;
                             }
-                            ParsedMatrix[static_cast<int>(Column)][static_cast<int>(Row)] = Value;
+                            ParsedMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)] = Value;
                         }
                     }
                     if (ValidMatrix) {

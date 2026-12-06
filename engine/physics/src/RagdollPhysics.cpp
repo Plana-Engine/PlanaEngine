@@ -887,7 +887,7 @@ void SyncRagdollsFromWorld(
                     const RagdollTuningParams& T = Record.ActiveTuning;
                     JPH::Ragdoll& Instance = *Record.RagdollInstance;
                     for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
-                        const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<int>(Index));
+                        const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
                         JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
                         if (Lock.Succeeded()) {
                             JPH::Body& Body = Lock.GetBody();
@@ -973,7 +973,7 @@ void SyncRagdollsToWorld(
         f32 MaxAngularSpeedSquared = 0.0f;
 
         for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
-            const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<int>(Index));
+            const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
             if (BodyId.IsInvalid()) {
                 continue;
             }

@@ -155,6 +155,7 @@
           "spine_bend_deg_per_m": 70.0
         },
         "LocomotionLean": {
+          "body_fraction": 0.5,
           "enabled": true,
           "lean_deg_per_mps2": 1.6,
           "lean_half_life_sec": 0.12,

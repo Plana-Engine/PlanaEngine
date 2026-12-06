@@ -91,7 +91,7 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
             CHECK(Vertex.Uv.y >= -1e-5f);
             CHECK(Vertex.Uv.y <= 1.0f + 1e-5f);
         }
-        for (int Axis = 0; Axis < 3; ++Axis) {
+        for (plana::i32 Axis = 0; Axis < 3; ++Axis) {
             CHECK(MinCorner[Axis] == Catch::Approx(Expected.MinCorner[Axis]).margin(1e-5f));
             CHECK(MaxCorner[Axis] == Catch::Approx(Expected.MaxCorner[Axis]).margin(1e-5f));
         }

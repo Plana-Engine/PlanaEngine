@@ -11,6 +11,7 @@
 #include <string>
 #include <system_error>
 
+#include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 
@@ -315,7 +316,7 @@ std::string DescribeException(const EXCEPTION_RECORD& Record) {
         case MsvcCppExceptionCode:
             return "uncaught C++ exception (thrown at the top frame below)";
         default:
-            return std::format("exception 0x{:08x}", static_cast<unsigned long>(Record.ExceptionCode));
+            return std::format("exception 0x{:08x}", static_cast<u32>(Record.ExceptionCode));
     }
 }
 
@@ -348,7 +349,7 @@ LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* Exception) {
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-void OnAbortSignal(int /*Signal*/) {
+void OnAbortSignal(i32 /*Signal*/) {
     if (GetGlobals().Handling.exchange(true)) {
         TerminateProcess(GetCurrentProcess(), 3);
     }
@@ -363,7 +364,7 @@ void OnInvalidParameter(
     const wchar_t* /*Expression*/,
     const wchar_t* /*Function*/,
     const wchar_t* /*File*/,
-    unsigned int /*Line*/,
+    u32 /*Line*/,
     uintptr_t /*Reserved*/
 ) {
     if (GetGlobals().Handling.exchange(true)) {
@@ -395,9 +396,9 @@ void InstallOsHandlers() {
 
 #else  // POSIX
 
-constexpr std::array<int, 5> HandledSignals = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
+constexpr std::array<i32, 5> HandledSignals = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
 
-const char* DescribeSignal(int Signal) {
+const char* DescribeSignal(i32 Signal) {
     switch (Signal) {
         case SIGSEGV:
             return "segmentation fault (SIGSEGV)";
@@ -414,7 +415,7 @@ const char* DescribeSignal(int Signal) {
     }
 }
 
-void WriteAll(int FileDescriptor, const std::string& Text) {
+void WriteAll(i32 FileDescriptor, const std::string& Text) {
     std::size_t Offset = 0;
     while (Offset < Text.size()) {
         const ssize_t Written = write(FileDescriptor, Text.data() + Offset, Text.size() - Offset);
@@ -425,15 +426,15 @@ void WriteAll(int FileDescriptor, const std::string& Text) {
     }
 }
 
-void WriteCallstack(int FileDescriptor, int SkipFrames) {
+void WriteCallstack(i32 FileDescriptor, i32 SkipFrames) {
     std::array<void*, 64> Frames{};
-    const int Count = backtrace(Frames.data(), static_cast<int>(Frames.size()));
-    const int Skip = SkipFrames < Count ? SkipFrames : Count;
+    const i32 Count = backtrace(Frames.data(), static_cast<i32>(Frames.size()));
+    const i32 Skip = SkipFrames < Count ? SkipFrames : Count;
     backtrace_symbols_fd(Frames.data() + Skip, Count - Skip, FileDescriptor);
 }
 
 // Best effort: the process is already broken, so this formats with the heap and hopes it still works.
-void OnFatalSignal(int Signal) {
+void OnFatalSignal(i32 Signal) {
     if (!GetGlobals().Handling.exchange(true)) {
         const std::string& Pending = PendingTerminateReason();
         const std::string Reason =
@@ -447,7 +448,7 @@ void OnFatalSignal(int Signal) {
             "`addr2line -f -C -e <module> <offset>` gives function and line\n",
             TextPath.string()
         );
-        for (const int FileDescriptor : {STDERR_FILENO, open(TextPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644)}) {
+        for (const i32 FileDescriptor : {STDERR_FILENO, open(TextPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644)}) {
             if (FileDescriptor < 0) {
                 continue;
             }
@@ -478,9 +479,9 @@ void InstallOsHandlers() {
 
     struct sigaction Action{};
     Action.sa_handler = OnFatalSignal;
-    Action.sa_flags = static_cast<int>(SA_ONSTACK | SA_RESETHAND);
+    Action.sa_flags = static_cast<i32>(SA_ONSTACK | SA_RESETHAND);
     sigemptyset(&Action.sa_mask);
-    for (const int Signal : HandledSignals) {
+    for (const i32 Signal : HandledSignals) {
         sigaction(Signal, &Action, nullptr);
     }
 }
@@ -529,15 +530,15 @@ std::string CaptureCallstack(std::uint32_t SkipFrames) {
     return FormatFrames(CaptureFrames(SkipFrames + 1));
 #else
     std::array<void*, 64> Frames{};
-    const int Count = backtrace(Frames.data(), static_cast<int>(Frames.size()));
-    const int WantedSkip = static_cast<int>(SkipFrames) + 1;
-    const int Skip = WantedSkip < Count ? WantedSkip : Count;
+    const i32 Count = backtrace(Frames.data(), static_cast<i32>(Frames.size()));
+    const i32 WantedSkip = static_cast<i32>(SkipFrames) + 1;
+    const i32 Skip = WantedSkip < Count ? WantedSkip : Count;
     char** Symbols = backtrace_symbols(Frames.data() + Skip, Count - Skip);
     if (Symbols == nullptr) {
         return {};
     }
     std::string Text;
-    for (int Index = 0; Index < Count - Skip; ++Index) {
+    for (i32 Index = 0; Index < Count - Skip; ++Index) {
         Text += std::format("  #{:<2} {}\n", Index, Symbols[Index]);
     }
     std::free(static_cast<void*>(Symbols));

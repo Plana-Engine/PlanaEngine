@@ -41,7 +41,7 @@ bool ParseUnsigned(std::string_view Text, IntType& OutValue) {
     if (Text.empty()) {
         return false;
     }
-    int Base = 10;
+    i32 Base = 10;
     if (Text.size() > 2 && Text[0] == '0' && (Text[1] == 'x' || Text[1] == 'X')) {
         Text.remove_prefix(2);
         Base = 16;
@@ -113,7 +113,7 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
 }
 
 // --write-movie: steps the frames itself instead of Runtime::Run.
-int RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
+i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const CliOptions& Options) {
     const MovieWriteResult Movie = WriteMovie(
         EngineRuntime,
         MovieWriteOptions{
@@ -504,10 +504,10 @@ std::vector<std::string> BuildGameCliArgs(
     return Out;
 }
 
-int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene) {
+i32 RunGameCli(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene) {
     try {
         std::vector<std::string_view> RawArgs;
-        for (int Index = 1; Index < Argc; ++Index) {
+        for (i32 Index = 1; Index < Argc; ++Index) {
             RawArgs.emplace_back(Argv[Index]);
         }
 #if defined(PLANA_HEADLESS_ONLY)
@@ -530,7 +530,7 @@ int RunGameCli(int Argc, char** Argv, gameplay::IGameModule& GameModule, std::st
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
+i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     const ParseResult Parsed = ParseArgs(Args);
     if (!Parsed.Ok) {
         PLANA_LOG_ERROR("CLI", "{}", Parsed.ErrorMessage);
@@ -578,12 +578,12 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
             agent::McpServerBridge Bridge(Client);
-            const int Rc = Bridge.RunStreamLoop(std::cin, std::cout);
+            const i32 Rc = Bridge.RunStreamLoop(std::cin, std::cout);
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return Rc;
         }
 
-        int RemoteExit = 0;
+        i32 RemoteExit = 0;
         for (const std::string& Command : BatchCommands) {
             std::string Response;
             std::string Error;
@@ -670,7 +670,7 @@ int RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         });
     }
 
-    int ExitCode = 0;
+    i32 ExitCode = 0;
 
     // Optional local loopback IPC server.
     std::unique_ptr<agent::AgentIpcServer> IpcServer;

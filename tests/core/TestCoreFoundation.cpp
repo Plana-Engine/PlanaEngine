@@ -97,7 +97,7 @@ TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][r
     static_assert(RandomStream::FromKeys({0U}).NextU64() == 0xA706DD2F4D197E6FULL);
 
     RandomStream Stream = RandomStream::FromKeys({99U});
-    for (int Index = 0; Index < 1000; ++Index) {
+    for (plana::i32 Index = 0; Index < 1000; ++Index) {
         const plana::f32 Unit = Stream.NextFloat01();
         CHECK((Unit >= 0.0f && Unit < 1.0f));
         const plana::f32 Ranged = Stream.NextFloatInRange(-2.0f, 3.0f);

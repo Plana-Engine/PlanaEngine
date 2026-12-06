@@ -16,7 +16,7 @@ namespace plana::platform {
 
 namespace {
 
-inline constexpr int InputBindingsSchemaVersion = 3;
+inline constexpr i32 InputBindingsSchemaVersion = 3;
 
 // Reads a JSON array of KeyCode names ("KeyW", "Space", "MouseRight", "GamepadSouth").
 [[nodiscard]] bool ParseKeyList(
@@ -732,7 +732,7 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
     }
     if (PatchJson.contains("schema_version") &&
         (!PatchJson["schema_version"].is_number_integer() ||
-         PatchJson["schema_version"].get<int>() != InputBindingsSchemaVersion)) {
+         PatchJson["schema_version"].get<i32>() != InputBindingsSchemaVersion)) {
         OutError = std::format("input bindings 'schema_version' must be {}", InputBindingsSchemaVersion);
         return false;
     }

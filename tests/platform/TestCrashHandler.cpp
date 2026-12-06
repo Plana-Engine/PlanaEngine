@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/CrashHandler.h"
 
@@ -17,7 +18,7 @@
 namespace {
 
 struct CrashProbeResult {
-    int ExitCode = 0;
+    plana::i32 ExitCode = 0;
     std::string ErrorOutput;
     std::vector<std::filesystem::path> ReportFiles;
 };
@@ -31,7 +32,7 @@ CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std
     );
     CrashProbeResult Result;
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    std::optional<int> ExitCode;
+    std::optional<plana::i32> ExitCode;
     while (!(ExitCode = Probe.GetExitCode()).has_value() && std::chrono::steady_clock::now() < Deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
