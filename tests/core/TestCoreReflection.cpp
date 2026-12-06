@@ -184,7 +184,7 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK(Mesh.ShadingOverride == ShadingModelOverride::Unlit);
 }
 
-TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
+TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[core][platform][vfs]") {
     const std::filesystem::path TemporaryDirectory =
         plana::test::MakeUniqueTemporaryPath("plana_vfs_list_recursive_test");
     std::error_code Ec;
@@ -232,7 +232,10 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
-TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
+TEST_CASE(
+    "VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection",
+    "[core][platform][vfs][hotreload]"
+) {
     const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_vfs_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryDirectory, Ec);
@@ -299,7 +302,7 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
-TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[tests][tempdir]") {
+TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[core][tests][tempdir]") {
     const std::filesystem::path PngPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test", ".png");
     const std::filesystem::path DirectoryPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test");
 

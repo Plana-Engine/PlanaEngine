@@ -340,7 +340,7 @@ TEST_CASE("AI chat explains how to set up an agent that is not installed", "[age
     CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
 }
 
-TEST_CASE("Child process can be killed while it waits for input", "[platform][ai_chat]") {
+TEST_CASE("Child process can be killed while it waits for input", "[agent][platform][ai_chat]") {
     plana::platform::ChildProcess Process;
     std::string Error;
     REQUIRE(Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {}, Error));
