@@ -218,6 +218,7 @@ flowchart TB
   - **프리팹 인스턴스 준비 완료 콜백**: 인스턴스 스폰은 한 호출 안에서 동기로 끝내고, 모든 엔티티·컴포넌트가 생긴 뒤 인스턴스 루트 단위로 게임 모듈 콜백을 한 번 부릅니다(여러 인스턴스는 생성 순서대로). 씬의 `IGameModule::OnSceneLoaded`에 해당하는 프리팹 단위 지점이며, 의존 에셋 로드를 기다리지 않습니다(엔티티 생성 시점을 로드 타이밍과 무관하게 유지).
   - 채택하면 완료 조건에 추가: 준비 완료 콜백이 인스턴스의 모든 엔티티·컴포넌트가 생긴 뒤 인스턴스 루트마다 정확히 한 번, 생성 순서대로 호출되는 회귀 테스트(중첩 프리팹 포함)
 - **후보 — 원본 에셋 감시 쿠킹 (`tools/cooker`)**: 개발 빌드에서 `plana_cooker --watch`를 별도 프로세스로 띄워 원본(glTF·텍스처·오디오)이 바뀌면 그 에셋만 다시 쿠킹하고 매니페스트를 갱신하며, 실행 중 게임에는 기존 매니페스트 핫 리로드로 반영합니다. Blender에서 다시 내보내면 플레이를 멈추지 않고 결과를 봅니다(Bevy Asset Processor 감시 방식).
+- **후보 — 착수 시 재검토: GPU 업로드 비동기화 (`plana::rhi`, `plana::render`)**: 지금 메시·텍스처 업로드와 기하 아레나 확장 복사는 `Device::ImmediateSubmit`으로 진행 중인 GPU 작업이 끝날 때까지 CPU가 기다립니다. 프리팹 대량 스폰 전에 프레임별 스테이징 링 버퍼에서 프레임 명령 앞쪽에 복사를 기록하는 방식으로 바꾸고, 필요하면 전송 전용 큐와 Timeline Semaphore로 넓힙니다(UE5 RHI 비동기 업로드, Godot 4 RenderingDevice 스테이징 버퍼). 채택하면 완료 조건에 추가: 프리팹 대량 스폰·씬 로드 중 업로드 때문에 CPU가 GPU를 기다리는 프레임이 없음.
 - **완료 조건 (Exit Criteria)**
   - 에이전트 명령만으로 엔티티·컴포넌트·프리팹 인스턴스를 만들고 지우고, 카메라를 지정한 `render.capture`로 결과를 확인하는 MCP E2E 시나리오 통과
   - 에이전트로 배치 → 시뮬레이션 진행 → 일부 필드 수정 후 저장했을 때, 디스크 파일의 변경이 수정한 필드뿐이고(정규 JSON 기준 해당 줄만 diff) 시뮬레이션이 움직인 값은 포함되지 않는 회귀 테스트 통과(변경 세트 API로 Headless 검증)
@@ -245,6 +246,7 @@ flowchart TB
   - **이벤트 버스 방식**: 고정 틱 시스템이 메시지를 쓰고, 같은 틱의 뒤 시스템들이 순서대로 읽으며, 틱이 끝나면 비우는 버퍼형 한 가지만 둡니다. 쓰는 즉시 다른 코드를 부르는 옵저버형은 두지 않습니다. 에이전트가 쌓인 메시지를 읽고 넣을 수 있습니다(Bevy BRP `world.write_message`).
   - **AI 구현 선택**: NavMesh는 Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결(셀 단위 타일·스트리밍은 M18). 감지는 시야각·거리 + 레이캐스트 차단(소리 감지는 필요해지면 M15 사운드 이벤트와 연결). 행동은 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`).
   - **조종 관계 통일** (적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 판단): 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled`, 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`, 이름 fallback은 제거됨)에 흩어져 있습니다. 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안. 컴포넌트 구조가 바뀌므로 채택 시점에 확정하고 기존 씬은 마이그레이션 스크립트로 변환.
+  - **GPU 스킨 캐시 (`plana::render`, 적 여러 명이 한 화면에 나오기 전에 측정 후 판단)**: 지금은 정점 셰이더가 포워드·외곽선·깊이 프리패스·그림자 캐스케이드마다 스키닝과 모프를 다시 계산합니다. 패스별 GPU 타임스탬프로 정점 비용을 재고, 크면 컴퓨트로 프레임에 한 번 변형한 버퍼(이전 프레임 결과 포함)를 모든 패스가 읽게 합니다(UE GPU Skin Cache, Godot 4 컴퓨트 스켈레톤).
   - **자동 검증**: 세이브 슬롯 왕복 테스트, NPC 상태·경로 `Inspect()` 어설션.
 - **완료 조건 (Exit Criteria)**
   - 세이브 슬롯 저장 → 재시작 → 로드 후 타이틀 상태·현재 씬이 그대로 복원되는 회귀 테스트 통과
@@ -293,9 +295,11 @@ flowchart TB
 - **핵심 산출물**
   - **VFS `.pak` 아카이브**: 개발 폴더 ↔ `.pak` 투명 전환(동일 논리 경로), 청크 단위 읽기(M18 스트리밍 대비)
   - **오프라인 `.spv` 셰이더 쿠킹**: `tools/cooker`가 Slang → SPIR-V를 미리 컴파일하고, Shipping 빌드는 런타임 `ShaderCompiler` 없이 쿠킹된 `.spv`만 로드
+  - **텍스처 블록 압축 쿠킹 (`tools/cooker`)**: 색 텍스처는 `BC7`, 노멀은 `BC5`, HDR은 `BC6H`로 쿠킹합니다. 최소 사양 RTX 4060(VRAM 8GB)에서 배포 패키지를 확인하기 전에 넣습니다.
   - **`PLANA_SHIPPING` 배포 빌드**: `plana::agent`·`plana::devtools`·런타임 Slang 컴파일러·Validation Layers를 컴파일 타임 제외
   - **게임 진입점 분리**: 게임 실행 파일은 도구인 `plana::cli_lib` 대신 얇은 `plana::launch`(runtime만 링크)로 시작하고, `plana::agent`·`plana::devtools`는 개발 빌드에서만 붙습니다. 배포 빌드는 링크 단계에서 둘을 뺍니다
   - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + 런타임 DLL + 라이선스 고지를 하나의 배포 폴더/압축 파일로 생성. 패키지에는 재배포 가능 에셋만 포함되도록 로컬 전용 경로(`content/local/`)를 패키징 단계에서 거부합니다.
+- **후보 — 착수 시 재검토: 파이프라인 캐시 (`plana::rhi`)**: `VkPipelineCache`를 디스크에 저장하고 다음 실행에서 불러와, 배포 빌드에서 처음 보는 재질·이펙트의 파이프라인 생성 끊김을 없앱니다(UE PSO 사전 캐싱, Unity GraphicsStateCollection).
 - **완료 조건 (Exit Criteria)**
   - `.pak` 마운트 상태에서 기존 골든 테스트 재통과
   - Stage 2 샘플 게임 2종을 `PLANA_SHIPPING` + `.pak` 패키지로 만들어 개발 도구·Vulkan SDK가 없는 깨끗한 Windows PC에서 단독 실행 검증 통과(설치·실행·세이브 경로 확인, RTX 4060급 실기기 1080p 60 FPS 1회 측정)
@@ -334,6 +338,8 @@ flowchart TB
   - 큰 배경 면의 반복을 줄이는 디테일 노멀·버텍스 컬러 재질 블렌드
   - 배경 PBR 골든 씬(금속·유리·젖은 바닥·천)으로 프로브 반사와 함께 검증
 - **후보 — 착수 시 재검토: 업스케일링**: RTX 4060급 실기기 측정에서 1080p 60 FPS가 빠듯하면, 낮은 내부 해상도로 그린 뒤 TAA 기록을 써서 올리는 시간적 업스케일러(FSR 계열 등)를 넣습니다. 라이선스와 Toon 외곽선·얼굴 SDF 그림자의 깨짐을 함께 확인합니다.
+- **후보 — 착수 시 재검토: 라이트 프로브 볼륨 (`plana::render`, `tools/cooker`)**: 공간에 일정 간격으로 깐 조도 프로브(SH) 격자를 굽고, 캐릭터·물체가 자기 위치의 간접광을 받게 합니다. 시간대별로 구운 값을 섞어 실내·그늘 간접광이 시간대를 따라가게 하고, 상자 반사 프로브는 반사용으로 그대로 둡니다(Unity Adaptive Probe Volumes, UE Volumetric Lightmap, Godot LightmapGI 프로브).
+- **후보 — 착수 시 재검토: 렌더 그래프 일시 리소스·비동기 컴퓨트 (`plana::render`, `plana::rhi`)**: 그래프가 일시 렌더 타깃을 직접 만들고 수명이 겹치지 않는 타깃끼리 메모리를 공유합니다. 컴퓨트 패스(안개·GTAO·파티클)를 그림자 패스와 겹쳐 돌리는 비동기 컴퓨트 큐는 GPU 타임스탬프로 이득이 확인될 때만 넣습니다(근거: [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md) 6, Frostbite FrameGraph, UE RDG).
 - **완료 조건 (Exit Criteria)**
   - 주간·일몰·야간 도시 거리 테스트 씬(다중 광원 + SSR/Bloom/DoF) Golden Image Diff 통과 및 1080p 60 FPS 유지
   - 시간대 전환 중 Toon 캐릭터 클로즈업이 `"toon"` 프로필 커브를 따라 Golden Image Diff 통과
@@ -350,7 +356,7 @@ flowchart TB
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M12 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
   - **에셋 해제 연결 (`plana::asset`, `plana::render`)**: 참조 카운트·`AssetManager::CollectUnreferenced`·`GpuAssetCache::EvictUnreferenced`는 있지만 실제 경로에 연결되지 않아, 지금은 한 번 불러온 메시·텍스처가 프로세스가 끝날 때까지 남습니다. 스트리밍 언로더와 함께 연결하고, 그 전에 씬 전환을 반복하는 작업(`scene.load` 반복, Fast Restart)에서 메모리가 문제되면 "새 씬이 쓰지 않는 에셋 해제"만 먼저 연결합니다(사용자 결정으로 보류).
-  - **텍스처 블록 압축(`BC1`~`BC7`) 쿠킹 및 VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어)
+  - **VRAM 스트리밍 예산 관리**(밉맵 단계적 로드/해제 + `GpuAssetCache` 예산 제어, 텍스처 블록 압축 쿠킹은 M16)
   - HLOD(Hierarchical LOD v1: 셀 단위 병합 프록시 메시 및 거리 전환, 필요 시 원거리 임포스터 확장)
   - 지형(Terrain) 및 도로·보도 스플라인(Road/Sidewalk Spline) 기반 도시 블록 생성 파이프라인(대량 배치는 AI 절차적 생성·MCP, 정밀 지형·커브 형상은 M12 Blender 에셋 경로(glTF 커스텀 프로퍼티 `extras` → `tools/cooker` 에셋 쿠킹, 씬 파일은 쓰지 않음)를 확장해 에셋으로 만들고 배치는 에이전트·DevTools가 맡으며 C++ 에디터 저작 UI 미구축; 런타임 시각화는 `world::DebugDrawBuffer` 기반 셀 스트리밍·스플라인 디버그 드로우 토글로 제공)
   - `plana::ai` 확장: M13 정적 NavMesh를 셀 단위 타일 기반 스트리밍 NavMesh로 확장
@@ -360,6 +366,8 @@ flowchart TB
   3. **`SyncTransforms` 증분화**: 매 호출 살아있는 전체 엔티티를 순회하는 대신 부모가 있는 엔티티 목록과 변경(dirty) 플래그를 `World` 내부 캐시로 유지해 해당 엔티티만 처리합니다(계층 표현은 기존 `TransformComponent::ParentUuid` 그대로이며 씬·프리팹 형식은 바뀌지 않음).
   4. **시스템 안 데이터 병렬**: 엔티티가 많은 시스템은 `EachDeterministic` 대상을 청크로 나눠 `JobSystem`에서 병렬 처리합니다. 청크 결과는 EntityId 순서로 합쳐 결과가 스레드 수와 상관없이 같게 합니다.
   5. **같은 단계 시스템 병렬 실행**: 4 뒤에도 한 단계에 서로 순서가 없는 시스템이 많이 쌓였을 때만 켭니다. 먼저 갖출 것: 읽기·쓰기를 구분하는 접근 API와 접근 검사(지금은 건드렸는지만 기록), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록. 순서는 지금처럼 `After`/`Before` 선언으로만 정하고, 접근이 겹치지 않는 시스템만 동시에 돌립니다.
+- **후보 — 착수 시 재검토: 잡 우선순위와 IO 스레드 (`plana::core`, `plana::asset`)**: 스트리밍의 파일 읽기·압축 해제를 프레임용 워커와 나눕니다. 블로킹 파일 읽기는 IO 전용 스레드에서, 해제·파싱은 낮은 우선순위 잡으로 돌려 애니메이션·물리 잡을 밀어내지 않게 합니다(Bevy IO·AsyncCompute 풀, UE 태스크 우선순위).
+- **후보 — 착수 시 재검토: 애니메이션 클립 압축 (`plana::anim`, `plana::asset`, `tools/cooker`)**: 클립 키프레임을 `f32` 그대로 두지 않고 ACL(Animation Compression Library, MIT) 같은 오차 제한 압축으로 쿠킹합니다. 모션 매칭 데이터와 NPC 클립의 메모리를 재서 클 때 넣습니다.
 - **후보 — 착수 시 재검토: 식생**: 지형 위 나무·풀의 GPU 인스턴싱 배치, 바람 흔들림, 거리별 밀도 감소와 HLOD·임포스터 연동.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
@@ -376,6 +384,7 @@ flowchart TB
 - **핵심 산출물**: 세 부분은 서로 기다리지 않고 따로 진행하며, 부분마다 완료 조건이 있습니다.
 - **군중·교통 (`plana::ai`)**
   - 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
+  - **후보 — 착수 시 재검토: CPU 프레임 병렬화 (`plana::runtime`, `plana::render`, `plana::rhi`)**: 군중·교통으로 CPU가 병목이면 `RenderScene` 추출 경계를 써서 시뮬레이션 N+1과 렌더 N을 겹치고, 워커 스레드별 명령 풀로 그리기 명령을 병렬 기록합니다. 입력 지연 증가를 함께 측정합니다(근거: [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md) 7, UE 렌더 스레드, Bevy 파이프라인 렌더링).
   - **완료 조건**: 보행자 군중·교통·차량 주행이 도는 도시 구역에서 60 FPS 유지
 - **날씨·데칼 (`plana::render`)**
   - **날씨 & 물리 연동 VFX/파티클·데칼**: 비·눈·꽃잎 등 날씨 파티클(M11 파티클 시스템 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
