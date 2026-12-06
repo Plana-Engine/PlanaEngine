@@ -2,9 +2,11 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/VehicleComponents.h"
@@ -39,8 +41,8 @@ namespace {
 
     VehicleTuningParams Staged = InOutParams;
     nlohmann::json Filtered = PatchJson;
-    if (Filtered.contains("forward_gear_ratios")) {
-        const nlohmann::json& GearsJson = Filtered.at("forward_gear_ratios");
+    if (const nlohmann::json* GearsPointer = core::JsonFind(Filtered, "forward_gear_ratios")) {
+        const nlohmann::json& GearsJson = *GearsPointer;
         if (!GearsJson.is_array() || GearsJson.empty() || GearsJson.size() > 12u) {
             OutError = "forward_gear_ratios must be an array of 1..12 positive numbers";
             return false;
@@ -52,12 +54,12 @@ namespace {
                 OutError = "ForwardGearRatios elements must be numeric";
                 return false;
             }
-            const f32 Value = Item.get<f32>();
-            if (!std::isfinite(Value) || Value <= 0.05f) {
+            const std::optional<f32> Value = core::JsonAsF32(Item);
+            if (!Value || *Value <= 0.05f) {
                 OutError = "ForwardGearRatios elements must be finite and > 0.05";
                 return false;
             }
-            ParsedGears.push_back(Value);
+            ParsedGears.push_back(*Value);
         }
         Staged.ForwardGearRatios = std::move(ParsedGears);
         Filtered.erase("forward_gear_ratios");

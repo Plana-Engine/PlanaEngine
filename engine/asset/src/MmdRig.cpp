@@ -2,11 +2,13 @@
 
 #include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/JsonRead.h"
 
 namespace plana::asset {
 
@@ -65,12 +67,13 @@ void ReadJoint(core::JsonObjectReader& Reader, std::string_view Key, u32 JointCo
     if (!Reader.Finish(OutError)) {
         return false;
     }
-    for (usize Index = 0; Index < Links.size(); ++Index) {
-        core::JsonObjectReader LinkReader(Links[Index], std::format("{}.links[{}]", Path, Index));
+    usize LinkIndex = 0;
+    for (const nlohmann::json& LinkJson : Links) {
+        core::JsonObjectReader LinkReader(LinkJson, std::format("{}.links[{}]", Path, LinkIndex++));
         MmdIkLinkDescription Link{};
         ReadJoint(LinkReader, "joint", JointCount, Link.Joint);
-        const bool HasMin = Links[Index].is_object() && Links[Index].contains("min");
-        const bool HasMax = Links[Index].is_object() && Links[Index].contains("max");
+        const bool HasMin = core::JsonFind(LinkJson, "min") != nullptr;
+        const bool HasMax = core::JsonFind(LinkJson, "max") != nullptr;
         if (HasMin != HasMax) {
             LinkReader.Fail("min", "min and max come together");
         }
@@ -177,11 +180,12 @@ namespace {
         Reader.Fail("order", "must be an array of joint indices");
     } else {
         for (const nlohmann::json& Joint : *Order) {
-            if (!Joint.is_number_unsigned() || Joint.get<u64>() >= JointCount) {
+            const std::optional<u32> JointIndex = core::JsonAsU32(Joint);
+            if (!JointIndex || *JointIndex >= JointCount) {
                 Reader.Fail("order", "joint index out of range");
                 break;
             }
-            Rig.EvaluationOrder.push_back(Joint.get<u32>());
+            Rig.EvaluationOrder.push_back(*JointIndex);
         }
     }
     const nlohmann::json& Chains = ArrayOrEmpty(Reader, "ik");
@@ -189,16 +193,18 @@ namespace {
     if (!Reader.Finish(OutError)) {
         return false;
     }
-    for (usize Index = 0; Index < Chains.size(); ++Index) {
+    usize ChainIndex = 0;
+    for (const nlohmann::json& ChainJson : Chains) {
         MmdIkChainDescription Chain{};
-        if (!ParseIkChain(Chains[Index], std::format("MMD rig.ik[{}]", Index), JointCount, Chain, OutError)) {
+        if (!ParseIkChain(ChainJson, std::format("MMD rig.ik[{}]", ChainIndex++), JointCount, Chain, OutError)) {
             return false;
         }
         Rig.IkChains.push_back(std::move(Chain));
     }
-    for (usize Index = 0; Index < Appends.size(); ++Index) {
+    usize AppendIndex = 0;
+    for (const nlohmann::json& AppendJson : Appends) {
         MmdAppendDescription Append{};
-        if (!ParseAppend(Appends[Index], std::format("MMD rig.append[{}]", Index), JointCount, Append, OutError)) {
+        if (!ParseAppend(AppendJson, std::format("MMD rig.append[{}]", AppendIndex++), JointCount, Append, OutError)) {
             return false;
         }
         Rig.Appends.push_back(Append);
