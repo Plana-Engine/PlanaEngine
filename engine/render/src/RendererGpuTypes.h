@@ -387,7 +387,7 @@ inline constexpr u32 ParticleFlagAdditive = 2u;
 // GpuParticleEmitter.Texture[0] of an untextured emitter.
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (432 bytes): one RenderParticleEmitter of this frame.
+// Matches GpuParticleEmitter in ParticleSimulate.slang (448 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
@@ -407,8 +407,10 @@ struct GpuParticleEmitter {
     // x = flipbook frames per second (0 = once over the lifetime), y = 1 for a random start frame
     core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
+    // Depth buffer collision: bounce, friction, lifetime loss, surface thickness (m); thickness 0 = no collision
+    core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuParticleEmitter) == 432, "GpuParticleEmitter must be 432 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 448, "GpuParticleEmitter must be 448 bytes");
 
 // Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
@@ -434,8 +436,10 @@ struct ParticleSimulatePushConstants {
     u32 GlobalsBufferBindless = 0;
     // Draw runs of this frame's emitters (TransparentOrder.h).
     u32 RunCount = 0;
+    // Scene depth that DepthCollision emitters bounce off.
+    u32 DepthTextureBindless = 0;
 };
-static_assert(sizeof(ParticleSimulatePushConstants) == 48, "ParticleSimulatePushConstants must be 48 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 52, "ParticleSimulatePushConstants must be 52 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;

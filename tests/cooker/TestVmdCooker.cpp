@@ -5,7 +5,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 #include <numbers>
 #include <span>
@@ -21,6 +20,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)

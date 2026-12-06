@@ -156,9 +156,10 @@ inline constexpr usize RenderParticleCurveMaxKeys = 8;
 // this frame. The renderer keeps MaxParticles particles per Key on the GPU, simulates them by
 // RenderScene::ParticleDeltaSec, sorts them back to front and draws them as sprites between the transparent surfaces
 // (by SortPriority, then the distance of Origin): textured (flipbook) or soft round, turned by their angle or
-// stretched along their motion. An emitter missing from the scene loses its particles. Lit particles take the sun
-// (cascade shadow), the sky and the clustered local lights (atlas shadows) on their color; the color times
-// EmissiveScale (pre-exposed) adds light either way.
+// stretched along their motion. With DepthCollision they bounce off the opaque surfaces in the scene depth buffer. An
+// emitter missing from the scene loses its particles. Lit particles take the sun (cascade shadow), the sky and the
+// clustered local lights (atlas shadows) on their color; the color times EmissiveScale (pre-exposed) adds light
+// either way.
 struct RenderParticleEmitter {
     u64 Key = 0;
     u32 MaxParticles = 256;
@@ -184,6 +185,12 @@ struct RenderParticleEmitter {
     u32 ColorKeyCount = 0;
     std::array<f32, RenderParticleCurveMaxKeys> ColorKeyLifeFractions{};
     std::array<core::Vec4, RenderParticleCurveMaxKeys> ColorKeys{};
+    // Bounces particles off the scene depth buffer (world::ParticleDepthCollision) when enabled.
+    bool DepthCollision = false;
+    f32 CollisionBounce = 0.0f;
+    f32 CollisionFriction = 0.0f;
+    f32 CollisionLifetimeLoss = 0.0f;
+    f32 CollisionSurfaceThicknessM = 0.0f;
     // Sprite angle at spawn and turn rate, drawn between min and max.
     core::Vec2 RotationRadians{0.0f, 0.0f};
     core::Vec2 RotationSpeedRadiansPerSec{0.0f, 0.0f};

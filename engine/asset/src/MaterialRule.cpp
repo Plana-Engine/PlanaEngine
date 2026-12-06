@@ -1,10 +1,12 @@
 #include "plana/asset/MaterialRule.h"
 
 #include <array>
-#include <cmath>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
 #include <utility>
+
+#include "plana/core/JsonRead.h"
 
 namespace plana::asset {
 
@@ -64,22 +66,25 @@ constexpr std::array<std::string_view, 9> RuleFieldKeys = {
         OutError = std::string(Key) + " must be an array of 1.." + std::to_string(Out.size()) + " numbers";
         return false;
     }
-    for (usize Index = 0; Index < Value.size(); ++Index) {
-        if (!Value[Index].is_number() || !std::isfinite(Value[Index].get<f64>())) {
+    usize Index = 0;
+    for (const nlohmann::json& Item : Value) {
+        const std::optional<f32> Number = core::JsonAsF32(Item);
+        if (!Number) {
             OutError = std::string(Key) + "[" + std::to_string(Index) + "] must be a finite number";
             return false;
         }
-        Out[Index] = Value[Index].get<f32>();
+        Out[Index++] = *Number;
     }
     return true;
 }
 
 [[nodiscard]] bool ReadBool(const nlohmann::json& Value, std::string_view Key, bool& Out, std::string& OutError) {
-    if (!Value.is_boolean()) {
+    const std::optional<bool> Parsed = core::JsonAsBool(Value);
+    if (!Parsed) {
         OutError = std::string(Key) + " must be true or false";
         return false;
     }
-    Out = Value.get<bool>();
+    Out = *Parsed;
     return true;
 }
 
@@ -126,8 +131,8 @@ bool ApplyMaterialRuleFields(
 
     if (const auto It = Rule.find("shading_model"); It != Rule.end()) {
         bool Found = false;
-        if (It->is_string()) {
-            const std::string Name = It->get<std::string>();
+        if (const std::string* NameText = core::JsonAsString(*It)) {
+            const std::string& Name = *NameText;
             for (const auto& [ModelName, Model] : ShadingModelNames) {
                 // "pbr" is the cooker's historical spelling of LitPbr.
                 if (EqualsIgnoreCase(Name, ModelName) || EqualsIgnoreCase(Name, "pbr")) {
@@ -143,7 +148,8 @@ bool ApplyMaterialRuleFields(
         }
     }
     if (const auto It = Rule.find("role"); It != Rule.end()) {
-        if (!It->is_string() || !ParseMaterialPartRole(It->get<std::string>(), Next.PartRole)) {
+        const std::string* RoleName = core::JsonAsString(*It);
+        if (RoleName == nullptr || !ParseMaterialPartRole(*RoleName, Next.PartRole)) {
             OutError = "role must be one of None, Face, Skin, Hair, Eye, Brow, Cloth, Metal";
             return false;
         }

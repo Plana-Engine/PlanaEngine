@@ -1,0 +1,4 @@
+glm is header-only here and lives under plana/core/detail/glm; include plana/core/Math.h, not glm.
+
+    find_package(glm CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE glm::glm)

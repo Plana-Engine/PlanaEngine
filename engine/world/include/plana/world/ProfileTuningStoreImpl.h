@@ -186,11 +186,9 @@ bool ProfileTuningStore<Traits>::LoadFromFile(
         OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    nlohmann::json Parsed;
-    try {
-        Parsed = nlohmann::json::parse(RawText);
-    } catch (const std::exception& Ex) {
-        OutError = std::format("JSON parse error in '{}': {}", LogicalOrPhysicalPath, Ex.what());
+    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
+    if (Parsed.is_discarded()) {
+        OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
         return false;
     }
     return LoadFromJson(Parsed, OutError);

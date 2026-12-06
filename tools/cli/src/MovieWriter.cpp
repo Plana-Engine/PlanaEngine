@@ -52,6 +52,12 @@ bool PrepareDirectory(const std::filesystem::path& Directory, std::string& OutEr
 }
 
 // Engine audio frames that belong to video frames [0, FrameNumber): rounded so any tick length stays in sync.
+// The PNG capture metadata text as JSON (an empty object when there is none or it does not parse).
+nlohmann::json ParseCaptureMetadata(const std::string& Text) {
+    nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
+    return Parsed.is_discarded() || Text.empty() ? nlohmann::json::object() : Parsed;
+}
+
 u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
     return static_cast<u64>(std::llround(static_cast<f64>(FrameNumber) * FrameDurationSec * SampleRate));
 }
@@ -231,8 +237,7 @@ MovieWriteResult MovieRecorder::Finish() {
         {"audio_sample_rate", SampleRate},
         {"audio_channels", Channels},
         {"audio_frame_count", Result.AudioFramesWritten},
-        {"capture_metadata",
-         CaptureMetadataText.empty() ? nlohmann::json::object() : nlohmann::json::parse(CaptureMetadataText)},
+        {"capture_metadata", ParseCaptureMetadata(CaptureMetadataText)},
     };
     std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);
