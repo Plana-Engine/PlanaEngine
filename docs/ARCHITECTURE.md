@@ -357,7 +357,7 @@ flowchart TD
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-release
 powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1
 
-# Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in a window
+# Launcher (AI agents: pass -NonInteractive) and opening a registered game/sample project in DevTools (AI chat included)
 .\run_plana.bat -NonInteractive
 powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third_person_sample
 
