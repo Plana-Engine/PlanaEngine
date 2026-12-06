@@ -111,7 +111,7 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
 
 }  // namespace
 
-TEST_CASE("Particles: an effect file folds its modules into emitters", "[particles][world]") {
+TEST_CASE("Particles: an effect file folds its modules into emitters", "[render][particles][world]") {
     const nlohmann::json Effect = {
         {"schema_version", 1},
         {"parameters", {{"tint", {1.0, 0.5, 0.25, 1.0}}, {"speed", 3.0}}},
@@ -192,7 +192,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[particl
     CHECK(Unknown == std::vector<std::string>{"missing"});
 }
 
-TEST_CASE("Particles: a wrong effect file names the place of its first problem", "[particles][world]") {
+TEST_CASE("Particles: a wrong effect file names the place of its first problem", "[render][particles][world]") {
     const auto WithStartModule = [](nlohmann::json Init) {
         return OneEmitterEffect(nlohmann::json::object(), nlohmann::json::array({std::move(Init)}));
     };
@@ -243,7 +243,10 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     CHECK(ParseError(ColorAsNumber).find("is a number, expected a color") != std::string::npos);
 }
 
-TEST_CASE("Particles: a sprite takes a texture, a flipbook, rotation and a velocity stretch", "[particles][world]") {
+TEST_CASE(
+    "Particles: a sprite takes a texture, a flipbook, rotation and a velocity stretch",
+    "[render][particles][world]"
+) {
     const nlohmann::json Effect = OneEmitterEffect(
         {{"burst_count", 1}},
         nlohmann::json::array({
@@ -303,7 +306,7 @@ TEST_CASE("Particles: a sprite takes a texture, a flipbook, rotation and a veloc
     );
 }
 
-TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[particles][world]") {
+TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
     const auto WithRender = [](nlohmann::json Init, const nlohmann::json& Render) {
         return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), nlohmann::json::array(), Render);
     };
@@ -342,7 +345,7 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     );
 }
 
-TEST_CASE("Particles: continuous emission follows the rate in game time", "[particles][world]") {
+TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
     LoadEffect(
@@ -372,7 +375,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[part
     CHECK(Simulation.GetLiveParticleCount() == 17u);
 }
 
-TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[particles][world]") {
+TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
     LoadEffect(
@@ -412,7 +415,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     );
 }
 
-TEST_CASE("Particles: a played effect starts at its position along its direction", "[particles][world]") {
+TEST_CASE("Particles: a played effect starts at its position along its direction", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
     nlohmann::json Effect = BurstOnlyEffect();
@@ -450,7 +453,7 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
     CHECK(Simulation.GetPlayedInstances().empty());
 }
 
-TEST_CASE("Particles: a played effect emits continuously for its duration", "[particles][world]") {
+TEST_CASE("Particles: a played effect emits continuously for its duration", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
     LoadEffect(
@@ -475,7 +478,7 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[pa
     CHECK(Simulation.GetPlayedInstances().empty());
 }
 
-TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particles][world]") {
+TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
     nlohmann::json Effect = BurstOnlyEffect();
@@ -523,7 +526,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particle
     CHECK(Simulation.GetEntityInstances().empty());
 }
 
-TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[particles][render]") {
+TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
     render::ParticleSlotAllocator Slots;
     Slots.Reset(100u);
     CHECK(Slots.Allocate(40u) == std::optional<u32>{0u});
@@ -542,7 +545,7 @@ TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[par
     CHECK(Slots.Allocate(100u) == std::optional<u32>{0u});
 }
 
-TEST_CASE("Particles: emitters draw between transparent surfaces by priority, then distance", "[particles][render]") {
+TEST_CASE("Particles: emitters draw between transparent surfaces by priority, then distance", "[render][particles]") {
     using render::TransparentOrderItem;
     const auto Surface = [](u32 Index, f32 Distance) {
         return TransparentOrderItem{
@@ -622,7 +625,7 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
     }
 }
 
-TEST_CASE("Particles: the sample effect files load", "[particles][world][game_project]") {
+TEST_CASE("Particles: the sample effect files load", "[render][particles][world][game_project]") {
     for (const char* Relative : {
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
@@ -785,7 +788,7 @@ constexpr const char* ImpactDebrisEffect = "game://particles/impact_debris.parti
 
 TEST_CASE(
     "Particles: the first-person sample bursts a muzzle flash and impact debris",
-    "[particles][game_project][first_person_sample]"
+    "[render][particles][game_project][first_person_sample]"
 ) {
     ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
     REQUIRE(Session.Initialized);
@@ -867,7 +870,7 @@ void SaveAndCompare(
 
 }  // namespace
 
-TEST_CASE("Particles: the particle pass draws the sample effects", "[particles][render][gpu]") {
+TEST_CASE("Particles: the particle pass draws the sample effects", "[render][particles][gpu]") {
     // First person: the shot (muzzle flash), then the ball hitting the wall (debris).
     const std::vector<CaptureStep> ShotScript = {
         {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "fps_ready"},
@@ -958,7 +961,7 @@ namespace {
 
 TEST_CASE(
     "Particles: lit sprites take the local lights; textures fall back; motion stretches",
-    "[particles][render][gpu]"
+    "[render][particles][gpu]"
 ) {
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -1051,7 +1054,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip", "[particles][render][gpu]") {
+TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip", "[render][particles][gpu]") {
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
     Config.Width = 320;
@@ -1105,7 +1108,7 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     CHECK(Validation.ErrorCount == 0u);
 }
 
-TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[particles][render][gpu]") {
+TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[render][particles][gpu]") {
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
     Config.Width = 320;
@@ -1165,7 +1168,7 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     CHECK(Validation.ErrorCount == 0u);
 }
 
-TEST_CASE("Particles: the particle showcase scene draws every effect", "[particles][render][gpu]") {
+TEST_CASE("Particles: the particle showcase scene draws every effect", "[render][particles][gpu]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-particle-showcase";

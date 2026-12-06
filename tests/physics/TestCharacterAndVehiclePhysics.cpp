@@ -223,7 +223,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("Vehicle and character scene physics debug draw renders without validation errors", "[render][physics]") {
+TEST_CASE("Vehicle and character scene physics debug draw renders without validation errors", "[physics][render]") {
     using namespace plana;
 
     runtime::RuntimeConfig Config = MakeHeadlessConfig("plana-physics-debug-draw", ShowcaseScene);

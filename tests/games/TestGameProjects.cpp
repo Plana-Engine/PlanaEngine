@@ -86,7 +86,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Scene required_game_module header round-trips and is validated", "[world][scene][game_project]") {
+TEST_CASE("Scene required_game_module header round-trips and is validated", "[games][world][scene][game_project]") {
     using namespace plana;
 
     world::World Source;
@@ -117,7 +117,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[wo
 
 TEST_CASE(
     "Game executable argument policy: bare launch opens a window and adds the default scene",
-    "[cli][game_project]"
+    "[games][cli][game_project]"
 ) {
     using plana::cli::BuildGameCliArgs;
     constexpr std::string_view DefaultScene = "game://scenes/third_person_sample.scene.json";
@@ -152,7 +152,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a window", "[cli]") {
+TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a window", "[games][cli]") {
     using plana::cli::BuildEngineCliArgs;
 
     SECTION("bare launch opens a maximized window on an empty scene") {
@@ -187,7 +187,7 @@ TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a 
     }
 }
 
-TEST_CASE("Runtime reports scenes opened without their required game module", "[runtime][game_project]") {
+TEST_CASE("Runtime reports scenes opened without their required game module", "[games][runtime][game_project]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::filesystem::path ScenePath = WriteSceneRequiringThirdPersonSample();
@@ -222,7 +222,10 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
     std::filesystem::remove(ScenePath, Ec);
 }
 
-TEST_CASE("Game project descriptors are complete and consistent with their content", "[guardrails][game_project]") {
+TEST_CASE(
+    "Game project descriptors are complete and consistent with their content",
+    "[games][guardrails][game_project]"
+) {
     const std::vector<std::filesystem::path> Descriptors = FindProjectDescriptors();
     REQUIRE_FALSE(Descriptors.empty());
 
@@ -277,7 +280,10 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
 }
 
-TEST_CASE("Detached process command lines round-trip Windows argument quoting", "[platform][process][game_project]") {
+TEST_CASE(
+    "Detached process command lines round-trip Windows argument quoting",
+    "[games][platform][process][game_project]"
+) {
     using plana::platform::QuoteWindowsCommandLineArgument;
     CHECK(QuoteWindowsCommandLineArgument("--devtools") == "--devtools");
     CHECK(QuoteWindowsCommandLineArgument("") == "\"\"");
@@ -298,7 +304,7 @@ TEST_CASE("Detached process command lines round-trip Windows argument quoting", 
     );
 }
 
-TEST_CASE("Configure-time staged content mirrors the source content tree", "[guardrails][content]") {
+TEST_CASE("Configure-time staged content mirrors the source content tree", "[games][guardrails][content]") {
     // <bin>/content is mounted under the source content/ by the VFS overlay, so a staged file whose source was
     // moved or deleted would surface as a duplicate (e.g. a scene listed twice in DevTools "Load Scene").
     const std::filesystem::path Staged(PLANA_TEST_STAGED_CONTENT_DIR);
@@ -326,7 +332,7 @@ TEST_CASE("Configure-time staged content mirrors the source content tree", "[gua
 }
 
 #if defined(_WIN32)
-TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[platform][process]") {
+TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[games][platform][process]") {
     std::string Error;
     const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
     if (!std::filesystem::exists(Command)) {
@@ -345,7 +351,7 @@ TEST_CASE("LaunchDetachedProcess starts a real process and reports missing execu
 #endif
 
 #if !defined(PLANA_HEADLESS_ONLY)
-TEST_CASE("DevTools scene handoff resolves the providing game executable", "[devtools][game_project]") {
+TEST_CASE("DevTools scene handoff resolves the providing game executable", "[games][devtools][game_project]") {
     using namespace plana;
 
     SECTION("registry lookup and successor arguments") {
@@ -475,7 +481,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[dev
 
 TEST_CASE(
     "Every system declares the components it touches in every shipped scene",
-    "[runtime][ecs][scheduler][guardrails]"
+    "[games][runtime][ecs][scheduler][guardrails]"
 ) {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;

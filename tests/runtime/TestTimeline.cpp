@@ -138,7 +138,7 @@ struct Stage {
 
 }  // namespace
 
-TEST_CASE("Clip channel sampler reads the later sample at a cut", "[anim][timeline]") {
+TEST_CASE("Clip channel sampler reads the later sample at a cut", "[runtime][anim][timeline]") {
     const asset::AnimationAssetData Clip = MakeStageClip();
     const usize Orbit = anim::FindClipChannel(Clip, asset::AnimationTargetProperty::CameraOrbit).value_or(99u);
     REQUIRE(Orbit == 0u);
@@ -508,7 +508,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline]") {
+TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));

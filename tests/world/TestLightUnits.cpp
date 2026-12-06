@@ -46,7 +46,7 @@ TEST_CASE("Light units: the old unitless light fields are gone", "[world][scene]
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, OldField, Error));
 }
 
-TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[runtime][lights]") {
+TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[world][runtime][lights]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
