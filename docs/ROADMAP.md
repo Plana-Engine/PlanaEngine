@@ -271,7 +271,7 @@ flowchart TB
   - **후보 — 착수 시 재검토** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
     - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 IME 조합 표시 포함)
     - UI 월드는 게임 월드와 다른 타입(예: `ui::UiWorld`, 내부는 `world::World`와 같은 ECS)으로 두어 섞어 쓰면 컴파일 오류
-    - `UiDrawList` 추출 후 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
+    - 2D 그리기 목록은 DevTools(ImGui)와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김. `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
     - 화면 스택과 입력 라우팅(화면별 입력 모드·초기 포커스·포커스 복원), `InputFrame` 기반 키보드·마우스·게임패드 포커스 이동
     - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
     - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기, 마지막 입력 장치에 맞춘 포커스·버튼 안내 전환
