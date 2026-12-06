@@ -99,7 +99,6 @@
         "Animator": {
           "animation_graph_profile": "default",
           "enable_root_motion": false,
-          "locomotion_state": "Grounded",
           "looping": true,
           "mode": "AnimationGraph",
           "override_clip_path": "",

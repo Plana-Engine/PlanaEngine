@@ -50,12 +50,14 @@ struct SkeletalMeshComponent {
 // character's movement, the timeline drive) lives in AnimationRuntimeComponent instead.
 struct AnimatorComponent {
     AnimationPlaybackMode Mode = AnimationPlaybackMode::AnimationGraph;
-    LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
 
     std::string AnimationGraphProfile = "default";
+    // Graph state the entity stays in while it stands on the ground (sitting, driving); empty = the locomotion blend
+    // space. Jumping, ragdoll and getting up play over it, and an AnimationActionRequest plays once over it. A state
+    // kept here should loop: its on_finish is not followed.
     std::string CustomStateName;
     std::string ClipAssetPath;
-    // Played in CustomState when the graph profile has no state named CustomStateName.
+    // Played for CustomStateName when the graph profile has no state of that name.
     std::string OverrideClipPath;
 
     f32 PlaybackSpeed = 1.0f;
@@ -64,11 +66,12 @@ struct AnimatorComponent {
     // e.g. to keep two characters playing the same clip out of step.
     f32 StartTimeSec = 0.0f;
 
-    // A LocomotionState change plays the new state at once and fades out the offset to the old pose
+    // A state change plays the new state at once and fades out the offset to the old pose
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
 
-    // Upper-body masked / additive action layer name (defined in AnimationGraph JSON or direct clip path).
+    // Upper-body masked / additive layer kept on (aiming, carrying): a layer name of the AnimationGraph JSON or a clip
+    // path. A one-shot layer (a wave, a hit recoil) is an AnimationUpperBodyActionRequest instead.
     std::string UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
 
@@ -78,6 +81,22 @@ struct AnimatorComponent {
     bool Playing = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Plays the graph state StateName on Entity once (a roll, a hit reaction, an emote), over the Animator's
+// CustomStateName, then follows the state's on_finish. Leaving the ground (jumping, ragdoll) ends it. Sending the state
+// that is playing starts it again.
+struct AnimationActionRequest {
+    world::EntityId Entity{};
+    std::string StateName;
+};
+
+// Plays the upper-body layer ActionName (graph layer name or clip path) once at Weight over the Animator's
+// UpperBodyAction. Sending the layer that is playing starts it again.
+struct AnimationUpperBodyActionRequest {
+    world::EntityId Entity{};
+    std::string ActionName;
+    f32 Weight = 1.0f;
 };
 
 // Plays ClipPath at TimeSec on Entity for this tick instead of its Animator (SingleClip, not looping, not advanced),

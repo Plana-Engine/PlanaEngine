@@ -93,7 +93,6 @@ def build_player(player_uuid):
                 "animation_graph_profile": "default",
                 "start_time_sec": 0.0,
                 "enable_root_motion": False,
-                "locomotion_state": "Grounded",
                 "looping": True,
                 "mode": "AnimationGraph",
                 "override_clip_path": "",

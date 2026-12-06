@@ -97,6 +97,7 @@ flowchart TD
     Runtime --> Audio
 
     Game --> Physics
+    Game --> Anim
     Game --> Asset
     Game -.->|planned| AI
     AI -.-> Physics

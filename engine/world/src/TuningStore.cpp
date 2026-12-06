@@ -4,7 +4,7 @@
 #include <format>
 
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::world {
@@ -235,27 +235,22 @@ nlohmann::json TuningStore::ToJson() const {
 }
 
 bool TuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = "tuning root must be a JSON object";
-        return false;
+    core::JsonObjectReader Reader(RootJson, "engine tuning");
+    i64 SchemaVersion = 1;
+    Reader.Read("schema_version", SchemaVersion);
+    if (SchemaVersion != 1) {
+        Reader.Fail("schema_version", "must be 1");
     }
-
     EngineTuningParams NextEngine{};
-    for (const auto& [Key, Value] : RootJson.items()) {
-        if (Key == "schema_version") {
-            if (core::JsonAsI64(Value) != 1) {
-                OutError = "engine tuning schema_version must be 1";
-                return false;
-            }
-        } else if (Key == "engine") {
-            if (!EngineTuningParams::DescribeType()
-                     .PatchFromJson(&NextEngine, Value, OutError, core::FieldFlags::LiveTunable)) {
-                return false;
-            }
-        } else {
-            OutError = std::format("unknown engine tuning key '{}' (a file holds schema_version and engine)", Key);
-            return false;
+    if (const nlohmann::json* Engine = Reader.Find("engine"); Engine != nullptr && !Reader.HasError()) {
+        std::string EngineError;
+        if (!EngineTuningParams::DescribeType()
+                 .PatchFromJson(&NextEngine, *Engine, EngineError, core::FieldFlags::LiveTunable)) {
+            Reader.Fail("engine", EngineError);
         }
+    }
+    if (!Reader.Finish(OutError)) {
+        return false;
     }
 
     EngineParams = NextEngine;

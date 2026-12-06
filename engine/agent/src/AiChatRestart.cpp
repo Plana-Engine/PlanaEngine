@@ -7,11 +7,12 @@
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <string>
 #include <system_error>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/platform/ChildProcess.h"
 
 namespace plana::agent {
@@ -162,16 +163,34 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     if (!Plan.has_value()) {
         return std::nullopt;
     }
-    const std::filesystem::path ResultPath(core::JsonStringOr(*Plan, "result_path"));
-    const std::optional<nlohmann::json> Result = ResultPath.empty() ? std::nullopt : ReadJsonFile(ResultPath);
+    // The plan also holds the build and relaunch keys the restart script reads.
+    core::JsonObjectReader PlanReader(*Plan, "restart plan", core::JsonObjectReader::UnknownKeys::Allow);
+    std::string ResultPathText;
+    std::string ScenePath;
+    std::string LogPath;
+    PlanReader.Read("result_path", ResultPathText);
+    PlanReader.Read("scene_path", ScenePath);
+    PlanReader.Read("log_path", LogPath);
+    std::string PlanError;
+    if (!PlanReader.Finish(PlanError) || ResultPathText.empty()) {
+        return std::nullopt;
+    }
+    const std::filesystem::path ResultPath(ResultPathText);
+    const std::optional<nlohmann::json> Result = ReadJsonFile(ResultPath);
     if (!Result.has_value()) {
         return std::nullopt;
     }
     AiChatRestartInfo Info;
-    Info.BuildExitCode = core::JsonIntOr(*Result, "build_exit_code", -1);
-    Info.ScenePath = core::JsonStringOr(*Plan, "scene_path");
+    Info.BuildExitCode = -1;
+    core::JsonObjectReader ResultReader(*Result, "restart result");
+    ResultReader.Read("build_exit_code", Info.BuildExitCode);
+    std::string ResultError;
+    if (!ResultReader.Finish(ResultError)) {
+        Info.BuildExitCode = -1;
+    }
+    Info.ScenePath = std::move(ScenePath);
     if (Info.BuildExitCode != 0) {
-        Info.BuildLogTail = ReadLogTail(std::filesystem::path(core::JsonStringOr(*Plan, "log_path")));
+        Info.BuildLogTail = ReadLogTail(std::filesystem::path(LogPath));
     }
     std::error_code Error;
     std::filesystem::remove(ResultPath, Error);
