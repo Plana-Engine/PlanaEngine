@@ -124,7 +124,7 @@ public:
 
 }  // namespace
 
-TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for bit", "[replay][runtime]") {
+TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for bit", "[runtime][replay]") {
     runtime::InputTickLog Log;
     Log.Reset(0);
     const platform::ResolvedInputActions Walk = MakeWalk(1.0f);
@@ -239,7 +239,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     }
 }
 
-TEST_CASE("Scheduler lists the components a stage writes", "[replay][world]") {
+TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][world]") {
     world::SystemScheduler Scheduler;
     std::string Error;
     const auto Noop = [](world::SystemContext& /*Context*/) {};
@@ -260,7 +260,7 @@ TEST_CASE("Scheduler lists the components a stage writes", "[replay][world]") {
     CHECK(Scheduler.GetStageWrites(world::SystemStage::Animation).empty());
 }
 
-TEST_CASE("Scene edit set counts every recorded change", "[replay][world]") {
+TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][world]") {
     world::SceneEditSet Edits;
     CHECK(Edits.GetRecordCount() == 0u);
     const core::Uuid Entity = core::Uuid::FromName("replay-test-entity");
@@ -271,7 +271,7 @@ TEST_CASE("Scene edit set counts every recorded change", "[replay][world]") {
     CHECK(Edits.GetRecordCount() == 2u);
 }
 
-TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded state", "[replay][runtime][agent]") {
+TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded state", "[runtime][replay][agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr u64 Frames = 150;
     std::string RecordedHash;
@@ -397,7 +397,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
     }
 }
 
-TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[replay][runtime]") {
+TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[runtime][replay]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     test::ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);

@@ -268,7 +268,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Camera lens: TrackTarget focus follows the humanoid face with a smoothed focus pull",
-    "[runtime][camera][focus]"
+    "[render][runtime][camera][focus]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -352,7 +352,10 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("material.get / material.patch / material.reset override cooked looks live", "[runtime][toon][material]") {
+TEST_CASE(
+    "material.get / material.patch / material.reset override cooked looks live",
+    "[render][runtime][toon][material]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
@@ -430,7 +433,10 @@ TEST_CASE("material.get / material.patch / material.reset override cooked looks 
     Engine.Shutdown();
 }
 
-TEST_CASE("Cooked Toon materials carry part roles, LUT textures, and outline normals", "[asset][cooker][toon]") {
+TEST_CASE(
+    "Cooked Toon materials carry part roles, LUT textures, and outline normals",
+    "[render][asset][cooker][toon]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
@@ -510,7 +516,7 @@ TEST_CASE("Cooked Toon materials carry part roles, LUT textures, and outline nor
     Engine.Shutdown();
 }
 
-TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline normals", "[cooker][toon]") {
+TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline normals", "[render][cooker][toon]") {
     using asset::MaterialPartRole;
     CHECK(cooker::InferMaterialPartRole("F00_000_00_Face_00_SKIN") == MaterialPartRole::Face);
     CHECK(cooker::InferMaterialPartRole("F00_000_00_Body_00_SKIN") == MaterialPartRole::Skin);
@@ -572,7 +578,7 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
     CHECK(Mesh.Vertices[2].Normal[1] == Catch::Approx(1.0f));  // Shading normals are not modified.
 }
 
-TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[runtime][tuning][toon]") {
+TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[render][runtime][tuning][toon]") {
     runtime::ToonLookStore Toon;
     std::string Error;
     const u64 Revision0 = Toon.GetRevision();
@@ -682,7 +688,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK_FALSE(runtime::ParseCubeLutToStrip("0 0 0\n", LutSize, Strip, Error));
 }
 
-TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[rhi][stencil]") {
+TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[render][rhi][stencil]") {
     CHECK(rhi::IsDepthFormat(rhi::Format::D32FloatS8Uint));
     CHECK(rhi::HasStencilAspect(rhi::Format::D32FloatS8Uint));
     CHECK_FALSE(rhi::HasStencilAspect(rhi::Format::D32Float));
