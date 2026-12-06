@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
@@ -30,14 +31,6 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
@@ -45,7 +38,7 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
     Config.InstanceName = InstanceName;
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
@@ -602,7 +595,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 

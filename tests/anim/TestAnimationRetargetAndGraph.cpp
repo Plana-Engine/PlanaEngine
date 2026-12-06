@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
@@ -25,18 +26,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-namespace {
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
-}  // namespace
-
 TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks, & notifies", "[anim][retarget]") {
     using namespace plana;
 
@@ -45,7 +34,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -309,7 +298,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     Config.InstanceName = "plana-rootmotion-agent";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
@@ -726,7 +715,7 @@ TEST_CASE(
         Config.InstanceName = Name;
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
-        Config.ContentRootDirectory = GetContentDirectory().string();
+        Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.DeterministicClock = true;

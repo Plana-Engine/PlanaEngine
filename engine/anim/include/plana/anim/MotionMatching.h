@@ -318,6 +318,9 @@ struct MotionMatchingState {
     // best other frame; a jump happens when the best is cheaper by MinCostImprovement.
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
+    // The offset fading in the pose inertialization comes from a jump (the upper body fades with
+    // UpperBodyJumpHalfLifeSec).
+    bool OwnsTransition = false;
     MotionCostBreakdown CurrentBreakdown{};
     MotionCostBreakdown BestBreakdown{};
 };

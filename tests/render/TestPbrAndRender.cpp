@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
@@ -16,25 +17,13 @@
 #include "plana/world/Components.h"
 #include "plana/world/TuningStore.h"
 
-namespace {
-
-std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
-}  // namespace
-
 TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[render][pbr]") {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-pbr-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;

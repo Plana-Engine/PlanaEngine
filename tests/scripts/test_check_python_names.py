@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check_python_names.py (CTest `plana_python_names_test`): Python names follow the banned
+"""Test for scripts/check_python_names.py (CTest `plana_check_python_names_test`): Python names follow the banned
 abbreviation list of cmake/CheckStyle.cmake, and the repository's own scripts pass. Standard library only."""
 
 import os

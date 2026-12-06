@@ -483,6 +483,12 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
+    REQUIRE(Store.PatchFromJson(
+        nlohmann::json::parse(R"({"motion_matching": {"upper_body_jump_half_life_sec": 0.2}})"),
+        Error,
+        "matched"
+    ));
+    CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(

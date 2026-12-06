@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -40,14 +41,6 @@
 namespace {
 
 using namespace plana;
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
 
 void AddJoint(asset::SkeletonAssetData& Skeleton, const char* Name, i32 Parent, const core::Vec3& Translation) {
     asset::SkeletonJointDescription Joint{};
@@ -245,7 +238,7 @@ struct SolverHarness {
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.RandomSeed = 0x504C414E415F4D36ULL;
@@ -497,7 +490,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -1406,7 +1399,7 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
 
     // The shipped JSON mirrors the built-in defaults (no balance constants hidden in C++).
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = GetContentDirectory().string()}));
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()}));
     REQUIRE(Store.LoadFromFile(Vfs, "engine://config/humanoid_springbone.springbone.json"));
     CHECK(Store.GetRevision() == InitialRevision + 1u);
     const anim::SpringBoneTuningParams& Loaded = Store.GetParams();

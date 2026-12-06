@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
@@ -35,20 +36,12 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-timeline-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     Config.EnableHotReload = false;
@@ -323,7 +316,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "cooked");
     const cooker::AudioCookSummary Cooked = cooker::CookAudioFile(
-        (GetContentDirectory() / "audio" / "stage_timeline_tone.wav").string(),
+        (test::GetContentDirectory() / "audio" / "stage_timeline_tone.wav").string(),
         (TemporaryContent / "cooked").string()
     );
     INFO(Cooked.ErrorMessage);

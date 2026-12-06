@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/retarget_humanoid_clips.py (CTest `plana_retarget_clips_test`).
+"""Test for scripts/retarget_humanoid_clips.py (CTest `plana_retarget_humanoid_clips_test`).
 
 1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
    builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
@@ -303,6 +303,34 @@ class RetargetTest(unittest.TestCase):
         for bone in ("hips", "leftUpperLeg", "rightLowerLeg", "leftFoot"):
             for a, b in zip(plain.deltas[30][bone], matched.deltas[30][bone], strict=True):
                 self.assertAlmostEqual(a, b, places=6)
+
+    def test_smooth_arms_and_head_calms_a_flicker_and_keeps_the_swing(self) -> None:
+        # 30 fps: a slow 1 Hz swing of the forearm with a frame-to-frame flicker on top, the same flicker on a thigh.
+        motion = retarget.HumanoidMotion()
+        swing_rad, flicker_rad = 0.4, 0.1
+        for frame in range(90):
+            swing = swing_rad * math.sin(2.0 * math.pi * frame / 30.0)
+            flicker = flicker_rad * (1.0 if frame % 2 else -1.0)
+            deltas = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
+            deltas["leftLowerArm"] = retarget.q_axis_angle([1.0, 0.0, 0.0], swing + flicker)
+            deltas["leftHand"] = deltas["leftLowerArm"]
+            deltas["leftUpperLeg"] = retarget.q_axis_angle([1.0, 0.0, 0.0], flicker)
+            motion.deltas.append(deltas)
+        retarget.smooth_arms_and_head(motion, 4.0)
+
+        def angle_x(rotation: retarget.Quat) -> float:
+            return retarget.q_log(rotation)[0]
+
+        arm = [angle_x(deltas["leftLowerArm"]) for deltas in motion.deltas]
+        steps = [abs(b - a) for a, b in zip(arm[30:60], arm[31:61], strict=True)]
+        # The flicker (0.2 rad between frames) is gone; the swing (at most 0.08 rad per frame) stays.
+        self.assertLess(max(steps), 0.1)
+        self.assertGreater(max(arm[30:60]), 0.8 * swing_rad)
+        # The hand keeps its pose on the forearm; the leg is not smoothed.
+        for deltas in motion.deltas:
+            for a, b in zip(deltas["leftHand"], deltas["leftLowerArm"], strict=True):
+                self.assertAlmostEqual(a, b, places=6)
+        self.assertAlmostEqual(angle_x(motion.deltas[31]["leftUpperLeg"]), flicker_rad, places=6)
 
     def test_hips_offset_lowers_the_take(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
