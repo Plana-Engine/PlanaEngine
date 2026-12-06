@@ -190,8 +190,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform"},
-        .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement", "CrouchPose"},
+        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform", "Animator"},
+        .Writes = {"Transform", "AnimationRuntime", "FootPlacement", "CrouchPose"},
         .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
                 Self->ActiveWorld,
@@ -239,8 +239,9 @@ bool Runtime::RegisterEngineSystems() {
              "CrouchPose",
              "LookAtIk",
              "HandIk",
-             "Expression"},
-        .Writes = {"Animator", "AnimationRuntime", "SpringBone", "GlobalTransform"},
+             "Expression",
+             "Animator"},
+        .Writes = {"AnimationRuntime", "SpringBone", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;

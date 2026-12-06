@@ -208,7 +208,7 @@ TEST_CASE(
         Step(60, 0.0f);
     };
     const auto PlayerState = [&] {
-        return World.TryGet<anim::AnimatorComponent>(Player)->LocomotionState;
+        return World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionState;
     };
     const auto PlayerPosition = [&] {
         return World.TryGet<world::TransformComponent>(Player)->Position;

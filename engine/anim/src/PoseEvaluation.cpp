@@ -54,7 +54,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
 }
 
-// Blends a LocomotionState change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
+// Blends a state change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
 // to the new state's pose.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationRuntimeComponent& Run = *Item.Carried;
@@ -187,15 +187,15 @@ void EvaluateAnimatedPose(
                     .LocomotionSpeedMps = Run.LocomotionSpeedMps,
                 }
             );
-            if (Item.ActiveStateOnFinish == "Grounded") {
-                Animation.LocomotionState = LocomotionAnimationState::Grounded;
-                Animation.CustomStateName.clear();
-            } else if (Item.ActiveStateOnFinish == "Jumping") {
-                Animation.LocomotionState = LocomotionAnimationState::Jumping;
-                Animation.CustomStateName.clear();
-            } else {
-                Animation.LocomotionState = LocomotionAnimationState::CustomState;
-                Animation.CustomStateName = Item.ActiveStateOnFinish;
+            // Only a one-shot action follows on_finish (the next tick plays what it leads to); a state the Animator
+            // keeps holds its last frame. "Grounded" and "Jumping" end the action: the posture comes from physics.
+            if (!Run.ActionStateName.empty() && Run.ActiveState == LocomotionAnimationState::CustomState &&
+                Run.ActiveCustomStateName == Run.ActionStateName) {
+                if (Item.ActiveStateOnFinish == "Grounded" || Item.ActiveStateOnFinish == "Jumping") {
+                    Run.ActionStateName.clear();
+                } else {
+                    Run.ActionStateName = Item.ActiveStateOnFinish;
+                }
             }
         }
     }
@@ -271,33 +271,30 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     }
     const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
 
-    // Snapshot the shown pose whenever LocomotionState changes: the transition fades from it (also out of a settled
+    // Snapshot the shown pose whenever the target state changes: the transition fades from it (also out of a settled
     // ragdoll into GetUpFront / GetUpBack).
     if (!Run.StateInitialized) {
-        Run.ActiveState = Animation.LocomotionState;
-        Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
-            ? Animation.CustomStateName
-            : std::string{};
+        Run.ActiveState = Run.TargetState;
+        Run.ActiveCustomStateName = Run.TargetCustomStateName;
         Run.StateLocalTimeSec = 0.0f;
         Run.StateInitialized = true;
+        Run.ActionRestart = false;
     } else if (
-        Animation.LocomotionState != Run.ActiveState ||
-        (Animation.LocomotionState == LocomotionAnimationState::CustomState &&
-         Animation.CustomStateName != Run.ActiveCustomStateName)
+        Run.TargetState != Run.ActiveState || Run.TargetCustomStateName != Run.ActiveCustomStateName ||
+        Run.ActionRestart
     ) {
+        Run.ActionRestart = false;
         Run.FrozenTransitionPose = Run.TransitionSourcePose();
         Run.PendingInertialization = !Run.LocalPoses.empty();
         const bool Landed = Run.ActiveState == LocomotionAnimationState::Jumping &&
-            Animation.LocomotionState == LocomotionAnimationState::Grounded;
+            Run.TargetState == LocomotionAnimationState::Grounded;
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
             MatchPhaseToShownPose(Item, SafeDeltaSec);
         }
         const f32 StartSec = StateStartSec(Item);
         Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, SafeDeltaSec);
-        Run.ActiveState = Animation.LocomotionState;
-        Run.ActiveCustomStateName = (Animation.LocomotionState == LocomotionAnimationState::CustomState)
-            ? Animation.CustomStateName
-            : std::string{};
+        Run.ActiveState = Run.TargetState;
+        Run.ActiveCustomStateName = Run.TargetCustomStateName;
         Run.StateLocalTimeSec = StartSec;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateLocalTimeSec += SafeDeltaSec;
@@ -474,8 +471,8 @@ void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
     Scratch.ClipMorphScratch.clear();
 
     // Keep physics ragdoll skeletal matrices intact while still evaluating expressions & auto-blink below!
-    const bool HoldRagdollPose = Run.RagdollDriven &&
-        (Item.Animator == nullptr || Item.Animator->LocomotionState == LocomotionAnimationState::Ragdoll);
+    const bool HoldRagdollPose =
+        Run.RagdollDriven && (Item.Animator == nullptr || Run.TargetState == LocomotionAnimationState::Ragdoll);
     if (!HoldRagdollPose) {
         Run.RagdollDriven = false;
     }

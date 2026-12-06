@@ -216,7 +216,7 @@ TEST_CASE(
         std::abs(Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->Locomotion.LeanRad.y) > 0.05f
     );
     const core::Vec3 Before = Driver.BoneModel(asset::HumanoidBoneId::Head);
-    Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+    Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->LocomotionState =
         anim::LocomotionAnimationState::Jumping;
     Driver.Step(4.0f);
     const core::Vec3 After = Driver.BoneModel(asset::HumanoidBoneId::Head);
@@ -231,7 +231,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
         for (i32 Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
             Driver.Step(4.0f);
         }
-        Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+        Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->LocomotionState =
             anim::LocomotionAnimationState::Jumping;
         const i32 Clip = Driver.Step(4.0f).StateMovingClip;
         REQUIRE(Clip >= 0);
@@ -244,7 +244,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
     // From a standstill the state's normal clip plays.
     MannequinDriver Standing;
     Standing.Step(0.0f);
-    Standing.World.TryGet<anim::AnimatorComponent>(Standing.Entity)->LocomotionState =
+    Standing.World.TryGet<anim::AnimationRuntimeComponent>(Standing.Entity)->LocomotionState =
         anim::LocomotionAnimationState::Jumping;
     CHECK(Standing.Step(0.0f).StateMovingClip == -1);
 }

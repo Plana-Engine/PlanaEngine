@@ -73,14 +73,14 @@ bool LooksGrounded(
     return Physics.RaycastClosest(Ray).Hit;
 }
 
-// Sync CharacterController movement into AnimationRuntimeComponent and its state into AnimatorComponent.
+// Sync CharacterController movement and posture into AnimationRuntimeComponent.
 void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWorld& Physics) {
     ActiveWorld
         .EachDeterministic<world::TransformComponent, physics::CharacterControllerComponent, anim::AnimatorComponent>(
             [&](world::EntityId Entity,
                 const world::TransformComponent& Transform,
                 const physics::CharacterControllerComponent& Character,
-                anim::AnimatorComponent& Animator) {
+                const anim::AnimatorComponent& Animator) {
                 if (!Character.Enabled) {
                     return;
                 }
@@ -111,46 +111,43 @@ void SyncCharacterAnimators(world::World& ActiveWorld, const physics::PhysicsWor
                 const auto* Ragdoll = ActiveWorld.TryGet<physics::RagdollComponent>(Entity);
                 if (Character.State == physics::CharacterMovementState::Ragdoll ||
                     (Ragdoll != nullptr && Ragdoll->IsPhysicsActive())) {
-                    Animator.LocomotionState = anim::LocomotionAnimationState::Ragdoll;
+                    Run.LocomotionState = anim::LocomotionAnimationState::Ragdoll;
                 } else if (
                     Character.State == physics::CharacterMovementState::RecoveringFromRagdoll ||
                     (Ragdoll != nullptr && Ragdoll->IsRecovering())
                 ) {
-                    Animator.LocomotionState =
+                    Run.LocomotionState =
                         (Ragdoll != nullptr && Ragdoll->State == physics::RagdollState::RecoveringFront)
                         ? anim::LocomotionAnimationState::GetUpFront
                         : anim::LocomotionAnimationState::GetUpBack;
                 } else if (
-                    Character.ExternalControlActive ||
-                    Character.State == physics::CharacterMovementState::ExternalControl
+                    !Character.ExternalControlActive &&
+                    Character.State != physics::CharacterMovementState::ExternalControl &&
+                    !LooksGrounded(Physics, Entity, Transform, Character)
                 ) {
-                    // External gameplay owns Animator state while CharacterVirtual is suspended.
-                } else if (!LooksGrounded(Physics, Entity, Transform, Character)) {
-                    Animator.LocomotionState = anim::LocomotionAnimationState::Jumping;
-                } else if (Animator.LocomotionState != anim::LocomotionAnimationState::CustomState) {
-                    Animator.LocomotionState = anim::LocomotionAnimationState::Grounded;
+                    Run.LocomotionState = anim::LocomotionAnimationState::Jumping;
+                } else {
+                    // On the ground, or moved by game code (ExternalControl): the Animator's CustomStateName and
+                    // actions decide what plays.
+                    Run.LocomotionState = anim::LocomotionAnimationState::Grounded;
                 }
             }
         );
 
-    // Sync RagdollComponent -> AnimatorComponent for NPCs without CharacterController.
-    ActiveWorld.EachDeterministic<physics::RagdollComponent, anim::AnimatorComponent>(
-        [&](world::EntityId Entity, const physics::RagdollComponent& Ragdoll, anim::AnimatorComponent& Animator) {
+    // Ragdoll posture of NPCs without a CharacterController.
+    ActiveWorld.EachDeterministic<physics::RagdollComponent, anim::AnimationRuntimeComponent>(
+        [&](world::EntityId Entity, const physics::RagdollComponent& Ragdoll, anim::AnimationRuntimeComponent& Run) {
             if (ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity) != nullptr) {
                 return;
             }
             if (Ragdoll.IsPhysicsActive()) {
-                Animator.LocomotionState = anim::LocomotionAnimationState::Ragdoll;
+                Run.LocomotionState = anim::LocomotionAnimationState::Ragdoll;
             } else if (Ragdoll.IsRecovering()) {
-                Animator.LocomotionState = (Ragdoll.State == physics::RagdollState::RecoveringFront)
+                Run.LocomotionState = (Ragdoll.State == physics::RagdollState::RecoveringFront)
                     ? anim::LocomotionAnimationState::GetUpFront
                     : anim::LocomotionAnimationState::GetUpBack;
-            } else if (
-                Animator.LocomotionState == anim::LocomotionAnimationState::Ragdoll ||
-                Animator.LocomotionState == anim::LocomotionAnimationState::GetUpFront ||
-                Animator.LocomotionState == anim::LocomotionAnimationState::GetUpBack
-            ) {
-                Animator.LocomotionState = anim::LocomotionAnimationState::Grounded;
+            } else {
+                Run.LocomotionState = anim::LocomotionAnimationState::Grounded;
             }
         }
     );
@@ -242,7 +239,7 @@ void SolveFootPlacement(
             const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
                 ((Character != nullptr)
                      ? (LooksGrounded(Physics, Entity, Transform, *Character) && !ExternallyControlled)
-                     : (Animator->LocomotionState == anim::LocomotionAnimationState::Grounded)) &&
+                     : (Run->LocomotionState == anim::LocomotionAnimationState::Grounded)) &&
                 Run->LocomotionSpeedMps < MaxIkSpeed;
 
             if (GroundedEligible) {

@@ -83,12 +83,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 ReplicatedDefault,
                 "SingleClip (ClipAssetPath) or AnimationGraph (profile AnimationGraphProfile)"
             )
-            .EnumField(
-                "LocomotionState",
-                &AnimatorComponent::LocomotionState,
-                ReplicatedDefault,
-                "Active state machine posture"
-            )
             .Field(
                 "AnimationGraphProfile",
                 &AnimatorComponent::AnimationGraphProfile,
@@ -105,13 +99,14 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "CustomStateName",
                 &AnimatorComponent::CustomStateName,
                 core::FieldFlags::Default,
-                "AnimationGraph state key evaluated when LocomotionState is CustomState"
+                "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play "
+                "over it"
             )
             .Field(
                 "OverrideClipPath",
                 &AnimatorComponent::OverrideClipPath,
                 core::FieldFlags::Default,
-                "Clip played in CustomState when the graph profile has no state named CustomStateName"
+                "Clip played for CustomStateName when the graph profile has no state of that name"
             )
             .Field(
                 "PlaybackSpeed",
@@ -515,6 +510,14 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
+            .EnumField("LocomotionState", &AnimationRuntimeComponent::LocomotionState, TelemetryFlags)
+            .Field("ActionStateName", &AnimationRuntimeComponent::ActionStateName, TelemetryFlags)
+            .EnumField("TargetState", &AnimationRuntimeComponent::TargetState, TelemetryFlags)
+            .Field("TargetCustomStateName", &AnimationRuntimeComponent::TargetCustomStateName, TelemetryFlags)
+            .Field("UpperBodyActionName", &AnimationRuntimeComponent::UpperBodyActionName, TelemetryFlags)
+            .Field("UpperBodyActionWeight", &AnimationRuntimeComponent::UpperBodyActionWeight, TelemetryFlags)
+            .Field("TargetUpperBodyAction", &AnimationRuntimeComponent::TargetUpperBodyAction, TelemetryFlags)
+            .Field("TargetUpperBodyWeight", &AnimationRuntimeComponent::TargetUpperBodyWeight, TelemetryFlags)
             .Field("CurrentTimeSec", &AnimationRuntimeComponent::CurrentTimeSec, TelemetryFlags)
             .Field("NormalizedPhase", &AnimationRuntimeComponent::NormalizedPhase, TelemetryFlags)
             .Field("UpperBodyTimeSec", &AnimationRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
@@ -535,6 +538,32 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             .Field("AccumulatedThrottleSec", &AnimationRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
     return Description;
+}
+
+void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeComponent& Run) {
+    if (Run.LocomotionState != LocomotionAnimationState::Grounded &&
+        Run.LocomotionState != LocomotionAnimationState::CustomState) {
+        Run.ActionStateName.clear();
+        Run.ActionRestart = false;
+        Run.TargetState = Run.LocomotionState;
+        Run.TargetCustomStateName.clear();
+    } else if (!Run.ActionStateName.empty()) {
+        Run.TargetState = LocomotionAnimationState::CustomState;
+        Run.TargetCustomStateName = Run.ActionStateName;
+    } else if (!Animator.CustomStateName.empty()) {
+        Run.TargetState = LocomotionAnimationState::CustomState;
+        Run.TargetCustomStateName = Animator.CustomStateName;
+    } else {
+        Run.TargetState = LocomotionAnimationState::Grounded;
+        Run.TargetCustomStateName.clear();
+    }
+    if (!Run.UpperBodyActionName.empty()) {
+        Run.TargetUpperBodyAction = Run.UpperBodyActionName;
+        Run.TargetUpperBodyWeight = Run.UpperBodyActionWeight;
+    } else {
+        Run.TargetUpperBodyAction = Animator.UpperBodyAction;
+        Run.TargetUpperBodyWeight = Animator.UpperBodyWeight;
+    }
 }
 
 }  // namespace plana::anim
