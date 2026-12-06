@@ -15,7 +15,7 @@ namespace plana::core {
 struct LogHistoryEntry {
     u64 Sequence = 0;
     LogLevel Level = LogLevel::Info;
-    std::string Category;
+    LogCategory Category = LogCategory::Core;
     std::string Message;
     // "File.cpp:123" (file name only) for warnings and worse; empty otherwise.
     std::string Source;
@@ -70,7 +70,7 @@ private:
     u64 SinkId = 0;
 };
 
-// Parses "trace", "debug", "info", "warn"/"warning", "error", "fatal" (any case). False for anything else.
+// Parses "debug", "info", "warn"/"warning", "error", "fatal" (any case). False for anything else.
 [[nodiscard]] bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel);
 
 }  // namespace plana::core

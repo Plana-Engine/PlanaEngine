@@ -373,7 +373,7 @@ void SyncCharactersFromWorld(
             const u64 Key = Entity.Pack64();
             if (Sim.VehiclesByEntity.contains(Key)) {
                 PLANA_LOG_WARN(
-                    "Physics",
+                    Physics,
                     "Entity #{} has both enabled Vehicle and CharacterController; "
                     "skipping CharacterController",
                     Entity.Index

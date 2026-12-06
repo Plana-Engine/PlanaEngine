@@ -466,16 +466,21 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     StepFrames(Simulation, SimWorld, 10, 0.0f);
     CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 45u);
 
-    // A disabled component stops emitting; the renderer's live counts reach the component on the next tick.
+    // A disabled component stops emitting.
     SimWorld.TryGet<world::ParticleEffectComponent>(Entity)->Enabled = false;
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Simulation.GetEntityInstances().begin()->second.GetSpawnedTotal() == 45u);
+
+    // The renderer's live counts are telemetry for Inspect only: the entity (and so the replay state hash, which
+    // hashes Inspectable fields) does not change with what the GPU counted.
+    const nlohmann::json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
     const u64 Key = Simulation.GetEntityInstances().begin()->second.States[0].RenderKey;
     const std::vector<world::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
     Simulation.SetLiveParticleCounts(Counts);
     Simulation.Step(SimWorld);
-    CHECK(SimWorld.TryGet<world::ParticleEffectComponent>(Entity)->LiveParticles == 17u);
+    CHECK(SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable) == EntityBefore);
     CHECK(Simulation.GetLiveParticleCount() == 17u);
+    CHECK(Simulation.Inspect()["instances"][0]["live_particles"].get<u64>() == 17u);
 }
 
 TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {

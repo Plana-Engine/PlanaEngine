@@ -490,7 +490,7 @@ bool ResolveSkinnedPoseOwner(
             } else {
                 const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
                 PLANA_LOG_WARN(
-                    "Runtime",
+                    Runtime,
                     "Rejected MasterPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );

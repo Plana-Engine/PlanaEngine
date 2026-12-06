@@ -48,7 +48,7 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
     LogHistoryEntry Entry{
         .Sequence = 0,
         .Level = Record.Level,
-        .Category = std::string(Record.Category),
+        .Category = Record.Category,
         .Message = std::string(Record.Message.substr(0, MaxMessageBytes)),
         .Source = {},
         .SystemName = std::string(Record.Context.SystemName),
@@ -119,9 +119,7 @@ u64 LogHistory::GetLastSequence() const {
 
 bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
     const std::string Lower = ToLowerAscii(Name);
-    if (Lower == "trace") {
-        OutLevel = LogLevel::Trace;
-    } else if (Lower == "debug") {
+    if (Lower == "debug") {
         OutLevel = LogLevel::Debug;
     } else if (Lower == "info") {
         OutLevel = LogLevel::Info;

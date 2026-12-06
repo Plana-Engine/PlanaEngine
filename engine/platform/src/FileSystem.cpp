@@ -134,14 +134,14 @@ struct VirtualFileSystem::ImplState {
         }
         if (UsedWorkingDirectory) {
             PLANA_LOG_WARN(
-                "VFS",
+                Platform,
                 "'{}' has no 'engine://' or 'game://' prefix and is treated as a path relative to the working "
                 "directory",
                 Path
             );
         } else {
             PLANA_LOG_ERROR(
-                "VFS",
+                Platform,
                 "'{}' has no 'engine://' or 'game://' prefix; content paths must name their root (e.g. 'engine://{}')",
                 Path,
                 Path
@@ -571,7 +571,7 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string Alias;
     std::string SubDirectory;
     if (!TrySplitExplicitScheme(Clean, Alias, SubDirectory) || Alias.empty()) {
-        PLANA_LOG_ERROR("VFS", "ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
+        PLANA_LOG_ERROR(Platform, "ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
         return Results;
     }
     const std::string ResultPrefix = Alias + "://";
@@ -768,7 +768,7 @@ bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath,
         return false;
     }
     if (!WriteFileAtomic(Utf8ToPath(Physical), Bytes)) {
-        PLANA_LOG_ERROR("VFS", "Atomic write failed for '{}'", Physical);
+        PLANA_LOG_ERROR(Platform, "Atomic write failed for '{}'", Physical);
         return false;
     }
     Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);

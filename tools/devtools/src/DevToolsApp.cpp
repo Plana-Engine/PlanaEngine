@@ -492,7 +492,7 @@ struct DevToolsSession::ImplState {
             .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
         };
         PLANA_LOG_INFO(
-            "DevTools",
+            DevTools,
             "Scene '{}' needs game module '{}': reopening DevTools in '{}'",
             ScenePath,
             Module,
@@ -1593,7 +1593,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
         return true;
     }
     if (!TargetRuntime.IsInitialized() || TargetRuntime.GetRenderer() == nullptr) {
-        PLANA_LOG_ERROR("DevTools", "DevToolsSession requires an initialized Runtime with GPU Renderer");
+        PLANA_LOG_ERROR(DevTools, "DevToolsSession requires an initialized Runtime with GPU Renderer");
         return false;
     }
 
@@ -1681,7 +1681,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     );
 
     Impl->Initialized = true;
-    PLANA_LOG_INFO("DevTools", "Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
+    PLANA_LOG_INFO(DevTools, "Initialized Dear ImGui DevToolsSession (sdl3_window={})", Impl->Sdl3BackendInitialized);
     return true;
 }
 
@@ -1920,7 +1920,7 @@ i32 RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
 
     runtime::Runtime EngineRuntime;
     if (!EngineRuntime.Initialize(Config)) {
-        PLANA_LOG_ERROR("DevTools", "Failed to initialize Runtime for plana_devtools");
+        PLANA_LOG_ERROR(DevTools, "Failed to initialize Runtime for plana_devtools");
         return 1;
     }
     if (Config.InitialScenePath.empty()) {
@@ -1931,7 +1931,7 @@ i32 RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     if (Config.EnableAgentIpc) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
         if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort})) {
-            PLANA_LOG_ERROR("DevTools", "Could not start the agent server on port {}", Config.AgentIpcPort);
+            PLANA_LOG_ERROR(DevTools, "Could not start the agent server on port {}", Config.AgentIpcPort);
             EngineRuntime.Shutdown();
             return 1;
         }
@@ -1957,7 +1957,7 @@ i32 RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGam
     if (Handoff.has_value()) {
         std::string Error;
         if (!platform::LaunchDetachedProcess(*Handoff, Error)) {
-            PLANA_LOG_ERROR("DevTools", "Scene handoff failed: {}", Error);
+            PLANA_LOG_ERROR(DevTools, "Scene handoff failed: {}", Error);
             return 1;
         }
     }

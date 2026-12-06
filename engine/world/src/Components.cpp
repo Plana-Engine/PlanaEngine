@@ -571,8 +571,6 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
     return Description;
 }
 const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
-
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectComponent>(
             "ParticleEffect",
@@ -585,12 +583,6 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
                 &ParticleEffectComponent::EffectPath,
                 core::FieldFlags::Default,
                 "Content path of the .particle.json effect file"
-            )
-            .Field(
-                "LiveParticles",
-                &ParticleEffectComponent::LiveParticles,
-                Telemetry,
-                "Particles of this effect alive, as the GPU counted them a few frames back (0 without graphics)"
             )
             .Build();
     return Description;

@@ -156,7 +156,7 @@ void ParticleSimulation::ResolveInstance(
     std::vector<std::string> Unknown;
     std::vector<ParticleEmitterDescription> Emitters = Source->ResolveEmitters(Instance.Overrides, &Unknown);
     for (const std::string& Name : Unknown) {
-        PLANA_LOG_WARN("Particles", "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
+        PLANA_LOG_WARN(World, "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
     }
     const bool SameEmitters = std::ranges::equal(
         Emitters,
@@ -196,9 +196,11 @@ void ParticleSimulation::Step(World& TargetWorld) {
 
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
-    TargetWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
-        [&](EntityId Entity, const GlobalTransformComponent& Transform, ParticleEffectComponent& Component) {
-            const core::Uuid Id = TargetWorld.GetUuid(Entity);
+    // Components are only read: nothing particles do changes the simulation state.
+    const World& ReadWorld = TargetWorld;
+    ReadWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
+        [&](EntityId Entity, const GlobalTransformComponent& Transform, const ParticleEffectComponent& Component) {
+            const core::Uuid Id = ReadWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
                 Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
@@ -216,7 +218,6 @@ void ParticleSimulation::Step(World& TargetWorld) {
                         return Burst.Effect.Id == Id;
                     }));
             }
-            Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
         }
     );
 

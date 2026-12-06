@@ -119,7 +119,7 @@ bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, st
     }
     const u32 Error = lodepng::encode(OutPng, Image.Pixels, Image.Width, Image.Height, State);
     if (Error != 0) {
-        PLANA_LOG_ERROR("GoldenImage", "Failed to encode PNG: {}", lodepng_error_text(Error));
+        PLANA_LOG_ERROR(Render, "Failed to encode PNG: {}", lodepng_error_text(Error));
         OutPng.clear();
         return false;
     }
@@ -143,7 +143,7 @@ bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image, std
     }
     const u32 Error = lodepng::save_file(Png, FilePath.string());
     if (Error != 0) {
-        PLANA_LOG_ERROR("GoldenImage", "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
+        PLANA_LOG_ERROR(Render, "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
     }
     return true;
@@ -215,7 +215,7 @@ bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {
     std::vector<u8> Decoded;
     const u32 Error = lodepng::decode(Decoded, Width, Height, FilePath.string());
     if (Error != 0) {
-        PLANA_LOG_ERROR("GoldenImage", "Failed to load PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
+        PLANA_LOG_ERROR(Render, "Failed to load PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
     }
 

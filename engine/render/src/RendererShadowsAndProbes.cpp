@@ -531,7 +531,7 @@ bool Renderer::ImplState::EnsureReflectionProbeTargets() {
         Create(rhi::Format::RGBA16Float, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube");
     if (!Probes.FaceColor.IsValid() || !Probes.FaceVelocity.IsValid() || !Probes.FaceDepth.IsValid() ||
         !Probes.CaptureCube.IsValid() || !Probes.SourceCube.IsValid()) {
-        PLANA_LOG_ERROR("Renderer", "Failed to create the reflection probe capture targets");
+        PLANA_LOG_ERROR(Render, "Failed to create the reflection probe capture targets");
         return false;
     }
     Probes.FaceColorBindless = RhiDevice.RegisterBindlessTexture(Probes.FaceColor, LinearClampSampler);
@@ -561,7 +561,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
     Slot.Irradiance = CreateCube(IrradianceCubeDimension, 1u, "ReflectionProbeIrradianceCube");
     Slot.Prefiltered = CreateCube(PrefilterCubeDimension, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
     if (!Slot.Irradiance.IsValid() || !Slot.Prefiltered.IsValid()) {
-        PLANA_LOG_ERROR("Renderer", "Failed to create reflection probe cubemaps");
+        PLANA_LOG_ERROR(Render, "Failed to create reflection probe cubemaps");
         return false;
     }
     Slot.IrradianceBindless = RhiDevice.RegisterBindlessCubemap(Slot.Irradiance, LinearClampSampler);

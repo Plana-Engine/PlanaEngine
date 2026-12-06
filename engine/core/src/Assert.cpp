@@ -58,7 +58,7 @@ AssertionAction ReportAssertionFailure(
         if (Message.empty()) {
             LogFormatted(
                 LogLevel::Fatal,
-                "Assert",
+                LogCategory::Core,
                 Location,
                 "Assertion failed: ({}) at {}:{}",
                 Expression,
@@ -68,7 +68,7 @@ AssertionAction ReportAssertionFailure(
         } else {
             LogFormatted(
                 LogLevel::Fatal,
-                "Assert",
+                LogCategory::Core,
                 Location,
                 "Assertion failed: ({}) - {} at {}:{}",
                 Expression,
