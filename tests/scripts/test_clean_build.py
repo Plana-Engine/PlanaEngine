@@ -129,7 +129,7 @@ class CleanBuildTest(unittest.TestCase):
             trees = os.path.join(base, "repo.worktrees")
             git(base, "init", "-q", "--bare", "-b", "main", origin)
             git(base, "clone", "-q", origin, repo)
-            write(os.path.join(repo, ".gitignore"), "build/\nscratch/\ncontent/local/\n")
+            write(os.path.join(repo, ".gitignore"), "build/\nscratch/\ncontent/local\n")
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
             git(repo, "push", "-q", "-u", "origin", "main")
