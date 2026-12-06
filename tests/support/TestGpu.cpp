@@ -103,11 +103,13 @@ bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const rende
     if (!IsGoldenCaptureRequested()) {
         // CI uploads this frame (test-images artifact, base64 in the log too) so a new golden can be taken from a
         // Lavapipe run without a GPU PC.
-        const std::filesystem::path SavedFrame = SaveTestImage("missing_golden_" + GoldenPath.stem().string(), Captured);
+        const std::filesystem::path SavedFrame =
+            SaveTestImage("missing_golden_" + GoldenPath.stem().string(), Captured);
         FAIL(
-            "Golden image missing: " << GoldenPath.string()
-                                     << " (capture it with PLANA_CAPTURE_GOLDENS=1 and commit it, or commit the frame CI saved"
-                                     << (SavedFrame.empty() ? std::string() : ": " + SavedFrame.string()) << ")"
+            "Golden image missing: "
+            << GoldenPath.string()
+            << " (capture it with PLANA_CAPTURE_GOLDENS=1 and commit it, or commit the frame CI saved"
+            << (SavedFrame.empty() ? std::string() : ": " + SavedFrame.string()) << ")"
         );
     }
     REQUIRE(render::SavePng(GoldenPath, Captured));

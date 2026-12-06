@@ -66,18 +66,10 @@ void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module
 
 TEST_CASE("First Person Sample golden image", "[games][first_person_sample][render][golden]") {
     games::first_person_sample::FirstPersonSampleModule Module;
-    CheckSampleGolden(
-        "game://scenes/first_person_sample.scene.json",
-        Module,
-        "first_person_sample_320x240.png"
-    );
+    CheckSampleGolden("game://scenes/first_person_sample.scene.json", Module, "first_person_sample_320x240.png");
 }
 
 TEST_CASE("Third Person Sample golden image", "[games][third_person_sample][render][golden]") {
     games::third_person_sample::ThirdPersonSampleModule Module;
-    CheckSampleGolden(
-        "game://scenes/third_person_sample.scene.json",
-        Module,
-        "third_person_sample_320x240.png"
-    );
+    CheckSampleGolden("game://scenes/third_person_sample.scene.json", Module, "third_person_sample_320x240.png");
 }
