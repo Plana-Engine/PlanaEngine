@@ -134,6 +134,11 @@ private:
         std::string& OutError
     );
     [[nodiscard]] bool HandleLogRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleWorldSendRequest(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandleSimSetSpeed(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,

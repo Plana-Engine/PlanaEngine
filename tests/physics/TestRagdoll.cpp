@@ -426,7 +426,7 @@ TEST_CASE(
         for (usize Tick = 0; Tick < Script.size(); ++Tick) {
             if (Tick == 150u) {
                 // Trigger Root-Motion CustomState ("Rolling") on VrmHeroine!
-                W.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
+                W.SendRequest(anim::AnimationActionRequest{.Target = W.MakeRef(Hero), .StateName = "Rolling"});
                 W.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
             }
             if (Tick == 220u) {

@@ -592,6 +592,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "sim.step") {
         return HandleSimStep(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "world.send_request") {
+        return HandleWorldSendRequest(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "sim.set_speed") {
         return HandleSimSetSpeed(Params, OutResult, OutErrorMessage);
     }
@@ -813,6 +816,11 @@ bool AgentDispatcher::HandleWorldQuery(const nlohmann::json& Params, nlohmann::j
             Schemas[Description->Name] = Description->BuildJsonSchema();
         }
         OutResult["component_schemas"] = std::move(Schemas);
+        nlohmann::json RequestSchemas = nlohmann::json::object();
+        for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
+            RequestSchemas[Description->Name] = Description->BuildJsonSchema();
+        }
+        OutResult["request_schemas"] = std::move(RequestSchemas);
     }
 
     return true;
@@ -2085,6 +2093,29 @@ bool AgentDispatcher::HandleLogRead(const nlohmann::json& Params, nlohmann::json
     return true;
 }
 
+bool AgentDispatcher::HandleWorldSendRequest(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    std::string TypeName;
+    if (!ReadOptionalString(Params, "type", {}, TypeName, OutError)) {
+        return false;
+    }
+    const nlohmann::json Fields = Params.contains("fields") ? Params["fields"] : nlohmann::json::object();
+    if (!WorldRef.SendRequestJson(TypeName, Fields, OutError)) {
+        std::string Known;
+        for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
+            Known += Known.empty() ? Description->Name : ", " + Description->Name;
+        }
+        OutError = std::format("{} (request types: {})", OutError, Known);
+        return false;
+    }
+    OutResult = nlohmann::json{{"sent", true}, {"type", TypeName}};
+    return true;
+}
+
 bool AgentDispatcher::HandleSimSetSpeed(
     const nlohmann::json& Params,
     nlohmann::json& OutResult,
@@ -2394,6 +2425,28 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                             {"capture", {{"type", {"boolean", "object"}}}},
                         }}}},
                  }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "world_send_request",
+            .RpcMethod = "world.send_request",
+            .Kind = AgentToolKind::Control,
+            .Description =
+                "Send a one-shot command to an engine system, the same request game code sends with "
+                "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
+                "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
+                "world_query include_schemas lists every request type and its fields under request_schemas",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"type", {{"type", "string"}}},
+                     {"fields", {{"type", "object"}}},
+                 }},
+                {"required", {"type"}},
             },
         }
     );

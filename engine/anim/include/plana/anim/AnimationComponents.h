@@ -87,25 +87,31 @@ struct AnimatorComponent {
 // CustomStateName, then follows the state's on_finish. Leaving the ground (jumping, ragdoll) ends it. Sending the state
 // that is playing starts it again.
 struct AnimationActionRequest {
-    world::EntityId Entity{};
+    world::EntityRef Target{};
     std::string StateName;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Plays the upper-body layer ActionName (graph layer name or clip path) once at Weight over the Animator's
 // UpperBodyAction. Sending the layer that is playing starts it again.
 struct AnimationUpperBodyActionRequest {
-    world::EntityId Entity{};
+    world::EntityRef Target{};
     std::string ActionName;
     f32 Weight = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Plays ClipPath at TimeSec on Entity for this tick instead of its Animator (SingleClip, not looping, not advanced),
 // leaving the Animator untouched; auto blink pauses meanwhile. An external clock (`runtime.timeline`) sends one every
 // tick before anim.step, which takes them; when they stop, the entity goes back to its Animator on the next tick.
 struct AnimationExternalDriveRequest {
-    world::EntityId Entity{};
+    world::EntityRef Target{};
     std::string ClipPath;
     f32 TimeSec = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Humanoid IK features. Each is its own component: attach it to turn the feature on (Enabled pauses it without

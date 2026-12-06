@@ -283,6 +283,9 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
     TargetWorld.RegisterComponent<AnimationRuntimeComponent>();
+    TargetWorld.RegisterRequest<AnimationActionRequest>();
+    TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
+    TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
 }
 
 void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
@@ -417,17 +420,17 @@ void AnimationSystem::Step(
     // driver also sends for), so none waits for a later step.
     std::unordered_map<u64, AnimationExternalDriveRequest> Drives;
     for (AnimationExternalDriveRequest& Drive : TargetWorld.TakeRequests<AnimationExternalDriveRequest>()) {
-        const u64 Key = Drive.Entity.Pack64();
+        const u64 Key = TargetWorld.Resolve(Drive.Target).Pack64();
         Drives.insert_or_assign(Key, std::move(Drive));
     }
     // One-shot actions of this tick, the last one per entity.
     std::unordered_map<u64, std::string> Actions;
     for (AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
-        Actions.insert_or_assign(Action.Entity.Pack64(), std::move(Action.StateName));
+        Actions.insert_or_assign(TargetWorld.Resolve(Action.Target).Pack64(), std::move(Action.StateName));
     }
     std::unordered_map<u64, AnimationUpperBodyActionRequest> UpperBodyActions;
     for (AnimationUpperBodyActionRequest& Action : TargetWorld.TakeRequests<AnimationUpperBodyActionRequest>()) {
-        const u64 Key = Action.Entity.Pack64();
+        const u64 Key = TargetWorld.Resolve(Action.Target).Pack64();
         UpperBodyActions.insert_or_assign(Key, std::move(Action));
     }
 

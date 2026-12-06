@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
@@ -66,20 +67,24 @@ struct ParticleEffectInstance {
 };
 
 // Request (World::SendRequest): play the effect file once at Position along Direction: one burst of every emitter,
-// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters. Missing
-// or invalid files are logged and dropped.
+// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters (C++ only;
+// not reflected). Missing or invalid files are logged and dropped.
 struct ParticlePlayRequest {
     std::string EffectPath;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     // Zero = world +Z.
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     std::vector<ParticleParameterOverride> Parameters;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
 // local +Z (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
 struct ParticleBurstRequest {
     EntityRef Effect{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Live particle count the renderer read back for one emitter (ParticleEmitterState::RenderKey).
