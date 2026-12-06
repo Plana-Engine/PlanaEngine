@@ -75,8 +75,13 @@ constexpr f32 PinnedReachRatio = 0.985f;
 constexpr f32 PinnedHipsHalfLifeSec = 0.05f;
 // A foot caught while still moving comes to rest with this half-life instead of stopping in one tick.
 constexpr f32 PinStopHalfLifeSec = 0.025f;
-// Shortest stance a landed foot keeps before it may lift (a sprint step stands about 0.1 s).
+// After a motion matching jump a foot that landed less than MinStanceSec before stays until it stood that long (a
+// sprint step stands about 0.1 s). A foot planted longer stays JumpHoldSec if the other foot stands (with both feet in
+// the air, a jump to a frame between steps, holding one only trades the drag for a hover) and while the clip's foot is
+// closer than JumpHoldReachM to the pin (a farther foot belongs to another step).
+constexpr f32 JumpHoldSec = 0.1f;
 constexpr f32 MinStanceSec = 0.1f;
+constexpr f32 JumpHoldReachM = 0.08f;
 
 core::Quat ParentModelRotation(
     const asset::SkeletonAssetData& Skeleton,
@@ -247,6 +252,7 @@ void UpdateFootLock(
     const LocomotionFrameInfo& Frame,
     usize Side,
     bool BodyStanding,
+    bool OtherFootPlanted,
     FootLockFootState& Foot,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
@@ -284,13 +290,19 @@ void UpdateFootLock(
 
         if (Foot.Locked) {
             const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
-            // A foot that has only just landed stays for a minimum stance when motion matching has jumped since: a
-            // jump to a frame whose foot already swings would otherwise lift it again at once and drag it along the
-            // floor.
-            const bool JustLanded = Foot.LockedSec < MinStanceSec && Frame.PoseJumpCount != Foot.LockPoseJumpCount;
+            // A motion matching jump to a frame whose foot already swings would lift the pinned foot at once and drag
+            // it along the floor to the new frame's foot: it stays for a short stance first.
+            if (Frame.PoseJumpCount != Foot.LockPoseJumpCount) {
+                Foot.LockPoseJumpCount = Frame.PoseJumpCount;
+                const bool JustLanded = Foot.LockedSec < MinStanceSec;
+                Foot.JumpHoldSec = JustLanded ? MinStanceSec - Foot.LockedSec : (OtherFootPlanted ? JumpHoldSec : 0.0f);
+                Foot.JumpHoldReachM = JustLanded ? std::numeric_limits<f32>::max() : JumpHoldReachM;
+            }
+            const bool HeldAfterJump = Foot.JumpHoldSec > 1e-4f && glm::length(Offset) < Foot.JumpHoldReachM;
+            Foot.JumpHoldSec = std::max(0.0f, Foot.JumpHoldSec - Frame.DeltaSec);
             Foot.LockedSec += Frame.DeltaSec;
-            HeldOff = !Contact && JustLanded;
-            if ((!Contact && !JustLanded) || glm::length(Offset) > UnlockDistanceM) {
+            HeldOff = !Contact && HeldAfterJump;
+            if ((!Contact && !HeldAfterJump) || glm::length(Offset) > UnlockDistanceM) {
                 Foot.Locked = false;
                 // The pinned foot leaves at rest and speeds up into the swing instead of jumping to its speed: the
                 // spring below advances the offset of the previous tick by one tick.
@@ -304,6 +316,7 @@ void UpdateFootLock(
             Foot.Locked = true;
             Foot.LockedSec = 0.0f;
             Foot.LockPoseJumpCount = Frame.PoseJumpCount;
+            Foot.JumpHoldSec = 0.0f;
             Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
             Foot.PinVelocityMps = core::Vec3{0.0f};
             if (BodyStanding && Foot.HasPrevious) {
@@ -890,6 +903,7 @@ void ApplyFootLock(
             Frame,
             0,
             BodyStanding,
+            State.RightFoot.Locked,
             State.LeftFoot,
             InOutLocalPoses,
             InOutModelMatrices,
@@ -906,6 +920,7 @@ void ApplyFootLock(
             Frame,
             1,
             BodyStanding,
+            State.LeftFoot.Locked,
             State.RightFoot,
             InOutLocalPoses,
             InOutModelMatrices,

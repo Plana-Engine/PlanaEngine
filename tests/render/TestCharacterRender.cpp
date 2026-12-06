@@ -42,19 +42,6 @@ using namespace plana;
     return Config;
 }
 
-[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
-        return false;
-    }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
-            return true;
-        }
-    }
-    return false;
-}
-
 }  // namespace
 
 TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[render][toon]") {
@@ -71,15 +58,15 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     REQUIRE(TargetRenderer != nullptr);
 
     // 1. Every character / post pass is scheduled by RenderGraph v2.
-    CHECK(GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
-    CHECK(GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
-    CHECK(GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomUpsamplePass_0"));
-    CHECK(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomUpsamplePass_0"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     // The character_closeup profile turns screen-space AO on.
-    CHECK(GraphHasPass(*TargetRenderer, "ScreenOcclusionPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "ScreenOcclusionDenoisePass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionDenoisePass"));
 
     const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.ToonInstances > 0u);
@@ -141,8 +128,8 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
-        CHECK_FALSE(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-        CHECK_FALSE(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+        CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+        CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
         CHECK_FALSE(TargetRenderer->GetLastFrameStats().ColorGradingApplied);
 
         if (View == "PartRole") {
@@ -191,8 +178,8 @@ TEST_CASE(
 
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -260,10 +247,10 @@ TEST_CASE(
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
     // 4. Invalid patches are rejected atomically.

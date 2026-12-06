@@ -16,19 +16,6 @@ using namespace plana;
 
 namespace {
 
-[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
-        return false;
-    }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // A checkered cube 3 m in front of the camera. PreviousOffsetX moves its previous-frame position sideways, which
 // gives it screen motion without moving the camera.
 [[nodiscard]] render::RenderScene MakeCubeScene(bool MotionBlur, f64 PreviousOffsetX) {
@@ -79,10 +66,10 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     // 1. Nothing moves: the pass runs but returns every pixel unchanged. Frame-indexed dithering in other passes can
     // still move a channel by one step between the two captures.
     const render::ImageRgba8 StillSharp = RenderCube(TargetRenderer, false, 0.0);
-    CHECK_FALSE(GraphHasPass(TargetRenderer, "MotionBlurPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "MotionBlurPass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
     const render::ImageRgba8 StillBlurred = RenderCube(TargetRenderer, true, 0.0);
-    CHECK(GraphHasPass(TargetRenderer, "MotionBlurPass"));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "MotionBlurPass"));
     CHECK(TargetRenderer.GetLastFrameStats().MotionBlurRendered);
     const render::ImageDiffResult StillDiff = render::CompareGoldenImage(StillBlurred, StillSharp);
     INFO("Still RMSE=" << StillDiff.Rmse << " MaxDelta=" << static_cast<i32>(StillDiff.MaxChannelDelta));

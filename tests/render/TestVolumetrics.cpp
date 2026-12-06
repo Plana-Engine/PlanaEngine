@@ -13,6 +13,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -30,30 +31,7 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-volumetrics";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json";
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
-    return Config;
-}
-
-[[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
-    double Sum = 0.0;
-    u64 Count = 0;
-    for (u32 Y = Y0; Y < Y1; ++Y) {
-        for (u32 X = X0; X < X1; ++X) {
-            const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
-            Sum += (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
-                (0.0722 * Image.Pixels[Index + 2u]);
-            ++Count;
-        }
-    }
-    return (Count > 0u) ? (Sum / (255.0 * static_cast<double>(Count))) : 0.0;
+    return plana::test::MakeGpuSceneConfig("plana-volumetrics", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json");
 }
 
 void SetFogProfile(runtime::Runtime& Engine, const std::string& Profile) {
@@ -71,8 +49,8 @@ struct Regions {
 
 [[nodiscard]] Regions Measure(const render::ImageRgba8& Image) {
     return Regions{
-        .Beam = MeanLuma(Image, 152, 35, 168, 80),
-        .Outside = MeanLuma(Image, 40, 35, 80, 80),
+        .Beam = plana::test::MeanLuma(Image, 152, 35, 168, 80),
+        .Outside = plana::test::MeanLuma(Image, 40, 35, 80, 80),
     };
 }
 
