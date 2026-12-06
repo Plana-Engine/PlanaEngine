@@ -64,10 +64,9 @@ void LogHistory::SharedState::Add(const LogRecord& Record) {
     }
 
     std::scoped_lock Lock(Mutex);
-    Entry.Sequence = NextSequence;
-    NextSequence += 1u;
+    Entry.Sequence = NextSequence++;
     Entries.push_back(std::move(Entry));
-    while (Capacity < Entries.size()) {
+    while (Entries.size() > Capacity) {
         Entries.pop_front();
     }
 }
@@ -115,8 +114,7 @@ u64 LogHistory::CountAfter(u64 AfterSequence, LogLevel Level) const {
 
 u64 LogHistory::GetLastSequence() const {
     std::scoped_lock Lock(State->Mutex);
-    const u64 LastSequence = State->NextSequence - 1u;
-    return LastSequence;
+    return State->NextSequence - 1u;
 }
 
 bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
