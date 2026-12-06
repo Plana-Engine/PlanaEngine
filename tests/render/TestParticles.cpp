@@ -1233,10 +1233,12 @@ namespace {
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 4}, {"entities", std::move(Entities)}};
 }
 
-// Pixels whose red channel is above Threshold (the sparks against the dusk set).
-[[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold) {
+// Pixels whose red channel is above Threshold (the sparks against the dusk set), from row FirstRow down.
+[[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
     u32 Count = 0;
-    for (usize Pixel = 0; Pixel < static_cast<usize>(Image.Width) * Image.Height; ++Pixel) {
+    for (usize Pixel = static_cast<usize>(FirstRow) * Image.Width;
+         Pixel < static_cast<usize>(Image.Width) * Image.Height;
+         ++Pixel) {
         Count += Image.Pixels[Pixel * 4u] > Threshold ? 1u : 0u;
     }
     return Count;
@@ -1289,10 +1291,12 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
     (void)test::SaveTestImage("particles_depth_collision_without", Frames[0]);
     (void)test::SaveTestImage("particles_depth_collision_with", Frames[1]);
 
-    // Without collision the sparks sink through the ground and the box and fade out there; with it they gather on
-    // top of them, so many more pixels glow.
-    const u32 Without = BrightPixelCount(Frames[0], 200u);
-    const u32 With = BrightPixelCount(Frames[1], 200u);
-    UNSCOPED_INFO("bright pixels without " << Without << ", with " << With);
-    CHECK(With > Without + Without / 2u + 200u);
+    // Without collision the sparks sink through the ground and the box and fade out there; with it they bounce and
+    // gather on top of them, so many more pixels glow. Only the lower two thirds of the frame count: the sparks
+    // around the emitter above them look the same in both frames (about 1100 pixels).
+    const u32 FirstRow = Frames[0].Height / 3u;
+    const u32 Without = BrightPixelCount(Frames[0], 200u, FirstRow);
+    const u32 With = BrightPixelCount(Frames[1], 200u, FirstRow);
+    UNSCOPED_INFO("bright pixels in the lower two thirds without " << Without << ", with " << With);
+    CHECK(With > 2u * Without + 100u);
 }
