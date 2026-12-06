@@ -224,7 +224,10 @@ def gh_pages(path: str) -> list:
     while True:
         separator = "&" if "?" in path else "?"
         out = subprocess.run(
-            ["gh", "api", f"{path}{separator}per_page=100&page={page}"], capture_output=True, text=True, check=True
+            ["gh", "api", f"{path}{separator}per_page=100&page={page}"],
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
         ).stdout
         data = json.loads(out)
         batch = data["workflow_runs"] if isinstance(data, dict) else data
@@ -235,7 +238,7 @@ def gh_pages(path: str) -> list:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, encoding="utf-8", check=True).stdout
 
 
 def extra_commit_count(pull: dict) -> int | None:
@@ -298,7 +301,7 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
         subprocess.run(
             ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         ).stdout.strip()
         or git("remote", "get-url", "origin").strip().removesuffix(".git").split("github.com/")[-1]
@@ -365,7 +368,7 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
             subprocess.run(
                 ["gh", "api", f"repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt'] - 1}"],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=True,
             ).stdout
         )
@@ -454,6 +457,8 @@ def main() -> int:
     parser.add_argument("--summary", type=Path, help="append the Markdown report to this file")
     parser.add_argument("--json", type=Path, help="write the rows as JSON to this file")
     args = parser.parse_args()
+    # A Windows console with a legacy code page (cp949) cannot print every character of file names and PR data.
+    sys.stdout.reconfigure(errors="backslashreplace")
 
     try:
         periods = collect(args.bucket, args.count, not args.no_duplicates)
