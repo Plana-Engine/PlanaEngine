@@ -3,10 +3,12 @@
 // Enum <-> name conversion derived from the enumerators themselves, so adding an enumerator never needs a second list
 // of names. Names are the C++ enumerator names (`ShadingModelOverride::LitPbr` -> "LitPbr"). A `Count` sentinel is
 // not a value: EnumValues leaves it out, EnumName gives "" for it and EnumFromName never returns it.
+// EnumName always views a static, null-terminated string (empty included), so `EnumName(Value).data()` can be handed
+// to a C API that keeps the pointer (Jolt debug names, ImGui labels).
 
 #include <array>
-#include <magic_enum/magic_enum.hpp>
 #include <optional>
+#include <plana/core/detail/magic_enum/magic_enum.hpp>
 #include <string_view>
 #include <type_traits>
 
@@ -17,6 +19,8 @@ namespace plana::core {
 namespace detail {
 
 inline constexpr std::string_view EnumCountSentinelName = "Count";
+// "" from a literal: a default std::string_view has a null data() pointer, which breaks the null-terminated contract.
+inline constexpr std::string_view EmptyEnumName = "";
 
 template <typename EnumType>
 consteval usize CountNamedEnumValues() {
@@ -49,12 +53,13 @@ template <typename EnumType>
     requires std::is_enum_v<EnumType>
 inline constexpr auto EnumValues = detail::BuildNamedEnumValues<EnumType>();
 
-// The enumerator name of Value; empty when Value is not a named enumerator or is the Count sentinel.
+// The enumerator name of Value; empty when Value is not a named enumerator or is the Count sentinel. The view is
+// always a static, null-terminated string, never a null pointer.
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 [[nodiscard]] constexpr std::string_view EnumName(EnumType Value) noexcept {
     const std::string_view Name = magic_enum::enum_name(Value);
-    return Name == detail::EnumCountSentinelName ? std::string_view{} : Name;
+    return Name.empty() || Name == detail::EnumCountSentinelName ? detail::EmptyEnumName : Name;
 }
 
 // The value whose enumerator name is exactly Name (case-sensitive); nullopt for any other text and for "Count".

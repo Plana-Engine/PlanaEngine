@@ -1,0 +1,7 @@
+{
+  "name": "glm",
+  "version": "1.0.3",
+  "description": "OpenGL Mathematics (GLM), header-only, installed under plana/core/detail/glm so only plana/core/Math.h includes it",
+  "homepage": "https://glm.g-truc.net",
+  "license": "MIT"
+}

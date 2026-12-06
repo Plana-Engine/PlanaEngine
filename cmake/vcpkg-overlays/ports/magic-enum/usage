@@ -1,0 +1,4 @@
+magic_enum is header-only here and lives under plana/core/detail/magic_enum; include plana/core/EnumNames.h.
+
+    find_package(magic_enum CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE magic_enum::magic_enum)

@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/glm.hpp>
-#include <glm/gtc/constants.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
+// glm is installed under plana/core/detail (cmake/vcpkg-overlays/ports/glm), so this header is the only way in.
+#include <plana/core/detail/glm/glm.hpp>
+#include <plana/core/detail/glm/gtc/constants.hpp>
+#include <plana/core/detail/glm/gtc/matrix_transform.hpp>
+#include <plana/core/detail/glm/gtc/packing.hpp>
+#include <plana/core/detail/glm/gtc/quaternion.hpp>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Types.h"
