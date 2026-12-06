@@ -26,7 +26,7 @@ flowchart TB
     end
     subgraph Stage3["소규모 게임"]
         direction LR
-        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& NPC AI"] --> M14["M14<br/>Runtime UI"] --> M15["M15<br/>Spatial Audio"] --> M16["M16<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
+        M12["M12<br/>DevTools & Editing Workflow"] --> M13["M13<br/>Game Services<br/>& NPC AI"] --> M14["M14<br/>Runtime UI"] --> M15["M15<br/>Game Audio"] --> M16["M16<br/>Packaging & Shipping"] --> S3(["Stage 3<br/>소규모 완결 게임"])
     end
     subgraph Stage4["오픈월드 게임"]
         direction LR
@@ -180,7 +180,7 @@ flowchart TB
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/build_first_person_sample_scene.py`·`scripts/build_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
-- **미룬 것 (확정)**: 조준점은 UI라서 M14 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M15 공간 음향 때 넣습니다.
+- **미룬 것 (확정)**: 조준점은 UI라서 M14 UI 기반 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M15 게임 사운드 때 넣습니다.
 - **검증 항목**
   - 실행기에서 두 샘플을 Debug 빌드로 열어 기준 PC 60 FPS 유지, Release Headless 1080p 성능 게이트 통과
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
@@ -272,18 +272,20 @@ flowchart TB
 
 ---
 
-## M15: Spatial Audio (`plana::audio`)
-**목표**: Stage 3 게임의 **공간 음향·사운드 큐·효과음·립싱크**를 완성
+## M15: Game Audio (`plana::audio`)
+**목표**: Stage 3 게임에 필요한 **효과음·사운드 큐·기본 3D 음향·립싱크**를 완성합니다. 벽 차폐·공간별 잔향·대량 음원 관리·오디오 스트리밍은 오픈월드 마일스톤(M18·M19)에서 합니다.
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
 - **핵심 산출물**
-  - **공간 음향·사운드 큐·보이스 립싱크 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표/도플러, `World`/`Physics` 비의존), `PCM16`/`ADPCM` Resident 로드, 논리/물리 보이스 분리 가상화, 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터 기반 엔진음/슬립·M5 발소리 `AnimationNotifyEvent`·환경음), 시분할 물리 레이캐스트 차폐(Occlusion LPF) 및 Reverb Zone, 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑
-  - **Stage 2에서 넘어온 항목**: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 처리하는 단발 효과음 API(발사·충돌음)
+  - **단발 효과음 API**: 게임 모듈이 고정 틱에서 "이 소리를 재생해" 요청을 남기고 오디오가 처리합니다(발사·충돌음).
+  - **기본 3D 음향 (`plana::audio` 확장)**: `AudioSync → AudioFrame` 읽기 전용 스냅샷 추출(Listener-Relative `float32` 좌표, `World`/`Physics` 비의존), 거리 감쇠와 좌우 패닝, `PCM16`/`ADPCM` Resident 로드.
+  - **사운드 큐**: 선언적 `.soundcue.json` `Tuning` + `Hot Reload`(범용 RTPC 파라미터, M5 발소리 `AnimationNotifyEvent`, 환경음).
+  - **보이스 립싱크**: 보이스 오디오 엔벨로프/대역 분석 → 휴머노이드 구형 모프 타깃(`A/I/U/E/O` `MorphWeights`) 실시간 가중치 매핑.
   - **Headless/CI 자동 검증**: 오디오/립싱크 `Inspect()` JSON 및 PCM 이상 검출
 - **완료 조건 (Exit Criteria)**
   - 사운드 카드 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 오프라인 결정적 오디오·보이스 립싱크 가중치 회귀 테스트 통과
-  - 공간 음향을 켠 실시간 씬 60 FPS 유지
+  - 효과음과 3D 음향을 켠 실시간 씬 60 FPS 유지
 
 ---
 
@@ -309,10 +311,10 @@ flowchart TB
 ---
 
 ## Stage 3: 소규모 완결 게임
-**목표**: M12~M16에서 만든 편집 도구·게임 서비스·적 AI·런타임 UI·공간 음향·배포 패키징을 **처음부터 끝까지 플레이할 수 있는 작은 완결 게임 하나**로 함께 검증합니다. 오픈월드 기술 없이 한 레벨 규모로 만듭니다.
+**목표**: M12~M16에서 만든 편집 도구·게임 서비스·적 AI·런타임 UI·게임 사운드·배포 패키징을 **처음부터 끝까지 플레이할 수 있는 작은 완결 게임 하나**로 함께 검증합니다. 오픈월드 기술 없이 한 레벨 규모로 만듭니다.
 
 - **성격 (확정)**: 오픈월드 전에 게임 하나의 전체 흐름(시작 메뉴 → 플레이 → 승패 → 세이브·다시 하기)을 갖춘 작은 게임입니다. 저장소에 커밋하므로 재배포 가능한 에셋만 쓰고(AGENTS.md 규칙 `local-only-content`), 타이틀 고유 규칙은 게임의 `IGameModule`에만 둡니다.
-- **후보 — 착수 시 재검토**: 한 레벨짜리 3인칭 액션 게임(표준 마네킹이 NavMesh로 쫓아오는 적 몇 명을 상대), 조준점·HUD·메뉴(M14 UI), 발사·충돌 효과음과 공간 음향(M15), 체크포인트 세이브(M13)와 Fast Restart(M9), 프리팹으로 만든 레벨(M12). 장르·폴더 이름은 M16 종료 후 정합니다. 게임이 애니메이션 상태 전환이나 발소리·공격 타이밍 이벤트를 써야 하면 `GamePhysics`처럼 `GameModuleContext`에 `GameAnimation` 창구를 두고 `plana::gameplay`가 `plana::anim`을 링크합니다(지금 게임 모듈은 `plana::anim`을 쓰지 못함).
+- **후보 — 착수 시 재검토**: 한 레벨짜리 3인칭 액션 게임(표준 마네킹이 NavMesh로 쫓아오는 적 몇 명을 상대), 조준점·HUD·메뉴(M14 UI), 발사·충돌 효과음과 3D 음향(M15), 체크포인트 세이브(M13)와 Fast Restart(M9), 프리팹으로 만든 레벨(M12). 장르·폴더 이름은 M16 종료 후 정합니다. 게임이 애니메이션 상태 전환이나 발소리·공격 타이밍 이벤트를 써야 하면 `GamePhysics`처럼 `GameModuleContext`에 `GameAnimation` 창구를 두고 `plana::gameplay`가 `plana::anim`을 링크합니다(지금 게임 모듈은 `plana::anim`을 쓰지 못함).
 - **검증 항목**
   - 배포 패키지(`PLANA_SHIPPING` + `.pak`)로 깨끗한 Windows PC에서 처음부터 끝까지 플레이, RTX 4060급 실기기 1080p 60 FPS
   - AI 직접 플레이: 에이전트가 MCP `sim.step` 입력만으로 레벨을 끝까지 진행하는 자동 테스트
@@ -369,6 +371,7 @@ flowchart TB
   5. **같은 단계 시스템 병렬 실행**: 4 뒤에도 한 단계에 서로 순서가 없는 시스템이 많이 쌓였을 때만 켭니다. 먼저 갖출 것: 읽기·쓰기를 구분하는 접근 API와 접근 검사(지금은 건드렸는지만 기록), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록. 순서는 지금처럼 `After`/`Before` 선언으로만 정하고, 접근이 겹치지 않는 시스템만 동시에 돌립니다.
 - **후보 — 착수 시 재검토: 잡 우선순위와 IO 스레드 (`plana::core`, `plana::asset`)**: 스트리밍의 파일 읽기·압축 해제를 프레임용 워커와 나눕니다. 블로킹 파일 읽기는 IO 전용 스레드에서, 해제·파싱은 낮은 우선순위 잡으로 돌려 애니메이션·물리 잡을 밀어내지 않게 합니다(Bevy IO·AsyncCompute 풀, UE 태스크 우선순위).
 - **후보 — 착수 시 재검토: 애니메이션 클립 압축 (`plana::anim`, `plana::asset`, `tools/cooker`)**: 클립 키프레임을 `f32` 그대로 두지 않고 ACL(Animation Compression Library, MIT) 같은 오차 제한 압축으로 쿠킹합니다. 모션 매칭 데이터와 NPC 클립의 메모리를 재서 클 때 넣습니다.
+- **후보 — 착수 시 재검토: 오디오 스트리밍 (`plana::audio`, `plana::asset`)**: 지금 `.paudio`는 파일 전체를 메모리에 올립니다. 긴 환경음·음악은 청크 단위로 읽고 디코딩하며, 셀 언로드와 함께 소리 데이터도 내립니다.
 - **후보 — 착수 시 재검토: 식생**: 지형 위 나무·풀의 GPU 인스턴싱 배치, 바람 흔들림, 거리별 밀도 감소와 HLOD·임포스터 연동.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
@@ -377,12 +380,12 @@ flowchart TB
 
 ---
 
-## M19: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`)
+## M19: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`, `plana::audio`)
 **목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 4 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
 
 > **착수 시 재검토**: 범위만 정한 초안입니다. 산출물 세부는 후보이며, 착수 시 앞선 Stage 결과로 다시 정합니다.
 
-- **핵심 산출물**: 세 부분은 서로 기다리지 않고 따로 진행하며, 부분마다 완료 조건이 있습니다.
+- **핵심 산출물**: 네 부분은 서로 기다리지 않고 따로 진행하며, 부분마다 완료 조건이 있습니다.
 - **군중·교통 (`plana::ai`)**
   - 도로 그래프 기반 차량 교통(Traffic) + 보행자/동행 NPC 군중(Crowd, M5 모듈형 파츠·스키닝 LOD 및 M6 서브컬처 셰이딩 연동) 시뮬레이션
   - **후보 — 착수 시 재검토: CPU 프레임 병렬화 (`plana::runtime`, `plana::render`, `plana::rhi`)**: 군중·교통으로 CPU가 병목이면 `RenderScene` 추출 경계를 써서 시뮬레이션 N+1과 렌더 N을 겹치고, 워커 스레드별 명령 풀로 그리기 명령을 병렬 기록합니다. 입력 지연 증가를 함께 측정합니다(근거: [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md) 7, UE 렌더 스레드, Bevy 파이프라인 렌더링).
@@ -391,6 +394,9 @@ flowchart TB
   - **날씨 & 물리 연동 VFX/파티클·데칼**: 비·눈·꽃잎 등 날씨 파티클(M11 파티클 시스템 위에 확장), `SurfaceType` 연동 타이어 스키드마크·발자국·충돌 데칼 파이프라인
   - **후보 — 착수 시 재검토: 물**: 강·바다·분수 같은 수면(반사·굴절·물결 노멀·물가 거품)과 날씨(비 웅덩이) 연동. 오픈월드 기획에 물이 필요할 때 정합니다.
   - **완료 조건**: 날씨 VFX와 데칼을 켠 주/야간 다중 광원 도시 구역에서 60 FPS 유지
+- **도시 음향 (`plana::audio`)**
+  - **후보 — 착수 시 재검토**: 시분할 물리 레이캐스트로 벽 차폐(Occlusion LPF), 공간별 잔향(Reverb Zone), 도플러, 논리/물리 보이스를 나눈 보이스 가상화(들리지 않는 음원은 믹싱하지 않고 우선순위로 실제 보이스 수를 제한).
+  - **완료 조건**: 차량·군중·환경음 음원 수백 개가 있는 도시 구역에서 실제 믹싱 보이스 수가 상한 안에 머물고 60 FPS 유지
 - **세이브 확장·검증 도시 (`plana::gameplay`)**
   - `plana::gameplay` 고도화(M9 `SaveState`/`LoadState` 훅 위에 선언적 JSON 이벤트/트리거 `Hot Reload` 및 델타 상태 세이브/로드·스키마 버전 관리 확장 — Stage 3 세이브 요구사항 반영) 및 검증용 도시 슬라이스(`games/mini_city`) 조립 + AI 에이전트 자동 플레이테스트 워크플로(M9 AI 직접 플레이 경로 위에 시나리오·리포트 자동화)
   - 자동화 장시간 부하 테스트(Soak Test), 크래시 직전 입력 기록(`.replay.json`) 자동 덤프 및 16.6ms(60 FPS) 프레임 예산 대시보드
