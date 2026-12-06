@@ -373,7 +373,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
         if (Slices.empty() || InstanceCount > ParticleMeshMaxInstances) {
             if (!Slices.empty()) {
                 PLANA_LOG_WARN(
-                    "Renderer",
+                    Render,
                     "Mesh particles of '{}' need {} instances (most {}): not drawn",
                     Emitter.MeshPath,
                     InstanceCount,
