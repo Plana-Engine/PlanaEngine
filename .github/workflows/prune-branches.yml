@@ -1,0 +1,34 @@
+name: Prune branches
+
+# Deletes branches that are no longer needed (scripts/ci/prune_branches.py has the exact rules: merged or long-closed
+# pull request branches, day-old scratch/* branches; never main, the merge queue or a branch with an open pull
+# request). Daily before the 09:00 KST quality report, which lists what was deleted, and on demand. Never a required
+# check. No step checks out pull request code.
+on:
+  schedule:
+    - cron: "40 23 * * *" # 08:40 KST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would be deleted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  prune:
+    name: Prune branches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Delete unneeded branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 -I -B scripts/ci/prune_branches.py $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
