@@ -75,6 +75,8 @@ constexpr f32 PinnedReachRatio = 0.985f;
 constexpr f32 PinnedHipsHalfLifeSec = 0.05f;
 // A foot caught while still moving comes to rest with this half-life instead of stopping in one tick.
 constexpr f32 PinStopHalfLifeSec = 0.025f;
+// Shortest stance a landed foot keeps before it may lift (a sprint step stands about 0.1 s).
+constexpr f32 MinStanceSec = 0.1f;
 
 core::Quat ParentModelRotation(
     const asset::SkeletonAssetData& Skeleton,
@@ -263,6 +265,8 @@ void UpdateFootLock(
         Frame.EntityWorldPosition.Y + static_cast<f64>(Frame.FootFloorM[Side] * Frame.EntityWorldScale.y);
 
     if (Frame.DeltaSec > 0.0f) {
+        // A foot held only by its minimum stance stays put but already lifts as the clip swings it.
+        bool HeldOff = false;
         f32 SpeedMps = std::numeric_limits<f32>::max();
         if (Foot.HasPrevious) {
             SpeedMps = glm::length(PlanarOffset(AnimatedWorld, Foot.PreviousAnimatedWorld)) / Frame.DeltaSec;
@@ -280,7 +284,13 @@ void UpdateFootLock(
 
         if (Foot.Locked) {
             const core::Vec3 Offset = PlanarOffset(Foot.LockWorld, AnimatedWorld);
-            if (!Contact || glm::length(Offset) > UnlockDistanceM) {
+            // A foot that has only just landed stays for a minimum stance when motion matching has jumped since: a
+            // jump to a frame whose foot already swings would otherwise lift it again at once and drag it along the
+            // floor.
+            const bool JustLanded = Foot.LockedSec < MinStanceSec && Frame.PoseJumpCount != Foot.LockPoseJumpCount;
+            Foot.LockedSec += Frame.DeltaSec;
+            HeldOff = !Contact && JustLanded;
+            if ((!Contact && !JustLanded) || glm::length(Offset) > UnlockDistanceM) {
                 Foot.Locked = false;
                 // The pinned foot leaves at rest and speeds up into the swing instead of jumping to its speed: the
                 // spring below advances the offset of the previous tick by one tick.
@@ -292,6 +302,8 @@ void UpdateFootLock(
             }
         } else if (Contact && !Foot.Settling) {
             Foot.Locked = true;
+            Foot.LockedSec = 0.0f;
+            Foot.LockPoseJumpCount = Frame.PoseJumpCount;
             Foot.LockWorld = AnimatedWorld.Translated(Foot.ReleaseOffsetM);
             Foot.PinVelocityMps = core::Vec3{0.0f};
             if (BodyStanding && Foot.HasPrevious) {
@@ -338,7 +350,7 @@ void UpdateFootLock(
             DecaySpring(Foot.ReleaseOffsetM, Foot.ReleaseVelocityMps, Settings.ReleaseHalfLifeSec, Frame.DeltaSec);
         }
         f32 LiftGoalM = 0.0f;
-        if (Frame.Grounded && !Foot.Locked && Foot.HasPrevious) {
+        if (Frame.Grounded && (!Foot.Locked || HeldOff) && Foot.HasPrevious) {
             // A released foot catching up with the clip moves faster than the clip's own foot: it swings as fast as
             // it is shown moving, so it does not drag along the floor.
             const core::Vec3 ReleasePlanarMps{Foot.ReleaseVelocityMps.x, 0.0f, Foot.ReleaseVelocityMps.z};
@@ -583,6 +595,31 @@ core::Vec2 UphillLeanRad(
     return core::Vec2{-Local.x, Local.z} * (LeanRad / SpeedMps);
 }
 
+// Turns the hips (and with them the whole body) by ModelTilt about the point on the model floor under them.
+void TiltBodyAboutFloor(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsIndex,
+    const core::Quat& ModelTilt,
+    std::vector<JointLocalTransform>& Pose
+) noexcept {
+    const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
+    core::Vec3 HipsModel = Pose[static_cast<usize>(HipsIndex)].Translation;
+    core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    i32 Parent = Skeleton.Joints[static_cast<usize>(HipsIndex)].ParentIndex;
+    usize Hops = 0;
+    while (IsValidJointIndex(Parent, Count) && Hops < Count) {
+        const JointLocalTransform& Local = Pose[static_cast<usize>(Parent)];
+        HipsModel = Local.Translation + (Local.Rotation * HipsModel);
+        ParentRotation = Local.Rotation * ParentRotation;
+        Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
+        ++Hops;
+    }
+    const core::Vec3 Pivot{HipsModel.x, 0.0f, HipsModel.z};
+    const core::Vec3 Moved = Pivot + (ModelTilt * (HipsModel - Pivot));
+    Pose[static_cast<usize>(HipsIndex)].Translation += glm::inverse(ParentRotation) * (Moved - HipsModel);
+    RotateJointInModelSpace(Skeleton, HipsIndex, ModelTilt, Pose);
+}
+
 }  // namespace
 
 void ApplyLocomotionLean(
@@ -625,7 +662,16 @@ void ApplyLocomotionLean(
         return;
     }
     // Rotating about +Z by a positive angle tips +Y toward -X (the character's right); about +X toward +Z.
-    const core::Quat Lean = glm::angleAxis(State.LeanRad.x, core::Vec3{0.0f, 0.0f, 1.0f}) *
+    const f32 BodyShare = IsValidJointIndex(Joints.Hips, Count) ? std::clamp(Settings.BodyFraction, 0.0f, 1.0f) : 0.0f;
+    if (BodyShare > 0.0f) {
+        TiltBodyAboutFloor(
+            Skeleton,
+            Joints.Hips,
+            glm::angleAxis(State.LeanRad.x * BodyShare, core::Vec3{0.0f, 0.0f, 1.0f}),
+            InOutLocalPoses
+        );
+    }
+    const core::Quat Lean = glm::angleAxis(State.LeanRad.x * (1.0f - BodyShare), core::Vec3{0.0f, 0.0f, 1.0f}) *
         glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
     const bool HasChest = IsValidJointIndex(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
@@ -966,6 +1012,13 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
                 &LocomotionLeanComponent::SpineFraction,
                 core::FieldFlags::Default,
                 "Share of the lean on the lower spine; the chest takes the rest"
+            )
+            .Range(0.0, 1.0)
+            .Field(
+                "BodyFraction",
+                &LocomotionLeanComponent::BodyFraction,
+                core::FieldFlags::Default,
+                "Share of the lean into a turn that tilts the whole body about its feet; the spine bends the rest"
             )
             .Range(0.0, 1.0)
             .Build();

@@ -210,6 +210,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Acceleration1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1"
     },
     {
@@ -223,6 +224,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Circles1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1"
     },
     {
@@ -236,6 +238,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1"
     },
     {
@@ -249,6 +252,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming2",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2"
     },
     {
@@ -262,6 +266,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Jog1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1"
     },
     {
@@ -275,6 +280,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_JogPivotTurn1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1"
     },
     {
@@ -288,6 +294,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_MixedLocomotion1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1"
     },
     {
@@ -301,6 +308,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Run1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1"
     },
     {
@@ -314,6 +322,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_RunPivotTurn1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1"
     },
     {
@@ -327,6 +336,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Snake1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1"
     },
     {
@@ -340,6 +350,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_TurnOnSpot1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
     },
     {
@@ -353,6 +364,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Walk1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1"
     },
     {
@@ -366,6 +378,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_Walk2",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2"
     },
     {
@@ -379,6 +392,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkPivotTurn1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1"
     },
     {
@@ -392,6 +406,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurn1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1"
     },
     {
@@ -405,6 +420,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurnPivot1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1"
     },
     {
@@ -418,6 +434,7 @@
       "match_torso_lean": true,
       "mirror": true,
       "name": "MM_O3DE_WalkTurns1",
+      "smooth_arms_hz": 2.0,
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1"
     }
   ]

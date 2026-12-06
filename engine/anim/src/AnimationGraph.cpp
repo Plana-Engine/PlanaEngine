@@ -24,6 +24,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"variants", Variants},
         {"search_interval_sec", Description.SearchIntervalSec},
         {"min_cost_improvement", Description.MinCostImprovement},
+        {"upper_body_jump_half_life_sec", Description.UpperBodyJumpHalfLifeSec},
         {"velocity_half_life_sec", Description.VelocityHalfLifeSec},
         {"turn_half_life_sec", Description.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", Description.AccelerationLookaheadSec},
@@ -79,9 +80,10 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 23> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 24> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
+        {"upper_body_jump_half_life_sec", &Parsed.UpperBodyJumpHalfLifeSec},
         {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
         {"turn_half_life_sec", &Parsed.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", &Parsed.AccelerationLookaheadSec},

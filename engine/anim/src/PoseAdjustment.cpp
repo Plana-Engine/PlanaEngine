@@ -234,6 +234,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
             Animation.LocomotionState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
         .UsesClipContacts = Item.Carried->TurnAround.Active,
         .ClipContacts = Item.TurnAroundContacts,
+        .PoseJumpCount = Item.Carried->MotionMatching.JumpCount,
     };
 }
 
@@ -244,10 +245,15 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
     core::Vec3 AccelerationMps2{0.0f};
     TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
     if (Item.Lean != nullptr && Item.Lean->Enabled) {
+        // Motion matching plays captured turns, whose whole body already leans into them.
+        LocomotionLeanComponent Lean = *Item.Lean;
+        if (Run.MotionMatching.Active) {
+            Lean.BodyFraction = 0.0f;
+        }
         ApplyLocomotionLean(
             *Item.Skeleton,
             ToLocomotionJoints(Item.State->Joints),
-            *Item.Lean,
+            Lean,
             Frame,
             OutVelocityMps,
             AccelerationMps2,
