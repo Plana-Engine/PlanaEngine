@@ -8,6 +8,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
@@ -20,15 +21,9 @@
 namespace {
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeShowcaseConfig() {
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-sim-step-test";
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
     // Rigid bodies, character controllers, animation and SpringBone all in one scene.
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    Config.FixedTimestepSec = 1.0 / 60.0;
-    Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     return Config;
 }

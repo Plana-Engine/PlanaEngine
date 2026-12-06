@@ -19,19 +19,6 @@ using namespace plana;
 
 namespace {
 
-[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
-        return false;
-    }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // A sunlit checkered cube 3 m in front of the camera and three bright lamp sprites, with bloom on.
 [[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
@@ -108,13 +95,13 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     }
 
     const render::ImageRgba8 Plain = RenderBloomScene(TargetRenderer, 0.0f);
-    CHECK_FALSE(GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
     CHECK(TargetRenderer.GetLastFrameStats().BloomDiffusionMipsRendered == 0u);
     CHECK(TargetRenderer.GetLastFrameStats().BloomMipsRendered > 0u);
 
     const render::ImageRgba8 Diffused = RenderBloomScene(TargetRenderer, 0.5f);
-    CHECK(GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
-    CHECK(GraphHasPass(TargetRenderer, "BloomDiffusionUpsamplePass_0"));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionUpsamplePass_0"));
     CHECK(TargetRenderer.GetLastFrameStats().BloomDiffusionMipsRendered > 1u);
 
     REQUIRE(Plain.IsValid());

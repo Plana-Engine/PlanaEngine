@@ -7,6 +7,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -23,33 +24,10 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-local-lights";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
-    return Config;
+    return plana::test::MakeGpuSceneConfig("plana-local-lights", PLANA_TEST_SCENE_DIR "/local_lights.scene.json");
 }
 
 // Mean BT.709 luma (0..1) of the pixel rectangle [X0, X1) x [Y0, Y1).
-[[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
-    double Sum = 0.0;
-    u64 Count = 0;
-    for (u32 Y = Y0; Y < Y1; ++Y) {
-        for (u32 X = X0; X < X1; ++X) {
-            const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
-            Sum += (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
-                (0.0722 * Image.Pixels[Index + 2u]);
-            ++Count;
-        }
-    }
-    return (Count > 0u) ? (Sum / (255.0 * static_cast<double>(Count))) : 0.0;
-}
-
 void SetLocalLightsEnabled(world::World& SimWorld, bool Enabled) {
     SimWorld.EachDeterministic<world::PointLightComponent>([&](world::EntityId, world::PointLightComponent& Light) {
         Light.Enabled = Enabled;
@@ -100,12 +78,12 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unlit, true));
 
     // The floor under the top spot (lower middle of the frame) and the whole frame are brighter with the lights.
-    const double LitFloor = MeanLuma(Lit, 120, 150, 200, 210);
-    const double UnlitFloor = MeanLuma(Unlit, 120, 150, 200, 210);
+    const double LitFloor = plana::test::MeanLuma(Lit, 120, 150, 200, 210);
+    const double UnlitFloor = plana::test::MeanLuma(Unlit, 120, 150, 200, 210);
     INFO("floor luma lit=" << LitFloor << " unlit=" << UnlitFloor);
     CHECK(LitFloor > UnlitFloor * 1.5 + 0.02);
-    const double LitAll = MeanLuma(Lit, 0, 0, 320, 240);
-    const double UnlitAll = MeanLuma(Unlit, 0, 0, 320, 240);
+    const double LitAll = plana::test::MeanLuma(Lit, 0, 0, 320, 240);
+    const double UnlitAll = plana::test::MeanLuma(Unlit, 0, 0, 320, 240);
     INFO("frame luma lit=" << LitAll << " unlit=" << UnlitAll);
     CHECK(LitAll > UnlitAll);
 
