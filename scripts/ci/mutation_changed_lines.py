@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -146,6 +147,14 @@ def run(build_directory: Path, base: str) -> int:
     print("Coverage run of the selected tests:", *coverage_run.stdout.splitlines()[-3:], sep="\n  ")
     if coverage_run.returncode != 0:
         print(coverage_run.stdout, coverage_run.stderr, sep="\n", file=sys.stderr)
+        if shutil.which("gdb"):
+            # A crash shows only the last passing assertion; the backtrace says where it happened.
+            subprocess.run(
+                ["gdb", "-batch", "-ex", "run", "-ex", "bt 40", "--args", str(test_program), *test_arguments],
+                cwd=build_directory / "tests",
+                env=environment,
+                check=False,
+            )
         print("error: the selected tests fail before any mutant is planted", file=sys.stderr)
         return 1
     subprocess.run(

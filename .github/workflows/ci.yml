@@ -328,7 +328,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 ninja-build pkg-config curl zip unzip tar \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 gdb ninja-build pkg-config curl zip unzip tar \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19

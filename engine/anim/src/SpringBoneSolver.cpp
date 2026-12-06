@@ -337,7 +337,7 @@ bool ResolveColliderOnBoneSphere(
     if (Collider.IsCapsule) {
         const core::Vec3 Segment = Collider.PointB - Collider.PointA;
         const f32 SegmentLengthSquared = glm::dot(Segment, Segment);
-        if (SegmentLengthSquared > 1.0e-12f) {
+        if (1.0e-12f < SegmentLengthSquared) {
             const f32 Param =
                 std::clamp(glm::dot(InOutTail - Collider.PointA, Segment) / SegmentLengthSquared, 0.0f, 1.0f);
             Closest = Collider.PointA + Segment * Param;
