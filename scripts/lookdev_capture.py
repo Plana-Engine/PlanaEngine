@@ -86,10 +86,10 @@ def split_list(text, allowed, what):
     return items
 
 
-def scene_file(content_root, scene_dir, preset):
-    if not scene_dir.startswith("engine://"):
+def scene_file(content_root, scene_directory, preset):
+    if not scene_directory.startswith("engine://"):
         sys.exit("--scene-dir must be an engine:// path (e.g. engine://scenes)")
-    logical = f"{scene_dir.rstrip('/')}/lookdev_{preset}.scene.json"
+    logical = f"{scene_directory.rstrip('/')}/lookdev_{preset}.scene.json"
     return logical, os.path.join(content_root, logical[len("engine://") :])
 
 
@@ -172,17 +172,17 @@ def main():
     exe = os.path.abspath(exe)  # Windows CreateProcess does not resolve a relative path with directories
     content_root = os.path.abspath(args.content_root)
     label = args.label or git_describe()
-    out_dir = os.path.abspath(os.path.join(args.out_root, label))
-    os.makedirs(out_dir, exist_ok=True)
+    output_directory = os.path.abspath(os.path.join(args.out_root, label))
+    os.makedirs(output_directory, exist_ok=True)
 
     commands, images = build_commands(args, content_root)
-    script_path = os.path.join(out_dir, "capture.jsonl")
+    script_path = os.path.join(output_directory, "capture.jsonl")
     with open(script_path, "w", encoding="utf-8", newline="\n") as handle:
         for command in commands:
             handle.write(json.dumps(command) + "\n")
 
     first_scene, _ = scene_file(content_root, args.scene_dir, args.presets[0])
-    cmd = [
+    command = [
         exe,
         "--headless",
         "--render",
@@ -194,7 +194,7 @@ def main():
         "--content-root",
         content_root,
         "--capture-dir",
-        out_dir,
+        output_directory,
         "--scene",
         first_scene,
         "--frames",
@@ -203,17 +203,17 @@ def main():
         script_path,
     ]
     started = time.monotonic()
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
     elapsed = time.monotonic() - started
-    with open(os.path.join(out_dir, "engine_stdout.jsonl"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, "engine_stdout.jsonl"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(result.stdout)
-    with open(os.path.join(out_dir, "engine_stderr.log"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, "engine_stderr.log"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(result.stderr)
-    missing = [image["file"] for image in images if not os.path.isfile(os.path.join(out_dir, image["file"]))]
+    missing = [image["file"] for image in images if not os.path.isfile(os.path.join(output_directory, image["file"]))]
     if result.returncode != 0 or missing:
         print(
             f"[lookdev_capture] engine exit {result.returncode}, {len(missing)} image(s) missing; "
-            f"see {out_dir}/engine_stdout.jsonl and engine_stderr.log",
+            f"see {output_directory}/engine_stdout.jsonl and engine_stderr.log",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -231,10 +231,10 @@ def main():
         "seconds": round(elapsed, 1),
         "images": images,
     }
-    with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(output_directory, "manifest.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
-    print(f"[lookdev_capture] {len(images)} images in {elapsed:.1f} s -> {out_dir}")
+    print(f"[lookdev_capture] {len(images)} images in {elapsed:.1f} s -> {output_directory}")
 
 
 if __name__ == "__main__":

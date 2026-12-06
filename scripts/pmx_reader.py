@@ -253,14 +253,14 @@ class _Reader:
         self.offset = 0
         self.encoding = "utf-16-le"
 
-    def unpack(self, fmt):
-        size = struct.calcsize(fmt)
-        values = struct.unpack_from(fmt, self.data, self.offset)
+    def unpack(self, struct_format):
+        size = struct.calcsize(struct_format)
+        values = struct.unpack_from(struct_format, self.data, self.offset)
         self.offset += size
         return values
 
-    def one(self, fmt):
-        return self.unpack(fmt)[0]
+    def one(self, struct_format):
+        return self.unpack(struct_format)[0]
 
     def text(self):
         length = self.one("<i")

@@ -207,7 +207,7 @@ STEPS = [
 ]
 
 
-def migrate(path: Path, backup_dir: Path) -> bool:
+def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
@@ -217,14 +217,14 @@ def migrate(path: Path, backup_dir: Path) -> bool:
         return False
     absolute = path.resolve()
     relative = absolute.relative_to(ROOT) if absolute.is_relative_to(ROOT) else Path(absolute.name)
-    backup = backup_dir / relative
+    backup = backup_directory / relative
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup)
     path.write_text(to_canonical_text(scene), encoding="utf-8", newline="\n")
     return True
 
 
-def migrate_generator(path: Path, backup_dir: Path) -> bool:
+def migrate_generator(path: Path, backup_directory: Path) -> bool:
     """A scene generator script (.py): rewrites the asset fields written as literals ("mesh_asset_path": "x")."""
     with path.open(encoding="utf-8", newline="") as handle:
         text = handle.read()
@@ -241,7 +241,7 @@ def migrate_generator(path: Path, backup_dir: Path) -> bool:
         return False
     absolute = path.resolve()
     relative = absolute.relative_to(ROOT) if absolute.is_relative_to(ROOT) else Path(absolute.name)
-    backup = backup_dir / relative
+    backup = backup_directory / relative
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup)
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -253,19 +253,19 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 2
-    backup_dir = BACKUP_ROOT / time.strftime("%Y%m%d_%H%M%S")
+    backup_directory = BACKUP_ROOT / time.strftime("%Y%m%d_%H%M%S")
     changed = 0
     for arg in argv:
         root = Path(arg)
         for path in sorted(root.rglob("*.scene.json")) if root.is_dir() else [root]:
             try:
-                if (migrate_generator if path.suffix == ".py" else migrate)(path, backup_dir):
+                if (migrate_generator if path.suffix == ".py" else migrate)(path, backup_directory):
                     print(f"migrated {path}")
                     changed += 1
             except (OSError, ValueError) as error:
                 print(f"skipped {path}: {error}", file=sys.stderr)
     if changed:
-        print(f"{changed} file(s) migrated, originals in {backup_dir}")
+        print(f"{changed} file(s) migrated, originals in {backup_directory}")
     return 0
 
 

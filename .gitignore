@@ -28,7 +28,7 @@ Thumbs.db
 *.dmp
 *.tracy
 
-# Raw downloads that scripts read again (motion capture, source models; scripts/downloads_dir.py). Never commit.
+# Raw downloads that scripts read again (motion capture, source models; scripts/downloads_directory.py). Never commit.
 /downloads/
 
 # Sponza benchmark model downloaded by scripts/fetch_sponza.ps1 (its scene goes to the ignored content/local/scenes/sponza/)

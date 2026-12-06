@@ -39,8 +39,8 @@ class GaitClips(unittest.TestCase):
             for side, offset in (("left", 0.0), ("right", 0.5)):
                 start = self.leg(walker, first + offset, side)[3]
                 end = self.leg(walker, last + offset, side)[3]
-                seconds = (last - first) * gait.cycle_frames / gaits.FPS
-                self.assertAlmostEqual((start[2] - end[2]) / seconds, gait.speed_mps, delta=0.03, msg=gait.name)
+                duration_sec = (last - first) * gait.cycle_frames / gaits.FPS
+                self.assertAlmostEqual((start[2] - end[2]) / duration_sec, gait.speed_mps, delta=0.03, msg=gait.name)
 
     def test_feet_stay_above_the_ground_and_knees_bend_forward(self) -> None:
         for gait in gaits.GAITS:
