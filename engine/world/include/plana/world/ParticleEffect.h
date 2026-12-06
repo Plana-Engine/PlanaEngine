@@ -23,7 +23,8 @@ namespace plana::world {
 // list of modules in four stages (spawn, init, update, render), plus named parameters that a placement or a game call
 // can override. The modules are authoring sugar: the loader folds each emitter into one flat
 // ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every emitter.
-// Format, module types and value forms: ARCHITECTURE "파티클".
+// The loader (ParticleEffect.cpp) is the reference for keys, module types and value forms; a load error names the
+// first bad key.
 
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
 // Most keys of one `over_life` curve or `gradient`.
