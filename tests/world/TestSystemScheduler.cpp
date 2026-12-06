@@ -241,6 +241,48 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
 }
 
+TEST_CASE("World requests reach the consuming system in send order and Clear drops them", "[world][ecs]") {
+    struct PlayOnce {
+        int Value = 0;
+    };
+    plana::world::World TargetWorld;
+    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+
+    SystemScheduler Scheduler;
+    std::string Error;
+    SystemDescription Sender{};
+    Sender.Name = "game.send";
+    Sender.Stage = SystemStage::PrePhysics;
+    Sender.Run = [](SystemContext& Context) {
+        Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
+        Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
+    };
+    std::vector<int> Taken;
+    SystemDescription Consumer{};
+    Consumer.Name = "engine.consume";
+    Consumer.Stage = SystemStage::PrePhysics;
+    Consumer.After = {"game.send"};
+    Consumer.Run = [&Taken](SystemContext& Context) {
+        for (const PlayOnce& Request : Context.TargetWorld->TakeRequests<PlayOnce>()) {
+            Taken.push_back(Request.Value);
+        }
+    };
+    const bool ConsumerAdded = Scheduler.AddSystem(std::move(Consumer), Error);
+    const bool SenderAdded = Scheduler.AddSystem(std::move(Sender), Error);
+    REQUIRE(ConsumerAdded);
+    REQUIRE(SenderAdded);
+
+    SystemContext Context{};
+    Context.TargetWorld = &TargetWorld;
+    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+    CHECK(Taken == std::vector<int>{1, 2});
+    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+
+    TargetWorld.SendRequest(PlayOnce{.Value = 3});
+    TargetWorld.Clear();
+    CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+}
+
 TEST_CASE(
     "SystemScheduler access check reports components touched without a Reads/Writes entry",
     "[world][ecs][scheduler]"

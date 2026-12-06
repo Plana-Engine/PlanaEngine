@@ -15,7 +15,6 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/world/EntityRef.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::world {
@@ -141,50 +140,6 @@ private:
     physics::PhysicsWorld* World = nullptr;
 };
 
-// The part of the particle simulation game code may use: burst the effect on an entity (a muzzle flash on the gun) or
-// play an effect file once at a place (debris where a ball hit). Particles are visual only, so game code never reads
-// them back; the `.particle.json` file holds the look. Requests made in a fixed tick are picked up by the
-// world.particles system of the same tick (Animation stage) and start on the next rendered frame with game time
-// passing.
-class GameParticles {
-public:
-    GameParticles() = default;
-    explicit GameParticles(world::ParticleSimulation& InSimulation) noexcept
-        : Simulation(&InSimulation) {}
-
-    [[nodiscard]] bool IsValid() const noexcept {
-        return Simulation != nullptr;
-    }
-    // One burst of every emitter of the ParticleEffect on this entity, at the entity along its local +Z.
-    void Burst(const world::EntityRef& Effect) const {
-        if (Simulation != nullptr && Effect.IsSet()) {
-            Simulation->RequestBurst(Effect.Id);
-        }
-    }
-    // Plays the effect file once at Position along Direction (zero = world +Z): one burst of every emitter, then
-    // continuous emission for each emitter's duration. Parameters override the file's named parameters.
-    void Play(
-        std::string_view EffectPath,
-        const core::WorldPosition64& Position,
-        const core::Vec3& Direction,
-        std::span<const world::ParticleParameterOverride> Parameters = {}
-    ) const {
-        if (Simulation != nullptr && !EffectPath.empty()) {
-            Simulation->RequestPlay(
-                world::ParticlePlayRequest{
-                    .EffectPath = std::string(EffectPath),
-                    .Position = Position,
-                    .Direction = Direction,
-                    .Parameters = {Parameters.begin(), Parameters.end()},
-                }
-            );
-        }
-    }
-
-private:
-    world::ParticleSimulation* Simulation = nullptr;
-};
-
 // Non-owning engine service view exposed to IGameModule without creating a reverse dependency on
 // plana::runtime (respects VerifyModuleDag.cmake: gameplay -> core, platform, world, physics).
 // No file system access: game state lives in components and Tuning, never in files the game writes itself.
@@ -192,7 +147,6 @@ struct GameModuleContext {
     world::World* ActiveWorld = nullptr;
     GamePhysics Physics{};
     GameInputContexts InputContexts{};
-    GameParticles Particles{};
     world::TuningDomainRegistry* TuningRegistry = nullptr;
 };
 

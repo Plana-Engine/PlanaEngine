@@ -182,6 +182,9 @@ void World::Clear() {
 
     UuidToEntity.clear();
     PendingDestroys.clear();
+    for (auto& [Type, Queue] : RequestQueues) {
+        Queue->Clear();
+    }
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;

@@ -43,7 +43,6 @@ gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
         .ActiveWorld = &Self->ActiveWorld,
         .Physics = gameplay::GamePhysics(Self->Physics),
         .InputContexts = gameplay::GameInputContexts(Self->InputActions),
-        .Particles = gameplay::GameParticles(Self->Particles),
         .TuningRegistry = &Self->TuningRegistry,
     };
 }
@@ -1233,7 +1232,6 @@ nlohmann::json Runtime::InspectGameModule() const {
             .ActiveWorld = &Self->ActiveWorld,
             .Physics = gameplay::GamePhysics(Self->Physics),
             .InputContexts = gameplay::GameInputContexts(Self->InputActions),
-            .Particles = gameplay::GameParticles(Self->Particles),
             .TuningRegistry = &Self->TuningRegistry,
         };
         Json["state"] = Module->Inspect(Context);
