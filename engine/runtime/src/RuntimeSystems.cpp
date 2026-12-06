@@ -285,8 +285,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.particles",
         .Stage = world::SystemStage::Animation,
         .After = {"anim.step"},
-        .Reads = {"GlobalTransform"},
-        .Writes = {"ParticleEffect"},
+        .Reads = {"GlobalTransform", "ParticleEffect"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Particles.Step(Self->ActiveWorld);
         },
