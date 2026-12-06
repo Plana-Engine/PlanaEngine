@@ -3,6 +3,9 @@
 worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
 listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, quick_check and unknown files
 are kept. Listing never deletes anything.
+--remove-finished-worktrees removes only clean worktrees whose pushed branch is merged or whose upstream is gone,
+with their branches, and unlinks links inside without touching their targets; local-only, fresh, dirty and detached
+worktrees, build/ and scratch/ stay.
 --remove-empty-dirs removes nested empty folders but never enters .git, git-ignored folders or nested repositories.
 Standard library and git only."""
 
@@ -117,6 +120,87 @@ class CleanBuildTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(scratch, "captures", "old.png")))
             worktree_list = subprocess.run(["git", "worktree", "list"], cwd=repo, capture_output=True, text=True)
             self.assertIn("repo.worktrees", worktree_list.stdout)
+
+    def test_remove_finished_worktrees_keeps_unfinished_work(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = os.path.realpath(temporary)
+            origin = os.path.join(base, "origin.git")
+            repo = os.path.join(base, "repo")
+            trees = os.path.join(base, "repo.worktrees")
+            git(base, "init", "-q", "--bare", "-b", "main", origin)
+            git(base, "clone", "-q", origin, repo)
+            write(os.path.join(repo, ".gitignore"), "build/\nscratch/\ncontent/local\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "base")
+            git(repo, "push", "-q", "-u", "origin", "main")
+
+            def add_tree(name, *options, start=None):
+                path = os.path.join(trees, name)
+                git(repo, "worktree", "add", "-q", *options, path, *([start] if start else []))
+                return path
+
+            merged = add_tree("merged", "-b", "merged-work")
+            git(merged, "push", "-q", "-u", "origin", "merged-work")
+            # Fresh branch cut from origin/main (tracks it): looks merged, but work is about to start there.
+            fresh = add_tree("fresh", "-b", "fresh-work", start="origin/main")
+            # Squash-merged PR: a commit main lacks, pushed, then the remote branch deleted.
+            squashed = add_tree("squashed", "-b", "squashed-work")
+            write(os.path.join(squashed, "change.txt"))
+            git(squashed, "add", ".")
+            git(squashed, "commit", "-q", "-m", "work")
+            git(squashed, "push", "-q", "-u", "origin", "squashed-work")
+            git(repo, "push", "-q", "origin", "--delete", "squashed-work")
+            # Never pushed: a local experiment.
+            experiment = add_tree("experiment", "-b", "experiment-work")
+            write(os.path.join(experiment, "idea.txt"))
+            git(experiment, "add", ".")
+            git(experiment, "commit", "-q", "-m", "idea")
+            dirty = add_tree("dirty", "-b", "dirty-work")
+            write(os.path.join(dirty, "unsaved.txt"))
+            detached = add_tree("detached", "--detach")
+            write(os.path.join(repo, "scratch", "measure.py"), age_sec=OLD_SEC)
+            write(os.path.join(repo, "build", "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
+
+            # A link inside a finished worktree (content/local junction on a PC): only the link goes.
+            shared = os.path.join(base, "shared_models")
+            write(os.path.join(shared, "model.bin"))
+            link = os.path.join(merged, "content", "local")
+            os.makedirs(os.path.dirname(link))
+            linked = True
+            try:
+                if os.name == "nt":
+                    subprocess.run(["cmd", "/c", "mklink", "/J", link, shared], check=True, capture_output=True)
+                else:
+                    os.symlink(shared, link, target_is_directory=True)
+            except (OSError, subprocess.CalledProcessError):
+                linked = False
+
+            original_root = clean_build.REPO_ROOT
+            clean_build.REPO_ROOT = repo
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(clean_build.main(["--remove-finished-worktrees"]), 0)
+            finally:
+                clean_build.REPO_ROOT = original_root
+
+            for path in (merged, squashed):
+                self.assertFalse(os.path.exists(path), path)
+                self.assertIn(path, output.getvalue())
+            self.assertIn("Freed", output.getvalue())
+            for path in (experiment, dirty, detached, fresh):
+                self.assertTrue(os.path.isdir(path), path)
+            branches = subprocess.run(
+                ["git", "branch", "--format=%(refname:short)"], cwd=repo, capture_output=True, text=True
+            ).stdout.split()
+            self.assertNotIn("merged-work", branches)
+            self.assertNotIn("squashed-work", branches)
+            self.assertIn("experiment-work", branches)
+            self.assertIn("dirty-work", branches)
+            self.assertIn("fresh-work", branches)
+            self.assertTrue(os.path.isfile(os.path.join(repo, "scratch", "measure.py")))
+            self.assertTrue(os.path.isfile(os.path.join(repo, "build", "old-preset", "CMakeCache.txt")))
+            if linked:
+                self.assertTrue(os.path.isfile(os.path.join(shared, "model.bin")))
 
     def test_remove_empty_dirs_skips_git_and_ignored_folders(self):
         with tempfile.TemporaryDirectory() as temporary:
