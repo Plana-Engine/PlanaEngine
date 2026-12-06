@@ -459,12 +459,12 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
 namespace {
 
 struct NonCopyableInvalidComponent {
-    std::unique_ptr<int> Handle;
+    std::unique_ptr<plana::i32> Handle;
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType();
 };
 
 struct UnreflectedInvalidComponent {
-    int Value = 0;
+    plana::i32 Value = 0;
 };
 
 static_assert(plana::world::ReflectableComponent<CustomQuestMarkerComponent>);

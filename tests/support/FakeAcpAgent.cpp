@@ -14,6 +14,8 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Types.h"
+
 namespace {
 
 struct FakeAgentState {
@@ -161,9 +163,9 @@ void HandlePermissionAnswer(FakeAgentState& State, const nlohmann::json& Message
     State.OpenPromptId = nullptr;
 }
 
-int RunFakeAgent(int ArgumentCount, char** Arguments) {
+plana::i32 RunFakeAgent(plana::i32 ArgumentCount, char** Arguments) {
     FakeAgentState State;
-    for (int Index = 1; Index < ArgumentCount; ++Index) {
+    for (plana::i32 Index = 1; Index < ArgumentCount; ++Index) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";

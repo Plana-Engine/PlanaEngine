@@ -35,12 +35,12 @@ void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
         return false;
     }
     const u8* const Packet = Source.ContainerBytes.data() + Source.PacketOffsets[Source.NextPacket];
-    const int Decoded = opus_decode_float(
+    const i32 Decoded = opus_decode_float(
         Source.Decoder,
         Packet,
         static_cast<opus_int32>(Source.PacketSizes[Source.NextPacket]),
         Source.Pending.data(),
-        static_cast<int>(Source.FramesPerPacket),
+        static_cast<i32>(Source.FramesPerPacket),
         0
     );
     const i64 PacketStart = Source.NextPacketOutputFrame;
@@ -215,10 +215,10 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
     OutSource.TotalFrames = AudioHeader.TotalFrames;
     OutSource.Pending.assign(static_cast<usize>(OutSource.FramesPerPacket) * OutSource.Channels, 0.0f);
 
-    int OpusError = OPUS_OK;
+    i32 OpusError = OPUS_OK;
     OutSource.Decoder = opus_decoder_create(
         static_cast<opus_int32>(asset::PaudioSampleRate),
-        static_cast<int>(OutSource.Channels),
+        static_cast<i32>(OutSource.Channels),
         &OpusError
     );
     if (OutSource.Decoder == nullptr || OpusError != OPUS_OK) {

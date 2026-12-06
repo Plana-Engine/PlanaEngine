@@ -16,7 +16,7 @@ namespace plana::test {
 inline const std::string& GetProcessTemporaryToken() {
     static const std::string Token = [] {
         std::random_device Device;
-        std::uniform_int_distribution<unsigned long long> Distribution;
+        std::uniform_int_distribution<u64> Distribution;
         std::ostringstream Stream;
         Stream << std::hex << Distribution(Device);
         return Stream.str();

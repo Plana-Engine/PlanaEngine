@@ -51,7 +51,7 @@ constexpr f32 Pi = std::numbers::pi_v<f32>;
     static constexpr std::string_view Digits = "0123456789abcdef";
     std::string Hex;
     for (const char Ch : Bytes) {
-        const auto Byte = static_cast<unsigned char>(Ch);
+        const auto Byte = static_cast<u8>(Ch);
         Hex.push_back(Digits[Byte >> 4u]);
         Hex.push_back(Digits[Byte & 0x0Fu]);
     }

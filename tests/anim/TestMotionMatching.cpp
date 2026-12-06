@@ -215,8 +215,8 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     for (const f32 RateHz : {60.0f, 144.0f}) {
         anim::MotionRootHistory History;
         const f32 YawRad = std::numbers::pi_v<f32> * 0.5f;
-        const auto Ticks = static_cast<int>(RateHz * 1.5f);
-        for (int Tick = 0; Tick <= Ticks; ++Tick) {
+        const auto Ticks = static_cast<i32>(RateHz * 1.5f);
+        for (i32 Tick = 0; Tick <= Ticks; ++Tick) {
             const f32 TimeSec = static_cast<f32>(Tick) / RateHz;
             anim::RecordMotionRootHistory(History, core::Vec2{TimeSec, 0.0f}, YawRad, Tick == 0 ? 0.0f : 1.0f / RateHz);
         }
@@ -236,7 +236,7 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     // Turning toward +X at 1 rad/s while walking 1 m/s (a circle around +X): 0.7 s ago the character faced
     // 0.7 rad the other way and stood behind it on the inside of the circle (+X).
     anim::MotionRootHistory Turning;
-    for (int Tick = 0; Tick <= 90; ++Tick) {
+    for (i32 Tick = 0; Tick <= 90; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) / 60.0f;
         const core::Vec2 Position{1.0f - std::cos(TimeSec), std::sin(TimeSec)};
         anim::RecordMotionRootHistory(Turning, Position, TimeSec, Tick == 0 ? 0.0f : 1.0f / 60.0f);
@@ -586,7 +586,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     Animator.AnimationGraphProfile = Profile;
 
     const f32 DeltaSec = 1.0f / 60.0f;
-    const int Ticks = 480;
+    const i32 Ticks = 480;
     // Inside the walking speed the database covers (the 100STYLE forward walk is about 0.9 m/s): motion matching
     // plays clips at their own speed, so a faster capsule needs stride warping to keep the feet planted.
     const f32 WalkMps = 1.0f;
@@ -594,13 +594,13 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     f32 YawRad = 0.0f;
     MatchedWalk Result;
     f32 SkateSum = 0.0f;
-    int SkateSamples = 0;
+    i32 SkateSamples = 0;
     core::Vec3 PreviousLeft{0.0f};
     core::Vec3 PreviousRight{0.0f};
     bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
     std::vector<anim::AnimationNotifyEvent> Notifies;
-    for (int Tick = 0; Tick < Ticks; ++Tick) {
+    for (i32 Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
         f32 Speed = WalkMps;
         if (TimeSec < 1.0f) {
@@ -815,7 +815,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
     constexpr f32 RateHz = 30.0f;
     std::vector<anim::MotionRoot> Roots;
     f32 Z = 0.0f;
-    for (int Sample = 0; Sample < 120; ++Sample) {
+    for (i32 Sample = 0; Sample < 120; ++Sample) {
         const f32 TimeSec = static_cast<f32>(Sample) / RateHz;
         if (TimeSec >= 1.0f && TimeSec < 3.0f) {
             Z += 1.2f / RateHz;

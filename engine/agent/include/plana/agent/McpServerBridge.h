@@ -22,7 +22,7 @@ public:
     [[nodiscard]] nlohmann::json HandleMessage(const nlohmann::json& Message);
 
     // Runs synchronous stdio / stream loop until EOF or shutdown.
-    int RunStreamLoop(std::istream& Input, std::ostream& Output);
+    i32 RunStreamLoop(std::istream& Input, std::ostream& Output);
 
 private:
     [[nodiscard]] nlohmann::json HandleInitialize(const nlohmann::json& Id, const nlohmann::json& Params);

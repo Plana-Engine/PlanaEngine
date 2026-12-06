@@ -54,7 +54,7 @@ struct AiChatRestartPlan {
 );
 
 struct AiChatRestartInfo {
-    int BuildExitCode = 0;
+    i32 BuildExitCode = 0;
     std::string ScenePath;
     // Last lines of the build output (only kept when the build failed).
     std::string BuildLogTail;

@@ -455,7 +455,7 @@ struct ModelBinding {
         if (Ch >= '0' && Ch <= '9') {
             return Ch - '0';
         }
-        const char Lower = static_cast<char>(std::tolower(static_cast<unsigned char>(Ch)));
+        const char Lower = static_cast<char>(std::tolower(static_cast<u8>(Ch)));
         return (Lower >= 'a' && Lower <= 'f') ? (Lower - 'a' + 10) : -1;
     };
     for (usize Index = 0; Index + 1u < Hex.size(); Index += 2u) {
@@ -473,7 +473,7 @@ struct ModelBinding {
     static constexpr std::string_view Digits = "0123456789abcdef";
     std::string Hex;
     for (const char Ch : Bytes) {
-        const auto Byte = static_cast<unsigned char>(Ch);
+        const auto Byte = static_cast<u8>(Ch);
         Hex.push_back(Digits[Byte >> 4u]);
         Hex.push_back(Digits[Byte & 0x0Fu]);
     }

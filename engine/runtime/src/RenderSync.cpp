@@ -520,7 +520,7 @@ void ComputeFaceFrame(
             const core::Mat3 BindRotation =
                 glm::mat3_cast(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation);
             core::Mat3 CurrentRotation{HeadMatrix};
-            for (int Column = 0; Column < 3; ++Column) {
+            for (i32 Column = 0; Column < 3; ++Column) {
                 const f32 ColumnLength = glm::length(CurrentRotation[Column]);
                 CurrentRotation[Column] =
                     (ColumnLength > 1e-6f) ? (CurrentRotation[Column] / ColumnLength) : core::Mat3{1.0f}[Column];

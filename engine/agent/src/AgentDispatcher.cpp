@@ -39,7 +39,7 @@ namespace plana::agent {
 
 namespace {
 
-nlohmann::json MakeErrorResponse(const nlohmann::json& Id, int Code, std::string_view Message) {
+nlohmann::json MakeErrorResponse(const nlohmann::json& Id, i32 Code, std::string_view Message) {
     return nlohmann::json{
         {"jsonrpc", "2.0"},
         {"id", Id},
@@ -500,7 +500,7 @@ nlohmann::json AgentDispatcher::ExecuteRequest(const nlohmann::json& Request) {
 
     ++RequestsHandled;
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string ErrorMessage;
     bool Ok = false;
     try {
@@ -559,7 +559,7 @@ bool AgentDispatcher::InvokeMethod(
     std::string_view Method,
     const nlohmann::json& Params,
     nlohmann::json& OutResult,
-    int& OutErrorCode,
+    i32& OutErrorCode,
     std::string& OutErrorMessage
 ) {
     const std::string Canonical = NormalizeMethodName(Method);
@@ -1538,8 +1538,8 @@ bool AgentDispatcher::HandleRenderCapture(
         const u8 G = Captured.Pixels[Px * 4 + 1];
         const u8 B = Captured.Pixels[Px * 4 + 2];
         // Clear color is roughly (13, 18, 28)
-        if (std::abs(static_cast<int>(R) - 13) > 4 || std::abs(static_cast<int>(G) - 18) > 4 ||
-            std::abs(static_cast<int>(B) - 28) > 4) {
+        if (std::abs(static_cast<i32>(R) - 13) > 4 || std::abs(static_cast<i32>(G) - 18) > 4 ||
+            std::abs(static_cast<i32>(B) - 28) > 4) {
             ++NonBackgroundPixels;
         }
         const f64 Luma =

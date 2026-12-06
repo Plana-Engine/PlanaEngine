@@ -219,7 +219,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
     Context.DeltaSec = 0.5;
-    for (int Tick = 0; Tick < 3; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 3; ++Tick) {
         REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     }
 

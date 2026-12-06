@@ -35,7 +35,7 @@ using plana::agent::AiChatEntryKind;
 
 // Polls until Condition holds or about 15 seconds pass (CI machines can be slow to start a process).
 bool PollUntil(plana::agent::AiChatSession& Session, const std::function<bool()>& Condition) {
-    for (int Attempt = 0; Attempt < 1500; ++Attempt) {
+    for (plana::i32 Attempt = 0; Attempt < 1500; ++Attempt) {
         (void)Session.Poll();
         if (Condition()) {
             return true;
@@ -438,16 +438,16 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
     plana::platform::ChildProcess Script;
     REQUIRE(Script.Start(plana::agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath), {}, Error));
-    std::optional<int> ExitCode;
-    for (int Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
+    std::optional<plana::i32> ExitCode;
+    for (plana::i32 Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
         (void)Script.TakeOutputLines();
         (void)Script.TakeErrorLines();
         ExitCode = Script.GetExitCode();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     REQUIRE(unsetenv("PLANA_REBUILD_COMMAND") == 0);
-    REQUIRE(ExitCode == std::optional<int>(0));
-    for (int Attempt = 0; Attempt < 500 && !std::filesystem::exists(Marker); ++Attempt) {
+    REQUIRE(ExitCode == std::optional<plana::i32>(0));
+    for (plana::i32 Attempt = 0; Attempt < 500 && !std::filesystem::exists(Marker); ++Attempt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     CHECK(std::filesystem::exists(Marker));
@@ -498,7 +498,7 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     while (std::chrono::steady_clock::now() < Deadline) {
         (void)Process.TakeOutputLines();
         (void)Process.TakeErrorLines();
-        const std::optional<int> ExitCode = Process.GetExitCode();
+        const std::optional<plana::i32> ExitCode = Process.GetExitCode();
         if (ExitCode.has_value()) {
             return *ExitCode == 0;
         }

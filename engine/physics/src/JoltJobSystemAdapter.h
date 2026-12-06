@@ -32,7 +32,7 @@ public:
     // next ones for TSan; core::JobSystem::Wait on each wrapper's handle does.
     void WaitForDispatchedJobs();
 
-    [[nodiscard]] int GetMaxConcurrency() const override;
+    [[nodiscard]] i32 GetMaxConcurrency() const override;
     JobHandle CreateJob(
         const char* Name,
         JPH::ColorArg Color,

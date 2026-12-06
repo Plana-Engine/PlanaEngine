@@ -105,7 +105,7 @@ TEST_CASE(
         // Walk forward (+Z with the yaw-0 camera) until the player reaches the platform, at most 12 s.
         const world::TransformComponent& Transform = Session.PlayerTransform();
         bool FootIkSeenOnSlope = false;
-        for (int Chunk = 0; Chunk < 48 && Transform.Position.Z < SlopeTopZM + 1.0; ++Chunk) {
+        for (i32 Chunk = 0; Chunk < 48 && Transform.Position.Z < SlopeTopZM + 1.0; ++Chunk) {
             Session.Step(15, true);
             const anim::FootPlacementComponent& Foot = Session.PlayerFootPlacement();
             const bool OnSlope = Transform.Position.Y > 0.2 && Transform.Position.Z < SlopeTopZM - 0.5;

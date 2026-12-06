@@ -84,8 +84,8 @@ void LoadEffect(
 }
 
 // Count frames, each one fixed tick (Step) and one rendered frame of FrameDeltaSec game time.
-void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, int Count, f32 FrameDeltaSec = TickSec) {
-    for (int Index = 0; Index < Count; ++Index) {
+void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i32 Count, f32 FrameDeltaSec = TickSec) {
+    for (i32 Index = 0; Index < Count; ++Index) {
         Simulation.Step(SimWorld);
         Simulation.AdvanceFrame(FrameDeltaSec);
     }
@@ -665,7 +665,7 @@ public:
     ParticleSampleSession(const ParticleSampleSession&) = delete;
     ParticleSampleSession& operator=(const ParticleSampleSession&) = delete;
 
-    nlohmann::json Step(int Frames, nlohmann::json Inputs = nlohmann::json::array()) {
+    nlohmann::json Step(i32 Frames, nlohmann::json Inputs = nlohmann::json::array()) {
         nlohmann::json Params = {{"frames", Frames}};
         if (!Inputs.empty()) {
             Params["inputs"] = std::move(Inputs);
@@ -760,7 +760,7 @@ TEST_CASE(
 
     // The ball reaches the block wall 10 m ahead within half a second and throws up debris.
     u64 MostDebris = 0;
-    for (int Frame = 0; Frame < 30; ++Frame) {
+    for (i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(Session.Step(1).contains("result"));
         MostDebris = std::max(MostDebris, Session.PlayedParticlesOf(ImpactDebrisEffect));
     }
@@ -774,7 +774,7 @@ namespace {
 
 struct CaptureStep {
     // Frames to step before this capture, with the inputs of those frames.
-    int Frames = 0;
+    i32 Frames = 0;
     nlohmann::json Inputs = nlohmann::json::array();
     std::string Name;
 };
@@ -1055,7 +1055,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
     }
     // Two seconds, so the smoke and steam have risen and every repeating burst has fired at least once.
-    for (int Frame = 0; Frame < 120; ++Frame) {
+    for (i32 Frame = 0; Frame < 120; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
     render::ImageRgba8 Image{};

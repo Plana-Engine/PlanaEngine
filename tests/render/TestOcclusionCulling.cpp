@@ -85,7 +85,7 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     CHECK(WallStats.OcclusionCullingRan);
     CHECK(WallStats.OcclusionCulledInstances >= HiddenBoxCount);
     const render::ImageDiffResult WallDiff = render::CompareGoldenImage(WallCulled, WallReference);
-    INFO("wall RMSE=" << WallDiff.Rmse << " MaxDelta=" << static_cast<int>(WallDiff.MaxChannelDelta));
+    INFO("wall RMSE=" << WallDiff.Rmse << " MaxDelta=" << static_cast<i32>(WallDiff.MaxChannelDelta));
     CHECK(WallDiff.MaxChannelDelta <= 1u);
 
     // 2. The wall disappears: last frame's visibility says the boxes are hidden, so only the late phase can draw
@@ -95,7 +95,7 @@ TEST_CASE("Depth pyramid occlusion culling skips hidden objects without changing
     TargetRenderer.SetRenderScene(MakeWallScene(false, false));
     const render::ImageRgba8 OpenReference = RenderFrames(TargetRenderer, 1u);
     const render::ImageDiffResult OpenDiff = render::CompareGoldenImage(OpenCulled, OpenReference);
-    INFO("open RMSE=" << OpenDiff.Rmse << " MaxDelta=" << static_cast<int>(OpenDiff.MaxChannelDelta));
+    INFO("open RMSE=" << OpenDiff.Rmse << " MaxDelta=" << static_cast<i32>(OpenDiff.MaxChannelDelta));
     CHECK(OpenDiff.MaxChannelDelta <= 1u);
     // And the open scene really differs from the walled one (the boxes are on screen).
     CHECK(render::CompareGoldenImage(OpenReference, WallReference).MaxChannelDelta > 24u);

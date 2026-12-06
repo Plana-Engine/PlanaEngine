@@ -57,8 +57,8 @@ constexpr f64 UnevenMinZM = -16.0;
 }
 
 // Steps one tick at a time until the player is grounded (at most MaxFrames), holding forward if asked.
-[[nodiscard]] int StepUntilGrounded(ThirdPersonSampleSession& Session, int MaxFrames, bool Forward) {
-    for (int Frame = 1; Frame <= MaxFrames; ++Frame) {
+[[nodiscard]] i32 StepUntilGrounded(ThirdPersonSampleSession& Session, i32 MaxFrames, bool Forward) {
+    for (i32 Frame = 1; Frame <= MaxFrames; ++Frame) {
         Session.Step(1, Forward);
         if (Session.PlayerCharacter().IsGrounded) {
             return Frame;
@@ -160,7 +160,7 @@ TEST_CASE(
     Session.SetCamera(180.0f, 15.0f);  // forward is -Z, off the ledge's near side
     Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM + 0.4}, 180.0f);
     Session.Step(20);
-    for (int Frame = 0; Frame < 120 && Session.PlayerTransform().Position.Z > LedgeStartZM - 0.15; ++Frame) {
+    for (i32 Frame = 0; Frame < 120 && Session.PlayerTransform().Position.Z > LedgeStartZM - 0.15; ++Frame) {
         Session.Step(1, true);
     }
     Session.Step(60);
@@ -187,14 +187,14 @@ TEST_CASE(
 
         // Walk off the +Z edge (1.2 m ahead), fall, and land on the ground.
         bool LeftThePlatform = false;
-        for (int Frame = 0; Frame < 120 && !LeftThePlatform; ++Frame) {
+        for (i32 Frame = 0; Frame < 120 && !LeftThePlatform; ++Frame) {
             Session.Step(1, true);
             LeftThePlatform = !Session.PlayerCharacter().IsGrounded;
         }
         REQUIRE(LeftThePlatform);
         REQUIRE(StepUntilGrounded(Session, 120, true) > 0);
         f32 DeepestM = 0.0f;
-        for (int Frame = 0; Frame < 30; ++Frame) {
+        for (i32 Frame = 0; Frame < 30; ++Frame) {
             Session.Step(1);
             DeepestM = std::min(DeepestM, LandingDropM(Session));
         }
@@ -220,7 +220,7 @@ TEST_CASE(
     Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM - 1.5}, 0.0f);
     Session.Step(20);
     f64 HighestM = 0.0;
-    for (int Chunk = 0; Chunk < 16; ++Chunk) {
+    for (i32 Chunk = 0; Chunk < 16; ++Chunk) {
         Session.Step(15, true);
         HighestM = std::max(HighestM, Session.PlayerTransform().Position.Y);
     }
@@ -248,9 +248,9 @@ TEST_CASE(
     // Walk through the whole patch (11 m deep) in 9 s; the slabs and pebbles never stop the character.
     Session.PlacePlayer(core::WorldPosition64{0.0, 0.05, UnevenMaxZM + 1.5}, 180.0f);
     Session.Step(20);
-    int GroundedChunks = 0;
-    constexpr int ChunkCount = 36;
-    for (int Chunk = 0; Chunk < ChunkCount; ++Chunk) {
+    i32 GroundedChunks = 0;
+    constexpr i32 ChunkCount = 36;
+    for (i32 Chunk = 0; Chunk < ChunkCount; ++Chunk) {
         Session.Step(15, true);
         GroundedChunks += Session.PlayerCharacter().IsGrounded ? 1 : 0;
     }
@@ -312,7 +312,7 @@ TEST_CASE(
     Session.PlacePlayer(core::WorldPosition64{DropXM(2), DropHeightsM[2] + 0.05, DropPlatformStartZM + 0.8}, 0.0f);
     Session.SetCamera(-90.0f, 8.0f);
     Session.Step(30);
-    for (int Frame = 0; Frame < 120 && Session.PlayerCharacter().IsGrounded; ++Frame) {
+    for (i32 Frame = 0; Frame < 120 && Session.PlayerCharacter().IsGrounded; ++Frame) {
         Session.Step(1, true);
     }
     (void)StepUntilGrounded(Session, 120, true);

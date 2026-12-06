@@ -32,7 +32,7 @@ TEST_CASE("A swung velocity keeps its speed and never turns faster than the body
     core::Vec2 Velocity{0.0f, 1.5f};
     const core::Vec2 Desired{1.5f, 0.0f};
     f32 Heading = HeadingRad(Velocity);
-    for (int Tick = 0; Tick < 40; ++Tick) {
+    for (i32 Tick = 0; Tick < 40; ++Tick) {
         Velocity = core::StepGroundVelocity(Velocity, Desired, Ahead, true, Limits, TickSec);
         const f32 NextHeading = HeadingRad(Velocity);
         CHECK(std::abs(NextHeading - Heading) <= Limits.TurnRateRadPerSec * TickSec + 1e-5f);

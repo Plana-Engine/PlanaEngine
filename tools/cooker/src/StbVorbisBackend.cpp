@@ -13,12 +13,12 @@ bool DecodeOggVorbis(
     u32& OutChannels,
     u32& OutSampleRate
 ) {
-    int Channels = 0;
-    int SampleRate = 0;
-    short* Decoded = nullptr;
-    const int Frames = stb_vorbis_decode_memory(
+    i32 Channels = 0;
+    i32 SampleRate = 0;
+    i16* Decoded = nullptr;
+    const i32 Frames = stb_vorbis_decode_memory(
         EncodedBytes.data(),
-        static_cast<int>(EncodedBytes.size()),
+        static_cast<i32>(EncodedBytes.size()),
         &Channels,
         &SampleRate,
         &Decoded

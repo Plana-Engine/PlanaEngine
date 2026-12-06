@@ -58,12 +58,12 @@ void JoltJobSystemAdapter::RememberDispatch(const core::JobHandle& Handle) {
     DispatchedJobs.push_back(Handle);
 }
 
-int JoltJobSystemAdapter::GetMaxConcurrency() const {
+i32 JoltJobSystemAdapter::GetMaxConcurrency() const {
     if (CoreJobs == nullptr) {
         return 1;
     }
     // Include calling thread (which participates via BarrierImpl::Wait) + worker pool threads.
-    return static_cast<int>(std::max(1u, CoreJobs->GetWorkerCount() + 1u));
+    return static_cast<i32>(std::max(1u, CoreJobs->GetWorkerCount() + 1u));
 }
 
 JPH::JobSystem::JobHandle JoltJobSystemAdapter::CreateJob(

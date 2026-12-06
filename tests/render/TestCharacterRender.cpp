@@ -131,9 +131,9 @@ TEST_CASE(
         usize Hits = 0;
         const usize Count = usize{Image.Width} * Image.Height;
         for (usize Index = 0; Index < Count; ++Index) {
-            const int R = Image.Pixels[Index * 4u + 0u];
-            const int G = Image.Pixels[Index * 4u + 1u];
-            const int B = Image.Pixels[Index * 4u + 2u];
+            const i32 R = Image.Pixels[Index * 4u + 0u];
+            const i32 G = Image.Pixels[Index * 4u + 1u];
+            const i32 B = Image.Pixels[Index * 4u + 2u];
             if (Pick(R, G, B)) {
                 ++Hits;
             }
@@ -157,7 +157,7 @@ TEST_CASE(
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             REQUIRE(Captured.IsValid());
             // Hair is purple (0.6, 0.3, 1.0): blue strongest, red clearly above green.
-            const auto IsPurple = [](int R, int G, int B) {
+            const auto IsPurple = [](i32 R, i32 G, i32 B) {
                 return B > R + 15 && R > G + 30;
             };
             const double Purple = PixelShare(Captured, IsPurple);
@@ -167,7 +167,7 @@ TEST_CASE(
             // A live material.patch reaches the next frame: the framed heroine's Hair materials turn Cloth
             // (green), so the purple share collapses; resetting brings it back.
             std::vector<std::string> HairPaths;
-            for (int Slot = 0; Slot < 64; ++Slot) {
+            for (i32 Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
                 nlohmann::json Inspected;
                 std::string InspectError;
@@ -756,7 +756,7 @@ TEST_CASE("1080p character close-up with DoF + Bloom + grading holds the 60 FPS 
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
     f64 TotalGpuMs = 0.0;
-    for (int Frame = 0; Frame < 16; ++Frame) {
+    for (i32 Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }

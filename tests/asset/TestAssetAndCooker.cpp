@@ -335,11 +335,11 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     };
     const std::array<float, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     Append(Positions.data(), sizeof(Positions));
-    for (int V = 0; V < 3; ++V) {
+    for (plana::i32 V = 0; V < 3; ++V) {
         const std::array<plana::u16, 4> Joints{LastJoint, 0u, 0u, 0u};
         Append(Joints.data(), sizeof(Joints));
     }
-    for (int V = 0; V < 3; ++V) {
+    for (plana::i32 V = 0; V < 3; ++V) {
         const std::array<float, 4> Weights{1.0f, 0.0f, 0.0f, 0.0f};
         Append(Weights.data(), sizeof(Weights));
     }
@@ -747,7 +747,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     // Releasing a stale handle is ignored; an unreferenced slot is evicted and its handle dies.
     (Assets.*Api.Release)(First);
     CHECK((Assets.*Api.GetRefCount)(Second) == 4u);
-    for (int Ref = 0; Ref < 4; ++Ref) {
+    for (plana::i32 Ref = 0; Ref < 4; ++Ref) {
         (Assets.*Api.Release)(Second);
     }
     (Assets.*Api.Release)(Second);
