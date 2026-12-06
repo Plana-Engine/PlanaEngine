@@ -299,6 +299,7 @@ flowchart TB
   - **`PLANA_SHIPPING` 배포 빌드**: `plana::agent`·`plana::devtools`·런타임 Slang 컴파일러·Validation Layers를 컴파일 타임 제외
   - **게임 진입점 분리**: 게임 실행 파일은 도구인 `plana::cli_lib` 대신 얇은 `plana::launch`(runtime만 링크)로 시작하고, `plana::agent`·`plana::devtools`는 개발 빌드에서만 붙습니다. 배포 빌드는 링크 단계에서 둘을 뺍니다
   - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + 런타임 DLL + 라이선스 고지를 하나의 배포 폴더/압축 파일로 생성. 패키지에는 재배포 가능 에셋만 포함되도록 로컬 전용 경로(`content/local/`)를 패키징 단계에서 거부합니다.
+- **후보 — 착수 시 재검토: 고주사율 화면 보간 (`plana::runtime`, `plana::render`)**: 시뮬레이션·애니메이션·카메라는 60Hz 고정 틱이라 120·144Hz 화면에서는 틱이 없는 프레임이 같은 포즈를 다시 그려 떨려 보입니다. 렌더 추출이 이전 틱과 현재 틱의 트랜스폼·카메라(필요하면 포즈)를 `InterpolationAlpha`로 섞어 그립니다(Godot 4.4 물리 보간, Bevy 고정 틱 보간). 개발 PC는 60Hz라 배포 패키지 실기기 확인 때 고주사율 화면에서 판단합니다.
 - **후보 — 착수 시 재검토: 파이프라인 캐시 (`plana::rhi`)**: `VkPipelineCache`를 디스크에 저장하고 다음 실행에서 불러와, 배포 빌드에서 처음 보는 재질·이펙트의 파이프라인 생성 끊김을 없앱니다(UE PSO 사전 캐싱, Unity GraphicsStateCollection).
 - **완료 조건 (Exit Criteria)**
   - `.pak` 마운트 상태에서 기존 골든 테스트 재통과
