@@ -317,7 +317,7 @@ struct RangeProbe {
     float RadiusM = 0.5f;
     float AngleDeg = 30.0f;
     plana::core::Vec3 HalfExtentsM{1.0f, 1.0f, 1.0f};
-    int Count = 2;
+    plana::i32 Count = 2;
     float Free = 0.0f;
 };
 

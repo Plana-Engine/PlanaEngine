@@ -9,6 +9,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/cooker/GltfCooker.h"
@@ -28,38 +29,17 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeShowcaseConfig(std::string_view SceneName, u32 Width, u32 Height) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-character-test";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/") + std::string(SceneName) + ".scene.json";
     Config.Window.Width = Width;
     Config.Window.Height = Height;
     return Config;
-}
-
-[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
-        return false;
-    }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
-            return true;
-        }
-    }
-    return false;
 }
 
 }  // namespace
@@ -78,15 +58,15 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     REQUIRE(TargetRenderer != nullptr);
 
     // 1. Every character / post pass is scheduled by RenderGraph v2.
-    CHECK(GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
-    CHECK(GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
-    CHECK(GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomUpsamplePass_0"));
-    CHECK(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomUpsamplePass_0"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     // The character_closeup profile turns screen-space AO on.
-    CHECK(GraphHasPass(*TargetRenderer, "ScreenOcclusionPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "ScreenOcclusionDenoisePass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ScreenOcclusionDenoisePass"));
 
     const render::RenderFrameStats& Stats = TargetRenderer->GetLastFrameStats();
     CHECK(Stats.ToonInstances > 0u);
@@ -131,9 +111,9 @@ TEST_CASE(
         usize Hits = 0;
         const usize Count = usize{Image.Width} * Image.Height;
         for (usize Index = 0; Index < Count; ++Index) {
-            const int R = Image.Pixels[Index * 4u + 0u];
-            const int G = Image.Pixels[Index * 4u + 1u];
-            const int B = Image.Pixels[Index * 4u + 2u];
+            const i32 R = Image.Pixels[Index * 4u + 0u];
+            const i32 G = Image.Pixels[Index * 4u + 1u];
+            const i32 B = Image.Pixels[Index * 4u + 2u];
             if (Pick(R, G, B)) {
                 ++Hits;
             }
@@ -148,8 +128,8 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
-        CHECK_FALSE(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-        CHECK_FALSE(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+        CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+        CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
         CHECK_FALSE(TargetRenderer->GetLastFrameStats().ColorGradingApplied);
 
         if (View == "PartRole") {
@@ -157,7 +137,7 @@ TEST_CASE(
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             REQUIRE(Captured.IsValid());
             // Hair is purple (0.6, 0.3, 1.0): blue strongest, red clearly above green.
-            const auto IsPurple = [](int R, int G, int B) {
+            const auto IsPurple = [](i32 R, i32 G, i32 B) {
                 return B > R + 15 && R > G + 30;
             };
             const double Purple = PixelShare(Captured, IsPurple);
@@ -167,7 +147,7 @@ TEST_CASE(
             // A live material.patch reaches the next frame: the framed heroine's Hair materials turn Cloth
             // (green), so the purple share collapses; resetting brings it back.
             std::vector<std::string> HairPaths;
-            for (int Slot = 0; Slot < 64; ++Slot) {
+            for (i32 Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
                 nlohmann::json Inspected;
                 std::string InspectError;
@@ -198,8 +178,8 @@ TEST_CASE(
 
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-    CHECK(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -267,10 +247,10 @@ TEST_CASE(
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
-    CHECK_FALSE(GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
     // 4. Invalid patches are rejected atomically.
@@ -756,7 +736,7 @@ TEST_CASE("1080p character close-up with DoF + Bloom + grading holds the 60 FPS 
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
     f64 TotalGpuMs = 0.0;
-    for (int Frame = 0; Frame < 16; ++Frame) {
+    for (i32 Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }

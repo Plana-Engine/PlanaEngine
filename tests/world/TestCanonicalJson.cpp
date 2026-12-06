@@ -191,7 +191,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     std::istringstream AfterLines(PatchedText);
     std::string BeforeLine;
     std::string AfterLine;
-    int ChangedLines = 0;
+    plana::i32 ChangedLines = 0;
     while (std::getline(BeforeLines, BeforeLine) && std::getline(AfterLines, AfterLine)) {
         ChangedLines += BeforeLine != AfterLine ? 1 : 0;
     }

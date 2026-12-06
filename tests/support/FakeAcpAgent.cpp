@@ -9,6 +9,7 @@
 //   contains "fail": a JSON-RPC error
 //   contains "show setup": replies with the cwd and MCP servers it was given
 //   anything else: streamed "Echo: <text>", one engine tool call with its result, then end_turn
+#include <cstdint>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -161,9 +162,9 @@ void HandlePermissionAnswer(FakeAgentState& State, const nlohmann::json& Message
     State.OpenPromptId = nullptr;
 }
 
-int RunFakeAgent(int ArgumentCount, char** Arguments) {
+std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
     FakeAgentState State;
-    for (int Index = 1; Index < ArgumentCount; ++Index) {
+    for (std::int32_t Index = 1; Index < ArgumentCount; ++Index) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";

@@ -19,19 +19,6 @@ using namespace plana;
 
 namespace {
 
-[[nodiscard]] bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
-        return false;
-    }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // A sunlit checkered cube 3 m in front of the camera and three bright lamp sprites, with bloom on.
 [[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
@@ -108,13 +95,13 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     }
 
     const render::ImageRgba8 Plain = RenderBloomScene(TargetRenderer, 0.0f);
-    CHECK_FALSE(GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
+    CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
     CHECK(TargetRenderer.GetLastFrameStats().BloomDiffusionMipsRendered == 0u);
     CHECK(TargetRenderer.GetLastFrameStats().BloomMipsRendered > 0u);
 
     const render::ImageRgba8 Diffused = RenderBloomScene(TargetRenderer, 0.5f);
-    CHECK(GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
-    CHECK(GraphHasPass(TargetRenderer, "BloomDiffusionUpsamplePass_0"));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionPrefilterPass"));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "BloomDiffusionUpsamplePass_0"));
     CHECK(TargetRenderer.GetLastFrameStats().BloomDiffusionMipsRendered > 1u);
 
     REQUIRE(Plain.IsValid());
@@ -125,8 +112,8 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     usize DarkerChannels = 0;
     for (usize Index = 0; Index < Plain.Pixels.size(); Index += 4u) {
         for (usize Channel = 0; Channel < 3u; ++Channel) {
-            if (static_cast<int>(Diffused.Pixels[Index + Channel]) + 1 <
-                static_cast<int>(Plain.Pixels[Index + Channel])) {
+            if (static_cast<i32>(Diffused.Pixels[Index + Channel]) + 1 <
+                static_cast<i32>(Plain.Pixels[Index + Channel])) {
                 ++DarkerChannels;
             }
         }
@@ -134,7 +121,7 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     INFO("Channels darker by more than one step: " << DarkerChannels);
     CHECK(DarkerChannels * 1000u < Plain.Pixels.size());
     const render::ImageDiffResult Diff = render::CompareGoldenImage(Diffused, Plain);
-    INFO("Diffusion RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<int>(Diff.MaxChannelDelta));
+    INFO("Diffusion RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<i32>(Diff.MaxChannelDelta));
     CHECK(Diff.Rmse > 0.002);
     CHECK(Diff.MaxChannelDelta > 8u);
     (void)test::SaveTestImage("bloom_diffusion_0.0", Plain);

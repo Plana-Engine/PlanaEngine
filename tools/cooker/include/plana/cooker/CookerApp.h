@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Types.h"
+
 namespace plana::cooker {
 
 struct CookerCliOptions {
@@ -28,6 +30,6 @@ struct CookerParseResult {
 
 [[nodiscard]] CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args);
 [[nodiscard]] std::string GetCookerUsageText();
-[[nodiscard]] int RunCookerCli(std::span<const std::string_view> Args);
+[[nodiscard]] i32 RunCookerCli(std::span<const std::string_view> Args);
 
 }  // namespace plana::cooker

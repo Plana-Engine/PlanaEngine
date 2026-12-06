@@ -8,6 +8,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -17,18 +18,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
-
-namespace {
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
-}  // namespace
 
 TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts, & VVL=0", "[render][humanoid]") {
     using namespace plana;
@@ -40,7 +29,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
@@ -205,7 +194,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.Window.Width = 1920;
     Config.Window.Height = 1080;
     Config.WorkerThreads = 4;
@@ -231,11 +220,11 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);
     WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 
-    constexpr int Cols = 8;
-    constexpr int Rows = 7;  // 56 simultaneous animated humanoids (budget: at least 50)
-    for (int R = 0; R < Rows; ++R) {
-        for (int C = 0; C < Cols; ++C) {
-            const int Index = R * Cols + C;
+    constexpr plana::i32 Cols = 8;
+    constexpr plana::i32 Rows = 7;  // 56 simultaneous animated humanoids (budget: at least 50)
+    for (plana::i32 R = 0; R < Rows; ++R) {
+        for (plana::i32 C = 0; C < Cols; ++C) {
+            const plana::i32 Index = R * Cols + C;
             const world::EntityId Entity = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
             auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{
@@ -282,7 +271,7 @@ TEST_CASE(
     // Measure GPU/CPU frame budget over 12 frames with automatic distance Mesh + Animation LOD.
     f64 TotalGpuMs = 0.0;
     u32 LodTriangles = 0u;
-    for (int Frame = 0; Frame < 12; ++Frame) {
+    for (plana::i32 Frame = 0; Frame < 12; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
         LodTriangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;

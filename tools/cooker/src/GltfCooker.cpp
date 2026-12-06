@@ -370,8 +370,8 @@ core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
     }
     if (const auto* MaterialPtr = std::get_if<fastgltf::math::nmat4x4>(&Node.transform)) {
         core::Mat4 Result{1.0f};
-        for (int Column = 0; Column < 4; ++Column) {
-            for (int Row = 0; Row < 4; ++Row) {
+        for (i32 Column = 0; Column < 4; ++Column) {
+            for (i32 Row = 0; Row < 4; ++Row) {
                 Result[Column][Row] = (*MaterialPtr)[static_cast<usize>(Column)][static_cast<usize>(Row)];
             }
         }
@@ -1167,7 +1167,7 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, co
         for (usize Column = 0; Column < 4u; ++Column) {
             for (usize Row = 0; Row < 4u; ++Row) {
                 Destination.InverseBindColumnMajor[Column * 4u + Row] =
-                    Source.InverseBindMatrix[static_cast<int>(Column)][static_cast<int>(Row)];
+                    Source.InverseBindMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)];
             }
         }
     }
@@ -1338,7 +1338,7 @@ core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
         core::Mat4 Out{1.0f};
         for (usize Column = 0; Column < 4u; ++Column) {
             for (usize Row = 0; Row < 4u; ++Row) {
-                Out[static_cast<int>(Column)][static_cast<int>(Row)] = (*RawMatrix)[Column][Row];
+                Out[static_cast<i32>(Column)][static_cast<i32>(Row)] = (*RawMatrix)[Column][Row];
             }
         }
         return Out;
@@ -1850,7 +1850,7 @@ bool GltfCookJob::CookSidecarTexture(
     }
     std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
     for (char& Ch : Sanitized) {
-        if (std::isalnum(static_cast<unsigned char>(Ch)) == 0) {
+        if (std::isalnum(static_cast<u8>(Ch)) == 0) {
             Ch = '_';
         }
     }
@@ -2536,7 +2536,7 @@ void GltfCookJob::ReadPrimitiveSkin(
                 glm::uvec4 MappedJoints = RawJoints[VertexIndex];
                 if (EffectiveSkinIndex >= 0 && std::cmp_less(EffectiveSkinIndex, SkinJointRemap.size())) {
                     const auto& RemapTable = SkinJointRemap[static_cast<usize>(EffectiveSkinIndex)];
-                    for (int Component = 0; Component < 4; ++Component) {
+                    for (i32 Component = 0; Component < 4; ++Component) {
                         const u32 SourceJ = MappedJoints[Component];
                         MappedJoints[Component] = (SourceJ < RemapTable.size()) ? RemapTable[SourceJ] : 0u;
                     }
@@ -3099,8 +3099,8 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
     nlohmann::json NodesJson = nlohmann::json::array();
     for (const asset::CookedModelNodeDescription& Node : Summary.ModelPrefab.Nodes) {
         nlohmann::json MaterialJsonArray = nlohmann::json::array();
-        for (int Column = 0; Column < 4; ++Column) {
-            for (int Row = 0; Row < 4; ++Row) {
+        for (i32 Column = 0; Column < 4; ++Column) {
+            for (i32 Row = 0; Row < 4; ++Row) {
                 MaterialJsonArray.push_back(Node.LocalToModel[Column][Row]);
             }
         }

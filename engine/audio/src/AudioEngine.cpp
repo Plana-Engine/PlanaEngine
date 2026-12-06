@@ -83,7 +83,7 @@ struct StreamState {
 };
 
 [[nodiscard]] std::string ResultText(ma_result Result) {
-    return std::format("{} ({})", ma_result_description(Result), static_cast<int>(Result));
+    return std::format("{} ({})", ma_result_description(Result), static_cast<i32>(Result));
 }
 
 }  // namespace

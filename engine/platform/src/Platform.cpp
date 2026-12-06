@@ -261,10 +261,10 @@ struct Platform::ImplState {
         if (!SdlGamepadInitialized || ActiveGamepad != nullptr) {
             return;
         }
-        int Count = 0;
+        i32 Count = 0;
         SDL_JoystickID* Pads = SDL_GetGamepads(&Count);
         if (Pads != nullptr) {
-            for (int Index = 0; Index < Count; ++Index) {
+            for (i32 Index = 0; Index < Count; ++Index) {
                 SDL_Gamepad* Opened = SDL_OpenGamepad(Pads[Index]);
                 if (Opened != nullptr) {
                     ActiveGamepad = Opened;
@@ -361,8 +361,8 @@ bool Platform::Initialize(const PlatformConfig& Config) {
 
     Impl->SdlWindow = SDL_CreateWindow(
         Config.Window.Title.c_str(),
-        static_cast<int>(Config.Window.Width),
-        static_cast<int>(Config.Window.Height),
+        static_cast<i32>(Config.Window.Width),
+        static_cast<i32>(Config.Window.Height),
         Flags
     );
     if (Impl->SdlWindow == nullptr) {
@@ -377,8 +377,8 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         return false;
     }
 
-    int ActualWidth = 0;
-    int ActualHeight = 0;
+    i32 ActualWidth = 0;
+    i32 ActualHeight = 0;
     SDL_GetWindowSizeInPixels(Impl->SdlWindow, &ActualWidth, &ActualHeight);
     const SDL_WindowFlags CurrentFlags = SDL_GetWindowFlags(Impl->SdlWindow);
     if ((CurrentFlags & SDL_WINDOW_MINIMIZED) != 0) {
@@ -480,8 +480,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_WINDOW_MAXIMIZED:
                 case SDL_EVENT_WINDOW_RESTORED:
                 case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
-                    int PixelWidth = 0;
-                    int PixelHeight = 0;
+                    i32 PixelWidth = 0;
+                    i32 PixelHeight = 0;
                     SDL_GetWindowSizeInPixels(Impl->SdlWindow, &PixelWidth, &PixelHeight);
                     Impl->Width = PixelWidth > 0 ? static_cast<u32>(PixelWidth) : 0u;
                     Impl->Height = PixelHeight > 0 ? static_cast<u32>(PixelHeight) : 0u;

@@ -5,6 +5,8 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -22,39 +24,13 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(u32 Width, u32 Height) {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-stage-lighting";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
-    Config.Window.Width = Width;
-    Config.Window.Height = Height;
-    return Config;
-}
-
-[[nodiscard]] double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {
-    double Sum = 0.0;
-    u64 Count = 0;
-    for (u32 Y = Y0; Y < Y1; ++Y) {
-        for (u32 X = X0; X < X1; ++X) {
-            const usize Index = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
-            Sum += (0.2126 * Image.Pixels[Index]) + (0.7152 * Image.Pixels[Index + 1u]) +
-                (0.0722 * Image.Pixels[Index + 2u]);
-            ++Count;
-        }
-    }
-    return (Count > 0u) ? (Sum / (255.0 * static_cast<double>(Count))) : 0.0;
+    return plana::test::MakeGpuSceneConfig(
+        "plana-stage-lighting",
+        PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json",
+        Width,
+        Height
+    );
 }
 
 }  // namespace
@@ -111,8 +87,8 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
     // The air above the stage deck is lit by the spot lights scattering in the haze.
-    const double HazyAir = MeanLuma(Hazy, 0, 8, 320, 60);
-    const double ClearAir = MeanLuma(Clear, 0, 8, 320, 60);
+    const double HazyAir = plana::test::MeanLuma(Hazy, 0, 8, 320, 60);
+    const double ClearAir = plana::test::MeanLuma(Clear, 0, 8, 320, 60);
     INFO("air luma hazy=" << HazyAir << " clear=" << ClearAir);
     CHECK(HazyAir > ClearAir + 0.02);
 
@@ -141,7 +117,7 @@ TEST_CASE("1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][p
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     f64 TotalGpuMs = 0.0;
-    for (int Frame = 0; Frame < 16; ++Frame) {
+    for (i32 Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }

@@ -43,7 +43,7 @@ std::string MakeLocalTimeStamp() {
 // captures/replays/replay_<stamp>.replay.json, or with _2, _3, ... when several land in the same second.
 std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
     const std::string Stamp = MakeLocalTimeStamp();
-    for (int Suffix = 1; Suffix < 100; ++Suffix) {
+    for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
         std::string Logical = (Suffix == 1) ? std::format("captures/replays/replay_{}.replay.json", Stamp)
                                             : std::format("captures/replays/replay_{}_{}.replay.json", Stamp, Suffix);
         const std::string Physical = Engine.GetVfs().ResolveMountedWritePath(Logical);

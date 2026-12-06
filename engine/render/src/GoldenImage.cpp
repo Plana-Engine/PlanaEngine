@@ -117,7 +117,7 @@ bool EncodePng(const ImageRgba8& Image, std::string_view CaptureMetadataText, st
             return false;
         }
     }
-    const unsigned Error = lodepng::encode(OutPng, Image.Pixels, Image.Width, Image.Height, State);
+    const u32 Error = lodepng::encode(OutPng, Image.Pixels, Image.Width, Image.Height, State);
     if (Error != 0) {
         PLANA_LOG_ERROR("GoldenImage", "Failed to encode PNG: {}", lodepng_error_text(Error));
         OutPng.clear();
@@ -141,7 +141,7 @@ bool SavePng(const std::filesystem::path& FilePath, const ImageRgba8& Image, std
     if (!EncodePng(Image, CaptureMetadataText, Png)) {
         return false;
     }
-    const unsigned Error = lodepng::save_file(Png, FilePath.string());
+    const u32 Error = lodepng::save_file(Png, FilePath.string());
     if (Error != 0) {
         PLANA_LOG_ERROR("GoldenImage", "Failed to save PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;
@@ -187,7 +187,7 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
                         return false;  // compressed text is never written by EncodePng
                     }
                     Rest.remove_prefix(2);
-                    for (int Field = 0; Field < 2; ++Field) {
+                    for (i32 Field = 0; Field < 2; ++Field) {
                         const usize End = Rest.find('\0');
                         if (End == std::string_view::npos) {
                             return false;
@@ -210,10 +210,10 @@ bool LoadPng(const std::filesystem::path& FilePath, ImageRgba8& OutImage) {
         return false;
     }
 
-    unsigned Width = 0;
-    unsigned Height = 0;
+    u32 Width = 0;
+    u32 Height = 0;
     std::vector<u8> Decoded;
-    const unsigned Error = lodepng::decode(Decoded, Width, Height, FilePath.string());
+    const u32 Error = lodepng::decode(Decoded, Width, Height, FilePath.string());
     if (Error != 0) {
         PLANA_LOG_ERROR("GoldenImage", "Failed to load PNG '{}': {}", FilePath.string(), lodepng_error_text(Error));
         return false;

@@ -15,6 +15,7 @@
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/World.h"
 
 namespace plana::games::first_person_sample {
@@ -148,7 +149,7 @@ void FireProjectiles(gameplay::GameModuleContext& Context, const gameplay::GameS
 
         ++Launcher.ShotsFired;
         Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-        Context.Particles.Burst(Launcher.MuzzleFlash);
+        WorldRef.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
         const core::Vec3 Forward = CameraTransform.GetForward();
         Shots.push_back(
             PendingShot{
@@ -194,7 +195,13 @@ void RecordProjectileHits(gameplay::GameModuleContext& Context, const gameplay::
                 (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
-                Context.Particles.Play(Launcher->ImpactEffectPath, Contact.ContactPoint, AwayFromSurface);
+                WorldRef.SendRequest(
+                    world::ParticlePlayRequest{
+                        .EffectPath = Launcher->ImpactEffectPath,
+                        .Position = Contact.ContactPoint,
+                        .Direction = AwayFromSurface,
+                    }
+                );
             }
         }
     }

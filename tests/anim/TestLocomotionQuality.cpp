@@ -43,7 +43,7 @@ TEST_CASE(
     core::Vec3 Offset{1.0f, 0.0f, 0.0f};
     core::Vec3 Velocity{0.0f};
     f32 Previous = Offset.x;
-    for (int Step = 0; Step < 60; ++Step) {
+    for (i32 Step = 0; Step < 60; ++Step) {
         anim::DecaySpring(Offset, Velocity, HalfLifeSec, 1.0f / 60.0f);
         CHECK(Offset.x <= Previous + 1e-6f);
         CHECK(Offset.x >= -1e-6f);
@@ -58,7 +58,7 @@ TEST_CASE(
     core::Vec3 Fine = Coarse;
     core::Vec3 FineVelocity = CoarseVelocity;
     anim::DecaySpring(Coarse, CoarseVelocity, HalfLifeSec, 0.5f);
-    for (int Step = 0; Step < 30; ++Step) {
+    for (i32 Step = 0; Step < 30; ++Step) {
         anim::DecaySpring(Fine, FineVelocity, HalfLifeSec, 0.5f / 30.0f);
     }
     CHECK(Coarse.x == Catch::Approx(Fine.x).margin(1e-5f));
@@ -73,7 +73,7 @@ TEST_CASE(
 
     core::Vec3 Value{0.0f};
     core::Vec3 ValueVelocity{0.0f};
-    for (int Step = 0; Step < 120; ++Step) {
+    for (i32 Step = 0; Step < 120; ++Step) {
         anim::DampSpring(Value, ValueVelocity, core::Vec3{2.0f, -1.0f, 0.5f}, HalfLifeSec, 1.0f / 60.0f);
     }
     CHECK(Value.x == Catch::Approx(2.0f).margin(1e-3f));
@@ -131,7 +131,7 @@ TEST_CASE("Pose inertialization starts at the shown pose and settles on the dest
     CHECK(Shown[1].Translation.y > Current[1].Translation.y - 0.05f);
     CHECK(RotationAngleBetween(Shown[0].Rotation, Current[0].Rotation) < 0.15f);
 
-    for (int Step = 0; Step < 60 && State.Active; ++Step) {
+    for (i32 Step = 0; Step < 60 && State.Active; ++Step) {
         anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec);
     }
     CHECK_FALSE(State.Active);
@@ -203,7 +203,7 @@ TEST_CASE("Pose inertialization can fade each joint with its own half-life", "[a
     anim::PoseInertializationState State;
     anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, State);
     const std::vector<f32> JointHalfLifeSec{0.05f, 0.25f};
-    for (int Tick = 0; Tick < 15; ++Tick) {
+    for (i32 Tick = 0; Tick < 15; ++Tick) {
         anim::StepPoseInertialization(State, JointHalfLifeSec, 0.05f, DeltaSec);
     }
     // After 0.25 s the short half-life has nearly closed the gap; the long one still shows most of it.
@@ -212,7 +212,7 @@ TEST_CASE("Pose inertialization can fade each joint with its own half-life", "[a
     // A list sized for another skeleton falls back to the shared half-life.
     anim::PoseInertializationState Shared;
     anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, Shared);
-    for (int Tick = 0; Tick < 15; ++Tick) {
+    for (i32 Tick = 0; Tick < 15; ++Tick) {
         anim::StepPoseInertialization(Shared, std::vector<f32>{0.25f}, 0.05f, DeltaSec);
     }
     CHECK(Shared.TranslationOffsets[1].x < 0.01f);
@@ -304,7 +304,7 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     // The character walks forward at 1 m/s while the clip pushes the body back at 0.9 m/s: the planted feet slide
     // forward at 0.1 m/s in the world.
     f64 LockedFootZ = 0.0;
-    for (int Tick = 0; Tick < 20; ++Tick) {
+    for (i32 Tick = 0; Tick < 20; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = 0.15f - 0.9f * TimeSec;
@@ -328,7 +328,7 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     // foot starts where it was pinned and converges on the clip's foot.
     const f32 LiftTimeSec = 20.0f * DeltaSec;
     f32 GapAfterRelease = 0.0f;
-    for (int Tick = 0; Tick < 40; ++Tick) {
+    for (i32 Tick = 0; Tick < 40; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.y += 0.2f;
         Pose[0].Translation.z = 0.15f - 0.9f * LiftTimeSec;
@@ -353,7 +353,7 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
 
     // Airborne (not grounded) feet never lock.
     anim::LocomotionAdjustmentState Airborne;
-    for (int Tick = 0; Tick < 5; ++Tick) {
+    for (i32 Tick = 0; Tick < 5; ++Tick) {
         std::vector<anim::JointLocalTransform> StillPose = BindPose(Skeleton);
         anim::ComputeModelAndSkinningMatrices(Skeleton, StillPose, Model, Skinning, Visit);
         const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .Grounded = false};
@@ -375,10 +375,10 @@ TEST_CASE("A foot that just landed keeps a minimum stance across a motion matchi
         std::vector<core::Mat4> Model;
         std::vector<core::Mat4> Skinning;
         std::vector<u8> Visit;
-        int Pinned = 0;
+        i32 Pinned = 0;
         f32 DriftM = 0.0f;
         core::Vec3 PinnedFoot{0.0f};
-        for (int Tick = 0; Tick < 20; ++Tick) {
+        for (i32 Tick = 0; Tick < 20; ++Tick) {
             const bool Lifted = Tick >= 2;
             std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
             if (Lifted) {
@@ -411,6 +411,58 @@ TEST_CASE("A foot that just landed keeps a minimum stance across a motion matchi
     CHECK(DriftM < 2e-3f);
 }
 
+TEST_CASE(
+    "A long-planted foot holds across a motion matching jump only while the other foot stands",
+    "[anim][footlock]"
+) {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionJointIndices Joints = LegJoints();
+    const anim::FootLockComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+    // Both feet stand for 20 ticks (well past a stance), then the clip lifts the left foot and moves it slowly ahead;
+    // with Jumped, motion matching jumps to that pose on the same tick. With RightSwinging the right foot is already
+    // in the air by then. Returns how many lifted ticks the left foot stays pinned.
+    const auto PinnedTicks = [&](bool Jumped, bool RightSwinging) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        i32 Pinned = 0;
+        for (i32 Tick = 0; Tick < 40; ++Tick) {
+            const bool Lifted = Tick >= 20;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            if (Lifted) {
+                Pose[3].Translation.y += 0.2f;
+                Pose[3].Translation.z += 0.005f * static_cast<f32>(Tick - 19);
+            }
+            if (RightSwinging && Tick >= 15) {
+                Pose[6].Translation.y += 0.2f;
+            }
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const anim::LocomotionFrameInfo Frame{
+                .DeltaSec = DeltaSec,
+                .PoseJumpCount = Jumped && Lifted ? 1u : 0u,
+            };
+            anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
+            if (Tick == 19) {
+                REQUIRE(State.LeftFoot.Locked);
+                REQUIRE(State.RightFoot.Locked != RightSwinging);
+            } else if (Lifted && State.LeftFoot.Locked) {
+                ++Pinned;
+            }
+        }
+        return Pinned;
+    };
+    // Without a jump the clip lifting the foot releases it at once.
+    CHECK(PinnedTicks(false, false) == 0);
+    // After a jump to a frame whose foot already swings, the foot stays about 0.1 s instead of being dragged off.
+    const i32 Held = PinnedTicks(true, false);
+    CHECK(Held >= 4);
+    CHECK(Held <= 7);
+    // A jump to a frame with both feet in the air does not hold a foot planted long ago: it would only hover.
+    CHECK(PinnedTicks(true, true) == 0);
+}
+
 TEST_CASE("A released foot speeds up into the swing instead of jumping to its speed", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::FootLockComponent Settings{.SwingClearanceM = 0.0f};
@@ -423,7 +475,7 @@ TEST_CASE("A released foot speeds up into the swing instead of jumping to its sp
 
     // The clip's feet stand still for ten ticks, then move forward at 3 m/s.
     std::vector<f32> FootZ;
-    for (int Tick = 0; Tick < 14; ++Tick) {
+    for (i32 Tick = 0; Tick < 14; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = SwingStepM * static_cast<f32>(std::max(0, Tick - 9));
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -452,7 +504,7 @@ TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][foot
     // The feet are pinned 12 cm ahead of where the standing pose wants them.
     f32 HighestLeftM = 0.0f;
     f32 StandingAnkleM = 0.0f;
-    for (int Tick = 0; Tick < 120; ++Tick) {
+    for (i32 Tick = 0; Tick < 120; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = Tick < 3 ? 0.12f : 0.12f - std::min(0.12f, 0.01f * static_cast<f32>(Tick - 2));
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -484,7 +536,7 @@ TEST_CASE("A settling step starts and lands without a jolt", "[anim][footlock]")
     std::array<core::Vec3, 3> Ankles{};
     f32 MaxAccelerationMps2 = 0.0f;
     bool Stepped = false;
-    for (int Tick = 0; Tick < 90; ++Tick) {
+    for (i32 Tick = 0; Tick < 90; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = Tick < 3 ? 0.12f : 0.0f;
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -517,7 +569,7 @@ TEST_CASE("A foot pinned while the body stands is set flat on its ball", "[anim]
 
     // The clip lands the feet flat, then tips them toes up (a stop blended in late), with the balls still low.
     core::Vec3 PlantedBall{0.0f};
-    for (int Tick = 0; Tick < 40; ++Tick) {
+    for (i32 Tick = 0; Tick < 40; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         const f32 TipRad = -0.3f * std::clamp(static_cast<f32>(Tick - 5) / 10.0f, 0.0f, 1.0f);
         Pose[0].Translation.y -= 0.03f;
@@ -550,8 +602,8 @@ TEST_CASE("A foot caught moving as the body stops slows into its pin", "[anim][f
     // The clip slides the feet along the floor at 1.5 m/s, too fast to plant, until the body stands at tick 10 (the
     // clip stops with it).
     std::vector<f32> AnkleZ;
-    int LockTick = -1;
-    for (int Tick = 0; Tick < 20; ++Tick) {
+    i32 LockTick = -1;
+    for (i32 Tick = 0; Tick < 20; ++Tick) {
         State.PreviousVelocityMps = core::Vec3{0.0f, 0.0f, Tick < 10 ? 1.5f : 0.0f};
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = 1.5f * DeltaSec * static_cast<f32>(std::min(Tick, 9));
@@ -582,7 +634,7 @@ TEST_CASE("The hips sink so the legs reach feet pinned while the body stands", "
     // The feet plant with the knees bent, then the clip stands up and moves the body 25 cm ahead of them: the straight
     // leg would leave the pinned feet hanging.
     f32 PlantedAnkleM = 0.0f;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         const f32 Progress = std::clamp(static_cast<f32>(Tick - 5) / 15.0f, 0.0f, 1.0f);
         Pose[0].Translation.y -= 0.03f * (1.0f - Progress);
@@ -615,7 +667,7 @@ TEST_CASE("A released foot catching up with the clip lifts off the floor", "[ani
     // behind. The released foot then catches up faster than the clip's foot moves, and that is a step, not a drag.
     f32 HighestLeftM = 0.0f;
     bool Released = false;
-    for (int Tick = 0; Tick < 40; ++Tick) {
+    for (i32 Tick = 0; Tick < 40; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = 1.2f * DeltaSec * static_cast<f32>(std::max(0, Tick - 5));
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -641,7 +693,7 @@ TEST_CASE("Foot lock raises a low foot that moves fast over the ground", "[anim]
         std::vector<core::Mat4> Model;
         std::vector<core::Mat4> Skinning;
         std::vector<u8> Visit;
-        for (int Tick = 0; Tick < 30; ++Tick) {
+        for (i32 Tick = 0; Tick < 30; ++Tick) {
             std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
             anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
             const anim::LocomotionFrameInfo Frame{
@@ -666,7 +718,7 @@ TEST_CASE("A fast foot that sinks toward the ground is lifted before it scrapes"
     std::vector<core::Mat4> Skinning;
     std::vector<u8> Visit;
     f32 LowestM = 1.0f;
-    for (int Tick = 0; Tick < 12; ++Tick) {
+    for (i32 Tick = 0; Tick < 12; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.y += std::max(0.0f, 0.3f - (0.05f * static_cast<f32>(Tick)));
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -687,7 +739,7 @@ TEST_CASE("A pose that pushes a planted foot through the floor is raised back on
     std::vector<core::Mat4> Model;
     std::vector<core::Mat4> Skinning;
     std::vector<u8> Visit;
-    for (int Tick = 0; Tick < 30; ++Tick) {
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.y -= 0.13f;
         anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -706,7 +758,7 @@ TEST_CASE("A fast foot swept through the floor is out of it on the first tick", 
     std::vector<u8> Visit;
     const f32 DeltaSec = 1.0f / 60.0f;
     // The clip swings the feet at 12 m/s (a pivot); for three ticks it sweeps them 5 cm under the floor.
-    for (int Tick = 0; Tick < 12; ++Tick) {
+    for (i32 Tick = 0; Tick < 12; ++Tick) {
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
         Pose[0].Translation.z = 12.0f * DeltaSec * static_cast<f32>(Tick);
         const bool Under = Tick >= 8 && Tick < 11;
@@ -744,7 +796,7 @@ TEST_CASE("A pinned foot stays on the tread it was planted on while the characte
     anim::ComputeModelAndSkinningMatrices(Skeleton, BentPose(), Model, Skinning, Visit);
     const f32 CrouchM = ModelPosition(BindModel, 5).y - ModelPosition(Model, 5).y;
     std::optional<f64> PlantedAnkleY;
-    for (int Tick = 0; Tick < 30; ++Tick) {
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
         // From tick 10 the capsule climbs a 0.2 m step over 10 ticks. The ground under the planted foot is then below
         // the character origin, and foot placement (here: the pose) lowers the foot by as much as it has seen so far,
         // a little behind the capsule.
@@ -778,7 +830,7 @@ TEST_CASE("A foot standing on a tread above the character origin is planted", "[
     std::vector<core::Mat4> Model;
     std::vector<core::Mat4> Skinning;
     std::vector<u8> Visit;
-    for (int Tick = 0; Tick < 3; ++Tick) {
+    for (i32 Tick = 0; Tick < 3; ++Tick) {
         // Foot placement has raised the foot onto a 0.2 m tread: far above the contact height over the origin, but
         // resting on its own ground.
         std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
@@ -806,7 +858,7 @@ TEST_CASE("Landing absorption sinks the hips with the feet planted and recovers"
         std::vector<core::Mat4> Skinning;
         std::vector<u8> Visit;
         f32 Deepest = 0.0f;
-        for (int Tick = 0; Tick < 120; ++Tick) {
+        for (i32 Tick = 0; Tick < 120; ++Tick) {
             const bool Grounded = Tick >= 5;
             std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
             anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -855,7 +907,7 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
 
     // Accelerate at 20 m/s^2 toward the character's right (-X): far past the lean limit.
     std::vector<anim::JointLocalTransform> Pose;
-    for (int Tick = 0; Tick < 90; ++Tick) {
+    for (i32 Tick = 0; Tick < 90; ++Tick) {
         const f64 TimeSec = static_cast<f64>(Tick) * static_cast<f64>(DeltaSec);
         const anim::LocomotionFrameInfo Frame{
             .EntityWorldPosition = core::WorldPosition64{-0.5 * 20.0 * TimeSec * TimeSec, 0.0, 0.0},
@@ -898,7 +950,7 @@ TEST_CASE("Body lean tilts the whole body into a turn about the floor under the 
     std::vector<u8> Visit;
     std::vector<anim::JointLocalTransform> Pose;
     // Hold a sideways acceleration toward the character's right (-X) until the lean has settled.
-    for (int Tick = 0; Tick < 120; ++Tick) {
+    for (i32 Tick = 0; Tick < 120; ++Tick) {
         Pose = BindPose(Skeleton);
         anim::ApplyLocomotionLean(
             Skeleton,
@@ -933,7 +985,7 @@ TEST_CASE("Lean tips the chest toward the hill it climbs, not on the way down", 
     const auto ForwardLeanDeg = [&](f32 RiseMps) {
         anim::LocomotionAdjustmentState State;
         std::vector<anim::JointLocalTransform> Pose;
-        for (int Tick = 0; Tick < 120; ++Tick) {
+        for (i32 Tick = 0; Tick < 120; ++Tick) {
             Pose = BindPose(Skeleton);
             anim::ApplyLocomotionLean(
                 Skeleton,
@@ -1042,9 +1094,9 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
     const core::Vec3 Hips = ModelPosition(Model, 0);
     const core::Vec3 Foot = ModelPosition(Model, 5);
 
-    const auto Run = [&](bool Crouching, int Ticks) {
+    const auto Run = [&](bool Crouching, i32 Ticks) {
         Settings.Crouching = Crouching;
-        for (int Tick = 0; Tick < Ticks; ++Tick) {
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
             std::vector<anim::JointLocalTransform> Pose = Standing;
             anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
             anim::ApplyCrouchPose(
@@ -1153,7 +1205,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     const f32 WalkSpeedMps = 1.6f;
     TransitionRun Result;
     std::vector<core::Mat4> Before;
-    for (int Tick = 0; Tick < 41; ++Tick) {
+    for (i32 Tick = 0; Tick < 41; ++Tick) {
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
         Transform->Position =
@@ -1241,7 +1293,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     }
 
     std::vector<core::Vec3> Feet;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
         auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
         Driver->LocalMoveVelocity = core::Vec2{0.0f, 1.6f};
         Driver->LocomotionSpeedMps = 1.6f;
@@ -1333,7 +1385,7 @@ TEST_CASE(
     REQUIRE_FALSE(Previous.empty());
     const std::vector<f32> Walk = Previous;
     f32 LargestChange = 0.0f;
-    for (int Tick = 0; Tick < 60; ++Tick) {
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
         const std::vector<f32> Weights = StepAt(4.0f);
         REQUIRE(Weights.size() == Previous.size());
         f32 Sum = 0.0f;

@@ -238,8 +238,8 @@ public:
         ++ShutdownCalls;
     }
 
-    int InitializeCalls = 0;
-    int ShutdownCalls = 0;
+    plana::i32 InitializeCalls = 0;
+    plana::i32 ShutdownCalls = 0;
 
 private:
     bool InitializeResult = true;
@@ -541,7 +541,7 @@ TEST_CASE(
 
     const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
     const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>();
-    for (int Frame = 0; Frame < 30; ++Frame) {
+    for (plana::i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(EngineRuntime.StepFrame());
     }
     const plana::u64 Ticks = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>() - TicksBefore;

@@ -120,7 +120,11 @@ struct FootLockFootState {
     bool Locked = false;
     // How long the foot has been pinned this time.
     f32 LockedSec = 0.0f;
+    // Motion matching jump count last seen while pinned, how much longer the last such jump holds the foot, and how far
+    // the clip's foot may be from the pin meanwhile.
     u32 LockPoseJumpCount = 0;
+    f32 JumpHoldSec = 0.0f;
+    f32 JumpHoldReachM = 0.0f;
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
     // World height of the ground the pinned foot stands on: it stays there while the capsule steps up or down a stair

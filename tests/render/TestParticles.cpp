@@ -15,9 +15,9 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/GameModule.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ParticleSlots.h"
@@ -84,8 +84,8 @@ void LoadEffect(
 }
 
 // Count frames, each one fixed tick (Step) and one rendered frame of FrameDeltaSec game time.
-void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, int Count, f32 FrameDeltaSec = TickSec) {
-    for (int Index = 0; Index < Count; ++Index) {
+void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i32 Count, f32 FrameDeltaSec = TickSec) {
+    for (i32 Index = 0; Index < Count; ++Index) {
         Simulation.Step(SimWorld);
         Simulation.AdvanceFrame(FrameDeltaSec);
     }
@@ -107,14 +107,6 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
     std::string Error;
     CHECK_FALSE(world::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
     return Error;
-}
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
 }
 
 }  // namespace
@@ -366,7 +358,9 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
 
     // Played: the burst at Play restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec.
     // The instance ends once the last particles' lifetime has passed.
-    gameplay::GameParticles(Simulation).Play(TestEffectPath, core::WorldPosition64{}, core::Vec3{0.0f, 1.0f, 0.0f});
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+    );
     StepFrames(Simulation, SimWorld, 3, 0.25f);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetPlayedInstances().front().GetSpawnedTotal() == 10u);
@@ -387,11 +381,14 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
     Effect["emitters"][0]["init"].push_back({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
     LoadEffect(Simulation, Effect);
 
-    gameplay::GameParticles Particles(Simulation);
-    const std::vector<world::ParticleParameterOverride> Red = {
-        {.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}},
-    };
-    Particles.Play(TestEffectPath, core::WorldPosition64{10.0, 2.0, -3.0}, core::Vec3{2.0f, 0.0f, 0.0f}, Red);
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{
+            .EffectPath = TestEffectPath,
+            .Position = core::WorldPosition64{10.0, 2.0, -3.0},
+            .Direction = core::Vec3{2.0f, 0.0f, 0.0f},
+            .Parameters = {{.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}}},
+        }
+    );
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     const world::ParticleEffectInstance& Played = Simulation.GetPlayedInstances().front();
@@ -405,8 +402,8 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
 
     // A missing file and a burst of an unknown entity are dropped; the played effect goes once its particles' lifetime
     // (0.5 s) has passed.
-    Particles.Play("engine://particles/missing.particle.json", core::WorldPosition64{}, core::Vec3{});
-    Particles.Burst(world::EntityRef{.Id = core::Uuid{7u, 7u}});
+    SimWorld.SendRequest(world::ParticlePlayRequest{.EffectPath = "engine://particles/missing.particle.json"});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetEffects().Inspect().size() == 2u);
@@ -424,7 +421,9 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[pa
             nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    gameplay::GameParticles(Simulation).Play(TestEffectPath, core::WorldPosition64{}, core::Vec3{0.0f, 1.0f, 0.0f});
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+    );
     StepFrames(Simulation, SimWorld, 20);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetPlayedInstances().front().GetSpawnedTotal() >= 19u);
@@ -444,11 +443,10 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particle
     Effect["emitters"][0]["max_particles"] = 20;
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
-    const core::Uuid Id = SimWorld.GetUuid(Entity);
 
     // Two bursts in one tick start together on the next frame (the renderer keeps the newest max_particles).
-    Simulation.RequestBurst(Id);
-    Simulation.RequestBurst(Id);
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Simulation.GetEntityInstances().size() == 1u);
     CHECK(Simulation.GetEntityInstances().begin()->second.States[0].FrameSpawnCount == 24u);
@@ -456,7 +454,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particle
     const u32 FirstSeed = world::MakeParticleSpawnSeed(Simulation.GetEntityInstances().begin()->second.States[0]);
 
     // A paused frame (no game time) starts nothing and keeps the burst for the next frame with time.
-    Simulation.RequestBurst(Id);
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1, 0.0f);
     CHECK(Simulation.GetEntityInstances().begin()->second.States[0].FrameSpawnCount == 0u);
     CHECK(Simulation.GetEntityInstances().begin()->second.PendingBursts == 1u);
@@ -606,7 +604,7 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
              "content/particles/showcase/fireworks.particle.json",
          }) {
         INFO(Relative);
-        std::ifstream File(GetContentDirectory().parent_path() / Relative);
+        std::ifstream File(test::GetContentDirectory().parent_path() / Relative);
         REQUIRE(File.is_open());
         const nlohmann::json Root = nlohmann::json::parse(File, nullptr, false, true);
         REQUIRE_FALSE(Root.is_discarded());
@@ -624,7 +622,7 @@ TEST_CASE("Particles: the sample effect files load", "[particles][world][game_pr
             REQUIRE(Emitter.TexturePath.starts_with(EngineRoot));
             CHECK(
                 std::filesystem::exists(
-                    GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
+                    test::GetContentDirectory() / (Emitter.TexturePath.substr(EngineRoot.size()) + ".png")
                 )
             );
         }
@@ -645,7 +643,7 @@ public:
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
         Config.EnableGpuValidation = WithGraphics;
-        Config.ContentRootDirectory = GetContentDirectory().string();
+        Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = ScenePath;
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
@@ -665,7 +663,7 @@ public:
     ParticleSampleSession(const ParticleSampleSession&) = delete;
     ParticleSampleSession& operator=(const ParticleSampleSession&) = delete;
 
-    nlohmann::json Step(int Frames, nlohmann::json Inputs = nlohmann::json::array()) {
+    nlohmann::json Step(i32 Frames, nlohmann::json Inputs = nlohmann::json::array()) {
         nlohmann::json Params = {{"frames", Frames}};
         if (!Inputs.empty()) {
             Params["inputs"] = std::move(Inputs);
@@ -760,7 +758,7 @@ TEST_CASE(
 
     // The ball reaches the block wall 10 m ahead within half a second and throws up debris.
     u64 MostDebris = 0;
-    for (int Frame = 0; Frame < 30; ++Frame) {
+    for (i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(Session.Step(1).contains("result"));
         MostDebris = std::max(MostDebris, Session.PlayedParticlesOf(ImpactDebrisEffect));
     }
@@ -774,7 +772,7 @@ namespace {
 
 struct CaptureStep {
     // Frames to step before this capture, with the inputs of those frames.
-    int Frames = 0;
+    i32 Frames = 0;
     nlohmann::json Inputs = nlohmann::json::array();
     std::string Name;
 };
@@ -1043,7 +1041,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/particle_showcase.scene.json";
     Config.Window.Width = 640;
     Config.Window.Height = 360;
@@ -1055,7 +1053,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[particl
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
     }
     // Two seconds, so the smoke and steam have risen and every repeating burst has fired at least once.
-    for (int Frame = 0; Frame < 120; ++Frame) {
+    for (i32 Frame = 0; Frame < 120; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
     render::ImageRgba8 Image{};

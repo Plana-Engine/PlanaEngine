@@ -66,13 +66,15 @@ endforeach()
 if(SLANG_LINE_ERRORS)
     string(JOIN "\n" SLANG_LINE_TEXT ${SLANG_LINE_ERRORS})
     message(FATAL_ERROR
-        "Slang lines longer than ${SLANG_LINE_LIMIT} characters (clang-format does not format .slang; wrap them by "
-        "hand the way .clang-format wraps C++):\n${SLANG_LINE_TEXT}")
+        "Slang lines longer than ${SLANG_LINE_LIMIT} characters (AGENTS.md rule `mechanical-formatting`; clang-format "
+        "does not format .slang, so wrap them by hand the way .clang-format wraps C++):\n${SLANG_LINE_TEXT}")
 endif()
 
 if(NAMING_ERRORS)
     string(JOIN "\n" ERROR_TEXT ${NAMING_ERRORS})
-    message(FATAL_ERROR "File naming style violation(s) detected:\n${ERROR_TEXT}")
+    message(FATAL_ERROR
+        "File names must be PascalCase with a .h/.cpp/.slang extension, like the type they hold (AGENTS.md rule "
+        "`names`; rename the file and its includes):\n${ERROR_TEXT}")
 endif()
 
 # AGENTS.md rule `names`: identifiers spell words out (`Index`, not `Idx`; `Previous`, not `Prev`), so an agent never
@@ -398,6 +400,7 @@ if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES 
     )
     if(NOT FORMAT_RESULT EQUAL 0)
         message(FATAL_ERROR
-            "clang-format style violation(s) detected. Run clang-format -i on modified files.")
+            "clang-format style violation(s) detected (AGENTS.md rule `mechanical-formatting`). Run scripts/format.sh "
+            "(or scripts/format.ps1); never format C++ by hand.")
     endif()
 endif()

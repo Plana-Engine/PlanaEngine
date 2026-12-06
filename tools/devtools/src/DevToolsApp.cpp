@@ -9,6 +9,7 @@
 #include <array>
 #include <cfloat>
 #include <charconv>
+#include <cinttypes>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -124,14 +125,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             case core::FieldKind::Int32:
             case core::FieldKind::Int64: {
                 i64 Value = CurrentValue.is_number_integer() ? CurrentValue.get<i64>() : 0;
-                int IntValue = static_cast<int>(Value);
+                i32 IntValue = static_cast<i32>(Value);
                 const DragLimits Limits = GetDragLimits(Field, 1.0f);
                 if (ImGui::DragInt(
                         Field.CppName.c_str(),
                         &IntValue,
                         Limits.Speed,
-                        static_cast<int>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
-                        static_cast<int>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
+                        static_cast<i32>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
+                        static_cast<i32>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
                     )) {
                     AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue), WriteError);
                 }
@@ -370,7 +371,7 @@ struct DevToolsSession::ImplState {
     u64 RenderSyncCallbackId = 0;
 
     rhi::SamplerHandle UiLinearSampler{};
-    std::unordered_map<int, ManagedImGuiTexture> ManagedTextures;
+    std::unordered_map<i32, ManagedImGuiTexture> ManagedTextures;
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
@@ -834,12 +835,12 @@ struct DevToolsSession::ImplState {
         const ImVec2 ClipOffset = DrawData->DisplayPos;
         const ImVec2 ClipScale = DrawData->FramebufferScale;
 
-        for (int ListIndex = 0; ListIndex < DrawData->CmdListsCount; ++ListIndex) {
+        for (i32 ListIndex = 0; ListIndex < DrawData->CmdListsCount; ++ListIndex) {
             const ImDrawList* CommandList = DrawData->CmdLists[ListIndex];
             const auto GlobalVertexBase = static_cast<i32>(Out.Vertices.size());
             const auto GlobalIndexBase = static_cast<u32>(Out.Indices.size());
 
-            for (int VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
+            for (i32 VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
                 const ImDrawVert& Source = CommandList->VtxBuffer[VIndex];
                 Out.Vertices.push_back(
                     render::OverlayVertex{
@@ -850,11 +851,11 @@ struct DevToolsSession::ImplState {
                 );
             }
 
-            for (int IIndex = 0; IIndex < CommandList->IdxBuffer.Size; ++IIndex) {
+            for (i32 IIndex = 0; IIndex < CommandList->IdxBuffer.Size; ++IIndex) {
                 Out.Indices.push_back(static_cast<u32>(CommandList->IdxBuffer[IIndex]));
             }
 
-            for (int CIndex = 0; CIndex < CommandList->CmdBuffer.Size; ++CIndex) {
+            for (i32 CIndex = 0; CIndex < CommandList->CmdBuffer.Size; ++CIndex) {
                 const ImDrawCmd& SourceCommand = CommandList->CmdBuffer[CIndex];
                 if (SourceCommand.UserCallback != nullptr) {
                     continue;
@@ -1086,11 +1087,7 @@ struct DevToolsSession::ImplState {
         }
 
         ImGui::Separator();
-        ImGui::TextDisabled(
-            "%s | Tick %llu",
-            StatusBanner.c_str(),
-            static_cast<unsigned long long>(RuntimePtr->GetStats().SimTicksExecuted)
-        );
+        ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
         if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetTuning()); ModeBadge[0] != '\0') {
             ImGui::Separator();
             ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
@@ -1369,11 +1366,11 @@ struct DevToolsSession::ImplState {
             const runtime::RuntimeStats& RStats = RuntimePtr->GetStats();
             const f64 Fps = (RStats.LastFrameTimeMs > 0.001) ? (1000.0 / RStats.LastFrameTimeMs) : 0.0;
             ImGui::Text(
-                "CPU Wall: %.2f ms (%.1f FPS) | Average: %.2f ms | Hot-Reloads: %llu",
+                "CPU Wall: %.2f ms (%.1f FPS) | Average: %.2f ms | Hot-Reloads: %" PRIu64,
                 RStats.LastFrameTimeMs,
                 Fps,
                 RStats.AverageFrameTimeMs,
-                static_cast<unsigned long long>(RStats.HotReloadEventsApplied)
+                RStats.HotReloadEventsApplied
             );
 
             if (RuntimePtr->GetRenderer() != nullptr) {
@@ -1410,7 +1407,7 @@ struct DevToolsSession::ImplState {
                         ImGui::Text(
                             "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
                             CharacterEntity.Index,
-                            static_cast<int>(StateName.size()),
+                            static_cast<i32>(StateName.size()),
                             StateName.data(),
                             Character.HorizontalSpeedMps,
                             Character.IsGrounded ? "Yes" : "No"
@@ -1862,7 +1859,7 @@ template <typename IntType>
 
 }  // namespace
 
-int RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
+i32 RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools";
     Config.Mode = runtime::RuntimeMode::Window;

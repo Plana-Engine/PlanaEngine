@@ -39,7 +39,7 @@ namespace plana::agent {
 
 namespace {
 
-nlohmann::json MakeErrorResponse(const nlohmann::json& Id, int Code, std::string_view Message) {
+nlohmann::json MakeErrorResponse(const nlohmann::json& Id, i32 Code, std::string_view Message) {
     return nlohmann::json{
         {"jsonrpc", "2.0"},
         {"id", Id},
@@ -500,7 +500,7 @@ nlohmann::json AgentDispatcher::ExecuteRequest(const nlohmann::json& Request) {
 
     ++RequestsHandled;
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string ErrorMessage;
     bool Ok = false;
     try {
@@ -556,7 +556,7 @@ bool AgentDispatcher::InvokeMethod(
     std::string_view Method,
     const nlohmann::json& Params,
     nlohmann::json& OutResult,
-    int& OutErrorCode,
+    i32& OutErrorCode,
     std::string& OutErrorMessage
 ) {
     const std::string Canonical = NormalizeMethodName(Method);
@@ -1074,14 +1074,20 @@ bool AgentDispatcher::HandleEntityPatch(
     }
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
-        if (UndoJournal != nullptr) {
-            UndoJournal->BeforeEntityDestroyed(WorldRef, Target);
+        // Children go with their parent (World::DestroyEntity), so each one is journaled and saved as destroyed too.
+        nlohmann::json DestroyedUuids = nlohmann::json::array();
+        for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
+            if (UndoJournal != nullptr) {
+                UndoJournal->BeforeEntityDestroyed(WorldRef, Member);
+            }
+            TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
+            DestroyedUuids.push_back(WorldRef.GetUuid(Member).ToString());
         }
-        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Target));
         (void)WorldRef.DestroyEntity(Target);
         OutResult = nlohmann::json{
             {"destroyed", true},
             {"uuid", DeletedUuid},
+            {"destroyed_uuids", std::move(DestroyedUuids)},
         };
         return true;
     }
@@ -1535,8 +1541,8 @@ bool AgentDispatcher::HandleRenderCapture(
         const u8 G = Captured.Pixels[Px * 4 + 1];
         const u8 B = Captured.Pixels[Px * 4 + 2];
         // Clear color is roughly (13, 18, 28)
-        if (std::abs(static_cast<int>(R) - 13) > 4 || std::abs(static_cast<int>(G) - 18) > 4 ||
-            std::abs(static_cast<int>(B) - 28) > 4) {
+        if (std::abs(static_cast<i32>(R) - 13) > 4 || std::abs(static_cast<i32>(G) - 18) > 4 ||
+            std::abs(static_cast<i32>(B) - 28) > 4) {
             ++NonBackgroundPixels;
         }
         const f64 Luma =
@@ -2317,7 +2323,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .RpcMethod = "entity.patch",
             .Kind = AgentToolKind::Edit,
             .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
-                           "patch). Axes: right-handed, +Y up, meters; every entity (cameras too) faces local +Z, "
+                           "patch). destroy also removes its children (entities whose parent_uuid chain leads to it) "
+                           "and returns every removed uuid in destroyed_uuids. Axes: right-handed, +Y up, meters; "
+                           "every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",
             .InputSchema = {
                 {"type", "object"},
