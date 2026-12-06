@@ -318,8 +318,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     const f64 StartZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
-    HeroAnimation->LocomotionState = anim::LocomotionAnimationState::CustomState;
-    HeroAnimation->CustomStateName = "Rolling";
+    WorldRef.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
     WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
     HeroAnimation->UpperBodyWeight = 0.0f;
 
@@ -338,32 +337,33 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     // 1b. Non-looping "Rolling" state with "on_finish": "Grounded" must automatically exit to
     // Grounded once clip duration elapses (without getting stuck forever)!
     REQUIRE(Engine.StepFrames(36) == 36ULL);
-    CHECK(HeroAnimation->LocomotionState == anim::LocomotionAnimationState::Grounded);
+    const auto* HeroRun = WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero);
+    REQUIRE(HeroRun != nullptr);
+    CHECK(HeroRun->ActiveState == anim::LocomotionAnimationState::Grounded);
+    CHECK(HeroRun->ActionStateName.empty());
     CHECK(HeroAnimation->CustomStateName.empty());
 
-    // 1c. Non-looping Upper-Body layer ("HitRecoil") must automatically finish, reset time/weight,
-    // and support immediate re-triggering!
-    HeroAnimation->UpperBodyAction = "HitRecoil";
-    HeroAnimation->UpperBodyWeight = 1.0f;
-    const auto HeroUpperBodyTimeSec = [&WorldRef, Hero]() {
-        return WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero)->UpperBodyTimeSec;
+    // 1c. A one-shot upper-body layer ("HitRecoil") finishes by itself, resets its time, leaves the Animator
+    // untouched and can be sent again at once.
+    const auto HeroUpperBody = [&WorldRef, Hero]() {
+        return *WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero);
     };
-    WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero)->UpperBodyTimeSec = 0.0f;
+    WorldRef.SendRequest(anim::AnimationUpperBodyActionRequest{.Entity = Hero, .ActionName = "HitRecoil"});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(HeroUpperBodyTimeSec() > 0.01f);
+    CHECK(HeroUpperBody().TargetUpperBodyAction == "HitRecoil");
+    CHECK(HeroUpperBody().UpperBodyTimeSec > 0.01f);
     REQUIRE(Engine.StepFrames(60) == 60ULL);
+    CHECK(HeroUpperBody().UpperBodyActionName.empty());
+    CHECK(HeroUpperBody().UpperBodyTimeSec == Catch::Approx(0.0f));
     CHECK(HeroAnimation->UpperBodyAction.empty());
-    CHECK(HeroAnimation->UpperBodyWeight == Catch::Approx(0.0f));
-    CHECK(HeroUpperBodyTimeSec() == Catch::Approx(0.0f));
 
-    // Re-trigger HitRecoil a second time without manually touching UpperBodyTimeSec!
-    HeroAnimation->UpperBodyAction = "HitRecoil";
-    HeroAnimation->UpperBodyWeight = 1.0f;
+    // Send HitRecoil a second time.
+    WorldRef.SendRequest(anim::AnimationUpperBodyActionRequest{.Entity = Hero, .ActionName = "HitRecoil"});
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    CHECK(HeroAnimation->UpperBodyAction == "HitRecoil");
-    CHECK(HeroUpperBodyTimeSec() > 0.02f);
+    CHECK(HeroUpperBody().UpperBodyActionName == "HitRecoil");
+    CHECK(HeroUpperBody().UpperBodyTimeSec > 0.02f);
     REQUIRE(Engine.StepFrames(60) == 60ULL);
-    CHECK(HeroAnimation->UpperBodyAction.empty());
+    CHECK(HeroUpperBody().UpperBodyActionName.empty());
 
     // 1d. Transient Foot IK telemetry fields must be Inspectable (visible in world.query) yet
     // omitted from persistent Serializable scene output!
@@ -736,10 +736,7 @@ TEST_CASE(
         world::World& WorldRef = Engine.GetWorld();
         const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
-        auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
-        REQUIRE(HeroAnimation != nullptr);
-        HeroAnimation->LocomotionState = anim::LocomotionAnimationState::CustomState;
-        HeroAnimation->CustomStateName = "Rolling";
+        WorldRef.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
         WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
     };
 

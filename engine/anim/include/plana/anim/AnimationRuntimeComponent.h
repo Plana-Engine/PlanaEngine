@@ -23,6 +23,24 @@ namespace plana::anim {
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
 struct AnimationRuntimeComponent {
+    // Posture the character's physics puts it in (written by runtime.humanoid_post_physics from its CharacterController
+    // or Ragdoll; Grounded without either): Grounded, Jumping, Ragdoll, GetUpFront or GetUpBack.
+    LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
+    // The one-shot action playing (AnimationActionRequest), empty when none, and whether a request asked to start it
+    // again from the beginning.
+    std::string ActionStateName;
+    bool ActionRestart = false;
+    // The state anim.step plays this tick, resolved from LocomotionState, ActionStateName and the Animator's
+    // CustomStateName (TargetCustomStateName is set only for CustomState).
+    LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
+    std::string TargetCustomStateName;
+    // The one-shot upper-body layer playing (AnimationUpperBodyActionRequest), empty when none, and the upper-body
+    // layer anim.step plays this tick: the one-shot, else the Animator's UpperBodyAction.
+    std::string UpperBodyActionName;
+    f32 UpperBodyActionWeight = 0.0f;
+    std::string TargetUpperBodyAction;
+    f32 TargetUpperBodyWeight = 0.0f;
+
     // Playback clocks anim.step advances: the clip time (SingleClip and state clips), the locomotion cycle phase
     // [0..1] and the upper-body layer time.
     f32 CurrentTimeSec = 0.0f;
@@ -96,6 +114,11 @@ struct AnimationRuntimeComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// The state anim.step plays for this posture, action and Animator: a posture other than Grounded wins (and ends the
+// action), then the action, then the Animator's CustomStateName, then the locomotion blend space. The upper-body layer
+// likewise: the one-shot, then the Animator's UpperBodyAction.
+void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeComponent& Run);
 
 // The carried state an entity starts with: its clip clock at the Animator's StartTimeSec (0 without an Animator).
 [[nodiscard]] inline AnimationRuntimeComponent MakeAnimationRuntime(const AnimatorComponent* Animator) {

@@ -134,19 +134,21 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    AnimatorComponent& Animation = *Item.Animator;
+    const std::string& Action = Run.TargetUpperBodyAction;
+    const f32 Weight = Run.TargetUpperBodyWeight;
 
-    if (Animation.UpperBodyAction.empty() || Animation.UpperBodyWeight <= 1e-3f) {
+    if (Action.empty() || Weight <= 1e-3f) {
         Run.ActiveUpperBodyAction.clear();
         Run.UpperBodyTimeSec = 0.0f;
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
-        if (Animation.UpperBodyAction != Run.ActiveUpperBodyAction) {
+        if (Action != Run.ActiveUpperBodyAction) {
             if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Run.UpperBodyTimeSec >= LayerDuration) {
                 Run.UpperBodyTimeSec = 0.0f;
             }
-            Run.ActiveUpperBodyAction = Animation.UpperBodyAction;
+            Run.ActiveUpperBodyAction = Action;
         }
+        const f32 PreviousLayerTimeSec = Run.UpperBodyTimeSec;
         Run.UpperBodyTimeSec += SafeDeltaSec;
         if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
             Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
@@ -176,25 +178,28 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Skeleton,
             Scratch.PoseC,
             Scratch.BoneMask,
-            Animation.UpperBodyWeight,
+            Weight,
             Item.UpperLayerAdditive,
             Run.LocalPoses,
             AdditiveRef
         );
         if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
-            Run.UpperBodyTimeSec >= LayerDuration) {
+            Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyEvent{
                     .Entity = Item.Entity,
-                    .EventName = "UpperBodyFinished:" + Animation.UpperBodyAction,
+                    .EventName = "UpperBodyFinished:" + Action,
                     .NormalizedPhase = 1.0f,
                     .LocomotionSpeedMps = Run.LocomotionSpeedMps,
                 }
             );
-            Animation.UpperBodyAction.clear();
-            Animation.UpperBodyWeight = 0.0f;
-            Run.UpperBodyTimeSec = 0.0f;
-            Run.ActiveUpperBodyAction.clear();
+            if (Run.UpperBodyActionName == Action) {
+                // A one-shot ends; a layer the Animator keeps holds its last frame.
+                Run.UpperBodyActionName.clear();
+                Run.UpperBodyActionWeight = 0.0f;
+                Run.UpperBodyTimeSec = 0.0f;
+                Run.ActiveUpperBodyAction.clear();
+            }
         }
     }
 }
@@ -231,7 +236,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .EntityWorldScale = Item.EntityWorldScale,
         .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
-            Animation.LocomotionState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
+            Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
         .UsesClipContacts = Item.Carried->TurnAround.Active,
         .ClipContacts = Item.TurnAroundContacts,
         .PoseJumpCount = Item.Carried->MotionMatching.JumpCount,
@@ -516,7 +521,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 
 // Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
 // landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
-// The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
+// The full per-character order is EvaluateWorkItemOnWorker (PoseEvaluation.cpp).
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;

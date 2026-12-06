@@ -4,10 +4,11 @@
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <string>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::cooker {
 
@@ -75,14 +76,19 @@ nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
     }
     const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
     // A manifest of another version (keys without engine:// / game://) is dropped: its assets are cooked again.
-    const nlohmann::json* SchemaVersion = core::JsonFind(Parsed, "schema_version");
-    if (SchemaVersion != nullptr && core::JsonAsU32(*SchemaVersion) == asset::AssetManifestSchemaVersion) {
-        for (const char* Key : {"assets", "models"}) {
-            if (const nlohmann::json* Section = core::JsonFind(Parsed, Key);
-                Section != nullptr && Section->is_object()) {
-                Manifest[Key] = *Section;
-            }
-        }
+    // A broken or foreign file is dropped the same way.
+    core::JsonObjectReader Reader(Parsed, "asset manifest");
+    u32 SchemaVersion = 0;
+    nlohmann::json Assets = nlohmann::json::object();
+    nlohmann::json Models = nlohmann::json::object();
+    Reader.Read("schema_version", SchemaVersion);
+    Reader.ReadRaw("assets", Assets);
+    Reader.ReadRaw("models", Models);
+    std::string Error;
+    if (Reader.Finish(Error) && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.is_object() &&
+        Models.is_object()) {
+        Manifest["assets"] = std::move(Assets);
+        Manifest["models"] = std::move(Models);
     }
     return Manifest;
 }
