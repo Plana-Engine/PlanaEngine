@@ -198,12 +198,14 @@ void Runtime::StepTimelines() {
         // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it).
         if (const world::EntityId Performer = World.Resolve(Timeline.Performer); Performer.IsValid()) {
             // Drives this tick's pose without touching the authored Animator / Expression settings: anim.step
-            // consumes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
-            if (auto* Animator = World.TryGet<anim::AnimatorComponent>(Performer)) {
-                Animator->ExternalDriveActive = true;
-                Animator->ExternalClipPath = Timeline.ClipPath;
-                Animator->ExternalTimeSec = Time;
-            }
+            // takes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
+            World.SendRequest(
+                anim::AnimationExternalDriveRequest{
+                    .Entity = Performer,
+                    .ClipPath = Timeline.ClipPath,
+                    .TimeSec = Time,
+                }
+            );
             if (Discontinuity) {
                 if (auto* AnimationRuntime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
                     anim::ResetSpringBoneSimulation(AnimationRuntime->SpringSim);

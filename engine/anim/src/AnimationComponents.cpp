@@ -70,8 +70,6 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
 
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
-    constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
-    constexpr core::FieldFlags ReplicatedRuntimeTunable = RuntimeTunable | core::FieldFlags::Replicated;
 
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorComponent>(
@@ -128,34 +126,10 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Wrap clip playback at duration boundary"
             )
             .Field(
-                "CurrentTimeSec",
-                &AnimatorComponent::CurrentTimeSec,
-                ReplicatedDefault,
-                "Elapsed playback time in seconds"
-            )
-            .Field(
-                "NormalizedPhase",
-                &AnimatorComponent::NormalizedPhase,
-                RuntimeTunable,
-                "Phase-locked locomotion cycle progress [0..1]"
-            )
-            .Field(
-                "LocomotionSpeedMps",
-                &AnimatorComponent::LocomotionSpeedMps,
-                ReplicatedDefault,
-                "Planar character speed driving locomotion blend"
-            )
-            .Field(
-                "LocalMoveVelocity",
-                &AnimatorComponent::LocalMoveVelocity,
-                ReplicatedRuntimeTunable,
-                "Character-local horizontal velocity [LeftMps (+X), ForwardMps (+Z)] for the 2D blend space"
-            )
-            .Field(
-                "LocalMoveIntent",
-                &AnimatorComponent::LocalMoveIntent,
-                core::FieldFlags::Inspectable,
-                "Character-local direction the character is asked to go (length 0 = no input)"
+                "StartTimeSec",
+                &AnimatorComponent::StartTimeSec,
+                core::FieldFlags::Default,
+                "Clip time the entity starts at (its animation clock begins here)"
             )
             .Field(
                 "TransitionHalfLifeSec",
@@ -176,12 +150,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Upper-body layer blend weight [0..1]"
             )
             .Field(
-                "UpperBodyTimeSec",
-                &AnimatorComponent::UpperBodyTimeSec,
-                RuntimeTunable,
-                "Elapsed playback time on upper-body layer"
-            )
-            .Field(
                 "EnableRootMotion",
                 &AnimatorComponent::EnableRootMotion,
                 core::FieldFlags::Default,
@@ -192,30 +160,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Playing,
                 core::FieldFlags::Default,
                 "Advance animation time on fixed ticks"
-            )
-            .Field(
-                "ExternalDriveActive",
-                &AnimatorComponent::ExternalDriveActive,
-                core::FieldFlags::Inspectable,
-                "Set by an external clock (timeline) for the next anim.step; consumed by it"
-            )
-            .Field(
-                "ExternalDriveApplied",
-                &AnimatorComponent::ExternalDriveApplied,
-                core::FieldFlags::Inspectable,
-                "The last advancing anim.step played the external drive (zero-dt refreshes keep it)"
-            )
-            .Field(
-                "ExternalClipPath",
-                &AnimatorComponent::ExternalClipPath,
-                core::FieldFlags::Inspectable,
-                "Clip the external clock plays (authored clip settings stay untouched)"
-            )
-            .Field(
-                "ExternalTimeSec",
-                &AnimatorComponent::ExternalTimeSec,
-                core::FieldFlags::Inspectable,
-                "Clip time the external clock sets"
             )
             .Build();
     return Description;
@@ -571,6 +515,15 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
+            .Field("CurrentTimeSec", &AnimationRuntimeComponent::CurrentTimeSec, TelemetryFlags)
+            .Field("NormalizedPhase", &AnimationRuntimeComponent::NormalizedPhase, TelemetryFlags)
+            .Field("UpperBodyTimeSec", &AnimationRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
+            .Field("LocomotionSpeedMps", &AnimationRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
+            .Field("LocalMoveVelocityMps", &AnimationRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
+            .Field("LocalMoveInput", &AnimationRuntimeComponent::LocalMoveInput, TelemetryFlags)
+            .Field("ExternalDriveApplied", &AnimationRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
+            .Field("ExternalClipPath", &AnimationRuntimeComponent::ExternalClipPath, TelemetryFlags)
+            .Field("ExternalTimeSec", &AnimationRuntimeComponent::ExternalTimeSec, TelemetryFlags)
             .Field("StateInitialized", &AnimationRuntimeComponent::StateInitialized, TelemetryFlags)
             .EnumField("ActiveState", &AnimationRuntimeComponent::ActiveState, TelemetryFlags)
             .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)

@@ -413,18 +413,21 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     Authored.Mode = anim::AnimationPlaybackMode::AnimationGraph;
     Authored.ClipAssetPath = "engine://test_timeline/idle";
     Authored.Looping = true;
-    Authored.CurrentTimeSec = 0.25f;
+    Authored.StartTimeSec = 0.25f;
     World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
     GetTimeline(Engine, S).Performer = World.MakeRef(Dancer);
     GetTimeline(Engine, S).Playing = true;
 
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const auto* Animator = World.TryGet<anim::AnimatorComponent>(Dancer);
+    const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Dancer);
     REQUIRE(Animator != nullptr);
-    // The drive carries the timeline clip and time, and anim.step consumed it this tick.
-    CHECK(Animator->ExternalClipPath == ClipPath);
-    CHECK(Animator->ExternalTimeSec == GetTimeline(Engine, S).TimeSec);
-    CHECK_FALSE(Animator->ExternalDriveActive);
+    REQUIRE(Run != nullptr);
+    // The drive carries the timeline clip and time, and anim.step took it this tick.
+    CHECK(Run->ExternalDriveApplied);
+    CHECK(Run->ExternalClipPath == ClipPath);
+    CHECK(Run->ExternalTimeSec == GetTimeline(Engine, S).TimeSec);
+    CHECK(World.TakeRequests<anim::AnimationExternalDriveRequest>().empty());
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
     CHECK(Animator->Mode == anim::AnimationPlaybackMode::AnimationGraph);
     CHECK(Animator->ClipAssetPath == "engine://test_timeline/idle");
@@ -433,7 +436,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
 
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveActive);
+    CHECK_FALSE(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimationPlaybackMode::AnimationGraph);
 
     Engine.Shutdown();
@@ -491,7 +494,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     const f32 TickX = HipsX();
     CHECK(TickX == Catch::Approx(GetTimeline(Engine, S).TimeSec).margin(0.02f));
     CHECK(TickX > 0.5f);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveApplied);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
 
     // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
     Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
@@ -500,7 +503,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimatorComponent>(Dancer)->ExternalDriveApplied);
+    CHECK_FALSE(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
     Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));

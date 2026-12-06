@@ -10,6 +10,8 @@
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TurnAround.h"
+#include "plana/core/GroundMotion.h"
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 
@@ -21,6 +23,28 @@ namespace plana::anim {
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
 struct AnimationRuntimeComponent {
+    // Playback clocks anim.step advances: the clip time (SingleClip and state clips), the locomotion cycle phase
+    // [0..1] and the upper-body layer time.
+    f32 CurrentTimeSec = 0.0f;
+    f32 NormalizedPhase = 0.0f;
+    f32 UpperBodyTimeSec = 0.0f;
+
+    // The character's movement this tick, copied from its CharacterController by runtime.humanoid_post_physics:
+    // planar speed, character-local velocity [LeftMps (+X), ForwardMps (+Z)] driving the 2D blend space (right is
+    // -X), the direction it is asked to go (length 0 = no input, up to 1) and the ground rules its mover follows (zero
+    // when nothing moves it by them; motion matching steps them forward to predict the path).
+    f32 LocomotionSpeedMps = 0.0f;
+    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
+    core::Vec2 LocalMoveInput{0.0f, 0.0f};
+    core::GroundMoveLimits LocalMoveLimits{};
+
+    // Timeline drive (AnimationExternalDriveRequest): whether the last advancing anim.step played one, and its clip
+    // and time. Frames without a tick (zero-dt refreshes, offscreen captures) keep playing it while Applied is set, so
+    // the pose never drops to the Animator's clip between ticks.
+    bool ExternalDriveApplied = false;
+    std::string ExternalClipPath;
+    f32 ExternalTimeSec = 0.0f;
+
     // Locomotion / graph state machine.
     bool StateInitialized = false;
     LocomotionAnimationState ActiveState = LocomotionAnimationState::Grounded;
@@ -72,5 +96,14 @@ struct AnimationRuntimeComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// The carried state an entity starts with: its clip clock at the Animator's StartTimeSec (0 without an Animator).
+[[nodiscard]] inline AnimationRuntimeComponent MakeAnimationRuntime(const AnimatorComponent* Animator) {
+    AnimationRuntimeComponent Run{};
+    if (Animator != nullptr) {
+        Run.CurrentTimeSec = Animator->StartTimeSec;
+    }
+    return Run;
+}
 
 }  // namespace plana::anim

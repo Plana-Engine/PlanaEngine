@@ -1210,8 +1210,9 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
         Transform->Position =
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
-        Driver->LocalMoveVelocity = core::Vec2{0.0f, WalkSpeedMps};
-        Driver->LocomotionSpeedMps = WalkSpeedMps;
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, WalkSpeedMps};
+        Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
             Driver->LocomotionState = anim::LocomotionAnimationState::Jumping;
             const auto Model = Animation.FindModelSpaceMatrices(Entity);
@@ -1294,9 +1295,9 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
-        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
-        Driver->LocalMoveVelocity = core::Vec2{0.0f, 1.6f};
-        Driver->LocomotionSpeedMps = 1.6f;
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.6f};
+        Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
             auto* Foot = World.TryGet<anim::FootPlacementComponent>(Entity);
             const core::Vec3& Left = Feet[Feet.size() - 2];
@@ -1374,9 +1375,9 @@ TEST_CASE(
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
-        auto* Driver = World.TryGet<anim::AnimatorComponent>(Entity);
-        Driver->LocalMoveVelocity = core::Vec2{0.0f, SpeedMps};
-        Driver->LocomotionSpeedMps = SpeedMps;
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, SpeedMps};
+        Motion.LocomotionSpeedMps = SpeedMps;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
         return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendWeights;
     };

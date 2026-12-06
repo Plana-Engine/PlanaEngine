@@ -257,7 +257,7 @@ def character(preset_index, model_key, idle_clip):
             "Animator": {
                 "animation_graph_profile": "default",
                 "clip_asset_path": idle_clip,
-                "current_time_sec": 0.0,
+                "start_time_sec": 0.0,
                 "enable_root_motion": False,
                 "looping": True,
                 "mode": "SingleClip",

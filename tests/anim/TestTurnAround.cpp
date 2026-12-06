@@ -114,10 +114,10 @@ struct MannequinDriver {
             const core::Vec3 Local = glm::inverse(Transform->Rotation) * core::Vec3{0.0f, 0.0f, WorldZ};
             return core::Vec2{Local.x, Local.z};
         };
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Entity);
-        Animator->LocalMoveVelocity = ToLocal(SpeedZMps);
-        Animator->LocomotionSpeedMps = std::abs(SpeedZMps);
-        Animator->LocalMoveIntent = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        Motion.LocalMoveVelocityMps = ToLocal(SpeedZMps);
+        Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
+        Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
         Animation.Step(World, Assets, Jobs, TickSec, true);
         return *World.TryGet<anim::AnimationRuntimeComponent>(Entity);
     }
@@ -260,10 +260,9 @@ TEST_CASE(
         for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(0.0f);
         }
-        auto* Animator = Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity);
-        Animator->NormalizedPhase = StalePhase;
+        Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->NormalizedPhase = StalePhase;
         Driver.Step(1.6f);
-        FirstPhases.push_back(Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->NormalizedPhase);
+        FirstPhases.push_back(Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->NormalizedPhase);
     }
     for (const f32 Phase : FirstPhases) {
         CHECK(Phase == Catch::Approx(FirstPhases.front()).margin(0.01));

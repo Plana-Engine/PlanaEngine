@@ -175,7 +175,7 @@ def build_scene(
                 "Animator": {
                     "animation_graph_profile": "default",
                     "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
-                    "current_time_sec": 0.0,
+                    "start_time_sec": 0.0,
                     "enable_root_motion": False,
                     "looping": True,
                     "mode": "SingleClip",

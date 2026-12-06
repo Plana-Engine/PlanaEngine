@@ -268,6 +268,22 @@ using rhi::ShaderStage;
         Stage(
             "ParticleSimulate",
             "ParticleSimulate.slang",
+            "RibbonMain",
+            ShaderStage::Compute,
+            "ParticleRibbonCS",
+            &Shaders::ParticleRibbonCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
+            "MeshUpdateMain",
+            ShaderStage::Compute,
+            "ParticleMeshUpdateCS",
+            &Shaders::ParticleMeshUpdateCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
             "SortLocalMain",
             ShaderStage::Compute,
             "ParticleSortLocalCS",
@@ -583,6 +599,20 @@ using rhi::ShaderStage;
             .ComputeShader = S.ParticleUpdateCs,
             .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
             .DebugName = "ParticleUpdatePipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleRibbonPipeline", &Pipes::ParticleRibbonPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleRibbonCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleRibbonPipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleMeshUpdatePipeline", &Pipes::ParticleMeshUpdatePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleMeshUpdateCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleMeshUpdatePipeline",
         };
     }));
     Out.push_back(Compute("ParticleSortLocalPipeline", &Pipes::ParticleSortLocalPipeline, [](const Shaders& S) {

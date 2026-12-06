@@ -35,7 +35,7 @@ void SampleMotionMatchingClip(
 MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
-    const core::Vec2 Velocity = Item.Animator->LocalMoveVelocity;
+    const core::Vec2 Velocity = Item.Carried->LocalMoveVelocityMps;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
     const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
@@ -51,7 +51,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
         Motion.HasPrevious = true;
     }
     core::Vec2 Goal = Velocity + Acceleration * Settings.AccelerationLookaheadSec;
-    const core::Vec2 Intent = Item.Animator->LocalMoveIntent;
+    const core::Vec2 Intent = Item.Carried->LocalMoveInput;
     const f32 IntentLength = glm::length(Intent);
     if (Settings.PredictFromIntent && IntentLength > 0.1f) {
         // Head where the input points (at the speed the capsule is reaching for), not along the current velocity.
@@ -59,7 +59,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     } else if (Settings.PredictFromIntent) {
         Goal = core::Vec2{0.0f, 0.0f};
     }
-    const core::GroundMoveLimits& Limits = Item.Animator->LocalMoveLimits;
+    const core::GroundMoveLimits& Limits = Item.Carried->LocalMoveLimits;
     if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
         return PredictGroundTrajectory(Velocity, Intent, glm::length(Goal), Limits);
     }
@@ -106,7 +106,7 @@ void EmitMotionMatchingFootsteps(
         return;
     }
     const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
-    const f32 SpeedMps = glm::length(Item.Animator->LocalMoveVelocity);
+    const f32 SpeedMps = glm::length(Item.Carried->LocalMoveVelocityMps);
     for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
         if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
             Item.State->LocalNotifies.push_back(
@@ -490,7 +490,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     TurnAroundState Best{};
     // Walk clips come first, run clips after them.
     const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
-    const bool Running = !Settings.RunClips.empty() && Item.Animator->LocomotionSpeedMps >= Settings.RunSpeedMps;
+    const bool Running = !Settings.RunClips.empty() && Item.Carried->LocomotionSpeedMps >= Settings.RunSpeedMps;
     const usize FirstClip = Running ? Settings.Clips.size() : 0u;
     const usize EndClip = Running ? Item.TurnAroundClips.size() : Settings.Clips.size();
     for (usize ClipIndex = FirstClip; ClipIndex < EndClip; ++ClipIndex) {
@@ -541,7 +541,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
     const AnimationRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
-    if (Item.Animator->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+    if (Item.Carried->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
         Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
         Run.PreviousLocalPoses.size() != JointCount) {
         return -1;
@@ -572,12 +572,12 @@ namespace {
 
 // Velocity the blend space is asked for. A character with somewhere to go turns to face it, so it takes forward steps;
 // stride warping points them along the actual travel until the turn is done.
-core::Vec2 BlendSpaceVelocity(const AnimatorComponent& Animation) {
-    const core::Vec2& VelocityMps = Animation.LocalMoveVelocity;
-    if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Animation.LocomotionSpeedMps > 0.02f) {
-        return {0.0f, Animation.LocomotionSpeedMps};
+core::Vec2 BlendSpaceVelocity(const AnimationRuntimeComponent& Run) {
+    const core::Vec2& VelocityMps = Run.LocalMoveVelocityMps;
+    if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Run.LocomotionSpeedMps > 0.02f) {
+        return {0.0f, Run.LocomotionSpeedMps};
     }
-    return glm::length(Animation.LocalMoveIntent) > 0.05f ? core::Vec2{0.0f, glm::length(VelocityMps)} : VelocityMps;
+    return glm::length(Run.LocalMoveInput) > 0.05f ? core::Vec2{0.0f, glm::length(VelocityMps)} : VelocityMps;
 }
 
 }  // namespace
@@ -598,7 +598,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
     }
     if (Run.BlendWeights.empty() || Standing) {
         // Coming from another state or from standing: the cycle closest to the current velocity.
-        const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Animator);
+        const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Carried);
         f32 ClosestMps = std::numeric_limits<f32>::infinity();
         for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
             const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
@@ -631,7 +631,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         );
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
         if (Standing) {
-            const core::Vec2& Intent = Item.Animator->LocalMoveIntent;
+            const core::Vec2& Intent = Item.Carried->LocalMoveInput;
             const usize Outer = Intent.x > 0.0f ? 0u : 1u;
             // A start that turns steps out with the foot on that side, so the legs do not cross.
             if (std::abs(RemainingTurnRad(Intent)) > TurningStartRad &&
@@ -643,7 +643,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         const f32 DistanceM = FootPoseDistanceM(Shown, Candidate);
         if (DistanceM < BestDistanceM) {
             BestDistanceM = DistanceM;
-            Item.Animator->NormalizedPhase = Phase;
+            Item.Carried->NormalizedPhase = Phase;
         }
     }
 }
@@ -694,7 +694,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
-    const core::Vec2 Intent = Animation.LocalMoveIntent;
+    const core::Vec2 Intent = Run.LocalMoveInput;
     const bool HasIntent = glm::length(Intent) > 0.05f;
     const f32 IntentTurnRad = RemainingTurnRad(Intent);
     const bool WasActive = Run.TurnAround.Active;
@@ -711,11 +711,11 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         }
     }
     // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
-    const bool Opposed = glm::dot(Animation.LocalMoveVelocity, Intent) < 0.0f;
+    const bool Opposed = glm::dot(Run.LocalMoveVelocityMps, Intent) < 0.0f;
     // The clips turn upright: over crouched legs they would leave a planted foot out of reach.
     const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Crouch->Crouching;
     if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
-        Animation.LocomotionSpeedMps >= Settings.MinSpeedMps &&
+        Run.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
         StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
     }
@@ -777,7 +777,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
             // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
             constexpr f32 ReturnSec = 0.25f;
             Item.ClipSpeedMps = std::lerp(
-                Item.Animator->LocomotionSpeedMps,
+                Item.Carried->LocomotionSpeedMps,
                 Item.ClipSpeedMps,
                 glm::smoothstep(0.0f, ReturnSec, Turn.ElapsedSec)
             );
@@ -819,7 +819,6 @@ void SampleAnimationGraphPose(
     EntityAnimationRuntimeState& State = *Item.State;
     AnimationRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    AnimatorComponent& Animation = *Item.Animator;
 
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
         // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
@@ -831,7 +830,7 @@ void SampleAnimationGraphPose(
         return;
     }
     if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
-        const core::Vec2 QueryVelocity = BlendSpaceVelocity(Animation);
+        const core::Vec2 QueryVelocity = BlendSpaceVelocity(Run);
         MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
         EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
         SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
@@ -864,27 +863,23 @@ void SampleAnimationGraphPose(
         }
         const f32 EffectiveDuration = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
         if (EffectiveDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
-            Animation.NormalizedPhase = std::fmod(Animation.NormalizedPhase + (SafeDeltaSec / EffectiveDuration), 1.0f);
-            if (Animation.NormalizedPhase < 0.0f) {
-                Animation.NormalizedPhase += 1.0f;
+            Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (SafeDeltaSec / EffectiveDuration), 1.0f);
+            if (Run.NormalizedPhase < 0.0f) {
+                Run.NormalizedPhase += 1.0f;
             }
         }
 
         // Emit deterministic footstep/locomotion notifies when phase crosses threshold.
-        const f32 PlanarSpeed = std::max(Animation.LocomotionSpeedMps, glm::length(QueryVelocity));
+        const f32 PlanarSpeed = std::max(Run.LocomotionSpeedMps, glm::length(QueryVelocity));
         if (SafeDeltaSec > 0.0f) {
             for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
                 if (PlanarSpeed >= Notify.MinSpeedMps &&
-                    DidPhaseCrossThreshold(
-                        PreviousNormalizedPhase,
-                        Animation.NormalizedPhase,
-                        Notify.NormalizedPhase
-                    )) {
+                    DidPhaseCrossThreshold(PreviousNormalizedPhase, Run.NormalizedPhase, Notify.NormalizedPhase)) {
                     State.LocalNotifies.push_back(
                         AnimationNotifyEvent{
                             .Entity = Item.Entity,
                             .EventName = Notify.EventName,
-                            .NormalizedPhase = Animation.NormalizedPhase,
+                            .NormalizedPhase = Run.NormalizedPhase,
                             .LocomotionSpeedMps = PlanarSpeed,
                         }
                     );
@@ -902,9 +897,8 @@ void SampleAnimationGraphPose(
             }
             const EvaluateSampleInput& SIn = Item.GraphSamples2D[SIndex];
             const bool IsStationary = glm::length(SIn.VelocityLocal) <= 0.1f;
-            const f32 SampleTime = (IsStationary || !SIn.Ref.Clip)
-                ? Animation.CurrentTimeSec
-                : (Animation.NormalizedPhase * SIn.Ref.Clip->DurationSec);
+            const f32 SampleTime = (IsStationary || !SIn.Ref.Clip) ? Run.CurrentTimeSec
+                                                                   : (Run.NormalizedPhase * SIn.Ref.Clip->DurationSec);
 
             if (!InitializedAccumulated) {
                 SampleResolvedClip(

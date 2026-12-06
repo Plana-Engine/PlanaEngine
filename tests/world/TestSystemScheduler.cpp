@@ -8,6 +8,7 @@
 #include "TestConsoleSilence.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Types.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 

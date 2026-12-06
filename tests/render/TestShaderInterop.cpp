@@ -70,6 +70,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"InstanceFlagHasMorph", interop::InstanceFlagHasMorph},
         {"InstanceFlagAlphaBlend", interop::InstanceFlagAlphaBlend},
         {"InstanceFlagHairStencil", interop::InstanceFlagHairStencil},
+        {"InstanceFlagParticle", interop::InstanceFlagParticle},
         {"InstanceFlagOutline", interop::InstanceFlagOutline},
         {"InstanceFlagOutlineNormal", interop::InstanceFlagOutlineNormal},
         {"InstanceLodLevelShift", interop::InstanceLodLevelShift},

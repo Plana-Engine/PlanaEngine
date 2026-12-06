@@ -522,7 +522,18 @@ struct Renderer::ImplState {
         u32 SpawnCursor = 0;
         // Particle positions are stored relative to this (the emitter's origin when the range was made).
         core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
+        // Emitter origin of the last frame that spawned (a ribbon spreads the next spawns from there).
+        core::WorldPosition64 LastSpawnOrigin{0.0, 0.0, 0.0};
+        bool HasSpawned = false;
         bool Seen = false;
+    };
+    // The instances of one mesh emitter's particles in this frame's instance buffer: PerParticle (its drawn
+    // submeshes) for each of its slots in a row from First; PerParticle 0 = none (not a mesh emitter, or its mesh is
+    // not loaded yet).
+    struct ParticleMeshInstanceRange {
+        u32 First = 0;
+        u32 PerParticle = 0;
+        u32 Particles = 0;
     };
     struct ParticleGpuState {
         std::map<u64, ParticleSlotRange> Ranges;
@@ -535,6 +546,11 @@ struct Renderer::ImplState {
         rhi::BufferHandle DrawBuffer{};
         u32 DrawBindless = rhi::Device::InvalidBindlessIndex;
         rhi::ResourceState DrawBufferState = rhi::ResourceState::Undefined;
+        // Ribbon segments, one per sprite slot (made the first frame a ribbon emitter draws).
+        rhi::BufferHandle RibbonBuffer{};
+        u32 RibbonBindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState RibbonBufferState = rhi::ResourceState::Undefined;
+        u32 RibbonCapacity = 0;
         rhi::BufferHandle SortKeyBuffer{};
         u32 SortKeyBindless = rhi::Device::InvalidBindlessIndex;
         rhi::ResourceState SortKeyBufferState = rhi::ResourceState::Undefined;
@@ -553,6 +569,13 @@ struct Renderer::ImplState {
         u32 FrameSlotCount = 0;
         u32 FrameSortCount = 0;
         f32 FrameDeltaSec = 0.0f;
+        bool FrameHasRibbons = false;
+        bool FrameHasMeshes = false;
+        // This frame's mesh instances of each RenderScene::ParticleEmitters entry (AppendParticleMeshInstances).
+        std::vector<ParticleMeshInstanceRange> MeshInstances;
+        // The camera's move since the last frame (current origin relative to the previous one), for the mesh
+        // particles' previous models.
+        core::Vec3 FrameCameraMove{0.0f, 0.0f, 0.0f};
         // Draw run of each RenderScene::ParticleEmitters entry, and the slots of each run's emitters.
         std::vector<u32> EmitterRuns;
         std::vector<u32> RunSlotCounts;
@@ -945,6 +968,7 @@ struct Renderer::ImplState {
     void ReadParticleLiveCounts(u32 RingSlot);
     [[nodiscard]] bool LayOutParticleSlots();
     [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
+    [[nodiscard]] bool EnsureParticleRibbonBuffer();
     void BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot);
     // Bindless index of the emitter's texture (loaded on first use), ParticleNoTexture when it has none or the texture
     // cannot be loaded (then it draws round dots).
@@ -1041,8 +1065,12 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphViewportDepth{};
         bool HasSelectionOutline{false};
         RenderGraphBufferHandle RenderGraphGlobals{};
+        RenderGraphBufferHandle RenderGraphParticleState{};
+        RenderGraphBufferHandle RenderGraphParticleEmitters{};
         RenderGraphBufferHandle RenderGraphParticleSprites{};
         RenderGraphBufferHandle RenderGraphParticleSortPairs{};
+        // Invalid while no emitter is a ribbon.
+        RenderGraphBufferHandle RenderGraphParticleRibbons{};
         RenderGraphBufferHandle RenderGraphParticleStats{};
         RenderGraphBufferHandle RenderGraphInstances{};
         RenderGraphBufferHandle RenderGraphMaterials{};
@@ -1149,6 +1177,15 @@ struct Renderer::ImplState {
     // Pass 7e: the particle simulation, then the runs of transparent surfaces and particle sprites, back to front.
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
+    // After the scene objects' instances: a template instance (draw range, material, mesh-space bounding sphere) for
+    // every slot x drawn submesh of each mesh emitter, which the mesh particle pass fills in.
+    void AppendParticleMeshInstances(FrameState& F);
+    // After PrepareParticles: no particle passes this frame, so the mesh templates must not draw (IndexCount 0).
+    void HideIdleParticleMeshInstances(FrameState& F);
+    // Before the culling passes: imports the particle buffers, clears new slot ranges and the sort pairs, then steps
+    // the mesh emitters and writes their instances.
+    void AddParticleStepPasses(FrameState& F);
+    [[nodiscard]] ParticleSimulatePushConstants MakeParticleSimulatePush(const FrameState& F) const;
     void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     // Pass 8-8b: TAA resolve, visualization mode post settings, then Bokeh depth of field.

@@ -404,6 +404,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     for (usize ObjectIndex = 0; ObjectIndex < ActiveScene.Objects.size(); ++ObjectIndex) {
         AppendObjectInstances(F, ObjectIndex, EffectivePreviousCameraOrigin, PreparedFrustumPlanes, SubmeshSlices);
     }
+    AppendParticleMeshInstances(F);
 
     PLANA_PROFILE_SCOPE("Renderer::FinalizePbrInstances");
     const auto BackToFront = [](const TransparentDrawItem& Lhs, const TransparentDrawItem& Rhs) {
@@ -506,8 +507,6 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     u32& ActiveCascadeCount = F.ActiveCascadeCount;
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
     core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-
-    UploadInstanceBuffers(F);
 
     core::Vec4 CascadeSplits{};
     ComputeCascadedShadowMatrices(
@@ -657,6 +656,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
+    // After PrepareParticles, which decides whether the mesh particle instances get filled in this frame.
+    HideIdleParticleMeshInstances(F);
+    UploadInstanceBuffers(F);
     // Transparent surfaces and particles are drawn after the fog apply pass and fog themselves at their own depth.
     const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
