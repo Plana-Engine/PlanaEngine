@@ -134,6 +134,12 @@ class GameWorld;
 // engine systems (World::SendRequest), the tick and the physics view.
 template <typename... ReadTypes, typename... WriteTypes>
 class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
+    static_assert(
+        (!world::OwnedComponent<WriteTypes> && ...),
+        "Writes<> lists engine state one module owns (a *RuntimeComponent); read it from Reads<> and send its module "
+        "a request instead (AGENTS.md rule `write-owner`)"
+    );
+
 public:
     template <typename ComponentType>
     static constexpr bool CanWrite = (std::is_same_v<ComponentType, WriteTypes> || ...);

@@ -29,6 +29,12 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
         { ComponentType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// A component that is engine state of one module (AGENTS.md rule `write-owner`) declares `using WriteKey =
+// <Module>WriteKey;`. The owner module defines that key type only in its src/ folder, and World hands out a writable
+// component only to a caller passing the key, so code elsewhere reads it (const) and commands it with a request.
+template <typename ComponentType>
+concept OwnedComponent = requires { typename ComponentType::WriteKey; };
+
 // Contract on every World request type (World::SendRequest): a movable value struct that exposes
 // `static const core::TypeDescriptor& DescribeType()`, so agents and DevTools can send it by name.
 template <typename RequestType>
@@ -49,6 +55,9 @@ public:
     [[nodiscard]] virtual void* GetRaw(EntityId Entity) noexcept = 0;
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
+    // True for an OwnedComponent: only its owner module changes it, so name-based writes (agent patches, scene loads)
+    // refuse it.
+    [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
 
     virtual void* EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual bool ValidatePatchJson(
@@ -129,6 +138,10 @@ public:
             return nullptr;
         }
         return &DenseData[DenseIndex];
+    }
+
+    [[nodiscard]] bool HasWriteOwner() const noexcept override {
+        return OwnedComponent<ComponentType>;
     }
 
     [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override {

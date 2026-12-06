@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -1731,8 +1732,11 @@ TEST_CASE(
             Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animator.AnimationGraphProfile = "default";
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
-            auto& Motion =
-                W.AddOrReplace<anim::AnimationRuntimeComponent>(Entity, anim::MakeAnimationRuntime(&Animator));
+            auto& Motion = W.AddOrReplace<anim::AnimationRuntimeComponent>(
+                anim::AnimationWrite,
+                Entity,
+                anim::MakeAnimationRuntime(&Animator)
+            );
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);

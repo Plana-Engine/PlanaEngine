@@ -671,3 +671,29 @@ if(TYPE_SUFFIX_ERRORS)
     string(JOIN "\n" TYPE_SUFFIX_TEXT ${TYPE_SUFFIX_ERRORS})
     message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `names`):\n${TYPE_SUFFIX_TEXT}")
 endif()
+
+# AGENTS.md rule `write-owner`: every *RuntimeComponent is owned engine state (`using WriteKey = ...;`), and a
+# *WriteKey type is defined (with a body) only in its module's src/ folder, so no other code can make one.
+set(WRITE_OWNER_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "struct [A-Za-z0-9]+RuntimeComponent {" RUNTIME_COMPONENTS "${FILE_TEXT}")
+    foreach(RUNTIME_COMPONENT IN LISTS RUNTIME_COMPONENTS)
+        string(REGEX MATCH "[A-Za-z0-9]+RuntimeComponent" RUNTIME_NAME "${RUNTIME_COMPONENT}")
+        # The first member, after any comment lines.
+        if(NOT FILE_TEXT MATCHES "struct ${RUNTIME_NAME} {([ \t\r\n]*//[^\n]*)*[ \t\r\n]*using WriteKey = ")
+            list(APPEND WRITE_OWNER_ERRORS
+                "  - ${RELATIVE_FILE}: ${RUNTIME_NAME} needs `using WriteKey = <Module>WriteKey` as its first member")
+        endif()
+    endforeach()
+    if(FILE_TEXT MATCHES "struct [A-Za-z0-9]+WriteKey[ \t]*{" AND NOT RELATIVE_FILE MATCHES "^engine/[a-z_]+/src/")
+        list(APPEND WRITE_OWNER_ERRORS
+            "  - ${RELATIVE_FILE}: defines a *WriteKey, which only the owner module's src/ folder defines")
+    endif()
+endforeach()
+if(WRITE_OWNER_ERRORS)
+    string(JOIN "\n" WRITE_OWNER_TEXT ${WRITE_OWNER_ERRORS})
+    message(FATAL_ERROR
+        "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
+endif()

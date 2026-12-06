@@ -611,6 +611,48 @@ const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
             .Field("Target", &AnimationExternalDriveRequest::Target, core::FieldFlags::Default, "Driven entity")
             .Field("ClipPath", &AnimationExternalDriveRequest::ClipPath, core::FieldFlags::Default, "Clip asset path")
             .Field("TimeSec", &AnimationExternalDriveRequest::TimeSec, core::FieldFlags::Default, "Clip time")
+            .Field("Cut", &AnimationExternalDriveRequest::Cut, core::FieldFlags::Default, "The time jumped (a seek)")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationPostureRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationPostureRequest>(
+            "AnimationPostureRequest",
+            "Body posture this tick as physics decides it (ragdoll, getting up, airborne)"
+        )
+            .Field("Target", &AnimationPostureRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .EnumField("Posture", &AnimationPostureRequest::Posture, core::FieldFlags::Default, "Posture")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationMovementRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationMovementRequest>(
+            "AnimationMovementRequest",
+            "Character movement this tick in the entity's local frame"
+        )
+            .Field("Target", &AnimationMovementRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .Field(
+                "LocalMoveVelocityMps",
+                &AnimationMovementRequest::LocalMoveVelocityMps,
+                core::FieldFlags::Default,
+                "Local velocity (x right, y forward)"
+            )
+            .Field(
+                "LocomotionSpeedMps",
+                &AnimationMovementRequest::LocomotionSpeedMps,
+                core::FieldFlags::Default,
+                "Ground speed"
+            )
+            .Field(
+                "LocalMoveInput",
+                &AnimationMovementRequest::LocalMoveInput,
+                core::FieldFlags::Default,
+                "Local move input"
+            )
             .Build();
     return Description;
 }

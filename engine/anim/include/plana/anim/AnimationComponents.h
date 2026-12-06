@@ -110,6 +110,33 @@ struct AnimationExternalDriveRequest {
     world::EntityRef Target{};
     std::string ClipPath;
     f32 TimeSec = 0.0f;
+    // The time jumped (a seek): SpringBone motion restarts instead of swinging from the old pose.
+    bool Cut = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Target's body posture this tick as physics decides it (ragdoll, getting up, airborne), sent by
+// runtime.humanoid_post_physics. Grounded lets the Animator's CustomStateName and actions decide what plays. Taken by
+// anim.step; the last posture sent holds until the next one.
+struct AnimationPostureRequest {
+    world::EntityRef Target{};
+    LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Target's character movement this tick in the entity's local frame (x right, y forward), sent by
+// runtime.humanoid_post_physics from its CharacterController; blend spaces, foot locking and stride matching follow
+// it. Taken by anim.step; the last movement sent holds until the next one.
+struct AnimationMovementRequest {
+    world::EntityRef Target{};
+    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
+    f32 LocomotionSpeedMps = 0.0f;
+    // Move input turned into the local frame (length up to 1).
+    core::Vec2 LocalMoveInput{0.0f, 0.0f};
+    // The character's ground move rules (C++ only; not reflected).
+    core::GroundMoveLimits LocalMoveLimits{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
@@ -621,7 +622,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
