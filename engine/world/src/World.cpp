@@ -5,6 +5,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <span>
+#include <unordered_set>
 #include <utility>
 
 #include "plana/core/Profiler.h"
@@ -117,6 +118,61 @@ bool World::DestroyEntity(EntityId Entity) {
     if (!IsAlive(Entity)) {
         return false;
     }
+    std::vector<EntityId> Subtree{Entity};
+    AppendDescendants(Subtree);
+    for (const EntityId Member : Subtree) {
+        // A destroy hook may already have removed a later member.
+        if (IsAlive(Member)) {
+            DestroySingleEntity(Member);
+        }
+    }
+    return true;
+}
+
+std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {
+    if (!IsAlive(Entity)) {
+        return {};
+    }
+    std::vector<EntityId> Subtree{Entity};
+    AppendDescendants(Subtree);
+    return Subtree;
+}
+
+void World::AppendDescendants(std::vector<EntityId>& Entities) const {
+    const auto* TransformPool = FindPool<TransformComponent>();
+    if (TransformPool == nullptr || Entities.empty()) {
+        return;
+    }
+    std::unordered_set<core::Uuid, core::UuidHasher> Included;
+    Included.reserve(Entities.size());
+    for (const EntityId Entity : Entities) {
+        Included.insert(GetUuid(Entity));
+    }
+    const std::span<const EntityId> DenseEntities = TransformPool->GetDenseEntities();
+    const std::span<const TransformComponent> DenseTransforms = TransformPool->GetDenseComponents();
+    // One scan per hierarchy level; a cycle ends because an included entity is never added again.
+    std::vector<EntityId> Level;
+    while (true) {
+        Level.clear();
+        for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
+            const core::Uuid& ParentUuid = DenseTransforms[Index].ParentUuid;
+            if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
+                !Included.contains(GetUuid(DenseEntities[Index]))) {
+                Level.push_back(DenseEntities[Index]);
+            }
+        }
+        if (Level.empty()) {
+            return;
+        }
+        std::ranges::sort(Level);
+        for (const EntityId Child : Level) {
+            Included.insert(GetUuid(Child));
+            Entities.push_back(Child);
+        }
+    }
+}
+
+void World::DestroySingleEntity(EntityId Entity) {
     if (AccessRecorder != nullptr) {
         AccessRecorder->RecordStructuralChange();
     }
@@ -145,7 +201,6 @@ bool World::DestroyEntity(EntityId Entity) {
 
     FreeIndices.push_back(Entity.Index);
     --AliveCount;
-    return true;
 }
 
 void World::Clear() {
@@ -182,6 +237,9 @@ void World::Clear() {
 
     UuidToEntity.clear();
     PendingDestroys.clear();
+    for (auto& [Type, Queue] : RequestQueues) {
+        Queue->Clear();
+    }
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;
@@ -288,8 +346,15 @@ void World::FlushCommands() {
         std::ranges::sort(Batch);
         const auto UniqueSubrange = std::ranges::unique(Batch);
         Batch.erase(UniqueSubrange.begin(), UniqueSubrange.end());
+        std::erase_if(Batch, [this](EntityId Entity) {
+            return !IsAlive(Entity);
+        });
+        // One descendant scan for the whole batch, so many queued destroys stay cheap.
+        AppendDescendants(Batch);
         for (const EntityId Entity : Batch) {
-            (void)DestroyEntity(Entity);
+            if (IsAlive(Entity)) {
+                DestroySingleEntity(Entity);
+            }
         }
     }
 }

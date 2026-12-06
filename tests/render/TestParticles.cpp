@@ -18,7 +18,6 @@
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/GameModule.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ParticleSlots.h"
@@ -359,7 +358,9 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
 
     // Played: the burst at Play restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec.
     // The instance ends once the last particles' lifetime has passed.
-    gameplay::GameParticles(Simulation).Play(TestEffectPath, core::WorldPosition64{}, core::Vec3{0.0f, 1.0f, 0.0f});
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+    );
     StepFrames(Simulation, SimWorld, 3, 0.25f);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetPlayedInstances().front().GetSpawnedTotal() == 10u);
@@ -380,11 +381,14 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
     Effect["emitters"][0]["init"].push_back({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
     LoadEffect(Simulation, Effect);
 
-    gameplay::GameParticles Particles(Simulation);
-    const std::vector<world::ParticleParameterOverride> Red = {
-        {.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}},
-    };
-    Particles.Play(TestEffectPath, core::WorldPosition64{10.0, 2.0, -3.0}, core::Vec3{2.0f, 0.0f, 0.0f}, Red);
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{
+            .EffectPath = TestEffectPath,
+            .Position = core::WorldPosition64{10.0, 2.0, -3.0},
+            .Direction = core::Vec3{2.0f, 0.0f, 0.0f},
+            .Parameters = {{.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}}},
+        }
+    );
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     const world::ParticleEffectInstance& Played = Simulation.GetPlayedInstances().front();
@@ -398,8 +402,8 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
 
     // A missing file and a burst of an unknown entity are dropped; the played effect goes once its particles' lifetime
     // (0.5 s) has passed.
-    Particles.Play("engine://particles/missing.particle.json", core::WorldPosition64{}, core::Vec3{});
-    Particles.Burst(world::EntityRef{.Id = core::Uuid{7u, 7u}});
+    SimWorld.SendRequest(world::ParticlePlayRequest{.EffectPath = "engine://particles/missing.particle.json"});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetEffects().Inspect().size() == 2u);
@@ -417,7 +421,9 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[pa
             nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    gameplay::GameParticles(Simulation).Play(TestEffectPath, core::WorldPosition64{}, core::Vec3{0.0f, 1.0f, 0.0f});
+    SimWorld.SendRequest(
+        world::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+    );
     StepFrames(Simulation, SimWorld, 20);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
     CHECK(Simulation.GetPlayedInstances().front().GetSpawnedTotal() >= 19u);
@@ -437,11 +443,10 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particle
     Effect["emitters"][0]["max_particles"] = 20;
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
-    const core::Uuid Id = SimWorld.GetUuid(Entity);
 
     // Two bursts in one tick start together on the next frame (the renderer keeps the newest max_particles).
-    Simulation.RequestBurst(Id);
-    Simulation.RequestBurst(Id);
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Simulation.GetEntityInstances().size() == 1u);
     CHECK(Simulation.GetEntityInstances().begin()->second.States[0].FrameSpawnCount == 24u);
@@ -449,7 +454,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[particle
     const u32 FirstSeed = world::MakeParticleSpawnSeed(Simulation.GetEntityInstances().begin()->second.States[0]);
 
     // A paused frame (no game time) starts nothing and keeps the burst for the next frame with time.
-    Simulation.RequestBurst(Id);
+    SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = SimWorld.MakeRef(Entity)});
     StepFrames(Simulation, SimWorld, 1, 0.0f);
     CHECK(Simulation.GetEntityInstances().begin()->second.States[0].FrameSpawnCount == 0u);
     CHECK(Simulation.GetEntityInstances().begin()->second.PendingBursts == 1u);
