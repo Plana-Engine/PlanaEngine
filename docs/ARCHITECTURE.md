@@ -320,7 +320,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/default_sandbox.scene.json
 ```
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
-Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they skip. All flags: `plana.exe --help`.
+Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they fail and save the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines, so a golden can also be taken from a Lavapipe run (the sample game goldens, `tests/games/TestSampleGoldens.cpp`). All flags: `plana.exe --help`.
 
 선택 사항: `git config core.hooksPath .githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 

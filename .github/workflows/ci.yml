@@ -605,6 +605,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # A golden test whose PNG is missing saves its frame as missing_golden_<name>.png (tests/support/TestGpu.h
+      # CaptureGoldenIfMissing). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
+      # cannot download artifacts can commit the Lavapipe frame as the new golden.
+      - name: Print missing goldens
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' }}
+        run: |
+          shopt -s nullglob
+          for frame in scratch/test-images/missing_golden_*.png; do
+            name=$(basename "$frame")
+            name=${name#missing_golden_}
+            echo "::group::base64 $name"
+            base64 -w 60000 "$frame" | sed "s/^/GOLDEN64 $name /"
+            echo "::endgroup::"
+          done
+
       # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
       # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines
       # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
