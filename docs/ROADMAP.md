@@ -66,7 +66,7 @@ flowchart TB
 ---
 
 ## 완료된 마일스톤 (M0~M8, Stage 1)
-아래는 완료 기록의 요약입니다. 각 기능의 설계와 현재 동작은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절이 기준이고, 자세한 경과는 git 기록에 있습니다.
+아래는 완료 기록의 요약입니다. 각 모듈의 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절, 현재 동작은 코드가 기준이고, 자세한 경과는 git 기록에 있습니다.
 
 ### M0: Foundation & AI-First Harness (완료)
 - C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPosition64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 `plana --headless`, `AGENTS.md`와 GitHub Actions CI.
@@ -119,7 +119,7 @@ flowchart TB
   - **Visualization mode**: 언리얼 뷰포트 뷰 모드처럼 라이팅만·와이어프레임·LOD·라이트 복잡도 등 21개 모드를 사람(DevTools `View` 메뉴·`Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`)가 함께 씁니다. 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨 표시는 후보입니다. 설계는 ARCHITECTURE 3.2 "Visualization mode".
   - **오프라인 영상 출력**: `plana --write-movie <DIR>`가 결정적 클럭으로 프레임마다 PNG와 정확히 맞는 소리(`audio.wav`)를 저장하고 `scripts/encode_movie.py`가 MP4로 묶습니다(Godot Movie Maker 방식). 화면 녹화와 달리 프레임이 빠지지 않고 GPU 없는 CI에서도 확인 영상을 만듭니다. 설계는 ARCHITECTURE 3.6 "오프라인 영상 출력".
   - **AI 직접 플레이 경로**: 게임 규칙 상태 보기(`IGameModule::Inspect()`), `sim.step`의 액션 이름 입력과 `observe`. 설계는 ARCHITECTURE 3.6 "AI 직접 플레이 경로".
-  - 설계는 ARCHITECTURE 3.6 "플레이 중 고치기 도구". 더 필요한 장치는 실사용 점검에서 정합니다.
+  - 설계는 ARCHITECTURE 3.6 "DevTools AI 채팅". 더 필요한 장치는 실사용 점검에서 정합니다.
 - **후보 — 착수 시 재검토: 엔진 내장 실시간 녹화 (`plana::agent`, `plana::render`, `plana::audio`)**: 지금은 `scripts/record_realtime.ps1`이 ffmpeg 화면 캡처 + WASAPI 루프백으로 녹화하고 엔진 끊김과 녹화기 드롭을 구분합니다(Windows 전용, 외부 ffmpeg 필요). 원격 확인 요청이 계속 잦으면 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 `record.start`/`record.stop` 명령으로 옮깁니다.
 - **Fast Restart·씬 재시작·틱 되감기 (`plana::runtime`, `plana::gameplay`)**: 애니메이션 작업 뒤에 착수합니다. 지금의 재빌드 후 재시작을 멈춘 자리에서 이어 하기로 넓힙니다.
   - **Fast Restart: C++ 재빌드 후 이어 플레이**: 기획자가 샌드박스에서 플레이하다 없는 기능을 만나면 AI 에이전트에게 C++로 구현시키고, 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다. 엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원합니다. 재빌드 없이 지금 씬을 처음 상태로 되돌리는 **씬 재시작**은 Fast Restart가 아니라 아래 틱 스냅샷의 0틱 복원입니다. 저장 형식 원칙은 ARCHITECTURE Fast Restart 항목을 따릅니다.
@@ -145,10 +145,10 @@ flowchart TB
 ---
 
 ## M10: Locomotion Animation (표준 휴머노이드 로코모션 품질)
-**목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다. 세부 구조는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
+**목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다. 경계는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
 
 - **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0, O3DE MotionMatching Gem 샘플 Apache-2.0 OR MIT). LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
-- **1단계 클립 데이터**: 대기·좌우·뒤로·뒤로 돌기는 100STYLE 캡처(`scripts/retarget_humanoid_clips.py`), 앞으로 걷기·달리기는 실제 사람의 보행 수치로 만든 클립(`scripts/author_gait_clips.py`), 점프는 핵심 자세 클립(`scripts/author_jump_clips.py`)이고, 기본 속도는 걷기 1.6 m/s, 질주 4.0 m/s입니다. 클립별 출처는 ARCHITECTURE "표준 휴머노이드".
+- **1단계 클립 데이터**: 대기·좌우·뒤로·뒤로 돌기는 100STYLE 캡처(`scripts/retarget_humanoid_clips.py`), 앞으로 걷기·달리기는 실제 사람의 보행 수치로 만든 클립(`scripts/author_gait_clips.py`), 점프는 핵심 자세 클립(`scripts/author_jump_clips.py`)이고, 기본 속도는 걷기 1.6 m/s, 질주 4.0 m/s입니다. 클립별 출처는 `scripts/humanoid_clip_sources.json`과 `content/models/mpfb2_human/LICENSE.txt`.
 - **2단계 보정**: 관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충.
 - **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생. `motion_matching_o3de` 프로필은 O3DE 샘플 17개 테이크와 반전 사본을 쓰고, 캐릭터 튜닝 `motion_matching_o3de` 프로필(걷기 1.25 m/s, 질주 2.2 m/s, 몸을 먼저 돌린 뒤 가속)과 함께 씁니다.
 - **플레이어 기본 방식 (확정)**: 블렌드 공간(`default` 프로필)이고, 모션 매칭(`motion_matching` 프로필)은 실험용으로 둡니다.
@@ -245,12 +245,18 @@ flowchart TB
 - **핵심 산출물**
   - **게임 서비스 (`plana::gameplay`, `IGameModule` 경계는 선제 도입 완료)**: 장르 중립 이벤트 버스, VFS 쓰기 마운트 기반 세이브 슬롯 경로 규약. 게임 타이틀 세이브/로드는 M9 `IGameModule::SaveState()`/`LoadState()` 훅을 씁니다(런타임 상태까지 담는 범용 직렬화·델타 저장·스키마 버전 관리는 M19).
   - **적 NPC AI 기초 (`plana::ai`)**: 한 장소 규모의 정적 NavMesh 경로 탐색, 시야 감지, 데이터로 정의하는 행동(순찰·추적·공격·후퇴 등). 피해·체력·공격 판정 같은 전투 규칙은 `games/<title>/`의 `IGameModule` 시스템에 둡니다. `ai.*` 스케줄된 시스템(AGENTS.md 규칙 `scheduled-systems`)으로 고정 틱 결정적으로 실행하고 NPC 상태를 `Inspect()`로 노출합니다.
+  - **게임의 애니메이션 접근 (확정)** (`plana::anim`, Stage 3에서 게임이 공격·피격 같은 애니메이션을 고르기 전): `plana::gameplay`가 `plana::physics`처럼 `plana::anim`을 `PUBLIC`으로 링크합니다. `Animator`에서 엔진이 쓰는 값(재생 위치, 이동 상태, 이동 속도, 타임라인 값)은 ARCHITECTURE 3.3 "컴포넌트 분리 기준"에 따라 `AnimationRuntimeComponent`로 옮기고, 게임이 쓰는 값(원하는 상태, 그래프 파라미터)만 `Animator`에 남깁니다. 공격 같은 일회성 동작은 3.5 "게임 → 엔진 명령"의 요청으로 보내고, 게임이 고른 상태와 엔진 상태(점프·래그돌 등)가 부딪힐 때의 우선순위는 애니메이션 그래프가 정합니다. 씬 키가 바뀌므로 `scripts/migrate_scenes.py`에 단계를 더합니다.
+  - **요청 기반 (확정, 애니메이션 접근 다음)**: 요청 타입을 이름으로 찾을 수 있게 등록하고, 에이전트·DevTools가 이름으로 요청을 보내는 명령을 둡니다. 틱이 끝날 때 남은 요청은 버리고 로그를 남겨, 늦게 보낸 요청이 다음 틱으로 넘어가지 않게 합니다.
+  - **게임 시스템 인자 (확정)**: 게임 시스템은 쓰는 것(컴포넌트 읽기·쓰기, 요청, 엔티티 명령, 리소스)을 함수 인자 타입으로 받고, `GameModuleContext`의 월드 전체 접근(`ActiveWorld`)을 없앱니다. 엔진 시스템은 `Reads`/`Writes` 선언과 접근 기록 검사를 유지하되 문자열 대신 타입 목록으로 적습니다.
+  - **물리·타임라인 명령 정리 (확정)**: `JumpRequested`·`TriggerRequested` 같은 필드, `GamePhysics`의 명령(충격량, 속도 설정, 순간 이동), 타임라인 `SeekRequestSec`을 요청으로 바꾸고 조회(레이캐스트, 충돌 결과)만 함수로 남깁니다. 기준은 "상태는 컴포넌트 필드, 명령은 요청, 조회는 함수"이며, 카메라 `CutSerial`처럼 상태인 값은 필드로 둡니다.
+  - **쓰기 주인 검사 (확정, 물리·타임라인 명령 정리 다음)**: 컴포넌트마다 쓰는 주인 모듈을 정하고, 주인이 아닌 모듈의 소스가 그 컴포넌트를 쓰기용으로 꺼내면 clang-tidy 검사가 실패합니다. 물리 결과를 애니메이션에 넘기는 `plana::runtime` 연결 코드는 그 전에 예외로 둘지 한 모듈로 옮길지 정합니다.
 - **후보 — 착수 시 재검토** (근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md), [GAME_ENGINE_DESIGN_COMPARISON.md](research/GAME_ENGINE_DESIGN_COMPARISON.md))
   - **게임 흐름 상태**: 게임 모듈이 상태 열거형 하나(예: 메뉴·플레이·게임 오버)를 선언하고, 게임 시스템은 "이 상태에서만 실행"을, 엔티티는 "이 상태를 벗어나면 삭제" 표시를 가질 수 있습니다. 상태 진입·종료 훅이 있고, 상태는 고정 틱에서만 바뀌며 `Inspect()`·세이브·Fast Restart에 들어갑니다. 에이전트는 `game.set_state`로 바로 옮깁니다(Bevy `States`·`DespawnOnExit`와 같은 구조).
   - **이벤트 버스 방식**: 고정 틱 시스템이 메시지를 쓰고, 같은 틱의 뒤 시스템들이 순서대로 읽으며, 틱이 끝나면 비우는 버퍼형 한 가지만 둡니다. 쓰는 즉시 다른 코드를 부르는 옵저버형은 두지 않습니다. 에이전트가 쌓인 메시지를 읽고 넣을 수 있습니다(Bevy BRP `world.write_message`).
   - **AI 구현 선택**: NavMesh는 Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결(셀 단위 타일·스트리밍은 M18). 감지는 시야각·거리 + 레이캐스트 차단(소리 감지는 필요해지면 M15 사운드 이벤트와 연결). 행동은 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`).
   - **조종 관계 통일** (적 NPC가 `CharacterControllerComponent`를 함께 쓰기 전에 판단): 지금 "누가 무엇을 조종하는가"는 `CharacterControllerComponent::PlayerControlled`, 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`, 이름 fallback은 제거됨)에 흩어져 있습니다. 컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안. 컴포넌트 구조가 바뀌므로 채택 시점에 확정하고 기존 씬은 마이그레이션 스크립트로 변환.
   - **GPU 스킨 캐시 (`plana::render`, 적 여러 명이 한 화면에 나오기 전에 측정 후 판단)**: 지금은 정점 셰이더가 포워드·외곽선·깊이 프리패스·그림자 캐스케이드마다 스키닝과 모프를 다시 계산합니다. 패스별 GPU 타임스탬프로 정점 비용을 재고, 크면 컴퓨트로 프레임에 한 번 변형한 버퍼(이전 프레임 결과 포함)를 모든 패스가 읽게 합니다(UE GPU Skin Cache, Godot 4 컴퓨트 스켈레톤).
+  - **월드 데이터와 로직 분리**: `plana::world`의 파티클 방출 계산(`ParticleSimulation`)을 `plana::runtime` 쪽으로 옮겨 `plana::world`에는 데이터만 남길지 판단합니다.
   - **자동 검증**: 세이브 슬롯 왕복 테스트, NPC 상태·경로 `Inspect()` 어설션.
 - **완료 조건 (Exit Criteria)**
   - 세이브 슬롯 저장 → 재시작 → 로드 후 타이틀 상태·현재 씬이 그대로 복원되는 회귀 테스트 통과
@@ -344,7 +350,7 @@ flowchart TB
   - **Thin Normal/Roughness Prepass**: M6 `DepthStencilPrepass`에 Thin Normal/Roughness 타깃 1장을 추가하고 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환(SSR·림라이트 공통 입력)
   - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개의 원거리 확장, 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR, Thin Prepass 입력) 기초(선언적 `.environment.json` `Tuning` + `Hot Reload`)
   - **TOD 연동 캐릭터 라이팅**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동)
-  - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(ARCHITECTURE "반사·라이트 프로브 규약"). M17에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
+  - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(`ReflectionProbeComponent`). M17에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
 - **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산은 이미 있습니다(ARCHITECTURE 3.2). M17은 이것들을 시간대·도시 규모에 맞춥니다.
 - **후보 — 착수 시 재검토: 배경·소품 PBR 품질**: 캐릭터는 Toon 셰이더를 그대로 두고, 건물·바닥·금속 같은 배경과 소품만 PBR 품질을 올립니다(원신·명조식 NPR 캐릭터 + PBR 배경 조합). 기본 PBR(Metallic-Roughness, Cook-Torrance GGX, Split-Sum IBL, AO 기반 스페큘러 차폐)은 M3에 이미 있지만, 주변 반사가 씬 전체에 하나뿐인 하늘 큐브맵이라 실내·골목에서는 금속과 매끈한 바닥이 제 질감을 내지 못합니다. 그래서 반사·라이트 프로브가 들어간 뒤에 착수하며, 후보는 다음과 같습니다.
   - 다중 산란 에너지 보정(거친 금속이 어두워지는 문제)

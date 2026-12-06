@@ -516,7 +516,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 
 // Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
 // landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
-// The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
+// The full per-character order is EvaluateWorkItemOnWorker (PoseEvaluation.cpp).
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;

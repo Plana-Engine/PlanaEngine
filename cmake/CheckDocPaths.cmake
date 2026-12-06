@@ -15,7 +15,6 @@ set(ALLOWED_MISSING_PREFIXES
     "content/cooked"  # cooker output, created by the build
 )
 set(ALLOWED_MISSING_PATHS
-    "engine/x"  # ARCHITECTURE.md example of a path without its engine:// prefix
     "tools/list"  # MCP method name, not a file
     "games/mini_city"  # planned open-world game (ROADMAP)
     "content/ui"  # planned UI content folder (RUNTIME_UI_ARCHITECTURE_RESEARCH.md proposal)
