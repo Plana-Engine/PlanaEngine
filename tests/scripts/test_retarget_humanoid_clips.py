@@ -268,6 +268,42 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(take.names[mapping["neck"]], "Neck")
         self.assertEqual(take.names[mapping["head"]], "Head")
 
+    def test_match_torso_lean_keeps_the_head_over_the_hips(self) -> None:
+        # A straight spine and a short neck base kinked back (the O3DE rig): calibrated per segment, the kink steers
+        # the mannequin's long upper-back segment and the whole torso leans back of the source.
+        skeleton = [
+            (name, "Chest3" if parent == "Chest2" else parent, offset)
+            for name, parent, offset in SKELETON
+            if name not in ("Neck", "Head")
+        ] + [
+            ("Chest3", "Chest2", (0.0, 6.0, 0.0)),
+            ("Neck", "Chest3", (-3.0, 10.0, 0.0)),  # back is -X: the take walks along +X
+            ("Head", "Neck", (0.0, 12.0, 0.0)),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path, skeleton)
+            take = retarget.read_bvh(path, 60.0)
+        rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+        mapping = retarget.map_humanoid(take, rest_positions)
+        self.assertEqual(take.names[mapping["upperChest"]], "Chest3")
+        chord = retarget.v_sub(rest_positions[mapping["head"]], rest_positions[mapping["hips"]])
+        # The basis turns forward (+X) to +Z and left (-Z) to +X.
+        source = retarget.v_normalize([-chord[2], chord[1], chord[0]])
+
+        def lean_off_source_deg(motion: retarget.HumanoidMotion) -> float:
+            mannequin = retarget.v_normalize(retarget.torso_chord(motion.deltas[0], self.mannequin))
+            return math.degrees(math.acos(min(1.0, retarget.v_dot(mannequin, source))))
+
+        plain = retarget.retarget(take, self.mannequin)
+        matched = retarget.retarget(take, self.mannequin, match_lean=True)
+        self.assertGreater(lean_off_source_deg(plain), 5.0)
+        self.assertLess(lean_off_source_deg(matched), 0.5)
+        # Only the torso swings: pelvis and legs keep their rotations.
+        for bone in ("hips", "leftUpperLeg", "rightLowerLeg", "leftFoot"):
+            for a, b in zip(plain.deltas[30][bone], matched.deltas[30][bone], strict=True):
+                self.assertAlmostEqual(a, b, places=6)
+
     def test_hips_offset_lowers_the_take(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "walk.bvh"

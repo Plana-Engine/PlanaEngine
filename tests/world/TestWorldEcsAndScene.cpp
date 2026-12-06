@@ -73,6 +73,58 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(Moved0->Position.X == Catch::Approx(0.5));
 }
 
+TEST_CASE("EachDeterministic on a const World visits the same entities and locks iteration", "[world][ecs]") {
+    plana::world::World MutableWorld(0x3333ULL);
+    std::vector<plana::world::EntityId> WithBoth;
+    for (plana::u32 Index = 0; Index < 6; ++Index) {
+        const auto Entity = MutableWorld.CreateEntity("Entity_" + std::to_string(Index));
+        MutableWorld.AddOrReplace<plana::world::TransformComponent>(Entity).Position =
+            plana::core::WorldPosition64{static_cast<double>(Index), 0.0, 0.0};
+        if ((Index % 3u) != 1u) {
+            MutableWorld.AddOrReplace<plana::world::KinematicMotionComponent>(Entity).LinearVelocity =
+                plana::core::Vec3{static_cast<float>(Index), 0.0f, 0.0f};
+            WithBoth.push_back(Entity);
+        }
+    }
+
+    std::vector<plana::world::EntityId> MutableVisits;
+    MutableWorld.EachDeterministic<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+        [&](plana::world::EntityId Entity,
+            plana::world::TransformComponent& /*Transform*/,
+            plana::world::KinematicMotionComponent& /*Motion*/) {
+            MutableVisits.push_back(Entity);
+        }
+    );
+
+    const plana::world::World& ReadOnlyWorld = MutableWorld;
+    std::vector<plana::world::EntityId> ReadOnlyVisits;
+    ReadOnlyWorld.EachDeterministic<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+        [&](plana::world::EntityId Entity,
+            const plana::world::TransformComponent& Transform,
+            const plana::world::KinematicMotionComponent& Motion) {
+            CHECK(ReadOnlyWorld.IsIterating());
+            CHECK(Transform.Position.X == Catch::Approx(static_cast<double>(Motion.LinearVelocity.x)));
+            ReadOnlyVisits.push_back(Entity);
+        }
+    );
+
+    CHECK_FALSE(ReadOnlyWorld.IsIterating());
+    CHECK(ReadOnlyVisits == WithBoth);
+    CHECK(ReadOnlyVisits == MutableVisits);
+
+    // A component type this world never registered has no pool: nothing is visited.
+    REQUIRE(ReadOnlyWorld.FindPool<plana::physics::RagdollComponent>() == nullptr);
+    plana::u32 VisitsWithoutPool = 0;
+    ReadOnlyWorld.EachDeterministic<plana::world::TransformComponent, plana::physics::RagdollComponent>(
+        [&](plana::world::EntityId /*Entity*/,
+            const plana::world::TransformComponent& /*Transform*/,
+            const plana::physics::RagdollComponent& /*Ragdoll*/) {
+            ++VisitsWithoutPool;
+        }
+    );
+    CHECK(VisitsWithoutPool == 0u);
+}
+
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

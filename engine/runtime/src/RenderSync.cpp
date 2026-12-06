@@ -132,9 +132,10 @@ render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasingMode Mode
     return render::AntiAliasingMode::Fxaa;
 }
 
-// What the render extraction stages below read and fill (Runtime::Impl itself is private to Runtime).
+// What the render extraction stages below read and fill (Runtime::Impl itself is private to Runtime). Extraction
+// only reads the world; its debug-draw buffer is the one part it writes, so AppendDebugLines gets a mutable World.
 struct RenderExtractContext {
-    world::World& ActiveWorld;
+    const world::World& ActiveWorld;
     asset::AssetManager& Assets;
     anim::AnimationSystem& Animation;
     const world::EngineTuningParams& EngineParams;
@@ -781,6 +782,7 @@ void ExtractSkeletalMeshes(
 // Physics / skeleton / origin-axes debug draw plus the world's queued debug lines, as camera-relative segments.
 void AppendDebugLines(
     RenderExtractContext& Context,
+    world::World& DebugDrawWorld,
     physics::PhysicsWorld& Physics,
     const RenderExtractOptions& Options
 ) {
@@ -794,16 +796,12 @@ void AppendDebugLines(
         PhysicsDebug.DrawContacts = EngineParams.DrawPhysicsContacts;
         PhysicsDebug.DrawVelocities = EngineParams.DrawPhysicsVelocities;
         PhysicsDebug.DrawConstraints = EngineParams.DrawPhysicsConstraints;
-        Physics.EmitDebugDraw(
-            Context.ActiveWorld,
-            Context.ActiveWorld.GetDebugDraw(),
-            Scene.Camera.WorldOrigin,
-            PhysicsDebug
-        );
+        Physics
+            .EmitDebugDraw(Context.ActiveWorld, DebugDrawWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysicsDebug);
     }
 
     if (EngineParams.DrawHumanoidSkeleton) {
-        EmitHumanoidSkeletonDebugDraw(Context.ActiveWorld, Context.Animation, Context.Assets);
+        EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Animation, Context.Assets);
     }
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
@@ -821,7 +819,7 @@ void AppendDebugLines(
         }
     }
 
-    const auto RawDebugLines = Context.ActiveWorld.GetDebugDraw().GetLines();
+    const auto RawDebugLines = DebugDrawWorld.GetDebugDraw().GetLines();
     Scene.DebugLines.reserve(Scene.DebugLines.size() + RawDebugLines.size());
     for (const world::DebugLineCommand& Command : RawDebugLines) {
         Scene.DebugLines.push_back(
@@ -835,7 +833,7 @@ void AppendDebugLines(
     }
 
     if (Options.AgeDebugPrimitives) {
-        Context.ActiveWorld.GetDebugDraw().EndFrame();
+        DebugDrawWorld.GetDebugDraw().EndFrame();
     }
 }
 
@@ -886,7 +884,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
     f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
-    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
+    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::CameraComponent& Camera) {
@@ -934,7 +932,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     std::string ToonProfileName;
     std::string PostProcessProfileName;
     std::string FogProfileName;
-    Self->ActiveWorld.EachDeterministic<world::EnvironmentComponent>(
+    Context.ActiveWorld.EachDeterministic<world::EnvironmentComponent>(
         [&](world::EntityId /*Entity*/, const world::EnvironmentComponent& Environment) {
             if (!FoundEnvironment) {
                 ToonProfileName = Environment.ToonProfile;
@@ -971,7 +969,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         Motion.Commit();
     }
 
-    AppendDebugLines(Context, Self->Physics, Options);
+    AppendDebugLines(Context, Self->ActiveWorld, Self->Physics, Options);
     return Scene;
 }
 
