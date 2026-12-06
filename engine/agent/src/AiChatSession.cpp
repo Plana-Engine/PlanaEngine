@@ -25,10 +25,10 @@ constexpr std::size_t MaxDetailCharacters = 600;
 // Agents log to stderr; the last lines are shown only when the agent exits.
 constexpr std::size_t MaxStderrLines = 12;
 // ACP version this client speaks.
-constexpr int AcpProtocolVersion = 1;
+constexpr i32 AcpProtocolVersion = 1;
 // JSON-RPC error codes: the agent needs a login (ACP auth_required) / the method is not offered by this client.
-constexpr int AuthRequiredErrorCode = -32000;
-constexpr int MethodNotFoundErrorCode = -32601;
+constexpr i32 AuthRequiredErrorCode = -32000;
+constexpr i32 MethodNotFoundErrorCode = -32601;
 // Put before every line the chat adds to a message, so a replayed conversation can hide them again.
 constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
 
@@ -38,7 +38,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
         return Text;
     }
     std::size_t Cut = MaxCharacters;
-    while (Cut > 0 && (static_cast<unsigned char>(Text[Cut]) & 0xC0u) == 0x80u) {
+    while (Cut > 0 && (static_cast<u8>(Text[Cut]) & 0xC0u) == 0x80u) {
         --Cut;
     }
     Text.resize(Cut);
@@ -516,7 +516,7 @@ struct AiChatSession::ImplState {
         const bool Failed = Message.contains("error");
         const nlohmann::json Error = Message.value("error", nlohmann::json::object());
         const std::string ErrorText = StringField(Error, "message");
-        const int ErrorCode = Error.value("code", 0);
+        const i32 ErrorCode = Error.value("code", 0);
         const nlohmann::json Result = Message.value("result", nlohmann::json::object());
         switch (Request.Kind) {
             case PendingKind::Initialize:
@@ -565,7 +565,7 @@ struct AiChatSession::ImplState {
 
     void ApplyNewSessionResponse(
         bool Failed,
-        int ErrorCode,
+        i32 ErrorCode,
         const std::string& ErrorText,
         const nlohmann::json& Result
     ) {
@@ -892,7 +892,7 @@ u32 AiChatSession::Poll() {
             }
         }
     }
-    if (const std::optional<int> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
+    if (const std::optional<i32> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
         for (const std::string& Line : Impl->Process.TakeOutputLines()) {
             ApplyOutputLine(Line);
             ++Handled;

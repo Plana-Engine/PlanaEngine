@@ -337,8 +337,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
 
     f32 ThighDiff = 0.0f;
-    for (int Column = 0; Column < 4; ++Column) {
-        for (int Row = 0; Row < 4; ++Row) {
+    for (plana::i32 Column = 0; Column < 4; ++Column) {
+        for (plana::i32 Row = 0; Row < 4; ++Row) {
             ThighDiff += std::abs(RunThighMatrix[Column][Row] - IdleThighMatrix[Column][Row]);
         }
     }
@@ -347,7 +347,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     // Transition into CustomState ("SitDriving" via OverrideClipPath) and step until the transition has faded.
     Animator.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
     Animator.LocomotionState = anim::LocomotionAnimationState::CustomState;
-    for (int StepIndex = 0; StepIndex < 15; ++StepIndex) {
+    for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
     const auto DrivePalette = AnimationSystem.FindSkinningPalette(Player);

@@ -47,7 +47,7 @@ constexpr f64 TickSec = 1.0 / 60.0;
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
 constexpr f64 ContactPlanarMps = 2.5;
-constexpr int MinContactTicks = 3;
+constexpr i32 MinContactTicks = 3;
 // A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
 constexpr f64 MinKneeBendM = 0.02;
 // A foot shorter than this seen from above (pointing at the ground) has no direction worth measuring.
@@ -294,7 +294,7 @@ public:
 private:
     struct ContactSpan {
         bool Active = false;
-        int Ticks = 0;
+        i32 Ticks = 0;
         f64 SlideM = 0.0;
     };
 
@@ -409,7 +409,7 @@ private:
 
     RestHeights Rest;
     ScenarioOptions Options;
-    int Ticks = 0;
+    i32 Ticks = 0;
     std::array<ContactSpan, 2> Contacts{};
     std::array<LegPoints, 2> PreviousLegs{};
     std::vector<f64> StepSlidesM;
@@ -418,13 +418,13 @@ private:
     std::array<std::array<glm::dvec3, 6>, 4> History{};
     f64 JerkSquaredSum = 0.0;
     f64 MaxJerk = 0.0;
-    int JerkSamples = 0;
+    i32 JerkSamples = 0;
     f64 MaxKneeOffToeDeg = 0.0;
     f64 MaxToeOutDeg = 0.0;
     std::array<f64, 2> ToeOutSumDeg{};
     std::array<f64, 2> HeightSumM{};
     std::array<f64, 2> PalmSumDeg{};
-    int PalmTicks = 0;
+    i32 PalmTicks = 0;
 };
 
 // Drives the sample through one scenario and keeps every tick's body.
@@ -443,7 +443,7 @@ public:
     // Holds the stick; returns the index of the first body recorded under this input.
     usize Hold(const StickHold& Input) {
         const usize First = Bodies.size();
-        for (int Tick = 0; Tick < Input.Ticks; ++Tick) {
+        for (i32 Tick = 0; Tick < Input.Ticks; ++Tick) {
             Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
             Bodies.push_back(ReadBody(Session));
         }
@@ -451,8 +451,8 @@ public:
     }
 
     // Holds the stick until the player reaches TargetZM (going +Z when Increasing, else -Z), at most MaxTicks.
-    void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, int MaxTicks) {
-        for (int Tick = 0; Tick < MaxTicks; ++Tick) {
+    void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, i32 MaxTicks) {
+        for (i32 Tick = 0; Tick < MaxTicks; ++Tick) {
             const f64 ZM = Session.PlayerTransform().Position.Z;
             if (Increasing ? ZM >= TargetZM : ZM <= TargetZM) {
                 return;

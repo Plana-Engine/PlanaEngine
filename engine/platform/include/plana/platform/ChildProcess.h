@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Types.h"
 #include "plana/platform/Process.h"
 
 namespace plana::platform {
@@ -45,7 +46,7 @@ public:
 
     [[nodiscard]] bool IsRunning();
     // Exit code once the child has exited and both output pipes are drained; nullopt while it runs.
-    [[nodiscard]] std::optional<int> GetExitCode();
+    [[nodiscard]] std::optional<i32> GetExitCode();
 
     // Kills the child (if running), joins the reader threads and releases every handle.
     void Terminate();

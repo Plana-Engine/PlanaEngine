@@ -24,9 +24,9 @@ namespace {
 
 // Holds "forward" and presses jump on every other tick, so a fresh press is always inside the jump buffer when the
 // character lands (a held button is only one press).
-[[nodiscard]] nlohmann::json BuildForwardHopInputs(int Ticks) {
+[[nodiscard]] nlohmann::json BuildForwardHopInputs(plana::i32 Ticks) {
     nlohmann::json Inputs = nlohmann::json::array();
-    for (int Tick = 0; Tick < Ticks; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
         nlohmann::json Frame = {{"move_axis", {0.0f, 1.0f}}};
         if (Tick % 2 == 0) {
             Frame["actions"] = {"jump"};
@@ -88,7 +88,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     const nlohmann::json Settle = Call("sim.step", {{"frames", 30}});
     REQUIRE(Settle.contains("result"));
 
-    constexpr int HopTicks = 900;  // 15 s at the 1.6 m/s walk
+    constexpr plana::i32 HopTicks = 900;  // 15 s at the 1.6 m/s walk
     const nlohmann::json Hop = Call(
         "sim.step",
         {
@@ -183,7 +183,11 @@ TEST_CASE(
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
 
-    const auto Step = [&Dispatcher](int Frames, f32 Forward, const nlohmann::json& Actions = nlohmann::json::array()) {
+    const auto Step = [&Dispatcher](
+                          plana::i32 Frames,
+                          f32 Forward,
+                          const nlohmann::json& Actions = nlohmann::json::array()
+                      ) {
         const nlohmann::json Result = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
@@ -214,7 +218,7 @@ TEST_CASE(
     const auto DeepestToeM = [&](const nlohmann::json& Actions) {
         PlacePlayer(core::WorldPosition64{7.0, 0.0, 1.5});
         f64 DeepestM = 0.0;
-        for (int Tick = 0; Tick < 400 && PlayerPosition().Z < 6.0; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 400 && PlayerPosition().Z < 6.0; ++Tick) {
             Step(1, 1.0f, Actions);
             const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
             const auto Model = Engine.GetAnimation().FindModelSpaceMatrices(Player);
@@ -241,8 +245,8 @@ TEST_CASE(
     const f64 TopM = PlayerPosition().Y;
     REQUIRE(TopM > 1.0);
     std::vector<f64> HipsM;
-    int AirborneTicks = 0;
-    for (int Tick = 0; Tick < 330; ++Tick) {
+    plana::i32 AirborneTicks = 0;
+    for (plana::i32 Tick = 0; Tick < 330; ++Tick) {
         Step(1, -1.0f);
         AirborneTicks += PlayerState() == anim::LocomotionAnimationState::Grounded ? 0 : 1;
         const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
@@ -272,7 +276,7 @@ TEST_CASE(
     Step(10, 1.0f);
     CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
-    for (int WallTick = 0; WallTick < 90; ++WallTick) {
+    for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
         const auto* Placement = World.TryGet<anim::FootPlacementComponent>(Player);
         HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
@@ -282,7 +286,7 @@ TEST_CASE(
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
-    int Tick = 0;
+    plana::i32 Tick = 0;
     for (; Tick < 180 && PlayerState() != anim::LocomotionAnimationState::Jumping; ++Tick) {
         Step(1, 1.0f);
     }

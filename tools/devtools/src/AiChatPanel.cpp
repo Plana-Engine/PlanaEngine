@@ -4,6 +4,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cinttypes>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -641,7 +642,7 @@ void AiChatPanel::DrawEntries() {
     const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
     for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
         const agent::AiChatEntry& Entry = Entries[Index];
-        ImGui::PushID(static_cast<int>(Index));
+        ImGui::PushID(static_cast<i32>(Index));
         switch (Entry.Kind) {
             case agent::AiChatEntryKind::User:
                 ImGui::Spacing();
@@ -785,9 +786,9 @@ void AiChatPanel::DrawUndoAndLogStatus() {
         ImGui::SameLine();
         ImGui::TextColored(
             Errors > 0u ? ErrorColor : QuestionColor,
-            "Log: %llu errors, %llu warnings",
-            static_cast<unsigned long long>(Errors),
-            static_cast<unsigned long long>(Warnings)
+            "Log: %" PRIu64 " errors, %" PRIu64 " warnings",
+            Errors,
+            Warnings
         );
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip(

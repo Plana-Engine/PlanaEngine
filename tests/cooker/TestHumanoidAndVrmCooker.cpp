@@ -52,7 +52,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     struct BoneDefinition {
         const char* Vrm0BoneName;
         const char* NodeName;
-        int ParentIndex;
+        plana::i32 ParentIndex;
         std::array<f32, 3> LocalTranslation;
     };
 
@@ -137,7 +137,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
             AllBones[Index].LocalTranslation[1],
             AllBones[Index].LocalTranslation[2]
         };
-        const int Parent = AllBones[Index].ParentIndex;
+        const plana::i32 Parent = AllBones[Index].ParentIndex;
         WorldPosition[Index] = (Parent >= 0) ? (WorldPosition[static_cast<usize>(Parent)] + Local) : Local;
         InverseBind[Index] = glm::translate(core::Mat4{1.0f}, -WorldPosition[Index]);
     }
@@ -240,10 +240,10 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const Slice MorphWeightSlice = PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights));
 
     nlohmann::json NodesJson = nlohmann::json::array();
-    std::vector<std::vector<int>> Children(JointCount);
+    std::vector<std::vector<plana::i32>> Children(JointCount);
     for (usize Index = 0; Index < JointCount; ++Index) {
         if (AllBones[Index].ParentIndex >= 0) {
-            Children[static_cast<usize>(AllBones[Index].ParentIndex)].push_back(static_cast<int>(Index));
+            Children[static_cast<usize>(AllBones[Index].ParentIndex)].push_back(static_cast<plana::i32>(Index));
         }
     }
     for (usize Index = 0; Index < JointCount; ++Index) {
@@ -256,20 +256,20 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         }
         NodesJson.push_back(std::move(Node));
     }
-    const int MeshNodeIndex = static_cast<int>(JointCount);
+    const auto MeshNodeIndex = static_cast<plana::i32>(JointCount);
     NodesJson.push_back({
         {"name", "BodyMesh"},
         {"mesh", 0},
         {"skin", 0},
     });
 
-    std::vector<int> JointIndices(JointCount);
+    std::vector<plana::i32> JointIndices(JointCount);
     nlohmann::json HumanBonesJson = nlohmann::json::array();
     for (usize Index = 0; Index < JointCount; ++Index) {
-        JointIndices[Index] = static_cast<int>(Index);
+        JointIndices[Index] = static_cast<plana::i32>(Index);
         HumanBonesJson.push_back({
             {"bone", AllBones[Index].Vrm0BoneName},
-            {"node", static_cast<int>(Index)},
+            {"node", static_cast<plana::i32>(Index)},
             {"useDefaultValues", true},
         });
     }

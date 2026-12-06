@@ -521,7 +521,7 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[agent][timeline
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
     agent::AgentDispatcher Dispatcher(Engine);
-    int NextId = 1;
+    i32 NextId = 1;
     const auto Call = [&Dispatcher, &NextId](const char* Method, const nlohmann::json& Params) {
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},

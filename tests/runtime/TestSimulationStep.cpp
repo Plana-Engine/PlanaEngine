@@ -253,7 +253,7 @@ TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runt
     agent::AgentDispatcher Dispatcher(Engine);
 
     nlohmann::json Result;
-    int ErrorCode = 0;
+    plana::i32 ErrorCode = 0;
     std::string Error;
     REQUIRE(Dispatcher.InvokeMethod("sim.step", nlohmann::json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
     CHECK(Error.empty());

@@ -14,6 +14,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "plana/core/Types.h"
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -386,7 +387,7 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
 
         // No message is typed: the window starts the agent and opens a conversation by itself.
         bool Connected = false;
-        for (int Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
             REQUIRE(Engine.StepFrames(1) == 1);
             Connected = Session.IsAiChatConnected();
             if (!Connected) {

@@ -58,7 +58,7 @@ bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::st
     OutLut.Rgb.resize(TexelCount * 3u);
     for (usize Index = 0; Index < TexelCount; ++Index) {
         const u32 Packed = ReadU32(Bytes, DataOffset + Index * 4u);
-        const int Exponent = static_cast<int>(Packed >> 27u) - 15 - 9;
+        const i32 Exponent = static_cast<i32>(Packed >> 27u) - 15 - 9;
         const f32 Scale = std::ldexp(1.0f, Exponent);
         OutLut.Rgb[Index * 3u + 0u] = static_cast<f32>(Packed & 0x1FFu) * Scale;
         OutLut.Rgb[Index * 3u + 1u] = static_cast<f32>((Packed >> 9u) & 0x1FFu) * Scale;

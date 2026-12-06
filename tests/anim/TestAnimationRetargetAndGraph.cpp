@@ -58,8 +58,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         CHECK(Weights[SampleIndex] == Catch::Approx(1.0f).margin(1e-4f));
     }
 
-    for (int X = -3; X <= 3; ++X) {
-        for (int Z = -3; Z <= 3; ++Z) {
+    for (plana::i32 X = -3; X <= 3; ++X) {
+        for (plana::i32 Z = -3; Z <= 3; ++Z) {
             const core::Vec2 Query{static_cast<f32>(X) * 1.3f, static_cast<f32>(Z) * 1.9f};
             anim::EvaluateBlendSpace2DWeights(DefaultProfile->LocomotionSamples2D, Query, Weights);
             f32 Sum = 0.0f;
@@ -116,8 +116,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE_FALSE(VroidModel.empty());
 
     for (const core::Mat4& Matrix : VroidPalette) {
-        for (int C = 0; C < 4; ++C) {
-            for (int R = 0; R < 4; ++R) {
+        for (plana::i32 C = 0; C < 4; ++C) {
+            for (plana::i32 R = 0; R < 4; ++R) {
                 REQUIRE(std::isfinite(Matrix[C][R]));
             }
         }
@@ -268,7 +268,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
-    for (int Tick = 0; Tick < 90; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         std::vector<anim::AnimationNotifyEvent> StepNotifies;
         AnimationSystem.DrainNotifyEvents(StepNotifies);
@@ -774,8 +774,8 @@ TEST_CASE(
     REQUIRE(ReferenceMatrices.size() == RebuiltMatrices.size());
     f32 MaxDiff = 0.0f;
     for (usize Joint = 0; Joint < ReferenceMatrices.size(); ++Joint) {
-        for (int Column = 0; Column < 4; ++Column) {
-            for (int Row = 0; Row < 4; ++Row) {
+        for (plana::i32 Column = 0; Column < 4; ++Column) {
+            for (plana::i32 Row = 0; Row < 4; ++Row) {
                 MaxDiff = std::max(
                     MaxDiff,
                     std::abs(ReferenceMatrices[Joint][Column][Row] - RebuiltMatrices[Joint][Column][Row])

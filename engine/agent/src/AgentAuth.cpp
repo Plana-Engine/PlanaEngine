@@ -73,9 +73,9 @@ std::string GenerateAgentAuthToken() {
     std::random_device Device;
     std::string Token;
     Token.reserve(64);
-    for (int Word = 0; Word < 8; ++Word) {
+    for (i32 Word = 0; Word < 8; ++Word) {
         u32 Bits = Device();
-        for (int Nibble = 0; Nibble < 8; ++Nibble) {
+        for (i32 Nibble = 0; Nibble < 8; ++Nibble) {
             Token.push_back(HexDigits[Bits & 0xFu]);
             Bits >>= 4u;
         }
@@ -89,8 +89,7 @@ bool AgentTokensEqual(std::string_view Expected, std::string_view Provided) noex
     }
     u32 Diff = 0;
     for (usize Index = 0; Index < Expected.size(); ++Index) {
-        Diff |=
-            static_cast<u32>(static_cast<unsigned char>(Expected[Index]) ^ static_cast<unsigned char>(Provided[Index]));
+        Diff |= static_cast<u32>(static_cast<u8>(Expected[Index]) ^ static_cast<u8>(Provided[Index]));
     }
     return Diff == 0u;
 }

@@ -296,17 +296,17 @@ struct StbiImageFree {
 
 bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutImage, std::string& OutError) {
     OutImage = DecodedImageRgba{};
-    if (EncodedBytes.empty() || EncodedBytes.size() > static_cast<usize>(std::numeric_limits<int>::max())) {
+    if (EncodedBytes.empty() || EncodedBytes.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
         OutError = "Encoded image byte buffer is empty or exceeds maximum supported size";
         return false;
     }
 
     const auto* RawPtr = EncodedBytes.data();
-    const auto RawLength = static_cast<int>(EncodedBytes.size());
+    const auto RawLength = static_cast<i32>(EncodedBytes.size());
 
-    int Width = 0;
-    int Height = 0;
-    int Channels = 0;
+    i32 Width = 0;
+    i32 Height = 0;
+    i32 Channels = 0;
 
     if (stbi_is_hdr_from_memory(RawPtr, RawLength) != 0) {
         const std::unique_ptr<f32, StbiImageFree> Pixels{

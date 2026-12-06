@@ -220,11 +220,11 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);
     WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 
-    constexpr int Cols = 8;
-    constexpr int Rows = 7;  // 56 simultaneous animated humanoids (budget: at least 50)
-    for (int R = 0; R < Rows; ++R) {
-        for (int C = 0; C < Cols; ++C) {
-            const int Index = R * Cols + C;
+    constexpr plana::i32 Cols = 8;
+    constexpr plana::i32 Rows = 7;  // 56 simultaneous animated humanoids (budget: at least 50)
+    for (plana::i32 R = 0; R < Rows; ++R) {
+        for (plana::i32 C = 0; C < Cols; ++C) {
+            const plana::i32 Index = R * Cols + C;
             const world::EntityId Entity = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
             auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{
@@ -271,7 +271,7 @@ TEST_CASE(
     // Measure GPU/CPU frame budget over 12 frames with automatic distance Mesh + Animation LOD.
     f64 TotalGpuMs = 0.0;
     u32 LodTriangles = 0u;
-    for (int Frame = 0; Frame < 12; ++Frame) {
+    for (plana::i32 Frame = 0; Frame < 12; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
         LodTriangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;

@@ -34,9 +34,9 @@ namespace {
 }
 
 // Presses the fire action on every other frame (a held button is only one press).
-[[nodiscard]] nlohmann::json BuildFireInputs(int Frames) {
+[[nodiscard]] nlohmann::json BuildFireInputs(plana::i32 Frames) {
     nlohmann::json Inputs = nlohmann::json::array();
-    for (int Frame = 0; Frame < Frames; ++Frame) {
+    for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
         Inputs.push_back(Frame % 2 == 0 ? nlohmann::json{{"actions", {"primary_action"}}} : nlohmann::json::object());
     }
     return Inputs;

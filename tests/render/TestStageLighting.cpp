@@ -134,7 +134,7 @@ TEST_CASE("1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][p
     }
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     f64 TotalGpuMs = 0.0;
-    for (int Frame = 0; Frame < 16; ++Frame) {
+    for (i32 Frame = 0; Frame < 16; ++Frame) {
         REQUIRE(Engine.StepFrame());
         TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
     }
