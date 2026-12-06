@@ -299,9 +299,10 @@ jobs:
   mutation:
     name: Mutation (changed lines)
     needs: changes
-    # Pull requests and main pushes only: merge queue entries skip it (a skipped job reports success), because the
-    # pull request run already mutated the same changed lines.
-    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
+    # Pull requests, main pushes and manual runs only: merge queue entries skip it (a skipped job reports success),
+    # because the pull request run already mutated the same changed lines. A manual run on a branch mutates the lines
+    # of its last commit (HEAD^1 is then that commit's parent).
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
