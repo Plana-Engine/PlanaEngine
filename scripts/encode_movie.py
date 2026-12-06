@@ -96,8 +96,8 @@ def main(argv=None):
     if result.returncode != 0:
         return result.returncode
     frame_count = min(description["frame_count"] for description in descriptions)
-    seconds = frame_count / (descriptions[0]["frame_rate"] * args.speed)
-    print(f"{output}: {frame_count} frames, {seconds:.2f} s")
+    duration_sec = frame_count / (descriptions[0]["frame_rate"] * args.speed)
+    print(f"{output}: {frame_count} frames, {duration_sec:.2f} s")
     return 0
 
 

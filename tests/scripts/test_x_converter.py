@@ -15,8 +15,8 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
-SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
-sys.path.insert(0, os.path.abspath(SCRIPTS_DIR))
+SCRIPTS_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
+sys.path.insert(0, os.path.abspath(SCRIPTS_DIRECTORY))
 import convert_x_to_gltf  # noqa: E402
 
 X_TEXT = """xof 0302txt 0064
@@ -98,8 +98,8 @@ def make_bmp_1x1():
 class XConverterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory()
-        root = cls.temp.name
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        root = cls.temporary_directory.name
         os.makedirs(os.path.join(root, "tex"))
         with open(os.path.join(root, "tex", "wall.bmp"), "wb") as handle:
             handle.write(make_bmp_1x1())
@@ -115,14 +115,14 @@ class XConverterTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.temp.cleanup()
+        cls.temporary_directory.cleanup()
 
     def read(self, accessor_index):
         accessor = self.gltf["accessors"][accessor_index]
         view = self.gltf["bufferViews"][accessor["bufferView"]]
         size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[accessor["type"]]
-        fmt = f"<{accessor['count'] * size}{'I' if accessor['componentType'] == 5125 else 'f'}"
-        values = struct.unpack_from(fmt, self.bin, view["byteOffset"])
+        struct_format = f"<{accessor['count'] * size}{'I' if accessor['componentType'] == 5125 else 'f'}"
+        values = struct.unpack_from(struct_format, self.bin, view["byteOffset"])
         return [values[i : i + size] for i in range(0, len(values), size)] if size > 1 else list(values)
 
     def test_one_primitive_per_material(self):

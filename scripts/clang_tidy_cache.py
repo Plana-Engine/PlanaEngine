@@ -39,7 +39,7 @@ MSVC_DRIVERS = {"cl", "cl.exe", "clang-cl", "clang-cl.exe"}
 SHOW_INCLUDES_LINE = re.compile(r"^[^:]+:[^:]+:\s+(.*\S)\s*$")
 
 
-def append_env_file(variable: str, text: str) -> None:
+def append_environment_file(variable: str, text: str) -> None:
     path = os.environ.get(variable, "")
     if path:
         try:
@@ -50,16 +50,16 @@ def append_env_file(variable: str, text: str) -> None:
 
 
 def record_hit() -> None:
-    append_env_file("PLANA_CLANG_TIDY_CACHE_STATS", "h")
+    append_environment_file("PLANA_CLANG_TIDY_CACHE_STATS", "h")
 
 
 def record_miss(source: str, reason: str) -> None:
-    append_env_file("PLANA_CLANG_TIDY_CACHE_STATS", "m")
-    append_env_file("PLANA_CLANG_TIDY_CACHE_LOG", f"miss {source}: {reason}\n")
+    append_environment_file("PLANA_CLANG_TIDY_CACHE_STATS", "m")
+    append_environment_file("PLANA_CLANG_TIDY_CACHE_LOG", f"miss {source}: {reason}\n")
 
 
-def run_tidy(tidy_cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(tidy_cmd, capture_output=True, check=False)
+def run_tidy(tidy_command: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(tidy_command, capture_output=True, check=False)
 
 
 def forward(stdout: bytes, stderr: bytes) -> None:
@@ -74,10 +74,10 @@ def file_digest(path: str) -> str:
         return hashlib.sha256(file.read()).hexdigest()
 
 
-def gcc_dependencies(compile_cmd: list[str]) -> list[str]:
-    cmd: list[str] = []
+def gcc_dependencies(compile_command: list[str]) -> list[str]:
+    command: list[str] = []
     skip = False
-    for arg in compile_cmd:
+    for arg in compile_command:
         if skip:
             skip = False
             continue
@@ -88,28 +88,30 @@ def gcc_dependencies(compile_cmd: list[str]) -> list[str]:
             continue
         if arg.startswith("-o") and len(arg) > 2:
             continue
-        cmd.append(arg)
-    with tempfile.TemporaryDirectory() as temp_dir:
-        dep_file = os.path.join(temp_dir, "deps.d")
-        subprocess.run(cmd + ["-M", "-MF", dep_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-        text = Path(dep_file).read_text(encoding="utf-8", errors="surrogateescape")
+        command.append(arg)
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        dependency_file = os.path.join(temporary_directory, "deps.d")
+        subprocess.run(
+            command + ["-M", "-MF", dependency_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True
+        )
+        text = Path(dependency_file).read_text(encoding="utf-8", errors="surrogateescape")
     text = text.replace("\\\r\n", " ").replace("\\\n", " ")
     _, _, rule = text.partition(": ")
     # Make-style escaping: "\ " is a space inside a path.
     return [token.replace("\0", " ") for token in rule.replace("\\ ", "\0").split()]
 
 
-def msvc_dependencies(compile_cmd: list[str]) -> list[str]:
-    cmd: list[str] = []
-    for arg in compile_cmd:
+def msvc_dependencies(compile_command: list[str]) -> list[str]:
+    command: list[str] = []
+    for arg in compile_command:
         lower = arg.lower()
         if lower in ("/c", "-c", "/showincludes", "-showincludes"):
             continue
         if lower.startswith(("/fo", "-fo", "/fd", "-fd")):
             continue
-        cmd.append(arg)
+        command.append(arg)
     result = subprocess.run(
-        cmd + ["/E", "/showIncludes"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True
+        command + ["/E", "/showIncludes"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True
     )
     paths: list[str] = []
     for line in result.stderr.decode("utf-8", errors="replace").splitlines():
@@ -119,15 +121,17 @@ def msvc_dependencies(compile_cmd: list[str]) -> list[str]:
     return paths
 
 
-def command_key(tidy_cmd: list[str], compile_cmd: list[str]) -> str:
+def command_key(tidy_command: list[str], compile_command: list[str]) -> str:
     hasher = hashlib.sha256()
     hasher.update(CACHE_FORMAT.encode())
-    version = subprocess.run([tidy_cmd[0], "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+    version = subprocess.run(
+        [tidy_command[0], "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True
+    )
     hasher.update(b"\0version\0" + version.stdout)
-    hasher.update(b"\0tidy\0" + json.dumps(tidy_cmd).encode("utf-8", errors="surrogateescape"))
-    hasher.update(b"\0compile\0" + json.dumps(compile_cmd).encode("utf-8", errors="surrogateescape"))
-    config_files = [arg.split("=", 1)[1] for arg in tidy_cmd[1:] if arg.startswith("--config-file=")]
-    directory = Path(tidy_cmd[-1]).resolve().parent
+    hasher.update(b"\0tidy\0" + json.dumps(tidy_command).encode("utf-8", errors="surrogateescape"))
+    hasher.update(b"\0compile\0" + json.dumps(compile_command).encode("utf-8", errors="surrogateescape"))
+    config_files = [arg.split("=", 1)[1] for arg in tidy_command[1:] if arg.startswith("--config-file=")]
+    directory = Path(tidy_command[-1]).resolve().parent
     while True:
         candidate = directory / ".clang-tidy"
         if candidate.is_file():
@@ -152,10 +156,12 @@ def first_changed_input(dependencies: dict[str, str]) -> str:
     return ""
 
 
-def store(entry: Path, tidy_cmd: list[str], compile_cmd: list[str], result: subprocess.CompletedProcess) -> None:
-    driver = os.path.basename(compile_cmd[0]).lower()
-    listed = msvc_dependencies(compile_cmd) if driver in MSVC_DRIVERS else gcc_dependencies(compile_cmd)
-    listed.append(tidy_cmd[-1])
+def store(
+    entry: Path, tidy_command: list[str], compile_command: list[str], result: subprocess.CompletedProcess
+) -> None:
+    driver = os.path.basename(compile_command[0]).lower()
+    listed = msvc_dependencies(compile_command) if driver in MSVC_DRIVERS else gcc_dependencies(compile_command)
+    listed.append(tidy_command[-1])
     dependencies = {path: file_digest(path) for path in sorted({os.path.abspath(item) for item in listed})}
     payload = {
         "dependencies": dependencies,
@@ -163,32 +169,32 @@ def store(entry: Path, tidy_cmd: list[str], compile_cmd: list[str], result: subp
         "stderr": base64.b64encode(result.stderr).decode("ascii"),
     }
     entry.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", dir=entry.parent, delete=False, encoding="utf-8") as temp:
-        json.dump(payload, temp)
-    os.replace(temp.name, entry)
+    with tempfile.NamedTemporaryFile("w", dir=entry.parent, delete=False, encoding="utf-8") as temporary_file:
+        json.dump(payload, temporary_file)
+    os.replace(temporary_file.name, entry)
 
 
 def main() -> int:
     args = sys.argv[1:]
-    cache_dir = os.environ.get("PLANA_CLANG_TIDY_CACHE_DIR", "")
+    cache_directory = os.environ.get("PLANA_CLANG_TIDY_CACHE_DIR", "")
     if not args:
         print("usage: clang_tidy_cache.py <clang-tidy> [args...] <source> -- <compiler> [args...]", file=sys.stderr)
         return 2
-    if not cache_dir or "--" not in args:
+    if not cache_directory or "--" not in args:
         result = run_tidy(args)
         forward(result.stdout, result.stderr)
         return result.returncode
 
     separator = args.index("--")
-    tidy_cmd = args[:separator]
-    compile_cmd = args[separator + 1 :]
-    source = tidy_cmd[-1]
+    tidy_command = args[:separator]
+    compile_command = args[separator + 1 :]
+    source = tidy_command[-1]
 
     entry: Path | None = None
     reason = ""
     try:
-        key = command_key(tidy_cmd, compile_cmd)
-        entry = Path(cache_dir) / key[:2] / f"{key}.json"
+        key = command_key(tidy_command, compile_command)
+        entry = Path(cache_directory) / key[:2] / f"{key}.json"
         if not entry.is_file():
             reason = "no entry for this command"
         else:
@@ -207,9 +213,9 @@ def main() -> int:
     forward(result.stdout, result.stderr)
     if entry is not None and result.returncode == 0:
         try:
-            store(entry, tidy_cmd, compile_cmd, result)
+            store(entry, tidy_command, compile_command, result)
         except (OSError, subprocess.CalledProcessError, ValueError) as error:
-            append_env_file("PLANA_CLANG_TIDY_CACHE_LOG", f"store {source}: failed ({error})\n")
+            append_environment_file("PLANA_CLANG_TIDY_CACHE_LOG", f"store {source}: failed ({error})\n")
     return result.returncode
 
 
