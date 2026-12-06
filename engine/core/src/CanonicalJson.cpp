@@ -197,4 +197,8 @@ std::string ToCanonicalJsonText(const nlohmann::json& Value) {
     return Out;
 }
 
+std::string ToCompactJsonText(const nlohmann::json& Value) {
+    return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
 }  // namespace plana::core

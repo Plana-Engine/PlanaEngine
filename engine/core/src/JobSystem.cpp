@@ -71,7 +71,7 @@ void JobSystem::Initialize(u32 RequestedWorkers) {
 }
 
 void JobSystem::Shutdown() {
-    if (!AcceptingJobs.exchange(false, std::memory_order_acq_rel)) {
+    if (!AcceptingJobs.exchange(false, std::memory_order_seq_cst)) {
         return;
     }
 
@@ -95,20 +95,34 @@ void JobSystem::Shutdown() {
     Initialized.store(false, std::memory_order_release);
 }
 
+bool JobSystem::TryReserveInFlight(u32 JobCount) {
+    // Count the jobs as in flight before the final AcceptingJobs check. Shutdown clears AcceptingJobs and then waits
+    // for InFlightJobs to reach zero before it clears Queues, so (both sides sequentially consistent) either this
+    // check sees the shutdown and backs out, or Shutdown sees these jobs and waits for them.
+    InFlightJobs.fetch_add(JobCount, std::memory_order_seq_cst);
+    if (AcceptingJobs.load(std::memory_order_seq_cst)) {
+        return true;
+    }
+    InFlightJobs.fetch_sub(JobCount, std::memory_order_seq_cst);
+    {
+        std::scoped_lock WakeLock(WakeMutex);
+    }
+    CompletionCondition.notify_all();
+    return false;
+}
+
 JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     PLANA_VERIFY(
         AcceptingJobs.load(std::memory_order_acquire),
         "JobSystem::Dispatch called before Initialize() or during Shutdown()"
     );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (!Job || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
+    if (!Job || Count == 0 || !TryReserveInFlight(1)) {
         return JobHandle{};
     }
 
     auto Counter = std::make_shared<JobCounter>();
     Counter->Remaining.store(1, std::memory_order_relaxed);
-
-    InFlightJobs.fetch_add(1, std::memory_order_acq_rel);
     TotalDispatched.fetch_add(1, std::memory_order_relaxed);
 
     const u32 TargetQueue = (WorkerThreadLocal.Owner == this && WorkerThreadLocal.Index < Count)
@@ -141,7 +155,7 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
         "JobSystem::DispatchBatch called before Initialize() or during Shutdown()"
     );
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (JobCount == 0 || !JobBody || Count == 0 || !AcceptingJobs.load(std::memory_order_acquire)) {
+    if (JobCount == 0 || !JobBody || Count == 0 || !TryReserveInFlight(JobCount)) {
         return JobHandle{};
     }
 
@@ -149,8 +163,6 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     Counter->Remaining.store(JobCount, std::memory_order_relaxed);
 
     auto SharedFunction = std::make_shared<std::function<void(u32)>>(std::move(JobBody));
-
-    InFlightJobs.fetch_add(JobCount, std::memory_order_acq_rel);
     TotalDispatched.fetch_add(JobCount, std::memory_order_relaxed);
 
     const bool FromWorker = (WorkerThreadLocal.Owner == this && WorkerThreadLocal.Index < Count);
@@ -253,7 +265,8 @@ void JobSystem::WaitIdle() {
     const u32 CallerIndex = OnThisPool ? WorkerThreadLocal.Index : ExternalThreadIndex;
     const u64 TargetInFlight = OnThisPool ? 1ULL : 0ULL;
 
-    while (InFlightJobs.load(std::memory_order_acquire) > TargetInFlight) {
+    // Sequentially consistent so Shutdown sees every job a racing TryReserveInFlight let through.
+    while (InFlightJobs.load(std::memory_order_seq_cst) > TargetInFlight) {
         if (TryExecuteOneJob(CallerIndex)) {
             continue;
         }

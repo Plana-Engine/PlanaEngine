@@ -22,4 +22,8 @@ namespace plana::core {
 // - Strings keep UTF-8 as is and escape only quotes, backslashes, and control characters.
 [[nodiscard]] std::string ToCanonicalJsonText(const nlohmann::json& Value);
 
+// One-line JSON with no added whitespace, for wire messages (JSON-RPC, MCP, ACP). Invalid UTF-8 inside strings
+// becomes U+FFFD instead of throwing, so text from outside the engine can never abort a reply.
+[[nodiscard]] std::string ToCompactJsonText(const nlohmann::json& Value);
+
 }  // namespace plana::core

@@ -5,7 +5,9 @@
 #include <thread>
 #include <vector>
 
+#include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/ScopeExit.h"
 
 TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[core][jobs]") {
     plana::core::JobSystem Jobs;
@@ -152,4 +154,124 @@ TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose work
     }
 
     REQUIRE(CompletedSingleShots.load(std::memory_order_acquire) == Rounds);
+}
+
+TEST_CASE("JobSystem Shutdown racing Dispatch and DispatchBatch runs or rejects every job", "[core][jobs][stress]") {
+    // Dispatch after Shutdown starts is a caller error that PLANA_VERIFY reports; this test ignores the report and
+    // checks that the race never touches the cleared queues (ASan / TSan builds catch that) and loses no job.
+    std::atomic<plana::u32> RejectedReports{0};
+    plana::core::SetAssertionHandler([&RejectedReports](const plana::core::AssertionInfo&) {
+        RejectedReports.fetch_add(1u, std::memory_order_relaxed);
+        return plana::core::AssertionAction::Ignore;
+    });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
+    });
+
+    constexpr plana::u32 Rounds = 40;
+    constexpr plana::u32 SubmitterCount = 3;
+    constexpr plana::u32 BatchSize = 4;
+    for (plana::u32 Round = 0; Round < Rounds; ++Round) {
+        plana::core::JobSystem Jobs;
+        Jobs.Initialize(2);
+
+        std::atomic<plana::u64> AcceptedJobs{0};
+        std::atomic<plana::u64> RanJobs{0};
+        std::atomic<bool> StartSubmitting{false};
+        std::vector<std::thread> Submitters;
+        Submitters.reserve(SubmitterCount);
+        std::vector<std::vector<plana::core::JobHandle>> Handles(SubmitterCount);
+        for (plana::u32 Submitter = 0; Submitter < SubmitterCount; ++Submitter) {
+            Submitters.emplace_back([&, Submitter]() {
+                while (!StartSubmitting.load(std::memory_order_acquire)) {
+                    std::this_thread::yield();
+                }
+                for (plana::u32 Attempt = 0; Attempt < 2'000; ++Attempt) {
+                    plana::core::JobHandle Handle;
+                    plana::u64 JobCount = 1;
+                    if (Attempt % 2 == 0) {
+                        Handle = Jobs.Dispatch([&RanJobs]() {
+                            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+                        });
+                    } else {
+                        JobCount = BatchSize;
+                        Handle = Jobs.DispatchBatch(BatchSize, [&RanJobs](plana::u32) {
+                            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+                        });
+                    }
+                    if (!Handle.IsValid()) {
+                        break;
+                    }
+                    AcceptedJobs.fetch_add(JobCount, std::memory_order_relaxed);
+                    Handles[Submitter].push_back(std::move(Handle));
+                }
+            });
+        }
+
+        StartSubmitting.store(true, std::memory_order_release);
+        std::this_thread::yield();
+        Jobs.Shutdown();
+        for (auto& Submitter : Submitters) {
+            Submitter.join();
+        }
+
+        REQUIRE_FALSE(Jobs.IsInitialized());
+        REQUIRE(RanJobs.load() == AcceptedJobs.load());
+        for (const auto& SubmitterHandles : Handles) {
+            for (const auto& Handle : SubmitterHandles) {
+                REQUIRE(Handle.IsComplete());
+            }
+        }
+    }
+}
+
+TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no job counted", "[core][jobs]") {
+    std::atomic<plana::u32> Reports{0};
+    plana::core::SetAssertionHandler([&Reports](const plana::core::AssertionInfo&) {
+        Reports.fetch_add(1u, std::memory_order_relaxed);
+        return plana::core::AssertionAction::Ignore;
+    });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
+    });
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    std::atomic<bool> ReleaseBlocker{false};
+    const plana::core::JobHandle Blocker = Jobs.Dispatch([&ReleaseBlocker]() {
+        while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    // Shutdown stops accepting jobs, then waits for the blocker with the workers still running.
+    std::thread ShutdownThread([&Jobs]() {
+        Jobs.Shutdown();
+    });
+
+    std::atomic<plana::u32> RanJobs{0};
+    std::vector<plana::core::JobHandle> Accepted;
+    while (true) {
+        const plana::core::JobHandle Single = Jobs.Dispatch([&RanJobs]() {
+            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+        });
+        const plana::core::JobHandle Batch = Jobs.DispatchBatch(3, [&RanJobs](plana::u32) {
+            RanJobs.fetch_add(1u, std::memory_order_relaxed);
+        });
+        if (!Single.IsValid() && !Batch.IsValid()) {
+            break;
+        }
+        Accepted.push_back(Single);
+        Accepted.push_back(Batch);
+        std::this_thread::yield();
+    }
+    CHECK(Reports.load() >= 2u);
+    CHECK(Jobs.Inspect()["in_flight_jobs"].get<plana::u64>() >= 1u);
+
+    ReleaseBlocker.store(true, std::memory_order_release);
+    ShutdownThread.join();
+    CHECK(Blocker.IsComplete());
+    for (const plana::core::JobHandle& Handle : Accepted) {
+        CHECK(Handle.IsComplete());
+    }
+    CHECK_FALSE(Jobs.IsInitialized());
 }
