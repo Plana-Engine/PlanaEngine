@@ -155,6 +155,69 @@ TEST_CASE("Pose inertialization starts at the shown pose and settles on the dest
     CHECK_FALSE(Mismatched.Active);
 }
 
+TEST_CASE("Pose inertialization between two moving poses keeps the shown speed", "[anim][inertialization]") {
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 HalfLifeSec = 0.05f;
+    const f32 SpeedMps = 0.6f;
+    const f32 StepM = SpeedMps * DeltaSec;
+
+    // The shown clip and the clip jumped to both move one joint forward at the same speed, through the same spot.
+    std::vector<anim::JointLocalTransform> Previous(1);
+    std::vector<anim::JointLocalTransform> Current(1);
+    std::vector<anim::JointLocalTransform> DestinationPrevious(1);
+    std::vector<anim::JointLocalTransform> Destination(1);
+    Previous[0].Translation = core::Vec3{0.0f, 0.0f, -StepM};
+    Current[0].Translation = core::Vec3{0.0f};
+    DestinationPrevious[0].Translation = core::Vec3{0.0f};
+    Destination[0].Translation = core::Vec3{0.0f, 0.0f, StepM};
+
+    // How far the shown joint moves on the jump tick and on the tick after it.
+    const auto StepsM = [&](std::span<const anim::JointLocalTransform> DestinationPreviousPose) {
+        anim::PoseInertializationState State;
+        anim::BeginPoseInertialization(Current, Previous, Destination, DeltaSec, State, DestinationPreviousPose);
+        std::vector<anim::JointLocalTransform> Shown = Destination;
+        anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec);
+        anim::ApplyPoseInertialization(State, Shown);
+        const f32 JumpTickZ = Shown[0].Translation.z;
+        Shown = Destination;
+        Shown[0].Translation.z += StepM;
+        anim::StepPoseInertialization(State, HalfLifeSec, DeltaSec);
+        anim::ApplyPoseInertialization(State, Shown);
+        return core::Vec2{JumpTickZ - Current[0].Translation.z, Shown[0].Translation.z - JumpTickZ};
+    };
+    // Taken against the destination as it was when the old pose was shown, both ticks move at the shown speed.
+    const core::Vec2 Kept = StepsM(DestinationPrevious);
+    CHECK(Kept.x == Catch::Approx(StepM).margin(StepM * 0.01f));
+    CHECK(Kept.y == Catch::Approx(StepM).margin(StepM * 0.01f));
+    // Without it the destination's own motion comes on top of the shown motion: a jolt after the jump.
+    CHECK(StepsM({}).y > StepM * 1.25f);
+}
+
+TEST_CASE("Pose inertialization can fade each joint with its own half-life", "[anim][inertialization]") {
+    const f32 DeltaSec = 1.0f / 60.0f;
+    std::vector<anim::JointLocalTransform> Current(2);
+    std::vector<anim::JointLocalTransform> Destination(2);
+    for (anim::JointLocalTransform& Joint : Current) {
+        Joint.Translation = core::Vec3{0.1f, 0.0f, 0.0f};
+    }
+    anim::PoseInertializationState State;
+    anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, State);
+    const std::vector<f32> JointHalfLifeSec{0.05f, 0.25f};
+    for (int Tick = 0; Tick < 15; ++Tick) {
+        anim::StepPoseInertialization(State, JointHalfLifeSec, 0.05f, DeltaSec);
+    }
+    // After 0.25 s the short half-life has nearly closed the gap; the long one still shows most of it.
+    CHECK(State.TranslationOffsets[0].x < 0.01f);
+    CHECK(State.TranslationOffsets[1].x > 0.05f);
+    // A list sized for another skeleton falls back to the shared half-life.
+    anim::PoseInertializationState Shared;
+    anim::BeginPoseInertialization(Current, {}, Destination, DeltaSec, Shared);
+    for (int Tick = 0; Tick < 15; ++Tick) {
+        anim::StepPoseInertialization(Shared, std::vector<f32>{0.25f}, 0.05f, DeltaSec);
+    }
+    CHECK(Shared.TranslationOffsets[1].x < 0.01f);
+}
+
 namespace {
 
 // Hips, spine, chest and two legs (ankles 10 cm above the origin, knees bent forward).
@@ -297,6 +360,55 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
         anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, Airborne, StillPose, Model, Skinning, Visit);
     }
     CHECK_FALSE(Airborne.LeftFoot.Locked);
+}
+
+TEST_CASE("A foot that just landed keeps a minimum stance across a motion matching jump", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::LocomotionJointIndices Joints = LegJoints();
+    const anim::FootLockComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+    // Plants the feet for two ticks, then the clip lifts the body (the feet leave the floor); with Jumped, motion
+    // matching jumps to that lifted pose on the same tick. Returns how many lifted ticks the left foot stays pinned
+    // and how far it moves over the floor meanwhile.
+    const auto PinnedTicks = [&](bool Jumped) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        int Pinned = 0;
+        f32 DriftM = 0.0f;
+        core::Vec3 PinnedFoot{0.0f};
+        for (int Tick = 0; Tick < 20; ++Tick) {
+            const bool Lifted = Tick >= 2;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            if (Lifted) {
+                Pose[0].Translation.y += 0.2f;
+                Pose[0].Translation.z += 0.02f * static_cast<f32>(Tick - 1);
+            }
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+            const anim::LocomotionFrameInfo Frame{
+                .DeltaSec = DeltaSec,
+                .PoseJumpCount = Jumped && Lifted ? 1u : 0u,
+            };
+            anim::ApplyFootLock(Skeleton, Joints, Settings, Frame, State, Pose, Model, Skinning, Visit);
+            const core::Vec3 Foot = ModelPosition(Model, 5);
+            if (Tick == 1) {
+                REQUIRE(State.LeftFoot.Locked);
+                PinnedFoot = Foot;
+            } else if (Lifted && State.LeftFoot.Locked) {
+                ++Pinned;
+                DriftM = std::max(DriftM, std::hypot(Foot.x - PinnedFoot.x, Foot.z - PinnedFoot.z));
+            }
+        }
+        return std::pair{Pinned, DriftM};
+    };
+    // Without a jump the clip lifting the foot releases it at once.
+    CHECK(PinnedTicks(false).first == 0);
+    // After a jump the foot stays where it landed for about 0.1 s before it may swing, instead of being dragged off.
+    const auto [Pinned, DriftM] = PinnedTicks(true);
+    CHECK(Pinned >= 4);
+    CHECK(Pinned <= 6);
+    CHECK(DriftM < 2e-3f);
 }
 
 TEST_CASE("A released foot speeds up into the swing instead of jumping to its speed", "[anim][footlock]") {
@@ -774,6 +886,45 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
     anim::TrackLocomotionVelocity(Teleport, State, Velocity, Acceleration);
     CHECK(glm::length(Acceleration) == 0.0f);
     CHECK(glm::length(Velocity) == 0.0f);
+}
+
+TEST_CASE("Body lean tilts the whole body into a turn about the floor under the hips", "[anim][lean]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::LocomotionLeanComponent Settings{};
+    Settings.BodyFraction = 0.5f;
+    anim::LocomotionAdjustmentState State;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    std::vector<anim::JointLocalTransform> Pose;
+    // Hold a sideways acceleration toward the character's right (-X) until the lean has settled.
+    for (int Tick = 0; Tick < 120; ++Tick) {
+        Pose = BindPose(Skeleton);
+        anim::ApplyLocomotionLean(
+            Skeleton,
+            LegJoints(),
+            Settings,
+            anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+            core::Vec3{0.0f, 0.0f, 3.0f},
+            core::Vec3{-3.0f, 0.0f, 0.0f},
+            State,
+            Pose
+        );
+    }
+    const f32 LeanRad = State.LeanRad.x;
+    REQUIRE(LeanRad > 0.05f);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    // Half the lean tilts the hips (and the legs with them) about the floor point under them: toward the right and
+    // down along that arc.
+    const core::Vec3 Hips = ModelPosition(Model, 0);
+    const f32 BodyRad = LeanRad * Settings.BodyFraction;
+    CHECK(Hips.x == Catch::Approx(-0.95f * std::sin(BodyRad)).margin(1e-4f));
+    CHECK(Hips.y == Catch::Approx(0.95f * std::cos(BodyRad)).margin(1e-4f));
+    const core::Vec3 HipsUp = glm::normalize(core::Vec3{Model[0][1]});
+    CHECK(std::acos(std::clamp(HipsUp.y, -1.0f, 1.0f)) == Catch::Approx(BodyRad).margin(1e-4f));
+    // The spine bends the other half, so the chest leans as far as without the body share.
+    const core::Vec3 ChestUp = glm::normalize(core::Vec3{Model[2][1]});
+    CHECK(std::acos(std::clamp(ChestUp.y, -1.0f, 1.0f)) == Catch::Approx(LeanRad).margin(1e-3f));
 }
 
 TEST_CASE("Lean tips the chest toward the hill it climbs, not on the way down", "[anim][lean]") {

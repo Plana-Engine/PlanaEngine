@@ -74,7 +74,8 @@ void BeginPoseInertialization(
     std::span<const JointLocalTransform> PreviousPose,
     std::span<const JointLocalTransform> DestinationPose,
     f32 DeltaSec,
-    PoseInertializationState& State
+    PoseInertializationState& State,
+    std::span<const JointLocalTransform> DestinationPreviousPose
 ) {
     const usize JointCount = DestinationPose.size();
     if (CurrentPose.size() != JointCount || JointCount == 0) {
@@ -82,6 +83,7 @@ void BeginPoseInertialization(
         return;
     }
     const bool HasVelocity = (PreviousPose.size() == JointCount) && DeltaSec > 1e-5f;
+    const bool HasDestinationVelocity = HasVelocity && DestinationPreviousPose.size() == JointCount;
     const f32 InverseDelta = HasVelocity ? (1.0f / DeltaSec) : 0.0f;
     State.RotationOffsets.resize(JointCount);
     State.RotationVelocities.resize(JointCount);
@@ -90,13 +92,21 @@ void BeginPoseInertialization(
     for (usize Joint = 0; Joint < JointCount; ++Joint) {
         const JointLocalTransform& Current = CurrentPose[Joint];
         const JointLocalTransform& Destination = DestinationPose[Joint];
-        State.RotationOffsets[Joint] = QuatToScaledAngleAxis(Current.Rotation * glm::inverse(Destination.Rotation));
-        State.TranslationOffsets[Joint] = Current.Translation - Destination.Translation;
+        // With the destination's previous pose, CurrentPose (shown last tick) is compared with the destination at
+        // that same moment; the step that follows moves both on by one tick.
+        const JointLocalTransform& Base = HasDestinationVelocity ? DestinationPreviousPose[Joint] : Destination;
+        State.RotationOffsets[Joint] = QuatToScaledAngleAxis(Current.Rotation * glm::inverse(Base.Rotation));
+        State.TranslationOffsets[Joint] = Current.Translation - Base.Translation;
         if (HasVelocity) {
             const JointLocalTransform& Previous = PreviousPose[Joint];
             State.RotationVelocities[Joint] =
                 QuatToScaledAngleAxis(Current.Rotation * glm::inverse(Previous.Rotation)) * InverseDelta;
             State.TranslationVelocities[Joint] = (Current.Translation - Previous.Translation) * InverseDelta;
+            if (HasDestinationVelocity) {
+                State.RotationVelocities[Joint] -=
+                    QuatToScaledAngleAxis(Destination.Rotation * glm::inverse(Base.Rotation)) * InverseDelta;
+                State.TranslationVelocities[Joint] -= (Destination.Translation - Base.Translation) * InverseDelta;
+            }
         } else {
             State.RotationVelocities[Joint] = core::Vec3{0.0f};
             State.TranslationVelocities[Joint] = core::Vec3{0.0f};
@@ -114,13 +124,24 @@ void BeginPoseInertialization(
 }
 
 void StepPoseInertialization(PoseInertializationState& State, f32 HalfLifeSec, f32 DeltaSec) {
+    StepPoseInertialization(State, {}, HalfLifeSec, DeltaSec);
+}
+
+void StepPoseInertialization(
+    PoseInertializationState& State,
+    std::span<const f32> JointHalfLifeSec,
+    f32 HalfLifeSec,
+    f32 DeltaSec
+) {
     if (!State.Active || !(DeltaSec > 0.0f)) {
         return;
     }
+    const bool PerJoint = JointHalfLifeSec.size() == State.RotationOffsets.size();
     bool Settled = true;
     for (usize Joint = 0; Joint < State.RotationOffsets.size(); ++Joint) {
-        DecaySpring(State.RotationOffsets[Joint], State.RotationVelocities[Joint], HalfLifeSec, DeltaSec);
-        DecaySpring(State.TranslationOffsets[Joint], State.TranslationVelocities[Joint], HalfLifeSec, DeltaSec);
+        const f32 JointHalfLife = PerJoint ? JointHalfLifeSec[Joint] : HalfLifeSec;
+        DecaySpring(State.RotationOffsets[Joint], State.RotationVelocities[Joint], JointHalfLife, DeltaSec);
+        DecaySpring(State.TranslationOffsets[Joint], State.TranslationVelocities[Joint], JointHalfLife, DeltaSec);
         Settled = Settled && glm::length(State.RotationOffsets[Joint]) < SettledRotationRad &&
             glm::length(State.RotationVelocities[Joint]) < SettledRotationVelocityRad &&
             glm::length(State.TranslationOffsets[Joint]) < SettledTranslationM &&

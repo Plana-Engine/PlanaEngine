@@ -14,6 +14,8 @@ How the source is read:
   torso), so A-pose and T-pose rigs both work.
 - Torso lean: an entry with "match_torso_lean": true swings the torso each frame so the mannequin's pelvis-to-head
   line leans as the source's does (rigs whose spine joints sit where the mannequin's do not: O3DE).
+- Arm smoothing: an entry with "smooth_arms_hz" low-passes the arm and head rotations at that cutoff (takes whose arms
+  flick between swings: O3DE); pelvis, spine and legs are untouched.
 - The character is turned to face +Z with its left side on +X (the engine's convention).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
@@ -789,6 +791,50 @@ def local_deltas(deltas: dict[str, Quat]) -> dict[str, Quat]:
     return result
 
 
+SMOOTHED_LIMB_BONES = (
+    "neck",
+    "head",
+    "leftShoulder",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "rightShoulder",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+)
+
+
+def smooth_arms_and_head(motion: HumanoidMotion, cutoff_hz: float) -> None:
+    """Zero-phase Gaussian low-pass (-3 dB at cutoff_hz) of the arm and head rotations, local to their parents: a
+    take whose arms flick between swings settles into smooth swings. Spine, pelvis and legs (the motion matching
+    features and the balance over the feet) are untouched; fingers keep their pose on the hand."""
+    sigma = 0.1325 / cutoff_hz * motion.fps
+    radius = max(1, math.ceil(3.0 * sigma))
+    kernel = [math.exp(-0.5 * (k / sigma) ** 2) for k in range(-radius, radius + 1)]
+    locals_ = [local_deltas(d) for d in motion.deltas]
+    count = len(locals_)
+    for bone in SMOOTHED_LIMB_BONES:
+        series = [frame[bone] for frame in locals_]
+        for index in range(1, count):  # One hemisphere, so averaging components does not cancel.
+            if sum(a * b for a, b in zip(series[index], series[index - 1], strict=True)) < 0.0:
+                series[index] = [-c for c in series[index]]
+        for index in range(count):
+            total = [0.0, 0.0, 0.0, 0.0]
+            for offset, weight in zip(range(-radius, radius + 1), kernel, strict=True):
+                sample = series[min(count - 1, max(0, index + offset))]
+                total = [t + weight * c for t, c in zip(total, sample, strict=True)]
+            locals_[index][bone] = q_normalize(total)
+    for frame, local in zip(motion.deltas, locals_, strict=True):
+        world: dict[str, Quat] = {}
+        for bone in HUMANOID_ORDER:
+            parent = HUMANOID_PARENT[bone]
+            world[bone] = q_normalize(q_multiply(world[parent], local[bone])) if parent else local[bone]
+        for bone in SMOOTHED_LIMB_BONES:
+            if bone in frame:
+                frame[bone] = world[bone]
+
+
 def turn_motion(motion: HumanoidMotion, yaw_rad: float) -> None:
     turn = q_axis_angle([0.0, 1.0, 0.0], yaw_rad)
     for frame in range(len(motion.deltas)):
@@ -1226,6 +1272,8 @@ def main() -> None:
             print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
             continue
         motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
+        if "smooth_arms_hz" in entry:
+            smooth_arms_and_head(motion, entry["smooth_arms_hz"])
         clip = build_clip(motion, entry, mannequin)
         clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
         for built in clips:
