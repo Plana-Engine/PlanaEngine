@@ -51,7 +51,7 @@ def run_jscpd(output_directory: Path, root: Path = ROOT) -> dict | None:
     # An older snapshot may lack some folders (games/ is newer than engine/); jscpd stops on a missing path.
     scan_dirs = [name for name in SCAN_DIRS if (root / name).is_dir()]
     command = [npx, "--yes", JSCPD, *scan_dirs, *ARGS, "--output", str(output_directory)]
-    process = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    process = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8")
     report = output_directory / "jscpd-report.json"
     if not report.is_file():
         print(f"duplicate report: jscpd failed (exit {process.returncode})\n{process.stdout}\n{process.stderr}")
