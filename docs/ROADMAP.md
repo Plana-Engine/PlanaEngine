@@ -274,6 +274,7 @@ flowchart TB
     - `UiDrawList` 추출 후 `RenderGraph` 최종 `UiOverlayPass` Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
     - 화면 스택과 입력 라우팅(화면별 입력 모드·초기 포커스·포커스 복원), `InputFrame` 기반 키보드·마우스·게임패드 포커스 이동
     - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
+    - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기, 마지막 입력 장치에 맞춘 포커스·버튼 안내 전환
   - **Stage 2에서 넘어온 항목**: First Person Sample 조준점(첫 HUD)
   - **Headless/CI 자동 검증**: UI 엔티티 `Inspect()` 어설션 및 HUD 포함 오프스크린 Golden Image Diff 회귀 테스트
 - **후보 — 착수 시 재검토: 게임패드 마무리 (`plana::platform`, `plana::ui`)**: 게임패드 버튼·스틱·데드존 입력과 패드 연결·해제는 이미 있습니다(`content/config/input_bindings.json`). 남은 것은 마지막으로 쓴 입력 장치에 맞춰 화면의 버튼 안내 아이콘 바꾸기와 진동(럼블)입니다.
