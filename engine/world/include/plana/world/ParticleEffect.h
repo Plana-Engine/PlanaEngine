@@ -20,10 +20,10 @@ class VirtualFileSystem;
 namespace plana::world {
 
 // A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
-// list of modules in four stages (spawn, init, update, render), plus named parameters that a placement or a game call
-// can override. The modules are authoring sugar: the loader folds each emitter into one flat
-// ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every emitter.
-// Format, module types and value forms: ARCHITECTURE "파티클".
+// list of modules in four stages (spawn, init, update, render), plus named parameters that a play request
+// (ParticlePlayRequest) can override; an entity's ParticleEffect uses the file's values. The modules are authoring
+// sugar: the loader folds each emitter into one flat ParticleEmitterDescription, so the GPU simulation runs the same
+// fixed function for every emitter. Format, module types and value forms: ARCHITECTURE "파티클".
 
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
 // Most keys of one `over_life` curve or `gradient`.
