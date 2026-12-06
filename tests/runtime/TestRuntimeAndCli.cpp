@@ -593,11 +593,23 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[cli]") {
     CHECK_FALSE(plana::cli::ParseArgs(BadLogCategory).Ok);
     const std::array<std::string_view, 2> BadLogLevel = {"--log-level", "loud"};
     CHECK_FALSE(plana::cli::ParseArgs(BadLogLevel).Ok);
-    const plana::core::LogLevel PreviousPhysics = plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics);
-    const std::array<std::string_view, 3> RunWithLogLevel = {"--log-level", "Physics=error", "--headless"};
+    std::array<plana::core::LogLevel, plana::core::LogCategoryCount> PreviousLevels{};
+    for (const plana::core::LogCategory Category : plana::core::EnumValues<plana::core::LogCategory>) {
+        PreviousLevels[static_cast<plana::usize>(Category)] = plana::core::Logger::GetMinLevel(Category);
+    }
+    const std::array<std::string_view, 5> RunWithLogLevel = {
+        "--log-level",
+        "warn",
+        "--log-level",
+        "Physics=error",
+        "--headless",
+    };
     REQUIRE(plana::cli::RunCli(RunWithLogLevel) == 0);
+    CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Render) == plana::core::LogLevel::Warn);
     CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics) == plana::core::LogLevel::Error);
-    plana::core::Logger::SetMinLevel(plana::core::LogCategory::Physics, PreviousPhysics);
+    for (const plana::core::LogCategory Category : plana::core::EnumValues<plana::core::LogCategory>) {
+        plana::core::Logger::SetMinLevel(Category, PreviousLevels[static_cast<plana::usize>(Category)]);
+    }
 
     const std::array<std::string_view, 1> BadArgs = {"--nonexistent-flag"};
     REQUIRE(!plana::cli::ParseArgs(BadArgs).Ok);

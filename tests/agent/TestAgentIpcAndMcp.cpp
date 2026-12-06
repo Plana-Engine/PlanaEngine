@@ -1578,7 +1578,6 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
 
         CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
         CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"category", "Rendering"}}, Result, ErrorCode, Error));
-        CHECK(Error.find("Render") != std::string::npos);  // the error lists the real names
     }
 }
 

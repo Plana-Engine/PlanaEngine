@@ -2021,18 +2021,6 @@ bool AgentDispatcher::HandleMaterial(
 
 namespace {
 
-// "Core, Platform, ..." for error messages.
-std::string JoinLogCategoryNames() {
-    std::string Names;
-    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
-        if (!Names.empty()) {
-            Names += ", ";
-        }
-        Names += core::Logger::CategoryToString(Category);
-    }
-    return Names;
-}
-
 // Reads the optional "category" parameter: a LogCategory name such as "Physics". OutCategory stays empty when the
 // parameter is missing.
 bool ReadOptionalLogCategory(
@@ -2050,7 +2038,7 @@ bool ReadOptionalLogCategory(
     }
     OutCategory = core::EnumFromName<core::LogCategory>(Name);
     if (!OutCategory.has_value()) {
-        OutError = std::format("unknown category '{}' ({})", Name, JoinLogCategoryNames());
+        OutError = std::format("unknown category '{}'", Name);
         return false;
     }
     return true;
