@@ -125,12 +125,12 @@ def run(build_directory: Path, base: str) -> int:
     )
 
     # Catch2 --filenames-as-tags tags each test case [#<file stem>]; `,` means "or". [perf] tests stay out.
-    test_spec = ",".join(f"[#{stem}]~[perf]" for stem in test_files)
+    test_filter = ",".join(f"[#{stem}]~[perf]" for stem in test_files)
     # No Vulkan driver: GPU tests skip instead of running on the software rasterizer once per mutant.
     environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
     environment.pop("PLANA_REQUIRE_GPU", None)
     test_program = build_directory / "bin" / "plana_tests"
-    test_arguments = ["--filenames-as-tags", test_spec]
+    test_arguments = ["--filenames-as-tags", test_filter]
     # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
     # reads that from an LLVM profile of one plain run of the same tests.
     profile_raw = build_directory / "mull.profraw"
