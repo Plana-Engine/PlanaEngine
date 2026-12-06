@@ -654,7 +654,7 @@ TORSO_SWING_SHARE = {"spine": 0.4, "chest": 0.75}
 LEG_PARTS = ("UpperLeg", "LowerLeg", "Foot", "Toes")
 
 
-def torso_chord(deltas: dict[str, Quat], mannequin: Mannequin) -> Vec:
+def torso_chord(deltas: dict[str, Quat], mannequin: Mannequin) -> Vector:
     """Pelvis to head of the mannequin posed by world rotation deltas (deltas from retarget, before local_deltas)."""
     chord = q_rotate(deltas["hips"], mannequin.pelvis_to_spine)
     torso = ["spine", "chest", "upperChest", "neck", "head"]
@@ -663,7 +663,7 @@ def torso_chord(deltas: dict[str, Quat], mannequin: Mannequin) -> Vec:
     return chord
 
 
-def match_torso_lean(deltas: dict[str, Quat], source_chord: Vec, mannequin: Mannequin) -> None:
+def match_torso_lean(deltas: dict[str, Quat], source_chord: Vector, mannequin: Mannequin) -> None:
     """Swings the mannequin torso (arms and head with it, legs and pelvis still) so its pelvis-to-head line leans as
     the source's does. The torso is calibrated per segment, and a short source segment with a kink (O3DE: a straight
     spine and a backward neck base) then steers the mannequin's long upper-back segment, which leaned whole takes
