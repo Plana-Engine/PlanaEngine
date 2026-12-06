@@ -412,7 +412,8 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Alive) {
         // The same motion as UpdateMain.
         State.OffsetAndAge.w += DeltaSec;
-        Velocity = (Velocity + Emitter.Acceleration.xyz * DeltaSec) * exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+        Velocity += Emitter.Acceleration.xyz * DeltaSec;
+        Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
         State.VelocityAndLifetime.xyz = Velocity;
         State.OffsetAndAge.xyz += Velocity * DeltaSec;
         State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
