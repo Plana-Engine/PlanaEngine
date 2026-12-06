@@ -43,7 +43,7 @@ LoggerState& GetState() {
 }
 
 usize CategoryIndex(LogCategory Category) noexcept {
-    const usize Index = static_cast<usize>(Category);
+    const auto Index = static_cast<usize>(Category);
     return Index < LogCategoryCount ? Index : 0u;
 }
 
