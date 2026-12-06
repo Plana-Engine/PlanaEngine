@@ -288,6 +288,8 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
             .Ribbon = Emitter.Renderer == world::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.SortPriority,
+            .MeshPath = Emitter.Renderer == world::ParticleRendererType::Mesh ? Emitter.MeshPath : std::string{},
+            .MaterialPath = Emitter.MaterialPath,
         };
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {

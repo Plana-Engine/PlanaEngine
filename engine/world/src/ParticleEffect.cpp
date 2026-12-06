@@ -565,13 +565,61 @@ bool ReadFlipbook(
     return true;
 }
 
+// A cooked asset key of a Mesh emitter's `render` (`mesh`, `material`).
+bool ReadAssetKey(
+    ParseContext& Context,
+    const nlohmann::json& Render,
+    std::string_view Where,
+    std::string_view Key,
+    std::string_view Example,
+    std::string& OutKey
+) {
+    if (!Render[Key].is_string() || Render[Key].get<std::string>().empty()) {
+        return Context.Fail(std::format("{}.{}", Where, Key), std::format(R"(expected a key such as "{}")", Example));
+    }
+    OutKey = Render[Key].get<std::string>();
+    return true;
+}
+
+// The Mesh renderer: `mesh` and an optional `material`, and none of the keys of the camera-facing renderers.
+bool ReadMeshRender(
+    ParseContext& Context,
+    const nlohmann::json& Render,
+    std::string_view Where,
+    ParticleEmitterDescription& Emitter
+) {
+    for (const std::string_view FacingOnly :
+         {std::string_view{"blend_mode"},
+          std::string_view{"lighting"},
+          std::string_view{"emissive_nits"},
+          std::string_view{"texture"},
+          std::string_view{"flipbook"},
+          std::string_view{"velocity_stretch_sec"},
+          std::string_view{"sort_priority"}}) {
+        if (Render.contains(FacingOnly)) {
+            return Context.Fail(
+                std::format("{}.{}", Where, FacingOnly),
+                "applies to a Sprite or a Ribbon, not a Mesh (the mesh's material sets its look)"
+            );
+        }
+    }
+    if (!Render.contains("mesh")) {
+        return Context.Fail(Where, R"(a Mesh needs "mesh")");
+    }
+    if (!ReadAssetKey(Context, Render, Where, "mesh", "engine://primitives/box", Emitter.MeshPath)) {
+        return false;
+    }
+    return !Render.contains("material") ||
+        ReadAssetKey(Context, Render, Where, "material", "engine://materials/checker", Emitter.MaterialPath);
+}
+
 bool ReadRender(
     ParseContext& Context,
     const nlohmann::json& Render,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
-    static constexpr std::array<std::string_view, 8> Keys = {
+    static constexpr std::array<std::string_view, 10> Keys = {
         "type",
         "blend_mode",
         "lighting",
@@ -580,16 +628,26 @@ bool ReadRender(
         "flipbook",
         "velocity_stretch_sec",
         "sort_priority",
+        "mesh",
+        "material",
     };
     if (!Render.is_object() || !CheckKeys(Context, Render, Where, Keys)) {
-        return Context.Fail(Where, R"(expected {"type": "Sprite" or "Ribbon", ...})");
+        return Context.Fail(Where, R"(expected {"type": "Sprite", "Ribbon" or "Mesh", ...})");
     }
     if (Render.contains("type") && Render["type"] == "Sprite") {
         Emitter.Renderer = ParticleRendererType::Sprite;
     } else if (Render.contains("type") && Render["type"] == "Ribbon") {
         Emitter.Renderer = ParticleRendererType::Ribbon;
+    } else if (Render.contains("type") && Render["type"] == "Mesh") {
+        Emitter.Renderer = ParticleRendererType::Mesh;
+        return ReadMeshRender(Context, Render, Where, Emitter);
     } else {
-        return Context.Fail(std::format("{}.type", Where), "unknown renderer (known: Sprite, Ribbon)");
+        return Context.Fail(std::format("{}.type", Where), "unknown renderer (known: Sprite, Ribbon, Mesh)");
+    }
+    for (const std::string_view MeshOnly : {std::string_view{"mesh"}, std::string_view{"material"}}) {
+        if (Render.contains(MeshOnly)) {
+            return Context.Fail(std::format("{}.{}", Where, MeshOnly), "applies to a Mesh only");
+        }
     }
     if (Emitter.Renderer == ParticleRendererType::Ribbon) {
         for (const std::string_view SpriteOnly :
@@ -704,6 +762,12 @@ bool ReadEmitter(
            ReadStage(Context, Value["update"], std::format("{}.update", Where), Emitter, ReadUpdateModule)) &&
           ReadRender(Context, Value["render"], std::format("{}.render", Where), Emitter))) {
         return false;
+    }
+    if (Emitter.Renderer == ParticleRendererType::Mesh && Emitter.MaxParticles > ParticleMeshEmitterMaxParticles) {
+        return Context.Fail(
+            std::format("{}.max_particles", Where),
+            std::format("a Mesh emitter draws at most {} particles", ParticleMeshEmitterMaxParticles)
+        );
     }
     // A ribbon point has no angle of its own: the strip turns with the path.
     if (Emitter.Renderer == ParticleRendererType::Ribbon && Value.contains("init")) {

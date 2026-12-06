@@ -689,6 +689,46 @@
       }
     },
     {
+      "name": "DebrisCrate",
+      "tag": "Environment",
+      "uuid": "4f28cdb5-d88e-5957-8f04-e2735c6c6780",
+      "components": {
+        "StaticMesh": {
+          "cast_shadows": true,
+          "material_override_path": "",
+          "mesh_asset_path": "engine://primitives/box",
+          "shading_override": "FromMaterial",
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0],
+          "visible": true,
+          "wireframe_debug": false
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [8.5, 0.15, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.7, 0.3, 0.7]
+        }
+      }
+    },
+    {
+      "name": "mesh_debris",
+      "tag": "Effect",
+      "uuid": "19cc645c-eed0-58c4-bd8c-4d2132ed414e",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/mesh_debris.particle.json",
+          "enabled": true
+        },
+        "Transform": {
+          "parent_uuid": "00000000-0000-0000-0000-000000000000",
+          "position": [8.5, 0.35, 0.0],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
       "name": "PillarLight",
       "tag": "Lighting",
       "uuid": "d39fadff-1209-5971-8c5c-9c8814d29032",

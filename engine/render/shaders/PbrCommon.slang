@@ -69,6 +69,7 @@ public static const uint InstanceFlagHasSkinning = 256u;
 public static const uint InstanceFlagHasMorph = 512u;
 public static const uint InstanceFlagAlphaBlend = 1024u;
 public static const uint InstanceFlagHairStencil = 2048u;
+public static const uint InstanceFlagParticle = 4096u;
 public static const uint InstanceFlagOutline = 8192u;
 public static const uint InstanceFlagOutlineNormal = 16384u;
 // Bits 15..16 hold the mesh LOD level the renderer picked (MeshLod visualization mode).

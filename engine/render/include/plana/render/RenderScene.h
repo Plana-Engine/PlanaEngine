@@ -206,6 +206,13 @@ struct RenderParticleEmitter {
     bool Ribbon = false;
     // Higher draws over lower, whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
+    // Non-empty: each particle is an opaque instance of this mesh (a built-in primitive or a cooked mesh key, not a
+    // model) drawn with the scene's meshes: scaled by its size, tinted by its color (alpha ignored), turned about a
+    // random axis of its own by its angle. Its alpha-blended submeshes are left out; blending, lighting, emitted light,
+    // texture and sort priority do not apply.
+    std::string MeshPath;
+    // Replaces the mesh's own materials when set.
+    std::string MaterialPath;
 };
 
 // Axis-aligned box reflection / light probe extracted from world::ReflectionProbeComponent (enabled probes only).
