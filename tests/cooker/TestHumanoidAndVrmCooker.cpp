@@ -263,7 +263,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         }
         NodesJson.push_back(std::move(Node));
     }
-    const plana::i32 MeshNodeIndex = static_cast<plana::i32>(JointCount);
+    const auto MeshNodeIndex = static_cast<plana::i32>(JointCount);
     NodesJson.push_back({
         {"name", "BodyMesh"},
         {"mesh", 0},
