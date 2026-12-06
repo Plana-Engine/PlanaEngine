@@ -101,7 +101,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
 }  // namespace
 #endif
 
-TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset][cooker][particles]") {
+TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooker][asset][particles]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_image_cooker_test");
     const std::filesystem::path Source =
@@ -155,7 +155,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[asset
 #endif
 }
 
-TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[asset][cooker]") {
+TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[cooker][asset]") {
 #if defined(PLANA_HAS_COOKER)
     // MMD models with many physics bones have over 1024 skin joints; a cap there dropped the extra joints and left
     // their vertices bound to the wrong ones. A 1200-joint chain with one triangle bound to the last joint.
@@ -205,7 +205,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[ass
 #endif
 }
 
-TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[asset][cooker]") {
+TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping joints", "[cooker][asset]") {
 #if defined(PLANA_HAS_COOKER)
     // Silently cutting the skeleton at the limit once left an MMD model's jacket bound to the wrong joints.
     plana::test::ScopedTemporaryDirectory Temporary("plana_too_big_skeleton_test");

@@ -116,7 +116,10 @@ void CheckOrderIndependent(const ShuffleCase& Case) {
 
 }  // namespace
 
-TEST_CASE("Shuffled system order: the scheduler really reorders unordered systems", "[world][scheduler][determinism]") {
+TEST_CASE(
+    "Shuffled system order: the scheduler really reorders unordered systems",
+    "[runtime][world][scheduler][determinism]"
+) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(SampleGame::ThirdPerson);
     runtime::Runtime Engine;
@@ -145,18 +148,27 @@ TEST_CASE("Shuffled system order: the scheduler really reorders unordered system
 }
 
 // One test case per scene so CTest runs them in parallel.
-TEST_CASE("Shuffled system order ends in the same state: third person sample", "[world][scheduler][determinism]") {
+TEST_CASE(
+    "Shuffled system order ends in the same state: third person sample",
+    "[runtime][world][scheduler][determinism]"
+) {
     CheckOrderIndependent(
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .Game = SampleGame::ThirdPerson}
     );
 }
 
-TEST_CASE("Shuffled system order ends in the same state: first person sample", "[world][scheduler][determinism]") {
+TEST_CASE(
+    "Shuffled system order ends in the same state: first person sample",
+    "[runtime][world][scheduler][determinism]"
+) {
     CheckOrderIndependent(
         {.ScenePath = "game://scenes/first_person_sample.scene.json", .Game = SampleGame::FirstPerson}
     );
 }
 
-TEST_CASE("Shuffled system order ends in the same state: humanoid showcase", "[world][scheduler][determinism]") {
+TEST_CASE(
+    "Shuffled system order ends in the same state: humanoid showcase",
+    "[runtime][world][scheduler][determinism]"
+) {
     CheckOrderIndependent({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
 }

@@ -118,7 +118,7 @@ struct LightStepResponse {
 
 }  // namespace
 
-TEST_CASE("Environment look profiles validate fog parameters", "[runtime][volumetrics]") {
+TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime][volumetrics]") {
     runtime::EnvironmentLookParams Params{};
     std::string Error;
     CHECK(runtime::EnvironmentLookParams::Validate(Params, Error));

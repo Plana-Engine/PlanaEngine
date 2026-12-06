@@ -93,7 +93,7 @@ TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or n
     CHECK(Indices.size() == 3u);
 }
 
-TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[anim][clip]") {
+TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[core][anim][clip]") {
     const std::array<f32, 4> Times{0.0f, 1.0f, 1.0f, 3.0f};
     using Interp = asset::AnimationInterpolation;
 
@@ -121,7 +121,7 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == 0.0f);
 }
 
-TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform][file]") {
+TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][platform][file]") {
     const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_file_util");
     const std::string NameUtf8 = "\xED\x94\x84\xEB\x9D\xBC\xEB\x82\x98.txt";  // "프라나.txt"
     const std::filesystem::path Target = Directory / "sub" / platform::Utf8ToPath(NameUtf8);
@@ -146,7 +146,7 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform
     std::filesystem::remove_all(Directory, Ec);
 }
 
-TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[render][toon]") {
+TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[core][render][toon]") {
     const runtime::ToonLookParams Look{};
     const render::RenderToonSettings Settings = Look.ToRenderSettings(7u);
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));

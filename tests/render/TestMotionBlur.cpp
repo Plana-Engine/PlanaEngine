@@ -93,7 +93,7 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Post-process profiles validate and apply motion blur settings", "[runtime][motionblur]") {
+TEST_CASE("Post-process profiles validate and apply motion blur settings", "[render][runtime][motionblur]") {
     runtime::PostProcessLookStore Post;
     std::string Error;
     REQUIRE(Post.LoadFromJson(
