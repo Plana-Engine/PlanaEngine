@@ -31,7 +31,7 @@ core::Vec3 Vec3Or(const nlohmann::json& Object, std::string_view Key, const core
             if (!(*It)[Index].is_number()) {
                 return DefaultValue;
             }
-            Out[static_cast<int>(Index)] = static_cast<f32>((*It)[Index].get<f64>());
+            Out[static_cast<i32>(Index)] = static_cast<f32>((*It)[Index].get<f64>());
         }
     } else if (It->is_object()) {
         Out = core::Vec3{

@@ -320,7 +320,7 @@ struct ChildProcess::ImplState {
         return Process != nullptr && WaitForSingleObject(Process, 0) == WAIT_TIMEOUT;
     }
 
-    [[nodiscard]] std::optional<int> ExitCode() const {
+    [[nodiscard]] std::optional<i32> ExitCode() const {
         if (Process == nullptr || IsRunning() || !Output.IsClosed() || !Error.IsClosed()) {
             return std::nullopt;
         }
@@ -328,7 +328,7 @@ struct ChildProcess::ImplState {
         if (GetExitCodeProcess(Process, &Code) == FALSE) {
             return std::nullopt;
         }
-        return static_cast<int>(Code);
+        return static_cast<i32>(Code);
     }
 
     void Kill() {
@@ -359,7 +359,7 @@ struct ChildProcess::ImplState {
 
 namespace {
 
-void CloseFileIfOpen(int& Descriptor) noexcept {
+void CloseFileIfOpen(i32& Descriptor) noexcept {
     if (Descriptor >= 0) {
         (void)close(Descriptor);
     }
@@ -370,10 +370,10 @@ void CloseFileIfOpen(int& Descriptor) noexcept {
 
 struct ChildProcess::ImplState {
     pid_t ProcessId = -1;
-    int InputWrite = -1;
-    int OutputRead = -1;
-    int ErrorRead = -1;
-    std::optional<int> ExitStatus;
+    i32 InputWrite = -1;
+    i32 OutputRead = -1;
+    i32 ErrorRead = -1;
+    std::optional<i32> ExitStatus;
     std::mutex InputMutex;
     LineBuffer Output;
     LineBuffer Error;
@@ -381,7 +381,7 @@ struct ChildProcess::ImplState {
     std::thread ErrorThread;
     bool Started = false;
 
-    static void ReadLoop(int Descriptor, LineBuffer& Target) {
+    static void ReadLoop(i32 Descriptor, LineBuffer& Target) {
         std::array<char, 4096> Buffer{};
         for (;;) {
             const ssize_t Read = read(Descriptor, Buffer.data(), Buffer.size());
@@ -401,11 +401,11 @@ struct ChildProcess::ImplState {
         std::string_view WorkingDirectory,
         std::string& OutError
     ) {
-        std::array<int, 2> InputPipe{-1, -1};
-        std::array<int, 2> OutputPipe{-1, -1};
-        std::array<int, 2> ErrorPipe{-1, -1};
+        std::array<i32, 2> InputPipe{-1, -1};
+        std::array<i32, 2> OutputPipe{-1, -1};
+        std::array<i32, 2> ErrorPipe{-1, -1};
         const auto CloseAll = [&] {
-            for (std::array<int, 2>* Pipe : {&InputPipe, &OutputPipe, &ErrorPipe}) {
+            for (std::array<i32, 2>* Pipe : {&InputPipe, &OutputPipe, &ErrorPipe}) {
                 CloseFileIfOpen((*Pipe)[0]);
                 CloseFileIfOpen((*Pipe)[1]);
             }
@@ -436,7 +436,7 @@ struct ChildProcess::ImplState {
         const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
 
         const bool SearchPath = Request.ExecutablePath.find('/') == std::string::npos;
-        const int Result = SearchPath
+        const i32 Result = SearchPath
             ? posix_spawnp(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
             : posix_spawn(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
         (void)posix_spawn_file_actions_destroy(&Actions);
@@ -506,7 +506,7 @@ struct ChildProcess::ImplState {
         if (ProcessId <= 0 || ExitStatus.has_value()) {
             return;
         }
-        int Status = 0;
+        i32 Status = 0;
         pid_t Result = 0;
         do {
             Result = waitpid(ProcessId, &Status, Block ? 0 : WNOHANG);
@@ -523,7 +523,7 @@ struct ChildProcess::ImplState {
         return ProcessId > 0 && !ExitStatus.has_value();
     }
 
-    [[nodiscard]] std::optional<int> ExitCode() {
+    [[nodiscard]] std::optional<i32> ExitCode() {
         Reap(false);
         if (!ExitStatus.has_value() || !Output.IsClosed() || !Error.IsClosed()) {
             return std::nullopt;
@@ -600,7 +600,7 @@ bool ChildProcess::IsRunning() {
     return Impl->Started && Impl->IsRunning();
 }
 
-std::optional<int> ChildProcess::GetExitCode() {
+std::optional<i32> ChildProcess::GetExitCode() {
     return Impl->Started ? Impl->ExitCode() : std::nullopt;
 }
 

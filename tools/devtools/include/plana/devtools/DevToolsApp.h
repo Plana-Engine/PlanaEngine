@@ -107,7 +107,7 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-[[nodiscard]] int RunStandaloneDevTools(
+[[nodiscard]] i32 RunStandaloneDevTools(
     std::span<const std::string_view> Args,
     gameplay::IGameModule* GameModule = nullptr
 );

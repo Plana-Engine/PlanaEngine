@@ -71,6 +71,10 @@ struct MotionMatchingDescription {
     f32 SearchIntervalSec = 0.1f;
     // Jump only when the best frame is cheaper than continuing by more than this (normalized squared distance).
     f32 MinCostImprovement = 0.25f;
+    // Half-life of the blend from the pose shown to the frame jumped to, for the upper body (spine, arms, head;
+    // 0: Animator.TransitionHalfLifeSec like the legs). Arms swinging in another phase settle over this time instead
+    // of snapping across, while the legs keep the short blend that keeps the feet on their steps.
+    f32 UpperBodyJumpHalfLifeSec = 0.0f;
     // Future path: velocity reaches the capsule's predicted velocity with this half-life, and its turning rate
     // fades with TurnHalfLifeSec.
     f32 VelocityHalfLifeSec = 0.25f;

@@ -44,19 +44,30 @@ struct PoseInertializationState {
 };
 
 // Starts a transition from the pose last shown (CurrentPose, with PreviousPose one DeltaSec earlier for its
-// velocity; pass an empty PreviousPose for no velocity) to DestinationPose. The destination is treated as
-// starting at rest. An offset still fading from an earlier transition is folded in, because CurrentPose already
-// shows it.
+// velocity; pass an empty PreviousPose for no velocity) to DestinationPose. DestinationPreviousPose is the
+// destination one DeltaSec earlier, at the moment CurrentPose was shown: the offset is taken against it and its
+// velocity is the shown pose's minus the destination's, so the first step continues the shown motion exactly. With
+// no DestinationPreviousPose the destination is treated as starting at rest, and a jump between two moving clips
+// plays both velocities at once for a moment (a jolt). An offset still fading from an earlier transition is folded
+// in, because CurrentPose already shows it.
 void BeginPoseInertialization(
     std::span<const JointLocalTransform> CurrentPose,
     std::span<const JointLocalTransform> PreviousPose,
     std::span<const JointLocalTransform> DestinationPose,
     f32 DeltaSec,
-    PoseInertializationState& State
+    PoseInertializationState& State,
+    std::span<const JointLocalTransform> DestinationPreviousPose = {}
 );
 
 // Decays every offset by DeltaSec; turns the state off once every offset and velocity is negligible.
 void StepPoseInertialization(PoseInertializationState& State, f32 HalfLifeSec, f32 DeltaSec);
+// As above with a half-life per joint (sized for the state's skeleton, else HalfLifeSec for every joint).
+void StepPoseInertialization(
+    PoseInertializationState& State,
+    std::span<const f32> JointHalfLifeSec,
+    f32 HalfLifeSec,
+    f32 DeltaSec
+);
 
 // Adds the remaining offsets to InOutPose (no-op when inactive or sized for another skeleton).
 void ApplyPoseInertialization(const PoseInertializationState& State, std::span<JointLocalTransform> InOutPose);

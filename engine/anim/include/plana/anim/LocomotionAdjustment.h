@@ -56,6 +56,9 @@ struct LocomotionLeanComponent {
     f32 UphillFraction = 0.35f;
     // Share of the lean taken by the lower spine; the chest takes the rest.
     f32 SpineFraction = 0.6f;
+    // Share of the sideways lean (into a turn) that tilts the whole body about the floor under the hips, as a body
+    // balancing on its feet does; the spine bends the rest.
+    f32 BodyFraction = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -115,6 +118,9 @@ struct CrouchPoseComponent {
 // One foot's lock state, carried between ticks.
 struct FootLockFootState {
     bool Locked = false;
+    // How long the foot has been pinned this time.
+    f32 LockedSec = 0.0f;
+    u32 LockPoseJumpCount = 0;
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
     // World height of the ground the pinned foot stands on: it stays there while the capsule steps up or down a stair
@@ -219,6 +225,9 @@ struct LocomotionFrameInfo {
     // Height of the ground under each foot [left, right] in character space (0 = level with the character origin): a
     // stair tread the foot stands on is above or below the capsule's own foot.
     std::array<f32, 2> FootFloorM{0.0f, 0.0f};
+    // How many times motion matching has jumped to another frame so far: a foot that landed before a jump keeps a
+    // minimum stance.
+    u32 PoseJumpCount = 0;
 };
 
 // Measures the entity's world velocity from its position history (call once per evaluated tick, first).

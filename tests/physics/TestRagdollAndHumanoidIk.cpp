@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -24,14 +25,6 @@
 #include "plana/world/World.h"
 
 namespace {
-
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
 
 [[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
@@ -74,7 +67,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     Config.InstanceName = "plana-ik";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
@@ -245,7 +238,7 @@ TEST_CASE(
     Config.InstanceName = "plana-ragdoll-axes";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
@@ -313,7 +306,7 @@ TEST_CASE(
         f32 MaxForearmTwistSin = 0.0f;
         physics::RagdollState ObservedRecoveryA = physics::RagdollState::Inactive;
 
-        for (int Tick = 0; Tick < 240; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 240; ++Tick) {
             REQUIRE(Engine.StepFrame());
             const auto Poses = Physics.FindRagdollLimbPoses(Entity);
             if (Poses.size() == physics::RagdollLimbCount) {
@@ -374,7 +367,7 @@ TEST_CASE(
         Ragdoll->PendingImpulseNs = core::Vec3{0.0f, 20.0f, -260.0f};
 
         physics::RagdollState ObservedRecoveryB = physics::RagdollState::Inactive;
-        for (int Tick = 0; Tick < 240; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 240; ++Tick) {
             REQUIRE(Engine.StepFrame());
             if (Ragdoll->IsRecovering() && ObservedRecoveryB == physics::RagdollState::Inactive) {
                 ObservedRecoveryB = Ragdoll->State;
@@ -404,7 +397,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     Config.InstanceName = "plana-ragdoll";
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
@@ -480,7 +473,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     HeroRagdoll->PendingImpulseNs = core::Vec3{0.0f, 400.0f, 1000.0f};
 
     bool TriggeredActiveRagdoll = false;
-    for (int Tick = 0; Tick < 90; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         REQUIRE(Engine.StepFrame());
         if (HeroRagdoll->IsPhysicsActive()) {
             TriggeredActiveRagdoll = true;
@@ -497,7 +490,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     // Observe settle -> RecoveringFront/RecoveringBack -> Grounded!
     bool SawRecoveryPhase = false;
     bool ReturnedToGrounded = false;
-    for (int Tick = 0; Tick < 260; ++Tick) {
+    for (plana::i32 Tick = 0; Tick < 260; ++Tick) {
         REQUIRE(Engine.StepFrame());
         if (HeroRagdoll->IsRecovering()) {
             SawRecoveryPhase = true;
@@ -574,7 +567,7 @@ TEST_CASE(
         Config.InstanceName = InstanceName;
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
-        Config.ContentRootDirectory = GetContentDirectory().string();
+        Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
         Config.FixedTimestepSec = 1.0 / 60.0;
         Config.RandomSeed = 0x504C414E415F4D35ULL;
@@ -695,8 +688,8 @@ TEST_CASE(
         const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntityB);
         REQUIRE(SkinA.size() == SkinB.size());
         for (usize JIndex = 0; JIndex < SkinA.size(); ++JIndex) {
-            for (int Column = 0; Column < 4; ++Column) {
-                for (int Row = 0; Row < 4; ++Row) {
+            for (plana::i32 Column = 0; Column < 4; ++Column) {
+                for (plana::i32 Row = 0; Row < 4; ++Row) {
                     MaxSkinError =
                         std::max(MaxSkinError, std::abs(SkinA[JIndex][Column][Row] - SkinB[JIndex][Column][Row]));
                 }

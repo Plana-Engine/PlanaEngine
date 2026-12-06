@@ -11,6 +11,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
@@ -27,12 +28,8 @@
 
 namespace {
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-    return {PLANA_TEST_CONTENT_DIR};
-}
-
 [[nodiscard]] std::filesystem::path GetSourceRoot() {
-    return GetContentDirectory().parent_path();
+    return plana::test::GetContentDirectory().parent_path();
 }
 
 [[nodiscard]] nlohmann::json ReadJsonFile(const std::filesystem::path& Path) {
@@ -80,7 +77,7 @@ namespace {
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = ScenePath.generic_string();
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -258,7 +255,7 @@ TEST_CASE("Game project descriptors are complete and consistent with their conte
         const std::string DefaultScene = Description["default_scene"].get<std::string>();
         std::filesystem::path ScenePath;
         if (DefaultScene.starts_with(EnginePrefix)) {
-            ScenePath = GetContentDirectory() / DefaultScene.substr(EnginePrefix.size());
+            ScenePath = plana::test::GetContentDirectory() / DefaultScene.substr(EnginePrefix.size());
         } else {
             REQUIRE(DefaultScene.starts_with(GamePrefix));
             ScenePath = DescriptorPath.parent_path() / "content" / DefaultScene.substr(GamePrefix.size());
@@ -317,7 +314,7 @@ TEST_CASE("Configure-time staged content mirrors the source content tree", "[gua
         if (Relative.begin() != Relative.end() && *Relative.begin() == "cooked") {
             continue;  // The cooker writes <bin>/content/cooked directly.
         }
-        if (!std::filesystem::exists(GetContentDirectory() / Relative)) {
+        if (!std::filesystem::exists(plana::test::GetContentDirectory() / Relative)) {
             Orphans.push_back(Relative.generic_string());
         }
     }
@@ -485,7 +482,7 @@ TEST_CASE(
 
     // Scene path and the project whose game module runs it (engine scenes: empty, run without a game module).
     std::vector<std::pair<std::string, std::string>> ScenePaths;
-    for (const auto& Entry : std::filesystem::directory_iterator(GetContentDirectory() / "scenes")) {
+    for (const auto& Entry : std::filesystem::directory_iterator(plana::test::GetContentDirectory() / "scenes")) {
         if (Entry.path().string().ends_with(".scene.json")) {
             ScenePaths.emplace_back("engine://scenes/" + Entry.path().filename().string(), std::string{});
         }

@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -27,14 +28,6 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::filesystem::path GetContentDirectory() {
-#if defined(PLANA_TEST_CONTENT_DIR)
-    return {PLANA_TEST_CONTENT_DIR};
-#else
-    return std::filesystem::current_path() / "content";
-#endif
-}
-
 [[nodiscard]] const core::FieldDescriptor& VisualizationField() {
     const core::FieldDescriptor* Field = world::EngineTuningParams::DescribeType().FindField("visualization_mode");
     REQUIRE(Field != nullptr);
@@ -48,9 +41,9 @@ template <typename PickType>
     const usize Count = usize{Image.Width} * Image.Height;
     for (usize Index = 0; Index < Count; ++Index) {
         if (Pick(
-                static_cast<int>(Image.Pixels[Index * 4u + 0u]),
-                static_cast<int>(Image.Pixels[Index * 4u + 1u]),
-                static_cast<int>(Image.Pixels[Index * 4u + 2u])
+                static_cast<i32>(Image.Pixels[Index * 4u + 0u]),
+                static_cast<i32>(Image.Pixels[Index * 4u + 1u]),
+                static_cast<i32>(Image.Pixels[Index * 4u + 2u])
             )) {
             ++Hits;
         }
@@ -93,7 +86,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = GetContentDirectory().string();
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
     Config.Window.Width = 192;
@@ -129,22 +122,22 @@ TEST_CASE(
 
         if (Option.Name == "LightComplexity") {
             // The stage has overlapping point / spot lights: colored heat-map pixels, black sky.
-            const double Colored = PixelShare(Captured, [](int R, int G, int B) {
+            const double Colored = PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                 return std::max({R, G, B}) > 40;
             });
             INFO("light complexity colored share " << Colored);
             CHECK(Colored > 0.05);
         } else if (Option.Name == "SceneDepth") {
             // Gray levels only, near brighter than far: some light and some darker gray.
-            CHECK(PixelShare(Captured, [](int R, int G, int B) {
+            CHECK(PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                       return std::abs(R - G) > 8 || std::abs(G - B) > 8;
                   }) < 0.01);
-            CHECK(PixelShare(Captured, [](int R, int, int) {
+            CHECK(PixelShare(Captured, [](i32 R, i32, i32) {
                       return R > 100;
                   }) > 0.05);
         } else if (Option.Name == "Wireframe" && TargetRenderer->GetDevice().GetProperties().SupportsWireframe) {
             // Cyan triangle edges over near-black surfaces.
-            const double Edges = PixelShare(Captured, [](int R, int G, int B) {
+            const double Edges = PixelShare(Captured, [](i32 R, i32 G, i32 B) {
                 return B > 150 && G > 120 && R < 120;
             });
             INFO("wireframe edge share " << Edges);
@@ -156,7 +149,7 @@ TEST_CASE(
     REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     agent::AgentDispatcher Dispatcher(Engine);
     nlohmann::json Result;
-    int ErrorCode = 0;
+    i32 ErrorCode = 0;
     std::string Error;
     REQUIRE(Dispatcher.InvokeMethod(
         "render_capture",

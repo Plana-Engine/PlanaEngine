@@ -148,7 +148,7 @@ bool ParseVec3Json(const nlohmann::json& Array, core::Vec3& OutVector) {
         if (!std::isfinite(Value)) {
             return false;
         }
-        OutVector[static_cast<int>(Index)] = Value;
+        OutVector[static_cast<i32>(Index)] = Value;
     }
     return true;
 }
@@ -701,8 +701,7 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
         }
         if (Lower.starts_with("mixamorig")) {
             usize Skip = 9u;
-            while (Skip < Lower.size() &&
-                   (std::isdigit(static_cast<unsigned char>(Lower[Skip])) != 0 || Lower[Skip] == '_')) {
+            while (Skip < Lower.size() && (std::isdigit(static_cast<u8>(Lower[Skip])) != 0 || Lower[Skip] == '_')) {
                 ++Skip;
             }
             Lower = Lower.substr(Skip);

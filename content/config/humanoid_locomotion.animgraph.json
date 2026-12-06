@@ -333,6 +333,7 @@
         "trajectory_direction_weight": 1.5,
         "trajectory_position_weight": 1.0,
         "turn_half_life_sec": 0.3,
+        "upper_body_jump_half_life_sec": 0.25,
         "velocity_half_life_sec": 0.25,
         "variants": [
           {

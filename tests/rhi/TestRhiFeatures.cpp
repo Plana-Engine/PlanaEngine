@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "TestGpu.h"
+#include "plana/core/Types.h"
 #include "plana/render/RenderGraph.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/ShaderCompiler.h"
@@ -29,7 +30,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
 
     const std::array<plana::u8, 4> Pixel = {255, 128, 64, 255};
     plana::u32 FirstAllocatedSlot = plana::rhi::Device::InvalidBindlessIndex;
-    for (int Iteration = 0; Iteration < 8; ++Iteration) {
+    for (plana::i32 Iteration = 0; Iteration < 8; ++Iteration) {
         const plana::rhi::TextureHandle Texture = Device.CreateTexture(
             plana::rhi::TextureDescription{
                 .Width = 1,

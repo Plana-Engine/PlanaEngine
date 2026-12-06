@@ -19,7 +19,7 @@ constexpr NativeClientSocket InvalidClientSocket = INVALID_SOCKET;
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-using NativeClientSocket = int;
+using NativeClientSocket = plana::i32;
 constexpr NativeClientSocket InvalidClientSocket = -1;
 #endif
 
@@ -225,7 +225,7 @@ bool AgentIpcClient::SendRawRequest(
     while (TotalSent < WirePayload.size()) {
         const usize Remaining = WirePayload.size() - TotalSent;
 #if defined(_WIN32)
-        const int Sent = send(Impl->Socket, WirePayload.data() + TotalSent, static_cast<int>(Remaining), 0);
+        const i32 Sent = send(Impl->Socket, WirePayload.data() + TotalSent, static_cast<i32>(Remaining), 0);
 #else
         const ssize_t Sent = send(Impl->Socket, WirePayload.data() + TotalSent, Remaining, MSG_NOSIGNAL);
 #endif
@@ -254,7 +254,7 @@ bool AgentIpcClient::SendRawRequest(
         }
 
 #if defined(_WIN32)
-        const int BytesRead = recv(Impl->Socket, Chunk.data(), static_cast<int>(Chunk.size()), 0);
+        const i32 BytesRead = recv(Impl->Socket, Chunk.data(), static_cast<i32>(Chunk.size()), 0);
 #else
         const ssize_t BytesRead = recv(Impl->Socket, Chunk.data(), Chunk.size(), 0);
 #endif

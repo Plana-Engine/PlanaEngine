@@ -47,7 +47,7 @@ constexpr std::chrono::seconds GitTimeout{30};
     }
     std::vector<std::string> ErrorLines;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
-    std::optional<int> ExitCode;
+    std::optional<i32> ExitCode;
     while (true) {
         for (std::string& Line : Process.TakeOutputLines()) {
             OutLines.push_back(std::move(Line));
