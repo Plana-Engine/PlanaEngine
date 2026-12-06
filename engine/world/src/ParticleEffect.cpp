@@ -474,9 +474,41 @@ bool ReadUpdateModule(
     if (Type == "ColorOverLife") {
         return Fields({"color"}) && ReadGradient(Context, Module["color"], At("color"), Emitter.ColorOverLife);
     }
+    if (Type == "DepthCollision") {
+        ParticleDepthCollision& Collision = Emitter.DepthCollision;
+        if (!Fields({"bounce", "friction", "lifetime_loss", "surface_thickness_m"}) ||
+            !ReadNumber(Context, Module["bounce"], At("bounce"), Collision.Bounce) ||
+            !ReadNumber(Context, Module["friction"], At("friction"), Collision.Friction) ||
+            !ReadNumber(Context, Module["lifetime_loss"], At("lifetime_loss"), Collision.LifetimeLoss) ||
+            !ReadNumber(
+                Context,
+                Module["surface_thickness_m"],
+                At("surface_thickness_m"),
+                Collision.SurfaceThicknessM
+            )) {
+            return false;
+        }
+        for (const auto& [Key, Value] : {
+                 std::pair{"bounce", Collision.Bounce},
+                 std::pair{"friction", Collision.Friction},
+                 std::pair{"lifetime_loss", Collision.LifetimeLoss},
+             }) {
+            if (!(Value >= 0.0f && Value <= 1.0f)) {
+                return Context.Fail(At(Key), "expected 0 to 1");
+            }
+        }
+        if (!(Collision.SurfaceThicknessM > 0.0f)) {
+            return Context.Fail(At("surface_thickness_m"), "expected > 0");
+        }
+        Collision.Enabled = true;
+        return true;
+    }
     return Context.Fail(
         std::format("{}.type", Where),
-        std::format("unknown update module '{}' (known: Acceleration, Drag, SizeOverLife, ColorOverLife)", Type)
+        std::format(
+            "unknown update module '{}' (known: Acceleration, Drag, SizeOverLife, ColorOverLife, DepthCollision)",
+            Type
+        )
     );
 }
 
@@ -768,6 +800,17 @@ bool ReadEmitter(
             std::format("{}.max_particles", Where),
             std::format("a Mesh emitter draws at most {} particles", ParticleMeshEmitterMaxParticles)
         );
+    }
+    // Mesh particles move before the opaque passes draw the depth they would collide with.
+    if (Emitter.Renderer == ParticleRendererType::Mesh && Value.contains("update")) {
+        for (usize Index = 0; Index < Value["update"].size(); ++Index) {
+            if (Value["update"][Index].value("type", std::string{}) == "DepthCollision") {
+                return Context.Fail(
+                    std::format("{}.update[{}].type", Where, Index),
+                    "DepthCollision does not apply to a Mesh"
+                );
+            }
+        }
     }
     // A ribbon point has no angle of its own: the strip turns with the path.
     if (Emitter.Renderer == ParticleRendererType::Ribbon && Value.contains("init")) {

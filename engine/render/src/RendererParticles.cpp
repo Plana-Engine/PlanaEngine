@@ -81,6 +81,14 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         0u,
     };
     Gpu.PreviousSpawnOffset = core::Vec4{PreviousSpawnOrigin.ToCameraRelative(Anchor), 0.0f};
+    if (Emitter.DepthCollision && Emitter.CollisionSurfaceThicknessM > 0.0f) {
+        Gpu.DepthCollision = core::Vec4{
+            std::clamp(Emitter.CollisionBounce, 0.0f, 1.0f),
+            std::clamp(Emitter.CollisionFriction, 0.0f, 1.0f),
+            std::clamp(Emitter.CollisionLifetimeLoss, 0.0f, 1.0f),
+            Emitter.CollisionSurfaceThicknessM,
+        };
+    }
     return Gpu;
 }
 
@@ -430,6 +438,7 @@ ParticleSimulatePushConstants Renderer::ImplState::MakeParticleSimulatePush(cons
     Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
     Push.RunCount = static_cast<u32>(State.RunSlotCounts.size());
     Push.RibbonBufferBindless = State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
+    Push.DepthTextureBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
     Push.CameraMoveX = State.FrameCameraMove.x;
     Push.CameraMoveY = State.FrameCameraMove.y;
@@ -513,8 +522,8 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
     );
 }
 
-// Spawns, updates (appending sprites and ribbon segments) and sorts the particles of the sprite and ribbon emitters,
-// after AddParticleStepPasses.
+// Spawns, updates (colliding with this frame's opaque depth, appending sprites and ribbon segments) and sorts the
+// particles of the sprite and ribbon emitters, after AddParticleStepPasses.
 void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     ParticleGpuState& State = Particles;
     const u32 RingSlot = F.RingSlot;
@@ -528,8 +537,9 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
         "ParticleSimulatePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadBuffer(RenderGraphEmitters, rhi::ResourceState::ShaderRead);
-            // Lit particles read the sun cascades and the local light shadow atlas.
+            // Lit particles read the sun cascades and the local light shadow atlas; DepthCollision the scene depth.
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
             if (F.RenderGraphLocalShadowAtlas.IsValid()) {
                 Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);

@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
@@ -19,6 +18,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"

@@ -406,7 +406,7 @@ inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 // GpuParticleEmitter.Texture[0] of an untextured emitter.
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
-// Matches GpuParticleEmitter in ParticleSimulate.slang (464 bytes): one RenderParticleEmitter of this frame.
+// Matches GpuParticleEmitter in ParticleSimulate.slang (480 bytes): one RenderParticleEmitter of this frame.
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
@@ -429,10 +429,12 @@ struct GpuParticleEmitter {
     // xyz = spawn origin of the last frame that spawned, relative to the anchor (a ribbon spreads this frame's spawns
     // from there to SpawnOffsetAndRadius.xyz)
     core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
+    // Depth buffer collision: bounce, friction, lifetime loss, surface thickness (m); thickness 0 = no collision
+    core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
     // Mesh emitter: first instance in this frame's instance buffer, instances per particle (its submeshes; 0 = none)
     std::array<u32, 4> MeshInstances{};
 };
-static_assert(sizeof(GpuParticleEmitter) == 464, "GpuParticleEmitter must be 464 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 480, "GpuParticleEmitter must be 480 bytes");
 
 // Matches GpuParticleState in ParticleSimulate.slang (48 bytes): one particle slot (all zeros = dead).
 struct GpuParticleState {
@@ -460,6 +462,8 @@ struct ParticleSimulatePushConstants {
     u32 RunCount = 0;
     // Ribbon segments, indexed like the sprites (InvalidBindlessIndex while no emitter is a ribbon).
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
+    // Scene depth that DepthCollision emitters bounce off.
+    u32 DepthTextureBindless = 0;
     // This frame's scene instances (mesh particles write theirs).
     u32 InstanceBufferBindless = 0xFFFFFFFFu;
     // 1 = the mesh emitter pass before culling, 0 = the sprite and ribbon pass after the opaque passes.
@@ -470,7 +474,7 @@ struct ParticleSimulatePushConstants {
     f32 CameraMoveY = 0.0f;
     f32 CameraMoveZ = 0.0f;
 };
-static_assert(sizeof(ParticleSimulatePushConstants) == 72, "ParticleSimulatePushConstants must be 72 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 76, "ParticleSimulatePushConstants must be 76 bytes");
 
 struct ParticlePushConstants {
     u32 GlobalsBufferBindless = 0;

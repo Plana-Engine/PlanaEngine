@@ -19,7 +19,7 @@ set(_plana_module_dependencies
     "plana::physics|core platform asset world"
     "plana::anim|core platform asset world"
     "plana::audio|core asset"
-    "plana::ui|core platform asset"
+    "plana::ui|core platform asset world"
     "plana::ai|core world physics"
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world physics ai"

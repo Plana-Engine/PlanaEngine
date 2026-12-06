@@ -28,6 +28,7 @@ Back row:
   - light_ribbons.particle.json   four glowing ribbons arcing out of a pedestal in four directions
 In the sky, fireworks.particle.json: red, gold and blue shells of stretched sparks and glitter, each on its own
 burst interval.
+Falling sparks, shards, rocks, droplets and debris bounce off the ground and props (DepthCollision).
 The effects are hand-written files; this script only places them. The glass pane is one double-sided quad with an
 alpha-blended material (cooked key engine://models/particle_showcase_glass/mesh_0, material mat_0).
 
