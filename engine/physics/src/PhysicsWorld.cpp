@@ -143,11 +143,6 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     return DotValue < 0.999995f;
 }
 
-[[nodiscard]] bool Vec3Differs(const core::Vec3& VectorA, const core::Vec3& VectorB) noexcept {
-    const core::Vec3 Diff = VectorA - VectorB;
-    return glm::dot(Diff, Diff) > 1e-8f;
-}
-
 // Collision geometry of a ConvexHull / StaticTriangleMesh collider, unscaled.
 struct ColliderMeshGeometry {
     std::vector<core::Vec3> Positions;
