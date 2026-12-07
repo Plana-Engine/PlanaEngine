@@ -27,9 +27,9 @@ enum class AgentToolKind : u8 {
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
 
 struct AgentToolSpecification {
+    AgentToolKind Kind = AgentToolKind::Control;
     // The one tool name, snake_case: the MCP tool name and the JSON-RPC method.
     std::string Name;
-    AgentToolKind Kind = AgentToolKind::Control;
     std::string Description;
     nlohmann::json InputSchema;
 };

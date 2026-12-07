@@ -650,6 +650,10 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         );
         CHECK(DottedCode == -32601);
         CHECK(DottedError.find("'_'") != std::string::npos);
+        CHECK_FALSE(
+            Dispatcher.InvokeMethod("sim_step", nlohmann::json::array(), DottedResult, DottedCode, DottedError)
+        );
+        CHECK(DottedError == "sim_step params must be a JSON object");
     }
     bool FoundTuningGet = false;
     bool FoundAssetInspectEnum = false;
