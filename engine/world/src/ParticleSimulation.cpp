@@ -13,6 +13,35 @@
 
 namespace plana::world {
 
+const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticlePlayRequest>(
+            "ParticlePlayRequest",
+            "Plays a .particle.json effect once at a world position"
+        )
+            .Field("EffectPath", &ParticlePlayRequest::EffectPath, core::FieldFlags::Default, "Effect file path")
+            .Field("Position", &ParticlePlayRequest::Position, core::FieldFlags::Default, "World position")
+            .Field(
+                "Direction",
+                &ParticlePlayRequest::Direction,
+                core::FieldFlags::Default,
+                "Effect +Z direction; zero = world +Z"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleBurstRequest>(
+            "ParticleBurstRequest",
+            "One burst of every emitter of the ParticleEffect on an entity"
+        )
+            .Field("Effect", &ParticleBurstRequest::Effect, core::FieldFlags::Default, "Entity with a ParticleEffect")
+            .Build();
+    return Description;
+}
+
 namespace {
 
 // High word of the generated Ids of played effects ("PARTICLE"); entity Uuids are random version-4 values.

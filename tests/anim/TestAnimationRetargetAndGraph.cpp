@@ -318,7 +318,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     const f64 StartZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
-    WorldRef.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
+    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
     WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
     HeroAnimation->UpperBodyWeight = 0.0f;
 
@@ -348,7 +348,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     const auto HeroUpperBody = [&WorldRef, Hero]() {
         return *WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero);
     };
-    WorldRef.SendRequest(anim::AnimationUpperBodyActionRequest{.Entity = Hero, .ActionName = "HitRecoil"});
+    WorldRef.SendRequest(
+        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
+    );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(HeroUpperBody().TargetUpperBodyAction == "HitRecoil");
     CHECK(HeroUpperBody().UpperBodyTimeSec > 0.01f);
@@ -358,7 +360,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     CHECK(HeroAnimation->UpperBodyAction.empty());
 
     // Send HitRecoil a second time.
-    WorldRef.SendRequest(anim::AnimationUpperBodyActionRequest{.Entity = Hero, .ActionName = "HitRecoil"});
+    WorldRef.SendRequest(
+        anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
+    );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     CHECK(HeroUpperBody().UpperBodyActionName == "HitRecoil");
     CHECK(HeroUpperBody().UpperBodyTimeSec > 0.02f);
@@ -736,7 +740,7 @@ TEST_CASE(
         world::World& WorldRef = Engine.GetWorld();
         const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
-        WorldRef.SendRequest(anim::AnimationActionRequest{.Entity = Hero, .StateName = "Rolling"});
+        WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
         WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
     };
 

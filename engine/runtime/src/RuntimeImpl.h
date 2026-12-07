@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "plana/anim/AnimationSystem.h"
@@ -64,6 +65,9 @@ struct Runtime::Impl {
     // Game time of the current rendered frame for particles: the frame time at the play speed, 0 while paused (the
     // ticks' own time when single-stepping).
     f64 ParticleFrameDeltaSec = 0.0;
+    // Request types already logged as left untaken at a tick end (logged once each, so a disabled consumer does not
+    // flood the log).
+    std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
     struct SimTickState {

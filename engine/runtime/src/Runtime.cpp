@@ -928,6 +928,19 @@ bool Runtime::StepFrame() {
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
         InvokeStage(FrameStage::Animation, Context);
         CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
+        // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick).
+        for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
+            if (Self->ReportedUntakenRequests.insert(Untaken.TypeName).second) {
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Dropped {} {} no system took by the end of tick {}: nothing consumes it (consumer disabled or "
+                    "not registered; logged once per type)",
+                    Untaken.Count,
+                    Untaken.TypeName,
+                    Context.SimTick
+                );
+            }
+        }
 
         Context.Input.ClearKeyTransitions();
         ++Self->Stats.SimTicksExecuted;
