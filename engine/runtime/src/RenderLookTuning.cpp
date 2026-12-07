@@ -56,15 +56,15 @@ namespace {
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------
-// ToonLookParams
+// ToonTuningParams
 // ------------------------------------------------------------------------------------------------
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-const core::TypeDescriptor& ToonLookParams::DescribeType() {
-    using Self = ToonLookParams;
+const core::TypeDescriptor& ToonTuningParams::DescribeType() {
+    using Self = ToonTuningParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "ToonLookParams",
+            "ToonTuningParams",
             "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
         )
             .Field("RampDefault.ShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::ShadowThreshold)
@@ -197,21 +197,21 @@ const core::TypeDescriptor& ToonLookParams::DescribeType() {
     return Descriptor;
 }
 
-bool ToonLookParams::Validate(const ToonLookParams& Params, std::string& OutError) {
+bool ToonTuningParams::Validate(const ToonTuningParams& Params, std::string& OutError) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     const render::ToonShadingParams& Shade = Params.Shading;
     if (Shade.IndirectMaxValueRatio < Shade.IndirectMinValueRatio) {
-        OutError = "character_toon IndirectMaxValueRatio must be at least IndirectMinValueRatio";
+        OutError = "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio";
         return false;
     }
     if (Shade.OutlineFadeEndM <= Shade.OutlineFadeStartM) {
-        OutError = "character_toon OutlineFadeEndM must be beyond OutlineFadeStartM";
+        OutError = "toon OutlineFadeEndM must be beyond OutlineFadeStartM";
         return false;
     }
     return true;
 }
 
-render::RenderToonSettings ToonLookParams::ToRenderSettings(u64 Revision) const {
+render::RenderToonSettings ToonTuningParams::ToRenderSettings(u64 Revision) const {
     render::RenderToonSettings Out{};
 
     Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampDefault, RampDefault};
@@ -222,14 +222,14 @@ render::RenderToonSettings ToonLookParams::ToRenderSettings(u64 Revision) const 
 }
 
 // ------------------------------------------------------------------------------------------------
-// PostProcessLookParams
+// PostProcessTuningParams
 // ------------------------------------------------------------------------------------------------
 
-const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
-    using Self = PostProcessLookParams;
+const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
+    using Self = PostProcessTuningParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "PostProcessLookParams",
+            "PostProcessTuningParams",
             "Cinematic post-processing look (Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color grading + "
             "3D LUT, screen-space AO)."
         )
@@ -290,7 +290,7 @@ const core::TypeDescriptor& PostProcessLookParams::DescribeType() {
     return Descriptor;
 }
 
-bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::string& OutError) {
+bool PostProcessTuningParams::Validate(const PostProcessTuningParams& Params, std::string& OutError) {
     // Single-field bounds are the .Range / .AtLeast / .AtMost declarations above; only relations between fields are
     // here.
     if (Params.MidHighlightPivot <= Params.ShadowMidPivot) {
@@ -300,7 +300,7 @@ bool PostProcessLookParams::Validate(const PostProcessLookParams& Params, std::s
     return true;
 }
 
-void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ExposureCompensationEv += ExposureCompensationEv;
 
     Settings.DepthOfField.Enabled = DofEnabled;
@@ -339,14 +339,14 @@ void PostProcessLookParams::ApplyTo(render::RenderPostProcessSettings& Settings)
 }
 
 // ------------------------------------------------------------------------------------------------
-// EnvironmentLookParams
+// EnvironmentTuningParams
 // ------------------------------------------------------------------------------------------------
 
-const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
-    using Self = EnvironmentLookParams;
+const core::TypeDescriptor& EnvironmentTuningParams::DescribeType() {
+    using Self = EnvironmentTuningParams;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "EnvironmentLookParams",
+            "EnvironmentTuningParams",
             "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
         )
             .Field("FogEnabled", &Self::FogEnabled)
@@ -388,14 +388,14 @@ const core::TypeDescriptor& EnvironmentLookParams::DescribeType() {
     return Descriptor;
 }
 
-bool EnvironmentLookParams::Validate(const EnvironmentLookParams& Params, std::string& OutError) {
+bool EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params, std::string& OutError) {
     // Every bound is a single-field .Range declaration above; no relations between fields to check.
     (void)Params;
     (void)OutError;
     return true;
 }
 
-void EnvironmentLookParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {
+void EnvironmentTuningParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {
     Settings.Enabled = FogEnabled && (FogDensity > 0.0f || HeightFogDensity > 0.0f);
     Settings.Density = FogDensity;
     Settings.HeightDensity = HeightFogDensity;
@@ -527,7 +527,7 @@ bool ParseCubeLutToStrip(
 
 void RenderLookLutCache::Resolve(
     const platform::VirtualFileSystem& Vfs,
-    const PostProcessLookParams& Params,
+    const PostProcessTuningParams& Params,
     u64 TuningRevision,
     render::RenderColorGradingSettings& OutGrading
 ) {
@@ -577,8 +577,8 @@ nlohmann::json RenderLookLutCache::Inspect() const {
 
 }  // namespace plana::runtime
 
-template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonLookParams>>;
+template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonTuningParams>>;
 template class plana::world::ProfileTuningStore<
-    plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessLookParams>>;
+    plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessTuningParams>>;
 template class plana::world::ProfileTuningStore<
-    plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentLookParams>>;
+    plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;

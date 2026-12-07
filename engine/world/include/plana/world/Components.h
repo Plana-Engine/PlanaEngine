@@ -141,7 +141,7 @@ struct EnvironmentComponent {
     // Physical light units (ARCHITECTURE 3.3): brightness in cd/m2 of the visible sky and of the ambient (IBL)
     // light it casts; exposed by the camera's EV100 like every light.
     f32 SkyLuminanceNits = 28000.0f;
-    // Named look profiles resolved by the runtime "toon" / "postprocess" / "environment" tuning domains
+    // Named look profiles resolved by the runtime "toon" / "post_process" / "environment" tuning domains
     // (empty = each domain's default profile).
     std::string ToonProfile;
     std::string PostProcessProfile;
@@ -172,7 +172,7 @@ struct CameraComponent {
     // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
     f32 ExposureEv100 = 14.5f;
 
-    // Thin-lens focus state consumed by Bokeh depth of field (enabled per "postprocess" look profile).
+    // Thin-lens focus state consumed by Bokeh depth of field (enabled per "post_process" look profile).
     // TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
     // target moves; it falls back to FocusDistanceM when the target is missing.
     CameraFocusMode FocusMode = CameraFocusMode::Manual;

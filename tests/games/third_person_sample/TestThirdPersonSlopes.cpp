@@ -14,7 +14,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace {
 
@@ -188,7 +188,7 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[third_person
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping slope station capture");
         return;
     }
-    Session.Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Session.Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     Session.Step(10);

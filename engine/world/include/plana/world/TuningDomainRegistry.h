@@ -18,8 +18,9 @@ class VirtualFileSystem;
 namespace plana::world {
 
 struct TuningDomainEntry {
+    // The domain's one name, snake_case: the agent's tuning domain key, the DevTools header and the config file stem.
     std::string Name;
-    std::string DisplayName;
+    // Set by RegisterDomain from Name: engine://config/<Name>.json. Leave it empty.
     std::string ConfigPath;
     bool DefaultExpanded = false;
     // true: the domain holds named profiles and PatchFromJsonFunction takes a profile name. false: a profile name in a
@@ -80,18 +81,12 @@ private:
     std::unordered_map<std::string, usize> NameToIndex;
 };
 
-template <typename StoreType, typename ParamsType>
-void RegisterProfiledTuningDomain(
-    TuningDomainRegistry& Registry,
-    std::string Name,
-    std::string DisplayName,
-    std::string ConfigPath,
-    StoreType& Store
-) {
+// Registers a profiled store under its traits' DomainKey().
+template <typename StoreType>
+void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
+    using ParamsType = typename StoreType::ParamsType;
     TuningDomainEntry Entry{};
-    Entry.Name = std::move(Name);
-    Entry.DisplayName = std::move(DisplayName);
-    Entry.ConfigPath = std::move(ConfigPath);
+    Entry.Name = std::string(StoreType::TraitsType::DomainKey());
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };

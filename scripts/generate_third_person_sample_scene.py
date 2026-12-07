@@ -344,7 +344,7 @@ def build_slope_station(new_uuid):
 
 # Movement test stations further left. Values the tests rely on
 # (tests/games/third_person_sample/TestThirdPersonStations.cpp) are named here.
-# Ledges around what the character walks onto. max_step_height_m is 0.42 (content/config/character_tuning.json), but the
+# Ledges around what the character walks onto. max_step_height_m is 0.42 (content/config/character.json), but the
 # round bottom of the capsule then rides up an edge about 0.1 m higher, so 0.45 m is still walked onto; 0.6 m (like the
 # risers) needs a jump.
 LEDGE_HEIGHTS_M = (0.3, 0.45, 0.6)

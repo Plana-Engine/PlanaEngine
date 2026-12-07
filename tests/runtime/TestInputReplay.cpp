@@ -22,9 +22,9 @@
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
-#include "plana/world/TuningStore.h"
 
 // Input recording and replay (ARCHITECTURE 3.6, Input Replay): the per-tick log and its file form, and a replay of
 // the Third Person Sample ending in the recorded state, in the same engine and in a new one.
@@ -415,7 +415,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     runtime::Runtime& Engine = Session.Engine;
 
     PlayScript(Engine, 10);
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams&) {});
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams&) {});
     Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
     PlayScript(Engine, 10);
 

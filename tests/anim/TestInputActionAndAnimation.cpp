@@ -28,7 +28,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     platform::InputActionMap ActionMap;
     std::string Error;
-    REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_bindings.json", Error));
+    REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_actions.json", Error));
     CHECK(Error.empty());
     CHECK(ActionMap.GetActiveContext() == "Default");
 
@@ -318,8 +318,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     world::World World;
     anim::AnimationSystem AnimationSystem;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore()
-                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
@@ -484,8 +483,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     world::World World;
     anim::AnimationSystem AnimationSystem;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore()
-                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
@@ -611,8 +609,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         world::World World;
         anim::AnimationSystem Animation;
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore()
-                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         const anim::AnimationLodThrottleConfig Throttle{

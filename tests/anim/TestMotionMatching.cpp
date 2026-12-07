@@ -572,8 +572,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     anim::AnimationSystem Animation;
     {
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore()
-                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
     }
     if (ProfilePatch != nullptr) {
         std::string Error;

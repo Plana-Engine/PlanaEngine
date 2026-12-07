@@ -10,7 +10,7 @@ namespace plana::platform {
 
 // Physical keyboard, mouse and gamepad buttons. The only kind of button input there is: every game meaning
 // (jump, sprint, move) comes from binding KeyCodes to named actions, axes and the move vector in InputActionMap
-// (content/config/input_bindings.json).
+// (content/config/input_actions.json).
 enum class KeyCode : u8 {
     KeyA = 0,
     KeyB = 1,

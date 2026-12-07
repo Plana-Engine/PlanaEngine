@@ -21,7 +21,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace {
 
@@ -92,13 +92,13 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
-    // Pausing simulation via Runtime must not overwrite TuningStore SimulationSpeedScale
-    Engine.GetTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
+    // Pausing simulation via Runtime must not overwrite EngineTuningStore SimulationSpeedScale
+    Engine.GetEngineTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
         Params.SimulationSpeedScale = 1.25;
     });
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
-    REQUIRE(Engine.GetTuning().GetEngineParams().SimulationSpeedScale == 1.25);
+    REQUIRE(Engine.GetEngineTuning().GetEngineParams().SimulationSpeedScale == 1.25);
     Engine.SetSimulationPaused(false);
 
     // Verify >65,535 overlay vertices & negative scissor offsets render cleanly without wraparound
@@ -205,7 +205,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         REQUIRE(HasRow("View", Keys));
     }
     REQUIRE(HasRow("Window", "PrintScreen"));
-    // Game input comes from the live bindings (content/config/input_bindings.json).
+    // Game input comes from the live bindings (content/config/input_actions.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
