@@ -35,6 +35,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -44,6 +45,7 @@
 #include "SkeletonJointOrder.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/MmdRigCooker.h"
 #include "plana/cooker/SourceConventions.h"
@@ -1547,8 +1549,7 @@ private:
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
     std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTextureCache;
-    nlohmann::json CookSidecar = nlohmann::json::object();
-    bool SidecarForcesOutlineNormals = false;
+    CookSidecar Sidecar;
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
     // Step 1
@@ -1820,22 +1821,19 @@ bool GltfCookJob::CookSingleTextureSlot(
 }
 
 bool GltfCookJob::LoadCookSidecar() {
+    std::filesystem::path SidecarPath = GltfPath;
+    SidecarPath.replace_extension(".cook.json");
     std::error_code Ec;
-    {
-        std::filesystem::path SidecarPath = GltfPath;
-        SidecarPath.replace_extension(".cook.json");
-        if (std::filesystem::exists(SidecarPath, Ec)) {
-            std::ifstream SidecarFile(SidecarPath, std::ios::binary);
-            const nlohmann::json Parsed = nlohmann::json::parse(SidecarFile, nullptr, false);
-            if (Parsed.is_object()) {
-                CookSidecar = Parsed;
-            } else {
-                Summary.ErrorMessage = "Invalid cook sidecar JSON: " + SidecarPath.generic_string();
-                return false;
-            }
-        }
+    if (!std::filesystem::exists(SidecarPath, Ec)) {
+        return true;
     }
-    SidecarForcesOutlineNormals = CookSidecar.value("outline_normals", false);
+    std::ifstream SidecarFile(SidecarPath, std::ios::binary);
+    const std::string Text{std::istreambuf_iterator<char>(SidecarFile), std::istreambuf_iterator<char>()};
+    std::string SidecarError;
+    if (!ParseCookSidecar(Text, Sidecar, SidecarError)) {
+        Summary.ErrorMessage = std::format("Invalid cook sidecar '{}': {}", SidecarPath.generic_string(), SidecarError);
+        return false;
+    }
     return true;
 }
 
@@ -1885,48 +1883,42 @@ bool GltfCookJob::CookSidecarTexture(
 }
 
 void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData) {
-    if (!CookSidecar.contains("materials") || !CookSidecar["materials"].is_array()) {
-        return;
-    }
     const std::string LowerName = ToLowerAscii(MaterialName);
-    for (const auto& Rule : CookSidecar["materials"]) {
-        if (!Rule.is_object()) {
-            continue;
-        }
-        if (Rule.contains("name")) {
-            if (!Rule["name"].is_string() || ToLowerAscii(Rule["name"].get<std::string>()) != LowerName) {
+    for (const CookSidecarMaterialRule& Rule : Sidecar.Materials) {
+        if (Rule.Name.has_value()) {
+            if (ToLowerAscii(*Rule.Name) != LowerName) {
                 continue;
             }
         } else {
-            const std::string Match = ToLowerAscii(Rule.value("match", std::string{"*"}));
+            const std::string Match = ToLowerAscii(Rule.Match);
             if (Match != "*" && LowerName.find(Match) == std::string::npos) {
                 continue;
             }
         }
         std::string RuleError;
-        if (!asset::ApplyMaterialRuleFields(Rule, MaterialData.Description, RuleError)) {
+        if (!asset::ApplyMaterialRuleFields(Rule.LookFields, MaterialData.Description, RuleError)) {
             PLANA_LOG_WARN(Cooker, "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
             continue;
         }
-        if (Rule.contains("face_sdf") && Rule["face_sdf"].is_string()) {
+        if (!Rule.FaceSdf.empty()) {
             (void)CookSidecarTexture(
-                Rule["face_sdf"].get<std::string>(),
+                Rule.FaceSdf,
                 TextureSemantic::LinearData,
                 MaterialData.FaceSdfTexturePath,
                 MaterialData.Description.FaceSdfTextureHash
             );
         }
-        if (Rule.contains("ramp") && Rule["ramp"].is_string()) {
+        if (!Rule.Ramp.empty()) {
             (void)CookSidecarTexture(
-                Rule["ramp"].get<std::string>(),
+                Rule.Ramp,
                 TextureSemantic::BaseColorSrgb,
                 MaterialData.RampTexturePath,
                 MaterialData.Description.RampTextureHash
             );
         }
-        if (Rule.contains("matcap") && Rule["matcap"].is_string()) {
+        if (!Rule.MatCap.empty()) {
             (void)CookSidecarTexture(
-                Rule["matcap"].get<std::string>(),
+                Rule.MatCap,
                 TextureSemantic::BaseColorSrgb,
                 MaterialData.MatCapTexturePath,
                 MaterialData.Description.MatCapTextureHash
@@ -2253,7 +2245,7 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
     }
 
     // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
-    if (MeshUsesToonMaterial || SidecarForcesOutlineNormals) {
+    if (MeshUsesToonMaterial || Sidecar.OutlineNormals) {
         ComputeSmoothedOutlineNormals(MeshIn);
     }
 

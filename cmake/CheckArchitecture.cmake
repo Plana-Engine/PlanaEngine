@@ -366,7 +366,6 @@ set(EXCEPTION_TRY_ALLOWLIST
     "engine/core/src/Log.cpp=1"
     # nlohmann::json access or parsing that throws.
     "engine/agent/src/AgentDispatcher.cpp=1"
-    "engine/platform/src/InputActionMap.cpp=1"
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"
     # Process entry points.

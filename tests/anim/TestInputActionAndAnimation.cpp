@@ -15,6 +15,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
@@ -593,5 +594,79 @@ TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse ke
         const plana::f32 Between = 0.5f + (Spacing * 0.5f);
         const plana::f32 Straight = ((0.5f * 0.5f) + ((0.5f + Spacing) * (0.5f + Spacing))) * 0.5f;
         CHECK(SampleParabolaX(MakeParabolaClip(Spacing), Between) == Catch::Approx(Straight).margin(1e-5));
+    }
+}
+
+TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the stage before it", "[anim][lod]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    SECTION("distance throttling") {
+        world::World World;
+        anim::AnimationSystem Animation;
+        std::string GraphError;
+        REQUIRE(Animation.GetGraphStore()
+                    .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+        anim::AnimationSystem::RegisterComponents(World);
+        Animation.BindWorldLifecycle(World);
+        const anim::AnimationLodThrottleConfig Throttle{
+            .Enabled = true,
+            .HalfRateDistanceM = 28.0f,
+            .QuarterRateDistanceM = 55.0f,
+        };
+        Animation.SetLodThrottleConfig(Throttle);
+        Animation.SetViewerWorldPosition(core::WorldPosition64{0.0, 0.0, 0.0});
+        // Near the viewer, exactly at the half-rate distance and exactly at the quarter-rate distance.
+        for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
+            const world::EntityId Npc = World.CreateEntity("ThrottledNpc");
+            World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
+            World.AddOrReplace<anim::SkeletalMeshComponent>(Npc).SkeletonAssetPath =
+                "engine://models/mpfb2_human/skeleton";
+            World.AddOrReplace<anim::AnimatorComponent>(Npc);
+        }
+        // The first tick evaluates everyone (no pose yet to hold).
+        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        CHECK(Animation.Inspect().value("last_throttled_entities", 99u) == 0u);
+
+        // Over four ticks the half-rate animator skips two and the quarter-rate one three.
+        u32 ThrottledSum = 0;
+        for (i32 Tick = 0; Tick < 4; ++Tick) {
+            Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+            ThrottledSum += Animation.Inspect().value("last_throttled_entities", 99u);
+        }
+        CHECK(ThrottledSum == 5u);
+        CHECK(Animation.Inspect().value("steps_executed", 0ULL) == 5ULL);
+
+        // A zero-dt refresh evaluates everyone and does not move the throttle phase.
+        Animation.Step(World, Assets, Jobs, 0.0f, true);
+        CHECK(Animation.Inspect().value("last_throttled_entities", 99u) == 0u);
+        CHECK(Animation.Inspect().value("steps_executed", 0ULL) == 5ULL);
+    }
+
+    SECTION("stage order") {
+        world::World World;
+        anim::AnimationSystem Animation;
+        anim::AnimationSystem::RegisterComponents(World);
+        Animation.BindWorldLifecycle(World);
+        const world::EntityId Statue = World.CreateEntity("BindPoseStatue");
+        World.AddOrReplace<world::TransformComponent>(Statue);
+        World.AddOrReplace<anim::SkeletalMeshComponent>(Statue).SkeletonAssetPath =
+            "engine://models/mpfb2_human/skeleton";
+
+        // anim.state did not run, so anim.pose and anim.finish (which needs the pose) leave the entity unposed.
+        Animation.RunStage(anim::AnimationStage::Prepare, World, Assets, Jobs, 1.0f / 60.0f, true);
+        Animation.RunStage(anim::AnimationStage::Pose, World, Assets, Jobs, 1.0f / 60.0f, true);
+        Animation.RunStage(anim::AnimationStage::Finish, World, Assets, Jobs, 1.0f / 60.0f, true);
+        CHECK(Animation.FindModelSpaceMatrices(Statue).empty());
+
+        // Every stage in order poses it (the bind pose: it has no Animator).
+        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        CHECK_FALSE(Animation.FindModelSpaceMatrices(Statue).empty());
     }
 }

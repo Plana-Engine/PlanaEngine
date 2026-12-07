@@ -18,6 +18,7 @@ endif()
 
 add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
+    src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/MmdRigCooker.cpp
     src/SkeletonJointOrder.cpp

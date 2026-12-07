@@ -300,6 +300,26 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
         )
     );
     CHECK(Error.find("ratoi") != std::string::npos);
+    // A limit angle of zero or below falls back to the PMX default of 2 radians; loop counts clamp to 1..1024.
+    REQUIRE(
+        cooker::BuildMmdRigFromGltfExtras(
+            nlohmann::json::parse(R"({"extras": {"mmd": {"ik": [
+            {"node": 13, "target": 12, "limit_angle": 0.0, "loop_count": 0, "links": [{"node": 11}]},
+            {"node": 13, "target": 12, "limit_angle": -1.0, "loop_count": 5000, "links": [{"node": 11}]},
+            {"node": 13, "target": 12, "limit_angle": 0.25, "links": [{"node": 11}]}
+        ]}}})"),
+            NodeToJoint,
+            Rig,
+            Error
+        )
+    );
+    REQUIRE(Rig.IkChains.size() == 3u);
+    CHECK(Rig.IkChains[0].LimitAngle == 2.0f);
+    CHECK(Rig.IkChains[0].LoopCount == 1u);
+    CHECK(Rig.IkChains[1].LimitAngle == 2.0f);
+    CHECK(Rig.IkChains[1].LoopCount == 1024u);
+    CHECK(Rig.IkChains[2].LimitAngle == 0.25f);
+    CHECK(Rig.IkChains[2].LoopCount == 40u);
     // Other tools' extras are left alone.
     REQUIRE(
         cooker::BuildMmdRigFromGltfExtras(
