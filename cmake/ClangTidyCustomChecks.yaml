@@ -113,16 +113,12 @@ CustomChecks:
   - Name: json-throwing-access
     Query: |
       match expr(
-          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
-          # tests/games/... also contains "games/".
-          unless(isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]")),
-          unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
-          # Files not converted yet; each conversion pull request removes its names.
-          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneSolver|TuningDomainRegistry)[.](cpp|h)$")),
+          # Node kinds and callee names first: AST matchers stop at the first failing part, and the file-name regexes
+          # below are slow to run on every expression of a translation unit (template instantiations included).
           anyOf(
               cxxMemberCallExpr(callee(cxxMethodDecl(
-                  ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")),
-                  hasAnyName("get", "get_ref", "get_to", "at", "value", "front", "back", "dump")
+                  hasAnyName("get", "get_ref", "get_to", "at", "value", "front", "back", "dump"),
+                  ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))
               ))),
               cxxMemberCallExpr(callee(cxxConversionDecl(ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))))),
               cxxOperatorCallExpr(
@@ -133,7 +129,13 @@ CustomChecks:
                   callee(cxxMethodDecl(hasName("parse"), ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")))),
                   unless(hasArgument(2, ignoringImplicit(cxxBoolLiteral(equals(false)))))
               )
-          )
+          ),
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          # tests/games/... also contains "games/".
+          unless(isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]")),
+          unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
+          # Files not converted yet; each conversion pull request removes its names.
+          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneSolver|TuningDomainRegistry)[.](cpp|h)$"))
       ).bind("Access")
     Diagnostic:
       - BindName: Access
