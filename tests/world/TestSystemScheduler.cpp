@@ -10,6 +10,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/world/SystemScheduler.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -207,7 +208,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
         auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
         REQUIRE(ClockState != nullptr);
         ++ClockState->Ticks;
-        ClockState->ElapsedSec += Context.DeltaSec;
+        ClockState->ElapsedSec += Context.TargetWorld->TryGetResource<plana::world::FixedTime>()->DeltaSec;
     };
     SystemDescription Move{};
     Move.Name = "game.move";
@@ -229,9 +230,9 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     REQUIRE(MoveAdded);
     REQUIRE(ClockAdded);
 
+    TargetWorld.SetResource(plana::world::FixedTime{.DeltaSec = 0.5});
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
-    Context.DeltaSec = 0.5;
     for (plana::i32 Tick = 0; Tick < 3; ++Tick) {
         REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     }
@@ -248,7 +249,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
-    CHECK(TargetWorld.Inspect()["resource_count"].get<plana::usize>() == 1);
+    CHECK(TargetWorld.Inspect()["resource_count"].get<plana::usize>() == 2);  // StepClock and FixedTime
     CHECK(TargetWorld.RemoveResource<StepClock>());
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
@@ -499,14 +500,18 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     Noisy.Stage = SystemStage::PrePhysics;
     Noisy.Run = [](SystemContext& Context) {
         CHECK(plana::core::GetLogContext().SystemName == "game.noisy");
-        CHECK(plana::core::GetLogContext().SimTick == Context.SimTick);
+        CHECK(
+            plana::core::GetLogContext().SimTick == Context.TargetWorld->TryGetResource<plana::world::FixedTime>()->Tick
+        );
         PLANA_LOG_WARN(Test, "scheduler log context marker");
     };
     const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy), Error);
     REQUIRE(NoisyAdded);
 
+    plana::world::World TargetWorld;
+    TargetWorld.SetResource(plana::world::FixedTime{.Tick = 42});
     SystemContext Context{};
-    Context.SimTick = 42;
+    Context.TargetWorld = &TargetWorld;
     REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     CHECK(plana::core::GetLogContext().SystemName.empty());
     PLANA_LOG_WARN(Test, "scheduler log outside marker");

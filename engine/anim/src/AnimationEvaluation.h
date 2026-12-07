@@ -322,6 +322,17 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
 // pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
+// The pose of this tick comes from motion matching: an AnimationGraph Animator standing on the ground whose profile's
+// motion matching database is ready.
+[[nodiscard]] bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept;
+
+// Trajectory stage: predicts the path of a character that uses motion matching (AnimatorRuntimeComponent::Trajectory).
+void PredictLocomotionTrajectory(EvaluationWorkItem& Item);
+
+// Motion matching stage: advances the playing clip, searches the database every SearchIntervalSec (or when the clip
+// runs out of searchable frames) and decides a jump to a cheaper frame; the pose stage plays it.
+void SearchMotionMatching(EvaluationWorkItem& Item);
+
 // AnimationGraph mode: 2D blend space (or motion matching) while grounded, otherwise the active state clip.
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
@@ -359,6 +370,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
 
 // One entity's part of each stage after the prepare stage, on a worker thread (AnimationStage):
 // state: clocks, state machine (target state -> active state, transition snapshot), turn-around;
+// trajectory, motion_matching: PredictLocomotionTrajectory, SearchMotionMatching;
 // pose: the base pose (clip, graph or motion matching, root motion, transition, upper-body layer, MMD rig);
 // adjust: locomotion adjustments, look-at and hand IK;
 // finish: joint matrices (when adjust did not run), SpringBone, morphs and expressions.

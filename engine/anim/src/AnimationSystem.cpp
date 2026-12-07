@@ -790,10 +790,29 @@ void AnimationSystem::RunStage(
         for (EvaluationWorkItem& Item : Impl->WorkItems) {
             Impl->BindWorkItem(TargetWorld, Item);
         }
-        void (*const PerItem)(EvaluationWorkItem&) = Stage == AnimationStage::State ? &RunStateStage
-            : Stage == AnimationStage::Pose                                         ? &RunPoseStage
-            : Stage == AnimationStage::Adjust                                       ? &RunAdjustStage
-                                                                                    : &RunFinishStage;
+        void (*PerItem)(EvaluationWorkItem&) = nullptr;
+        switch (Stage) {
+            case AnimationStage::Prepare:
+                return;
+            case AnimationStage::State:
+                PerItem = &RunStateStage;
+                break;
+            case AnimationStage::Trajectory:
+                PerItem = &PredictLocomotionTrajectory;
+                break;
+            case AnimationStage::MotionMatching:
+                PerItem = &SearchMotionMatching;
+                break;
+            case AnimationStage::Pose:
+                PerItem = &RunPoseStage;
+                break;
+            case AnimationStage::Adjust:
+                PerItem = &RunAdjustStage;
+                break;
+            case AnimationStage::Finish:
+                PerItem = &RunFinishStage;
+                break;
+        }
         const auto RunRange = [&](u32 Begin, u32 End) {
             for (u32 Index = Begin; Index < End; ++Index) {
                 if (!Impl->WorkItems[Index].Gone) {
@@ -1349,6 +1368,26 @@ nlohmann::json AnimationSystem::Inspect() const {
 namespace {
 
 // Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
+// Predicted points [x, z] and facing directions of a trajectory (character frame), past points when it has them.
+nlohmann::json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
+    const auto Points = [](std::span<const core::Vec2> Values) {
+        nlohmann::json Out = nlohmann::json::array();
+        for (const core::Vec2& Value : Values) {
+            Out.push_back({Value.x, Value.y});
+        }
+        return Out;
+    };
+    nlohmann::json Out = {
+        {"positions_m", Points(Trajectory.PositionsM)},
+        {"directions", Points(Trajectory.Directions)},
+    };
+    if (Trajectory.HasPast) {
+        Out["past_positions_m"] = Points(Trajectory.PastPositionsM);
+        Out["past_directions"] = Points(Trajectory.PastDirections);
+    }
+    return Out;
+}
+
 nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
     if (!std::isfinite(Breakdown.Total())) {
         return nullptr;
@@ -1439,7 +1478,9 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
             {"clip_time_sec", Motion.ClipTimeSec},
             {"last_cost", Motion.LastCost},
             {"jump_count", Motion.JumpCount},
-            {"yaw_rate_rad_per_sec", Motion.YawRateRadPerSec},
+            {"yaw_rate_rad_per_sec", Run->Trajectory.YawRateRadPerSec},
+            {"trajectory", TrajectoryToJson(Run->Trajectory.Path)},
+            {"last_query", TrajectoryToJson(Motion.LastQuery)},
             {"last_search",
              {
                  {"current", MotionCostBreakdownToJson(Motion.CurrentBreakdown)},

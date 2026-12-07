@@ -20,6 +20,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemScheduler.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -28,18 +29,8 @@ class TuningDomainRegistry;
 
 namespace plana::gameplay {
 
-// The fixed tick a game system runs in. Game systems run only on ticks that advance time: a paused tick (or a
-// simulation speed of 0) skips them, so DeltaSec is always > 0 and no "am I paused?" check is needed.
-struct GameStepInfo {
-    u64 SimTick = 0;
-    // Simulated seconds this tick advances: the fixed step times the simulation speed.
-    f64 DeltaSec = 0.0;
-    // Gameplay reads input only as named actions/axes (no raw keys; ARCHITECTURE.md 3.5). Never null.
-    const platform::ResolvedInputActions* ResolvedInput = nullptr;
-};
-
 // The part of InputActionMap game code may use: register its own contexts and pick the active one. Input is read
-// only through GameStepInfo::ResolvedInput; loading or saving bindings and evaluating frames stay with the engine.
+// only through GameWorld::Input(); loading or saving bindings and evaluating frames stay with the engine.
 class GameInputContexts {
 public:
     GameInputContexts() = default;
@@ -128,7 +119,9 @@ class GameWorld;
 
 // What a game system body gets instead of the World: the components its Reads/Writes declare (a Reads type arrives
 // const, so writing it does not compile; an undeclared type does not compile at all), entity lookups, requests to
-// engine systems (World::SendRequest), the tick and the physics view.
+// engine systems (World::SendRequest), the tick's time and input and the physics view. Game systems run only on ticks
+// that advance time: a paused tick (or a simulation speed of 0) skips them, so Time().DeltaSec is always > 0 and no
+// "am I paused?" check is needed.
 template <typename... ReadTypes, typename... WriteTypes>
 class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
     static_assert(
@@ -146,13 +139,24 @@ public:
     template <typename ComponentType>
     using Access = std::conditional_t<CanWrite<ComponentType>, ComponentType&, const ComponentType&>;
 
-    GameWorld(world::World& InTarget, const GameStepInfo& InStep, const GamePhysics& InPhysics) noexcept
+    GameWorld(
+        world::World& InTarget,
+        const world::FixedTime& InTime,
+        const platform::ResolvedInputActions& InInput,
+        const GamePhysics& InPhysics
+    ) noexcept
         : Target(&InTarget)
-        , StepInfo(&InStep)
+        , TimeView(&InTime)
+        , InputView(&InInput)
         , PhysicsView(&InPhysics) {}
 
-    [[nodiscard]] const GameStepInfo& Step() const noexcept {
-        return *StepInfo;
+    // The tick being simulated (the FixedTime World resource): Tick, DeltaSec (> 0), Speed.
+    [[nodiscard]] const world::FixedTime& Time() const noexcept {
+        return *TimeView;
+    }
+    // This tick's input as named actions and axes (no raw keys; ARCHITECTURE.md 3.5).
+    [[nodiscard]] const platform::ResolvedInputActions& Input() const noexcept {
+        return *InputView;
     }
     [[nodiscard]] const GamePhysics& Physics() const noexcept {
         return *PhysicsView;
@@ -163,7 +167,7 @@ public:
     // e.g. a hash of "spawn_offset"). Never use <random>, std::rand or the clock in game code.
     [[nodiscard]] core::RandomStream MakeTickRandom(const core::Uuid& Entity, u64 Salt = 0) const noexcept {
         return core::RandomStream::FromKeys(
-            {Target->GetDeterministicSeed(), StepInfo->SimTick, Entity.High, Entity.Low, Salt}
+            {Target->GetDeterministicSeed(), TimeView->Tick, Entity.High, Entity.Low, Salt}
         );
     }
 
@@ -234,7 +238,8 @@ public:
 
 private:
     world::World* Target = nullptr;
-    const GameStepInfo* StepInfo = nullptr;
+    const world::FixedTime* TimeView = nullptr;
+    const platform::ResolvedInputActions* InputView = nullptr;
     const GamePhysics* PhysicsView = nullptr;
 };
 
@@ -285,8 +290,13 @@ public:
             std::move(Description),
             Declared<GameWorldType>::ReadNames(),
             Declared<GameWorldType>::WriteNames(),
-            [Body = std::move(Run)](world::World& Target, const GameStepInfo& Step, const GamePhysics& Physics) {
-                GameWorldType View(Target, Step, Physics);
+            [Body = std::move(Run)](
+                world::World& Target,
+                const world::FixedTime& Time,
+                const platform::ResolvedInputActions& Input,
+                const GamePhysics& Physics
+            ) {
+                GameWorldType View(Target, Time, Input, Physics);
                 Body(View);
             },
             OutError
@@ -306,7 +316,8 @@ private:
         }
     };
 
-    using ErasedRun = std::function<void(world::World&, const GameStepInfo&, const GamePhysics&)>;
+    using ErasedRun = std::function<
+        void(world::World&, const world::FixedTime&, const platform::ResolvedInputActions&, const GamePhysics&)>;
     [[nodiscard]] bool AddErased(
         GameSystemDescription Description,
         std::vector<std::string> ReadNames,

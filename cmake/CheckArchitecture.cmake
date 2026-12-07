@@ -146,7 +146,7 @@ endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
 # global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameStepInfo. Game code logs
+# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameWorld::Time(). Game code logs
 # only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
@@ -178,7 +178,7 @@ if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
         "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
-        "3.5; use GameStepInfo for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
+        "3.5; use GameWorld::Time() for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
         "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 

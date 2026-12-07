@@ -637,8 +637,8 @@ void World::MatchGlobalTransform(EntityId Entity) {
     }
 }
 
-void World::StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale) {
-    const f64 EffectiveDeltaSec = FixedDeltaSec * SpeedScale;
+void World::StepKinematicMotion(f64 DeltaSec) {
+    const f64 EffectiveDeltaSec = DeltaSec;
     if (EffectiveDeltaSec == 0.0) {
         return;
     }

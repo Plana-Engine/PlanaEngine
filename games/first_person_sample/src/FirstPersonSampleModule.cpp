@@ -131,9 +131,9 @@ void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
 
 // Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.
 void FireProjectiles(FireWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.Step().DeltaSec);
+    const auto DeltaSec = static_cast<f32>(WorldRef.Time().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
-    const bool FirePressed = WorldRef.Step().ResolvedInput->WasActionPressed(FireAction);
+    const bool FirePressed = WorldRef.Input().WasActionPressed(FireAction);
 
     std::vector<PendingShot> Shots;
     WorldRef.Each<ProjectileLauncherComponent, gameplay::FirstPersonCameraComponent, world::TransformComponent>(

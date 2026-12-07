@@ -1,0 +1,43 @@
+#pragma once
+
+// The two clocks a system reads, as World resources (World::SetResource) the runtime sets before the stages run.
+// They are the only source of time for engine and game systems: no system takes a delta as an argument, keeps its own
+// copy of the step, or reads a clock of its own.
+
+#include "plana/core/Types.h"
+
+namespace plana::world {
+
+// The fixed tick being simulated (stages Input..Animation). Set before each tick's first stage.
+struct FixedTime {
+    // Number of this tick, counted from 0 since the runtime started.
+    u64 Tick = 0;
+    // The fixed step, unscaled (RuntimeConfig::FixedTimestepSec).
+    f64 StepSec = 1.0 / 60.0;
+    // Simulated seconds this tick advances: StepSec * Speed. 0 on a paused tick (systems still run, nothing moves).
+    f64 DeltaSec = 1.0 / 60.0;
+    // Simulation speed of this tick: 0 paused, below 1 slow motion, 1 normal.
+    f64 Speed = 1.0;
+    // The tick plays at wall-clock speed (not paused, slow, fast forward or replay catch-up): only such ticks are
+    // heard.
+    bool RealTime = true;
+    // Headless deterministic clock: one tick per frame and assets load synchronously, so runs repeat exactly.
+    bool Deterministic = false;
+
+    [[nodiscard]] bool IsPaused() const noexcept {
+        return !(DeltaSec > 0.0);
+    }
+};
+
+// The rendered frame (stage RenderSync). Set before RenderSync runs.
+struct FrameTime {
+    // Number of this rendered frame.
+    u64 Frame = 0;
+    // Wall seconds since the previous frame (paced; the fixed step on the deterministic clock).
+    f64 DeltaSec = 0.0;
+    // Game seconds this frame shows: DeltaSec at the play speed, 0 while paused (the stepped ticks' time when single
+    // stepping). Visual-only motion between ticks (particles) advances by this.
+    f64 GameDeltaSec = 0.0;
+};
+
+}  // namespace plana::world

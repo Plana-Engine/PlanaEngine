@@ -33,7 +33,7 @@ void SampleMotionMatchingClip(
 
 // Capsule velocity, its extrapolated goal and the entity's turn rate, measured into the carried state.
 MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    LocomotionTrajectoryState& Motion = Item.Carried->Trajectory;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const core::Vec2 Velocity = Item.Carried->LocalMoveVelocityMps;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
@@ -254,15 +254,34 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Pending.TurnYawDeltaRad += core::WrapSignedRad(To.YawRad - From.YawRad);
 }
 
-// Grounded pose by motion matching: advance the playing clip, search the database every SearchIntervalSec (or when
-// the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
-void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
+}  // namespace
+
+bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept {
+    return Item.AnimatedPose && Item.Animator != nullptr &&
+        Item.Animator->Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr &&
+        Item.Carried->ActiveState == LocomotionAnimationState::Grounded && Item.MotionDatabasePtr &&
+        !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
+}
+
+void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
+    LocomotionTrajectoryState& Trajectory = Item.Carried->Trajectory;
+    Trajectory.Predicted = UsesMotionMatching(Item);
+    if (Trajectory.Predicted) {
+        Trajectory.Path = PredictEntityTrajectory(Item, Item.SafeDeltaSec);
+    }
+}
+
+void SearchMotionMatching(EvaluationWorkItem& Item) {
+    if (!UsesMotionMatching(Item)) {
+        return;
+    }
+    const f32 SafeDeltaSec = Item.SafeDeltaSec;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
-    MotionTrajectoryQuery Trajectory = PredictEntityTrajectory(Item, SafeDeltaSec);
+    Motion.JumpPending = false;
+    MotionTrajectoryQuery Trajectory = Run.Trajectory.Path;
     SeeTrajectoryFromShownRoot(Item, Trajectory);
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
         ReadMotionRootHistory(Motion.History, Trajectory);
@@ -309,6 +328,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         const MotionSearchResult Best =
             SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
         Motion.SinceSearchSec = 0.0f;
+        Motion.LastQuery = Trajectory;
         Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
         Motion.CurrentBreakdown = (CurrentFrame >= 0 && !OutOfFrames)
             ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(CurrentFrame), Gait)
@@ -318,54 +338,10 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
         if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
             const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
-            if (ClipValid && !Run.LocalPoses.empty() && SafeDeltaSec > 0.0f) {
-                // Source velocity: the old clip's own motion over this tick, carried onto the pose last shown.
-                SampleMotionMatchingClip(
-                    Item,
-                    static_cast<usize>(Motion.ClipIndex),
-                    Motion.ClipTimeSec,
-                    Scratch.PoseA,
-                    Scratch
-                );
-                SampleMotionMatchingClip(
-                    Item,
-                    static_cast<usize>(Motion.ClipIndex),
-                    std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * TimeScale),
-                    Scratch.PoseB,
-                    Scratch
-                );
-                const std::vector<JointLocalTransform>& Shown = Run.TransitionSourcePose();
-                Scratch.PoseC = Shown;
-                for (usize Joint = 0;
-                     Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
-                     ++Joint) {
-                    JointLocalTransform& Previous = Scratch.PoseC[Joint];
-                    Previous.Rotation = core::SafeNormalizeQuat(
-                        Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) *
-                        Shown[Joint].Rotation
-                    );
-                    Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
-                }
-                SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
-                // The destination's own motion over the tick before it, so the jump keeps one velocity.
-                const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
-                SampleMotionMatchingClip(
-                    Item,
-                    Target.ClipIndex,
-                    std::max(0.0f, Target.TimeSec - SafeDeltaSec * TargetTimeScale),
-                    Scratch.PoseA,
-                    Scratch
-                );
-                BeginPoseInertialization(
-                    Shown,
-                    Scratch.PoseC,
-                    Scratch.PoseD,
-                    SafeDeltaSec,
-                    Run.Inertialization,
-                    Scratch.PoseA
-                );
-                Motion.OwnsTransition = true;
-            }
+            Motion.JumpPending = true;
+            Motion.JumpFromValid = ClipValid;
+            Motion.JumpFromClipIndex = Motion.ClipIndex;
+            Motion.JumpFromTimeSec = Motion.ClipTimeSec;
             Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
             Motion.ClipTimeSec = Target.TimeSec;
             Motion.LastCost = Best.Cost;
@@ -374,10 +350,70 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             CurrentFrame = Best.FrameIndex;
         }
     }
+    Motion.CurrentFrame = CurrentFrame;
+}
+
+namespace {
+
+// Grounded pose by motion matching: plays the frame anim.motion_matching chose; a jump it decided this tick fades
+// over from the clip it left (inertialization).
+void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    MotionMatchingState& Motion = Run.MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Run.LocalPoses.empty() &&
+        SafeDeltaSec > 0.0f) {
+        // Clip seconds per second of the clip left, and the frame jumped to.
+        const f32 FromTimeScale = Database.Clips[static_cast<usize>(Motion.JumpFromClipIndex)].Variant.TimeScale;
+        const MotionDatabaseFrame Target{
+            .ClipIndex = static_cast<u32>(Motion.ClipIndex),
+            .TimeSec = Motion.ClipTimeSec,
+        };
+        // Source velocity: the old clip's own motion over this tick, carried onto the pose last shown.
+        SampleMotionMatchingClip(
+            Item,
+            static_cast<usize>(Motion.JumpFromClipIndex),
+            Motion.JumpFromTimeSec,
+            Scratch.PoseA,
+            Scratch
+        );
+        SampleMotionMatchingClip(
+            Item,
+            static_cast<usize>(Motion.JumpFromClipIndex),
+            std::max(0.0f, Motion.JumpFromTimeSec - SafeDeltaSec * FromTimeScale),
+            Scratch.PoseB,
+            Scratch
+        );
+        const std::vector<JointLocalTransform>& Shown = Run.TransitionSourcePose();
+        Scratch.PoseC = Shown;
+        for (usize Joint = 0; Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
+             ++Joint) {
+            JointLocalTransform& Previous = Scratch.PoseC[Joint];
+            Previous.Rotation = core::SafeNormalizeQuat(
+                Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) * Shown[Joint].Rotation
+            );
+            Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
+        }
+        SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
+        // The destination's own motion over the tick before it, so the jump keeps one velocity.
+        const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
+        SampleMotionMatchingClip(
+            Item,
+            Target.ClipIndex,
+            std::max(0.0f, Target.TimeSec - SafeDeltaSec * TargetTimeScale),
+            Scratch.PoseA,
+            Scratch
+        );
+        BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization, Scratch.PoseA);
+        Motion.OwnsTransition = true;
+    }
+    Motion.JumpPending = false;
     if (!Motion.Active || Motion.ClipIndex < 0) {
         InitializeBindPose(*Item.Skeleton, Run.LocalPoses);
         return;
     }
+    const i64 CurrentFrame = Motion.CurrentFrame;
     SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
     ReportMotionTurn(Item, SafeDeltaSec);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
