@@ -199,7 +199,7 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
     CHECK(Camera->FovYDegrees.Value == Catch::Approx(35.0f));
-    const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun);
+    const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun);
     CHECK(Sun->Color.x == Catch::Approx(0.75f));
     CHECK(Sun->Color.z == Catch::Approx(0.25f));
 
@@ -257,7 +257,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
         Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
-        Out.SunColor = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color;
+        Out.SunColor = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun)->Color;
         Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
         Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
         Engine.Shutdown();

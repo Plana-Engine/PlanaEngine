@@ -367,6 +367,24 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& DirectionalLightRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DirectionalLightRuntimeComponent>(
+            "DirectionalLightRuntime",
+            "Sun direction and color this frame: the DirectionalLight's own, or a timeline's light keys (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field(
+                "SunDirection",
+                &DirectionalLightRuntimeComponent::SunDirection,
+                core::FieldFlags::Inspectable,
+                "Normalized vector pointing toward the sun"
+            )
+            .Field("Color", &DirectionalLightRuntimeComponent::Color, core::FieldFlags::Inspectable, "RGB light color")
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& PointLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
@@ -588,6 +606,10 @@ const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
             .Field("SeekCount", &TimelineRuntimeComponent::SeekCount, Telemetry)
             .Field("ClipReady", &TimelineRuntimeComponent::ClipReady, Telemetry)
             .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
+            .Field("SunColorKeyed", &TimelineRuntimeComponent::SunColorKeyed, Telemetry)
+            .Field("SunColor", &TimelineRuntimeComponent::SunColor, Telemetry)
+            .Field("SunDirectionKeyed", &TimelineRuntimeComponent::SunDirectionKeyed, Telemetry)
+            .Field("SunDirection", &TimelineRuntimeComponent::SunDirection, Telemetry)
             .Build();
     return Description;
 }

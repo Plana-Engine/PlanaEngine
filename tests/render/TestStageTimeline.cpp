@@ -166,7 +166,7 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     REQUIRE(Engine.StepFrames(600) == 600ULL);
     CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 2u);
-    const auto* Moon = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(FindNamed(Engine, "NightSky"));
+    const auto* Moon = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(FindNamed(Engine, "NightSky"));
     REQUIRE(Moon != nullptr);
     CHECK(Moon->Color.x == Catch::Approx(0.85f).margin(1e-3f));
     CHECK(Moon->Color.y == Catch::Approx(0.5f).margin(1e-3f));

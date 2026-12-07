@@ -76,10 +76,6 @@ constexpr std::array AllowedEngineWrites{
         .Field = "Camera.CurrentFocusDistanceM",
         .Reason = "One smoothed value of runtime.camera_focus (small exception)"
     },
-    AllowedEngineWrite{
-        .Field = "DirectionalLight.*",
-        .Reason = "Timeline light channels animate the sun, as a game would (the timeline is scene data driving it)"
-    },
 };
 
 [[nodiscard]] bool IsAllowed(std::string_view Field) {

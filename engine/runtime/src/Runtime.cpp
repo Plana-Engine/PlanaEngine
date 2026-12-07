@@ -708,6 +708,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     }
 
     Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
+    UpdateDirectionalLights();
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
     if (WaitForAssets) {
         Scene.PostProcess.ForceInstantExposure = true;

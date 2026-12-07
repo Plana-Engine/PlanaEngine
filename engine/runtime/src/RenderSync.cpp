@@ -143,19 +143,21 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
 };
 
-// Sun (first directional light with a direction), local point / spot lights pre-exposed with Exposure, and enabled
-// reflection probes.
+// Sun (first directional light with a direction, read from its DirectionalLightRuntimeComponent), local point /
+// spot lights pre-exposed with Exposure, and enabled reflection probes.
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const world::EngineTuningParams& EngineParams = Context.EngineParams;
 
     bool FoundSun = false;
-    Context.ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
-        [&](world::EntityId /*Entity*/, const world::DirectionalLightComponent& Light) {
-            if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
-                Scene.SunDirection = glm::normalize(Light.SunDirection);
-                Scene.Environment.SunColor = Light.Color;
+    Context.ActiveWorld.EachDeterministic<world::DirectionalLightComponent, world::DirectionalLightRuntimeComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::DirectionalLightComponent& Light,
+            const world::DirectionalLightRuntimeComponent& Sun) {
+            if (!FoundSun && glm::dot(Sun.SunDirection, Sun.SunDirection) > 1e-8f) {
+                Scene.SunDirection = glm::normalize(Sun.SunDirection);
+                Scene.Environment.SunColor = Sun.Color;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
                 Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;

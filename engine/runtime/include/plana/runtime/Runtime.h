@@ -460,6 +460,9 @@ private:
     // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
     void StepTimelines();
     void ReleaseTimelines();
+    // `runtime.directional_light`: gives every DirectionalLight its DirectionalLightRuntimeComponent for this frame,
+    // its own sun or a timeline's light keys (RuntimeTimeline.cpp). Also run before an offscreen capture.
+    void UpdateDirectionalLights();
 
     // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
     [[nodiscard]] bool LoadSceneJson(

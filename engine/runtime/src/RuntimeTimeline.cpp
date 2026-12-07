@@ -262,11 +262,11 @@ void Runtime::StepTimelines() {
             }
         }
 
-        // Sun.
-        const world::EntityId LightEntity = World.Resolve(Timeline.Light);
-        auto* Sun = World.TryGet<world::DirectionalLightComponent>(LightEntity);
+        // Sun: the light keys go to TimelineRuntime; runtime.directional_light shows them on the Light entity.
+        TimelineRun.SunColorKeyed = false;
+        TimelineRun.SunDirectionKeyed = false;
         const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip;
-        if (Sun != nullptr && LightClip) {
+        if (LightClip) {
             std::array<f32, 3> Values{};
             if (const auto Color = anim::FindClipChannel(
                     *LightClip,
@@ -274,7 +274,8 @@ void Runtime::StepTimelines() {
                     "DirectionalLight.color"
                 );
                 Color && anim::SampleClipChannel(*LightClip, *Color, Time, Values)) {
-                Sun->Color = core::Vec3{Values[0], Values[1], Values[2]};
+                TimelineRun.SunColor = core::Vec3{Values[0], Values[1], Values[2]};
+                TimelineRun.SunColorKeyed = true;
             }
             if (const auto Direction = anim::FindClipChannel(
                     *LightClip,
@@ -284,7 +285,8 @@ void Runtime::StepTimelines() {
                 Direction && anim::SampleClipChannel(*LightClip, *Direction, Time, Values)) {
                 const core::Vec3 SampledDirection{Values[0], Values[1], Values[2]};
                 if (glm::dot(SampledDirection, SampledDirection) > 1e-8f) {
-                    Sun->SunDirection = glm::normalize(SampledDirection);
+                    TimelineRun.SunDirection = glm::normalize(SampledDirection);
+                    TimelineRun.SunDirectionKeyed = true;
                 }
             }
         }
@@ -301,6 +303,37 @@ void Runtime::StepTimelines() {
         }
         It = Self->Timelines.erase(It);
     }
+}
+
+void Runtime::UpdateDirectionalLights() {
+    world::World& World = Self->ActiveWorld;
+    World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent, world::DirectionalLightComponent>(
+        RuntimeWrite
+    );
+    World.EachDeterministic<world::DirectionalLightComponent>([&](world::EntityId Entity,
+                                                                  const world::DirectionalLightComponent& Light) {
+        auto* Sun = World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, Entity);
+        Sun->SunDirection = Light.SunDirection;
+        Sun->Color = Light.Color;
+    });
+    // Several timelines on one light: the last in entity order wins.
+    World.EachDeterministic<world::TimelineComponent, world::TimelineRuntimeComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::TimelineComponent& Timeline,
+            const world::TimelineRuntimeComponent& TimelineRun) {
+            auto* Sun =
+                World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, World.Resolve(Timeline.Light));
+            if (Sun == nullptr) {
+                return;
+            }
+            if (TimelineRun.SunColorKeyed) {
+                Sun->Color = TimelineRun.SunColor;
+            }
+            if (TimelineRun.SunDirectionKeyed) {
+                Sun->SunDirection = TimelineRun.SunDirection;
+            }
+        }
+    );
 }
 
 }  // namespace plana::runtime
