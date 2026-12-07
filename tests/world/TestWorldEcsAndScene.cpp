@@ -695,7 +695,7 @@ TEST_CASE(
                  {"name", "GuardrailTestActor"},
                  {"components",
                   {
-                      {"CharacterController", {{"sprint_held", false}}},
+                      {"CharacterController", {{"tuning_profile", "third_person"}}},
                       {"CharacterControllerRuntime", {{"is_grounded", false}}},
                   }},
              }},
@@ -703,7 +703,10 @@ TEST_CASE(
         REQUIRE(BadTelemetryPatch.contains("error"));
         const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
         REQUIRE(ActorEntity.IsValid());
-        CHECK(Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->SprintHeld);
+        CHECK(
+            Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->TuningProfile ==
+            "default"
+        );
 
         // Saved .scene.json must omit transient command/telemetry fields, and LoadFromJson must
         // reject transient fields injected into scene files.
