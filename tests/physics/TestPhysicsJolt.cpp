@@ -562,3 +562,133 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
     CHECK(AwayDeg < OwnDeg * 0.15f);
     CHECK(TurnAfterTenTicks(1.0f, 0.0f) == Catch::Approx(AwayDeg).margin(0.01f));
 }
+
+TEST_CASE("Physics owns what it moves: teleport and velocity go through requests", "[physics][write-owner]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    Physics.BindWorldLifecycle(SimWorld);
+    Physics.SetGravity(core::Vec3{0.0f, 0.0f, 0.0f});
+
+    const auto SpawnBody = [&](const char* Name, physics::BodyMotionKind Motion, f64 X) {
+        const world::EntityId Body = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Body).Position = core::WorldPosition64{X, 5.0, 0.0};
+        auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Body);
+        RigidBody.MotionKind = Motion;
+        RigidBody.LinearDamping = 0.0f;
+        RigidBody.InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
+        auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Body);
+        Collider.Shape = physics::ColliderShapeKind::Sphere;
+        Collider.Radius = 0.25f;
+        return Body;
+    };
+    const world::EntityId Ball = SpawnBody("Ball", physics::BodyMotionKind::Dynamic, 0.0);
+    const world::EntityId Platform = SpawnBody("Platform", physics::BodyMotionKind::Kinematic, 10.0);
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{-10.0, 0.0, 0.0};
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+
+    CHECK(physics::TransformMovedByPhysics(SimWorld, Ball));
+    CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Platform));
+    CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->ExternalControlActive = true;
+    CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->ExternalControlActive = false;
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTicks = [&](i32 Ticks) {
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
+            Physics.SyncFromWorld(SimWorld, DeltaSec);
+            Physics.Step(SimWorld, DeltaSec);
+            Physics.SyncToWorld(SimWorld);
+        }
+    };
+    StepTicks(30);
+
+    // The ball starts with its initial velocity; RigidBodyRuntime reports it, the authored value stays.
+    const auto* BallRun = SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Ball);
+    REQUIRE(BallRun != nullptr);
+    CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(2.0f).margin(1e-3));
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.Z == Catch::Approx(1.0).margin(0.05));
+
+    // Writing a dynamic body's Transform does not move it: physics writes it back.
+    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = core::WorldPosition64{50.0, 5.0, 0.0};
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(0.0).margin(1e-3));
+
+    // A TeleportRequest moves it and stops it.
+    SimWorld.SendRequest(
+        physics::TeleportRequest{
+            .Target = SimWorld.MakeRef(Ball),
+            .Position = core::WorldPosition64{3.0, 5.0, 0.0},
+            .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        }
+    );
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(3.0).margin(1e-3));
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.Z == Catch::Approx(0.0).margin(1e-3));
+    CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(0.0f).margin(1e-3));
+
+    // A SetVelocityRequest sets the velocity; the last one of a tick wins.
+    SimWorld.SendRequest(
+        physics::SetVelocityRequest{.Target = SimWorld.MakeRef(Ball), .LinearVelocityMps = core::Vec3{9.0f, 0.0f, 0.0f}}
+    );
+    SimWorld.SendRequest(
+        physics::SetVelocityRequest{.Target = SimWorld.MakeRef(Ball), .LinearVelocityMps = core::Vec3{0.0f, 4.0f, 0.0f}}
+    );
+    StepTicks(1);
+    CHECK(BallRun->LinearVelocityMps.x == Catch::Approx(0.0f).margin(1e-3));
+    CHECK(BallRun->LinearVelocityMps.y == Catch::Approx(4.0f).margin(1e-3));
+
+    // A kinematic body follows the Transform its owner writes; physics does not write it back.
+    SimWorld.TryGet<world::TransformComponent>(Platform)->Position = core::WorldPosition64{10.0, 5.0, 1.0};
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.Z == Catch::Approx(1.0));
+    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.z > 1.0f);
+    // Neither request applies to it.
+    SimWorld.SendRequest(
+        physics::TeleportRequest{.Target = SimWorld.MakeRef(Platform), .Position = core::WorldPosition64{0.0, 0.0, 0.0}}
+    );
+    SimWorld.SendRequest(
+        physics::SetVelocityRequest{
+            .Target = SimWorld.MakeRef(Platform),
+            .LinearVelocityMps = core::Vec3{0.0f, 7.0f, 0.0f}
+        }
+    );
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.X == Catch::Approx(10.0));
+    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.y < 1.0f);
+
+    // A character: a Transform write is overwritten, a TeleportRequest moves it.
+    const core::WorldPosition64 WalkerStart = SimWorld.TryGet<world::TransformComponent>(Walker)->Position;
+    SimWorld.TryGet<world::TransformComponent>(Walker)->Position = core::WorldPosition64{-20.0, 0.0, 0.0};
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(WalkerStart.X).margin(1e-3));
+    SimWorld.SendRequest(
+        physics::TeleportRequest{
+            .Target = SimWorld.MakeRef(Walker),
+            .Position = core::WorldPosition64{-20.0, 0.0, 0.0},
+            .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        }
+    );
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(-20.0).margin(1e-3));
+
+    // An editing tool's Transform write is followed through FollowEditedTransform.
+    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = core::WorldPosition64{6.0, 5.0, 0.0};
+    physics::FollowEditedTransform(SimWorld, Ball);
+    StepTicks(1);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(6.0).margin(1e-3));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

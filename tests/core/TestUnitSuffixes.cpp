@@ -99,7 +99,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "SurfaceMaterialParams.RollingResistance",
     "RigidBody.LinearDamping",
     "RigidBody.AngularDamping",
-    "RigidBody.LinearVelocity",
     "Collider.HalfExtents",
     "Collider.Radius",
     "Collider.HalfHeight",

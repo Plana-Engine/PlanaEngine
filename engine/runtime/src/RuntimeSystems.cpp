@@ -176,7 +176,11 @@ bool Runtime::RegisterEngineSystems() {
             physics::CharacterControllerComponent,
             physics::RagdollComponent,
             world::FixedTime>(),
-        .Writes = world::Access<physics::CharacterControllerRuntimeComponent, physics::RagdollRuntimeComponent>(),
+        .Writes = world::Access<
+            world::TransformComponent,
+            physics::RigidBodyRuntimeComponent,
+            physics::CharacterControllerRuntimeComponent,
+            physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, TickTime(Self->ActiveWorld).DeltaSec);
         },
@@ -205,7 +209,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent>(),
         .Writes = world::Access<
             world::TransformComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -265,7 +269,7 @@ bool Runtime::RegisterEngineSystems() {
             world::NameComponent,
             physics::CharacterControllerComponent,
             physics::CharacterControllerRuntimeComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             world::FixedTime,
             platform::ResolvedInputActions>(),
         .Writes = world::Access<

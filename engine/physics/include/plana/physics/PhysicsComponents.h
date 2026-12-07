@@ -21,11 +21,26 @@ struct RigidBodyComponent {
     bool LockRotationX = false;
     bool LockRotationY = false;
     bool LockRotationZ = false;
-    // Dynamic: initial / commanded velocity. Kinematic: Jolt read-back only; KinematicMotionComponent (or a
-    // Transform write) is the single way to move a kinematic body.
-    core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
+    // Dynamic: the velocity the body starts with when physics creates it. Its velocity after that is
+    // RigidBodyRuntimeComponent; change it with a SetVelocityRequest (plana/physics/PhysicsRequests.h).
+    core::Vec3 InitialLinearVelocityMps{0.0f, 0.0f, 0.0f};
+    core::Vec3 InitialAngularVelocityRad{0.0f, 0.0f, 0.0f};
     bool Enabled = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Defined in engine/physics/src only: World gives a writable physics *RuntimeComponent to the caller passing one.
+struct PhysicsWriteKey;
+
+// The velocity physics gives a RigidBodyComponent's body each step (runtime only, never saved). Physics adds it to
+// every rigid body; others read it and send a SetVelocityRequest to change it.
+struct RigidBodyRuntimeComponent {
+    using WriteKey = PhysicsWriteKey;
+
+    // World space.
+    core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
+    core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

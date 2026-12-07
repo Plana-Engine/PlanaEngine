@@ -12,6 +12,7 @@
 
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
@@ -326,6 +327,10 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
             !TargetWorld.ApplyEntityComponentsJson(Entity, nlohmann::json{{Component, std::move(Patch)}}, Error)) {
             Result.Problems.push_back(std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Error));
         }
+    }
+
+    if (Before.Components.contains("Transform")) {
+        physics::FollowEditedTransform(TargetWorld, Entity);
     }
 
     if (Before.NameAndTag.has_value()) {

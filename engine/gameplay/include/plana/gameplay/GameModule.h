@@ -47,11 +47,11 @@ private:
 };
 
 // The part of PhysicsWorld game code may use: queries only (scene queries, body activity, read-only tuning). Contacts
-// are CollisionMessage messages (GameWorld::ReadMessages). Commands are data like everywhere else: a velocity is
-// RigidBodyComponent::LinearVelocity / AngularVelocityRad, moving a body or character is writing its Transform, and
-// one-shots are requests (BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest;
-// plana/physics/PhysicsRequests.h). Stepping, syncing, resetting and shutting down the simulation, and editing tuning
-// stores, stay with the engine (ARCHITECTURE.md 3.5).
+// are CollisionMessage messages (GameWorld::ReadMessages). Commands are requests (plana/physics/PhysicsRequests.h):
+// physics owns the Transform of what it moves and every body's RigidBodyRuntimeComponent velocity, so a game moves a
+// body or character with TeleportRequest and changes a velocity with SetVelocityRequest; one-shots are
+// BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest. Stepping, syncing, resetting and shutting down the
+// simulation, and editing tuning stores, stay with the engine (ARCHITECTURE.md 3.5).
 class GamePhysics {
 public:
     GamePhysics() = default;
