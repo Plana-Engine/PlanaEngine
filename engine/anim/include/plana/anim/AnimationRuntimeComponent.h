@@ -17,12 +17,18 @@
 
 namespace plana::anim {
 
+// Defined in engine/anim/src only: World gives a writable AnimationRuntimeComponent to the caller passing one.
+struct AnimationWriteKey;
+
 // Carried animation state of one SkeletalMesh entity: everything the next anim.step reads back to produce its
 // result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
 struct AnimationRuntimeComponent {
+    // Only anim changes this component (AGENTS.md rule `write-owner`); other modules send it requests.
+    using WriteKey = AnimationWriteKey;
+
     // Posture the character's physics puts it in (written by runtime.humanoid_post_physics from its CharacterController
     // or Ragdoll; Grounded without either): Grounded, Jumping, Ragdoll, GetUpFront or GetUpBack.
     LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;

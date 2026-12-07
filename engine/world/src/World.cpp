@@ -547,6 +547,13 @@ bool World::ValidateEntityComponentsJson(
             OutError = std::format("unknown component type '{}'", ComponentName);
             return false;
         }
+        if (Pool->HasWriteOwner()) {
+            OutError = std::format(
+                "{} is engine state only its module changes; send that module a request instead (world.send_request)",
+                ComponentName
+            );
+            return false;
+        }
         if (!Pool->ValidatePatchJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
             return false;
         }
@@ -596,6 +603,10 @@ bool World::RemoveEntityComponentsByName(
         IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
             OutError = std::format("unknown component type '{}'", ComponentName);
+            return false;
+        }
+        if (Pool->HasWriteOwner()) {
+            OutError = std::format("{} is engine state only its module adds or removes", ComponentName);
             return false;
         }
         ResolvedPools.push_back(Pool);

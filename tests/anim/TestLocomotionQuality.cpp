@@ -5,6 +5,7 @@
 #include <cmath>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
@@ -1209,7 +1210,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position =
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, WalkSpeedMps};
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
@@ -1294,7 +1295,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
@@ -1374,7 +1375,7 @@ TEST_CASE(
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);

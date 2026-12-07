@@ -1,6 +1,7 @@
 #include "plana/anim/AnimationSystem.h"
 
 #include "AnimationEvaluation.h"
+#include "AnimationWriteKey.h"
 #include "plana/core/EnumNames.h"
 
 namespace plana::anim {
@@ -286,6 +287,8 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
+    TargetWorld.RegisterRequest<AnimationPostureRequest>();
+    TargetWorld.RegisterRequest<AnimationMovementRequest>();
 }
 
 void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
@@ -401,6 +404,7 @@ void AnimationSystem::Step(
     });
     for (const world::EntityId Entity : MissingCarried) {
         TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+            AnimationWrite,
             Entity,
             MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
@@ -433,16 +437,35 @@ void AnimationSystem::Step(
         const u64 Key = TargetWorld.Resolve(Action.Target).Pack64();
         UpperBodyActions.insert_or_assign(Key, std::move(Action));
     }
+    // Physics posture and movement of this tick, the last one per entity.
+    std::unordered_map<u64, LocomotionAnimationState> Postures;
+    for (const AnimationPostureRequest& Posture : TargetWorld.TakeRequests<AnimationPostureRequest>()) {
+        Postures.insert_or_assign(TargetWorld.Resolve(Posture.Target).Pack64(), Posture.Posture);
+    }
+    std::unordered_map<u64, AnimationMovementRequest> Movements;
+    for (const AnimationMovementRequest& Movement : TargetWorld.TakeRequests<AnimationMovementRequest>()) {
+        const u64 Key = TargetWorld.Resolve(Movement.Target).Pack64();
+        Movements.insert_or_assign(Key, Movement);
+    }
 
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity,
                                                              SkeletalMeshComponent& SkeletonMesh) {
         EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
         auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
-        auto* const CarriedPtr = TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
+        auto* const CarriedPtr = TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
         if (CarriedPtr == nullptr) {
             return;
         }
         AnimationRuntimeComponent& Run = *CarriedPtr;
+        if (const auto Posture = Postures.find(Entity.Pack64()); Posture != Postures.end()) {
+            Run.LocomotionState = Posture->second;
+        }
+        if (const auto Movement = Movements.find(Entity.Pack64()); Movement != Movements.end()) {
+            Run.LocalMoveVelocityMps = Movement->second.LocalMoveVelocityMps;
+            Run.LocomotionSpeedMps = Movement->second.LocomotionSpeedMps;
+            Run.LocalMoveInput = Movement->second.LocalMoveInput;
+            Run.LocalMoveLimits = Movement->second.LocalMoveLimits;
+        }
         // External clock drive: an advancing step plays it only when one was sent this tick, so a removed driver
         // releases the Animator on the next tick. Zero-dt refreshes keep the last tick's drive instead of falling back
         // to the Animator's clip for one frame.
@@ -452,6 +475,9 @@ void AnimationSystem::Step(
             if (Sent != Drives.end()) {
                 Run.ExternalClipPath = std::move(Sent->second.ClipPath);
                 Run.ExternalTimeSec = Sent->second.TimeSec;
+                if (Sent->second.Cut) {
+                    ResetSpringBoneSimulation(Run.SpringSim);
+                }
             }
             const bool DriveSent = Sent != Drives.end();
             if (Advancing) {
@@ -900,11 +926,12 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
     if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
         TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+            AnimationWrite,
             Entity,
             MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
     }
-    AnimationRuntimeComponent& Run = *TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
+    AnimationRuntimeComponent& Run = *TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = Assets.AdoptLease(
@@ -1087,7 +1114,7 @@ std::span<const ActiveMorphWeightEntry> AnimationSystem::FindPreviousMorphWeight
 }
 
 RootMotionDelta AnimationSystem::ConsumeRootMotionDelta(world::World& TargetWorld, world::EntityId Entity) noexcept {
-    auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(Entity);
+    auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
     if (Run == nullptr) {
         return {};
     }

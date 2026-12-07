@@ -3,8 +3,8 @@
 // Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
 // clock (and TimeSec) is the end of the current tick, which is the instant the pose / camera are evaluated for.
-// A seek re-anchors, moves the music stream, resets the performer's SpringBone state and marks a camera cut, so the
-// result at a time never depends on where playback was before.
+// A seek re-anchors, moves the music stream, sends the performer drive as a cut (SpringBone restarts) and marks a
+// camera cut, so the result at a time never depends on where playback was before.
 
 #include <algorithm>
 #include <array>
@@ -15,9 +15,7 @@
 
 #include "RuntimeImpl.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/ClipChannels.h"
-#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
@@ -211,13 +209,9 @@ void Runtime::StepTimelines() {
                     .Target = Timeline.Performer,
                     .ClipPath = Timeline.ClipPath,
                     .TimeSec = Time,
+                    .Cut = Discontinuity,
                 }
             );
-            if (Discontinuity) {
-                if (auto* AnimationRuntime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
-                    anim::ResetSpringBoneSimulation(AnimationRuntime->SpringSim);
-                }
-            }
         }
 
         // Camera.

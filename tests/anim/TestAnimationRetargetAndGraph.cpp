@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -206,7 +207,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
 
     // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
-    auto& VroidMotion = World.GetOrAdd<anim::AnimationRuntimeComponent>(VroidEntity);
+    auto& VroidMotion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, 2.5f};
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
@@ -231,7 +232,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     VroidAnimation->UpperBodyAction = "Wave";
     VroidAnimation->UpperBodyWeight = 1.0f;
-    World.TryGet<anim::AnimationRuntimeComponent>(VroidEntity)->UpperBodyTimeSec = 0.25f;
+    World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.25f;
     AnimationSystem.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 MaskedFootPosition{
@@ -245,7 +246,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     VroidAnimation->UpperBodyAction = "HitRecoil";
     VroidAnimation->UpperBodyWeight = 1.0f;
-    World.TryGet<anim::AnimationRuntimeComponent>(VroidEntity)->UpperBodyTimeSec = 0.12f;
+    World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.12f;
     AnimationSystem.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 AdditiveFootPosition{
@@ -320,7 +321,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
     WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
-    WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
+    WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
     HeroAnimation->UpperBodyWeight = 0.0f;
 
     REQUIRE(Engine.StepFrames(48) == 48ULL);
@@ -656,7 +657,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         REQUIRE(SwapSkeleton != nullptr);
         REQUIRE(SwapAnimation != nullptr);
         SwapSkeleton->AvatarAssetPath = "engine://test_turn_walk_rig/avatar_turned";
-        WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(WalkEntity).CurrentTimeSec = 0.0f;
+        WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, WalkEntity).CurrentTimeSec = 0.0f;
         const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
 
         REQUIRE(Engine.StepFrames(75) == 75ULL);
@@ -743,7 +744,7 @@ TEST_CASE(
         const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
         WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
-        WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(Hero).CurrentTimeSec = 0.0f;
+        WorldRef.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
     };
 
     REQUIRE(Reference.StepFrames(12) == 12ULL);

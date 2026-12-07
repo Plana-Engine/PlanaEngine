@@ -1231,7 +1231,8 @@ struct DevToolsSession::ImplState {
 
                 ImGui::PushID(ComponentDescription->Name.c_str());
                 if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    void* RawComponent = Pool->GetRaw(SelectedEntity);
+                    // Engine state of one module (an OwnedComponent) is shown by Inspect, not edited here.
+                    void* RawComponent = Pool->HasWriteOwner() ? nullptr : Pool->GetRaw(SelectedEntity);
                     if (RawComponent != nullptr) {
                         nlohmann::json Before;
                         const bool HasBefore = Pool->SerializeEntityJson(SelectedEntity, Before);

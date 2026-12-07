@@ -24,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
@@ -442,7 +443,8 @@ public:
     // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second plus
     // StandTicks. The animation starts over, so no scenario depends on the clips the one before it ended in.
     void Start(const glm::dvec3& Position, f32 YawDeg) {
-        auto* Runtime = Session.Engine.GetWorld().TryGet<anim::AnimationRuntimeComponent>(Session.Player);
+        auto* Runtime =
+            Session.Engine.GetWorld().TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Session.Player);
         REQUIRE(Runtime != nullptr);
         *Runtime = anim::AnimationRuntimeComponent{};
         StartScenario(Session, Position, YawDeg);
