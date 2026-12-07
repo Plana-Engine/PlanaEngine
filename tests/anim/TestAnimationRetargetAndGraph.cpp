@@ -266,17 +266,12 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     Socket.SocketName = "RightHandSocket";
     Socket.LocalOffset = core::Vec3{0.0f, 0.10f, 0.0f};
 
-    std::vector<anim::AnimationNotifyEvent> Notifies;
-    AnimationSystem.DrainNotifyEvents(Notifies);
-    Notifies.clear();
-
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
+        World.ClearMessages();
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-        std::vector<anim::AnimationNotifyEvent> StepNotifies;
-        AnimationSystem.DrainNotifyEvents(StepNotifies);
-        for (const anim::AnimationNotifyEvent& Ev : StepNotifies) {
+        for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             if (Ev.Entity == VroidEntity && Ev.EventName == "FootstepLeft") {
                 SawLeftFootstep = true;
             }

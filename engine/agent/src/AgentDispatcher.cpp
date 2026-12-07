@@ -588,6 +588,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "entity.spawn") {
         return HandleEntitySpawn(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "prefab.spawn") {
+        return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "entity.patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
     }
@@ -2425,6 +2428,30 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"components", ComponentsMapSchema},
                      {"look_at", WorldPositionSchema},
                  }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "prefab_spawn",
+            .RpcMethod = "prefab.spawn",
+            .Kind = AgentToolKind::Edit,
+            .Description = "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
+                           "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
+                           "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
+                           "look_at turns the root's local +Z toward the point",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"prefab", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"position", WorldPositionSchema},
+                     {"look_at", WorldPositionSchema},
+                 }},
+                {"required", {"prefab"}},
             },
         }
     );

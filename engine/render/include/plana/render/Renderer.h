@@ -119,6 +119,8 @@ public:
     [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
 
     void SetRenderScene(RenderScene Scene);
+    // Camera of the scene last set (what the viewport shows), aspect ratio filled in.
+    [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;
     // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 

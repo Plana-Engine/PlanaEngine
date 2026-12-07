@@ -1362,7 +1362,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         REQUIRE(Fixture.Start());
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
 
-        // Every tool states its kind at the end of its description; exactly spawn and patch are edits.
+        // Every tool states its kind at the end of its description; exactly the spawns and patch are edits.
         std::vector<std::string> EditTools;
         for (const plana::agent::AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
             const std::string Tag = std::format("[{}:", plana::agent::AgentToolKindToString(Specification.Kind));
@@ -1372,7 +1372,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 EditTools.push_back(Specification.RpcMethod);
             }
         }
-        CHECK(EditTools == std::vector<std::string>{"entity.spawn", "entity.patch"});
+        CHECK(EditTools == std::vector<std::string>{"entity.spawn", "prefab.spawn", "entity.patch"});
 
         // MCP tool names are the RPC method with its first '.' written as '_'; tools/call relies on that.
         for (const plana::agent::AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {

@@ -186,7 +186,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
-                AnimationNotifyEvent{
+                AnimationNotifyMessage{
                     .Entity = Item.Entity,
                     .EventName = "UpperBodyFinished:" + Action,
                     .NormalizedPhase = 1.0f,

@@ -254,6 +254,7 @@ void World::Clear() {
     for (auto& [Type, Queue] : RequestQueues) {
         Queue->Clear();
     }
+    ClearMessages();
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;
@@ -276,6 +277,12 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     }
     std::ranges::sort(Types, {}, &core::TypeDescriptor::Name);
     return Types;
+}
+
+void World::ClearMessages() noexcept {
+    for (auto& [Type, Queue] : MessageQueues) {
+        Queue->Clear();
+    }
 }
 
 std::vector<World::UntakenRequests> World::EndRequestTick() {
