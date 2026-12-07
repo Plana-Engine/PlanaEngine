@@ -309,7 +309,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 쿠커, CLI, MCP, DevTools 직접 실행:
 ```powershell
 # Cook glTF 2.0 / VRM (.gltf/.glb/.vrm) into .passet + .avatar.json + asset_manifest.json (other content/models/* the same way).
-# A `<model>.cook.json` sidecar assigns Toon part roles + FaceSdf/Ramp/MatCap textures (toon_test_kit; sources from scripts/build_toon_test_kit.py).
+# A `<model>.cook.json` sidecar assigns Toon part roles + FaceSdf/Ramp/MatCap textures (toon_test_kit; sources from scripts/generate_toon_test_kit.py).
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools

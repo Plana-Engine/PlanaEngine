@@ -107,7 +107,7 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
-              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|generate_ual_|generate_mpfb2_|generate_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi

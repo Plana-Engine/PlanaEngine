@@ -8,7 +8,7 @@ in another way, adds its step here in the same commit and never deletes it.
 
     python scripts/migrate_scenes.py content/local/scenes
     python scripts/migrate_scenes.py path/to/file.scene.json
-    python scripts/migrate_scenes.py path/to/build_my_scenes.py   (asset fields written as literals in a generator)
+    python scripts/migrate_scenes.py path/to/generate_my_scenes.py   (asset fields written as literals in a generator)
 
 A generator that builds asset keys some other way (variables, f-strings) is not rewritten: check it by hand.
 """

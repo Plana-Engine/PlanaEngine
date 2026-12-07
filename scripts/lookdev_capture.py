@@ -94,7 +94,7 @@ def scene_file(content_root, scene_directory, preset):
 
 
 def shot_cameras(path):
-    """{shot: uuid} from the scene's Shot_* camera entities (scripts/build_lookdev_scenes.py)."""
+    """{shot: uuid} from the scene's Shot_* camera entities (scripts/generate_lookdev_scenes.py)."""
     with open(path, encoding="utf-8") as handle:
         scene = json.load(handle)
     cameras = {}
@@ -117,7 +117,7 @@ def build_commands(args, content_root):
     for preset_index, preset in enumerate(args.presets):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
-            sys.exit(f"missing scene {physical} (generate it with scripts/build_lookdev_scenes.py)")
+            sys.exit(f"missing scene {physical} (generate it with scripts/generate_lookdev_scenes.py)")
         cameras = shot_cameras(physical)
         if preset_index > 0:
             rpc("scene.load", {"path": logical})

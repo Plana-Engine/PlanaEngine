@@ -14,7 +14,7 @@ The build cooks every PNG there to the texture key engine://particles/textures/<
 - flame_4x4.png: 16-frame flipbook (4 x 4) of a flickering flame tongue, white-hot at the base (the particle color
   tints it).
 
-Run from the repository root: python scripts/build_particle_textures.py
+Run from the repository root: python scripts/generate_particle_textures.py
 The output is deterministic (fixed seeds), so running it again rewrites the same files.
 """
 
@@ -25,7 +25,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_toon_test_kit import smoothstep, to_byte, write_png  # noqa: E402
+from generate_toon_test_kit import smoothstep, to_byte, write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")

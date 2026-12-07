@@ -1,4 +1,4 @@
 License: CC0 1.0 Universal (Public Domain)
 Source: Quaternius Universal Animation Library (Standard), https://quaternius.itch.io/universal-animation-library
 Model: the library's mannequin mesh and 65-joint UE-named skeleton, animations removed and scaled to 1.75 m by
-scripts/build_ual_mannequin.py.
+scripts/generate_ual_mannequin.py.

@@ -6,7 +6,7 @@ the right knee. Time 0 is the tick the character leaves the ground and the last 
 falling) with. The hips are placed so the feet reach the ground as the character does.
 
     python scripts/author_jump_clips.py
-    python scripts/build_mpfb2_human.py
+    python scripts/generate_mpfb2_human.py
 """
 
 from __future__ import annotations

@@ -102,7 +102,7 @@ class MigrateScenesTest(unittest.TestCase):
             'MESH = {\r\n    "mesh_asset_path": "wuwa_chisa",\r\n    "clip_path": \'motions/zamza_dance\',\r\n}\r\n'
         )
         with tempfile.TemporaryDirectory() as directory:
-            generator = Path(directory) / "build_scenes.py"
+            generator = Path(directory) / "generate_scenes.py"
             generator.write_bytes(source.encode("utf-8"))
             backups = Path(directory) / "backups"
             self.assertTrue(migrate_scenes.migrate_generator(generator, backups))

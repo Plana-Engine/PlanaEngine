@@ -6,7 +6,7 @@ The camera carries a ball launcher and a simple gun model (no crosshair: it is U
 Ahead stand stacks of wooden blocks (a wall, a pyramid and a tower) to knock over; to the left a ramp leads up to a
 balcony to shoot from above.
 
-Usage: python scripts/build_first_person_sample_scene.py
+Usage: python scripts/generate_first_person_sample_scene.py
 """
 
 import os

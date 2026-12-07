@@ -4,7 +4,7 @@
 Output (deterministic, re-runnable):
   content/models/lookdev_kit/lookdev_kit.gltf + .bin
 
-One prop for the look-dev scenes (scripts/build_lookdev_scenes.py, docs/LOOKDEV.md): a dark pedestal with an
+One prop for the look-dev scenes (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md): a dark pedestal with an
 18% gray diffuse ball and a chrome ball on top and a 24-patch color chart on its front face. Origin = pedestal base
 center on the floor, chart facing +Z. Every material is plain glTF PBR (no textures), so the kit shows how the
 lighting, exposure and tone mapping treat known albedos:
@@ -12,7 +12,7 @@ lighting, exposure and tone mapping treat known albedos:
   - chrome ball metal, roughness 0.05: what the environment / IBL reflects
   - chart       the classic 6 x 4 color checker (sRGB values below, converted to linear albedo)
 
-Usage: python scripts/build_lookdev_kit.py
+Usage: python scripts/generate_lookdev_kit.py
 """
 
 import json
@@ -229,7 +229,7 @@ def write_gltf(parts, materials):
         nodes.append({"name": name, "mesh": len(meshes) - 1})
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "PlanaEngine scripts/build_lookdev_kit.py", "copyright": "CC0-1.0"},
+        "asset": {"version": "2.0", "generator": "PlanaEngine scripts/generate_lookdev_kit.py", "copyright": "CC0-1.0"},
         "scene": 0,
         "scenes": [{"name": "LookDevKit", "nodes": list(range(len(nodes)))}],
         "nodes": nodes,
@@ -249,7 +249,7 @@ def write_gltf(parts, materials):
 
 def main():
     write_gltf(build_parts(), build_materials())
-    print(f"[build_lookdev_kit] wrote {MODEL_DIRECTORY}")
+    print(f"[generate_lookdev_kit] wrote {MODEL_DIRECTORY}")
 
 
 if __name__ == "__main__":

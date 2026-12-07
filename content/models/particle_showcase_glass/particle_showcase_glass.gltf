@@ -1,7 +1,7 @@
 {
  "asset": {
   "version": "2.0",
-  "generator": "PlanaEngine scripts/build_particle_showcase.py",
+  "generator": "PlanaEngine scripts/generate_particle_showcase.py",
   "copyright": "CC0-1.0"
  },
  "scene": 0,

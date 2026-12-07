@@ -6,12 +6,12 @@
 
 ## 구성
 
-- **씬** `content/scenes/lookdev_{day,night,indoor}.scene.json` (생성기 `scripts/build_lookdev_scenes.py`, 손으로 고치지 말고 생성기를 고친 뒤 다시 실행)
+- **씬** `content/scenes/lookdev_{day,night,indoor}.scene.json` (생성기 `scripts/generate_lookdev_scenes.py`, 손으로 고치지 말고 생성기를 고친 뒤 다시 실행)
   - `day` 맑은 낮: 태양 94,500 lux, 하늘 27,800 nits, EV100 14.5
   - `night` 밤: 가로등 스포트(Toon 키 라이트) + 푸른 달빛 8 lux(실제 보름달 0.3 lux보다 밝게 연출) + 어두운 하늘, EV100 5.5
   - `indoor` 실내: 천장 트랙 스포트(Toon 키 라이트) + 따뜻한 스탠드 800 lm + 벽 두 면, 하늘은 약한 반사광 역할 15 nits, EV100 7.0
   - 각 프리셋의 EV100은 첫 촬영을 보고 캐릭터가 낮과 비슷한 밝기로 읽히도록 맞췄습니다(광원 값은 실제 장비 기준 그대로).
-- **키트** `content/models/lookdev_kit/` (생성기 `scripts/build_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
+- **키트** `content/models/lookdev_kit/` (생성기 `scripts/generate_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
 - **캐릭터** 공개 테스트 캐릭터 `vroid_sample_a`가 mpfb2 Idle 클립으로 제자리에 서 있습니다(바람 0, 자동 깜빡임 꺼짐).
 - **구도** 모든 씬에 같은 카메라 4개: `Shot_Full`(전신+키트, 기본 카메라), `Shot_Face`(얼굴), `Shot_Feet`(발·바닥 접지 그림자, AO), `Shot_Kit`(구와 차트).
 
@@ -38,7 +38,7 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 배포할 수 없는 모델(AGENTS 규칙 `local-only-content`)은 같은 생성기로 gitignore된 폴더에 씬을 만들어 찍습니다.
 
 ```powershell
-python scripts/build_lookdev_scenes.py --character <쿠킹된 모델 키> --eye-height <눈 높이 m> --out-dir content/local/scenes/lookdev
+python scripts/generate_lookdev_scenes.py --character <쿠킹된 모델 키> --eye-height <눈 높이 m> --out-dir content/local/scenes/lookdev
 python scripts/lookdev_capture.py --label <이름> --scene-dir engine://local/scenes/lookdev
 ```
 

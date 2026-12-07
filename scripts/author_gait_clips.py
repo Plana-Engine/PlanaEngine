@@ -4,7 +4,7 @@
 Planted feet roll over heel, sole and ball and move back at exactly the clip's speed, the legs reach them by IK, and
 the swing leg, trunk and arms follow typical human joint angles. Every loop starts at the left heel strike and is the
 same on both sides, so clips of neighbouring speeds blend without fighting each other. The output has the format of
-scripts/retarget_humanoid_clips.py; run scripts/build_mpfb2_human.py afterwards to bake it into the mannequin.
+scripts/retarget_humanoid_clips.py; run scripts/generate_mpfb2_human.py afterwards to bake it into the mannequin.
 
 Usage:
   python scripts/author_gait_clips.py [--only WalkFwd ...]

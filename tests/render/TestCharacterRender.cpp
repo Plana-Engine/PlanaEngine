@@ -449,7 +449,7 @@ TEST_CASE(
         return Assets.GetMaterial(Assets.LoadMaterialSync(Path));
     };
 
-    // toon_test_kit material order matches scripts/build_toon_test_kit.py MATERIALS.
+    // toon_test_kit material order matches scripts/generate_toon_test_kit.py MATERIALS.
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
