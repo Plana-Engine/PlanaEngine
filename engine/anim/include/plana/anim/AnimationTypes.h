@@ -109,7 +109,6 @@ struct AnimationWorkerScratch {
     std::vector<f32> BoneMask;
     std::vector<f32> BlendWeights;
     std::vector<u8> VisitState;
-    std::vector<ActiveMorphWeightEntry> ClipMorphScratch;
 };
 
 }  // namespace plana::anim

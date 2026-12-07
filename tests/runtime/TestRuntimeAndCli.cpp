@@ -515,7 +515,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.camera_rig",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Animation) == Names{"anim.step", "world.particles"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::Animation) ==
+        Names{"anim.prepare", "anim.state", "anim.pose", "anim.adjust", "anim.finish", "world.particles"}
+    );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==
         Names{"runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
@@ -536,7 +539,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].get<bool>());
-    CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.step");
+    CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.prepare");
     CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].get<plana::u64>() >= 1);
     CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].get<plana::u64>() == 1);
 
