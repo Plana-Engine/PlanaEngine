@@ -135,7 +135,7 @@ CustomChecks:
           unless(isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]")),
           unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
           # Files not converted yet; each conversion pull request removes its names.
-          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneSolver|TuningDomainRegistry)[.](cpp|h)$"))
+          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|InputActionMap|InputTickLog|McpServerBridge|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneSolver|TuningDomainRegistry)[.](cpp|h)$"))
       ).bind("Access")
     Diagnostic:
       - BindName: Access

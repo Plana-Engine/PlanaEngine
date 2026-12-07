@@ -1,4 +1,4 @@
-// Third Person Sample slope station (scripts/build_third_person_sample_scene.py, build_slope_station): the player
+// Third Person Sample slope station (scripts/generate_third_person_sample_scene.py, build_slope_station): the player
 // walks up each slope, and foot placement IK puts both feet on the sloped ground (ankle height and toe tilt).
 
 #include <algorithm>
@@ -21,7 +21,7 @@ namespace {
 using namespace plana;
 using test::ThirdPersonSampleSession;
 
-// Must match the slope station constants in scripts/build_third_person_sample_scene.py.
+// Must match the slope station constants in scripts/generate_third_person_sample_scene.py.
 constexpr std::array<f32, 3> SlopeAnglesDeg = {10.0f, 20.0f, 30.0f};
 constexpr f64 SlopeWidthM = 3.0;
 constexpr f64 SlopeFirstXM = 12.0;

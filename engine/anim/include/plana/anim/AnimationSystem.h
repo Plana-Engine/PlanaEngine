@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "plana/anim/AnimationComponents.h"
@@ -40,6 +42,36 @@ struct AnimationLodThrottleConfig {
     f32 QuarterRateDistanceM = 55.0f;
 };
 
+// The animation of a tick runs as these systems, in this order (each its own scheduler system, so Inspect shows its
+// time and DevTools can turn one off: without anim.adjust the base pose is shown as sampled):
+// prepare: takes the animation requests, adds missing AnimatorRuntimeComponents, resolves assets, picks the entities
+//          evaluated this tick (distance throttling);
+// state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
+// pose:    samples the base pose (clip, blend space or motion matching, root motion, transition, upper-body layer);
+// adjust:  locomotion adjustments (lean, crouch, landing, stride warping, foot placement, foot lock), look-at and hand
+//          IK;
+// finish:  SpringBone, morphs and expressions, notifies, bone sockets.
+enum class AnimationStage : u8 {
+    Prepare = 0,
+    State = 1,
+    Pose = 2,
+    Adjust = 3,
+    Finish = 4,
+};
+
+struct AnimationStageSystem {
+    AnimationStage Stage = AnimationStage::Prepare;
+    std::string_view SystemName;
+};
+
+inline constexpr std::array<AnimationStageSystem, 5> AnimationStageOrder{{
+    {.Stage = AnimationStage::Prepare, .SystemName = "anim.prepare"},
+    {.Stage = AnimationStage::State, .SystemName = "anim.state"},
+    {.Stage = AnimationStage::Pose, .SystemName = "anim.pose"},
+    {.Stage = AnimationStage::Adjust, .SystemName = "anim.adjust"},
+    {.Stage = AnimationStage::Finish, .SystemName = "anim.finish"},
+}};
+
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
 // Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationSystem {
@@ -69,8 +101,19 @@ public:
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
 
-    // Evaluates active SkeletalMesh + Animator entities in deterministic EntityId order using
-    // JobSystem::ParallelFor during FrameStage::Animation, and syncs SocketAttachment transforms.
+    // Runs one AnimationStage: evaluates the SkeletalMesh + Animator entities chosen by this tick's prepare stage in
+    // deterministic EntityId order (JobSystem::ParallelFor). A stage whose stage before it has not run since the last
+    // prepare does nothing (the finish stage then only syncs SocketAttachment transforms).
+    void RunStage(
+        AnimationStage Stage,
+        world::World& TargetWorld,
+        asset::AssetManager& Assets,
+        core::JobSystem& Jobs,
+        f32 DeltaSec,
+        bool WaitForAssets = false
+    );
+
+    // Every AnimationStage in order: a whole tick of animation, for tools and tests without a system scheduler.
     void Step(
         world::World& TargetWorld,
         asset::AssetManager& Assets,
@@ -111,6 +154,9 @@ public:
     [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
+    void PrepareStage(world::World& TargetWorld, asset::AssetManager& Assets, f32 DeltaSec, bool WaitForAssets);
+    void FinishStage(world::World& TargetWorld, asset::AssetManager& Assets, bool Evaluated);
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

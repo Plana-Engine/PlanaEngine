@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Generates the character close-up scene (VRoid heroine with SpringBone hair + the procedural toon_test_kit
 bust, TrackTarget focus with depth of field). General lighting comparisons use the look-dev scenes
-(scripts/build_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
+(scripts/generate_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
 
 Written to tests/scenes/ (test-only, not listed by the launcher or DevTools).
 
-Usage: python scripts/build_character_closeup_scene.py
+Usage: python scripts/generate_character_closeup_scene.py
 """
 
 import math
@@ -208,7 +208,7 @@ def build_scene(
     scene = {"schema_version": 4, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIRECTORY, f"{name}.scene.json")
     write_scene(path, scene)
-    print(f"[build_character_closeup_scene] wrote {path}")
+    print(f"[generate_character_closeup_scene] wrote {path}")
 
 
 def main():

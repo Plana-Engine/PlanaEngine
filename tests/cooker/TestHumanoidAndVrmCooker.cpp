@@ -778,7 +778,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     };
 
     // Standard mannequin (ual_mannequin, Quaternius UAL1, UE bone names): stands on Y = 0, 1.75 m tall (built by
-    // scripts/build_ual_mannequin.py).
+    // scripts/generate_ual_mannequin.py).
     const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/ual_mannequin/avatar");
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");

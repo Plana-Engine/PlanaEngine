@@ -2,7 +2,7 @@
 """Retargets motion capture (BVH) and glTF/GLB humanoid clips onto the standard mannequin's humanoid bones.
 
 The result is one gzip-compressed JSON file per clip in content/models/mpfb2_human/clips/, which
-scripts/build_mpfb2_human.py bakes into mpfb2_human.glb in place of its procedural clips. Each frame holds the hips
+scripts/generate_mpfb2_human.py bakes into mpfb2_human.glb in place of its procedural clips. Each frame holds the hips
 position (in the builder's normalized space: standing hips at 0.94) and, per VRM humanoid bone, the rotation relative
 to the T-pose, local to the humanoid parent bone (the builder's pose function format).
 

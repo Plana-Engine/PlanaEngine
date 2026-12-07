@@ -136,7 +136,7 @@ void EvaluateAnimatedPose(
             Animation.Looping,
             Run.LocalPoses,
             Scratch,
-            &Scratch.ClipMorphScratch
+            &Item.State->ClipMorphs
         );
         RootMotionClipRef = Item.SingleClip;
         if (Item.SingleClip.Clip) {
@@ -230,17 +230,11 @@ void EvaluateAnimatedPose(
     if (!Skeleton.MmdRig.IsEmpty()) {
         SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
-
-    ApplyLocomotionAdjustments(Item);
-
-    ApplyLookAtAndHandIk(Item);
 }
 
-// Advances the animator clock, tracks locomotion state changes (snapshotting the pose the transition starts from) and
-// evaluates the pose; a settled ragdoll state only refreshes the matrices.
-void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+// Advances the animator clock and tracks locomotion state changes (snapshotting the pose the transition starts from):
+// the state stage of an entity with an Animator.
+void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
@@ -315,24 +309,12 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
         Run.PreviousLocalPoses = Run.TransitionSourcePose();
     }
-
-    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
-        if (Run.LocalPoses.size() != Skeleton.Joints.size()) {
-            InitializeBindPose(Skeleton, Run.LocalPoses);
-        }
-        ComputeModelAndSkinningMatrices(
-            Skeleton,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
-            State.SkinningMatrices,
-            Scratch.VisitState
-        );
-    } else {
-        EvaluateAnimatedPose(Item, SafeDeltaSec, PreviousGlobalTime, PreviousNormalizedPhase);
-    }
+    Item.SafeDeltaSec = SafeDeltaSec;
+    Item.PreviousGlobalTime = PreviousGlobalTime;
+    Item.PreviousNormalizedPhase = PreviousNormalizedPhase;
+    Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
 }
 
-// SpringBone secondary physics: after animgraph / IK pose evaluation, before the palette is consumed.
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
     EntityAnimationRuntimeState& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -377,11 +359,10 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
 
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
-    for (const ActiveMorphWeightEntry& ClipMorph : Scratch.ClipMorphScratch) {
+    for (const ActiveMorphWeightEntry& ClipMorph : State.ClipMorphs) {
         AccumulateMorphWeight(
             State.ActiveMorphWeights,
             ClipMorph.MeshLogicalPath,
@@ -459,40 +440,74 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 
 }  // namespace
 
-void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
+void RunStateStage(EvaluationWorkItem& Item) {
     EntityAnimationRuntimeState& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     State.LocalNotifies.clear();
     State.PreviousMorphWeights = State.ActiveMorphWeights;
     State.ActiveMorphWeights.clear();
-    Scratch.ClipMorphScratch.clear();
+    State.ClipMorphs.clear();
+    Item.AnimatedPose = false;
+    Item.MatricesCurrent = false;
 
-    // Keep physics ragdoll skeletal matrices intact while still evaluating expressions & auto-blink below!
-    const bool HoldRagdollPose =
+    // A settled ragdoll keeps its joint matrices; the finish stage still evaluates expressions and auto blink.
+    Item.HoldRagdollPose =
         Run.RagdollDriven && (Item.Animator == nullptr || Run.TargetState == LocomotionAnimationState::Ragdoll);
-    if (!HoldRagdollPose) {
+    if (!Item.HoldRagdollPose) {
         Run.RagdollDriven = false;
     }
-
-    if (HoldRagdollPose) {
-        // Ragdoll matrices remain authoritative; proceed directly to morph/expression evaluation.
-    } else if (Item.Animator == nullptr) {
-        InitializeBindPose(Skeleton, Run.LocalPoses);
-        ComputeModelAndSkinningMatrices(
-            Skeleton,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
-            State.SkinningMatrices,
-            Scratch.VisitState
-        );
-    } else {
-        EvaluateAnimatorPose(Item);
+    if (!Item.HoldRagdollPose && Item.Animator != nullptr) {
+        AdvanceAnimatorState(Item);
     }
+}
 
-    StepItemSpringBones(Item, HoldRagdollPose);
+void RunPoseStage(EvaluationWorkItem& Item) {
+    if (Item.HoldRagdollPose) {
+        return;
+    }
+    if (Item.AnimatedPose) {
+        EvaluateAnimatedPose(Item, Item.SafeDeltaSec, Item.PreviousGlobalTime, Item.PreviousNormalizedPhase);
+        return;
+    }
+    // No Animator (bind pose), or the Ragdoll state before physics hands over its pose (the held pose stays).
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    if (Item.Animator == nullptr || Run.LocalPoses.size() != Skeleton.Joints.size()) {
+        InitializeBindPose(Skeleton, Run.LocalPoses);
+    }
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        Run.LocalPoses,
+        Run.ModelSpaceMatrices,
+        Item.State->SkinningMatrices,
+        WorkerScratch().VisitState
+    );
+    Item.MatricesCurrent = true;
+}
+
+void RunAdjustStage(EvaluationWorkItem& Item) {
+    if (!Item.AnimatedPose) {
+        return;
+    }
+    ApplyLocomotionAdjustments(Item);
+    ApplyLookAtAndHandIk(Item);
+    Item.MatricesCurrent = true;
+}
+
+// SpringBone secondary physics after the pose and its adjustments, before the palette is consumed.
+void RunFinishStage(EvaluationWorkItem& Item) {
+    if (!Item.HoldRagdollPose && !Item.MatricesCurrent) {
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Item.Carried->LocalPoses,
+            Item.Carried->ModelSpaceMatrices,
+            Item.State->SkinningMatrices,
+            WorkerScratch().VisitState
+        );
+        Item.MatricesCurrent = true;
+    }
+    StepItemSpringBones(Item, Item.HoldRagdollPose);
     EvaluateMorphsAndExpressions(Item);
 }
 

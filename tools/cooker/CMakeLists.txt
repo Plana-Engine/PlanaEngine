@@ -18,6 +18,7 @@ endif()
 
 add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
+    src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/MmdRigCooker.cpp
     src/SkeletonJointOrder.cpp
@@ -132,7 +133,7 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_showcase_glass_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/particle_showcase_glass
-        # Stage timeline camera / light clip (scripts/build_stage_timeline_scene.py) -> engine://motions/stage_timeline_camera.
+        # Stage timeline camera / light clip (scripts/generate_stage_timeline_scene.py) -> engine://motions/stage_timeline_camera.
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_stage_timeline_vmd}"
             --model "${_plana_stage_timeline_rig}"

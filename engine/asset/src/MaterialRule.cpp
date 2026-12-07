@@ -109,10 +109,11 @@ const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
 bool ApplyMaterialRuleFields(
     const nlohmann::json& Rule,
     MaterialBinaryDescription& Description,
-    std::string& OutError
+    std::string& OutError,
+    std::string_view ErrorPath
 ) {
     // A rule also holds keys for matching materials ("match"), which are not read here.
-    core::JsonObjectReader Reader(Rule, "material rule", core::JsonObjectReader::UnknownKeys::Allow);
+    core::JsonObjectReader Reader(Rule, std::string(ErrorPath), core::JsonObjectReader::UnknownKeys::Allow);
     MaterialBinaryDescription Next = Description;
 
     std::optional<std::string> ShadingModelName;

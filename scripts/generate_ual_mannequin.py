@@ -8,7 +8,7 @@ mesh, materials and 65-joint UE-named skeleton, drops the animations (it plays t
 skeleton, mpfb2_human, through humanoid retargeting) and scales the whole figure uniformly to HEIGHT_M, so it fits the
 default character capsule (content/config/character_tuning.json, 1.8 m).
 
-Usage: python scripts/build_ual_mannequin.py
+Usage: python scripts/generate_ual_mannequin.py
 """
 
 import json
@@ -140,7 +140,7 @@ def main() -> None:
     document = {
         "asset": {
             "version": "2.0",
-            "generator": "scripts/build_ual_mannequin.py",
+            "generator": "scripts/generate_ual_mannequin.py",
             "copyright": "Quaternius Universal Animation Library, CC0 1.0",
         },
         "scene": 0,

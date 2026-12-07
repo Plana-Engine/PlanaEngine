@@ -8,7 +8,7 @@ in another way, adds its step here in the same commit and never deletes it.
 
     python scripts/migrate_scenes.py content/local/scenes
     python scripts/migrate_scenes.py path/to/file.scene.json
-    python scripts/migrate_scenes.py path/to/build_my_scenes.py   (asset fields written as literals in a generator)
+    python scripts/migrate_scenes.py path/to/generate_my_scenes.py   (asset fields written as literals in a generator)
 
 A generator that builds asset keys some other way (variables, f-strings) is not rewritten: check it by hand.
 """
@@ -220,6 +220,20 @@ def animator_custom_state_only(scene: dict) -> None:
             animator["custom_state_name"] = "OverrideClip"
 
 
+# Old game module names -> the game's one name (its games/<name>/ folder).
+RENAMED_GAMES = {
+    "FirstPersonSample": "first_person_sample",
+    "ThirdPersonSample": "third_person_sample",
+}
+
+
+def game_name_in_header(scene: dict) -> None:
+    """required_game_module holds the game's folder name, not a separate CamelCase module name."""
+    required = scene.get("required_game_module")
+    if isinstance(required, str):
+        scene["required_game_module"] = RENAMED_GAMES.get(required, required)
+
+
 REMOVED_COMPONENTS = ("Vehicle", "VehicleRuntime", "VehicleWheelVisual")
 
 
@@ -244,6 +258,7 @@ STEPS = [
     rename_asset_keys,
     free_fly_camera_flag,
     animator_custom_state_only,
+    game_name_in_header,
     drop_vehicle_components,
 ]
 

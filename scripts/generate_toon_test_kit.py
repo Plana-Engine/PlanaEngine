@@ -12,7 +12,7 @@ Outputs (deterministic, re-runnable):
 The model is authored with the head center at the origin, +Z = face forward, +X = face right, so
 the renderer's default (object-transform) face frame matches the FaceSdf texture orientation.
 
-Usage: python scripts/build_toon_test_kit.py
+Usage: python scripts/generate_toon_test_kit.py
 """
 
 import json
@@ -450,7 +450,11 @@ def write_gltf(parts):
         nodes.append({"name": name, "mesh": len(meshes) - 1})
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "PlanaEngine scripts/build_toon_test_kit.py", "copyright": "CC0-1.0"},
+        "asset": {
+            "version": "2.0",
+            "generator": "PlanaEngine scripts/generate_toon_test_kit.py",
+            "copyright": "CC0-1.0",
+        },
         "scene": 0,
         "scenes": [{"name": "ToonTestKit", "nodes": list(range(len(nodes)))}],
         "nodes": nodes,
@@ -503,7 +507,7 @@ def main():
     write_png(os.path.join(MODEL_DIRECTORY, "iris.png"), *build_iris())
     write_gltf(build_parts())
     write_canonical(os.path.join(MODEL_DIRECTORY, "toon_test_kit.cook.json"), COOK_SIDECAR)
-    print(f"[build_toon_test_kit] wrote {MODEL_DIRECTORY}")
+    print(f"[generate_toon_test_kit] wrote {MODEL_DIRECTORY}")
 
 
 if __name__ == "__main__":

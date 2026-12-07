@@ -635,3 +635,76 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     Jobs.Shutdown();
     Vfs.Shutdown();
 }
+
+TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", "[asset]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_manifest_test");
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    const nlohmann::json Manifest = nlohmann::json::parse(R"({
+        "schema_version": 2,
+        "assets": {
+            "engine://models/kit/mesh0": {"cooked_path": "cooked/mesh0.passet", "content_hash": "h", "kind": "Mesh"},
+            "engine://models/kit/avatar": "cooked/kit.avatar.json"
+        },
+        "models": {
+            "engine://models/kit": {
+                "skeleton": "engine://models/kit/skeleton",
+                "animations": ["engine://models/kit/anim_Idle"],
+                "nodes": [
+                    {"name": "Body", "mesh": "engine://models/kit/mesh0",
+                     "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 2,3,4,1], "materials": ["engine://models/kit/mat0"]},
+                    {"name": "Hat", "mesh": "engine://models/kit/mesh1", "skeleton": "engine://models/kit/skeleton_b"}
+                ]
+            }
+        }
+    })");
+    REQUIRE(Manifest["schema_version"] == plana::asset::AssetManifestSchemaVersion);
+    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump()));
+    REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+    CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
+    const plana::asset::CookedModelEntry* Kit = Assets.FindModelPrefab("engine://models/kit");
+    REQUIRE(Kit != nullptr);
+    CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
+    REQUIRE(Kit->Nodes.size() == 2u);
+    CHECK(Kit->Nodes[0].LocalToModel[3][0] == 2.0f);
+    CHECK(Kit->Nodes[0].LocalToModel[3][2] == 4.0f);
+    CHECK(Kit->Nodes[0].LocalToModel[0][3] == 0.0f);
+    CHECK(Kit->Nodes[0].MaterialSlotPaths == std::vector<std::string>{"engine://models/kit/mat0"});
+    // A node without its own skeleton uses the model's.
+    CHECK(Kit->Nodes[0].SkeletonLogicalPath == "engine://models/kit/skeleton");
+    CHECK(Kit->Nodes[1].SkeletonLogicalPath == "engine://models/kit/skeleton_b");
+    CHECK(Kit->Nodes[1].LocalToModel == plana::core::Mat4{1.0f});
+
+    // A malformed manifest is rejected as a whole and the loaded routes stay.
+    const auto RejectsManifest = [&](std::string_view Pointer, const nlohmann::json& Value) {
+        nlohmann::json Broken = Manifest;
+        Broken[nlohmann::json::json_pointer(std::string(Pointer))] = Value;
+        REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", Broken.dump()));
+        return !Assets.ReloadManifest("cooked/broken_manifest.json");
+    };
+    const plana::test::ScopedConsoleSilence Silence;
+    CHECK(RejectsManifest("/schema_version", 1));
+    CHECK(RejectsManifest("/schema_version", "2"));
+    CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes/0/matrix", nlohmann::json::array({1, 0, 0})));
+    CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes/0/colour", "red"));
+    CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes", 3));
+    CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh0/cooked_path", 7));
+    CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh2", nlohmann::json::object({{"kind", "Mesh"}})));
+    nlohmann::json NoNodes = Manifest;
+    NoNodes["models"]["engine://models/kit"].erase("nodes");
+    REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", NoNodes.dump()));
+    CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
+    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+}

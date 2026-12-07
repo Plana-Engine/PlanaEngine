@@ -15,7 +15,7 @@ A Timeline entity plays, on the audio clock:
     decoded at runtime (8-bit mono 11025 Hz keeps it small in the repository).
 Everything is CC0 / generated here. The heroine keeps her idle; a dance needs an MMD model.
 
-Usage: python scripts/build_stage_timeline_scene.py
+Usage: python scripts/generate_stage_timeline_scene.py
 """
 
 import json
@@ -25,7 +25,7 @@ import struct
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
+from generate_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
 from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -440,7 +440,7 @@ def write_bytes(path, data):
 def main():
     write_bytes(os.path.join(CONTENT, "motions", "stage_timeline_camera.vmd"), build_vmd())
     rig = {
-        "asset": {"version": "2.0", "generator": "scripts/build_stage_timeline_scene.py"},
+        "asset": {"version": "2.0", "generator": "scripts/generate_stage_timeline_scene.py"},
         "extras": {"mmd": {"bones": [], "morphs": []}},
     }
     write_bytes(

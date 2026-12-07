@@ -15,8 +15,8 @@ read at comparable brightness. The night moon
 is stylized (8 lux; a real full moon is 0.3 lux) so the side the lamp misses still reads as moonlit.
 
 Usage:
-  python scripts/build_lookdev_scenes.py      # committed scenes (content/scenes, public VRoid sample character)
-  python scripts/build_lookdev_scenes.py --character <cooked model key> --out-dir content/local/scenes/lookdev
+  python scripts/generate_lookdev_scenes.py      # committed scenes (content/scenes, public VRoid sample character)
+  python scripts/generate_lookdev_scenes.py --character <cooked model key> --out-dir content/local/scenes/lookdev
       # the same scenes with a local-only character (gitignored output, AGENTS rule `local-only-content`)
 """
 
@@ -26,7 +26,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from build_character_closeup_scene import look_at_quat, transform  # noqa: E402
+from generate_character_closeup_scene import look_at_quat, transform  # noqa: E402
 from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -337,7 +337,7 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
     name = f"lookdev_{preset}"
     path = os.path.join(output_directory, f"{name}.scene.json")
     write_scene(path, {"schema_version": 4, "scene_name": name, "entities": entities})
-    print(f"[build_lookdev_scenes] wrote {path}")
+    print(f"[generate_lookdev_scenes] wrote {path}")
 
 
 def main():

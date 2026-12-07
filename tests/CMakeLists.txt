@@ -76,6 +76,7 @@ add_executable(plana_tests
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp
+    cooker/TestCookSidecar.cpp
     cooker/TestCooker.cpp
     cooker/TestHumanoidAndVrmCooker.cpp
     cooker/TestMmdRig.cpp
@@ -93,6 +94,7 @@ add_executable(plana_tests
     games/third_person_sample/TestThirdPersonStations.cpp
     games/first_person_sample/TestFirstPersonSample.cpp
     platform/TestCrashHandler.cpp
+    platform/TestInputBindingsFile.cpp
 )
 plana_add_windows_exe_resources(plana_tests)
 

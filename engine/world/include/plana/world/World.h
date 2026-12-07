@@ -170,9 +170,9 @@ public:
         return SceneName;
     }
 
-    // Optional scene header metadata naming the IGameModule (IGameModule::GetName()) whose game rules
-    // the scene's interactions rely on. Empty = engine-only scene. The world only stores the string;
-    // the runtime compares it against the attached module and reports mismatches.
+    // Optional scene header metadata naming the game (IGameModule::GetName(), e.g. "first_person_sample") whose game
+    // rules the scene's interactions rely on. Empty = engine-only scene. The world only stores the string; the runtime
+    // compares it against the attached module and reports mismatches.
     void SetRequiredGameModule(std::string_view ModuleName) {
         RequiredGameModule = std::string(ModuleName);
     }

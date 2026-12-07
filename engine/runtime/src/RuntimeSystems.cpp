@@ -239,70 +239,106 @@ bool Runtime::RegisterEngineSystems() {
     });
 
     // --- Animation ---
-    Add(world::SystemDescription{
-        .Name = "anim.step",
-        .Stage = world::SystemStage::Animation,
-        .Reads =
-            {"Transform",
-             "GlobalTransform",
-             "Camera",
-             "SkeletalMesh",
-             "SocketAttachment",
-             "FootPlacement",
-             "FootPlacementRuntime",
-             "FootLock",
-             "LocomotionLean",
-             "StrideWarping",
-             "LandingAbsorption",
-             "CrouchPose",
-             "LookAtIk",
-             "HandIk",
-             "Expression",
-             "Animator"},
-        .Writes = {"AnimatorRuntime", "SpringBone", "GlobalTransform"},
-        .Run = [this](world::SystemContext& /*Context*/) {
-            core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-            bool FoundViewer = false;
-            Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
-                [&](world::EntityId /*CameraEntity*/,
-                    const world::GlobalTransformComponent& CameraTransform,
-                    const world::CameraComponent& CameraComponent) {
-                    if (!FoundViewer || CameraComponent.Primary) {
-                        ViewerPosition = CameraTransform.Position;
-                        if (CameraComponent.Primary) {
-                            FoundViewer = true;
+    // One system per AnimationStage, in AnimationStageOrder (AnimationSystem.h). Every stage after prepare reads the
+    // components of the entities prepare picked.
+    const std::vector<std::string> AnimationItemReads{
+        "SkeletalMesh",
+        "Animator",
+        "FootPlacement",
+        "FootPlacementRuntime",
+        "FootLock",
+        "LocomotionLean",
+        "StrideWarping",
+        "LandingAbsorption",
+        "CrouchPose",
+        "LookAtIk",
+        "HandIk",
+        "Expression",
+        "SpringBone",
+    };
+    const auto RunAnimationStage = [this](anim::AnimationStage Stage) {
+        Self->Animation.RunStage(
+            Stage,
+            Self->ActiveWorld,
+            Self->Assets,
+            Self->Jobs,
+            static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
+            Self->CurrentTick.UseDeterministicDelta
+        );
+    };
+    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
+        world::SystemDescription Description{
+            .Name = std::string(Stage.SystemName),
+            .Stage = world::SystemStage::Animation,
+            .Reads = AnimationItemReads,
+            .Writes = {"AnimatorRuntime"},
+        };
+        if (Stage.Stage != anim::AnimationStage::Prepare) {
+            Description.After = {
+                std::string(anim::AnimationStageOrder[static_cast<usize>(Stage.Stage) - 1u].SystemName)
+            };
+        }
+        switch (Stage.Stage) {
+            case anim::AnimationStage::Prepare:
+                Description.Reads.insert(
+                    Description.Reads.end(),
+                    {"Transform", "GlobalTransform", "Camera", "SocketAttachment"}
+                );
+                Description.Run = [this, RunAnimationStage](world::SystemContext& /*Context*/) {
+                    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
+                    bool FoundViewer = false;
+                    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
+                        [&](world::EntityId /*CameraEntity*/,
+                            const world::GlobalTransformComponent& CameraTransform,
+                            const world::CameraComponent& CameraComponent) {
+                            if (!FoundViewer || CameraComponent.Primary) {
+                                ViewerPosition = CameraTransform.Position;
+                                if (CameraComponent.Primary) {
+                                    FoundViewer = true;
+                                }
+                            }
                         }
-                    }
-                }
-            );
-            Self->Animation.SetViewerWorldPosition(ViewerPosition);
-            const world::EngineTuningParams& EngParams = Self->Tuning.GetEngineParams();
-            Self->Animation.SetLodThrottleConfig(
-                anim::AnimationLodThrottleConfig{
-                    .Enabled = EngParams.EnableAnimationLodThrottling,
-                    .HalfRateDistanceM = EngParams.AnimationLodHalfRateDistanceM,
-                    .QuarterRateDistanceM = std::max(
-                        EngParams.AnimationLodHalfRateDistanceM + 1.0f,
-                        EngParams.AnimationLodQuarterRateDistanceM
-                    ),
-                }
-            );
-            Self->Animation.Step(
-                Self->ActiveWorld,
-                Self->Assets,
-                Self->Jobs,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
-                Self->CurrentTick.UseDeterministicDelta
-            );
-        },
-    });
+                    );
+                    Self->Animation.SetViewerWorldPosition(ViewerPosition);
+                    const world::EngineTuningParams& EngParams = Self->Tuning.GetEngineParams();
+                    Self->Animation.SetLodThrottleConfig(
+                        anim::AnimationLodThrottleConfig{
+                            .Enabled = EngParams.EnableAnimationLodThrottling,
+                            .HalfRateDistanceM = EngParams.AnimationLodHalfRateDistanceM,
+                            .QuarterRateDistanceM = std::max(
+                                EngParams.AnimationLodHalfRateDistanceM + 1.0f,
+                                EngParams.AnimationLodQuarterRateDistanceM
+                            ),
+                        }
+                    );
+                    RunAnimationStage(anim::AnimationStage::Prepare);
+                };
+                break;
+            case anim::AnimationStage::Finish:
+                // SpringBone and morphs, then bone sockets move their attached entities.
+                Description.Reads.insert(Description.Reads.end(), {"SocketAttachment"});
+                Description.Writes.insert(Description.Writes.end(), {"Transform", "GlobalTransform"});
+                Description.Run = [RunAnimationStage](world::SystemContext& /*Context*/) {
+                    RunAnimationStage(anim::AnimationStage::Finish);
+                };
+                break;
+            case anim::AnimationStage::State:
+            case anim::AnimationStage::Pose:
+            case anim::AnimationStage::Adjust:
+                Description.Run = [RunAnimationStage, Which = Stage.Stage](world::SystemContext& /*Context*/) {
+                    RunAnimationStage(Which);
+                };
+                break;
+        }
+        Add(std::move(Description));
+    }
 
     // Particles last: game systems of this tick have sent their play and burst requests and every emitter transform is
     // final.
     Add(world::SystemDescription{
         .Name = "world.particles",
         .Stage = world::SystemStage::Animation,
-        .After = {"anim.step"},
+        .After = {"anim.finish"},
         .Reads = {"GlobalTransform", "ParticleEffect"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Particles.Step(Self->ActiveWorld);
@@ -382,9 +418,7 @@ bool Runtime::RegisterEngineSystems() {
     }
     if (AllAdded && Module != nullptr) {
         std::string ModuleError;
-        const std::string_view ProjectName =
-            Module->GetProjectName().empty() ? Module->GetName() : Module->GetProjectName();
-        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", ProjectName));
+        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
         if (!Module->OnRegisterSystems(Registrar, ModuleError)) {
             PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
             AllAdded = false;

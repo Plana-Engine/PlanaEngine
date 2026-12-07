@@ -945,8 +945,8 @@ TEST_CASE(
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
     plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
     const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
-        {std::string(ThirdPersonModule.GetProjectName()), &ThirdPersonModule},
-        {std::string(FirstPersonModule.GetProjectName()), &FirstPersonModule},
+        {std::string(ThirdPersonModule.GetName()), &ThirdPersonModule},
+        {std::string(FirstPersonModule.GetName()), &FirstPersonModule},
     };
     struct ContentRootToAudit {
         std::filesystem::path Root;

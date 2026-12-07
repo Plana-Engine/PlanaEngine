@@ -53,6 +53,13 @@ class MigrateScenesTest(unittest.TestCase):
                 {"schema_version": 2, "entities": [{"components": {"PointLight": {"intensity": 1.0}}}]}
             )
 
+    def test_game_header_holds_the_game_folder_name(self):
+        scene = {"required_game_module": "ThirdPersonSample", "entities": []}
+        migrate_scenes.game_name_in_header(scene)
+        self.assertEqual(scene["required_game_module"], "third_person_sample")
+        migrate_scenes.game_name_in_header(scene)
+        self.assertEqual(scene["required_game_module"], "third_person_sample")
+
     def test_drops_the_removed_vehicle_components(self):
         car = {
             "RigidBody": {"layer": "VehicleChassis", "mass_kg": 1420.0},
@@ -106,7 +113,7 @@ class MigrateScenesTest(unittest.TestCase):
             'MESH = {\r\n    "mesh_asset_path": "wuwa_chisa",\r\n    "clip_path": \'motions/zamza_dance\',\r\n}\r\n'
         )
         with tempfile.TemporaryDirectory() as directory:
-            generator = Path(directory) / "build_scenes.py"
+            generator = Path(directory) / "generate_scenes.py"
             generator.write_bytes(source.encode("utf-8"))
             backups = Path(directory) / "backups"
             self.assertTrue(migrate_scenes.migrate_generator(generator, backups))
