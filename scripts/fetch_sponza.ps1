@@ -52,15 +52,20 @@ try {
       "uuid": "00000000-0000-4000-8000-000000000101",
       "components": {
         "Camera": {
-          "exposure_ev100": 14.5,
-          "far_plane": 1500.0,
-          "fov_y_degrees": 60.0,
-          "near_plane": 0.1,
-          "primary": true
+          "is_active": true
         },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "FreeFlyCamera": {},
         "Name": {
           "name": "MainCamera",
-          "tag": "FreeCamera"
+          "tag": ""
+        },
+        "Projection": {
+          "far_plane_m": 1500.0,
+          "fov_y_deg": 60.0,
+          "near_plane_m": 0.1
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",

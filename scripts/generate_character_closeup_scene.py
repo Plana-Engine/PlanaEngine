@@ -81,20 +81,18 @@ def build_scene(
             "name": "ShowcaseCamera",
             "tag": "",
             "components": {
-                "Camera": {
-                    "far_plane": 300.0,
-                    "fov_y_degrees": fov,
-                    "near_plane": 0.05,
-                    "primary": True,
-                    "free_fly": True,
-                    # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
-                    "exposure_ev100": 14.5,  # sunny day (physical light units, ARCHITECTURE 3.3)
+                "Camera": {"is_active": True},
+                "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
+                "FreeFlyCamera": {},
+                "Exposure": {"ev100": 14.5},  # sunny day (physical light units, ARCHITECTURE 3.3)
+                # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
+                "DepthOfField": {
                     "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
                     "focus_target": uuid(7) if track_heroine_focus else ZERO_UUID,
                     "focus_distance_m": 0.75 if track_heroine_focus else 2.0,
                     "aperture_f_stop": 2.0,
                     "sensor_height_mm": 24.0,
-                    "focus_smoothing_speed": 0.0,
+                    "focus_smoothing_per_sec": 0.0,
                 },
                 "Transform": transform(camera_eye, look_at_quat(camera_eye, camera_target)),
             },

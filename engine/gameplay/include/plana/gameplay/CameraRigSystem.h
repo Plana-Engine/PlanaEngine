@@ -115,10 +115,10 @@ struct ThirdPersonCameraRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// First-person camera (on an entity with Camera): sits at the target's eye position and turns with the look input.
-// Look sensitivity, pitch limits and the field of view (BaseFovDeg) come from the same camera tuning profile as the
-// spring arm (CameraTuningParams); the spring-arm fields of the profile are unused. The target character's
-// ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks.
+// First-person camera (on an entity with Camera and Projection): sits at the target's eye position and turns with the
+// look input. Look sensitivity, pitch limits and the field of view (BaseFovDeg) come from the same camera tuning
+// profile as the spring arm (CameraTuningParams); the spring-arm fields of the profile are unused. The target
+// character's ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks.
 struct FirstPersonCameraComponent {
     bool Enabled = true;
     // The character the camera rides on (saved as its Uuid).

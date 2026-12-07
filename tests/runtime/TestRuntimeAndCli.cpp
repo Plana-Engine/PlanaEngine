@@ -90,7 +90,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
     const world::EntityId Camera = RuntimeWorld.Spawn("FreeCamera");
     RuntimeWorld.AddOrReplace<world::TransformComponent>(Camera);
-    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera, world::CameraComponent{.FreeFly = true});
+    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera);
+    RuntimeWorld.AddOrReplace<world::FreeFlyCameraComponent>(Camera);
 
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
         const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;

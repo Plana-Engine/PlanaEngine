@@ -7,19 +7,25 @@
       "tag": "Timeline",
       "uuid": "ff6df334-be49-535f-b4da-8cab756b7035",
       "components": {
+        "FreeFlyCamera": {},
         "Camera": {
+          "is_active": true
+        },
+        "DepthOfField": {
           "aperture_f_stop": 2.8,
-          "exposure_ev100": 5.0,
-          "far_plane": 300.0,
           "focus_distance_m": 6.8,
           "focus_mode": "TrackTarget",
-          "focus_smoothing_speed": 0.0,
+          "focus_smoothing_per_sec": 0.0,
           "focus_target": "0b28efee-1f22-54b5-a9ed-6a9ef9c63af6",
-          "fov_y_degrees": 38.0,
-          "free_fly": true,
-          "near_plane": 0.05,
-          "primary": true,
           "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 5.0
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 38.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",

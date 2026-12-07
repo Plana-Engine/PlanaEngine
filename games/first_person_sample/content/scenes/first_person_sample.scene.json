@@ -87,11 +87,10 @@
       "uuid": "05188581-2d6b-521a-b232-5b984a1b528e",
       "components": {
         "Camera": {
-          "exposure_ev100": 14.5,
-          "far_plane": 600.0,
-          "fov_y_degrees": 75.0,
-          "near_plane": 0.05,
-          "primary": true
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
         },
         "FirstPersonCamera": {
           "enabled": true,
@@ -106,6 +105,11 @@
           "enabled": true,
           "impact_effect_path": "game://particles/impact_debris.particle.json",
           "muzzle_flash": "4988f3d2-33ab-5093-a8af-239bcd73a8f3"
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 75.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",

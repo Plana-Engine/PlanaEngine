@@ -86,16 +86,12 @@ constexpr std::array AllowedEngineWrites{
         .Reason = "Look direction, as ThirdPersonCamera.OrbitYawDeg"
     },
     AllowedEngineWrite{
-        .Field = "Camera.FovYDegrees",
+        .Field = "Projection.FovYDeg",
         .Reason = "The view of whoever drives the camera (rig speed zoom, timeline camera clip, game)"
     },
     AllowedEngineWrite{
         .Field = "Camera.CutSerial",
         .Reason = "A cut counter every camera driver bumps (timeline seek, rig snap, game)"
-    },
-    AllowedEngineWrite{
-        .Field = "Camera.CurrentFocusDistanceM",
-        .Reason = "One smoothed value of runtime.camera_focus (small exception)"
     },
     AllowedEngineWrite{
         .Field = "DirectionalLight.*",

@@ -64,22 +64,20 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                 "tag": "",
                 "uuid": uuid(preset_index, index),
                 "components": {
-                    "Camera": {
+                    "Camera": {"is_active": name == "Full"},
+                    "DepthOfField": {
                         "aperture_f_stop": 8.0,
-                        "exposure_ev100": exposure_ev100,
-                        "far_plane": 300.0,
                         "focus_distance_m": round(focus, 3),
                         "focus_mode": "Manual",
-                        "focus_smoothing_speed": 0.0,
+                        "focus_smoothing_per_sec": 0.0,
                         "focus_target": ZERO_UUID,
-                        "fov_y_degrees": fov,
-                        "near_plane": 0.05,
-                        "primary": name == "Full",
-                        "free_fly": name == "Full",
                         "sensor_height_mm": 24.0,
                     },
+                    "Exposure": {"ev100": exposure_ev100},
+                    "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
                     "Transform": transform(eye, look_at_quat(eye, target)),
-                },
+                }
+                | ({"FreeFlyCamera": {}} if name == "Full" else {}),
             }
         )
     return entities

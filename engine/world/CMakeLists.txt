@@ -1,4 +1,5 @@
 add_library(plana_world STATIC
+    src/ActiveCamera.cpp
     src/Components.cpp
     src/DebugDrawBuffer.cpp
     src/ParticleEffect.cpp

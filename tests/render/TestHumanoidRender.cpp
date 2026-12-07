@@ -216,7 +216,7 @@ TEST_CASE(
     CameraTransform.Position = core::WorldPosition64{0.0, 3.2, 6.0};
     CameraTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
-    WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity).Primary = true;
+    WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
 
     const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);

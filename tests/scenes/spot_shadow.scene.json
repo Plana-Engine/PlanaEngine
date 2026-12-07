@@ -8,11 +8,15 @@
       "uuid": "dae42955-4bd9-56f8-b3b3-b15520345a73",
       "components": {
         "Camera": {
-          "exposure_ev100": 5.0,
-          "far_plane": 200.0,
-          "fov_y_degrees": 50.0,
-          "near_plane": 0.1,
-          "primary": true
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 5.0
+        },
+        "Projection": {
+          "far_plane_m": 200.0,
+          "fov_y_deg": 50.0,
+          "near_plane_m": 0.1
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",

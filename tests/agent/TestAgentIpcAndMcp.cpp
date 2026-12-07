@@ -189,7 +189,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     CHECK(
         InitializeResponse["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos
     );
-    CHECK(InitializeResponse["result"]["instructions"].get<std::string>().find("exposure_ev100") != std::string::npos);
+    CHECK(InitializeResponse["result"]["instructions"].get<std::string>().find("Exposure.ev100") != std::string::npos);
 
     const auto ToolsResponse = nlohmann::json::parse(Line2);
     REQUIRE(ToolsResponse["id"] == 2);
@@ -467,7 +467,8 @@ TEST_CASE(
             {"components",
              {
                  {"Transform", {{"position", {0.0, 6.0, 9.0}}}},
-                 {"Camera", {{"fov_y_degrees", 52.0}, {"primary", true}}},
+                 {"Camera", {{"is_active", true}}},
+                 {"Projection", {{"fov_y_deg", 52.0}}},
              }},
             {"look_at", {0.0, 0.5, 0.0}},
         }
@@ -689,7 +690,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
              {"components",
               {
                   {"Transform", {{"position", {99.0, 99.0, 99.0}}}},
-                  {"Camera", {{"fov_y_degrees", "not_a_number"}}},
+                  {"Projection", {{"fov_y_deg", "not_a_number"}}},
               }},
          }},
     });

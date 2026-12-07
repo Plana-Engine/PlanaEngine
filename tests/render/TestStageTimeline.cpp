@@ -158,9 +158,9 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {-0.03f, 0.35f, 0.0f}, 2.8f);
     INFO("close shot camera " << Close.x << ", " << Close.y << ", " << Close.z);
     CHECK(glm::distance(Close, ExpectedClose) < 2e-3f);
-    const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(FindNamed(Engine, "TimelineCamera"));
-    REQUIRE(Camera != nullptr);
-    CHECK(Camera->FovYDegrees.Value == Catch::Approx(30.0f).margin(1e-3f));
+    const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(FindNamed(Engine, "TimelineCamera"));
+    REQUIRE(Projection != nullptr);
+    CHECK(Projection->FovYDeg.Value == Catch::Approx(30.0f).margin(1e-3f));
 
     // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);

@@ -7,13 +7,17 @@
       "tag": "",
       "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
       "components": {
+        "FreeFlyCamera": {},
         "Camera": {
-          "exposure_ev100": 14.5,
-          "far_plane": 600.0,
-          "fov_y_degrees": 46.0,
-          "free_fly": true,
-          "near_plane": 0.1,
-          "primary": true
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 46.0,
+          "near_plane_m": 0.1
         },
         "Transform": {
           "parent_uuid": "00000000-0000-0000-0000-000000000000",
