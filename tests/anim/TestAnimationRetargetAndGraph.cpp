@@ -384,8 +384,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("pelvis_height_offset_m"));
 
     const nlohmann::json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Inspectable);
-    CHECK(InspectedHero["components"]["FootPlacement"].contains("active"));
-    CHECK(InspectedHero["components"]["FootPlacement"].contains("left_foot_target_model"));
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("active"));
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("left_foot_target_model"));
+    CHECK_FALSE(SavedHero["components"].contains("FootPlacementRuntime"));
 
     // 2. AgentDispatcher "ragdoll" and "animgraph" live tuning domains + per-entity subsystem.inspect.
     agent::AgentDispatcher Dispatcher(Engine);
