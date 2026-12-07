@@ -50,7 +50,7 @@ public:
         world::CameraComponent Copy = *GameCameraComponent;
         GameCameraComponent->Primary = false;
         Copy.Primary = true;
-        Camera = WorldRef.CreateEntity("MotionReviewCamera");
+        Camera = WorldRef.Spawn("MotionReviewCamera");
         WorldRef.AddOrReplace<world::TransformComponent>(Camera);
         WorldRef.AddOrReplace<world::CameraComponent>(Camera, Copy);
     }

@@ -76,7 +76,7 @@ void LoadEffect(
 }
 
 [[nodiscard]] world::EntityId AddEffectEntity(world::World& SimWorld, const char* Path = TestEffectPath) {
-    const world::EntityId Entity = SimWorld.CreateEntity("Effect");
+    const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{});
     world::ParticleEffectComponent Component{};
     Component.EffectPath = Path;
@@ -626,7 +626,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Simulation.GetEntityInstances().begin()->second.States[0].RenderKey != FirstKey);
 
     // Destroying the entity detaches its instance: it stays until its particles' lifetime has passed, then goes.
-    REQUIRE(SimWorld.DestroyEntity(Entity));
+    REQUIRE(SimWorld.Despawn(Entity));
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Simulation.GetEntityInstances().size() == 1u);
     CHECK(Simulation.GetEntityInstances().begin()->second.Detached);

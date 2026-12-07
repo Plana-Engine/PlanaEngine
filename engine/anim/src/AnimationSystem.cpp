@@ -694,7 +694,7 @@ void AnimationSystem::BindWorldLifecycle(world::World& TargetWorld) {
         return;
     }
     Impl->PoseWorld = &TargetWorld;
-    Impl->WorldDestroyedSub = TargetWorld.SubscribeEntityDestroyed(
+    Impl->WorldDestroyedSub = TargetWorld.AddDespawnHook(
         [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
             if (Impl) {
                 Impl->RuntimeStates.erase(DestroyedEntity.Pack64());

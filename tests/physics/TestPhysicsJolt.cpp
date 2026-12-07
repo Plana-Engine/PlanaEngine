@@ -36,7 +36,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     const plana::core::WorldPosition64 BaseAnchor{50000.0, 100.0, -50000.0};
 
     // Static asphalt ground slab (top surface at Y = 100.0).
-    const plana::world::EntityId Ground = SimWorld.CreateEntity("AsphaltFloor");
+    const plana::world::EntityId Ground = SimWorld.Spawn("AsphaltFloor");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Ground);
         Transform.Position = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y - 0.5, BaseAnchor.Z};
@@ -47,7 +47,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     }
 
     // Dynamic metal crate dropped from Y = 104.0 (half-height 0.5 -> should settle near Y = 100.5).
-    const plana::world::EntityId Crate = SimWorld.CreateEntity("DroppedCrate");
+    const plana::world::EntityId Crate = SimWorld.Spawn("DroppedCrate");
     {
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
         Transform.Position = plana::core::WorldPosition64{BaseAnchor.X, BaseAnchor.Y + 4.0, BaseAnchor.Z};
@@ -158,7 +158,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     PhysicsB.SetGravity(plana::core::Vec3{0.0f, 0.0f, 0.0f});
 
     const auto SpawnBall = [](plana::world::World& TargetWorld) {
-        const plana::world::EntityId Ball = TargetWorld.CreateEntity("Ball");
+        const plana::world::EntityId Ball = TargetWorld.Spawn("Ball");
         auto& Transform = TargetWorld.AddOrReplace<plana::world::TransformComponent>(Ball);
         Transform.Position = plana::core::WorldPosition64{0.0, 10.0, 0.0};
         auto& RigidBody = TargetWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Ball);
@@ -206,13 +206,13 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     REQUIRE(Physics.Initialize(Jobs));
     Physics.BindWorldLifecycle(SimWorld);
 
-    const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
-    const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
@@ -300,12 +300,12 @@ TEST_CASE(
         Tuning.GroundTurnFrictionPerSec = TurnFrictionPerSec;
         Physics.GetCharacterTuning().SetProfile("turning", Tuning);
 
-        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
         FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
-        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning";
 
@@ -359,14 +359,14 @@ TEST_CASE(
     REQUIRE(Physics.Initialize(Jobs));
     Physics.BindWorldLifecycle(SimWorld);
 
-    const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
     FloorCollider.Surface = physics::SurfaceType::Asphalt;
 
-    const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
@@ -428,15 +428,15 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         REQUIRE(Physics.Initialize(Jobs));
         Physics.BindWorldLifecycle(SimWorld);
 
-        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
         SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{50.0f, 0.5f, 50.0f};
-        const world::EntityId Ledge = SimWorld.CreateEntity("Ledge");
+        const world::EntityId Ledge = SimWorld.Spawn("Ledge");
         SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = core::WorldPosition64{0.0, 0.3, 5.0};
         SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = core::Vec3{1.5f, 0.3f, 1.0f};
 
         const f64 TakeOffZ = 2.5 + (0.05 * static_cast<f64>(TakeOffStep));
-        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.05, 1.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
         const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
@@ -505,12 +505,12 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         Tuning.TurnFollowsAnimationBlend = Blend;
         Physics.GetCharacterTuning().SetProfile("following", Tuning);
 
-        const world::EntityId Floor = SimWorld.CreateEntity("Floor");
+        const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
         FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
-        const world::EntityId Walker = SimWorld.CreateEntity("Walker");
+        const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "following";
 

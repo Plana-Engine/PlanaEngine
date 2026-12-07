@@ -1190,7 +1190,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     world::World World;
     anim::AnimationSystem::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
-    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
@@ -1283,7 +1283,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     world::World World;
     anim::AnimationSystem::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
-    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
@@ -1367,7 +1367,7 @@ TEST_CASE(
     world::World World;
     anim::AnimationSystem::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
-    const world::EntityId Entity = World.CreateEntity("Mannequin");
+    const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";

@@ -88,7 +88,7 @@ TEST_CASE(
         WorldRef.TryGet<world::TransformComponent>(Player)->Position;
 
     // A small panel across the pivot -> camera segment only.
-    const world::EntityId CameraWall = WorldRef.CreateEntity("CameraOccluderWall");
+    const world::EntityId CameraWall = WorldRef.Spawn("CameraOccluderWall");
     auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
     CameraWallTransform.Position = PivotPosition.Translated(-LookDirection * (DesiredArm * 0.45f));
     CameraWallTransform.Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
@@ -115,7 +115,7 @@ TEST_CASE(
     CHECK(CameraRigRun->CurrentArmLengthM < DesiredArm * 0.75f);
 
     // Removing the occluder smoothly recovers the spring-arm length.
-    REQUIRE(WorldRef.DestroyEntity(CameraWall));
+    REQUIRE(WorldRef.Despawn(CameraWall));
     StepAndTrackDrift(30);
     CHECK_FALSE(CameraRigRun->WallOccluded);
     CHECK(CameraRigRun->CurrentArmLengthM > DesiredArm * 0.97f);
