@@ -162,6 +162,9 @@ jobs:
     # A pull request run only reports the check (see Queue-only jobs at the top), so it takes a Linux runner, which
     # starts sooner than a Windows one.
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'windows-latest' }}
+    # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
+    # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace
@@ -399,6 +402,8 @@ jobs:
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # See the Windows job.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace

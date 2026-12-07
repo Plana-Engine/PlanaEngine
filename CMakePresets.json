@@ -172,6 +172,9 @@
       "configurePreset": "headless-debug",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
@@ -179,11 +182,20 @@
       "configurePreset": "headless-release",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
       "name": "headless-sanitize-address",
       "configurePreset": "headless-sanitize-address",
+      "description": "Skips image-only repeats of code paths other tests already run under the sanitizer: capture determinism keeps the third person sample scene; the look-dev and volumetric beam golden images run in the debug and release jobs.",
+      "filter": {
+        "exclude": {
+          "name": "^(Offscreen capture leaves the simulation bit-identical: (stage timeline|look-dev day|humanoid showcase)|Look-dev lighting and shading golden images|Volumetric beam golden image)$"
+        }
+      },
       "environment": {
         "ASAN_OPTIONS": "detect_leaks=1",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
@@ -192,17 +204,29 @@
       },
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
       "name": "headless-sanitize-thread",
       "configurePreset": "headless-sanitize-thread",
+      "description": "Skips image-only repeats of code paths other tests already run under the sanitizer: capture determinism keeps the third person sample scene; the look-dev and volumetric beam golden images run in the debug and release jobs.",
+      "filter": {
+        "exclude": {
+          "name": "^(Offscreen capture leaves the simulation bit-identical: (stage timeline|look-dev day|humanoid showcase)|Look-dev lighting and shading golden images|Volumetric beam golden image)$"
+        }
+      },
       "environment": {
         "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1:suppressions=${sourceDir}/cmake/ThreadSanitizerSuppressions.txt",
         "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING": "1"
       },
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
@@ -210,6 +234,9 @@
       "configurePreset": "windows-debug",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
@@ -217,6 +244,9 @@
       "configurePreset": "windows-release",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
@@ -224,6 +254,9 @@
       "configurePreset": "linux-debug",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     },
     {
@@ -231,6 +264,9 @@
       "configurePreset": "linux-release",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 1200
       }
     }
   ],
