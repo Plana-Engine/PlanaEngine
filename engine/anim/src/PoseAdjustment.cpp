@@ -238,9 +238,9 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
             Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
         .Crouching = Item.Carried->Crouching,
-        .UsesClipContacts = Item.Carried->TurnAround.Active,
-        .ClipContacts = Item.TurnAroundContacts,
-        .PoseJumpCount = Item.Carried->MotionMatching.JumpCount,
+        .UsesClipContacts = Item.Carried->PoseOutput.UsesClipContacts,
+        .ClipContacts = Item.Carried->PoseOutput.ClipContacts,
+        .PoseJumpCount = Item.Carried->PoseOutput.PoseJumpCount,
     };
 }
 
@@ -251,9 +251,9 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
     core::Vec3 AccelerationMps2{0.0f};
     TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
     if (Item.Lean != nullptr && Item.Lean->Enabled) {
-        // Motion matching plays captured turns, whose whole body already leans into them.
+        // Captured turns (motion matching) already lean the whole body into them.
         LocomotionLeanComponent Lean = *Item.Lean;
-        if (Run.MotionMatching.Active) {
+        if (Run.PoseOutput.CapturedTurnLean) {
             Lean.BodyFraction = 0.0f;
         }
         ApplyLocomotionLean(
@@ -280,7 +280,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         Run.Locomotion.StrideRatio = 1.0f;
         return;
     }
-    core::Vec2 ClipDirection = Item.ClipDirection;
+    core::Vec2 ClipDirection = Run.PoseOutput.ClipDirection;
     if (ClipDirection == core::Vec2{0.0f, 0.0f}) {
         const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
         const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
@@ -292,7 +292,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         *Item.StrideWarping,
         MakeLocomotionFrame(Item),
         VelocityMps,
-        ClipDirection * Item.ClipSpeedMps,
+        ClipDirection * Run.PoseOutput.ClipSpeedMps,
         Run.Locomotion,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
