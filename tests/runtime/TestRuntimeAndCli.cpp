@@ -11,6 +11,7 @@
 #include <string_view>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -335,6 +336,8 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
+using ProbeWorld = plana::gameplay::GameWorld<plana::gameplay::Reads<>, plana::gameplay::Writes<>>;
+
 // Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
 public:
@@ -345,13 +348,12 @@ public:
     bool OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
         // Names outside the module's own prefix are refused.
         std::string PrefixError;
-        RejectedForeignName = !Systems.Add(
+        RejectedForeignName = !Systems.Add<ProbeWorld>(
             plana::gameplay::GameSystemDescription{
                 .Name = "physics.extra",
                 .Stage = plana::gameplay::GameSystemStage::Input,
-                .Run = [](plana::gameplay::GameModuleContext& /*Context*/,
-                          const plana::gameplay::GameStepInfo& /*Step*/) {},
             },
+            [](ProbeWorld& /*World*/) {},
             PrefixError
         );
         const auto Add = [&](const std::string& Name,
@@ -363,15 +365,17 @@ public:
             Description.Stage = Stage;
             Description.After = std::move(After);
             Description.Before = std::move(Before);
-            Description.Run =
-                [this,
-                 Name](plana::gameplay::GameModuleContext& /*Context*/, const plana::gameplay::GameStepInfo& Step) {
+            return Systems.Add<ProbeWorld>(
+                std::move(Description),
+                [this, Name](ProbeWorld& World) {
+                    const plana::gameplay::GameStepInfo& Step = World.Step();
                     Ran.push_back(Name);
                     LastSimTick = Step.SimTick;
                     SawResolvedInput = SawResolvedInput || Step.ResolvedInput != nullptr;
                     AllDeltasPositive = AllDeltasPositive && Step.DeltaSec > 0.0;
-                };
-            return Systems.Add(std::move(Description), OutError);
+                },
+                OutError
+            );
         };
         return Add("stage_order_probe.input", plana::gameplay::GameSystemStage::Input, {}, {}) &&
             Add("stage_order_probe.pre_physics",
@@ -410,6 +414,29 @@ static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
 static_assert(CanEditVehicleTuning<plana::physics::PhysicsWorld>);
 static_assert(!CanEditVehicleTuning<plana::gameplay::GamePhysics>);
 static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
+
+// A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
+// mutable, anything else (and adding a Reads type, or naming entities without Writes<Name>) does not compile.
+using ReadTransformWorld = plana::gameplay::GameWorld<
+    plana::gameplay::Reads<plana::world::TransformComponent>,
+    plana::gameplay::Writes<plana::world::CameraComponent>>;
+template <typename WorldType, typename ComponentType>
+concept CanTryGet = requires(WorldType& View) { View.template TryGet<ComponentType>(plana::world::EntityId{}); };
+template <typename WorldType, typename ComponentType>
+concept CanAddComponent =
+    requires(WorldType& View) { View.template AddOrReplace<ComponentType>(plana::world::EntityId{}); };
+template <typename WorldType>
+concept CanCreateEntity = requires(WorldType& View) { View.CreateEntity("x"); };
+static_assert(std::is_same_v<
+              decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::TransformComponent>({})),
+              const plana::world::TransformComponent*>);
+static_assert(std::is_same_v<
+              decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>({})),
+              plana::world::CameraComponent*>);
+static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
+static_assert(CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
+static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
+static_assert(!CanCreateEntity<ReadTransformWorld>);
 
 }  // namespace
 

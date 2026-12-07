@@ -40,7 +40,6 @@ Runtime::Runtime()
 
 gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
     return gameplay::GameModuleContext{
-        .ActiveWorld = &Self->ActiveWorld,
         .Physics = gameplay::GamePhysics(Self->Physics),
         .InputContexts = gameplay::GameInputContexts(Self->InputActions),
         .TuningRegistry = &Self->TuningRegistry,
@@ -1241,13 +1240,7 @@ nlohmann::json Runtime::InspectGameModule() const {
         {"state", nlohmann::json::object()},
     };
     if (Module != nullptr && Self->Initialized) {
-        const gameplay::GameModuleContext Context{
-            .ActiveWorld = &Self->ActiveWorld,
-            .Physics = gameplay::GamePhysics(Self->Physics),
-            .InputContexts = gameplay::GameInputContexts(Self->InputActions),
-            .TuningRegistry = &Self->TuningRegistry,
-        };
-        Json["state"] = Module->Inspect(Context);
+        Json["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
     }
     return Json;
 }
