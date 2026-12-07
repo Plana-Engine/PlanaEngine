@@ -17,15 +17,13 @@ namespace plana::asset {
 
 class AssetManager;
 
-// RAII strong reference lease over an AssetManager handle. Automatically retains on copy,
-// releases on Reset()/destruction, and safely becomes a no-op if AssetManager shuts down first.
+// The one way to hold an asset: AssetManager's Load*/RegisterMemory* return a lease, which keeps the asset's
+// reference while it lives. Copying retains, Reset()/destruction releases, and it becomes a no-op if the
+// AssetManager shuts down first. Pass Get() (or the lease itself) to AssetManager::Get*/Get*State.
 template <typename HandleType>
 class AssetLease {
 public:
     AssetLease() = default;
-    AssetLease(std::weak_ptr<AssetManager*> InManagerToken, HandleType InHandle) noexcept
-        : ManagerToken(std::move(InManagerToken))
-        , Handle(InHandle) {}
 
     ~AssetLease() noexcept {
         Reset();
@@ -63,6 +61,12 @@ public:
     }
 
 private:
+    friend class AssetManager;
+    // Takes over a reference AssetManager already counted for this handle.
+    AssetLease(std::weak_ptr<AssetManager*> InManagerToken, HandleType InHandle) noexcept
+        : ManagerToken(std::move(InManagerToken))
+        , Handle(InHandle) {}
+
     std::weak_ptr<AssetManager*> ManagerToken;
     HandleType Handle{};
 };
@@ -113,62 +117,44 @@ public:
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
 
     // --- Mesh Assets ---
-    [[nodiscard]] MeshAssetHandle RequestMeshAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MeshAssetHandle LoadMeshSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MeshAssetHandle RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
-    void RetainMesh(MeshAssetHandle Handle);
-    void ReleaseMesh(MeshAssetHandle Handle);
+    [[nodiscard]] MeshLease LoadMeshAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MeshLease LoadMeshSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MeshLease RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
     [[nodiscard]] AssetLoadState GetMeshState(MeshAssetHandle Handle) const;
     [[nodiscard]] MeshAssetPtr GetMesh(MeshAssetHandle Handle) const;
     [[nodiscard]] u32 GetMeshRefCount(MeshAssetHandle Handle) const;
 
     // --- Texture Assets ---
-    [[nodiscard]] TextureAssetHandle RequestTextureAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] TextureAssetHandle LoadTextureSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] TextureAssetHandle RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
-    void RetainTexture(TextureAssetHandle Handle);
-    void ReleaseTexture(TextureAssetHandle Handle);
+    [[nodiscard]] TextureLease LoadTextureAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] TextureLease LoadTextureSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] TextureLease RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
     [[nodiscard]] AssetLoadState GetTextureState(TextureAssetHandle Handle) const;
     [[nodiscard]] TextureAssetPtr GetTexture(TextureAssetHandle Handle) const;
     [[nodiscard]] u32 GetTextureRefCount(TextureAssetHandle Handle) const;
 
     // --- Material Assets ---
-    [[nodiscard]] MaterialAssetHandle RequestMaterialAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MaterialAssetHandle LoadMaterialSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MaterialAssetHandle RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
-    void RetainMaterial(MaterialAssetHandle Handle);
-    void ReleaseMaterial(MaterialAssetHandle Handle);
+    [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MaterialLease RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
     [[nodiscard]] AssetLoadState GetMaterialState(MaterialAssetHandle Handle) const;
     [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
     [[nodiscard]] u32 GetMaterialRefCount(MaterialAssetHandle Handle) const;
 
     // --- Skeleton Assets (plana::anim) ---
-    [[nodiscard]] SkeletonAssetHandle RequestSkeletonAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] SkeletonAssetHandle LoadSkeletonSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] SkeletonAssetHandle RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
-    void RetainSkeleton(SkeletonAssetHandle Handle);
-    void ReleaseSkeleton(SkeletonAssetHandle Handle);
+    [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] SkeletonLease RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
     [[nodiscard]] AssetLoadState GetSkeletonState(SkeletonAssetHandle Handle) const;
     [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
     [[nodiscard]] u32 GetSkeletonRefCount(SkeletonAssetHandle Handle) const;
 
     // --- Animation Clip Assets (plana::anim) ---
-    [[nodiscard]] AnimationAssetHandle RequestAnimationAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] AnimationAssetHandle LoadAnimationSync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] AnimationAssetHandle RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
-    void RetainAnimation(AnimationAssetHandle Handle);
-    void ReleaseAnimation(AnimationAssetHandle Handle);
+    [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     [[nodiscard]] AssetLoadState GetAnimationState(AnimationAssetHandle Handle) const;
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
     [[nodiscard]] u32 GetAnimationRefCount(AnimationAssetHandle Handle) const;
-
-    // Wraps an already-retained handle (from Load*Sync / Request*Async / RegisterMemory*) into an
-    // RAII AssetLease without incrementing its reference count a second time.
-    [[nodiscard]] MeshLease AdoptLease(MeshAssetHandle Handle) noexcept;
-    [[nodiscard]] TextureLease AdoptLease(TextureAssetHandle Handle) noexcept;
-    [[nodiscard]] MaterialLease AdoptLease(MaterialAssetHandle Handle) noexcept;
-    [[nodiscard]] SkeletonLease AdoptLease(SkeletonAssetHandle Handle) noexcept;
-    [[nodiscard]] AnimationLease AdoptLease(AnimationAssetHandle Handle) noexcept;
 
     // Waits for all in-flight async asset read/parse jobs to finish (used in deterministic tests).
     void WaitAllPending();
@@ -180,6 +166,23 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
+    template <typename HandleType>
+    friend class AssetLease;
+
+    // Reference counting is the lease's job only: callers never retain or release by hand.
+    void Retain(MeshAssetHandle Handle);
+    void Retain(TextureAssetHandle Handle);
+    void Retain(MaterialAssetHandle Handle);
+    void Retain(SkeletonAssetHandle Handle);
+    void Retain(AnimationAssetHandle Handle);
+    void Release(MeshAssetHandle Handle);
+    void Release(TextureAssetHandle Handle);
+    void Release(MaterialAssetHandle Handle);
+    void Release(SkeletonAssetHandle Handle);
+    void Release(AnimationAssetHandle Handle);
+    template <typename HandleType>
+    [[nodiscard]] AssetLease<HandleType> Adopt(HandleType Handle) const noexcept;
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

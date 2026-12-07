@@ -25,6 +25,7 @@
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/Message.h"
+#include "plana/world/Prefab.h"
 
 namespace plana::world {
 
@@ -138,6 +139,13 @@ private:
 // ascending EntityId order.
 class Commands {
 public:
+    explicit Commands(World& InOwner) noexcept
+        : Owner(&InOwner) {}
+
+    // Spawns a prefab instance at the next sync point; the root's Uuid is taken now from the seeded sequence, so the
+    // returned EntityRef resolves once the instance is in (and is the same in a replay). Game code names Prefab with
+    // the generated plana/games/<game>/Prefabs.h. A prefab that fails its checks spawns nothing and logs why.
+    EntityRef SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options = {});
     // Despawns Entity and its descendants at the next sync point; an entity already gone by then is skipped.
     void Despawn(EntityId Entity) {
         if (Entity.IsValid()) {
@@ -147,6 +155,8 @@ public:
 
 private:
     friend class World;
+    World* Owner = nullptr;
+    std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
     std::vector<EntityId> PendingDespawns;
 };
 
@@ -238,7 +248,13 @@ public:
     [[nodiscard]] Commands& GetCommands() noexcept {
         return PendingCommands;
     }
+    // Applies queued prefab spawns (in queue order), then despawns. Its component writes belong to the sync point, not
+    // to the system that calls it, so the access recorder does not see them.
     void ApplyCommands();
+    // Prefab files this world spawns from (Commands::SpawnPrefab).
+    [[nodiscard]] PrefabLibrary& GetPrefabs() noexcept {
+        return Prefabs;
+    }
 
     // Despawn hook: calls Callback after each entity is despawned, until the returned subscription is reset or
     // destroyed. Engine modules use it to drop their caches; game code detects changes by query instead.
@@ -604,6 +620,7 @@ public:
 
 private:
     friend class WorldLifecycleSubscription;
+    friend class Commands;
 
     // Appends to Entities (alive entities, no duplicates) every descendant not already in it, level by level.
     void AppendDescendants(std::vector<EntityId>& Entities) const;
@@ -732,6 +749,8 @@ private:
     };
 
     [[nodiscard]] EntityId SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid);
+    // The next Uuid of the seeded sequence that no alive entity has (Spawn, Commands::SpawnPrefab).
+    [[nodiscard]] core::Uuid TakeSeededUuid();
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
@@ -837,7 +856,8 @@ private:
 
     std::shared_ptr<World*> AliveToken;
     LifecycleHookId NextHookId = 1;
-    Commands PendingCommands;
+    Commands PendingCommands{*this};
+    PrefabLibrary Prefabs;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     // Mutable so a const World can still guard its pools against structural changes while iterating them.
     mutable u32 IterationLockDepth = 0;

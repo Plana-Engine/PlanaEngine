@@ -181,14 +181,10 @@ public:
     [[nodiscard]] core::Uuid GetUuid(world::EntityId Entity) const noexcept {
         return Target->GetUuid(Entity);
     }
-    // A new entity named Name (its Name component, so the system writes Name).
-    [[nodiscard]] world::EntityId Spawn(std::string_view Name)
-        requires CanWrite<world::NameComponent>
-    {
-        return Target->Spawn(Name);
-    }
-    // Deferred structural changes (world::Commands): GetCommands().Despawn(Entity) despawns Entity with its children
-    // at the end of the stage (World::ApplyCommands).
+    // Deferred structural changes (world::Commands). Game code makes entities only as prefabs:
+    // GetCommands().SpawnPrefab(prefabs::Name(), Options) (names from the generated plana/games/<game>/Prefabs.h);
+    // GetCommands().Despawn(Entity) despawns Entity with its children. Both apply at the next sync point
+    // (World::ApplyCommands): PrePhysics game systems reach world.apply_commands before physics.
     [[nodiscard]] world::Commands& GetCommands() noexcept {
         return Target->GetCommands();
     }

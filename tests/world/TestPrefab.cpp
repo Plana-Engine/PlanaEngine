@@ -1,0 +1,392 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "TestTemporaryPath.h"
+#include "plana/core/Reflection.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Prefab.h"
+#include "plana/world/World.h"
+
+namespace {
+
+using Catch::Matchers::ContainsSubstring;
+using plana::world::PrefabPath;
+using plana::world::PrefabTemplate;
+
+constexpr const char* RootUuid = "11111111-1111-4111-8111-111111111111";
+constexpr const char* BarrelUuid = "22222222-2222-4222-8222-222222222222";
+constexpr const char* SightUuid = "33333333-3333-4333-8333-333333333333";
+constexpr const char* OutsideUuid = "44444444-4444-4444-8444-444444444444";
+
+// A world that knows every engine component, as a running game's does.
+struct ComponentWorld {
+    plana::world::World World;
+
+    ComponentWorld() {
+        plana::runtime::Runtime::RegisterEngineComponents(World);
+    }
+};
+
+[[nodiscard]] nlohmann::json MakeEntity(const char* Uuid, const char* Name, const char* ParentUuid = nullptr) {
+    nlohmann::json Transform = {{"position", {0.0, 1.0, 0.0}}};
+    if (ParentUuid != nullptr) {
+        Transform["parent_uuid"] = ParentUuid;
+    }
+    return {{"uuid", Uuid}, {"name", Name}, {"components", {{"Transform", Transform}}}};
+}
+
+// A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
+[[nodiscard]] nlohmann::json MakeGunPrefab() {
+    nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
+    Sight["components"]["Camera"] = {{"focus_target", BarrelUuid}};
+    return {
+        {"schema_version", 4},
+        {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
+    };
+}
+
+[[nodiscard]] std::string ReadError(const nlohmann::json& Prefab) {
+    const ComponentWorld Components;
+    PrefabTemplate Template;
+    std::string Error;
+    CHECK_FALSE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            Prefab,
+            Template,
+            Error
+        )
+    );
+    CHECK(Template.Entities.empty());
+    return Error;
+}
+
+[[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
+    plana::core::Uuid Parsed{};
+    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
+    return Parsed;
+}
+
+}  // namespace
+
+TEST_CASE("Prefab: a checked prefab lists the root first and every parent before its children", "[world][prefab]") {
+    const ComponentWorld Components;
+    PrefabTemplate Template;
+    std::string Error;
+    REQUIRE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            MakeGunPrefab(),
+            Template,
+            Error
+        )
+    );
+    CHECK(Error.empty());
+    REQUIRE(Template.Entities.size() == 3u);
+    CHECK(Template.Entities[0].Name == "Gun");
+    CHECK_FALSE(Template.Entities[0].LocalParentUuid.IsValid());
+    CHECK(Template.Entities[1].Name == "Barrel");
+    CHECK(Template.Entities[1].LocalParentUuid == ParseUuid(RootUuid));
+    CHECK(Template.Entities[2].Name == "Sight");
+    CHECK(Template.Path.GetPath() == "game://prefabs/gun.prefab.json");
+    CHECK(Template.ContentHash != 0u);
+
+    nlohmann::json Changed = MakeGunPrefab();
+    Changed["entities"][1]["name"] = "LongBarrel";
+    PrefabTemplate ChangedTemplate;
+    REQUIRE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            Changed,
+            ChangedTemplate,
+            Error
+        )
+    );
+    CHECK(ChangedTemplate.ContentHash != Template.ContentHash);
+}
+
+TEST_CASE("Prefab: instance Uuids come from the instance root and links follow them", "[world][prefab]") {
+    const ComponentWorld Components;
+    PrefabTemplate Template;
+    std::string Error;
+    REQUIRE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            MakeGunPrefab(),
+            Template,
+            Error
+        )
+    );
+
+    const plana::core::Uuid FirstRoot = plana::core::Uuid::FromName("first instance");
+    const plana::core::Uuid SecondRoot = plana::core::Uuid::FromName("second instance");
+    const nlohmann::json First = plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot);
+    REQUIRE(First.size() == 3u);
+    CHECK(First[0]["uuid"] == FirstRoot.ToString());
+    CHECK(First[0]["name"] == "Gun");
+
+    const std::string Barrel = First[1]["uuid"];
+    const std::string Sight = First[2]["uuid"];
+    CHECK(Barrel != BarrelUuid);
+    CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
+    CHECK(First[1]["components"]["Transform"]["parent_uuid"] == FirstRoot.ToString());
+    CHECK(First[2]["components"]["Transform"]["parent_uuid"] == Barrel);
+    CHECK(First[2]["components"]["Camera"]["focus_target"] == Barrel);
+    CHECK(First[2]["components"]["Transform"]["position"] == nlohmann::json{0.0, 1.0, 0.0});
+
+    // The same root always gives the same Uuids (reloads, replays); another root gives other ones.
+    CHECK(plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot) == First);
+    const nlohmann::json Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
+    CHECK(Second[1]["uuid"] != Barrel);
+    CHECK(Second[2]["uuid"] != Sight);
+    CHECK(Second[2]["components"]["Transform"]["parent_uuid"] == Second[1]["uuid"]);
+}
+
+TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[world][prefab]") {
+    SECTION("format") {
+        nlohmann::json Prefab = MakeGunPrefab();
+        Prefab["schema_version"] = 3;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("schema_version must be 4"));
+        CHECK_THAT(ReadError({{"schema_version", 4}}), ContainsSubstring("entities"));
+        CHECK_THAT(
+            ReadError({{"schema_version", 4}, {"entities", nlohmann::json::array()}}),
+            ContainsSubstring("at least one entity")
+        );
+        Prefab = MakeGunPrefab();
+        Prefab["instances"] = nlohmann::json::array();
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("instances"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][0]["components"] = nlohmann::json::array();
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("must be an object"));
+    }
+    SECTION("uuids") {
+        nlohmann::json Prefab = MakeGunPrefab();
+        Prefab["entities"][2].erase("uuid");
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("uuid"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][2]["uuid"] = "not-a-uuid";
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("valid uuid"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][0]["uuid"] = BarrelUuid;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("used by two entities"));
+    }
+    SECTION("hierarchy") {
+        nlohmann::json Prefab = MakeGunPrefab();
+        Prefab["entities"][1]["components"]["Transform"].erase("parent_uuid");
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("exactly one root"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][1]["components"]["Transform"]["parent_uuid"] = OutsideUuid;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("not an entity of this prefab"));
+        // Barrel and Sight name each other: the chain never reaches the root.
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][1]["components"]["Transform"]["parent_uuid"] = SightUuid;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("cycle"));
+    }
+    SECTION("components") {
+        nlohmann::json Prefab = MakeGunPrefab();
+        Prefab["entities"][2]["components"]["NoSuchThing"] = nlohmann::json::object();
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("NoSuchThing"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][2]["components"]["Prefab"] = {{"path", "game://prefabs/scope.prefab.json"}};
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("do not nest"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][1]["components"]["RigidBody"] = nlohmann::json::object();
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("only works on the prefab's root"));
+        Prefab = MakeGunPrefab();
+        Prefab["entities"][0]["components"]["Camera"] = {{"focus_target", OutsideUuid}};
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("Camera.focus_target"));
+    }
+}
+
+TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other strings", "[world][prefab]") {
+    CHECK(plana::world::CheckPrefabPathForm("game://prefabs/ball.prefab.json").empty());
+    CHECK(plana::world::CheckPrefabPathForm("engine://prefabs/props/crate.prefab.json").empty());
+    CHECK_THAT(
+        plana::world::CheckPrefabPathForm("game://scenes/ball.prefab.json"),
+        ContainsSubstring("engine://prefabs/ or game://prefabs/")
+    );
+    CHECK_FALSE(plana::world::CheckPrefabPathForm("prefabs/ball.prefab.json").empty());
+    CHECK_FALSE(plana::world::CheckPrefabPathForm("game://prefabs/ball.json").empty());
+    CHECK_FALSE(plana::world::CheckPrefabPathForm("game://prefabs/.prefab.json").empty());
+
+    using Codec = plana::core::FieldCodec<PrefabPath>;
+    PrefabPath Path;
+    std::string Error;
+    REQUIRE(Codec::FromJson("game://prefabs/ball.prefab.json", Path, Error));
+    CHECK(Path.IsSet());
+    CHECK(Codec::ToJson(Path) == "game://prefabs/ball.prefab.json");
+    REQUIRE(Codec::FromJson("", Path, Error));
+    CHECK_FALSE(Path.IsSet());
+    CHECK_FALSE(Codec::FromJson(3, Path, Error));
+    CHECK_THAT(Error, ContainsSubstring("prefab path"));
+    CHECK_FALSE(Codec::FromJson("game://prefabs/ball.json", Path, Error));
+    CHECK_THAT(Error, ContainsSubstring("is not a prefab path"));
+    CHECK_FALSE(Path.IsSet());
+}
+
+TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefab]") {
+    const plana::test::ScopedTemporaryDirectory Content("prefab_read");
+    std::filesystem::create_directories(Content.Path / "prefabs");
+    {
+        std::ofstream(Content.Path / "prefabs" / "gun.prefab.json") << MakeGunPrefab().dump();
+        std::ofstream(Content.Path / "prefabs" / "broken.prefab.json") << "{ not json";
+        nlohmann::json Unparented = MakeGunPrefab();
+        Unparented["entities"][1]["components"]["Transform"].erase("parent_uuid");
+        std::ofstream(Content.Path / "prefabs" / "two_roots.prefab.json") << Unparented.dump();
+    }
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig Config{};
+    Config.GameContentRoot = Content.Path.string();
+    REQUIRE(Vfs.Initialize(Config));
+    const ComponentWorld Components;
+
+    PrefabTemplate Template;
+    std::string Error;
+    REQUIRE(
+        plana::world::ReadPrefabFile(
+            Components.World,
+            Vfs,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            Template,
+            Error
+        )
+    );
+    CHECK(Template.Entities.size() == 3u);
+
+    const auto ReadFails = [&](const char* Path) {
+        PrefabTemplate Unused;
+        std::string FileError;
+        CHECK_FALSE(plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath(Path), Unused, FileError));
+        return FileError;
+    };
+    CHECK_THAT(
+        ReadFails("game://prefabs/missing.prefab.json"),
+        ContainsSubstring("'game://prefabs/missing.prefab.json' not found")
+    );
+    CHECK_THAT(ReadFails("game://prefabs/broken.prefab.json"), ContainsSubstring("is not valid JSON"));
+    CHECK_THAT(
+        ReadFails("game://prefabs/two_roots.prefab.json"),
+        ContainsSubstring("prefab 'game://prefabs/two_roots.prefab.json': ")
+    );
+    CHECK_THAT(ReadFails("game://scenes/gun.scene.json"), ContainsSubstring("is not a prefab path"));
+}
+
+namespace {
+
+// A content root holding prefabs/gun.prefab.json, mounted as game://.
+struct PrefabContent {
+    plana::test::ScopedTemporaryDirectory Directory{"prefab_spawn"};
+    plana::platform::VirtualFileSystem Vfs;
+
+    PrefabContent() {
+        std::filesystem::create_directories(Directory.Path / "prefabs");
+        std::ofstream(Directory.Path / "prefabs" / "gun.prefab.json") << MakeGunPrefab().dump();
+        plana::platform::VfsConfig Config{};
+        Config.GameContentRoot = Directory.Path.string();
+        REQUIRE(Vfs.Initialize(Config));
+    }
+};
+
+[[nodiscard]] PrefabPath GunPrefab() {
+    return PrefabPath("game://prefabs/gun.prefab.json");
+}
+
+}  // namespace
+
+TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync point", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+
+    plana::world::PrefabSpawnOptions Options{
+        .Position = plana::core::WorldPosition64{1.0, 2.0, 3.0},
+        .Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f},
+        .Name = "Gun7",
+    };
+    Options.SetRootField(&plana::world::CameraComponent::NearPlane, 0.5f)
+        .SetRootComponent(plana::world::KinematicMotionComponent{});
+    const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
+    REQUIRE(Root.IsSet());
+    CHECK_FALSE(World.Resolve(Root).IsValid());
+    CHECK(World.GetAliveEntityCount() == 0u);
+
+    World.ApplyCommands();
+    const plana::world::EntityId RootEntity = World.Resolve(Root);
+    REQUIRE(RootEntity.IsValid());
+    CHECK(World.GetAliveEntityCount() == 3u);
+    CHECK(World.TryGet<plana::world::NameComponent>(RootEntity)->Name == "Gun7");
+    const auto* RootTransform = World.TryGet<plana::world::TransformComponent>(RootEntity);
+    REQUIRE(RootTransform != nullptr);
+    CHECK(RootTransform->Position.Y == 2.0);
+    CHECK(RootTransform->Scale.x == 2.0f);
+    REQUIRE(World.TryGet<plana::world::PrefabComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
+    REQUIRE(World.TryGet<plana::world::CameraComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::CameraComponent>(RootEntity)->NearPlane == 0.5f);
+    CHECK(World.TryGet<plana::world::KinematicMotionComponent>(RootEntity) != nullptr);
+
+    const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
+    REQUIRE(Barrel.IsValid());
+    CHECK(World.TryGet<plana::world::TransformComponent>(Barrel)->ParentUuid == Root.Id);
+    CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
+
+    // The root Uuid comes from the seeded sequence: a second world with the same seed gets the same one.
+    ComponentWorld Replay;
+    Replay.World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    CHECK(Replay.World.GetCommands().SpawnPrefab(GunPrefab()).Id == Root.Id);
+
+    // Despawning the root takes the whole instance.
+    World.GetCommands().Despawn(RootEntity);
+    World.ApplyCommands();
+    CHECK(World.GetAliveEntityCount() == 0u);
+}
+
+TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    std::string Error;
+
+    SECTION("no file system") {
+        const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("no file system"));
+    }
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    SECTION("missing file") {
+        const plana::world::EntityRef Root =
+            World.GetCommands().SpawnPrefab(PrefabPath("game://prefabs/missing.prefab.json"));
+        World.ApplyCommands();
+        CHECK_FALSE(World.Resolve(Root).IsValid());
+        CHECK(World.GetAliveEntityCount() == 0u);
+    }
+    SECTION("the same root twice") {
+        const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
+        REQUIRE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK(World.GetAliveEntityCount() == 3u);
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("already used by entity 'Gun'"));
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
+    SECTION("a child Uuid already taken") {
+        PrefabTemplate Template;
+        REQUIRE(plana::world::ReadPrefabFile(World, Content.Vfs, GunPrefab(), Template, Error));
+        const plana::core::Uuid Root = ParseUuid(OutsideUuid);
+        const plana::core::Uuid Sight = plana::world::MakePrefabInstanceUuid(Root, Template, ParseUuid(SightUuid));
+        REQUIRE(World.SpawnWithUuid("Squatter", Sight).IsValid());
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, {.Prefab = GunPrefab(), .RootUuid = Root}, Error));
+        CHECK_THAT(Error, ContainsSubstring("Squatter"));
+        CHECK(World.GetAliveEntityCount() == 1u);
+    }
+}

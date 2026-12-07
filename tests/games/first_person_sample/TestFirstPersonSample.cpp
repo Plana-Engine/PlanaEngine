@@ -13,7 +13,9 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
+#include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -134,6 +136,16 @@ TEST_CASE(
     CHECK(ShotState["launchers"][0]["shots_fired"] == 1);
     REQUIRE(ShotState["projectiles"].size() == 1u);
     CHECK(ShotState["projectiles"][0]["launcher"] == "PlayerCamera");
+    // The ball is the projectile prefab, spawned with this shot's values and already flying.
+    const world::EntityId Ball = World.FindEntityByName("Projectile1");
+    REQUIRE(Ball.IsValid());
+    const auto* BallPrefab = World.TryGet<world::PrefabComponent>(Ball);
+    REQUIRE(BallPrefab != nullptr);
+    CHECK(BallPrefab->Path == games::first_person_sample::prefabs::ProjectileBall());
+    const auto* BallBody = World.TryGet<physics::RigidBodyComponent>(Ball);
+    REQUIRE(BallBody != nullptr);
+    CHECK(BallBody->ContinuousCollisionDetection);
+    CHECK(BallBody->LinearVelocity.z > 1.0f);
 
     const nlohmann::json Flight = Session.Call("sim.step", {{"frames", 45}, {"observe", {{"game", true}}}});
     REQUIRE(Flight.contains("result"));

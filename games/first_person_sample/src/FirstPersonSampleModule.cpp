@@ -8,9 +8,9 @@
 #include <utility>
 #include <vector>
 
-#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -36,15 +36,9 @@ struct PendingShot {
 };
 
 using FireWorld = gameplay::GameWorld<
-    gameplay::Reads<gameplay::FirstPersonCameraComponent, physics::CharacterControllerComponent>,
-    gameplay::Writes<
-        ProjectileLauncherComponent,
-        ProjectileComponent,
-        world::NameComponent,
-        world::TransformComponent,
-        world::StaticMeshComponent,
-        physics::ColliderComponent,
-        physics::RigidBodyComponent>>;
+    gameplay::
+        Reads<gameplay::FirstPersonCameraComponent, physics::CharacterControllerComponent, world::TransformComponent>,
+    gameplay::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
 using HitsWorld = gameplay::GameWorld<
     gameplay::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
     gameplay::Writes<ProjectileComponent>>;
@@ -94,40 +88,25 @@ struct LauncherBalls {
     return Controller != nullptr && Controller->Enabled && Controller->PlayerControlled;
 }
 
+// Queues the ball prefab with this shot's placement, size, mass, velocity and lifetime; it enters at the
+// world.apply_commands sync point, before physics, so it flies this tick.
 void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
-    const world::EntityId Ball = WorldRef.Spawn(std::format("Projectile{}", Shot.ShotNumber));
     const f32 DiameterM = Shot.RadiusM * 2.0f;
-
-    world::TransformComponent Transform{};
-    Transform.Position = Shot.Position;
-    Transform.Scale = core::Vec3{DiameterM, DiameterM, DiameterM};
-    WorldRef.AddOrReplace<world::TransformComponent>(Ball, Transform);
-
-    world::StaticMeshComponent Mesh{};
-    Mesh.MeshAssetPath = std::string(asset::BuiltinSphereMeshPath);
-    Mesh.TintColor = core::Vec4{0.95f, 0.78f, 0.2f, 1.0f};
-    WorldRef.AddOrReplace<world::StaticMeshComponent>(Ball, std::move(Mesh));
-
-    // The sphere primitive has diameter 1, so radius 0.5 scaled by the Transform matches the mesh.
-    physics::ColliderComponent Collider{};
-    Collider.Shape = physics::ColliderShapeKind::Sphere;
-    Collider.Radius = 0.5f;
-    WorldRef.AddOrReplace<physics::ColliderComponent>(Ball, Collider);
-
-    physics::RigidBodyComponent Body{};
-    Body.MotionKind = physics::BodyMotionKind::Dynamic;
-    Body.Layer = physics::PhysicsLayer::DynamicProp;
-    Body.MassKg = Shot.MassKg;
-    Body.LinearDamping = 0.02f;
-    Body.ContinuousCollisionDetection = true;
-    Body.LinearVelocity = Shot.VelocityMps;
-    WorldRef.AddOrReplace<physics::RigidBodyComponent>(Ball, Body);
-
-    ProjectileComponent Projectile{};
-    Projectile.Launcher = Shot.Launcher;
-    Projectile.RemainingLifetimeSec = Shot.LifetimeSec;
-    Projectile.ShotNumber = Shot.ShotNumber;
-    WorldRef.AddOrReplace<ProjectileComponent>(Ball, Projectile);
+    world::PrefabSpawnOptions Options{
+        .Position = Shot.Position,
+        .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
+        .Name = std::format("Projectile{}", Shot.ShotNumber),
+    };
+    Options.SetRootField(&physics::RigidBodyComponent::MassKg, Shot.MassKg)
+        .SetRootField(&physics::RigidBodyComponent::LinearVelocity, Shot.VelocityMps)
+        .SetRootComponent(
+            ProjectileComponent{
+                .Launcher = Shot.Launcher,
+                .RemainingLifetimeSec = Shot.LifetimeSec,
+                .ShotNumber = Shot.ShotNumber,
+            }
+        );
+    (void)WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
 }
 
 // Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.

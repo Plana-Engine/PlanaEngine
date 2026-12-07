@@ -109,6 +109,10 @@ void EvaluateAnimatedPose(
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
+    // The sources below fill in what they know about their clips' steps.
+    Run.PoseOutput.ClipSpeedMps = 0.0f;
+    Run.PoseOutput.ClipDirection = core::Vec2{0.0f, 0.0f};
+    Run.PoseOutput.ClipContacts = {false, false};
 
     bool ExtractRootThisTick = Animation.EnableRootMotion;
     ResolvedClipRef RootMotionClipRef{};
@@ -230,6 +234,9 @@ void EvaluateAnimatedPose(
     if (!Skeleton.MmdRig.IsEmpty()) {
         SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
+    Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
+    Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount;
+    Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
 }
 
 // Advances the animator clock and tracks locomotion state changes (snapshotting the pose the transition starts from):

@@ -559,8 +559,7 @@ TEST_CASE(
 
     const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
     REQUIRE(Avatar != nullptr);
-    const asset::SkeletonLease SkeletonLease =
-        Assets.AdoptLease(Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton"));
+    const asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
     const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease);
     REQUIRE(Skeleton != nullptr);
 

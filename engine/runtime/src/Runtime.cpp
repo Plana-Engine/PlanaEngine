@@ -356,6 +356,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Watcher.Clear();
     Self->Particles.GetEffects().Clear();
     Self->Particles.GetEffects().SetFileSystem(&Self->Vfs);
+    Self->ActiveWorld.GetPrefabs().Clear();
+    Self->ActiveWorld.GetPrefabs().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
