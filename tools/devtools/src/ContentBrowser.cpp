@@ -14,6 +14,7 @@
 
 #include "ImGuiTextureId.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
@@ -196,7 +197,7 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
             "--capture-dir",
             ImagePath.parent_path().string(),
             "--rpc",
-            Request.dump(),
+            core::ToCompactJsonText(Request),
         },
     };
     if (const std::string ContentRoot = ForwardedContentRoot(); !ContentRoot.empty()) {
