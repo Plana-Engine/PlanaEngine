@@ -121,6 +121,7 @@ private:
     std::atomic<u32> NextSubmitQueue{0};
     std::atomic<u64> QueuedJobs{0};
     std::atomic<u64> InFlightJobs{0};
+    std::atomic<u32> IdleWaiters{0};
     std::atomic<u64> TotalDispatched{0};
     std::atomic<u64> TotalCompleted{0};
     std::atomic<u64> TotalStolen{0};

@@ -23,6 +23,15 @@ struct WorkerThreadLocalContext {
 
 thread_local WorkerThreadLocalContext WorkerThreadLocal{};
 
+// The jobs this thread is running right now (a job that waits helps run others, so they nest). WaitIdle leaves
+// these out: they cannot finish while their own thread waits inside them.
+struct RunningJobsContext {
+    const JobSystem* Owner = nullptr;
+    u64 Depth = 0;
+};
+
+thread_local RunningJobsContext RunningJobs{};
+
 }  // namespace
 
 JobSystem::~JobSystem() {
@@ -261,9 +270,14 @@ void JobSystem::WaitIdle() {
         return;
     }
 
-    const bool OnThisPool = (WorkerThreadLocal.Owner == this);
-    const u32 CallerIndex = OnThisPool ? WorkerThreadLocal.Index : ExternalThreadIndex;
-    const u64 TargetInFlight = OnThisPool ? 1ULL : 0ULL;
+    const u32 CallerIndex = (WorkerThreadLocal.Owner == this) ? WorkerThreadLocal.Index : ExternalThreadIndex;
+    // Any thread can be inside jobs of this pool: a worker, or another thread that ran jobs while it waited.
+    const u64 TargetInFlight = (RunningJobs.Owner == this) ? RunningJobs.Depth : 0ULL;
+
+    IdleWaiters.fetch_add(1, std::memory_order_seq_cst);
+    const ScopeExit LeaveWaiters([this] {
+        IdleWaiters.fetch_sub(1, std::memory_order_seq_cst);
+    });
 
     // Sequentially consistent so Shutdown sees every job a racing TryReserveInFlight let through.
     while (InFlightJobs.load(std::memory_order_seq_cst) > TargetInFlight) {
@@ -276,7 +290,7 @@ void JobSystem::WaitIdle() {
 
         std::unique_lock Lock(WakeMutex);
         CompletionCondition.wait(Lock, [this, TargetInFlight]() {
-            return InFlightJobs.load(std::memory_order_acquire) <= TargetInFlight ||
+            return InFlightJobs.load(std::memory_order_seq_cst) <= TargetInFlight ||
                 QueuedJobs.load(std::memory_order_acquire) > 0 || Stopping.load(std::memory_order_acquire);
         });
     }
@@ -375,12 +389,22 @@ bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
 }
 
 void JobSystem::ExecuteJob(JobItem& Job) {
-    const ScopeExit Finalizer([this, Counter = std::move(Job.Counter)] {
-        TotalCompleted.fetch_add(1, std::memory_order_relaxed);
-        const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
-        const u64 PreviousInFlight = InFlightJobs.fetch_sub(1, std::memory_order_acq_rel);
+    const RunningJobsContext OuterRunningJobs = RunningJobs;
+    RunningJobs = RunningJobsContext{
+        .Owner = this,
+        .Depth = (OuterRunningJobs.Owner == this) ? OuterRunningJobs.Depth + 1 : 1,
+    };
 
-        if (PreviousCounter == 1 || PreviousInFlight <= 2) {
+    const ScopeExit Finalizer([this, OuterRunningJobs, Counter = std::move(Job.Counter)] {
+        RunningJobs = OuterRunningJobs;
+        // Pool accounting comes before the handle's counter: a thread that sees the handle complete (Wait) must
+        // also see this job gone from InFlightJobs and counted in TotalCompleted.
+        TotalCompleted.fetch_add(1, std::memory_order_relaxed);
+        InFlightJobs.fetch_sub(1, std::memory_order_seq_cst);
+        const bool HasIdleWaiters = IdleWaiters.load(std::memory_order_seq_cst) > 0;
+        const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
+
+        if (PreviousCounter == 1 || HasIdleWaiters) {
             try {
                 std::scoped_lock Lock(WakeMutex);
             } catch (...) {
