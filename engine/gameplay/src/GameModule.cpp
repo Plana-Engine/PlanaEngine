@@ -66,6 +66,10 @@ bool GameSystemRegistrar::AddErased(
     EngineDescription.Stage = ToSystemStage(Description.Stage);
     EngineDescription.After = std::move(Description.After);
     EngineDescription.Before = std::move(Description.Before);
+    // Prefabs a PrePhysics game system spawns enter at the world.apply_commands sync point, before physics.
+    if (EngineDescription.Stage == world::SystemStage::PrePhysics) {
+        EngineDescription.Before.emplace_back("world.apply_commands");
+    }
     EngineDescription.Reads = std::move(ReadNames);
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {

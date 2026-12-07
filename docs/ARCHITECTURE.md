@@ -185,7 +185,7 @@ flowchart TD
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다. 쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다. 컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
   - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다. 틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
-  - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다. 엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
+  - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다. 엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다. 파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다. `games/*`는 엔티티를 프리팹으로만 만듭니다(`GameWorld`에 `Spawn` 없음).
   - **디스폰**: 대상과 모든 자손(`ParentUuid` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
   - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다. `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
   - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다. 컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.

@@ -1,13 +1,19 @@
 #pragma once
 
+#include <functional>
+#include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/Entity.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -110,6 +116,80 @@ struct PrefabTemplate {
     const core::Uuid& InstanceRootUuid
 );
 
+// Marks the root of a prefab instance: the prefab it was spawned from. Saving and hot reload use it; a running game
+// never reads the prefab again (a prefab is a copy template).
+struct PrefabComponent {
+    PrefabPath Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Input of one Commands::SpawnPrefab: the instance's own root placement and the root component values only this
+// spawn knows (a ball's velocity, its launcher). Values are copied when set, so nothing dangles until the sync point.
+struct PrefabSpawnOptions {
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // The root's name; empty keeps the name written in the prefab.
+    std::string Name;
+
+    // Sets one field of the root's ComponentType after the prefab's values are in (adds the component with defaults
+    // when the prefab has none). Engine-owned components (OwnedComponent) do not compile here: send a request.
+    template <typename ComponentType, typename FieldType>
+    PrefabSpawnOptions& SetRootField(FieldType ComponentType::* Field, std::type_identity_t<FieldType> Value) {
+        RootSetters.emplace_back([Field, Copied = std::move(Value)](auto& Target, EntityId Root) {
+            Target.template GetOrAdd<ComponentType>(Root).*Field = Copied;
+        });
+        return *this;
+    }
+    // Replaces the root's whole ComponentType with Value.
+    template <typename ComponentType>
+    PrefabSpawnOptions& SetRootComponent(ComponentType Value) {
+        RootSetters.emplace_back([Copied = std::move(Value)](auto& Target, EntityId Root) {
+            Target.template AddOrReplace<ComponentType>(Root, Copied);
+        });
+        return *this;
+    }
+
+    std::vector<std::function<void(World&, EntityId)>> RootSetters;
+};
+
+// A spawn waiting in Commands for the next sync point. RootUuid was taken from the world's seeded sequence when it was
+// queued, so the caller already holds the root's EntityRef.
+struct PendingPrefabSpawn {
+    PrefabPath Prefab;
+    core::Uuid RootUuid{};
+    PrefabSpawnOptions Options;
+};
+
+// Checked prefab files by path, read on first use through the virtual file system (Runtime sets it). A file that
+// fails is not cached, so the next spawn reads it again after it is fixed.
+class PrefabLibrary {
+public:
+    void SetFileSystem(const platform::VirtualFileSystem* InFiles) noexcept {
+        Files = InFiles;
+    }
+
+    // The checked template at Path, or null with OutError (path, entity and reason) set.
+    [[nodiscard]] std::shared_ptr<const PrefabTemplate> Get(
+        const World& ComponentSource,
+        const PrefabPath& Path,
+        std::string& OutError
+    );
+    // Drops cached templates (prefab files changed).
+    void Clear() noexcept {
+        Templates.clear();
+    }
+
+private:
+    std::map<std::string, std::shared_ptr<const PrefabTemplate>, std::less<>> Templates;
+    const platform::VirtualFileSystem* Files = nullptr;
+};
+
+// Spawns one prefab instance now, all or nothing: the template is read and checked, every instance Uuid must be free
+// (the same prefab spawned twice with one root Uuid is refused), and only then are the entities created. On failure
+// no entity is left and OutError says why. World::ApplyCommands calls this for Commands::SpawnPrefab.
+[[nodiscard]] bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string& OutError);
 }  // namespace plana::world
 
 namespace plana::core {

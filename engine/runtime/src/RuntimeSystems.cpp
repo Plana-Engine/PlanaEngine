@@ -169,10 +169,20 @@ bool Runtime::RegisterEngineSystems() {
             Self->ActiveWorld.StepKinematicMotion(TickTime(Self->ActiveWorld).DeltaSec);
         },
     });
+    // Sync point between the game's PrePhysics systems (GameSystemRegistrar runs them before it) and physics: prefabs a
+    // game spawned this tick are in before physics.sync_from_world makes their bodies, so they move this tick.
+    Add(world::SystemDescription{
+        .Name = "world.apply_commands",
+        .Stage = world::SystemStage::PrePhysics,
+        .After = {"world.kinematic_motion"},
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->ActiveWorld.ApplyCommands();
+        },
+    });
     Add(world::SystemDescription{
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"world.kinematic_motion"},
+        .After = {"world.apply_commands"},
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Ragdoll"},
         .Writes = {"CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
