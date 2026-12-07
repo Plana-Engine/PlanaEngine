@@ -90,7 +90,7 @@ struct MannequinDriver {
         }
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
-        Entity = World.CreateEntity("Mannequin");
+        Entity = World.Spawn("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
         Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";

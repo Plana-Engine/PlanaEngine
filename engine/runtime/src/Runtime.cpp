@@ -922,7 +922,7 @@ bool Runtime::StepFrame() {
         CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemContext);
         InvokeStage(FrameStage::PostPhysics, Context);
-        Self->ActiveWorld.FlushCommands();
+        Self->ActiveWorld.ApplyCommands();
         CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
         InvokeStage(FrameStage::Animation, Context);
@@ -1257,7 +1257,7 @@ void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
         }
     }
     if (Stage < FrameStage::RenderSync) {
-        Self->ActiveWorld.FlushCommands();
+        Self->ActiveWorld.ApplyCommands();
     }
     Self->InRenderSync = WasInRenderSync;
 }

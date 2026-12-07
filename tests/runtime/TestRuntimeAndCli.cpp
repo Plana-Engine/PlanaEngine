@@ -86,7 +86,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     EngineRuntime.SetFreeCameraEnabled(true);
 
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
-    const world::EntityId Camera = RuntimeWorld.CreateEntity("FreeCamera");
+    const world::EntityId Camera = RuntimeWorld.Spawn("FreeCamera");
     RuntimeWorld.AddOrReplace<world::TransformComponent>(Camera);
     RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera, world::CameraComponent{.FreeFly = true});
 
@@ -428,7 +428,7 @@ template <typename WorldType, typename ComponentType>
 concept CanAddComponent =
     requires(WorldType& View) { View.template AddOrReplace<ComponentType>(plana::world::EntityId{}); };
 template <typename WorldType>
-concept CanCreateEntity = requires(WorldType& View) { View.CreateEntity("x"); };
+concept CanSpawn = requires(WorldType& View) { View.Spawn("x"); };
 static_assert(std::is_same_v<
               decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::TransformComponent>({})),
               const plana::world::TransformComponent*>);
@@ -438,7 +438,7 @@ static_assert(std::is_same_v<
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
 static_assert(CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
-static_assert(!CanCreateEntity<ReadTransformWorld>);
+static_assert(!CanSpawn<ReadTransformWorld>);
 
 // Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const
 // AnimatorRuntimeComponent and cannot add or remove it; the anim module passes anim::AnimationWrite.
@@ -459,7 +459,7 @@ static_assert(std::is_same_v<
 TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][world]") {
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
-    const plana::world::EntityId Entity = World.CreateEntity("Hero");
+    const plana::world::EntityId Entity = World.Spawn("Hero");
     std::string Error;
     CHECK_FALSE(
         World.ApplyEntityComponentsJson(Entity, nlohmann::json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}}, Error)
@@ -592,7 +592,7 @@ TEST_CASE(
     // KinematicMotion is the one way to move a kinematic body: world.kinematic_motion integrates it before
     // physics.sync_from_world, so physics.sync_to_world reads back the moved body instead of snapping it back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
-    const plana::world::EntityId Platform = WorldRef.CreateEntity("MovingPlatform");
+    const plana::world::EntityId Platform = WorldRef.Spawn("MovingPlatform");
     WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
         plana::core::WorldPosition64{0.0, 1.0, 0.0};
     WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =

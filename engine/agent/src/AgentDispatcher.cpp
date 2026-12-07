@@ -1029,7 +1029,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     // Phase 2: Commit validated entity creation and component state. An entity made by editing gets a random Uuid
     // (not the game's seeded sequence), so scenes edited in different sessions never share Uuids.
     const core::Uuid SpawnUuid = ExplicitUuid.IsValid() ? ExplicitUuid : core::Uuid::NewRandom();
-    const world::EntityId Created = WorldRef.CreateEntityWithUuid(Name, SpawnUuid);
+    const world::EntityId Created = WorldRef.SpawnWithUuid(Name, SpawnUuid);
     if (!Created.IsValid()) {
         OutError =
             std::format("an entity with uuid {} already exists; use entity.patch to change it", SpawnUuid.ToString());
@@ -1087,7 +1087,7 @@ bool AgentDispatcher::HandleEntityPatch(
     }
     if (ShouldDestroy) {
         const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
-        // Children go with their parent (World::DestroyEntity), so each one is journaled and saved as destroyed too.
+        // Children go with their parent (World::Despawn), so each one is journaled and saved as destroyed too.
         nlohmann::json DestroyedUuids = nlohmann::json::array();
         for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
             if (UndoJournal != nullptr) {
@@ -1096,7 +1096,7 @@ bool AgentDispatcher::HandleEntityPatch(
             TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
             DestroyedUuids.push_back(WorldRef.GetUuid(Member).ToString());
         }
-        (void)WorldRef.DestroyEntity(Target);
+        (void)WorldRef.Despawn(Target);
         OutResult = nlohmann::json{
             {"destroyed", true},
             {"uuid", DeletedUuid},

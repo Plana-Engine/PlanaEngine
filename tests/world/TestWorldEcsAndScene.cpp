@@ -38,7 +38,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     std::vector<plana::world::EntityId> Handles;
     Handles.reserve(2000);
     for (plana::u32 Index = 0; Index < 2000; ++Index) {
-        const auto Entity = WorldA.CreateEntity("Entity_" + std::to_string(Index));
+        const auto Entity = WorldA.Spawn("Entity_" + std::to_string(Index));
         auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Entity);
         Transform.Position = plana::core::WorldPosition64{static_cast<double>(Index), 1.0, -2.0};
         if ((Index % 2u) == 0u) {
@@ -53,13 +53,13 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
 
     // Destroy odd entities and verify generational invalidation + slot recycling.
     for (plana::usize Index = 1; Index < Handles.size(); Index += 2) {
-        REQUIRE(WorldA.DestroyEntity(Handles[Index]));
+        REQUIRE(WorldA.Despawn(Handles[Index]));
         REQUIRE_FALSE(WorldA.IsAlive(Handles[Index]));
         REQUIRE(WorldA.TryGet<plana::world::TransformComponent>(Handles[Index]) == nullptr);
     }
     REQUIRE(WorldA.GetAliveEntityCount() == 1000);
 
-    const auto Recycled = WorldA.CreateEntity("RecycledSlot");
+    const auto Recycled = WorldA.Spawn("RecycledSlot");
     REQUIRE(Recycled.Index == Handles[1].Index);
     REQUIRE(Recycled.Generation > Handles[1].Generation);
     REQUIRE_FALSE(WorldA.IsAlive(Handles[1]));
@@ -76,7 +76,7 @@ TEST_CASE("EachDeterministic on a const World visits the same entities and locks
     plana::world::World MutableWorld(0x3333ULL);
     std::vector<plana::world::EntityId> WithBoth;
     for (plana::u32 Index = 0; Index < 6; ++Index) {
-        const auto Entity = MutableWorld.CreateEntity("Entity_" + std::to_string(Index));
+        const auto Entity = MutableWorld.Spawn("Entity_" + std::to_string(Index));
         MutableWorld.AddOrReplace<plana::world::TransformComponent>(Entity).Position =
             plana::core::WorldPosition64{static_cast<double>(Index), 0.0, 0.0};
         if ((Index % 3u) != 1u) {
@@ -137,7 +137,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     plana::world::World SourceWorld(0xBEEFULL);
     SourceWorld.SetSceneName("lwc_hierarchy_test");
 
-    const auto Parent = SourceWorld.CreateEntity("ConvoyLead");
+    const auto Parent = SourceWorld.Spawn("ConvoyLead");
     const auto ParentUuid = SourceWorld.GetUuid(Parent);
     auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
     ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
@@ -145,7 +145,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     ParentMesh.MeshAssetPath = "engine://primitives/box";
     ParentMesh.TintColor = plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
-    const auto Child = SourceWorld.CreateEntity("RoofBeacon");
+    const auto Child = SourceWorld.Spawn("RoofBeacon");
     auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
     ChildTransform.ParentUuid = ParentUuid;
     ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};  // Relative to the parent.
@@ -223,7 +223,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
-    const auto CameraEntity = EngineRuntime.GetWorld().CreateEntity("FarCamera");
+    const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
     auto& CameraTransform = EngineRuntime.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
     CameraTransform.Position = plana::core::WorldPosition64{250000.0, 123.0, -179992.0};
     CameraTransform.SetLookAt(plana::core::WorldPosition64{250000.0, 120.0, -180000.0});
@@ -310,7 +310,7 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     using namespace plana;
 
     world::World TestWorld;
-    const world::EntityId Parent = TestWorld.CreateEntity("Parent");
+    const world::EntityId Parent = TestWorld.Spawn("Parent");
     world::TransformComponent ParentTransform{};
     ParentTransform.Position = core::WorldPosition64{10.0, 0.0, 0.0};
     ParentTransform.Rotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
@@ -322,7 +322,7 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     REQUIRE(ParentGlobal != nullptr);
     CHECK(ParentGlobal->Position.X == Catch::Approx(10.0));
 
-    const world::EntityId Child = TestWorld.CreateEntity("Child");
+    const world::EntityId Child = TestWorld.Spawn("Child");
     auto& ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
     ChildTransform.ParentUuid = TestWorld.GetUuid(Parent);
     ChildTransform.Position = core::WorldPosition64{0.0, 0.0, 1.0};
@@ -372,12 +372,12 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
     CHECK(Error.find("migrate_scenes.py") != std::string::npos);
 }
 
-TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {
+TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {
     plana::world::World TestWorld;
-    const auto Root = TestWorld.CreateEntity("Root");
-    const auto Child1 = TestWorld.CreateEntity("Child1");
-    const auto Child2 = TestWorld.CreateEntity("Child2");
-    const auto Child3 = TestWorld.CreateEntity("Child3");
+    const auto Root = TestWorld.Spawn("Root");
+    const auto Child1 = TestWorld.Spawn("Child1");
+    const auto Child2 = TestWorld.Spawn("Child2");
+    const auto Child3 = TestWorld.Spawn("Child3");
 
     auto& T0 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
     T0.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0};
@@ -400,29 +400,28 @@ TEST_CASE("World FlushCommands handles cascading destroys and deep hierarchy Syn
     // Transform keeps the parent-relative value; only GlobalTransform is the world pose.
     REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(4.0));
 
-    // Cascading QueueDestroyEntity inside OnEntityDestroyed must not invalidate PendingDestroys
-    const plana::world::WorldLifecycleSubscription CascadeSubscription = TestWorld.SubscribeEntityDestroyed(
-        [&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
+    // Cascading Commands.Despawn inside a despawn hook must not invalidate the pending despawns
+    const plana::world::WorldLifecycleSubscription CascadeSubscription =
+        TestWorld.AddDespawnHook([&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
             if (Destroyed == Root) {
-                TestWorld.QueueDestroyEntity(Child1);
-                TestWorld.QueueDestroyEntity(Child2);
-                TestWorld.QueueDestroyEntity(Child3);
+                TestWorld.GetCommands().Despawn(Child1);
+                TestWorld.GetCommands().Despawn(Child2);
+                TestWorld.GetCommands().Despawn(Child3);
             }
-        }
-    );
-    TestWorld.QueueDestroyEntity(Root);
-    TestWorld.FlushCommands();
+        });
+    TestWorld.GetCommands().Despawn(Root);
+    TestWorld.ApplyCommands();
     REQUIRE(TestWorld.GetAliveEntityCount() == 0);
 }
 
 TEST_CASE("Destroying an entity also destroys its children and their descendants", "[world][ecs]") {
     plana::world::World TestWorld;
-    const auto Root = TestWorld.CreateEntity("Root");
-    const auto Child = TestWorld.CreateEntity("Child");
-    const auto Grandchild = TestWorld.CreateEntity("Grandchild");
-    const auto Sibling = TestWorld.CreateEntity("Sibling");
-    const auto OtherRoot = TestWorld.CreateEntity("OtherRoot");
-    const auto OtherChild = TestWorld.CreateEntity("OtherChild");
+    const auto Root = TestWorld.Spawn("Root");
+    const auto Child = TestWorld.Spawn("Child");
+    const auto Grandchild = TestWorld.Spawn("Grandchild");
+    const auto Sibling = TestWorld.Spawn("Sibling");
+    const auto OtherRoot = TestWorld.Spawn("OtherRoot");
+    const auto OtherChild = TestWorld.Spawn("OtherChild");
 
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
     TestWorld.AddOrReplace<plana::world::TransformComponent>(Child).ParentUuid = TestWorld.GetUuid(Root);
@@ -435,31 +434,30 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
     REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
 
     std::vector<plana::world::EntityId> DestroyedOrder;
-    const plana::world::WorldLifecycleSubscription Subscription = TestWorld.SubscribeEntityDestroyed(
-        [&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
+    const plana::world::WorldLifecycleSubscription Subscription =
+        TestWorld.AddDespawnHook([&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
             DestroyedOrder.push_back(Destroyed);
-        }
-    );
+        });
 
-    SECTION("DestroyEntity") {
-        REQUIRE(TestWorld.DestroyEntity(Child));
+    SECTION("Despawn") {
+        REQUIRE(TestWorld.Despawn(Child));
         REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Child, Grandchild});
         REQUIRE(TestWorld.IsAlive(Root));
         REQUIRE(TestWorld.IsAlive(Sibling));
 
-        REQUIRE(TestWorld.DestroyEntity(Root));
+        REQUIRE(TestWorld.Despawn(Root));
         REQUIRE_FALSE(TestWorld.IsAlive(Sibling));
-        REQUIRE_FALSE(TestWorld.DestroyEntity(Root));
+        REQUIRE_FALSE(TestWorld.Despawn(Root));
 
         // Unrelated hierarchies stay.
         CHECK(TestWorld.IsAlive(OtherRoot));
         CHECK(TestWorld.IsAlive(OtherChild));
         CHECK(TestWorld.GetAliveEntityCount() == 2u);
     }
-    SECTION("QueueDestroyEntity") {
-        TestWorld.QueueDestroyEntity(Root);
-        TestWorld.QueueDestroyEntity(Grandchild);  // already in Root's subtree: destroyed once
-        TestWorld.FlushCommands();
+    SECTION("Commands.Despawn") {
+        TestWorld.GetCommands().Despawn(Root);
+        TestWorld.GetCommands().Despawn(Grandchild);  // already in Root's subtree: destroyed once
+        TestWorld.ApplyCommands();
         // Queued entities first (ascending), then the descendants they bring.
         REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Root, Grandchild, Child, Sibling});
 
@@ -492,7 +490,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     plana::world::World WorldA(0x999ULL);
     WorldA.RegisterComponent<CustomQuestMarkerComponent>();
 
-    const plana::world::EntityId FirstHandle = WorldA.CreateEntity("Hero");
+    const plana::world::EntityId FirstHandle = WorldA.Spawn("Hero");
     REQUIRE(WorldA.IsAlive(FirstHandle));
     REQUIRE(FirstHandle.Index == 0u);
     REQUIRE(FirstHandle.Generation == 1u);
@@ -501,7 +499,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     WorldA.Clear();
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
 
-    const plana::world::EntityId Reallocated = WorldA.CreateEntity("HeroAfterClear");
+    const plana::world::EntityId Reallocated = WorldA.Spawn("HeroAfterClear");
     REQUIRE(Reallocated.Index == 0u);
     REQUIRE(Reallocated.Generation == 2u);
     REQUIRE_FALSE(WorldA.IsAlive(FirstHandle));
@@ -584,7 +582,7 @@ static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerCompone
 
 TEST_CASE(
     "ECS contract guardrails: CloneRegisteredComponentsTo PoolsByType, FieldFlags, "
-    "auto-FlushCommands, and EntityRef camera targets",
+    "auto-ApplyCommands, and EntityRef camera targets",
     "[world][ecs][agent][guardrails]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -598,7 +596,7 @@ TEST_CASE(
         plana::world::World ClonedWorld(0x5678ULL);
         SourceWorld.CloneRegisteredComponentsTo(ClonedWorld);
 
-        const auto Entity = ClonedWorld.CreateEntity("ClonedQuestEntity");
+        const auto Entity = ClonedWorld.Spawn("ClonedQuestEntity");
         std::string Error;
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
             Entity,
@@ -612,7 +610,7 @@ TEST_CASE(
         CHECK(TypedPtr->TriggerRadius == Catch::Approx(9.25f));
 
         const plana::usize PoolCountBefore = ClonedWorld.GetRegisteredComponents().size();
-        const auto Entity2 = ClonedWorld.CreateEntity("SecondQuestEntity");
+        const auto Entity2 = ClonedWorld.Spawn("SecondQuestEntity");
         ClonedWorld.AddOrReplace<CustomQuestMarkerComponent>(Entity2).QuestStage = 11;
         CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
         CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
@@ -720,15 +718,15 @@ TEST_CASE(
         std::string LoadError;
         REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(Engine.GetWorld(), TamperedScene, LoadError));
 
-        // 3. QueueDestroyEntity inside a PrePhysics stage callback must auto-flush before Physics!
-        const auto EphemeralEntity = Engine.GetWorld().CreateEntity("QueuedInStageCallback");
+        // 3. Commands.Despawn inside a PrePhysics stage callback must auto-flush before Physics!
+        const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInStageCallback");
         REQUIRE(Engine.GetWorld().IsAlive(EphemeralEntity));
         bool WasFlushedByPhysicsStage = false;
         const plana::u64 PrePhysicsHook = Engine.RegisterStageCallback(
             plana::runtime::FrameStage::PrePhysics,
             [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
                 if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
-                    Engine.GetWorld().QueueDestroyEntity(EphemeralEntity);
+                    Engine.GetWorld().GetCommands().Despawn(EphemeralEntity);
                 }
             }
         );
@@ -745,14 +743,14 @@ TEST_CASE(
         Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysicsHook);
 
         // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
-        const auto TargetA = Engine.GetWorld().CreateEntity("TwinTarget");
-        const auto TargetB = Engine.GetWorld().CreateEntity("TwinTarget");
+        const auto TargetA = Engine.GetWorld().Spawn("TwinTarget");
+        const auto TargetB = Engine.GetWorld().Spawn("TwinTarget");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetA).Position =
             plana::core::WorldPosition64{-50.0, 0.0, 0.0};
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(TargetB).Position =
             plana::core::WorldPosition64{50.0, 0.0, 0.0};
 
-        const auto CameraEntity = Engine.GetWorld().CreateEntity("RigCamera");
+        const auto CameraEntity = Engine.GetWorld().Spawn("RigCamera");
         Engine.GetWorld().AddOrReplace<plana::world::TransformComponent>(CameraEntity);
         Engine.GetWorld().AddOrReplace<plana::world::CameraComponent>(CameraEntity);
         auto& Rig = Engine.GetWorld().AddOrReplace<plana::gameplay::ThirdPersonCameraComponent>(CameraEntity);
@@ -783,7 +781,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     RuntimeWorld.CloneRegisteredComponentsTo(StagingWorld);
     REQUIRE(StagingWorld.GetRegisteredComponents().size() == Registered.size());
 
-    const auto ProbeEntity = StagingWorld.CreateEntity("MetaAuditEntity");
+    const auto ProbeEntity = StagingWorld.Spawn("MetaAuditEntity");
     std::unordered_set<std::string> ComponentNames;
 
     for (const plana::core::TypeDescriptor* Description : Registered) {
@@ -1077,19 +1075,19 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
 
     world::World TestWorld;
     const core::Uuid CrateId = core::Uuid::FromSeed(91u, 1u);
-    const world::EntityId Crate = TestWorld.CreateEntityWithUuid("Crate", CrateId);
+    const world::EntityId Crate = TestWorld.SpawnWithUuid("Crate", CrateId);
     REQUIRE(Crate.IsValid());
 
     // Same Uuid again: invalid result, and the existing entity keeps its name (it used to be renamed and returned).
-    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Imposter", CrateId).IsValid());
-    CHECK_FALSE(TestWorld.CreateEntityWithUuid("Zero", core::Uuid{}).IsValid());
+    CHECK_FALSE(TestWorld.SpawnWithUuid("Imposter", CrateId).IsValid());
+    CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", core::Uuid{}).IsValid());
     CHECK(TestWorld.GetAliveEntityCount() == 1u);
     REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
     CHECK(TestWorld.TryGet<world::NameComponent>(Crate)->Name == "Crate");
 
     // Once the entity is gone the Uuid can be used again (scene reload, undo).
-    REQUIRE(TestWorld.DestroyEntity(Crate));
-    CHECK(TestWorld.CreateEntityWithUuid("Crate", CrateId).IsValid());
+    REQUIRE(TestWorld.Despawn(Crate));
+    CHECK(TestWorld.SpawnWithUuid("Crate", CrateId).IsValid());
 }
 
 TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit Uuids are random", "[world][ecs]") {
@@ -1098,25 +1096,25 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     constexpr u64 Seed = 0x5EEDu;
     world::World First(Seed);
     world::World Second(Seed);
-    const core::Uuid FirstA = First.GetUuid(First.CreateEntity());
-    const core::Uuid FirstB = First.GetUuid(First.CreateEntity());
+    const core::Uuid FirstA = First.GetUuid(First.Spawn());
+    const core::Uuid FirstB = First.GetUuid(First.Spawn());
     CHECK(First.GetUuidCounter() == 2u);
 
     // Namespace 0 is the plain seeded sequence: same seed, same Uuids (replays rely on this).
     CHECK(FirstA == core::Uuid::FromSeed(Seed, 1u));
-    CHECK(Second.GetUuid(Second.CreateEntity()) == FirstA);
+    CHECK(Second.GetUuid(Second.Spawn()) == FirstA);
 
     // A client's own spawns (namespace = peer number) never collide with the server's sequence.
     world::World Client(Seed);
     Client.SetUuidNamespace(2u);
-    const core::Uuid ClientA = Client.GetUuid(Client.CreateEntity());
+    const core::Uuid ClientA = Client.GetUuid(Client.Spawn());
     CHECK(ClientA != FirstA);
     CHECK(ClientA != FirstB);
 
     // Clear() starts the sequence again.
     First.Clear();
     CHECK(First.GetUuidCounter() == 0u);
-    CHECK(First.GetUuid(First.CreateEntity()) == FirstA);
+    CHECK(First.GetUuid(First.Spawn()) == FirstA);
 
     // Edit-made Uuids come from the OS: valid version 4 and different every call.
     const core::Uuid RandomA = core::Uuid::NewRandom();
@@ -1134,8 +1132,8 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     gameplay::CameraRigSystem::RegisterComponents(TestWorld);
 
     const core::Uuid PlayerId = core::Uuid::FromSeed(77u, 1u);
-    const world::EntityId Player = TestWorld.CreateEntityWithUuid("Player", PlayerId);
-    const world::EntityId Camera = TestWorld.CreateEntity("Camera");
+    const world::EntityId Player = TestWorld.SpawnWithUuid("Player", PlayerId);
+    const world::EntityId Camera = TestWorld.Spawn("Camera");
 
     world::EntityRef Ref = TestWorld.MakeRef(Player);
     CHECK(Ref.Id == PlayerId);
@@ -1144,11 +1142,11 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK_FALSE(TestWorld.Resolve(world::EntityRef{}).IsValid());
 
     // The linked entity goes away: the cache must not hand out the dead handle.
-    REQUIRE(TestWorld.DestroyEntity(Player));
+    REQUIRE(TestWorld.Despawn(Player));
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
     // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
-    const world::EntityId Reloaded = TestWorld.CreateEntityWithUuid("Player", PlayerId);
+    const world::EntityId Reloaded = TestWorld.SpawnWithUuid("Player", PlayerId);
     CHECK(TestWorld.Resolve(Ref) == Reloaded);
     CHECK(Ref.Entity == Reloaded);
 

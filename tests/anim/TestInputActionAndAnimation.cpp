@@ -320,7 +320,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
-    const world::EntityId Player = World.CreateEntity("Mannequin");
+    const world::EntityId Player = World.Spawn("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
     SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
@@ -488,7 +488,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
-    const world::EntityId Npc = World.CreateEntity("RetainedNpc");
+    const world::EntityId Npc = World.Spawn("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
     NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
@@ -501,7 +501,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     CHECK(Assets.CollectUnreferenced() == 0u);
     REQUIRE_FALSE(AnimationSystem.FindSkinningPalette(Npc).empty());
 
-    REQUIRE(World.DestroyEntity(Npc));
+    REQUIRE(World.Despawn(Npc));
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 

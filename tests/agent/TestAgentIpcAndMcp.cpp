@@ -997,7 +997,7 @@ TEST_CASE("Agent scene.save writes authored changes, never simulated state", "[a
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") != nullptr);
 
     // An entity created outside the change set (e.g. by a game system) is never saved by accident.
-    const plana::world::EntityId Unrecorded = LiveWorld.CreateEntity("SpawnedByGame");
+    const plana::world::EntityId Unrecorded = LiveWorld.Spawn("SpawnedByGame");
     (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
     (void)Invoke(
         "entity.patch",
@@ -1621,7 +1621,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         // Destroying a parent takes its child along, and undo brings both back with the link intact.
-        const plana::world::EntityId PostChild = LiveWorld.CreateEntity("PostLamp");
+        const plana::world::EntityId PostChild = LiveWorld.Spawn("PostLamp");
         LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild).ParentUuid =
             LiveWorld.GetUuid(RestoredPost);
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);

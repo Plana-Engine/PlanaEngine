@@ -102,12 +102,12 @@ struct Stage {
     (void)Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, MakeStageClip());
     world::World& World = Engine.GetWorld();
     Stage Out{};
-    Out.Camera = World.CreateEntity("TimelineCamera");
+    Out.Camera = World.Spawn("TimelineCamera");
     World.AddOrReplace<world::TransformComponent>(Out.Camera);
     World.AddOrReplace<world::CameraComponent>(Out.Camera);
-    Out.Sun = World.CreateEntity("TimelineSun");
+    Out.Sun = World.Spawn("TimelineSun");
     World.AddOrReplace<world::DirectionalLightComponent>(Out.Sun);
-    Out.Timeline = World.CreateEntity("Timeline");
+    Out.Timeline = World.Spawn("Timeline");
     auto& Timeline = World.AddOrReplace<world::TimelineComponent>(Out.Timeline);
     Timeline.ClipPath = ClipPath;
     Timeline.Camera = World.MakeRef(Out.Camera);
@@ -418,7 +418,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
     world::World& World = Engine.GetWorld();
-    const world::EntityId Dancer = World.CreateEntity("Dancer");
+    const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
     auto& Authored = World.AddOrReplace<anim::AnimatorComponent>(Dancer);
@@ -488,7 +488,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     (void)Assets.RegisterMemoryAnimation("engine://test_timeline/dance", Dance);
 
     world::World& World = Engine.GetWorld();
-    const world::EntityId Dancer = World.CreateEntity("Dancer");
+    const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Dancer).Mode = anim::AnimationPlaybackMode::SingleClip;

@@ -196,7 +196,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
                                plana::physics::ColliderShapeKind Shape,
                                std::string_view MeshAssetPath
                            ) {
-        const plana::world::EntityId Entity = SimWorld.CreateEntity(Name);
+        const plana::world::EntityId Entity = SimWorld.Spawn(Name);
         auto& Transform = SimWorld.AddOrReplace<plana::world::TransformComponent>(Entity);
         Transform.Position = Position;
         Transform.Scale = Scale;
