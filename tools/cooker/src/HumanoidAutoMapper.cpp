@@ -8,6 +8,7 @@
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/JsonRead.h"
+#include "plana/core/Log.h"
 
 namespace plana::cooker {
 
@@ -645,10 +646,12 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                 std::istreambuf_iterator<char>()
             );
             asset::HumanoidAvatarData OverrideAvatar{};
-            if (asset::ParseHumanoidAvatarFromJson(SidecarText, OverrideAvatar, &UnifiedSkeleton)) {
+            std::string SidecarError;
+            if (asset::ParseHumanoidAvatarFromJson(SidecarText, OverrideAvatar, SidecarError, &UnifiedSkeleton)) {
                 OverrideAvatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
                 return OverrideAvatar;
             }
+            PLANA_LOG_WARN(Cooker, "Sidecar avatar '{}' ignored: {}", OptionalSidecarAvatarJson.string(), SidecarError);
         }
     }
 
