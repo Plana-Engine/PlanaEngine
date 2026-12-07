@@ -76,6 +76,7 @@ add_executable(plana_tests
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp
+    cooker/TestCookSidecar.cpp
     cooker/TestCooker.cpp
     cooker/TestHumanoidAndVrmCooker.cpp
     cooker/TestMmdRig.cpp
