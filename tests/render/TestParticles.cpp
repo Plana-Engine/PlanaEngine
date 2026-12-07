@@ -1466,8 +1466,7 @@ namespace {
             {"visible", true},
             {"wireframe_debug", false}}},
           {"Transform",
-           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
-            {"position", {Position.x, Position.y, Position.z}},
+           {{"position", {Position.x, Position.y, Position.z}},
             {"rotation", {1.0, 0.0, 0.0, 0.0}},
             {"scale", {Scale.x, Scale.y, Scale.z}}}}}},
     };
@@ -1488,10 +1487,7 @@ namespace {
             {"near_plane", 0.1},
             {"primary", true}}},
           {"Transform",
-           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
-            {"position", {0.4, 2.2, 5.5}},
-            {"rotation", {0.0, 0.0, 0.9830, -0.1836}},
-            {"scale", {1.0, 1.0, 1.0}}}}}},
+           {{"position", {0.4, 2.2, 5.5}}, {"rotation", {0.0, 0.0, 0.9830, -0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     Entities.push_back({
         {"name", "DuskSky"},
@@ -1525,8 +1521,7 @@ namespace {
         {"components",
          {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
           {"Transform",
-           {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},
-            {"position", {0.3, 1.6, 0.0}},
+           {{"position", {0.3, 1.6, 0.0}},
             {"rotation", {0.7071068, -0.7071068, 0.0, 0.0}},
             {"scale", {1.0, 1.0, 1.0}}}}}},
     });

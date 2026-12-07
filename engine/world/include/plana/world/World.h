@@ -24,6 +24,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
 
 namespace plana::world {
@@ -215,7 +216,7 @@ public:
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
-    // Destroys Entity and every descendant (each entity whose TransformComponent::ParentUuid chain leads to it), like
+    // Destroys Entity and every descendant (each entity whose ChildOf chain leads to it), like
     // Bevy's recursive despawn, so no child is left with a missing parent. Returns false when Entity is not alive.
     [[nodiscard]] bool Despawn(EntityId Entity);
     // Entity followed by its descendants (children, then grandchildren, ...; ascending EntityId within each level).
@@ -508,6 +509,29 @@ public:
     // for a whole tick) and returns them per type, sorted by name. Requests sent this tick stay for the next one.
     [[nodiscard]] std::vector<UntakenRequests> EndRequestTick();
 
+    // --- Messages ---
+    // Things that happened this fixed tick, for any number of later systems (plana/world/Message.h). The writing
+    // system declares the type in Writes, readers in Reads; the scheduler runs readers after writers.
+    template <NamedMessage MessageType>
+    void WriteMessage(MessageType Message) {
+        RecordNamedAccess(MessageType::MessageName);
+        GetMessageQueue<MessageType>().Messages.push_back(std::move(Message));
+    }
+
+    // Messages of this type written so far this tick, in the order written.
+    template <NamedMessage MessageType>
+    [[nodiscard]] std::span<const MessageType> ReadMessages() const {
+        RecordNamedAccess(MessageType::MessageName);
+        const auto Found = MessageQueues.find(std::type_index(typeid(MessageType)));
+        if (Found == MessageQueues.end()) {
+            return {};
+        }
+        return static_cast<const MessageQueue<MessageType>&>(*Found->second).Messages;
+    }
+
+    // Starts a fixed tick: drops every message of the previous tick.
+    void ClearMessages() noexcept;
+
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
     }
@@ -575,11 +599,11 @@ public:
     void SyncTransforms();
     // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
-    // True when Entity (invalid = a new entity) may take ParentUuid as its parent: the parent is alive, the chain has
-    // no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
+    // True when Entity (invalid = a new entity) may take ParentUuid (a ChildOf parent) as its parent: the parent is
+    // alive, the chain has no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
     [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
-    // have a parent_uuid.
+    // have a ChildOf parent.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
     // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
     // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
@@ -706,6 +730,11 @@ private:
             AccessRecorder->RecordType(&ComponentType::DescribeType());
         }
     }
+    void RecordNamedAccess(std::string_view Name) const {
+        if (AccessRecorder != nullptr) {
+            AccessRecorder->RecordName(Name);
+        }
+    }
     template <ReflectableComponent ComponentType>
     void RecordTypedWrite() const {
         if (AccessRecorder != nullptr) {
@@ -797,6 +826,28 @@ private:
     // See SendRequest.
     std::unordered_map<std::type_index, std::unique_ptr<IRequestQueue>> RequestQueues;
     std::unordered_map<std::string, IRequestQueue*> RequestQueuesByName;
+
+    struct IMessageQueue {
+        virtual ~IMessageQueue() = default;
+        virtual void Clear() noexcept = 0;
+    };
+    template <typename MessageType>
+    struct MessageQueue final : IMessageQueue {
+        std::vector<MessageType> Messages;
+        void Clear() noexcept override {
+            Messages.clear();
+        }
+    };
+    template <typename MessageType>
+    MessageQueue<MessageType>& GetMessageQueue() {
+        std::unique_ptr<IMessageQueue>& Queue = MessageQueues[std::type_index(typeid(MessageType))];
+        if (Queue == nullptr) {
+            Queue = std::make_unique<MessageQueue<MessageType>>();
+        }
+        return static_cast<MessageQueue<MessageType>&>(*Queue);
+    }
+    // See WriteMessage.
+    std::unordered_map<std::type_index, std::unique_ptr<IMessageQueue>> MessageQueues;
 
     struct LifecycleHookEntry {
         LifecycleHookId Id = 0;

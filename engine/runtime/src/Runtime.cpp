@@ -911,7 +911,9 @@ bool Runtime::StepFrame() {
         RecordTickInput(TickInput, EffectiveSimDeltaSec);
         TickGameTimeSec += EffectiveSimDeltaSec;
 
-        // The tick's input and time reach every engine and game system as World resources (plana/world/Time.h).
+        // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
+        // resources (plana/world/Time.h).
+        Self->ActiveWorld.ClearMessages();
         Self->ActiveWorld.SetResource(std::move(TickInput));
         Self->ActiveWorld.SetResource(
             world::FixedTime{

@@ -196,21 +196,21 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     // Parents: a root-only component (physics body, socket, camera rig...) cannot have one, and a chain must end
     // within World::MaxTransformParentDepth without a cycle. A parent nobody has only warns (below).
     std::string HierarchyError;
-    Staging.EachDeterministic<TransformComponent>([&](EntityId Entity, const TransformComponent& Transform) {
-        if (!HierarchyError.empty() || !Transform.ParentUuid.IsValid()) {
+    Staging.EachDeterministic<ChildOfComponent>([&](EntityId Entity, const ChildOfComponent& ChildOf) {
+        if (!HierarchyError.empty() || !ChildOf.Parent.IsSet()) {
             return;
         }
         if (const std::string RootOnly = Staging.FindRootOnlyComponent(Entity); !RootOnly.empty()) {
             HierarchyError = std::format(
-                "entity {} has parent_uuid but its {} component only works on an entity without a parent",
+                "entity {} has ChildOf but its {} component only works on an entity without a parent",
                 Staging.GetUuid(Entity).ToString(),
                 RootOnly
             );
             return;
         }
         std::string ParentError;
-        if (Staging.FindEntityByUuid(Transform.ParentUuid).IsValid() &&
-            !Staging.ValidateParent(Entity, Transform.ParentUuid, ParentError)) {
+        if (Staging.FindEntityByUuid(ChildOf.Parent.Id).IsValid() &&
+            !Staging.ValidateParent(Entity, ChildOf.Parent.Id, ParentError)) {
             HierarchyError = std::format("entity {}: {}", Staging.GetUuid(Entity).ToString(), ParentError);
         }
     });
@@ -241,19 +241,17 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable);
     }
-    // A parent_uuid nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
-    TargetWorld.EachDeterministic<TransformComponent>(
-        [&TargetWorld](EntityId Entity, const TransformComponent& Transform) {
-            if (Transform.ParentUuid.IsValid() && !TargetWorld.FindEntityByUuid(Transform.ParentUuid).IsValid()) {
-                PLANA_LOG_WARN(
-                    World,
-                    "Entity {} has parent_uuid {} but no entity has that Uuid; it is not parented",
-                    TargetWorld.GetUuid(Entity).ToString(),
-                    Transform.ParentUuid.ToString()
-                );
-            }
+    // A ChildOf parent nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
+    TargetWorld.EachDeterministic<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
+        if (ChildOf.Parent.IsSet() && !TargetWorld.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
+            PLANA_LOG_WARN(
+                World,
+                "Entity {} has ChildOf parent {} but no entity has that Uuid; it is not parented",
+                TargetWorld.GetUuid(Entity).ToString(),
+                ChildOf.Parent.Id.ToString()
+            );
         }
-    );
+    });
     TargetWorld.SyncTransforms();
     return true;
 }

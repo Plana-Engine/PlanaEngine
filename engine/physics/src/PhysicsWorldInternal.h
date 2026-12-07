@@ -256,7 +256,7 @@ struct TrackedBodyRecord {
 class WorldContactListener final : public JPH::ContactListener {
 public:
     void ClearPending();
-    [[nodiscard]] std::vector<CollisionContactEvent> DrainSortedEvents();
+    [[nodiscard]] std::vector<CollisionMessage> DrainSortedEvents();
 
     void OnContactAdded(
         const JPH::Body& Body1,
@@ -267,7 +267,7 @@ public:
 
 private:
     std::mutex Mutex;
-    std::vector<CollisionContactEvent> Pending;
+    std::vector<CollisionMessage> Pending;
 };
 
 class CharacterPushContactListener final : public JPH::CharacterContactListener {
@@ -355,7 +355,7 @@ struct JoltSimulationState {
     std::unordered_map<u64, TrackedBodyRecord> BodiesByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
-    std::vector<CollisionContactEvent> LastContacts;
+    std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
     f64 LastFixedDeltaSec = 1.0 / 60.0;

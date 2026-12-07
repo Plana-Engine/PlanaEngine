@@ -129,7 +129,6 @@ struct AnimationSystem::ImplState {
     // Motion matching databases by skeleton, avatar, graph profile and graph revision (rebuildable cache).
     std::unordered_map<std::string, std::shared_ptr<const MotionDatabase>> MotionDatabases;
     std::vector<u64> RequiredPoseEntities;
-    std::vector<AnimationNotifyEvent> NotifyQueue;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
@@ -706,7 +705,6 @@ void AnimationSystem::ResetCaches() {
         Impl->MotionDatabases.clear();
         Impl->WorkItems.clear();
         Impl->RequiredPoseEntities.clear();
-        Impl->NotifyQueue.clear();
         Impl->LastEvaluatedEntities = 0;
         Impl->LastThrottledEntities = 0;
         Impl->LastEvaluatedJoints = 0;
@@ -1019,23 +1017,15 @@ void AnimationSystem::PrepareStage(
 
 // After the per-entity finish stage (Evaluated: it ran this tick): notifies, bone sockets and the step statistics.
 void AnimationSystem::FinishStage(world::World& TargetWorld, asset::AssetManager& Assets, bool Evaluated) {
-    constexpr usize MaxQueuedNotifies = 2048u;
     u32 TotalJoints = 0;
     for (const EvaluationWorkItem& Item : Impl->WorkItems) {
         if (Item.Gone || !Evaluated) {
             continue;
         }
         TotalJoints += static_cast<u32>(Item.State->SkinningMatrices.size());
-        for (const AnimationNotifyEvent& Event : Item.State->LocalNotifies) {
-            Impl->NotifyQueue.push_back(Event);
+        for (const AnimationNotifyMessage& Notify : Item.State->LocalNotifies) {
+            TargetWorld.WriteMessage(Notify);
         }
-    }
-    if (Impl->NotifyQueue.size() > MaxQueuedNotifies) {
-        const usize Overflow = Impl->NotifyQueue.size() - MaxQueuedNotifies;
-        Impl->NotifyQueue.erase(
-            Impl->NotifyQueue.begin(),
-            Impl->NotifyQueue.begin() + static_cast<std::ptrdiff_t>(Overflow)
-        );
     }
 
     // Sync Bone Socket attachments (SocketAttachmentComponent -> TransformComponent) in EntityId
@@ -1327,14 +1317,6 @@ RootMotionDelta AnimationSystem::ConsumeRootMotionDelta(world::World& TargetWorl
     return Copy;
 }
 
-void AnimationSystem::DrainNotifyEvents(std::vector<AnimationNotifyEvent>& OutEvents) {
-    OutEvents.clear();
-    if (!Impl) {
-        return;
-    }
-    OutEvents.swap(Impl->NotifyQueue);
-}
-
 nlohmann::json AnimationSystem::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::anim::AnimationSystem"},
@@ -1344,7 +1326,6 @@ nlohmann::json AnimationSystem::Inspect() const {
         {"last_evaluated_entities", Impl ? Impl->LastEvaluatedEntities : 0u},
         {"last_throttled_entities", Impl ? Impl->LastThrottledEntities : 0u},
         {"last_evaluated_joints", Impl ? Impl->LastEvaluatedJoints : 0u},
-        {"pending_notifies", Impl ? Impl->NotifyQueue.size() : 0ULL},
         {"last_step_ms", Impl ? Impl->LastStepDurationMs : 0.0},
         {"spring_bones",
          {

@@ -154,9 +154,6 @@ public:
         world::EntityId Entity
     ) noexcept;
 
-    // Drains deterministically ordered animation notify events (e.g. FootstepLeft/Right).
-    void DrainNotifyEvents(std::vector<AnimationNotifyEvent>& OutEvents);
-
     [[nodiscard]] nlohmann::json Inspect() const;
     [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
