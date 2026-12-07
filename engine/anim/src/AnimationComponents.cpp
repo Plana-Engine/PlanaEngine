@@ -87,7 +87,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "AnimationGraphProfile",
                 &AnimatorComponent::AnimationGraphProfile,
                 core::FieldFlags::Default,
-                "AnimationGraph profile key in humanoid_locomotion.animgraph.json"
+                "AnimationGraph profile key in animation_graph.json"
             )
             .Field(
                 "ClipAssetPath",

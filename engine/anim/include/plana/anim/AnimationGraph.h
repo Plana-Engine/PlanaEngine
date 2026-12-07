@@ -127,7 +127,7 @@ struct AnimationGraphProfile {
     TurnAroundDescription TurnAround;
 };
 
-// Declarative Live-Tuned Animation Graph store (.animgraph.json) supporting hot-reload & Agent RPC.
+// Declarative Live-Tuned Animation Graph store (tuning domain "animation_graph") supporting hot-reload & Agent RPC.
 class AnimationGraphStore {
 public:
     AnimationGraphStore();

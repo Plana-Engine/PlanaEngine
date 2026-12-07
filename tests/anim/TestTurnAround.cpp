@@ -85,8 +85,7 @@ struct MannequinDriver {
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         {
             std::string GraphError;
-            REQUIRE(Animation.GetGraphStore()
-                        .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+            REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
         }
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);

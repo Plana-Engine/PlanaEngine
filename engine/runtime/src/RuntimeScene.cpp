@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
@@ -189,7 +190,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->Tuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
 
@@ -207,7 +208,7 @@ bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
 }
 
 bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->Tuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
     const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
@@ -280,11 +281,13 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
-    // Particle effect files load on first use; watch each one once it has been read.
-    for (const std::string& EffectPath : Self->Particles.GetEffects().TakeNewlyReadPaths()) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(EffectPath);
+    // Particle effect and prefab files load on first use; watch each one once it has been read.
+    std::vector<std::string> FirstReadPaths = Self->Particles.GetEffects().TakeNewlyReadPaths();
+    std::ranges::move(Self->ActiveWorld.GetPrefabs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
+    for (const std::string& FirstReadPath : FirstReadPaths) {
+        const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
         if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(EffectPath, Physical);
+            (void)Self->Watcher.WatchFile(FirstReadPath, Physical);
         }
     }
 
@@ -319,7 +322,7 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (Self->Tuning.LoadFromJson(Parsed, Error)) {
+            if (Self->EngineTuning.LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
@@ -339,6 +342,15 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
+            }
+        } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
+            if (Self->ActiveWorld.GetPrefabs()
+                    .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed, Error)) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded prefab '{}' into its instances", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Error);
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);

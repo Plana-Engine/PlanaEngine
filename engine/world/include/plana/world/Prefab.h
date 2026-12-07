@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -194,10 +195,31 @@ public:
     // Drops cached templates (prefab files changed).
     void Clear() noexcept {
         Templates.clear();
+        NewlyReadPaths.clear();
+    }
+
+    // Hot reload (PrefabHotReload.cpp): checks RootJson as the new version of Path, then brings every live instance in
+    // Target up to it. Only what the file changed is written: changed fields (a field the file dropped returns to its
+    // default), added or dropped components, added or dropped entities. Runtime state the file does not name and each
+    // root's placement and name stay; entities gameplay removed stay removed. A file that fails the checks changes
+    // nothing and the old version stays cached.
+    [[nodiscard]] bool Reload(
+        World& Target,
+        const PrefabPath& Path,
+        const nlohmann::json& RootJson,
+        std::string& OutError
+    );
+    [[nodiscard]] bool Contains(std::string_view Path) const {
+        return Templates.contains(Path);
+    }
+    // Paths read since the last call, for the file watcher.
+    [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths() {
+        return std::exchange(NewlyReadPaths, {});
     }
 
 private:
     std::map<std::string, std::shared_ptr<const PrefabTemplate>, std::less<>> Templates;
+    std::vector<std::string> NewlyReadPaths;
     const platform::VirtualFileSystem* Files = nullptr;
 };
 

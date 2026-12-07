@@ -18,8 +18,8 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 // Capture metadata (ARCHITECTURE 3.6): every capture PNG carries the info an agent needs to put the same view back
@@ -216,7 +216,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Position.X == 3.0);
         CHECK(Position.Y == 2.0);
         CHECK(Position.Z == 1.0);
-        const world::EngineTuningParams& Tuning = Fixture.Engine.GetTuning().GetEngineParams();
+        const world::EngineTuningParams& Tuning = Fixture.Engine.GetEngineTuning().GetEngineParams();
         CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
         CHECK(Tuning.VisualizationMode == world::TuningVisualizationMode::WorldNormal);
         // A restored view is live state: scene.save must not pick it up.

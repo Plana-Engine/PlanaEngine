@@ -13,7 +13,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // The night stage (stage_timeline, scripts/generate_stage_timeline_scene.py) with 100+ local lights, spot
@@ -42,7 +42,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     if (!Engine.Initialize(MakeConfig(320, 240))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage showcase test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     // Render extraction only runs with graphics, so the headless access-check test cannot cover it.

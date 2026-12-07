@@ -10,7 +10,7 @@ namespace plana::platform {
 
 // Physical keyboard, mouse and gamepad buttons. The only kind of button input there is: every game meaning
 // (jump, sprint, move) comes from binding KeyCodes to named actions, axes and the move vector in InputActionMap
-// (content/config/input_bindings.json).
+// (content/config/input_actions.json).
 enum class KeyCode : u8 {
     KeyA = 0,
     KeyB = 1,
@@ -169,6 +169,9 @@ struct InputFrame {
     std::array<u64, KeyBitWordCount> KeysReleasedMask{};
 
     bool QuitRequested = false;
+    // Queued by Platform::InjectInput (AI agent, tests, scripted input) instead of read from the OS. Injected input
+    // always reaches the game: DevTools viewport focus only gates what the person types and clicks.
+    bool Injected = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         return HasKeyBit(KeysDownMask, Key);

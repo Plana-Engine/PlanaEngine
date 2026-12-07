@@ -44,7 +44,7 @@ bool Runtime::ComputeCameraFocusTargetDistance(
             const core::Vec3 HeadOffset = core::Vec3{EntityMatrix * ModelMatrices[static_cast<usize>(HeadJoint)][3]};
             const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
             const f32 FaceLift =
-                Self->ToonLook.GetProfile({}).Shading.FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
+                Self->ToonTuning.GetProfile({}).Shading.FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
             const core::Vec3 Offset = HeadOffset + Up * FaceLift;
             FocusPoint.X += static_cast<f64>(Offset.x);
             FocusPoint.Y += static_cast<f64>(Offset.y);
@@ -86,7 +86,7 @@ void Runtime::UpdateCameraFocus(f32 DeltaSec) {
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
     // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
-    // data-driven "FreeCamera" input context (content/config/input_bindings.json, Hot Reload).
+    // data-driven "FreeCamera" input context (content/config/input_actions.json, Hot Reload).
     const bool RightMouseHeld = Self->InputActions.IsContextActionDown("FreeCamera", "look", Input);
     const core::Vec2 MoveVector = Self->InputActions.EvaluateContextMoveVector("FreeCamera", Input);
     const bool AscendHeld = RightMouseHeld && Self->InputActions.IsContextActionDown("FreeCamera", "fly_up", Input);
@@ -97,7 +97,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    const world::EngineTuningParams& Params = Self->Tuning.GetEngineParams();
+    const world::EngineTuningParams& Params = Self->EngineTuning.GetEngineParams();
     f32 Speed = Params.CameraMoveSpeed;
     if (Self->InputActions.IsContextActionDown("FreeCamera", "sprint", Input)) {
         Speed *= Params.CameraSprintMultiplier;

@@ -1,4 +1,4 @@
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 #include <array>
 #include <format>
@@ -225,16 +225,16 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
     return Descriptor;
 }
 
-TuningStore::TuningStore() = default;
+EngineTuningStore::EngineTuningStore() = default;
 
-nlohmann::json TuningStore::ToJson() const {
+nlohmann::json EngineTuningStore::ToJson() const {
     return nlohmann::json{
         {"schema_version", 1},
         {"engine", EngineTuningParams::DescribeType().SerializeToJson(&EngineParams)},
     };
 }
 
-bool TuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
+bool EngineTuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
     core::JsonObjectReader Reader(RootJson, "engine tuning");
     i64 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);
@@ -258,7 +258,7 @@ bool TuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string& OutE
     return true;
 }
 
-bool TuningStore::PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError) {
+bool EngineTuningStore::PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError) {
     if (!FieldPatch.is_object()) {
         OutError = "engine tuning patch must be a JSON object of fields";
         return false;
@@ -273,7 +273,7 @@ bool TuningStore::PatchFromJson(const nlohmann::json& FieldPatch, std::string& O
     return true;
 }
 
-bool TuningStore::LoadFromFile(
+bool EngineTuningStore::LoadFromFile(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
@@ -291,7 +291,7 @@ bool TuningStore::LoadFromFile(
     return LoadFromJson(Parsed, OutError);
 }
 
-bool TuningStore::SaveToFile(
+bool EngineTuningStore::SaveToFile(
     platform::VirtualFileSystem& Vfs,
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError
@@ -304,9 +304,9 @@ bool TuningStore::SaveToFile(
     return true;
 }
 
-nlohmann::json TuningStore::Inspect() const {
+nlohmann::json EngineTuningStore::Inspect() const {
     return nlohmann::json{
-        {"subsystem", "plana::world::TuningStore"},
+        {"subsystem", "plana::world::EngineTuningStore"},
         {"revision", Revision},
         {"engine", EngineTuningParams::DescribeType().SerializeToJson(&EngineParams)},
     };

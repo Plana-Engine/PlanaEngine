@@ -29,11 +29,11 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -52,7 +52,7 @@ struct Runtime::Impl {
     platform::FileWatcher ShaderWatcher;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    world::TuningStore Tuning;
+    world::EngineTuningStore EngineTuning;
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
@@ -66,9 +66,9 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    ToonLookStore ToonLook;
-    PostProcessLookStore PostProcessLook;
-    EnvironmentLookStore EnvironmentLook;
+    ToonTuningStore ToonTuning;
+    PostProcessTuningStore PostProcessTuning;
+    EnvironmentTuningStore EnvironmentTuning;
     RenderLookLutCache LookLutCache;
     // Live material look overrides (RuntimeMaterials.cpp), shared read-only with each RenderScene; replaced, never
     // mutated in place, so a scene already handed to the renderer keeps its snapshot.

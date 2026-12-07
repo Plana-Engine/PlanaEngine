@@ -49,8 +49,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     CHECK(AllTuning["result"].contains("ragdoll"));
     CHECK(AllTuning["result"].contains("character"));
     CHECK(AllTuning["result"].contains("camera"));
-    CHECK(AllTuning["result"].contains("surfaces"));
-    CHECK(AllTuning["result"].contains("input"));
+    CHECK(AllTuning["result"].contains("surface_materials"));
+    CHECK(AllTuning["result"].contains("input_actions"));
 
     const nlohmann::json BadCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -80,7 +80,11 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
                  {"patch", {{"profiles", {{"default", nlohmann::json::object()}}}}}
              },
              nlohmann::json{{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 47.0f}}}, {"profile", "tank"}},
-             nlohmann::json{{"domain", "surfaces"}, {"patch", nlohmann::json::object()}, {"profile", "default"}},
+             nlohmann::json{
+                 {"domain", "surface_materials"},
+                 {"patch", nlohmann::json::object()},
+                 {"profile", "default"}
+             },
          }) {
         const nlohmann::json Refused = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -93,8 +97,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     }
     // Domains without profiles take their fields the same way.
     for (const nlohmann::json& AcceptedParams : {
-             nlohmann::json{{"domain", "surfaces"}, {"patch", {{"Ice", {{"friction", 0.05f}}}}}},
-             nlohmann::json{{"domain", "input"}, {"patch", {{"default_context", "Default"}}}},
+             nlohmann::json{{"domain", "surface_materials"}, {"patch", {{"Ice", {{"friction", 0.05f}}}}}},
+             nlohmann::json{{"domain", "input_actions"}, {"patch", {{"default_context", "Default"}}}},
          }) {
         const nlohmann::json Accepted = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},

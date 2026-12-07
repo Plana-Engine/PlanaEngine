@@ -404,6 +404,7 @@ std::shared_ptr<const PrefabTemplate> PrefabLibrary::Get(
     }
     std::shared_ptr<const PrefabTemplate> Shared = std::move(Loaded);
     Templates.emplace(Path.GetPath(), Shared);
+    NewlyReadPaths.push_back(Path.GetPath());
     return Shared;
 }
 

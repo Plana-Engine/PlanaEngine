@@ -21,7 +21,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace {
 
@@ -92,13 +92,13 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
-    // Pausing simulation via Runtime must not overwrite TuningStore SimulationSpeedScale
-    Engine.GetTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
+    // Pausing simulation via Runtime must not overwrite EngineTuningStore SimulationSpeedScale
+    Engine.GetEngineTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
         Params.SimulationSpeedScale = 1.25;
     });
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
-    REQUIRE(Engine.GetTuning().GetEngineParams().SimulationSpeedScale == 1.25);
+    REQUIRE(Engine.GetEngineTuning().GetEngineParams().SimulationSpeedScale == 1.25);
     Engine.SetSimulationPaused(false);
 
     // Verify >65,535 overlay vertices & negative scissor offsets render cleanly without wraparound
@@ -196,7 +196,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N"}) {
+    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Escape"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -205,7 +205,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         REQUIRE(HasRow("View", Keys));
     }
     REQUIRE(HasRow("Window", "PrintScreen"));
-    // Game input comes from the live bindings (content/config/input_bindings.json).
+    // Game input comes from the live bindings (content/config/input_actions.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
@@ -236,6 +236,40 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
+
+    Session.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE("plana::devtools viewport focus: game input only after a viewport click, Esc takes it back", "[devtools]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-viewport-focus-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 960;
+    Config.Window.Height = 540;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools viewport focus test");
+    }
+
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    // DevTools opens with the input in DevTools, like an editor before the first click on the game view.
+    REQUIRE_FALSE(Session.IsViewportFocused());
+
+    Session.FocusViewport();
+    REQUIRE(Engine.StepFrames(1) == 1);
+    REQUIRE(Session.IsViewportFocused());
+
+    Session.InjectReleaseViewportFocusKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE_FALSE(Session.IsViewportFocused());
 
     Session.Shutdown();
     Engine.Shutdown();

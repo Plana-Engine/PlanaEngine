@@ -107,7 +107,7 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
-              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|generate_ual_|generate_mpfb2_|generate_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(animation_graph|spring_bone|ragdoll|character)\.json|^scripts/(author_|retarget_|generate_ual_|generate_mpfb2_|generate_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
@@ -224,7 +224,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-win-${{ steps.runner-image.outputs.version }}-
             vcpkg-win-
@@ -384,7 +384,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
@@ -617,7 +617,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-linux-${{ steps.runner-image.outputs.version }}-
             vcpkg-linux-

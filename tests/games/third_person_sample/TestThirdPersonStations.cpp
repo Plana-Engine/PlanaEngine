@@ -15,7 +15,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace {
 
@@ -27,7 +27,7 @@ constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.45, 0.6};
 constexpr f64 LedgeFirstXM = 23.0;
 constexpr f64 LedgeSpacingM = 2.0;
 constexpr f64 LedgeStartZM = 6.0;
-// Highest ledge walked onto: max_step_height_m (0.42 in content/config/character_tuning.json) plus the edge the
+// Highest ledge walked onto: max_step_height_m (0.42 in content/config/character.json) plus the edge the
 // capsule's round bottom rides up after the step.
 constexpr f64 WalkableLedgeM = 0.5;
 
@@ -245,7 +245,7 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping movement station capture");
         return;
     }
-    Session.Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Session.Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     Session.Step(10);

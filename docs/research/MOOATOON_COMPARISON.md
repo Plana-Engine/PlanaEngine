@@ -98,7 +98,7 @@
 
 ## 3. Plana 현재 Toon 셰이딩과 비교
 
-Plana는 **클러스터드 포워드** 경로(`PbrLit.slang`의 Uber-Shader, `ShadingModel == 2` → `ToonShading.slang`)이며 GBuffer가 없다. 깊이/스텐실 프리패스가 림·앞머리 그림자·눈썹 투과에 쓰인다. 룩은 `character_toon.toon.json` 프로필(`default`/`backlight`/`closeup`)로 핫 리로드된다.
+Plana는 **클러스터드 포워드** 경로(`PbrLit.slang`의 Uber-Shader, `ShadingModel == 2` → `ToonShading.slang`)이며 GBuffer가 없다. 깊이/스텐실 프리패스가 림·앞머리 그림자·눈썹 투과에 쓰인다. 룩은 `toon.json` 프로필(`default`/`backlight`/`closeup`)로 핫 리로드된다.
 
 | 기능 | MooaToon | Plana (`main` 40051bc) | 평가 |
 | --- | --- | --- | --- |
@@ -142,7 +142,7 @@ Plana는 **클러스터드 포워드** 경로(`PbrLit.slang`의 Uber-Shader, `Sh
 9. **캐릭터 셀프 섀도 제어(래스터 방식)**: RT 없이 셰도 맵에 캐스터 파츠 ID를 함께 기록(예: 캐릭터 전용 셰도 맵 R16 + ID)하고 수신 측 ID와 비교해 "자기 파츠 그림자 무시"를 구현. 우선은 MooaToon의 대체안처럼 Toon 수신 전용 광원 공간 바이어스(m 단위)로 시작할 수 있다.
 10. **베이크 탄젠트 헤어 하이라이트**: 쿠커가 UV 채널의 커스텀 탄젠트를 읽어 `Strand` 대신 사용(없으면 현행 월드 업 폴백). 탄젠트 전사는 MMD 변환용 Blender 헤드리스 스크립트에 단계로 추가.
 11. **Post-Ramp 그림자 옵션**: M18 시간대·대기 단계에서 구름 그림자가 들어올 때 캐릭터와 배경의 그림자 일관성을 위해 필요.
-12. **룩뎁 규약 문서화**: "키 광원 세기 π·흰색, 이진 Ramp 기본, Shade Color 우선 vs IBL 우선" 같은 캐릭터 룩뎁 절차를 `character_toon.toon.json` 프로필 작성 가이드로 정리. Plana는 `DirectLight = Radiance * Scale / π`라 같은 규약이 그대로 성립한다.
+12. **룩뎁 규약 문서화**: "키 광원 세기 π·흰색, 이진 Ramp 기본, Shade Color 우선 vs IBL 우선" 같은 캐릭터 룩뎁 절차를 `toon.json` 프로필 작성 가이드로 정리. Plana는 `DirectLight = Radiance * Scale / π`라 같은 규약이 그대로 성립한다.
 
 ### 도입하지 않는 것
 - GBuffer 확장, 파라미터를 PPV로 몰아내는 구조: 포워드인 Plana에는 필요 없는 제약 회피책이다.

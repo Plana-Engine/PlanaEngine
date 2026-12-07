@@ -14,7 +14,7 @@ class InputActionMap;
 }
 
 namespace plana::world {
-class TuningStore;
+class EngineTuningStore;
 }
 
 namespace plana::devtools {
@@ -24,10 +24,11 @@ namespace plana::devtools {
 struct KeyChord {
     ImGuiKey Key = ImGuiKey_None;
     bool Ctrl = false;
+    bool Shift = false;
     bool Alt = false;
 };
 
-// "Ctrl+S", "Alt+4", "F9", "Ctrl+/".
+// "Ctrl+S", "Alt+4", "F9", "Ctrl+/", "Escape".
 [[nodiscard]] std::string KeyChordLabel(KeyChord Chord);
 // True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F9 does not fire while
 // Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
@@ -41,6 +42,7 @@ enum class DevToolsCommand : u8 {
     PlaySlower,
     PlayFaster,
     NewAiChat,
+    ReleaseViewportFocus,
 };
 
 struct DevToolsShortcut {
@@ -54,7 +56,7 @@ struct DevToolsShortcut {
 // The one list of DevTools keys: DevToolsSession dispatches from it, the menus take their labels from it and the
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Ctrl chords also
 // work while a text box has focus (typing in the AI chat); the others only outside text input.
-inline constexpr std::array<DevToolsShortcut, 7> DevToolsShortcuts = {{
+inline constexpr std::array<DevToolsShortcut, 8> DevToolsShortcuts = {{
     // Not F1: the planned in-game overlay of the plain game window takes F1 (ROADMAP "플레이 모드").
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_Slash, .Ctrl = true},
@@ -72,6 +74,11 @@ inline constexpr std::array<DevToolsShortcut, 7> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .Action = "New AI chat (ends the current conversation)"},
+    // Leaves the game viewport, as in Unity's Game view. That Esc does not reach the game (DevToolsApp.cpp
+    // UpdateViewportFocus); its ui_cancel still has Backspace and the gamepad.
+    {.Command = DevToolsCommand::ReleaseViewportFocus,
+     .Chord = {.Key = ImGuiKey_Escape},
+     .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
 }};
 
 [[nodiscard]] const DevToolsShortcut& FindShortcut(DevToolsCommand Command);
@@ -79,7 +86,7 @@ inline constexpr std::array<DevToolsShortcut, 7> DevToolsShortcuts = {{
 [[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
 
 // Everything the Shortcuts window lists, in order: DevTools keys, View keys, engine window keys, then the live game
-// input bindings (every context of Inputs, so a binding edited in input_bindings.json shows after Hot Reload).
+// input bindings (every context of Inputs, so a binding edited in input_actions.json shows after Hot Reload).
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs);
 
 // The Shortcuts window (Ctrl+/, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.

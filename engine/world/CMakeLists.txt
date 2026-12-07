@@ -4,12 +4,13 @@ add_library(plana_world STATIC
     src/ParticleEffect.cpp
     src/ParticleSimulation.cpp
     src/Prefab.cpp
+    src/PrefabHotReload.cpp
     src/ProfileTuningStore.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
     src/SystemScheduler.cpp
     src/TuningDomainRegistry.cpp
-    src/TuningStore.cpp
+    src/EngineTuningStore.cpp
     src/World.cpp
 )
 add_library(plana::world ALIAS plana_world)

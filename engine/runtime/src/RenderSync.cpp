@@ -507,7 +507,7 @@ bool ResolveSkinnedPoseOwner(
 // (+Z = face forward, +X = face right) lifted to the face center. Leaves the outputs unchanged without a head.
 void ComputeFaceFrame(
     RenderExtractContext& Context,
-    const ToonLookParams& ToonParams,
+    const ToonTuningParams& ToonParams,
     world::EntityId PoseOwner,
     const world::GlobalTransformComponent* EffectiveTransform,
     bool& HasFaceFrame,
@@ -626,7 +626,7 @@ void AppendSkinnedPartMorphs(
 void AppendSkeletalMeshObjects(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
-    const ToonLookParams& ToonParams,
+    const ToonTuningParams& ToonParams,
     std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
     world::EntityId Entity,
     const world::GlobalTransformComponent& Transform,
@@ -767,7 +767,7 @@ void AppendSkeletalMeshObjects(
 void ExtractSkeletalMeshes(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
-    const ToonLookParams& ToonParams
+    const ToonTuningParams& ToonParams
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
     Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
@@ -852,7 +852,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     PLANA_PROFILE_SCOPE("Runtime::BuildWorldRenderScene");
     Self->ActiveWorld.SyncTransforms();
 
-    const world::EngineTuningParams& EngineParams = Self->Tuning.GetEngineParams();
+    const world::EngineTuningParams& EngineParams = Self->EngineTuning.GetEngineParams();
 
     render::RenderScene Scene{};
     Scene.FrameIndex = Self->Stats.FramesExecuted;
@@ -956,16 +956,16 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         }
     );
 
-    // Look profiles: Toon character shading + cinematic post-processing ("toon" / "postprocess"
+    // Look profiles: Toon character shading + cinematic post-processing ("toon" / "post_process"
     // tuning domains, zero-restart Hot Reload).
-    const ToonLookParams& ToonParams = Self->ToonLook.GetProfile(ToonProfileName);
-    Scene.Toon = ToonParams.ToRenderSettings(Self->ToonLook.GetRevision());
-    const PostProcessLookParams& PostParams = Self->PostProcessLook.GetProfile(PostProcessProfileName);
+    const ToonTuningParams& ToonParams = Self->ToonTuning.GetProfile(ToonProfileName);
+    Scene.Toon = ToonParams.ToRenderSettings(Self->ToonTuning.GetRevision());
+    const PostProcessTuningParams& PostParams = Self->PostProcessTuning.GetProfile(PostProcessProfileName);
     PostParams.ApplyTo(Scene.PostProcess);
     Self->LookLutCache
-        .Resolve(Self->Vfs, PostParams, Self->PostProcessLook.GetRevision(), Scene.PostProcess.ColorGrading);
+        .Resolve(Self->Vfs, PostParams, Self->PostProcessTuning.GetRevision(), Scene.PostProcess.ColorGrading);
     // Volumetric fog ("environment" tuning domain).
-    Self->EnvironmentLook.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
+    Self->EnvironmentTuning.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
 
     render::MotionHistoryCache& Motion = Self->MotionHistory;
     Motion.BeginExtraction();

@@ -94,7 +94,7 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
 }
 
 TEST_CASE("Post-process profiles validate and apply motion blur settings", "[render][runtime][motionblur]") {
-    runtime::PostProcessLookStore Post;
+    runtime::PostProcessTuningStore Post;
     std::string Error;
     REQUIRE(Post.LoadFromJson(
         nlohmann::json{
