@@ -90,7 +90,7 @@ function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
     endif()
 endfunction()
 
-# Typed prefab names for game C++ code (ROADMAP M12): writes <build>/generated/include/plana/games/<name>/Prefabs.h with
+# Typed prefab names for game C++ code: writes <build>/generated/include/plana/games/<name>/Prefabs.h with
 # one function per .prefab.json under the game's content/prefabs/ (game://) and the root content/prefabs/ (engine://,
 # in namespace prefabs::engine). Game code names a prefab only as prefabs::ProjectileBall(), so a misspelled or deleted
 # prefab is a compile error; cmake/CheckArchitecture.cmake refuses prefab path strings in games/*. The globs re-run
