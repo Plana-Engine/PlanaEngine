@@ -249,7 +249,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
-    CHECK(TargetWorld.Inspect()["resource_count"].get<plana::usize>() == 1);
+    CHECK(TargetWorld.Inspect()["resource_count"].get<plana::usize>() == 2);  // StepClock and FixedTime
     CHECK(TargetWorld.RemoveResource<StepClock>());
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
