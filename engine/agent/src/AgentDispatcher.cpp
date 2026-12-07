@@ -2441,10 +2441,12 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         AgentToolSpecification{
             .Kind = AgentToolKind::Edit,
             .Name = "prefab_spawn",
-            .Description = "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
-                           "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
-                           "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
-                           "look_at turns the root's local +Z toward the point",
+            .Description =
+                "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
+                "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
+                "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
+                "look_at turns the root's local +Z toward the point. parent (an entity uuid) attaches the root "
+                "to that entity; position is then relative to it and look_at is refused",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -2452,6 +2454,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"prefab", {{"type", "string"}}},
                      {"name", {{"type", "string"}}},
                      {"uuid", {{"type", "string"}}},
+                     {"parent", {{"type", "string"}}},
                      {"position", WorldPositionSchema},
                      {"look_at", WorldPositionSchema},
                  }},

@@ -131,6 +131,30 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
         CHECK(Call(Dispatcher, nlohmann::json::object()).contains("error"));
         CHECK(WorldRef.GetAliveEntityCount() == AliveBefore + 2u);
     }
+    SECTION("parent attaches a second lamp to the first") {
+        const nlohmann::json Child = Call(
+            Dispatcher,
+            {{"prefab", "game://prefabs/lamp.prefab.json"},
+             {"parent", RootUuid.ToString()},
+             {"position", {0.0, 2.0, 0.0}}}
+        );
+        REQUIRE(Child.contains("result"));
+        core::Uuid ChildUuid;
+        REQUIRE(core::Uuid::TryParse(Child["result"]["entity_uuids"][0].get<std::string>(), ChildUuid));
+        const auto* const ChildParent = ReadWorld.TryGet<world::ChildOfComponent>(WorldRef.FindEntityByUuid(ChildUuid));
+        REQUIRE(ChildParent != nullptr);
+        CHECK(ChildParent->Parent.Id == RootUuid);
+    }
+    SECTION("a bad parent, or parent with look_at, is refused") {
+        CHECK(Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"parent", "nope"}}).contains("error"));
+        CHECK(Call(
+                  Dispatcher,
+                  {{"prefab", "game://prefabs/lamp.prefab.json"},
+                   {"parent", RootUuid.ToString()},
+                   {"look_at", {0.0, 0.0, 1.0}}}
+        ).contains("error"));
+        CHECK(WorldRef.GetAliveEntityCount() == AliveBefore + 2u);
+    }
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

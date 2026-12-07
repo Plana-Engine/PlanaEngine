@@ -73,12 +73,22 @@ bool AgentDispatcher::HandlePrefabSpawn(
         Spawn.RootUuid = core::Uuid::NewRandom();
     }
     Spawn.Options.Name = core::JsonStringOr(Params, "name", "");
+    const std::string ParentText = core::JsonStringOr(Params, "parent", "");
+    if (!ParentText.empty() &&
+        (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
+        OutError = "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)";
+        return false;
+    }
 
     bool HasPosition = false;
     bool HasLookAt = false;
     core::WorldPosition64 LookAtTarget{};
     if (!ReadOptionalPosition(Params, "position", Spawn.Options.Position, HasPosition, OutError) ||
         !ReadOptionalPosition(Params, "look_at", LookAtTarget, HasLookAt, OutError)) {
+        return false;
+    }
+    if (HasLookAt && Spawn.Options.Parent.IsSet()) {
+        OutError = "look_at cannot be combined with parent: the root's rotation is relative to its parent";
         return false;
     }
 

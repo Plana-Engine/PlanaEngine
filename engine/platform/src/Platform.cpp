@@ -437,17 +437,18 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     {
         std::scoped_lock Lock(Impl->InjectedMutex);
         if (!Impl->InjectedFrames.empty()) {
-            InputFrame Injected = Impl->InjectedFrames.front();
+            InputFrame Queued = Impl->InjectedFrames.front();
             Impl->InjectedFrames.pop_front();
-            Injected.Tick = Tick;
-            Injected.DeltaSec = DeltaSec;
-            Injected.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
-            Impl->PreviousKeysDownMask = Injected.KeysDownMask;
-            Impl->CurrentKeysDownMask = Injected.KeysDownMask;
-            if (Injected.QuitRequested) {
+            Queued.Tick = Tick;
+            Queued.DeltaSec = DeltaSec;
+            Queued.Injected = true;
+            Queued.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
+            Impl->PreviousKeysDownMask = Queued.KeysDownMask;
+            Impl->CurrentKeysDownMask = Queued.KeysDownMask;
+            if (Queued.QuitRequested) {
                 Impl->QuitRequested = true;
             }
-            return Injected;
+            return Queued;
         }
     }
 

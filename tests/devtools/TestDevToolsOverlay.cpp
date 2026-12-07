@@ -196,7 +196,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N"}) {
+    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Escape"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -236,6 +236,40 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(Validation.ErrorCount == 0);
     REQUIRE(Validation.WarningCount == 0);
+
+    Session.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE("plana::devtools viewport focus: game input only after a viewport click, Esc takes it back", "[devtools]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-viewport-focus-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 960;
+    Config.Window.Height = 540;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools viewport focus test");
+    }
+
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    // DevTools opens with the input in DevTools, like an editor before the first click on the game view.
+    REQUIRE_FALSE(Session.IsViewportFocused());
+
+    Session.FocusViewport();
+    REQUIRE(Engine.StepFrames(1) == 1);
+    REQUIRE(Session.IsViewportFocused());
+
+    Session.InjectReleaseViewportFocusKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE_FALSE(Session.IsViewportFocused());
 
     Session.Shutdown();
     Engine.Shutdown();

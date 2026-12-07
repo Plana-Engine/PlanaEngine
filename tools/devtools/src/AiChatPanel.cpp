@@ -842,7 +842,7 @@ void AiChatPanel::Draw(bool& Visible, const AiChatContextInfo& Info) {
         }
         if (ImGui::InputTextWithHint(
                 "##ChatInput",
-                "Ask the AI (Enter: send, Esc: back to the game)",
+                "Ask the AI (Enter: send)",
                 InputBuffer.data(),
                 InputBuffer.size(),
                 ImGuiInputTextFlags_EnterReturnsTrue
