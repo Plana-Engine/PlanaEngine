@@ -8,6 +8,7 @@
 
 #include "TestTemporaryPath.h"
 #include "plana/core/Reflection.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Prefab.h"
@@ -388,6 +389,48 @@ TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefa
         REQUIRE(World.SpawnWithUuid("Squatter", Sight).IsValid());
         CHECK_FALSE(plana::world::SpawnPrefabNow(World, {.Prefab = GunPrefab(), .RootUuid = Root}, Error));
         CHECK_THAT(Error, ContainsSubstring("Squatter"));
+        CHECK(World.GetAliveEntityCount() == 1u);
+    }
+}
+
+TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    std::string Error;
+    const plana::core::Uuid HolsterUuid = ParseUuid(OutsideUuid);
+    REQUIRE(World.SpawnWithUuid("Holster", HolsterUuid).IsValid());
+    (void)World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
+
+    SECTION("an alive parent") {
+        plana::world::PrefabSpawnOptions Options{.Position = plana::core::WorldPosition64{0.0, 0.1, 0.0}};
+        Options.Parent = plana::world::EntityRef{.Id = HolsterUuid};
+        const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
+        World.ApplyCommands();
+        const plana::world::EntityId RootEntity = World.Resolve(Root);
+        REQUIRE(RootEntity.IsValid());
+        const auto* const ChildOf = World.TryGet<plana::world::ChildOfComponent>(RootEntity);
+        REQUIRE(ChildOf != nullptr);
+        CHECK(ChildOf->Parent.Id == HolsterUuid);
+        CHECK(World.TryGet<plana::world::TransformComponent>(RootEntity)->Position.Y == 0.1);
+        // Despawning the parent takes the instance with it.
+        REQUIRE(World.Despawn(World.FindEntityByUuid(HolsterUuid)));
+        CHECK(World.GetAliveEntityCount() == 0u);
+    }
+    SECTION("a parent that is not alive") {
+        plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
+        Spawn.Options.Parent = plana::world::EntityRef{.Id = ParseUuid(SightUuid)};
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("parent"));
+        CHECK(World.GetAliveEntityCount() == 1u);
+    }
+    SECTION("a root with a root-only component") {
+        plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
+        Spawn.Options.Parent = plana::world::EntityRef{.Id = HolsterUuid};
+        Spawn.Options.SetRootComponent(plana::physics::RigidBodyComponent{});
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("RigidBody"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
 }

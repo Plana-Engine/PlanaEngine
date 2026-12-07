@@ -169,6 +169,9 @@ struct InputFrame {
     std::array<u64, KeyBitWordCount> KeysReleasedMask{};
 
     bool QuitRequested = false;
+    // Queued by Platform::InjectInput (AI agent, tests, scripted input) instead of read from the OS. Injected input
+    // always reaches the game: DevTools viewport focus only gates what the person types and clicks.
+    bool Injected = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         return HasKeyBit(KeysDownMask, Key);

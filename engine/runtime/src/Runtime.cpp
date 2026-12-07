@@ -815,7 +815,10 @@ bool Runtime::StepFrame() {
     };
 
     InvokeStage(FrameStage::Input, Context);
-    if (Self->SimulationInputSuppressed) {
+    // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
+    // from reaching the game while DevTools has the input.
+    const bool InputSuppressed = Self->SimulationInputSuppressed && !Context.Input.Injected;
+    if (InputSuppressed) {
         Context.Input.ClearControls();
         Self->Latch.Reset();
     }
@@ -824,7 +827,7 @@ bool Runtime::StepFrame() {
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
     Self->Latch.Accumulate(
         Context.Input,
-        !Self->SimulationInputSuppressed &&
+        !InputSuppressed &&
             (MouseLocked ||
              (Self->FreeCameraEnabled &&
               (Self->Config.Mode == RuntimeMode::Headless ||
@@ -840,7 +843,7 @@ bool Runtime::StepFrame() {
     }
 
     (void)UpdateActiveCamera();
-    if (!UseDeterministicDelta && Self->FreeCameraEnabled && !Self->SimulationInputSuppressed) {
+    if (!UseDeterministicDelta && Self->FreeCameraEnabled && !InputSuppressed) {
         platform::InputFrame CameraInput = Context.Input;
         if (!Self->RightMouseLooking) {
             CameraInput.LookDelta = core::Vec2{0.0f, 0.0f};

@@ -5,6 +5,7 @@ add_library(plana_world STATIC
     src/ParticleEffect.cpp
     src/ParticleSimulation.cpp
     src/Prefab.cpp
+    src/PrefabHotReload.cpp
     src/ProfileTuningStore.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp

@@ -213,6 +213,9 @@ public:
 
     void SetFreeCameraEnabled(bool Enabled) noexcept;
 
+    // While suppressed, the person's keyboard, mouse and gamepad input does not reach the game (DevTools: the 3D
+    // Viewport does not have input focus, or a text box does) and the mouse lock is released. Input queued with
+    // Platform::InjectInput (AI agent, tests) still reaches the game.
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
 
     // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
