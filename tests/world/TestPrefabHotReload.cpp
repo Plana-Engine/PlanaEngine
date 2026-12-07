@@ -42,7 +42,8 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
     return MakeEntity(
         ShadeUuid,
         Name,
-        {{"Transform", {{"position", {0.0, 1.0, 0.0}}, {"parent_uuid", LampUuid}}},
+        {{"Transform", {{"position", {0.0, 1.0, 0.0}}}},
+         {"ChildOf", {{"parent", LampUuid}}},
          {"StaticMesh", std::move(StaticMesh)}}
     );
 }
@@ -113,9 +114,11 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     // The shade is renamed and drops cast_shadows (back to the default, true).
     Version2["entities"][1] = MakeShade("Glass", {{"mesh_asset_path", "engine://primitives/box"}});
     // A switch is added under the root.
-    Version2["entities"].push_back(
-        MakeEntity(SwitchUuid, "Switch", {{"Transform", {{"position", {0.2, 0.5, 0.0}}, {"parent_uuid", LampUuid}}}})
-    );
+    Version2["entities"].push_back(MakeEntity(
+        SwitchUuid,
+        "Switch",
+        {{"Transform", {{"position", {0.2, 0.5, 0.0}}}}, {"ChildOf", {{"parent", LampUuid}}}}
+    ));
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version2, Lamps.Error));
 
     for (const EntityId Root : {First, Second}) {
@@ -125,7 +128,7 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
         CHECK(Lamps.Read<plana::world::StaticMeshComponent>(Shade).CastShadows);
         const EntityId Switch = Lamps.Part(Root, SwitchUuid);
         REQUIRE(Switch.IsValid());
-        CHECK(Lamps.Read<plana::world::TransformComponent>(Switch).ParentUuid == Lamps.Target.GetUuid(Root));
+        CHECK(Lamps.Read<plana::world::ChildOfComponent>(Switch).Parent.Id == Lamps.Target.GetUuid(Root));
     }
     // Each root keeps its own placement and name; runtime values the file does not name stay.
     CHECK(Lamps.Read<plana::world::TransformComponent>(First).Position.X == 1.0);
@@ -153,7 +156,11 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
         REQUIRE(Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid)));
         nlohmann::json Version2 = MakeLampV1();
         Version2["entities"][1]["name"] = "Glass";
-        Version2["entities"].push_back(MakeEntity(SwitchUuid, "Switch", {{"Transform", {{"parent_uuid", ShadeUuid}}}}));
+        Version2["entities"].push_back(MakeEntity(
+            SwitchUuid,
+            "Switch",
+            {{"Transform", nlohmann::json::object()}, {"ChildOf", {{"parent", ShadeUuid}}}}
+        ));
         REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version2, Lamps.Error));
         CHECK_FALSE(Lamps.Target.FindEntityByUuid(ShadeInstance).IsValid());
         CHECK(Lamps.Target.GetAliveEntityCount() == 1u);
@@ -172,7 +179,7 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
     SECTION("a new root uuid cannot be matched to live instances") {
         nlohmann::json Moved = MakeLampV1();
         Moved["entities"][0]["uuid"] = OtherRootUuid;
-        Moved["entities"][1]["components"]["Transform"]["parent_uuid"] = OtherRootUuid;
+        Moved["entities"][1]["components"]["ChildOf"]["parent"] = OtherRootUuid;
         CHECK_FALSE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Moved, Lamps.Error));
         CHECK_THAT(Lamps.Error, ContainsSubstring("root uuid changed"));
     }

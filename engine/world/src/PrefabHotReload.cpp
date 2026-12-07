@@ -21,7 +21,8 @@ namespace plana::world {
 
 namespace {
 
-// The root's Transform placement belongs to each instance (where it was spawned), never to the file.
+// The root's Transform placement and its parent belong to each instance (where it was spawned), never to the file.
+constexpr std::string_view ChildOfComponentName = "ChildOf";
 constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rotation", "scale"};
 
 [[nodiscard]] nlohmann::json ComponentsOf(const nlohmann::json& Entry) {
@@ -69,6 +70,9 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     const nlohmann::json NewComponents = ComponentsOf(NewEntry);
     nlohmann::json Patch = nlohmann::json::object();
     for (const auto& [ComponentName, NewFields] : NewComponents.items()) {
+        if (IsRoot && ComponentName == ChildOfComponentName) {
+            continue;
+        }
         const nlohmann::json* const OldFields = core::JsonFind(OldComponents, ComponentName);
         nlohmann::json Changed =
             (OldFields != nullptr) ? ChangedFields(Target, ComponentName, *OldFields, NewFields) : NewFields;
@@ -83,7 +87,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     }
     std::vector<std::string> Removed;
     for (const auto& [ComponentName, OldFields] : OldComponents.items()) {
-        if (core::JsonFind(NewComponents, ComponentName) == nullptr) {
+        if (core::JsonFind(NewComponents, ComponentName) == nullptr &&
+            !(IsRoot && ComponentName == ChildOfComponentName)) {
             Removed.push_back(ComponentName);
         }
     }
@@ -111,8 +116,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     core::Uuid EntityUuid;
     (void)core::Uuid::TryParse(UuidText, EntityUuid);
     const nlohmann::json Components = ComponentsOf(NewEntry);
-    const nlohmann::json* const Transform = core::JsonFind(Components, "Transform");
-    const std::string ParentText = (Transform != nullptr) ? core::JsonStringOr(*Transform, "parent_uuid", "") : "";
+    const nlohmann::json* const ChildOf = core::JsonFind(Components, ChildOfComponentName);
+    const std::string ParentText = (ChildOf != nullptr) ? core::JsonStringOr(*ChildOf, "parent", "") : "";
     core::Uuid ParentUuid;
     if (core::Uuid::TryParse(ParentText, ParentUuid) && !Target.FindEntityByUuid(ParentUuid).IsValid()) {
         return true;
