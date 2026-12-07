@@ -5,9 +5,13 @@
 #include <cstring>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
 
 #include "plana/core/AsciiText.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 
 namespace plana::cooker {
@@ -104,286 +108,294 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
     return OutJson.is_object();
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson) {
-    VrmExtractedMetadata Meta{};
-    if (!RawGltfJson.is_object()) {
-        return Meta;
-    }
+namespace {
 
-    // 1. Extract per-mesh morph target names & default weights from glTF meshes[].
-    if (RawGltfJson.contains("meshes") && RawGltfJson["meshes"].is_array()) {
-        const auto& MeshesArray = RawGltfJson["meshes"];
-        Meta.MeshMorphTargetNames.resize(MeshesArray.size());
-        Meta.MeshDefaultMorphWeights.resize(MeshesArray.size());
+// glTF `meshes[]`: morph target names (mesh or first primitive `extras.targetNames`) and default weights.
+struct GltfMeshMorphs {
+    usize TargetCount = 0;
+    std::vector<std::string> TargetNames;
+    std::optional<std::vector<f32>> Weights;
+};
 
-        for (usize MeshIndex = 0; MeshIndex < MeshesArray.size(); ++MeshIndex) {
-            const auto& MeshJson = MeshesArray[MeshIndex];
-            if (!MeshJson.is_object()) {
-                continue;
-            }
-            usize TargetCount = 0;
-            const nlohmann::json* TargetNamesArray = nullptr;
-            if (MeshJson.contains("extras") && MeshJson["extras"].is_object() &&
-                MeshJson["extras"].contains("targetNames") && MeshJson["extras"]["targetNames"].is_array()) {
-                TargetNamesArray = &MeshJson["extras"]["targetNames"];
-            }
-            if (MeshJson.contains("primitives") && MeshJson["primitives"].is_array()) {
-                for (const auto& PrimitiveJson : MeshJson["primitives"]) {
-                    if (!PrimitiveJson.is_object()) {
-                        continue;
-                    }
-                    if (PrimitiveJson.contains("targets") && PrimitiveJson["targets"].is_array()) {
-                        TargetCount = std::max(TargetCount, PrimitiveJson["targets"].size());
-                    }
-                    if (TargetNamesArray == nullptr && PrimitiveJson.contains("extras") &&
-                        PrimitiveJson["extras"].is_object() && PrimitiveJson["extras"].contains("targetNames") &&
-                        PrimitiveJson["extras"]["targetNames"].is_array()) {
-                        TargetNamesArray = &PrimitiveJson["extras"]["targetNames"];
-                    }
-                }
-            }
+void ReadExtrasTargetNames(core::JsonObjectReader& Reader, std::vector<std::string>& InOutNames) {
+    Reader.ReadObject("extras", [&InOutNames](core::JsonObjectReader& Extras) {
+        Extras.Read("targetNames", InOutNames);
+    });
+}
 
-            if (TargetNamesArray != nullptr) {
-                TargetCount = std::max(TargetCount, TargetNamesArray->size());
-            }
-            Meta.MeshMorphTargetNames[MeshIndex].resize(TargetCount);
-            for (usize TIndex = 0; TIndex < TargetCount; ++TIndex) {
-                if (TargetNamesArray != nullptr && TIndex < TargetNamesArray->size() &&
-                    (*TargetNamesArray)[TIndex].is_string()) {
-                    Meta.MeshMorphTargetNames[MeshIndex][TIndex] = (*TargetNamesArray)[TIndex].get<std::string>();
-                } else {
-                    Meta.MeshMorphTargetNames[MeshIndex][TIndex] = "morph_" + std::to_string(TIndex);
-                }
-            }
-
-            if (MeshJson.contains("weights") && MeshJson["weights"].is_array()) {
-                Meta.MeshDefaultMorphWeights[MeshIndex].resize(TargetCount, 0.0f);
-                const usize CopyCount = std::min(TargetCount, MeshJson["weights"].size());
-                for (usize WIndex = 0; WIndex < CopyCount; ++WIndex) {
-                    if (MeshJson["weights"][WIndex].is_number()) {
-                        const auto WValue = static_cast<f32>(MeshJson["weights"][WIndex].get<f64>());
-                        Meta.MeshDefaultMorphWeights[MeshIndex][WIndex] = std::isfinite(WValue) ? WValue : 0.0f;
-                    }
-                }
-            }
+void ReadGltfMeshMorphs(core::JsonObjectReader& Reader, GltfMeshMorphs& Out) {
+    ReadExtrasTargetNames(Reader, Out.TargetNames);
+    struct Primitive {
+        usize TargetCount = 0;
+        std::vector<std::string> TargetNames;
+    };
+    std::vector<Primitive> Primitives;
+    Reader.ReadArray("primitives", Primitives, [](core::JsonObjectReader& PrimitiveReader, Primitive& Parsed) {
+        if (const nlohmann::json* Targets = PrimitiveReader.Find("targets");
+            Targets != nullptr && Targets->is_array()) {
+            Parsed.TargetCount = Targets->size();
+        }
+        ReadExtrasTargetNames(PrimitiveReader, Parsed.TargetNames);
+    });
+    Reader.Read("weights", Out.Weights);
+    for (Primitive& Parsed : Primitives) {
+        Out.TargetCount = std::max(Out.TargetCount, Parsed.TargetCount);
+        if (Out.TargetNames.empty()) {
+            Out.TargetNames = std::move(Parsed.TargetNames);
         }
     }
+    Out.TargetCount = std::max(Out.TargetCount, Out.TargetNames.size());
+}
 
-    // 2. Extract material MToon hints from glTF materials[] (VRM 1.0 VRMC_materials_mtoon).
-    if (RawGltfJson.contains("materials") && RawGltfJson["materials"].is_array()) {
-        const auto& MatrixArray = RawGltfJson["materials"];
-        Meta.MaterialHints.resize(MatrixArray.size());
-        for (usize MaterialIndex = 0; MaterialIndex < MatrixArray.size(); ++MaterialIndex) {
-            const auto& MaterialJson = MatrixArray[MaterialIndex];
-            if (!MaterialJson.is_object() || !MaterialJson.contains("extensions") ||
-                !MaterialJson["extensions"].is_object()) {
-                continue;
-            }
-            const auto& Extensions = MaterialJson["extensions"];
-            if (Extensions.contains("VRMC_materials_mtoon") && Extensions["VRMC_materials_mtoon"].is_object()) {
-                const auto& Mtoon = Extensions["VRMC_materials_mtoon"];
-                VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIndex];
-                Hint.IsMToon = true;
-                Hint.CustomParams[0] = core::JsonFloatOr(Mtoon, "shadingShiftFactor", 0.0f);
-                Hint.CustomParams[1] = core::JsonFloatOr(Mtoon, "shadingToonyFactor", 0.9f);
-                if (Mtoon.contains("shadeColorFactor") && Mtoon["shadeColorFactor"].is_array() &&
-                    Mtoon["shadeColorFactor"].size() >= 3u && Mtoon["shadeColorFactor"][0].is_number() &&
-                    Mtoon["shadeColorFactor"][1].is_number() && Mtoon["shadeColorFactor"][2].is_number()) {
-                    const f32 Sr = Mtoon["shadeColorFactor"][0].get<f32>();
-                    const f32 Sg = Mtoon["shadeColorFactor"][1].get<f32>();
-                    const f32 Sb = Mtoon["shadeColorFactor"][2].get<f32>();
-                    Hint.CustomParams[2] = 0.2126f * Sr + 0.7152f * Sg + 0.0722f * Sb;
-                    Hint.HasShadeColor = true;
-                    Hint.ShadeColor = {Sr, Sg, Sb};
-                }
-                if (Mtoon.contains("shadeMultiplyTexture") && Mtoon["shadeMultiplyTexture"].is_object() &&
-                    Mtoon["shadeMultiplyTexture"].contains("index") &&
-                    Mtoon["shadeMultiplyTexture"]["index"].is_number_integer()) {
-                    Hint.ShadeMultiplyTextureIndex = Mtoon["shadeMultiplyTexture"]["index"].get<i32>();
-                }
-            }
+void ApplyMeshMorphs(std::span<const GltfMeshMorphs> Meshes, VrmExtractedMetadata& Meta) {
+    Meta.MeshMorphTargetNames.resize(Meshes.size());
+    Meta.MeshDefaultMorphWeights.resize(Meshes.size());
+    for (usize MeshIndex = 0; MeshIndex < Meshes.size(); ++MeshIndex) {
+        const GltfMeshMorphs& Mesh = Meshes[MeshIndex];
+        std::vector<std::string>& Names = Meta.MeshMorphTargetNames[MeshIndex];
+        Names.resize(Mesh.TargetCount);
+        for (usize TargetIndex = 0; TargetIndex < Mesh.TargetCount; ++TargetIndex) {
+            Names[TargetIndex] = TargetIndex < Mesh.TargetNames.size() ? Mesh.TargetNames[TargetIndex]
+                                                                       : "morph_" + std::to_string(TargetIndex);
+        }
+        if (Mesh.Weights) {
+            std::vector<f32>& Weights = Meta.MeshDefaultMorphWeights[MeshIndex];
+            Weights.assign(Mesh.TargetCount, 0.0f);
+            std::copy_n(Mesh.Weights->begin(), std::min(Mesh.TargetCount, Mesh.Weights->size()), Weights.begin());
         }
     }
+}
 
-    if (!RawGltfJson.contains("extensions") || !RawGltfJson["extensions"].is_object()) {
-        return Meta;
+[[nodiscard]] f32 Luminance(const core::Vec3& Color) noexcept {
+    return 0.2126f * Color.x + 0.7152f * Color.y + 0.0722f * Color.z;
+}
+
+void SetShadeColor(VrmMaterialHint& Hint, const core::Vec3& LinearColor) {
+    Hint.HasShadeColor = true;
+    Hint.ShadeColor = {LinearColor.x, LinearColor.y, LinearColor.z};
+    Hint.CustomParams[2] = Luminance(LinearColor);
+}
+
+// glTF `materials[].extensions.VRMC_materials_mtoon` (VRM 1.0).
+void ReadVrm1MaterialHint(core::JsonObjectReader& Reader, VrmMaterialHint& Out) {
+    Reader.ReadObject("extensions", [&Out](core::JsonObjectReader& Extensions) {
+        Extensions.ReadObject("VRMC_materials_mtoon", [&Out](core::JsonObjectReader& Mtoon) {
+            Out.IsMToon = true;
+            Out.CustomParams[1] = 0.9f;
+            Mtoon.Read("shadingShiftFactor", Out.CustomParams[0]);
+            Mtoon.Read("shadingToonyFactor", Out.CustomParams[1]);
+            std::optional<core::Vec3> ShadeColor;
+            Mtoon.Read("shadeColorFactor", ShadeColor);
+            if (ShadeColor) {
+                SetShadeColor(Out, *ShadeColor);
+            }
+            Mtoon.ReadObject("shadeMultiplyTexture", [&Out](core::JsonObjectReader& Texture) {
+                Texture.Read("index", Out.ShadeMultiplyTextureIndex);
+            });
+        });
+    });
+}
+
+VrmRawMorphBind ReadVrm1MorphBind(core::JsonObjectReader& Reader) {
+    VrmRawMorphBind Bind{};
+    Reader.Read("node", Bind.NodeIndex);
+    Reader.Read("index", Bind.MorphTargetIndex);
+    Reader.Read("weight", Bind.WeightScale);
+    return Bind;
+}
+
+// `expressions.preset` / `expressions.custom`: an object keyed by expression name.
+void ReadVrm1ExpressionGroup(core::JsonObjectReader& Group, bool IsCustom, VrmExtractedMetadata& Meta) {
+    for (const std::string& Name : Group.Keys()) {
+        VrmRawExpressionHint Hint{};
+        Hint.Preset = IsCustom ? asset::ExpressionPresetId::Invalid : asset::ParseExpressionPresetId(Name);
+        Hint.CustomName = Name;
+        Group.ReadObject(Name, [&Hint](core::JsonObjectReader& Expression) {
+            Expression.Read("isBinary", Hint.IsBinary);
+            std::vector<VrmRawMorphBind> Binds;
+            Expression.ReadArray("morphTargetBinds", Binds, [](core::JsonObjectReader& Bind, VrmRawMorphBind& Parsed) {
+                Parsed = ReadVrm1MorphBind(Bind);
+            });
+            for (const VrmRawMorphBind& Bind : Binds) {
+                if (Bind.NodeIndex >= 0 && Bind.MorphTargetIndex >= 0) {
+                    Hint.MorphBinds.push_back(Bind);
+                }
+            }
+        });
+        if (!Hint.MorphBinds.empty() || Hint.Preset == asset::ExpressionPresetId::Neutral) {
+            Meta.Expressions.push_back(std::move(Hint));
+        }
     }
-    const auto& RootExtensions = RawGltfJson["extensions"];
+}
 
-    // 3. VRM 1.0 (VRMC_vrm)
-    if (RootExtensions.contains("VRMC_vrm") && RootExtensions["VRMC_vrm"].is_object()) {
-        Meta.IsVrm1 = true;
-        const auto& Vrm1 = RootExtensions["VRMC_vrm"];
-        if (Vrm1.contains("humanoid") && Vrm1["humanoid"].is_object() && Vrm1["humanoid"].contains("humanBones") &&
-            Vrm1["humanoid"]["humanBones"].is_object()) {
-            for (const auto& [BoneKey, BoneObject] : Vrm1["humanoid"]["humanBones"].items()) {
+// `extensions.VRMC_vrm` (VRM 1.0): humanoid bone nodes and expressions.
+void ReadVrm1(core::JsonObjectReader& Reader, VrmExtractedMetadata& Meta) {
+    Meta.IsVrm1 = true;
+    Reader.ReadObject("humanoid", [&Meta](core::JsonObjectReader& Humanoid) {
+        Humanoid.ReadObject("humanBones", [&Meta](core::JsonObjectReader& Bones) {
+            for (const std::string& BoneKey : Bones.Keys()) {
                 const asset::HumanoidBoneId BoneId = asset::ParseHumanoidBoneId(BoneKey);
-                if (BoneId != asset::HumanoidBoneId::Invalid && BoneObject.is_object() && BoneObject.contains("node") &&
-                    BoneObject["node"].is_number_integer()) {
-                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = BoneObject["node"].get<i32>();
-                }
-            }
-        }
-
-        auto ParseVrm1ExpressionsGroup = [&](const nlohmann::json& GroupObject, bool IsCustom) {
-            if (!GroupObject.is_object()) {
-                return;
-            }
-            for (const auto& [ExpressionKey, ExpressionObject] : GroupObject.items()) {
-                if (!ExpressionObject.is_object()) {
+                if (BoneId == asset::HumanoidBoneId::Invalid) {
                     continue;
                 }
-                VrmRawExpressionHint Hint{};
-                Hint.Preset =
-                    IsCustom ? asset::ExpressionPresetId::Invalid : asset::ParseExpressionPresetId(ExpressionKey);
-                Hint.CustomName = ExpressionKey;
-                Hint.IsBinary = core::JsonBoolOr(ExpressionObject, "isBinary", false);
-                if (ExpressionObject.contains("morphTargetBinds") && ExpressionObject["morphTargetBinds"].is_array()) {
-                    for (const auto& BindObject : ExpressionObject["morphTargetBinds"]) {
-                        if (!BindObject.is_object()) {
-                            continue;
-                        }
-                        VrmRawMorphBind Bind{};
-                        Bind.NodeIndex = core::JsonIntOr(BindObject, "node", -1);
-                        Bind.MorphTargetIndex = core::JsonIntOr(BindObject, "index", -1);
-                        Bind.WeightScale = core::JsonFloatOr(BindObject, "weight", 1.0f);
-                        if (Bind.NodeIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
-                            Hint.MorphBinds.push_back(Bind);
-                        }
-                    }
-                }
-                if (!Hint.MorphBinds.empty() || Hint.Preset == asset::ExpressionPresetId::Neutral) {
-                    Meta.Expressions.push_back(std::move(Hint));
-                }
+                Bones.ReadObject(BoneKey, [&Meta, BoneId](core::JsonObjectReader& Bone) {
+                    Bone.Read("node", Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)]);
+                });
             }
+        });
+    });
+    Reader.ReadObject("expressions", [&Meta](core::JsonObjectReader& Expressions) {
+        Expressions.ReadObject("preset", [&Meta](core::JsonObjectReader& Group) {
+            ReadVrm1ExpressionGroup(Group, false, Meta);
+        });
+        Expressions.ReadObject("custom", [&Meta](core::JsonObjectReader& Group) {
+            ReadVrm1ExpressionGroup(Group, true, Meta);
+        });
+    });
+}
+
+void ReadVrm0BlendShapeGroup(core::JsonObjectReader& Reader, VrmRawExpressionHint& Out) {
+    std::string PresetName;
+    Reader.Read("presetName", PresetName);
+    Out.CustomName = PresetName;
+    Reader.Read("name", Out.CustomName);
+    Out.Preset = asset::ParseExpressionPresetId(PresetName);
+    if (Out.Preset == asset::ExpressionPresetId::Invalid) {
+        Out.Preset = asset::ParseExpressionPresetId(Out.CustomName);
+    }
+    Reader.Read("isBinary", Out.IsBinary);
+    std::vector<VrmRawMorphBind> Binds;
+    Reader.ReadArray("binds", Binds, [](core::JsonObjectReader& Bind, VrmRawMorphBind& Parsed) {
+        Bind.Read("mesh", Parsed.MeshIndex);
+        Bind.Read("index", Parsed.MorphTargetIndex);
+        // VRM 0.x stores the weight as a 0..100 percentage.
+        Parsed.WeightScale = 100.0f;
+        Bind.Read("weight", Parsed.WeightScale);
+        Parsed.WeightScale *= 0.01f;
+    });
+    for (const VrmRawMorphBind& Bind : Binds) {
+        if (Bind.MeshIndex >= 0 && Bind.MorphTargetIndex >= 0) {
+            Out.MorphBinds.push_back(Bind);
+        }
+    }
+}
+
+// `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.
+void ReadVrm0MaterialProperty(core::JsonObjectReader& Reader, VrmMaterialHint& Hint) {
+    std::string Shader;
+    Reader.Read("shader", Shader);
+    if (Shader.find("MToon") == std::string::npos) {
+        return;
+    }
+    Hint.IsMToon = true;
+    Reader.ReadObject("floatProperties", [&Hint](core::JsonObjectReader& Float) {
+        Hint.CustomParams[0] = 0.0f;
+        Hint.CustomParams[1] = 0.9f;
+        Float.Read("_ShadeShift", Hint.CustomParams[0]);
+        Float.Read("_ShadeToony", Hint.CustomParams[1]);
+        f32 BlendMode = -1.0f;
+        Float.Read("_BlendMode", BlendMode);
+        if (static_cast<i32>(BlendMode) == 1) {
+            Hint.OverrideAlphaMode = true;
+            Hint.AlphaMode = asset::MaterialAlphaMode::Mask;
+            Hint.AlphaCutoff = 0.5f;
+            Float.Read("_Cutoff", Hint.AlphaCutoff);
+        } else if (static_cast<i32>(BlendMode) == 2 || static_cast<i32>(BlendMode) == 3) {
+            Hint.OverrideAlphaMode = true;
+            Hint.AlphaMode = asset::MaterialAlphaMode::Blend;
+        }
+        f32 CullMode = -1.0f;
+        Float.Read("_CullMode", CullMode);
+        if (static_cast<i32>(CullMode) >= 0) {
+            Hint.OverrideDoubleSided = true;
+            Hint.DoubleSided = static_cast<i32>(CullMode) == 0;
+        }
+    });
+    Reader.ReadObject("vectorProperties", [&Hint](core::JsonObjectReader& Vector) {
+        std::vector<f32> Shade;
+        Vector.Read("_ShadeColor", Shade);
+        if (Shade.size() >= 3u) {
+            // VRM 0.x MToon colors are authored in sRGB (gamma) space.
+            const auto SrgbToLinear = [](f32 Value) {
+                return std::pow(std::clamp(Value, 0.0f, 1.0f), 2.2f);
+            };
+            SetShadeColor(Hint, core::Vec3{SrgbToLinear(Shade[0]), SrgbToLinear(Shade[1]), SrgbToLinear(Shade[2])});
+        }
+    });
+    Reader.ReadObject("textureProperties", [&Hint](core::JsonObjectReader& Texture) {
+        Texture.Read("_ShadeTexture", Hint.ShadeMultiplyTextureIndex);
+    });
+}
+
+// `extensions.VRM` (VRM 0.x): humanoid bone nodes, blend shape groups and MToon material properties.
+void ReadVrm0(core::JsonObjectReader& Reader, VrmExtractedMetadata& Meta) {
+    Meta.IsVrm0 = true;
+    Reader.ReadObject("humanoid", [&Meta](core::JsonObjectReader& Humanoid) {
+        struct Vrm0Bone {
+            std::string Bone;
+            i32 NodeIndex = -1;
         };
-
-        if (Vrm1.contains("expressions") && Vrm1["expressions"].is_object()) {
-            if (Vrm1["expressions"].contains("preset")) {
-                ParseVrm1ExpressionsGroup(Vrm1["expressions"]["preset"], false);
+        std::vector<Vrm0Bone> Bones;
+        Humanoid.ReadArray("humanBones", Bones, [](core::JsonObjectReader& BoneReader, Vrm0Bone& Parsed) {
+            BoneReader.Read("bone", Parsed.Bone);
+            BoneReader.Read("node", Parsed.NodeIndex);
+        });
+        for (const Vrm0Bone& Bone : Bones) {
+            const asset::HumanoidBoneId BoneId = asset::ParseVrm0HumanoidBoneId(Bone.Bone);
+            if (BoneId != asset::HumanoidBoneId::Invalid && Bone.NodeIndex >= 0) {
+                Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = Bone.NodeIndex;
             }
-            if (Vrm1["expressions"].contains("custom")) {
-                ParseVrm1ExpressionsGroup(Vrm1["expressions"]["custom"], true);
+        }
+    });
+    Reader.ReadObject("blendShapeMaster", [&Meta](core::JsonObjectReader& Master) {
+        std::vector<VrmRawExpressionHint> Groups;
+        Master.ReadArray("blendShapeGroups", Groups, ReadVrm0BlendShapeGroup);
+        for (VrmRawExpressionHint& Group : Groups) {
+            if (!Group.MorphBinds.empty()) {
+                Meta.Expressions.push_back(std::move(Group));
             }
+        }
+    });
+    // Material properties line up with glTF materials[]; extra entries are ignored. A VRM 0.x MToon entry
+    // replaces the hint read from the glTF material.
+    std::vector<VrmMaterialHint> Properties;
+    Reader.ReadArray("materialProperties", Properties, ReadVrm0MaterialProperty);
+    const usize Count = std::min(Meta.MaterialHints.size(), Properties.size());
+    for (usize MaterialIndex = 0; MaterialIndex < Count; ++MaterialIndex) {
+        if (Properties[MaterialIndex].IsMToon) {
+            Meta.MaterialHints[MaterialIndex] = Properties[MaterialIndex];
         }
     }
+}
 
-    // 4. VRM 0.x (legacy "VRM" extension -> -Z forward convention)
-    if (!Meta.IsVrm1 && RootExtensions.contains("VRM") && RootExtensions["VRM"].is_object()) {
-        Meta.IsVrm0 = true;
-        const auto& Vrm0 = RootExtensions["VRM"];
-        if (Vrm0.contains("humanoid") && Vrm0["humanoid"].is_object() && Vrm0["humanoid"].contains("humanBones") &&
-            Vrm0["humanoid"]["humanBones"].is_array()) {
-            for (const auto& BoneItem : Vrm0["humanoid"]["humanBones"]) {
-                if (!BoneItem.is_object()) {
-                    continue;
-                }
-                const std::string BoneName = core::JsonStringOr(BoneItem, "bone");
-                const i32 NodeIndex = core::JsonIntOr(BoneItem, "node", -1);
-                const asset::HumanoidBoneId BoneId = asset::ParseVrm0HumanoidBoneId(BoneName);
-                if (BoneId != asset::HumanoidBoneId::Invalid && NodeIndex >= 0) {
-                    Meta.ExplicitBoneNodeIndices[static_cast<usize>(BoneId)] = NodeIndex;
-                }
-            }
-        }
+}  // namespace
 
-        if (Vrm0.contains("blendShapeMaster") && Vrm0["blendShapeMaster"].is_object() &&
-            Vrm0["blendShapeMaster"].contains("blendShapeGroups") &&
-            Vrm0["blendShapeMaster"]["blendShapeGroups"].is_array()) {
-            for (const auto& Group : Vrm0["blendShapeMaster"]["blendShapeGroups"]) {
-                if (!Group.is_object()) {
-                    continue;
-                }
-                const std::string PresetName = core::JsonStringOr(Group, "presetName");
-                const std::string DisplayName = core::JsonStringOr(Group, "name", PresetName);
-                VrmRawExpressionHint Hint{};
-                Hint.Preset = asset::ParseExpressionPresetId(PresetName);
-                if (Hint.Preset == asset::ExpressionPresetId::Invalid) {
-                    Hint.Preset = asset::ParseExpressionPresetId(DisplayName);
-                }
-                Hint.CustomName = DisplayName;
-                Hint.IsBinary = core::JsonBoolOr(Group, "isBinary", false);
-                if (Group.contains("binds") && Group["binds"].is_array()) {
-                    for (const auto& BindObject : Group["binds"]) {
-                        if (!BindObject.is_object()) {
-                            continue;
-                        }
-                        VrmRawMorphBind Bind{};
-                        Bind.MeshIndex = core::JsonIntOr(BindObject, "mesh", -1);
-                        Bind.MorphTargetIndex = core::JsonIntOr(BindObject, "index", -1);
-                        // VRM 0.x stores weight as 0..100 percentage!
-                        Bind.WeightScale = core::JsonFloatOr(BindObject, "weight", 100.0f) * 0.01f;
-                        if (Bind.MeshIndex >= 0 && Bind.MorphTargetIndex >= 0 && std::isfinite(Bind.WeightScale)) {
-                            Hint.MorphBinds.push_back(Bind);
-                        }
-                    }
-                }
-                if (!Hint.MorphBinds.empty()) {
-                    Meta.Expressions.push_back(std::move(Hint));
-                }
-            }
+bool ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson, VrmExtractedMetadata& Out, std::string& OutError) {
+    Out = VrmExtractedMetadata{};
+    OutError.clear();
+    // glTF and its VRM extensions carry many keys the cooker does not use.
+    core::JsonObjectReader Gltf(RawGltfJson, "", core::JsonObjectReader::UnknownKeys::Allow);
+    VrmExtractedMetadata Meta;
+    std::vector<GltfMeshMorphs> Meshes;
+    Gltf.ReadArray("meshes", Meshes, ReadGltfMeshMorphs);
+    ApplyMeshMorphs(Meshes, Meta);
+    Gltf.ReadArray("materials", Meta.MaterialHints, ReadVrm1MaterialHint);
+    Gltf.ReadObject("extensions", [&Meta](core::JsonObjectReader& Extensions) {
+        if (Extensions.Has("VRMC_vrm")) {
+            Extensions.ReadObject("VRMC_vrm", [&Meta](core::JsonObjectReader& Vrm) {
+                ReadVrm1(Vrm, Meta);
+            });
+            return;
         }
-
-        if (Vrm0.contains("materialProperties") && Vrm0["materialProperties"].is_array()) {
-            const auto& MaterialProperties = Vrm0["materialProperties"];
-            const usize Count = std::min(Meta.MaterialHints.size(), MaterialProperties.size());
-            for (usize MaterialIndex = 0; MaterialIndex < Count; ++MaterialIndex) {
-                const auto& Prop = MaterialProperties[MaterialIndex];
-                if (!Prop.is_object()) {
-                    continue;
-                }
-                const std::string Shader = core::JsonStringOr(Prop, "shader");
-                if (Shader.find("MToon") != std::string::npos) {
-                    VrmMaterialHint& Hint = Meta.MaterialHints[MaterialIndex];
-                    Hint.IsMToon = true;
-                    if (Prop.contains("floatProperties") && Prop["floatProperties"].is_object()) {
-                        const auto& Float = Prop["floatProperties"];
-                        Hint.CustomParams[0] = core::JsonFloatOr(Float, "_ShadeShift", 0.0f);
-                        Hint.CustomParams[1] = core::JsonFloatOr(Float, "_ShadeToony", 0.9f);
-                        const i32 BlendMode = static_cast<i32>(core::JsonFloatOr(Float, "_BlendMode", -1.0f));
-                        if (BlendMode == 1) {
-                            Hint.OverrideAlphaMode = true;
-                            Hint.AlphaMode = asset::MaterialAlphaMode::Mask;
-                            Hint.AlphaCutoff = core::JsonFloatOr(Float, "_Cutoff", 0.5f);
-                        } else if (BlendMode == 2 || BlendMode == 3) {
-                            Hint.OverrideAlphaMode = true;
-                            Hint.AlphaMode = asset::MaterialAlphaMode::Blend;
-                        }
-                        const i32 CullMode = static_cast<i32>(core::JsonFloatOr(Float, "_CullMode", -1.0f));
-                        if (CullMode >= 0) {
-                            Hint.OverrideDoubleSided = true;
-                            Hint.DoubleSided = (CullMode == 0);
-                        }
-                    }
-                    if (Prop.contains("vectorProperties") && Prop["vectorProperties"].is_object() &&
-                        Prop["vectorProperties"].contains("_ShadeColor")) {
-                        const auto& Shade = Prop["vectorProperties"]["_ShadeColor"];
-                        if (Shade.is_array() && Shade.size() >= 3u && Shade[0].is_number() && Shade[1].is_number() &&
-                            Shade[2].is_number()) {
-                            // VRM 0.x MToon colors are authored in sRGB (gamma) space.
-                            const auto SrgbToLinear = [](f32 Value) {
-                                return std::pow(std::clamp(Value, 0.0f, 1.0f), 2.2f);
-                            };
-                            const f32 Sr = SrgbToLinear(Shade[0].get<f32>());
-                            const f32 Sg = SrgbToLinear(Shade[1].get<f32>());
-                            const f32 Sb = SrgbToLinear(Shade[2].get<f32>());
-                            Hint.HasShadeColor = true;
-                            Hint.ShadeColor = {Sr, Sg, Sb};
-                            Hint.CustomParams[2] = 0.2126f * Sr + 0.7152f * Sg + 0.0722f * Sb;
-                        }
-                    }
-                    if (Prop.contains("textureProperties") && Prop["textureProperties"].is_object() &&
-                        Prop["textureProperties"].contains("_ShadeTexture") &&
-                        Prop["textureProperties"]["_ShadeTexture"].is_number_integer()) {
-                        Hint.ShadeMultiplyTextureIndex = Prop["textureProperties"]["_ShadeTexture"].get<i32>();
-                    }
-                }
-            }
-        }
+        Extensions.ReadObject("VRM", [&Meta](core::JsonObjectReader& Vrm) {
+            ReadVrm0(Vrm, Meta);
+        });
+    });
+    if (!Gltf.Finish(OutError)) {
+        return false;
     }
-
-    return Meta;
+    Out = std::move(Meta);
+    return true;
 }
 
 bool ShouldNormalizeHumanoidFromNegativeZ(

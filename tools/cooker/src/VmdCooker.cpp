@@ -592,7 +592,11 @@ struct BindModelSource {
         // Out-of-range entries keep their slot so skins[0] positions still line up.
         SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
-    const VrmExtractedMetadata VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
+    VrmExtractedMetadata VrmMeta;
+    if (std::string MetaError; !ExtractVrmAndMorphMetadata(Gltf, VrmMeta, MetaError)) {
+        OutError = "model " + MetaError;
+        return false;
+    }
     const SkeletonJointOrder Order = BuildSkeletonJointOrder(
         {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
     );

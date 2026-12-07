@@ -81,6 +81,7 @@ add_executable(plana_tests
     cooker/TestMmdRig.cpp
     cooker/TestSourceConventions.cpp
     cooker/TestVmdCooker.cpp
+    cooker/TestVrmMetadata.cpp
     devtools/TestDevToolsOverlay.cpp
     games/TestGameProjects.cpp
     games/TestSampleGoldens.cpp

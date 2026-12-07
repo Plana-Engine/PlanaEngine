@@ -1324,6 +1324,16 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
 
 namespace {
 
+// A model whose VRM or morph metadata has a wrong type still cooks, without that metadata.
+VrmExtractedMetadata ReadVrmMetadataOrWarn(const nlohmann::json& RawGltfJson) {
+    VrmExtractedMetadata Meta;
+    std::string Error;
+    if (!ExtractVrmAndMorphMetadata(RawGltfJson, Meta, Error)) {
+        PLANA_LOG_WARN(Cooker, "VRM and morph metadata skipped: {}", Error);
+    }
+    return Meta;
+}
+
 // glTF node transform (TRS or matrix) as one local bind matrix.
 core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
     if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
@@ -1568,7 +1578,7 @@ GltfCookJob::GltfCookJob(
 )
     : Gltf(InGltf)
     , RawGltfJson(std::move(InRawGltfJson))
-    , VrmMeta(ExtractVrmAndMorphMetadata(RawGltfJson))
+    , VrmMeta(ReadVrmMetadataOrWarn(RawGltfJson))
     , GltfPath(std::move(InGltfPath))
     , BaseDirectory(std::move(InBaseDirectory))
     , OutputDirectory(std::move(InOutputDirectory))
