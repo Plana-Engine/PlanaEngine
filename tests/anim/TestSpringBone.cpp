@@ -385,7 +385,9 @@ TEST_CASE(
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
         asset::HumanoidAvatarData Reloaded{};
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, &Skeleton));
+        std::string ReloadError;
+        REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, ReloadError, &Skeleton));
+        CHECK(ReloadError.empty());
         REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
         CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
         CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
@@ -407,7 +409,8 @@ TEST_CASE(
         asset::HumanoidAvatarData Legacy{};
         nlohmann::json LegacyJson = Parsed;
         LegacyJson.erase("spring_bones");
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(LegacyJson.dump(), Legacy, &Skeleton));
+        std::string LegacyError;
+        REQUIRE(asset::ParseHumanoidAvatarFromJson(LegacyJson.dump(), Legacy, LegacyError, &Skeleton));
         CHECK(Legacy.SpringBones.IsEmpty());
         CHECK_FALSE(nlohmann::json::parse(asset::SerializeHumanoidAvatarToJson(Legacy)).contains("spring_bones"));
     }

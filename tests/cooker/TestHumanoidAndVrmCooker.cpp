@@ -555,7 +555,13 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
                 "Happy": { "is_binary": "nope", "morphs": [{ "mesh": null, "index": "x" }] }
             }
         })";
-        REQUIRE_NOTHROW(asset::ParseHumanoidAvatarFromJson(NullTypedJson, MalformedAvatar));
+        std::string MalformedError;
+        bool MalformedOk = true;
+        REQUIRE_NOTHROW(
+            MalformedOk = asset::ParseHumanoidAvatarFromJson(NullTypedJson, MalformedAvatar, MalformedError)
+        );
+        CHECK_FALSE(MalformedOk);
+        CHECK_FALSE(MalformedError.empty());
     }
 
     // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
