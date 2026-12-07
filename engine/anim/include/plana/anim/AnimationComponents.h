@@ -141,6 +141,8 @@ struct AnimationMovementRequest {
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
     // The character's ground move rules (C++ only; not reflected).
     core::GroundMoveLimits LocalMoveLimits{};
+    // Its mover crouches (CrouchPoseComponent poses it).
+    bool Crouching = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -223,7 +225,6 @@ struct ExpressionComponent {
     bool AutoBlinkEnabled = true;
     f32 BlinkIntervalSec = 3.8f;
     f32 BlinkDurationSec = 0.14f;
-    f32 BlinkTimerSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

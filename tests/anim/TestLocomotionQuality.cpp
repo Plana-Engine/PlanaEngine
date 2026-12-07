@@ -1097,7 +1097,6 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
     const core::Vec3 Foot = ModelPosition(Model, 5);
 
     const auto Run = [&](bool Crouching, i32 Ticks) {
-        Settings.Crouching = Crouching;
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
             std::vector<anim::JointLocalTransform> Pose = Standing;
             anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
@@ -1105,7 +1104,7 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
                 Skeleton,
                 LegJoints(),
                 Settings,
-                anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f},
+                anim::LocomotionFrameInfo{.DeltaSec = 1.0f / 60.0f, .Crouching = Crouching},
                 State,
                 Pose,
                 Model,

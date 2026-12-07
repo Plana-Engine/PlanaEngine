@@ -424,7 +424,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     HeroExpression->AutoBlinkEnabled = true;
     HeroExpression->BlinkIntervalSec = 0.50f;
     HeroExpression->BlinkDurationSec = 0.20f;
-    HeroExpression->BlinkTimerSec = 0.02f;
+    WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).BlinkTimerSec = 0.02f;
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero), .ImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f}}
     );
