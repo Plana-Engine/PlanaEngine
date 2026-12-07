@@ -46,7 +46,15 @@ def main() -> int:
             key = source.as_posix()
         if int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % shard_count != shard - 1:
             continue
-        print(output)
+        # Ninja names an object by its path relative to the build directory; compile_commands.json may give it
+        # absolute.
+        object_path = Path(output)
+        if not object_path.is_absolute():
+            object_path = Path(entry["directory"]) / object_path
+        try:
+            print(object_path.resolve().relative_to(build_directory).as_posix())
+        except ValueError:
+            print(output)
         selected += 1
     print(f"clang-tidy shard {shard}/{shard_count}: {selected} of {len(entries)} compile commands", file=sys.stderr)
     return 0 if selected else 1
