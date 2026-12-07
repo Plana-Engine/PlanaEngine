@@ -8,7 +8,7 @@ ramps for checking foot placement IK on sloped ground; to the right pushable cra
 camera in. Further left are a row of ledges at and around the step-up limit, drop platforms of 1, 2 and 3 m and a
 50 degree slope steeper than the walkable limit.
 
-Usage: python scripts/build_third_person_sample_scene.py
+Usage: python scripts/generate_third_person_sample_scene.py
 """
 
 import math
@@ -459,7 +459,7 @@ def main():
     entities += build_steep_slope(new_uuid)
     scene = {
         "entities": entities,
-        "required_game_module": "ThirdPersonSample",
+        "required_game_module": "third_person_sample",
         "scene_name": "third_person_sample",
         "schema_version": 4,
     }

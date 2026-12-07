@@ -13,18 +13,14 @@ namespace plana::devtools {
 // project, so DevTools reopens itself in that project's executable (like switching projects in a DCC
 // tool) instead of running the scene without its game rules. Same-project scenes never hand off.
 
-// Executable file name of the registered project providing GameModule in a `<bin>/projects.json`
-// registry (cmake/PlanaGameProject.cmake); empty when no project provides it.
-[[nodiscard]] std::string FindProjectExecutableForGameModule(
-    const nlohmann::json& Registry,
-    std::string_view GameModule
-);
+// Executable file name of the registered project named GameName (a scene's `required_game_module`) in a
+// `<bin>/projects.json` registry (cmake/PlanaGameProject.cmake); empty when no project has that name.
+[[nodiscard]] std::string FindProjectExecutable(const nlohmann::json& Registry, std::string_view GameName);
 
 // A scene in another registered game project's own content root, listed by DevTools for handoff. ScenePath is
 // the path that project's executable loads it by ('game://scenes/...').
 struct GameProjectScene {
     std::string Project;
-    std::string GameModule;
     std::string ScenePath;
 };
 

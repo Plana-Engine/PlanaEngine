@@ -4,6 +4,15 @@ PlanaEngine is a C++20 game engine (CMake + Ninja, vcpkg manifest mode, SDL3, Vu
 
 This file is read in every session, so it holds only the everyday commands and the rules. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) only at the section a rule or task names; read the whole ROADMAP milestone only when changing its plan.
 
+## Principles
+
+Every rule below applies these; when a change or a new rule is unclear, decide by them.
+
+- **No Path to a Mistake** (`no-path-to-mistake`): Leave no way to do a job wrongly. Remove the shortcut, alias or second way instead of documenting which one to avoid.
+- **Force the Correct Implementation** (`force-correct`): Pick the highest rung that fits: a structure where the wrong code cannot be written > a compile error > a static check or test > a line in the docs.
+- **Clear to a New Agent** (`clear-to-new-agent`): Code quality and consistency come first. Write so an agent with no history understands it at once: one way per job, the existing pattern over a new one, names that say what a thing is.
+- **Guards Cost Too** (`guards-cost`): Guard only against mistakes that happened or are likely; every check is code to read and keep, and too many confuse. Drop a guard once the structure makes its mistake impossible.
+
 ---
 
 ## 1. Quick Commands (Configure → Build → Test)

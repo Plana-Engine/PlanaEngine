@@ -116,7 +116,7 @@ struct RuntimeConfig {
 
     // VFS, Async Asset Manifest, Declarative Scene, Tuning / Hot Reload, and Agent IPC.
     std::string ContentRootDirectory;
-    // Explicit 'game://' root; empty finds games/<GameModule->GetProjectName()>/content (VfsConfig::GameProjectName).
+    // Explicit 'game://' root; empty finds games/<GameModule->GetName()>/content (VfsConfig::GameProjectName).
     std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;

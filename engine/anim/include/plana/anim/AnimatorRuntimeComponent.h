@@ -20,8 +20,8 @@ namespace plana::anim {
 // Defined in engine/anim/src only: World gives a writable AnimatorRuntimeComponent to the caller passing one.
 struct AnimationWriteKey;
 
-// Carried animation state of one SkeletalMesh entity: everything the next anim.step reads back to produce its
-// result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
+// Carried animation state of one SkeletalMesh entity: everything the next tick's animation systems read back to produce
+// its result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
@@ -36,18 +36,18 @@ struct AnimatorRuntimeComponent {
     // again from the beginning.
     std::string ActionStateName;
     bool ActionRestart = false;
-    // The state anim.step plays this tick, resolved from LocomotionState, ActionStateName and the Animator's
+    // The state anim.state plays this tick, resolved from LocomotionState, ActionStateName and the Animator's
     // CustomStateName (TargetCustomStateName is set only for CustomState).
     LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
     std::string TargetCustomStateName;
     // The one-shot upper-body layer playing (AnimationUpperBodyActionRequest), empty when none, and the upper-body
-    // layer anim.step plays this tick: the one-shot, else the Animator's UpperBodyAction.
+    // layer anim.pose plays this tick: the one-shot, else the Animator's UpperBodyAction.
     std::string UpperBodyActionName;
     f32 UpperBodyActionWeight = 0.0f;
     std::string TargetUpperBodyAction;
     f32 TargetUpperBodyWeight = 0.0f;
 
-    // Playback clocks anim.step advances: the clip time (SingleClip and state clips), the locomotion cycle phase
+    // Playback clocks anim.state advances: the clip time (SingleClip and state clips), the locomotion cycle phase
     // [0..1] and the upper-body layer time.
     f32 CurrentTimeSec = 0.0f;
     f32 NormalizedPhase = 0.0f;
@@ -62,7 +62,7 @@ struct AnimatorRuntimeComponent {
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
     core::GroundMoveLimits LocalMoveLimits{};
 
-    // Timeline drive (AnimationExternalDriveRequest): whether the last advancing anim.step played one, and its clip
+    // Timeline drive (AnimationExternalDriveRequest): whether the last advancing tick played one, and its clip
     // and time. Frames without a tick (zero-dt refreshes, offscreen captures) keep playing it while Applied is set, so
     // the pose never drops to the Animator's clip between ticks.
     bool ExternalDriveApplied = false;
@@ -103,7 +103,7 @@ struct AnimatorRuntimeComponent {
     TurnAroundState TurnAround;
     bool RagdollDriven = false;
     // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
-    // runtime systems (foot IK probes, ragdoll activation, camera targets) before anim.step runs again.
+    // runtime systems (foot IK probes, ragdoll activation, camera targets) before the animation systems run again.
     std::vector<core::Mat4> ModelSpaceMatrices;
 
     // Root motion delta waiting for the physics hand-off.
@@ -121,7 +121,7 @@ struct AnimatorRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The state anim.step plays for this posture, action and Animator: a posture other than Grounded wins (and ends the
+// The state anim.state plays for this posture, action and Animator: a posture other than Grounded wins (and ends the
 // action), then the action, then the Animator's CustomStateName, then the locomotion blend space. The upper-body layer
 // likewise: the one-shot, then the Animator's UpperBodyAction.
 void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run);

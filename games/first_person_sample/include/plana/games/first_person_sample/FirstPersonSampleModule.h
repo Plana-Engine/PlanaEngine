@@ -59,9 +59,6 @@ struct ProjectileComponent {
 class FirstPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
-        return "FirstPersonSample";
-    }
-    [[nodiscard]] std::string_view GetProjectName() const noexcept override {
         return "first_person_sample";
     }
 

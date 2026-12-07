@@ -109,7 +109,7 @@ struct AnimationUpperBodyActionRequest {
 
 // Plays ClipPath at TimeSec on Entity for this tick instead of its Animator (SingleClip, not looping, not advanced),
 // leaving the Animator untouched; auto blink pauses meanwhile. An external clock (`runtime.timeline`) sends one every
-// tick before anim.step, which takes them; when they stop, the entity goes back to its Animator on the next tick.
+// tick before anim.prepare, which takes them; when they stop, the entity goes back to its Animator on the next tick.
 struct AnimationExternalDriveRequest {
     world::EntityRef Target{};
     std::string ClipPath;
@@ -122,7 +122,7 @@ struct AnimationExternalDriveRequest {
 
 // Target's body posture this tick as physics decides it (ragdoll, getting up, airborne), sent by
 // runtime.humanoid_post_physics. Grounded lets the Animator's CustomStateName and actions decide what plays. Taken by
-// anim.step; the last posture sent holds until the next one.
+// anim.prepare; the last posture sent holds until the next one.
 struct AnimationPostureRequest {
     world::EntityRef Target{};
     LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;
@@ -132,7 +132,7 @@ struct AnimationPostureRequest {
 
 // Target's character movement this tick in the entity's local frame (x right, y forward), sent by
 // runtime.humanoid_post_physics from its CharacterController; blend spaces, foot locking and stride matching follow
-// it. Taken by anim.step; the last movement sent holds until the next one.
+// it. Taken by anim.prepare; the last movement sent holds until the next one.
 struct AnimationMovementRequest {
     world::EntityRef Target{};
     core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
@@ -146,10 +146,10 @@ struct AnimationMovementRequest {
 };
 
 // Humanoid IK features. Each is its own component: attach it to turn the feature on (Enabled pauses it without
-// losing its settings). The solvers run inside anim.step after the base pose; see docs/ARCHITECTURE.md.
+// losing its settings). The solvers run in anim.adjust after the base pose; see docs/ARCHITECTURE.md.
 
 // Physics-raycast foot placement with pelvis height compensation. runtime.humanoid_post_physics probes the ground
-// and writes the telemetry block every tick; anim.step reads it. Telemetry fields are Inspectable only (not saved).
+// and writes the telemetry block every tick; anim.adjust reads it. Telemetry fields are Inspectable only (not saved).
 struct FootPlacementComponent {
     bool Enabled = true;
     f32 RayUpMarginM = 0.48f;

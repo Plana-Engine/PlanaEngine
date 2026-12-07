@@ -302,7 +302,9 @@ TEST_CASE(
             }}
         })");
 
-        const cooker::VrmRawSpringBoneData Raw = cooker::ExtractVrmSpringBones(Gltf);
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
         CHECK_FALSE(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 3u);
         REQUIRE(Raw.Springs.size() == 1u);
@@ -432,7 +434,9 @@ TEST_CASE(
             }}}
         })");
 
-        const cooker::VrmRawSpringBoneData Raw = cooker::ExtractVrmSpringBones(Gltf);
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
         CHECK(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 2u);
         // Unity left-handed node-local offset -> glTF right-handed node-local offset (Z flipped).
@@ -478,9 +482,63 @@ TEST_CASE(
     }
 
     SECTION("Non-VRM glTF yields no spring data") {
-        const cooker::VrmRawSpringBoneData Raw =
-            cooker::ExtractVrmSpringBones(nlohmann::json::parse(R"({"nodes": []})"));
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(nlohmann::json::parse(R"({"nodes": []})"), Raw, ExtractError));
         CHECK(Raw.IsEmpty());
+    }
+
+    SECTION("Raw extraction keeps node 0 and drops out-of-range indices") {
+        const nlohmann::json Vrm1 = nlohmann::json::parse(R"({
+            "nodes": [{"translation": [0.0, 0.25, 0.0]}, {"matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.5,0,0,1]}],
+            "extensions": {"VRMC_springBone": {
+                "colliders": [{"node": 0, "shape": {"sphere": {"radius": 0.1}}}],
+                "colliderGroups": [{"name": "G", "colliders": [0, 1]}],
+                "springs": [{"colliderGroups": [0, 1], "joints": [{"node": 0}, {"node": 1}, {"node": 7}, {"node": -1}]}]
+            }}
+        })");
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(Vrm1, Raw, ExtractError));
+        // Collider index 1 and group index 1 equal the counts and are dropped.
+        CHECK(Raw.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
+        REQUIRE(Raw.Springs.size() == 1u);
+        CHECK(Raw.Springs[0].ColliderGroupIndices == std::vector<u32>{0u});
+        // Node 0 is a real node; -1 is dropped; node 7 has no glTF node and no translation.
+        REQUIRE(Raw.Springs[0].Joints.size() == 3u);
+        CHECK(Raw.Springs[0].Joints[0].NodeIndex == 0);
+        CHECK(Raw.Springs[0].Joints[0].NodeLocalTranslation.y == Catch::Approx(0.25f));
+        CHECK(Raw.Springs[0].Joints[1].NodeLocalTranslation.x == Catch::Approx(0.5f));
+        CHECK(Raw.Springs[0].Joints[2].NodeLocalTranslation == core::Vec3{0.0f, 0.0f, 0.0f});
+
+        const nlohmann::json Vrm0 = nlohmann::json::parse(R"({"extensions": {"VRM": {"secondaryAnimation": {
+            "colliderGroups": [
+                {"node": 0, "colliders": [{"radius": 0.1}]},
+                {"node": -1, "colliders": [{"radius": 0.2}]}
+            ],
+            "boneGroups": [{"comment": "A", "bones": [0, -1]}, {"bones": [1]}]
+        }}}})");
+        REQUIRE(cooker::ExtractVrmSpringBones(Vrm0, Raw, ExtractError));
+        REQUIRE(Raw.ColliderGroups.size() == 2u);
+        CHECK(Raw.ColliderGroups[0].Name == "collider_group_0");
+        CHECK(Raw.ColliderGroups[1].Name == "collider_group_1");
+        CHECK(Raw.ColliderGroups[0].ColliderIndices.size() == 1u);
+        CHECK(Raw.ColliderGroups[1].ColliderIndices.empty());
+        REQUIRE(Raw.Springs.size() == 2u);
+        REQUIRE(Raw.Springs[0].Joints.size() == 1u);
+        CHECK(Raw.Springs[0].Joints[0].NodeIndex == 0);
+        CHECK(Raw.Springs[1].Name == "bone_group_1");
+    }
+
+    SECTION("Wrong types in VRM spring bones fail with the JSON path") {
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        const nlohmann::json Gltf = nlohmann::json::parse(R"({
+            "extensions": {"VRMC_springBone": {"springs": [{"joints": [{"node": "two"}]}]}}
+        })");
+        CHECK_FALSE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
+        CHECK(Raw.IsEmpty());
+        CHECK(ExtractError.find("springs[0].joints[0].node") != std::string::npos);
         CHECK(cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false).IsEmpty());
     }
 }

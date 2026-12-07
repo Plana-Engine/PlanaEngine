@@ -15,7 +15,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// Look-dev scenes (scripts/build_lookdev_scenes.py, docs/LOOKDEV.md): every lighting preset holds the same four shot
+// Look-dev scenes (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md): every lighting preset holds the same four shot
 // cameras, and each preset's exposure keeps the frame readable. Two shots are also the general lighting / shading
 // goldens (PBR kit + toon character + CSM by day, toon face under a shadowed key spot at night); goldens that guard one
 // feature (volumetric beams, camera cuts, agent capture, RHI basics) stay with their own scenes.
@@ -91,7 +91,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 render::ImageRgba8 Image{};
                 REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
                 // Neither black nor blown out: the preset's EV100 matches its key light
-                // (scripts/build_lookdev_scenes.py).
+                // (scripts/generate_lookdev_scenes.py).
                 const f64 Mean = MeanLuminance(Image);
                 CHECK(Mean > 0.04);
                 CHECK(Mean < 0.85);

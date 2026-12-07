@@ -113,7 +113,7 @@ TEST_CASE(
 
     const nlohmann::json Start = Session.Call("subsystem.inspect", {{"subsystem", "game"}});
     REQUIRE(Start.contains("result"));
-    CHECK(Start["result"]["active"] == "FirstPersonSample");
+    CHECK(Start["result"]["active"] == "first_person_sample");
     const nlohmann::json& StartState = Start["result"]["state"];
     REQUIRE(StartState["launchers"].size() == 1u);
     CHECK(StartState["launchers"][0]["name"] == "PlayerCamera");

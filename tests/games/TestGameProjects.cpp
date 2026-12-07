@@ -60,7 +60,7 @@ namespace {
 // physical path, so no game:// mount is needed when the module is absent.
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
     nlohmann::json Scene = ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "humanoid_showcase.scene.json");
-    Scene["required_game_module"] = "ThirdPersonSample";
+    Scene["required_game_module"] = "third_person_sample";
     const std::filesystem::path Path =
         plana::test::MakeUniqueTemporaryPath("plana_requires_third_person", ".scene.json");
     std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
@@ -91,17 +91,17 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
 
     world::World Source;
     Source.SetSceneName("needs_module");
-    Source.SetRequiredGameModule("ThirdPersonSample");
+    Source.SetRequiredGameModule("third_person_sample");
     (void)Source.CreateEntity("Probe");
 
     const nlohmann::json Saved = world::SceneSerializer::SaveToJson(Source);
     REQUIRE(Saved.contains("required_game_module"));
-    CHECK(Saved["required_game_module"] == "ThirdPersonSample");
+    CHECK(Saved["required_game_module"] == "third_person_sample");
 
     world::World Loaded;
     std::string Error;
     REQUIRE(world::SceneSerializer::LoadFromJson(Loaded, Saved, Error));
-    CHECK(Loaded.GetRequiredGameModule() == "ThirdPersonSample");
+    CHECK(Loaded.GetRequiredGameModule() == "third_person_sample");
 
     // Engine-only scenes keep the header absent so existing scene files do not churn on save.
     world::World EngineOnly;
@@ -198,7 +198,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         CHECK(Engine.IsSceneGameModuleMismatched());
         const nlohmann::json Inspect = Engine.Inspect();
         CHECK(Inspect["game_module"]["active"] == "");
-        CHECK(Inspect["game_module"]["scene_required"] == "ThirdPersonSample");
+        CHECK(Inspect["game_module"]["scene_required"] == "third_person_sample");
         CHECK(Inspect["game_module"]["scene_mismatch"] == true);
 
         // Clearing to an empty scene drops the requirement.
@@ -214,7 +214,9 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Config));
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
-        CHECK(Engine.Inspect()["game_module"]["active"] == "ThirdPersonSample");
+        CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
+        // Captures record the same one name.
+        CHECK(Engine.BuildCaptureMetadata()["game_module"] == "third_person_sample");
         Engine.Shutdown();
     }
 
@@ -238,7 +240,6 @@ TEST_CASE(
              {"name",
               "display_name",
               "executable",
-              "game_module",
               "module_target",
               "module_header",
               "module_class",
@@ -265,18 +266,18 @@ TEST_CASE(
         }
         REQUIRE(std::filesystem::exists(ScenePath));
         const nlohmann::json Scene = ReadJsonFile(ScenePath);
-        // A project's own scenes must name its game module, otherwise DevTools in another executable would open
-        // them in place (game rules inactive) instead of handing off to this project's executable.
+        // A project's own scenes must name their game, otherwise DevTools in another executable would open them in
+        // place (game rules inactive) instead of handing off to this project's executable.
         REQUIRE(Scene.contains("required_game_module"));
-        CHECK(Scene["required_game_module"] == Description["game_module"]);
+        CHECK(Scene["required_game_module"] == Description["name"]);
     }
 
     // The third person sample descriptor names the module its generated main() instantiates.
     const nlohmann::json ThirdPerson = ReadJsonFile(GetSourceRoot() / "games/third_person_sample/plana_project.json");
     const plana::games::third_person_sample::ThirdPersonSampleModule Module;
-    CHECK(ThirdPerson["game_module"] == std::string(Module.GetName()));
-    // The module names its own project folder, whose content/ becomes game:// when it runs.
-    CHECK(ThirdPerson["name"] == std::string(Module.GetProjectName()));
+    // One name for the game: the module's name is its project folder, whose content/ becomes game:// when it runs.
+    CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
+    CHECK_FALSE(ThirdPerson.contains("game_module"));
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
 }
 
@@ -359,18 +360,13 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
             {"schema_version", 1},
             {"projects",
              {
-                 {{"name", "third_person_sample"},
-                  {"game_module", "ThirdPersonSample"},
-                  {"executable", "plana_third_person_sample.exe"}},
+                 {{"name", "third_person_sample"}, {"executable", "plana_third_person_sample.exe"}},
              }},
         };
-        CHECK(
-            devtools::FindProjectExecutableForGameModule(Registry, "ThirdPersonSample") ==
-            "plana_third_person_sample.exe"
-        );
-        CHECK(devtools::FindProjectExecutableForGameModule(Registry, "Unknown").empty());
-        CHECK(devtools::FindProjectExecutableForGameModule(Registry, "").empty());
-        CHECK(devtools::FindProjectExecutableForGameModule(nlohmann::json::array(), "ThirdPersonSample").empty());
+        CHECK(devtools::FindProjectExecutable(Registry, "third_person_sample") == "plana_third_person_sample.exe");
+        CHECK(devtools::FindProjectExecutable(Registry, "unknown").empty());
+        CHECK(devtools::FindProjectExecutable(Registry, "").empty());
+        CHECK(devtools::FindProjectExecutable(nlohmann::json::array(), "third_person_sample").empty());
 
         // Other projects' own scenes come from each registry entry's content_dir; the running project is skipped.
         nlohmann::json WithContent = Registry;
@@ -378,7 +374,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
             (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string();
         const std::vector<devtools::GameProjectScene> Listed = devtools::ListRegisteredGameScenes(WithContent, "");
         CHECK(std::ranges::any_of(Listed, [](const devtools::GameProjectScene& Scene) {
-            return Scene.Project == "third_person_sample" && Scene.GameModule == "ThirdPersonSample" &&
+            return Scene.Project == "third_person_sample" &&
                 Scene.ScenePath == "game://scenes/third_person_sample.scene.json";
         }));
         CHECK(devtools::ListRegisteredGameScenes(WithContent, "third_person_sample").empty());
@@ -435,7 +431,6 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
             {"schema_version", 1},
             {"projects",
              {{{"name", "third_person_sample"},
-               {"game_module", "ThirdPersonSample"},
                {"executable", "plana_third_person_sample.exe"},
                {"content_dir", (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string()}}}},
         };
@@ -458,9 +453,8 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         });
         REQUIRE(GameScene != Others.end());
         CHECK(GameScene->Project == "third_person_sample");
-        CHECK(GameScene->GameModule == "ThirdPersonSample");
 
-        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->GameModule, Error));
+        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project, Error));
         const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
         REQUIRE(Handoff.has_value());
         const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
@@ -521,9 +515,9 @@ TEST_CASE(
         games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
         games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
         gameplay::IGameModule* Module = nullptr;
-        if (Project == ThirdPersonModule.GetProjectName()) {
+        if (Project == ThirdPersonModule.GetName()) {
             Module = &ThirdPersonModule;
-        } else if (Project == FirstPersonModule.GetProjectName()) {
+        } else if (Project == FirstPersonModule.GetName()) {
             Module = &FirstPersonModule;
         } else {
             INFO("game project without a module in this check: " << Project);

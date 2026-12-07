@@ -22,8 +22,8 @@ sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS_DIRECTORY)
-import build_lookdev_kit  # noqa: E402
-import build_lookdev_scenes  # noqa: E402
+import generate_lookdev_kit  # noqa: E402
+import generate_lookdev_scenes  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -45,8 +45,8 @@ def write_png(path, rgb):
 class LookDevGeneratorsTest(unittest.TestCase):
     def test_committed_scenes_match_generator(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            for preset in build_lookdev_scenes.PRESETS:
-                build_lookdev_scenes.build_scene(
+            for preset in generate_lookdev_scenes.PRESETS:
+                generate_lookdev_scenes.build_scene(
                     preset,
                     temporary_directory,
                     "engine://models/vroid_sample_a",
@@ -60,25 +60,25 @@ class LookDevGeneratorsTest(unittest.TestCase):
                         os.path.join(ROOT, "content", "scenes", name),
                         shallow=False,
                     ),
-                    f"{name} differs; rerun scripts/build_lookdev_scenes.py",
+                    f"{name} differs; rerun scripts/generate_lookdev_scenes.py",
                 )
 
     def test_committed_kit_matches_generator(self):
-        original = build_lookdev_kit.MODEL_DIRECTORY
+        original = generate_lookdev_kit.MODEL_DIRECTORY
         with tempfile.TemporaryDirectory() as temporary_directory:
-            build_lookdev_kit.MODEL_DIRECTORY = temporary_directory
+            generate_lookdev_kit.MODEL_DIRECTORY = temporary_directory
             try:
-                build_lookdev_kit.main()
+                generate_lookdev_kit.main()
             finally:
-                build_lookdev_kit.MODEL_DIRECTORY = original
+                generate_lookdev_kit.MODEL_DIRECTORY = original
             for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
                 self.assertTrue(
                     filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
-                    f"{name} differs; rerun scripts/build_lookdev_kit.py",
+                    f"{name} differs; rerun scripts/generate_lookdev_kit.py",
                 )
 
     def test_kit_has_color_chart_and_balls(self):
-        materials = build_lookdev_kit.build_materials()
+        materials = generate_lookdev_kit.build_materials()
         chart = [name for name in materials if name.startswith("LookDev_Chart") and name != "LookDev_ChartBoard"]
         self.assertEqual(len(chart), 24)
         gray = materials["LookDev_GrayBall"]["pbrMetallicRoughness"]

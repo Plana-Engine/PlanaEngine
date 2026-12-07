@@ -38,9 +38,6 @@ struct CourseRunnerComponent {
 class ThirdPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
-        return "ThirdPersonSample";
-    }
-    [[nodiscard]] std::string_view GetProjectName() const noexcept override {
         return "third_person_sample";
     }
 

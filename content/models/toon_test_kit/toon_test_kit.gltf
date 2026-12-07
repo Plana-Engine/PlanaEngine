@@ -1,7 +1,7 @@
 {
  "asset": {
   "version": "2.0",
-  "generator": "PlanaEngine scripts/build_toon_test_kit.py",
+  "generator": "PlanaEngine scripts/generate_toon_test_kit.py",
   "copyright": "CC0-1.0"
  },
  "scene": 0,

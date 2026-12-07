@@ -77,7 +77,7 @@ bool LooksGrounded(
     return Physics.RaycastClosest(Ray).Hit;
 }
 
-// Posture and movement this tick sends to the animation, per entity (foot placement reads them before anim.step
+// Posture and movement this tick sends to the animation, per entity (foot placement reads them before anim.prepare
 // applies them).
 struct CharacterMotion {
     anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
@@ -276,7 +276,7 @@ void SolveFootPlacement(
                 const bool ExternallyControlled = (Character != nullptr && Character->ExternalControlActive) ||
                     (CharacterRun != nullptr &&
                      CharacterRun->State == physics::CharacterMovementState::ExternalControl);
-                // This tick's posture and speed (sent to anim.step, which has not applied them yet).
+                // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
                 const auto Motion = Motions.find(Entity.Pack64());
                 const anim::LocomotionAnimationState Posture =
                     Motion != Motions.end() ? Motion->second.Posture : Run->LocomotionState;

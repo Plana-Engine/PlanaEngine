@@ -16,7 +16,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// The night stage (stage_timeline, scripts/build_stage_timeline_scene.py) with 100+ local lights, spot
+// The night stage (stage_timeline, scripts/generate_stage_timeline_scene.py) with 100+ local lights, spot
 // shadow atlas, froxel-only volumetric haze (spot beam ray marching is reserved for close-up shots, see
 // volumetric_beams), the Toon heroine and Bloom + DoF.
 

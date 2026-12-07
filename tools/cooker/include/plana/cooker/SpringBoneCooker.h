@@ -70,7 +70,13 @@ struct VrmRawSpringBoneData {
 // Extracts VRM 1.0 `extensions.VRMC_springBone` or (fallback) VRM 0.x `extensions.VRM.secondaryAnimation`.
 // VRM 0.x Unity left-handed values (collider offsets, gravity directions) are converted to glTF
 // right-handed conventions here so both sources share VRM 1.0 semantics afterwards.
-[[nodiscard]] VrmRawSpringBoneData ExtractVrmSpringBones(const nlohmann::json& RawGltfJson);
+// A glTF without either extension gives empty data. A wrong type in the parts read fails with OutError naming the
+// JSON path; Out is then left empty.
+[[nodiscard]] bool ExtractVrmSpringBones(
+    const nlohmann::json& RawGltfJson,
+    VrmRawSpringBoneData& Out,
+    std::string& OutError
+);
 
 // Resolves raw node indices against the cooked unified skeleton and produces the normalized
 // `.avatar.json` SpringBone description (joints referenced by skeleton joint name). World-space gravity
