@@ -95,7 +95,9 @@ struct AnimatorRuntimeComponent {
     std::vector<JointLocalTransform> PreviousLocalPoses;
     PoseInertializationState Inertialization;
     bool PendingInertialization = false;
-    // Foot locks, lean spring and velocity history of the locomotion adjustments (LocomotionAdjustment.h).
+    // What the pose stage hands the locomotion adjustments this tick, and their foot locks, lean spring and velocity
+    // history (LocomotionAdjustment.h).
+    LocomotionPoseOutput PoseOutput;
     LocomotionAdjustmentState Locomotion;
     // Predicted path (anim.trajectory) and motion matching playback (anim.motion_matching, played by anim.pose) of the
     // Grounded state, when the graph profile enables motion matching (MotionMatching.h).
