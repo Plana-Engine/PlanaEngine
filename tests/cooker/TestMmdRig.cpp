@@ -105,7 +105,7 @@ constexpr u32 RootFollower = 6;
 
 }  // namespace
 
-TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[anim][ik]") {
+TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending inside its hinge", "[cooker][anim][ik]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     // Raise and push the foot forward: reachable only with a bent knee.
@@ -152,7 +152,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     }
 }
 
-TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[anim][ik]") {
+TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[cooker][anim][ik]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
     Poses[LegIk].Translation = {0.05f, 0.3f, 0.12f};
@@ -200,7 +200,7 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
     }
 }
 
-TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[asset]") {
+TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     const std::string Text = asset::SerializeMmdRigJson(Skeleton.MmdRig);
     asset::MmdRigData Parsed{};

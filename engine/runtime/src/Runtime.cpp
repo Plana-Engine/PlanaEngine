@@ -40,7 +40,6 @@ Runtime::Runtime()
 
 gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
     return gameplay::GameModuleContext{
-        .ActiveWorld = &Self->ActiveWorld,
         .Physics = gameplay::GamePhysics(Self->Physics),
         .InputContexts = gameplay::GameInputContexts(Self->InputActions),
         .TuningRegistry = &Self->TuningRegistry,
@@ -314,7 +313,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
 
     if (InConfig.FixedTimestepSec <= 0.0) {
-        PLANA_LOG_ERROR("Runtime", "Invalid FixedTimestepSec: {}", InConfig.FixedTimestepSec);
+        PLANA_LOG_ERROR(Runtime, "Invalid FixedTimestepSec: {}", InConfig.FixedTimestepSec);
         return false;
     }
 
@@ -385,7 +384,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     {
         std::string AudioError;
         if (!Self->Audio.Initialize(audio::AudioEngineConfig{}, AudioError)) {
-            PLANA_LOG_ERROR("Runtime", "Audio engine failed to initialize: {}", AudioError);
+            PLANA_LOG_ERROR(Runtime, "Audio engine failed to initialize: {}", AudioError);
             return AbortInitialize();
         }
         Rollback.AudioUp = true;
@@ -393,7 +392,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
             if (!Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill, AudioError)) {
-                PLANA_LOG_WARN("Runtime", "No audio output, ticks follow the OS clock: {}", AudioError);
+                PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", AudioError);
             }
         }
     }
@@ -416,7 +415,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             }
             std::string Error;
             if (!Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath, Error)) {
-                PLANA_LOG_WARN("Runtime", "Optional config '{}' failed validation: {}", Entry.ConfigPath, Error);
+                PLANA_LOG_WARN(Runtime, "Optional config '{}' failed validation: {}", Entry.ConfigPath, Error);
                 continue;
             }
             if (Self->Config.EnableHotReload) {
@@ -437,7 +436,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->Config.GameModule->OnRegisterComponents(Self->ActiveWorld);
         gameplay::GameModuleContext GameContext = MakeGameContext();
         if (!Self->Config.GameModule->OnInitialize(GameContext)) {
-            PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
+            PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
             return AbortInitialize();
         }
         Rollback.GameModuleUp = true;
@@ -487,10 +486,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
         } else if (RequireGraphics) {
-            PLANA_LOG_ERROR("Runtime", "Required Vulkan 1.3 Renderer failed to initialize");
+            PLANA_LOG_ERROR(Runtime, "Required Vulkan 1.3 Renderer failed to initialize");
             return AbortInitialize();
         } else {
-            PLANA_LOG_WARN("Runtime", "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
+            PLANA_LOG_WARN(Runtime, "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
         }
     }
 
@@ -517,7 +516,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         std::string SceneError;
         if (!LoadScene(Self->Config.InitialScenePath, SceneError)) {
             PLANA_LOG_ERROR(
-                "Runtime",
+                Runtime,
                 "Failed to load initial scene '{}': {}",
                 Self->Config.InitialScenePath,
                 SceneError
@@ -532,7 +531,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
-        "Runtime",
+        Runtime,
         "Initialized Runtime '{}' (mode={}, graphics={}, workers={}, dt={:.4f}s, seed=0x{:X})",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
@@ -626,7 +625,7 @@ void Runtime::Shutdown() {
 
     Self->Initialized = false;
     PLANA_LOG_INFO(
-        "Runtime",
+        Runtime,
         "Shutdown complete ({} frames, {} sim ticks)",
         Self->Stats.FramesExecuted,
         Self->Stats.SimTicksExecuted
@@ -928,6 +927,19 @@ bool Runtime::StepFrame() {
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
         InvokeStage(FrameStage::Animation, Context);
         CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
+        // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick).
+        for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
+            if (Self->ReportedUntakenRequests.insert(Untaken.TypeName).second) {
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Dropped {} {} no system took by the end of tick {}: nothing consumes it (consumer disabled or "
+                    "not registered; logged once per type)",
+                    Untaken.Count,
+                    Untaken.TypeName,
+                    Context.SimTick
+                );
+            }
+        }
 
         Context.Input.ClearKeyTransitions();
         ++Self->Stats.SimTicksExecuted;
@@ -967,7 +979,7 @@ bool Runtime::StepFrame() {
         InvokeStage(FrameStage::Render, Context);
         if (IsGraphicsActive()) {
             if (!Self->RendererLayer->RenderFrame(false)) {
-                PLANA_LOG_ERROR("Runtime", "Renderer::RenderFrame failed on frame {}", CurrentFrame);
+                PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", CurrentFrame);
                 return false;
             }
         }
@@ -1228,13 +1240,7 @@ nlohmann::json Runtime::InspectGameModule() const {
         {"state", nlohmann::json::object()},
     };
     if (Module != nullptr && Self->Initialized) {
-        const gameplay::GameModuleContext Context{
-            .ActiveWorld = &Self->ActiveWorld,
-            .Physics = gameplay::GamePhysics(Self->Physics),
-            .InputContexts = gameplay::GameInputContexts(Self->InputActions),
-            .TuningRegistry = &Self->TuningRegistry,
-        };
-        Json["state"] = Module->Inspect(Context);
+        Json["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
     }
     return Json;
 }

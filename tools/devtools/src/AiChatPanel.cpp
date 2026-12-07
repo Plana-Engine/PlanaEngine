@@ -281,11 +281,11 @@ bool AiChatPanel::StartChat() {
     Config.Instructions = std::string(ChatInstructions);
     std::string Error;
     if (!Chat.Start(Config, Error)) {
-        PLANA_LOG_ERROR("DevTools", "AI chat: {}", Error);
+        PLANA_LOG_ERROR(DevTools, "AI chat: {}", Error);
         return false;
     }
     PLANA_LOG_INFO(
-        "DevTools",
+        DevTools,
         "AI chat started with {} (agent port {}, repository '{}')",
         Config.Agent.DisplayName,
         IpcServer->GetBoundPort(),
@@ -359,7 +359,7 @@ void AiChatPanel::BeginUndoTurn() {
         )) {
         OpenCodeCheckpoint = std::move(Checkpoint);
     } else {
-        PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
+        PLANA_LOG_WARN(DevTools, "AI chat: file changes of this reply cannot be undone ({})", Error);
     }
 }
 
@@ -374,7 +374,7 @@ void AiChatPanel::EndUndoTurn() {
             Turn.Code = std::move(OpenCodeCheckpoint);
         } else {
             if (!Error.empty()) {
-                PLANA_LOG_WARN("DevTools", "AI chat: file changes of this reply cannot be undone ({})", Error);
+                PLANA_LOG_WARN(DevTools, "AI chat: file changes of this reply cannot be undone ({})", Error);
             }
             std::error_code FileError;
             std::filesystem::remove_all(platform::Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
@@ -408,7 +408,7 @@ void AiChatPanel::SaveCodeCheckpoints() {
             Checkpoints,
             Error
         )) {
-        PLANA_LOG_WARN("DevTools", "AI chat: {}", Error);
+        PLANA_LOG_WARN(DevTools, "AI chat: {}", Error);
     }
 }
 
@@ -595,7 +595,7 @@ void AiChatPanel::StartRebuildRestart() {
         Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild and restart failed to start: {}", Error));
         return;
     }
-    PLANA_LOG_INFO("DevTools", "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
+    PLANA_LOG_INFO(DevTools, "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
     Chat.Stop();
     RuntimePtr->GetPlatform().RequestQuit();
 }

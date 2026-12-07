@@ -149,7 +149,12 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
                 Warnings.push_back(std::format("timeline {} is not in the loaded scene", Id.ToString()));
                 continue;
             }
-            Timeline->SeekRequestSec = std::max(0.0f, Entry["time_sec"].get<f32>());
+            WorldRef.SendRequest(
+                world::TimelineSeekRequest{
+                    .Target = WorldRef.MakeRef(Entity),
+                    .TimeSec = std::max(0.0f, Entry["time_sec"].get<f32>()),
+                }
+            );
             Timeline->Playing = false;
             ++TimelinesSeeked;
             if (!Timeline->ClipPath.empty() || !Timeline->CameraClipPath.empty()) {

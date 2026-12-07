@@ -28,7 +28,7 @@ CustomChecks:
   # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/<name>/src and include, not the tests of a
   # game) gets no clock, threads, files, processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
   # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameStepInfo for time and
-  # gameplay::MakeTickRandom for random numbers.
+  # GameWorld::MakeTickRandom for random numbers.
   - Name: game-nondeterministic-call
     Query: |
       match expr(
@@ -50,7 +50,7 @@ CustomChecks:
       )
     Diagnostic:
       - BindName: Bad
-        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameStepInfo and gameplay::MakeTickRandom (ARCHITECTURE.md 3.5)"
+        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameStepInfo and GameWorld::MakeTickRandom (ARCHITECTURE.md 3.5)"
         Level: Warning
   # custom-game-global-state (ARCHITECTURE.md 3.5): game state lives in components and Tuning, never in a mutable
   # global, namespace-scope, static member or function-local static variable, which save, rewind and network sync
@@ -104,4 +104,38 @@ CustomChecks:
     Diagnostic:
       - BindName: Type
         Message: "spell the integer width: i8/i16/i32/i64, u8/u16/u32/u64 or usize from plana/core/Types.h, not int/unsigned/short/long (AGENTS.md rule `names`)"
+  # custom-json-throwing-access (AGENTS.md rule `exception-boundary`): engine, tool and game code reads JSON only through
+  # core/JsonRead.h (JsonAs*, JsonFind, JsonElement, Json*Or) or core::JsonObjectReader, which check the type first.
+  # Banned on nlohmann::json because they throw or assert on a wrong type, a missing key or bad UTF-8: get, get_ref,
+  # get_to, at, value, front, back, implicit conversions, operator[] on a const json, parse without
+  # allow_exceptions = false, and dump (use core::ToCompactJsonText / core::ToCanonicalJsonText). Writing with
+  # operator[] on a mutable json and get_ptr stay allowed. Tests are not checked.
+  - Name: json-throwing-access
+    Query: |
+      match expr(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          # tests/games/... also contains "games/".
+          unless(isExpansionInFileMatching("(^|[/\\\\])tests[/\\\\]")),
+          unless(isExpansionInFileMatching("[/\\\\](JsonRead|CanonicalJson)[.]cpp$")),
+          # Files not converted yet; each conversion pull request removes its names.
+          unless(isExpansionInFileMatching("[/\\\\](AgentDispatcher|AgentIpcClient|AgentIpcServer|AgentReplay|AiChatCodeCheckpoint|AiChatPanel|AiChatSession|AnimationGraph|AssetManager|CliApp|CookerApp|DevToolsApp|Device|GltfCooker|GoldenImage|HumanoidAutoMapper|HumanoidTypes|InputActionMap|InputTickLog|McpServerBridge|MmdRigCooker|ParticleEffect|ProfileTuningStore|Reflection|RuntimeCapture|RuntimeMaterials|RuntimeReplay|RuntimeTuning|SceneHandoff|SceneSerializer|ShaderCompiler|Shortcuts|SpringBoneCooker|SpringBoneSolver|TuningDomainRegistry)[.](cpp|h)$")),
+          anyOf(
+              cxxMemberCallExpr(callee(cxxMethodDecl(
+                  ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")),
+                  hasAnyName("get", "get_ref", "get_to", "at", "value", "front", "back", "dump")
+              ))),
+              cxxMemberCallExpr(callee(cxxConversionDecl(ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))))),
+              cxxOperatorCallExpr(
+                  hasOverloadedOperatorName("[]"),
+                  callee(cxxMethodDecl(isConst(), ofClass(matchesName("^::nlohmann::(.*::)?basic_json$"))))
+              ),
+              callExpr(
+                  callee(cxxMethodDecl(hasName("parse"), ofClass(matchesName("^::nlohmann::(.*::)?basic_json$")))),
+                  unless(hasArgument(2, ignoringImplicit(cxxBoolLiteral(equals(false)))))
+              )
+          )
+      ).bind("Access")
+    Diagnostic:
+      - BindName: Access
+        Message: "this nlohmann::json call throws or asserts on bad input; read with core::JsonAs*/JsonFind/JsonElement/Json*Or (core/JsonRead.h), parse with allow_exceptions = false, write text with core::ToCompactJsonText (AGENTS.md rule `exception-boundary`)"
         Level: Warning

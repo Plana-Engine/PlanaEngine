@@ -2,6 +2,7 @@ add_library(plana_physics STATIC
     src/CharacterPhysics.cpp
     src/JoltJobSystemAdapter.cpp
     src/PhysicsComponents.cpp
+    src/PhysicsRequests.cpp
     src/PhysicsWorld.cpp
     src/RagdollPhysics.cpp
     src/SurfaceType.cpp

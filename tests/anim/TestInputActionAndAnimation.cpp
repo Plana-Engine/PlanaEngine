@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -323,14 +324,15 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
     SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
-    Animator.LocomotionSpeedMps = 0.0f;
+    World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps = 0.0f;
 
     AnimationSystem.Step(World, Assets, Jobs, 0.1f, true);
     const auto IdlePalette = AnimationSystem.FindSkinningPalette(Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
-    Animator.LocomotionSpeedMps = 5.5f;  // Run blend region
+    World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps =
+        5.5f;  // Run blend region
     AnimationSystem.Step(World, Assets, Jobs, 0.25f, true);
     const auto RunPalette = AnimationSystem.FindSkinningPalette(Player);
     REQUIRE(RunPalette.size() == JointCount);
@@ -344,9 +346,10 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     }
     CHECK(ThighDiff > 0.05f);
 
-    // Transition into CustomState ("SitDriving" via OverrideClipPath) and step until the transition has faded.
+    // Transition into a custom state the graph does not have (OverrideClipPath plays) and step until the transition
+    // has faded.
     Animator.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    Animator.LocomotionState = anim::LocomotionAnimationState::CustomState;
+    Animator.CustomStateName = "SitOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
@@ -490,7 +493,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     NpcAnimation.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    NpcAnimation.LocomotionState = anim::LocomotionAnimationState::CustomState;
+    NpcAnimation.CustomStateName = "SitOverride";
 
     // Step 0 should start directly in SitDriving (no transition from Grounded) and
     // retain asset handles inside AnimationSystem.

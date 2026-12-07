@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <concepts>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
@@ -275,26 +276,29 @@ public:
         return static_cast<const ComponentPool<ComponentType>*>(Pools[Found->second].get());
     }
 
+    // Writable access (AddOrReplace, GetOrAdd, non-const TryGet, Remove, non-const EachDeterministic) to an
+    // OwnedComponent takes its owner's WriteKey first; without it a non-const TryGet falls back to the const one.
     template <ReflectableComponent ComponentType, typename... Args>
+        requires(!OwnedComponent<ComponentType>)
     ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) {
-        PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
-        ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
-        RecordTypedWrite<ComponentType>();
-        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
-        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
-            MatchGlobalTransform(Entity);
-        }
-        return Added;
+        return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
+    }
+    template <ReflectableComponent ComponentType, typename... Args>
+        requires OwnedComponent<ComponentType>
+    ComponentType& AddOrReplace(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity, Args&&... InArgs) {
+        return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
     }
 
     // The entity's component, added with default values first when it has none (an existing one is kept as is).
     template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
     ComponentType& GetOrAdd(EntityId Entity) {
-        if (auto* Existing = TryGet<ComponentType>(Entity)) {
-            RecordTypedWrite<ComponentType>();
-            return *Existing;
-        }
-        return AddOrReplace<ComponentType>(Entity);
+        return GetOrAddComponent<ComponentType>(Entity);
+    }
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    ComponentType& GetOrAdd(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
+        return GetOrAddComponent<ComponentType>(Entity);
     }
 
     template <ReflectableComponent ComponentType>
@@ -306,9 +310,14 @@ public:
     // nullptr when the entity is invalid, destroyed (stale generation) or has no such component, so callers need no
     // IsValid()/IsAlive() check first.
     template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
-        auto* Pool = FindPool<ComponentType>();
-        return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
+        return TryGetMutable<ComponentType>(Entity);
+    }
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    [[nodiscard]] ComponentType* TryGet(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) noexcept {
+        return TryGetMutable<ComponentType>(Entity);
     }
 
     template <ReflectableComponent ComponentType>
@@ -318,14 +327,14 @@ public:
     }
 
     template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
     [[nodiscard]] bool Remove(EntityId Entity) {
-        RecordTypedWrite<ComponentType>();
-        auto* Pool = FindPool<ComponentType>();
-        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
-        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
-            MatchGlobalTransform(Entity);
-        }
-        return Removed;
+        return RemoveComponent<ComponentType>(Entity);
+    }
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    [[nodiscard]] bool Remove(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
+        return RemoveComponent<ComponentType>(Entity);
     }
 
     // --- Resources ---
@@ -369,24 +378,47 @@ public:
     }
 
     // --- Requests ---
-    // One-shot commands game code sends to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an
-    // effect once, burst an emitter. The consuming engine system takes them in the same fixed tick, so the queue of a
-    // type is empty between ticks. Lasting state (an emitter that keeps emitting) is a component field instead.
-    // Clear() drops pending requests; resources stay.
-    template <std::movable RequestType>
+    // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect
+    // once, burst an emitter, start a roll. Every request type is reflected (static DescribeType, entity targets as
+    // EntityRef) so agents and DevTools send the same requests by name (SendRequestJson). The consuming system takes
+    // a request in the tick it was sent when it runs after the sender, otherwise on the next tick; one still untaken
+    // after that is dropped and logged when the fixed tick ends (EndRequestTick), so no request goes stale. Lasting
+    // state (an emitter that keeps emitting) is a component field instead. Clear() drops pending requests.
+
+    // Makes the type sendable by name before anything sent or took it; the consuming module calls it where it
+    // registers its components.
+    template <ReflectableRequest RequestType>
+    void RegisterRequest() {
+        (void)GetRequestQueue<RequestType>();
+    }
+
+    template <ReflectableRequest RequestType>
     void SendRequest(RequestType Request) {
         GetRequestQueue<RequestType>().Pending.push_back(std::move(Request));
     }
 
     // Every pending request of this type in the order sent; the queue is empty afterwards.
-    template <std::movable RequestType>
+    template <ReflectableRequest RequestType>
     [[nodiscard]] std::vector<RequestType> TakeRequests() {
-        const auto Found = RequestQueues.find(std::type_index(typeid(RequestType)));
-        if (Found == RequestQueues.end()) {
-            return {};
-        }
-        return std::exchange(static_cast<RequestQueue<RequestType>&>(*Found->second).Pending, {});
+        RequestQueue<RequestType>& Queue = GetRequestQueue<RequestType>();
+        Queue.CarriedCount = 0;
+        return std::exchange(Queue.Pending, {});
     }
+
+    // Sends a registered request type from its reflected JSON fields (agents, DevTools); false with OutError for an
+    // unknown type name or a field the type rejects.
+    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const nlohmann::json& Fields, std::string& OutError);
+
+    // Descriptors of every registered request type, sorted by name.
+    [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
+
+    struct UntakenRequests {
+        std::string TypeName;
+        usize Count = 0;
+    };
+    // Ends a fixed tick: drops the requests that were already pending at the previous tick end (no consumer took them
+    // for a whole tick) and returns them per type, sorted by name. Requests sent this tick stay for the next one.
+    [[nodiscard]] std::vector<UntakenRequests> EndRequestTick();
 
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
@@ -394,6 +426,7 @@ public:
 
     // Iterates entities possessing all ComponentTypes in deterministic ascending EntityId order.
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
+        requires(!OwnedComponent<FirstType> && (!OwnedComponent<RestTypes> && ...))
     void EachDeterministic(FunctionType&& Function) {
         EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
     }
@@ -526,6 +559,44 @@ private:
 
     void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
+    template <ReflectableComponent ComponentType, typename... Args>
+    ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
+        PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
+        ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
+        RecordTypedWrite<ComponentType>();
+        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Added;
+    }
+
+    template <ReflectableComponent ComponentType>
+    ComponentType& GetOrAddComponent(EntityId Entity) {
+        if (auto* Existing = TryGetMutable<ComponentType>(Entity)) {
+            RecordTypedWrite<ComponentType>();
+            return *Existing;
+        }
+        return AddOrReplaceComponent<ComponentType>(Entity);
+    }
+
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] ComponentType* TryGetMutable(EntityId Entity) noexcept {
+        auto* Pool = FindPool<ComponentType>();
+        return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
+    }
+
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] bool RemoveComponent(EntityId Entity) {
+        RecordTypedWrite<ComponentType>();
+        auto* Pool = FindPool<ComponentType>();
+        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
+        if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
+            MatchGlobalTransform(Entity);
+        }
+        return Removed;
+    }
+
     template <ReflectableComponent ComponentType>
     void RecordTypedAccess() const {
         if (AccessRecorder != nullptr) {
@@ -566,14 +637,43 @@ private:
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
 
     struct IRequestQueue {
+        explicit IRequestQueue(const core::TypeDescriptor& InDescriptor) noexcept
+            : Descriptor(&InDescriptor) {}
         virtual ~IRequestQueue() = default;
+        [[nodiscard]] virtual usize Size() const noexcept = 0;
         virtual void Clear() noexcept = 0;
+        // Removes the oldest Count requests.
+        virtual void DropOldest(usize Count) noexcept = 0;
+        [[nodiscard]] virtual bool PushJson(const nlohmann::json& Fields, std::string& OutError) = 0;
+        const core::TypeDescriptor* Descriptor = nullptr;
+        // Requests (at the front) that were already pending at the last tick end.
+        usize CarriedCount = 0;
     };
     template <typename RequestType>
     struct RequestQueue final : IRequestQueue {
+        RequestQueue()
+            : IRequestQueue(RequestType::DescribeType()) {}
         std::vector<RequestType> Pending;
+        [[nodiscard]] usize Size() const noexcept override {
+            return Pending.size();
+        }
         void Clear() noexcept override {
             Pending.clear();
+            CarriedCount = 0;
+        }
+        void DropOldest(usize Count) noexcept override {
+            Pending.erase(
+                Pending.begin(),
+                Pending.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Pending.size()))
+            );
+        }
+        [[nodiscard]] bool PushJson(const nlohmann::json& Fields, std::string& OutError) override {
+            RequestType Request{};
+            if (!Descriptor->PatchFromJson(&Request, Fields, OutError)) {
+                return false;
+            }
+            Pending.push_back(std::move(Request));
+            return true;
         }
     };
     template <typename RequestType>
@@ -581,11 +681,17 @@ private:
         std::unique_ptr<IRequestQueue>& Queue = RequestQueues[std::type_index(typeid(RequestType))];
         if (Queue == nullptr) {
             Queue = std::make_unique<RequestQueue<RequestType>>();
+            PLANA_ASSERT(
+                !RequestQueuesByName.contains(Queue->Descriptor->Name),
+                "Duplicate request descriptor name registered under a different C++ type"
+            );
+            RequestQueuesByName.emplace(Queue->Descriptor->Name, Queue.get());
         }
         return static_cast<RequestQueue<RequestType>&>(*Queue);
     }
     // See SendRequest.
     std::unordered_map<std::type_index, std::unique_ptr<IRequestQueue>> RequestQueues;
+    std::unordered_map<std::string, IRequestQueue*> RequestQueuesByName;
 
     struct LifecycleHookEntry {
         LifecycleHookId Id = 0;

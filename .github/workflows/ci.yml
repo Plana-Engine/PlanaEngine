@@ -3,9 +3,17 @@ name: CI
 on:
   push:
     branches: ["main"]
-  # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the full run.
+  # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
+  # A pull request runs the fast jobs (clang-format, Linux headless-debug and headless-release, mutation); the slow
+  # jobs (Windows, Linux sanitizers) report success without building and run for real in the merge queue. See
+  # "Queue-only jobs" below.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Merge queue: GitHub tests each queued pull request merged on top of main and the pull requests ahead of it,
+  # and merges only if this run passes. Two pull requests that pass alone but break main together fail here.
+  # Every required job runs in full here, so nothing reaches main that the whole matrix has not built and tested.
+  merge_group:
+    types: [checks_requested]
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
   workflow_dispatch:
   # Nightly cold build of main: compiles and clang-tidy-checks every file without the build cache (see Restore
@@ -21,13 +29,23 @@ permissions:
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
+# A merge queue run gets a group of its own (its run id): a pull request queued again on the same main commit gets the
+# same temporary branch name (gh-readonly-queue/main/pr-<n>-<sha>), and sharing a group made its new run wait until the
+# removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Queue-only jobs: Windows (all presets) and Linux headless-sanitize-* take the longest and rarely fail where the
+# fast jobs pass, so a pull request run skips their steps (the job still runs and succeeds, which satisfies the
+# required checks so the pull request can enter the merge queue). The merge queue, main pushes, manual runs and the
+# nightly run build and test them in full. main only takes changes through the merge queue, and the queue requires the
+# checks of its own run, so a pull request's skipped success never lets a change into main. To run the whole matrix on
+# a pull request's branch before queueing it, start this workflow by hand on that branch (workflow_dispatch).
+
 jobs:
-  # Decides whether the C++ matrix must build. Only pull requests that touch nothing but docs/ and *.md files
-  # skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
+  # Decides whether the C++ matrix must build. Only pull requests and merge queue entries that touch nothing but
+  # docs/ and *.md files skip the heavy steps; push and workflow_dispatch always build. The build jobs still run (and succeed) when
   # skipping, so their required status checks are always reported. The document checks (cmake/Check*.cmake,
   # e.g. doc-paths-exist) still run on a skipped build: see Linux (headless-debug).
   changes:
@@ -58,7 +76,7 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -68,17 +86,20 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A merge queue entry is compared with main as it was when the entry was made (merge_group.base_sha), so
+          # the diff holds this pull request and every pull request queued ahead of it.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           code=true
           # Review movies (tests tagged [review_movie], ARCHITECTURE 3.6 Offline Movie Output) take minutes on
           # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
+          # Merge queue entries skip them: the pull request run already rendered them for review.
           review_movies=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             review_movies=true
           fi
-          if [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
             if changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
               echo "Changed files:"
               echo "$changed"
@@ -87,7 +108,7 @@ jobs:
                 code=false
               fi
               motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/config/(humanoid_|character_tuning)|^scripts/(author_|retarget_|build_ual_|build_mpfb2_|build_third_person_)|^scripts/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
-              if echo "$changed" | grep -Eq "$motion_paths"; then
+              if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
             else
@@ -139,7 +160,12 @@ jobs:
     needs: changes
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
-    runs-on: windows-latest
+    # A pull request run only reports the check (see Queue-only jobs at the top), so it takes a Linux runner, which
+    # starts sooner than a Windows one.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'windows-latest' }}
+    # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
+    # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace
@@ -148,13 +174,14 @@ jobs:
       matrix:
         preset: [headless-debug, windows-debug, windows-release]
     env:
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' }}
+      # Queue-only job: pull requests skip the build (see Queue-only jobs at the top).
+      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && github.event_name != 'pull_request' }}
       CTEST_PARALLEL_LEVEL: '4'
     steps:
-      - name: Skip build (docs-only change)
+      - name: Skip build (pull request or docs-only change)
         if: env.RUN_BUILD != 'true'
         shell: pwsh
-        run: echo "Only docs/ or *.md files changed; skipping the C++ build and tests."
+        run: echo "Docs-only change, or a pull request run (Windows builds and tests in the merge queue); skipping the C++ build and tests."
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
@@ -276,10 +303,17 @@ jobs:
   mutation:
     name: Mutation (changed lines)
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
+    # Pull requests, main pushes and manual runs only: merge queue entries skip it (a skipped job reports success),
+    # because the pull request run already mutated the same changed lines. A manual run on a branch mutates the lines
+    # of its last commit (HEAD^1 is then that commit's parent).
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      # vcpkg builds the ports with the compiler in CC/CXX. Plana code and its ports must come from the same compiler:
+      # Clang 19 code calling into the GCC-built Jolt crashed in NarrowPhaseQuery::CastShape.
+      CC: clang-19
+      CXX: clang++-19
       WARM_VCPKG: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout repository
@@ -299,16 +333,16 @@ jobs:
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
-      # Only this image's own entries: archives from another image have other compiler hashes and are never used.
+      # Only this image's own Clang 19 entries: archives from another image or compiler have other ABI hashes.
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: |
-            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
+            vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
       - name: Decide what to run
         id: work
@@ -328,7 +362,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 ninja-build pkg-config curl zip unzip tar \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 gdb ninja-build pkg-config curl zip unzip tar \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
@@ -369,6 +403,8 @@ jobs:
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # See the Windows job.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace
@@ -379,7 +415,8 @@ jobs:
         # ThreadSanitizer (CMakePresets.json, PLANA_SANITIZER).
         preset: [headless-debug, headless-release, headless-sanitize-address, headless-sanitize-thread]
     env:
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' }}
+      # headless-sanitize-* are queue-only: pull requests skip their build (see Queue-only jobs at the top).
+      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !startsWith(matrix.preset, 'headless-sanitize')) }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
@@ -399,9 +436,9 @@ jobs:
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
       PLANA_ENABLE_COVERAGE: ${{ matrix.preset == 'headless-debug' && 'ON' || 'OFF' }}
     steps:
-      - name: Skip build (docs-only change)
+      - name: Skip build (docs-only change or queue-only preset)
         if: env.RUN_BUILD != 'true'
-        run: echo "Only docs/ or *.md files changed; skipping the C++ build and tests."
+        run: echo "Docs-only change, or a sanitizer preset on a pull request (it runs in the merge queue); skipping the C++ build and tests."
 
       # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
       # documents (doc-paths-exist). Run them here without a build, once, in this required job.
@@ -574,6 +611,21 @@ jobs:
           path: scratch/test-images/
           if-no-files-found: ignore
           retention-days: 7
+
+      # A golden test whose PNG is missing saves its frame as missing_golden_<name>.png (tests/support/TestGpu.h
+      # CaptureGoldenIfMissing). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
+      # cannot download artifacts can commit the Lavapipe frame as the new golden.
+      - name: Print missing goldens
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' }}
+        run: |
+          shopt -s nullglob
+          for frame in scratch/test-images/missing_golden_*.png; do
+            name=$(basename "$frame")
+            name=${name#missing_golden_}
+            echo "::group::base64 $name"
+            base64 -w 60000 "$frame" | sed "s/^/GOLDEN64 $name /"
+            echo "::endgroup::"
+          done
 
       # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
       # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines

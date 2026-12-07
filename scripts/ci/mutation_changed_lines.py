@@ -8,6 +8,11 @@ MIN_SCORE_PERCENT of the reached mutants are noticed; survivors show as annotati
 The rendering modules (engine/rhi, engine/render) and DevTools are left out: their tests need the software GPU and
 take minutes per run, once per mutant. GPU tests skip here (no Vulkan driver is visible to the test run).
 
+Every test run here (the coverage run and Mull's runs) starts each selected test case in its own process through
+scripts/ci/run_test_cases_separately.py, as CTest does in the other jobs. One process for all of them made a test
+that leaves global state behind (a logger level) fail a later test case here only, so Mull stopped at its baseline
+run ("Original test failed") on tests that pass in CI.
+
     python3 scripts/ci/mutation_changed_lines.py plan <base commit>
         Writes `mutate=true|false` to $GITHUB_OUTPUT: false when the change has no mutable C++ lines.
     python3 scripts/ci/mutation_changed_lines.py run <build dir> <base commit>
@@ -18,15 +23,22 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import run_test_cases_separately
+
 MIN_SCORE_PERCENT = 60
+MIN_TIMEOUT_SEC = 30.0
+TIMEOUT_FACTOR = 3.0
 MUTATED_ROOTS = ("engine/", "tools/", "games/")
 NOT_MUTATED_ROOTS = ("engine/rhi/", "engine/render/", "tools/devtools/")
 CPP_SUFFIXES = (".cpp", ".h")
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SEPARATE_RUNNER = REPOSITORY_ROOT / "scripts" / "ci" / "run_test_cases_separately.py"
 TESTS_DIRECTORY = REPOSITORY_ROOT / "tests"
 
 
@@ -130,26 +142,63 @@ def run(build_directory: Path, base: str) -> int:
     environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
     environment.pop("PLANA_REQUIRE_GPU", None)
     test_program = build_directory / "bin" / "plana_tests"
-    test_arguments = ["--filenames-as-tags", test_filter]
+    # The runner lists the test cases the filter selects and runs each alone, with --filenames-as-tags on every call.
+    runner_arguments = [str(SEPARATE_RUNNER), str(test_program), test_filter, "--filenames-as-tags"]
     # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
-    # reads that from an LLVM profile of one plain run of the same tests.
-    profile_raw = build_directory / "mull.profraw"
+    # reads that from an LLVM profile of one plain run of the same tests: one raw profile per test process (%p).
+    profile_directory = build_directory / "mull-profiles"
+    shutil.rmtree(profile_directory, ignore_errors=True)
+    profile_directory.mkdir(parents=True)
     profile_data = build_directory / "mull.profdata"
+    coverage_started = time.monotonic()
     coverage_run = subprocess.run(
-        [str(test_program), *test_arguments],
+        [sys.executable, *runner_arguments],
         cwd=build_directory / "tests",
-        env={**environment, "LLVM_PROFILE_FILE": str(profile_raw)},
+        env={**environment, "LLVM_PROFILE_FILE": str(profile_directory / "%p.profraw")},
         capture_output=True,
         text=True,
         check=False,
     )
-    print("Coverage run of the selected tests:", *coverage_run.stdout.splitlines()[-3:], sep="\n  ")
+    coverage_sec = time.monotonic() - coverage_started
+    print(
+        f"Coverage run of the selected tests ({coverage_sec:.1f} s):",
+        *coverage_run.stdout.splitlines()[-3:],
+        sep="\n  ",
+    )
     if coverage_run.returncode != 0:
         print(coverage_run.stdout, coverage_run.stderr, sep="\n", file=sys.stderr)
+        failed_names = [
+            line.removeprefix("failed: ") for line in coverage_run.stdout.splitlines() if line.startswith("failed: ")
+        ]
+        if failed_names and shutil.which("gdb"):
+            # A crash shows only the last passing assertion; the backtrace says where it happened.
+            subprocess.run(
+                [
+                    "gdb",
+                    "-batch",
+                    "-ex",
+                    "run",
+                    "-ex",
+                    "bt 40",
+                    "--args",
+                    str(test_program),
+                    run_test_cases_separately.exact_name_specification(failed_names[0]),
+                ],
+                cwd=build_directory / "tests",
+                env=environment,
+                check=False,
+            )
         print("error: the selected tests fail before any mutant is planted", file=sys.stderr)
         return 1
     subprocess.run(
-        ["llvm-profdata-19", "merge", "-sparse", str(profile_raw), "-o", str(profile_data)],
+        [
+            "llvm-profdata-19",
+            "merge",
+            "-sparse",
+            *map(str, sorted(profile_directory.glob("*.profraw"))),
+            "-o",
+            str(profile_data),
+        ],
         check=True,
     )
     command = [
@@ -163,9 +212,17 @@ def run(build_directory: Path, base: str) -> int:
         "--mutation-score-threshold",
         str(MIN_SCORE_PERCENT),
         "--no-test-output",
+        # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
+        # tests hang still times out, at a few times the plain run.
+        "--timeout",
+        str(int(max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec) * 1000)),
+        # Mull reads the mutants from plana_tests and runs the test program with them switched on through the
+        # environment, which the per-test-case processes inherit.
+        "--test-program",
+        sys.executable,
         str(test_program),
         "--",
-        *test_arguments,
+        *runner_arguments,
     ]
     print("Mutated files:", *files, sep="\n  ")
     print("Test files:", *test_files, sep="\n  ")
@@ -179,7 +236,24 @@ def run(build_directory: Path, base: str) -> int:
         f"## Mutation testing (minimum score {MIN_SCORE_PERCENT}%)\n"
         f"Mutated: {', '.join(files)}\n\nTests: {', '.join(test_files)}\n\n```\n" + "\n".join(report[-80:]) + "\n```"
     )
-    if result.returncode != 0:
+    if result.returncode != 0 and "Mutation score" not in result.stdout:
+        # Mull hides the test output (--no-test-output). The coverage run passed, so a test that fails now fails
+        # only sometimes: run the selected tests once more and show which.
+        rerun = subprocess.run(
+            [sys.executable, *runner_arguments],
+            cwd=build_directory / "tests",
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        print(rerun.stdout, rerun.stderr, sep="\n", file=sys.stderr)
+        if rerun.returncode != 0:
+            reason = "a test above failed again without any mutant after passing in the coverage run: it is flaky"
+        else:
+            reason = "the tests passed when run again: a test is flaky, or Mull's run timed out (see its output)"
+        print(f"error: mull-runner stopped before scoring the mutants; {reason}", file=sys.stderr)
+    elif result.returncode != 0:
         print(
             f"error: the tests notice fewer than {MIN_SCORE_PERCENT}% of the mutants on the changed lines. Each "
             "survivor above is a changed line whose behavior no test checks: add a test that fails when it changes.",

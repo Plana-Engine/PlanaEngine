@@ -1,5 +1,6 @@
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <nlohmann/json.hpp>
 #include <numeric>
 #include <thread>
@@ -274,4 +275,112 @@ TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no jo
         CHECK(Handle.IsComplete());
     }
     CHECK_FALSE(Jobs.IsInitialized());
+}
+
+TEST_CASE("JobSystem counts a job finished before Wait sees its handle complete", "[core][jobs][stress]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(4);
+
+    for (plana::u32 Iteration = 0; Iteration < 500; ++Iteration) {
+        const plana::core::JobHandle Handle = Jobs.ParallelFor(4'096, 64, [](plana::u32) {});
+        Jobs.Wait(Handle);
+        const nlohmann::json State = Jobs.Inspect();
+        REQUIRE(State["in_flight_jobs"].get<plana::u64>() == 0);
+        REQUIRE(State["total_dispatched"].get<plana::u64>() == State["total_completed"].get<plana::u64>());
+    }
+}
+
+TEST_CASE("JobSystem WaitIdle inside a job run by a waiting thread does not wait for itself", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+
+    // Keep the only worker busy so the main thread runs Inner itself while it waits.
+    std::atomic<bool> BlockerStarted{false};
+    std::atomic<bool> ReleaseBlocker{false};
+    const plana::core::JobHandle Blocker = Jobs.Dispatch([&]() {
+        BlockerStarted.store(true, std::memory_order_release);
+        while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    while (!BlockerStarted.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+
+    std::atomic<bool> InnerReturned{false};
+    const plana::core::JobHandle Inner = Jobs.Dispatch([&]() {
+        ReleaseBlocker.store(true, std::memory_order_release);
+        Jobs.WaitIdle();
+        InnerReturned.store(true, std::memory_order_release);
+    });
+    Jobs.Wait(Inner);
+
+    CHECK(InnerReturned.load(std::memory_order_acquire));
+    Jobs.Wait(Blocker);
+    CHECK(Jobs.Inspect()["in_flight_jobs"].get<plana::u64>() == 0);
+}
+
+TEST_CASE("JobSystem WaitIdle inside a nested job leaves out every job of its thread", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+
+    // Keep the only worker busy so the main thread runs Outer, and Inner nested inside it.
+    std::atomic<bool> BlockerStarted{false};
+    std::atomic<bool> ReleaseBlocker{false};
+    const plana::core::JobHandle Blocker = Jobs.Dispatch([&]() {
+        BlockerStarted.store(true, std::memory_order_release);
+        while (!ReleaseBlocker.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    while (!BlockerStarted.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+
+    std::atomic<bool> InnerReturned{false};
+    const plana::core::JobHandle Outer = Jobs.Dispatch([&]() {
+        const plana::core::JobHandle Inner = Jobs.Dispatch([&]() {
+            ReleaseBlocker.store(true, std::memory_order_release);
+            Jobs.WaitIdle();
+            InnerReturned.store(true, std::memory_order_release);
+        });
+        Jobs.Wait(Inner);
+    });
+    Jobs.Wait(Outer);
+
+    CHECK(InnerReturned.load(std::memory_order_acquire));
+    Jobs.Wait(Blocker);
+}
+
+TEST_CASE("JobSystem wakes WaitIdle when a job finishes but its handle is still running", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    // Job 1 waits for idle inside a batch; job 0 (same handle) finishes after it sleeps. Job 0's end leaves the handle
+    // incomplete, so only the idle-waiter wake can get job 1 out.
+    std::atomic<bool> SiblingStarted{false};
+    std::atomic<bool> WaiterStarted{false};
+    std::atomic<bool> WaiterReturned{false};
+    const plana::core::JobHandle Batch = Jobs.DispatchBatch(2, [&](plana::u32 JobIndex) {
+        if (JobIndex == 0) {
+            SiblingStarted.store(true, std::memory_order_release);
+            while (!WaiterStarted.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return;
+        }
+        while (!SiblingStarted.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        WaiterStarted.store(true, std::memory_order_release);
+        Jobs.WaitIdle();
+        WaiterReturned.store(true, std::memory_order_release);
+    });
+    while (!WaiterStarted.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    Jobs.Wait(Batch);
+
+    CHECK(WaiterReturned.load(std::memory_order_acquire));
 }

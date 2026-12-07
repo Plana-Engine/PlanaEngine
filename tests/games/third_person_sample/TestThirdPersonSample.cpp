@@ -51,7 +51,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", "[game_project][third_person_sample]") {
+TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", "[third_person_sample][game_project]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -112,7 +112,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game_project][third_person_sample]") {
+TEST_CASE("Third Person Sample: each runner keeps its own course result", "[third_person_sample][game_project]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -168,7 +168,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[game
 
 TEST_CASE(
     "Third Person Sample: stairs are walked smoothly and a ledge is a fall at once",
-    "[game_project][third_person_sample][anim]"
+    "[third_person_sample][game_project][anim]"
 ) {
     using namespace plana;
 
@@ -208,7 +208,7 @@ TEST_CASE(
         Step(60, 0.0f);
     };
     const auto PlayerState = [&] {
-        return World.TryGet<anim::AnimatorComponent>(Player)->LocomotionState;
+        return World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionState;
     };
     const auto PlayerPosition = [&] {
         return World.TryGet<world::TransformComponent>(Player)->Position;
@@ -274,7 +274,7 @@ TEST_CASE(
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
     Step(10, 1.0f);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps > 1.0f);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
@@ -282,7 +282,7 @@ TEST_CASE(
         HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
     }
     CHECK(HighestFootM < 0.1f);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Player)->LocomotionSpeedMps < 0.05f);
+    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});

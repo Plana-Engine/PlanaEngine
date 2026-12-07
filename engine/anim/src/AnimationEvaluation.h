@@ -1,8 +1,8 @@
 #pragma once
 
 // Internal to plana_anim: the per-entity evaluation state and work item AnimationSystem hands to its workers, and the
-// pose steps the evaluation files share. The per-character order of the steps is in docs/ARCHITECTURE.md
-// ("캐릭터 자세 계산 순서"):
+// pose steps the evaluation files share. The per-character order of the steps is EvaluateWorkItemOnWorker
+// (PoseEvaluation.cpp):
 //   PoseSampling.cpp    clip sampling, bind pose, joint-space helpers
 //   LocomotionPose.cpp  AnimationGraph base pose: blend space, motion matching, turn-around, state clips
 //   PoseAdjustment.cpp  root motion, upper-body layer, locomotion adjustments, look-at and hand IK
@@ -99,8 +99,8 @@ struct CachedHumanoidJoints {
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
 // AnimationRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimationRuntimeState {
-    // This tick's evaluation copy of the Animator while an external clock drives it (AnimatorComponent
-    // ExternalDrive*): rebuilt from the component every tick, so evaluation never writes the authored fields.
+    // This tick's evaluation copy of the Animator while an external clock drives it (AnimationExternalDriveRequest):
+    // rebuilt from the component every tick, so evaluation never writes the authored fields.
     AnimatorComponent DrivenAnimator;
 
     // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
@@ -331,13 +331,13 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
 // Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
 // landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
-// The full per-character order is listed in docs/ARCHITECTURE.md ("캐릭터 자세 계산 순서").
+// The full per-character order is EvaluateWorkItemOnWorker.
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item);
 
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
 
-// One entity's whole evaluation on a worker thread, in the order docs/ARCHITECTURE.md lists.
+// One entity's whole evaluation on a worker thread; its body is the per-character order of the steps.
 void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item);
 
 // An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds

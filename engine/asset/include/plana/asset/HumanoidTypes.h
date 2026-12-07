@@ -259,9 +259,11 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 [[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
 
 [[nodiscard]] std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar);
+// False with OutError naming the entry ("avatar.sockets[2].name: is required") when the file is not a valid avatar.
 [[nodiscard]] bool ParseHumanoidAvatarFromJson(
     std::string_view JsonText,
     HumanoidAvatarData& OutAvatar,
+    std::string& OutError,
     const SkeletonAssetData* OptionalSkeleton = nullptr
 );
 

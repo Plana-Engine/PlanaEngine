@@ -267,6 +267,11 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .ColorMax = Emitter.Color.Max,
             .AccelerationMps2 = Emitter.AccelerationMps2,
             .DragPerSec = std::max(Emitter.DragPerSec, 0.0f),
+            .DepthCollision = Emitter.DepthCollision.Enabled,
+            .CollisionBounce = Emitter.DepthCollision.Bounce,
+            .CollisionFriction = Emitter.DepthCollision.Friction,
+            .CollisionLifetimeLoss = Emitter.DepthCollision.LifetimeLoss,
+            .CollisionSurfaceThicknessM = Emitter.DepthCollision.SurfaceThicknessM,
             .RotationRadians =
                 core::Vec2{
                     core::ToRadians(core::Degrees{Emitter.RotationDeg.Min}).Value,
@@ -286,7 +291,10 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
             .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
             .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
             .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
+            .Ribbon = Emitter.Renderer == world::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.SortPriority,
+            .MeshPath = Emitter.Renderer == world::ParticleRendererType::Mesh ? Emitter.MeshPath : std::string{},
+            .MaterialPath = Emitter.MaterialPath,
         };
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {
@@ -482,7 +490,7 @@ bool ResolveSkinnedPoseOwner(
             } else {
                 const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
                 PLANA_LOG_WARN(
-                    "Runtime",
+                    Runtime,
                     "Rejected MasterPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );

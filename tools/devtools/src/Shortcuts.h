@@ -55,7 +55,7 @@ struct DevToolsShortcut {
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Ctrl chords also
 // work while a text box has focus (typing in the AI chat); the others only outside text input.
 inline constexpr std::array<DevToolsShortcut, 7> DevToolsShortcuts = {{
-    // Not F1: the planned in-game overlay of the plain game window takes F1 (ARCHITECTURE 3.6 DevTools terms).
+    // Not F1: the planned in-game overlay of the plain game window takes F1 (ROADMAP "플레이 모드").
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_Slash, .Ctrl = true},
      .Action = "Show / hide this window"},

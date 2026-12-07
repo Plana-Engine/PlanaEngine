@@ -16,6 +16,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 
@@ -192,7 +193,7 @@ struct ColliderMeshGeometry {
 // Logs a collider mesh fallback once per mesh path.
 void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
     if (Sim.WarnedColliderMeshes.emplace(MeshPath).second) {
-        PLANA_LOG_WARN("Physics", "Collider mesh '{}' {}", MeshPath, Problem);
+        PLANA_LOG_WARN(Physics, "Collider mesh '{}' {}", MeshPath, Problem);
     }
 }
 
@@ -585,6 +586,12 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
+    TargetWorld.RegisterRequest<CharacterJumpRequest>();
+    TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
+    TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
+    TargetWorld.RegisterRequest<RagdollActivateRequest>();
+    TargetWorld.RegisterRequest<RagdollRecoverRequest>();
+    TargetWorld.RegisterRequest<BodyImpulseRequest>();
 }
 
 void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
@@ -639,7 +646,7 @@ bool PhysicsWorld::Initialize(
     Impl->Config = InConfig;
     CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO(
-        "Physics",
+        Physics,
         "Initialized Jolt PhysicsWorld (double_precision=true, deterministic={}, "
         "max_bodies={})",
         Impl->Config.Deterministic,
@@ -1075,6 +1082,9 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
     core::Timer StepTimer;
     Sim.ContactCollector.ClearPending();
 
+    for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
+        AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
+    }
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
     StepVehiclesPreUpdate(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
@@ -1082,7 +1092,7 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
     Sim.JobAdapter.WaitForDispatchedJobs();
     if (Error != JPH::EPhysicsUpdateError::None) {
-        PLANA_LOG_WARN("Physics", "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
+        PLANA_LOG_WARN(Physics, "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
     }
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();

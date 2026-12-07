@@ -1,10 +1,16 @@
 #include "plana/asset/MaterialRule.h"
 
+#include <algorithm>
 #include <array>
-#include <cmath>
+#include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
+#include <string>
 #include <utility>
+#include <vector>
+
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
 
@@ -54,32 +60,19 @@ constexpr std::array<std::string_view, 9> RuleFieldKeys = {
     return true;
 }
 
-[[nodiscard]] bool ReadNumbers(
-    const nlohmann::json& Value,
-    std::string_view Key,
-    std::span<f32> Out,
-    std::string& OutError
-) {
-    if (!Value.is_array() || Value.empty() || Value.size() > Out.size()) {
-        OutError = std::string(Key) + " must be an array of 1.." + std::to_string(Out.size()) + " numbers";
+// Reads Key as 1..Out.size() finite numbers into the front of Out; true when Key was present and valid (absent
+// leaves Out as it is).
+bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out) {
+    std::optional<std::vector<f32>> Numbers;
+    Reader.Read(Key, Numbers);
+    if (!Numbers) {
         return false;
     }
-    for (usize Index = 0; Index < Value.size(); ++Index) {
-        if (!Value[Index].is_number() || !std::isfinite(Value[Index].get<f64>())) {
-            OutError = std::string(Key) + "[" + std::to_string(Index) + "] must be a finite number";
-            return false;
-        }
-        Out[Index] = Value[Index].get<f32>();
-    }
-    return true;
-}
-
-[[nodiscard]] bool ReadBool(const nlohmann::json& Value, std::string_view Key, bool& Out, std::string& OutError) {
-    if (!Value.is_boolean()) {
-        OutError = std::string(Key) + " must be true or false";
+    if (Numbers->empty() || Numbers->size() > Out.size()) {
+        Reader.Fail(Key, std::format("must be an array of 1..{} numbers", Out.size()));
         return false;
     }
-    Out = Value.get<bool>();
+    std::ranges::copy(*Numbers, Out.begin());
     return true;
 }
 
@@ -118,82 +111,52 @@ bool ApplyMaterialRuleFields(
     MaterialBinaryDescription& Description,
     std::string& OutError
 ) {
-    if (!Rule.is_object()) {
-        OutError = "material rule must be a JSON object";
-        return false;
-    }
+    // A rule also holds keys for matching materials ("match"), which are not read here.
+    core::JsonObjectReader Reader(Rule, "material rule", core::JsonObjectReader::UnknownKeys::Allow);
     MaterialBinaryDescription Next = Description;
 
-    if (const auto It = Rule.find("shading_model"); It != Rule.end()) {
-        bool Found = false;
-        if (It->is_string()) {
-            const std::string Name = It->get<std::string>();
-            for (const auto& [ModelName, Model] : ShadingModelNames) {
-                // "pbr" is the cooker's historical spelling of LitPbr.
-                if (EqualsIgnoreCase(Name, ModelName) || EqualsIgnoreCase(Name, "pbr")) {
-                    Next.ShadingModel = EqualsIgnoreCase(Name, "pbr") ? ShadingModelId::LitPbr : Model;
-                    Found = true;
-                    break;
-                }
-            }
-        }
-        if (!Found) {
-            OutError = "shading_model must be LitPbr, Unlit or Toon";
-            return false;
+    std::optional<std::string> ShadingModelName;
+    Reader.Read("shading_model", ShadingModelName);
+    if (ShadingModelName) {
+        // "pbr" is the cooker's spelling of LitPbr.
+        const std::string_view Name = EqualsIgnoreCase(*ShadingModelName, "pbr") ? std::string_view{"LitPbr"}
+                                                                                 : std::string_view{*ShadingModelName};
+        const auto Model = std::ranges::find_if(ShadingModelNames, [Name](const auto& Entry) {
+            return EqualsIgnoreCase(Name, Entry.first);
+        });
+        if (Model == ShadingModelNames.end()) {
+            Reader.Fail("shading_model", "must be LitPbr, Unlit or Toon");
+        } else {
+            Next.ShadingModel = Model->second;
         }
     }
-    if (const auto It = Rule.find("role"); It != Rule.end()) {
-        if (!It->is_string() || !ParseMaterialPartRole(It->get<std::string>(), Next.PartRole)) {
-            OutError = "role must be one of None, Face, Skin, Hair, Eye, Brow, Cloth, Metal";
-            return false;
-        }
+    std::optional<std::string> RoleName;
+    Reader.Read("role", RoleName);
+    if (RoleName && !ParseMaterialPartRole(*RoleName, Next.PartRole)) {
+        Reader.Fail("role", "must be one of None, Face, Skin, Hair, Eye, Brow, Cloth, Metal");
     }
 
-    const auto SetFlag = [&Next](u32 Flag, bool Enabled) {
-        Next.ToonFlags = Enabled ? (Next.ToonFlags | Flag) : (Next.ToonFlags & ~Flag);
+    const auto ReadFlag = [&Reader, &Next](std::string_view Key, u32 Flag, bool FlagWhenTrue) {
+        std::optional<bool> Enabled;
+        Reader.Read(Key, Enabled);
+        if (Enabled) {
+            Next.ToonFlags = (*Enabled == FlagWhenTrue) ? (Next.ToonFlags | Flag) : (Next.ToonFlags & ~Flag);
+        }
     };
-    bool Flag = false;
-    if (const auto It = Rule.find("outline"); It != Rule.end()) {
-        if (!ReadBool(*It, "outline", Flag, OutError)) {
-            return false;
-        }
-        SetFlag(MaterialToonFlags::DisableOutline, !Flag);
-    }
-    if (const auto It = Rule.find("see_through"); It != Rule.end()) {
-        if (!ReadBool(*It, "see_through", Flag, OutError)) {
-            return false;
-        }
-        SetFlag(MaterialToonFlags::DisableSeeThrough, !Flag);
-    }
-    if (const auto It = Rule.find("eye_parallax"); It != Rule.end()) {
-        if (!ReadBool(*It, "eye_parallax", Flag, OutError)) {
-            return false;
-        }
-        SetFlag(MaterialToonFlags::EyeParallax, Flag);
-    }
+    ReadFlag("outline", MaterialToonFlags::DisableOutline, false);
+    ReadFlag("see_through", MaterialToonFlags::DisableSeeThrough, false);
+    ReadFlag("eye_parallax", MaterialToonFlags::EyeParallax, true);
 
-    if (const auto It = Rule.find("custom_params"); It != Rule.end()) {
-        if (!ReadNumbers(*It, "custom_params", Next.CustomParams, OutError)) {
-            return false;
-        }
-    }
-    if (const auto It = Rule.find("toon_params"); It != Rule.end()) {
-        if (!ReadNumbers(*It, "toon_params", Next.ToonParams, OutError)) {
-            return false;
-        }
-    }
-    if (const auto It = Rule.find("shade_color"); It != Rule.end()) {
-        if (!ReadNumbers(*It, "shade_color", std::span<f32>(Next.ShadeColorFactor.data(), 3u), OutError)) {
-            return false;
-        }
+    ReadNumbers(Reader, "custom_params", Next.CustomParams);
+    ReadNumbers(Reader, "toon_params", Next.ToonParams);
+    if (ReadNumbers(Reader, "shade_color", std::span<f32>(Next.ShadeColorFactor.data(), 3u))) {
         Next.ToonFlags |= MaterialToonFlags::HasShadeColor;
     }
-    if (const auto It = Rule.find("outline_color"); It != Rule.end()) {
-        if (!ReadNumbers(*It, "outline_color", Next.OutlineColor, OutError)) {
-            return false;
-        }
-    }
+    ReadNumbers(Reader, "outline_color", Next.OutlineColor);
 
+    if (!Reader.Finish(OutError)) {
+        return false;
+    }
     Description = Next;
     return true;
 }

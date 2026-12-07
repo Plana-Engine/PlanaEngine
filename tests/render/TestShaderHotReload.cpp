@@ -50,7 +50,7 @@ void WriteText(const std::filesystem::path& Path, const std::string& Text) {
 
 }  // namespace
 
-TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[runtime][render]") {
+TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile error", "[render][runtime]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();

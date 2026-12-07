@@ -1,0 +1,50 @@
+name: Prune branches
+
+# Deletes branches that are no longer needed (scripts/ci/prune_branches.py has the exact rules: merged or long-closed
+# pull request branches, day-old scratch/* branches; never main, the merge queue or a branch with an open pull
+# request). Daily before the 09:00 KST quality report, which lists what was deleted, and on demand. Never a required
+# check. No step checks out pull request code. A second step prints the Actions cache size (GitHub's per-repository
+# limit is 10 GB; past it GitHub evicts the oldest caches) as `cache:` lines for the same report: the API it uses is
+# not reachable from agent sessions.
+on:
+  schedule:
+    - cron: "40 23 * * *" # 08:40 KST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would be deleted"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  prune:
+    name: Prune branches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Delete unneeded branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 -I -B scripts/ci/prune_branches.py $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Report Actions cache size
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPOSITORY/actions/cache/usage" \
+            -q '"cache: total_bytes=\(.active_caches_size_in_bytes) count=\(.active_caches_count)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$REPOSITORY/actions/caches?per_page=100&sort=size_in_bytes&direction=desc" \
+            -q '.actions_caches[] | [.key, .ref, .size_in_bytes] | @tsv' \
+            | awk -F '\t' '{ prefix = $1; sub(/-[0-9a-f]{40}$/, "", prefix); bytes[prefix "@" $2] += $3 }
+                END { for (k in bytes) printf "cache: largest %s bytes=%d\n", k, bytes[k] }' \
+            | sort -t= -k2 -nr | head -n 8 | tee -a "$GITHUB_STEP_SUMMARY"

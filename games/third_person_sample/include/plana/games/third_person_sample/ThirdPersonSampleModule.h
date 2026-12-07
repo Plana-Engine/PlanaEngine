@@ -47,7 +47,7 @@ public:
     void OnRegisterComponents(world::World& TargetWorld) override;
     [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     // Each runner: position, movement state and course result (finished, on which tick, at which goal).
-    [[nodiscard]] nlohmann::json Inspect(const gameplay::GameModuleContext& Context) const override;
+    [[nodiscard]] nlohmann::json Inspect(const world::World& WorldRef) const override;
 };
 
 }  // namespace plana::games::third_person_sample

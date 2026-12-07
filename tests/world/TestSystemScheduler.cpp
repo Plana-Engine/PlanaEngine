@@ -8,6 +8,7 @@
 #include "TestConsoleSilence.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Types.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -35,6 +36,18 @@ SystemDescription MakeLoggingSystem(
     };
     return Description;
 }
+
+struct PlayOnce {
+    plana::i32 Value = 0;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Description =
+            plana::core::TypeBuilder<PlayOnce>("PlayOnce", "Test request")
+                .Field("Value", &PlayOnce::Value, plana::core::FieldFlags::Default, "Payload")
+                .Build();
+        return Description;
+    }
+};
 
 }  // namespace
 
@@ -242,9 +255,6 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
 }
 
 TEST_CASE("World requests reach the consuming system in send order and Clear drops them", "[world][ecs]") {
-    struct PlayOnce {
-        plana::i32 Value = 0;
-    };
     plana::world::World TargetWorld;
     CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
 
@@ -281,6 +291,34 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
     TargetWorld.SendRequest(PlayOnce{.Value = 3});
     TargetWorld.Clear();
     CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
+}
+
+TEST_CASE("World requests are sent by type name and dropped when no system took them for a tick", "[world][ecs]") {
+    plana::world::World TargetWorld;
+    std::string Error;
+    CHECK_FALSE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 1}}, Error));
+
+    TargetWorld.RegisterRequest<PlayOnce>();
+    const auto Types = TargetWorld.GetRequestTypes();
+    CHECK(std::ranges::any_of(Types, [](const plana::core::TypeDescriptor* Type) {
+        return Type->Name == "PlayOnce";
+    }));
+    REQUIRE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 4}}, Error));
+    CHECK_FALSE(TargetWorld.SendRequestJson("PlayOnce", {{"count", 4}}, Error));
+    TargetWorld.SendRequest(PlayOnce{.Value = 5});
+
+    // Sent this tick: kept for a consumer that runs before the sender, i.e. on the next tick.
+    CHECK(TargetWorld.EndRequestTick().empty());
+    TargetWorld.SendRequest(PlayOnce{.Value = 6});
+    // Untaken for a whole tick: dropped; the one sent this tick stays.
+    const auto Dropped = TargetWorld.EndRequestTick();
+    REQUIRE(Dropped.size() == 1);
+    CHECK(Dropped[0].TypeName == "PlayOnce");
+    CHECK(Dropped[0].Count == 2);
+    const std::vector<PlayOnce> Left = TargetWorld.TakeRequests<PlayOnce>();
+    REQUIRE(Left.size() == 1);
+    CHECK(Left[0].Value == 6);
+    CHECK(TargetWorld.EndRequestTick().empty());
 }
 
 TEST_CASE(
@@ -462,7 +500,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     Noisy.Run = [](SystemContext& Context) {
         CHECK(plana::core::GetLogContext().SystemName == "game.noisy");
         CHECK(plana::core::GetLogContext().SimTick == Context.SimTick);
-        PLANA_LOG_WARN("Test", "scheduler log context marker");
+        PLANA_LOG_WARN(Test, "scheduler log context marker");
     };
     const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy), Error);
     REQUIRE(NoisyAdded);
@@ -471,7 +509,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     Context.SimTick = 42;
     REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     CHECK(plana::core::GetLogContext().SystemName.empty());
-    PLANA_LOG_WARN("Test", "scheduler log outside marker");
+    PLANA_LOG_WARN(Test, "scheduler log outside marker");
 
     const plana::core::LogHistoryReadResult Read = History.Read(0, plana::core::LogLevel::Warn, 16);
     REQUIRE(Read.Entries.size() == 2u);

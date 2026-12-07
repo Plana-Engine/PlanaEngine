@@ -42,6 +42,10 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "transition_mode": None,
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
+        # Engine-written playback state moved to the runtime-only AnimationRuntime component (after the renames above):
+        # the authored clock is now only where the entity starts.
+        "current_time_sec": "start_time_sec",
+        "locomotion_speed_mps": None,
     },
     "Camera": {
         "focus_target_uuid": "focus_target",
@@ -196,6 +200,22 @@ def free_fly_camera_flag(scene: dict) -> None:
             entity["tag"] = ""
 
 
+def animator_custom_state_only(scene: dict) -> None:
+    """Animator.locomotion_state left the scene (the engine sets the posture): a non-empty custom_state_name now plays
+    by itself, so it is kept only where locomotion_state was CustomState. An unnamed CustomState played the
+    override clip; it gets a name the graph does not have, which still plays override_clip_path."""
+    for entity in scene.get("entities", []):
+        animator = entity.get("components", {}).get("Animator")
+        if animator is None or "locomotion_state" not in animator:
+            continue
+        state = animator.pop("locomotion_state")
+        if state != "CustomState":
+            if animator.get("custom_state_name"):
+                animator["custom_state_name"] = ""
+        elif not animator.get("custom_state_name"):
+            animator["custom_state_name"] = "OverrideClip"
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -204,6 +224,7 @@ STEPS = [
     prefix_asset_keys,
     rename_asset_keys,
     free_fly_camera_flag,
+    animator_custom_state_only,
 ]
 
 

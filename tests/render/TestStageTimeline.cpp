@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <glm/gtc/quaternion.hpp>
 #include <span>
 #include <string>
 #include <vector>
@@ -16,6 +15,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -122,7 +122,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 
 }  // namespace
 
-TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[runtime][timeline][stage]") {
+TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[render][runtime][timeline][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
@@ -167,7 +167,10 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     Engine.Shutdown();
 }
 
-TEST_CASE("Stage timeline runs 4 minutes on the audio clock without drift (no render)", "[runtime][timeline][stage]") {
+TEST_CASE(
+    "Stage timeline runs 4 minutes on the audio clock without drift (no render)",
+    "[render][runtime][timeline][stage]"
+) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
@@ -222,7 +225,12 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
         // Seek 7 ticks early and play into the time, so TAA / fog history has 7 frames after the seek's cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
-        Timeline.SeekRequestSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0));
+        Engine.GetWorld().SendRequest(
+            world::TimelineSeekRequest{
+                .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
+                .TimeSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0)),
+            }
+        );
         Timeline.Playing = true;
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         CHECK(GetTimeline(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));

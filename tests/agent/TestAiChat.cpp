@@ -72,7 +72,7 @@ plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArgument
         .Id = "fake",
         .DisplayName = "Fake Agent",
         .Commands = {{"plana_no_such_agent_command"}, std::move(Command)},
-        .PreferredModeIds = {"acceptEdits"},
+        .PreferredModeIds = {"auto", "acceptEdits"},
         .SetupHint = "Install the fake agent.",
     };
     Config.WorkingDirectory = std::filesystem::current_path().string();
@@ -86,6 +86,7 @@ TEST_CASE("AI chat offers Claude Code, Codex and Gemini and reads extra agents f
     const std::vector<plana::agent::AiChatAgentConfig> Builtin = plana::agent::GetBuiltinAiChatAgents();
     REQUIRE(Builtin.size() == 3u);
     CHECK(Builtin[0].Id == "claude");
+    CHECK(Builtin[0].PreferredModeIds == std::vector<std::string>{"auto", "acceptEdits"});
     CHECK(Builtin[1].Id == "codex");
     CHECK(Builtin[2].Id == "gemini");
     CHECK(Builtin[2].Commands.front() == std::vector<std::string>{"gemini", "--acp"});
@@ -188,7 +189,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK(Session.GetAgentTitle() == "Fake Agent 1.0");
     CHECK(Session.GetSessionId() == "fake-session-1");
     REQUIRE(Session.GetModes().size() == 2u);
-    CHECK(Session.GetCurrentModeId() == "acceptEdits");  // the preferred mode was picked
+    CHECK(Session.GetCurrentModeId() == "acceptEdits");  // "auto" is not offered: the next preferred mode was picked
 
     const std::vector<AiChatEntry> Users = EntriesOfKind(Session, AiChatEntryKind::User);
     REQUIRE(Users.size() == 1u);
@@ -340,7 +341,7 @@ TEST_CASE("AI chat explains how to set up an agent that is not installed", "[age
     CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
 }
 
-TEST_CASE("Child process can be killed while it waits for input", "[platform][ai_chat]") {
+TEST_CASE("Child process can be killed while it waits for input", "[agent][platform][ai_chat]") {
     plana::platform::ChildProcess Process;
     std::string Error;
     REQUIRE(Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {}, Error));

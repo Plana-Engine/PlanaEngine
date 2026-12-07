@@ -6,10 +6,12 @@
 #include <string>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -247,9 +249,14 @@ TEST_CASE(
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);
             Animation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animation.AnimationGraphProfile = "default";
-            Animation.LocalMoveVelocity = core::Vec2{0.0f, 2.5f};
-            Animation.LocomotionSpeedMps = 2.5f;
-            Animation.CurrentTimeSec = static_cast<f32>(Index % 10) * 0.08f;
+            Animation.StartTimeSec = static_cast<f32>(Index % 10) * 0.08f;
+            auto& Run = WorldRef.AddOrReplace<anim::AnimationRuntimeComponent>(
+                anim::AnimationWrite,
+                Entity,
+                anim::MakeAnimationRuntime(&Animation)
+            );
+            Run.LocalMoveVelocityMps = core::Vec2{0.0f, 2.5f};
+            Run.LocomotionSpeedMps = 2.5f;
 
             auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);
             Expression.Happy = 0.65f;

@@ -70,8 +70,6 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
 
 const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
-    constexpr core::FieldFlags RuntimeTunable = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
-    constexpr core::FieldFlags ReplicatedRuntimeTunable = RuntimeTunable | core::FieldFlags::Replicated;
 
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorComponent>(
@@ -84,12 +82,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Mode,
                 ReplicatedDefault,
                 "SingleClip (ClipAssetPath) or AnimationGraph (profile AnimationGraphProfile)"
-            )
-            .EnumField(
-                "LocomotionState",
-                &AnimatorComponent::LocomotionState,
-                ReplicatedDefault,
-                "Active state machine posture"
             )
             .Field(
                 "AnimationGraphProfile",
@@ -107,13 +99,14 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "CustomStateName",
                 &AnimatorComponent::CustomStateName,
                 core::FieldFlags::Default,
-                "AnimationGraph state key evaluated when LocomotionState is CustomState"
+                "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play "
+                "over it"
             )
             .Field(
                 "OverrideClipPath",
                 &AnimatorComponent::OverrideClipPath,
                 core::FieldFlags::Default,
-                "Clip played in CustomState when the graph profile has no state named CustomStateName"
+                "Clip played for CustomStateName when the graph profile has no state of that name"
             )
             .Field(
                 "PlaybackSpeed",
@@ -128,34 +121,10 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Wrap clip playback at duration boundary"
             )
             .Field(
-                "CurrentTimeSec",
-                &AnimatorComponent::CurrentTimeSec,
-                ReplicatedDefault,
-                "Elapsed playback time in seconds"
-            )
-            .Field(
-                "NormalizedPhase",
-                &AnimatorComponent::NormalizedPhase,
-                RuntimeTunable,
-                "Phase-locked locomotion cycle progress [0..1]"
-            )
-            .Field(
-                "LocomotionSpeedMps",
-                &AnimatorComponent::LocomotionSpeedMps,
-                ReplicatedDefault,
-                "Planar character speed driving locomotion blend"
-            )
-            .Field(
-                "LocalMoveVelocity",
-                &AnimatorComponent::LocalMoveVelocity,
-                ReplicatedRuntimeTunable,
-                "Character-local horizontal velocity [LeftMps (+X), ForwardMps (+Z)] for the 2D blend space"
-            )
-            .Field(
-                "LocalMoveIntent",
-                &AnimatorComponent::LocalMoveIntent,
-                core::FieldFlags::Inspectable,
-                "Character-local direction the character is asked to go (length 0 = no input)"
+                "StartTimeSec",
+                &AnimatorComponent::StartTimeSec,
+                core::FieldFlags::Default,
+                "Clip time the entity starts at (its animation clock begins here)"
             )
             .Field(
                 "TransitionHalfLifeSec",
@@ -176,12 +145,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "Upper-body layer blend weight [0..1]"
             )
             .Field(
-                "UpperBodyTimeSec",
-                &AnimatorComponent::UpperBodyTimeSec,
-                RuntimeTunable,
-                "Elapsed playback time on upper-body layer"
-            )
-            .Field(
                 "EnableRootMotion",
                 &AnimatorComponent::EnableRootMotion,
                 core::FieldFlags::Default,
@@ -192,30 +155,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Playing,
                 core::FieldFlags::Default,
                 "Advance animation time on fixed ticks"
-            )
-            .Field(
-                "ExternalDriveActive",
-                &AnimatorComponent::ExternalDriveActive,
-                core::FieldFlags::Inspectable,
-                "Set by an external clock (timeline) for the next anim.step; consumed by it"
-            )
-            .Field(
-                "ExternalDriveApplied",
-                &AnimatorComponent::ExternalDriveApplied,
-                core::FieldFlags::Inspectable,
-                "The last advancing anim.step played the external drive (zero-dt refreshes keep it)"
-            )
-            .Field(
-                "ExternalClipPath",
-                &AnimatorComponent::ExternalClipPath,
-                core::FieldFlags::Inspectable,
-                "Clip the external clock plays (authored clip settings stay untouched)"
-            )
-            .Field(
-                "ExternalTimeSec",
-                &AnimatorComponent::ExternalTimeSec,
-                core::FieldFlags::Inspectable,
-                "Clip time the external clock sets"
             )
             .Build();
     return Description;
@@ -571,6 +510,23 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
+            .EnumField("LocomotionState", &AnimationRuntimeComponent::LocomotionState, TelemetryFlags)
+            .Field("ActionStateName", &AnimationRuntimeComponent::ActionStateName, TelemetryFlags)
+            .EnumField("TargetState", &AnimationRuntimeComponent::TargetState, TelemetryFlags)
+            .Field("TargetCustomStateName", &AnimationRuntimeComponent::TargetCustomStateName, TelemetryFlags)
+            .Field("UpperBodyActionName", &AnimationRuntimeComponent::UpperBodyActionName, TelemetryFlags)
+            .Field("UpperBodyActionWeight", &AnimationRuntimeComponent::UpperBodyActionWeight, TelemetryFlags)
+            .Field("TargetUpperBodyAction", &AnimationRuntimeComponent::TargetUpperBodyAction, TelemetryFlags)
+            .Field("TargetUpperBodyWeight", &AnimationRuntimeComponent::TargetUpperBodyWeight, TelemetryFlags)
+            .Field("CurrentTimeSec", &AnimationRuntimeComponent::CurrentTimeSec, TelemetryFlags)
+            .Field("NormalizedPhase", &AnimationRuntimeComponent::NormalizedPhase, TelemetryFlags)
+            .Field("UpperBodyTimeSec", &AnimationRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
+            .Field("LocomotionSpeedMps", &AnimationRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
+            .Field("LocalMoveVelocityMps", &AnimationRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
+            .Field("LocalMoveInput", &AnimationRuntimeComponent::LocalMoveInput, TelemetryFlags)
+            .Field("ExternalDriveApplied", &AnimationRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
+            .Field("ExternalClipPath", &AnimationRuntimeComponent::ExternalClipPath, TelemetryFlags)
+            .Field("ExternalTimeSec", &AnimationRuntimeComponent::ExternalTimeSec, TelemetryFlags)
             .Field("StateInitialized", &AnimationRuntimeComponent::StateInitialized, TelemetryFlags)
             .EnumField("ActiveState", &AnimationRuntimeComponent::ActiveState, TelemetryFlags)
             .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
@@ -580,6 +536,123 @@ const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
             .Field("RagdollDriven", &AnimationRuntimeComponent::RagdollDriven, TelemetryFlags)
             .Field("PendingInertialization", &AnimationRuntimeComponent::PendingInertialization, TelemetryFlags)
             .Field("AccumulatedThrottleSec", &AnimationRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
+            .Build();
+    return Description;
+}
+
+void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeComponent& Run) {
+    if (Run.LocomotionState != LocomotionAnimationState::Grounded &&
+        Run.LocomotionState != LocomotionAnimationState::CustomState) {
+        Run.ActionStateName.clear();
+        Run.ActionRestart = false;
+        Run.TargetState = Run.LocomotionState;
+        Run.TargetCustomStateName.clear();
+    } else if (!Run.ActionStateName.empty()) {
+        Run.TargetState = LocomotionAnimationState::CustomState;
+        Run.TargetCustomStateName = Run.ActionStateName;
+    } else if (!Animator.CustomStateName.empty()) {
+        Run.TargetState = LocomotionAnimationState::CustomState;
+        Run.TargetCustomStateName = Animator.CustomStateName;
+    } else {
+        Run.TargetState = LocomotionAnimationState::Grounded;
+        Run.TargetCustomStateName.clear();
+    }
+    if (!Run.UpperBodyActionName.empty()) {
+        Run.TargetUpperBodyAction = Run.UpperBodyActionName;
+        Run.TargetUpperBodyWeight = Run.UpperBodyActionWeight;
+    } else {
+        Run.TargetUpperBodyAction = Animator.UpperBodyAction;
+        Run.TargetUpperBodyWeight = Animator.UpperBodyWeight;
+    }
+}
+
+const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationActionRequest>(
+            "AnimationActionRequest",
+            "Plays a graph state once on Target (a roll, a hit reaction), then follows its on_finish"
+        )
+            .Field("Target", &AnimationActionRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .Field("StateName", &AnimationActionRequest::StateName, core::FieldFlags::Default, "Graph state name")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationUpperBodyActionRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationUpperBodyActionRequest>(
+            "AnimationUpperBodyActionRequest",
+            "Plays an upper-body layer once on Target over its Animator's UpperBodyAction"
+        )
+            .Field(
+                "Target",
+                &AnimationUpperBodyActionRequest::Target,
+                core::FieldFlags::Default,
+                "Entity with an Animator"
+            )
+            .Field(
+                "ActionName",
+                &AnimationUpperBodyActionRequest::ActionName,
+                core::FieldFlags::Default,
+                "Graph upper-body layer name or clip path"
+            )
+            .Field("Weight", &AnimationUpperBodyActionRequest::Weight, core::FieldFlags::Default, "Layer weight")
+            .Range(0.0, 1.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationExternalDriveRequest>(
+            "AnimationExternalDriveRequest",
+            "Plays ClipPath at TimeSec on Target for this tick instead of its Animator (an external clock)"
+        )
+            .Field("Target", &AnimationExternalDriveRequest::Target, core::FieldFlags::Default, "Driven entity")
+            .Field("ClipPath", &AnimationExternalDriveRequest::ClipPath, core::FieldFlags::Default, "Clip asset path")
+            .Field("TimeSec", &AnimationExternalDriveRequest::TimeSec, core::FieldFlags::Default, "Clip time")
+            .Field("Cut", &AnimationExternalDriveRequest::Cut, core::FieldFlags::Default, "The time jumped (a seek)")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationPostureRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationPostureRequest>(
+            "AnimationPostureRequest",
+            "Body posture this tick as physics decides it (ragdoll, getting up, airborne)"
+        )
+            .Field("Target", &AnimationPostureRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .EnumField("Posture", &AnimationPostureRequest::Posture, core::FieldFlags::Default, "Posture")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationMovementRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationMovementRequest>(
+            "AnimationMovementRequest",
+            "Character movement this tick in the entity's local frame"
+        )
+            .Field("Target", &AnimationMovementRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .Field(
+                "LocalMoveVelocityMps",
+                &AnimationMovementRequest::LocalMoveVelocityMps,
+                core::FieldFlags::Default,
+                "Local velocity (x right, y forward)"
+            )
+            .Field(
+                "LocomotionSpeedMps",
+                &AnimationMovementRequest::LocomotionSpeedMps,
+                core::FieldFlags::Default,
+                "Ground speed"
+            )
+            .Field(
+                "LocalMoveInput",
+                &AnimationMovementRequest::LocalMoveInput,
+                core::FieldFlags::Default,
+                "Local move input"
+            )
             .Build();
     return Description;
 }

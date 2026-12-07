@@ -32,7 +32,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("Audio clock covers whole ticks and carries fractions", "[audio]") {
+TEST_CASE("Audio clock covers whole ticks and carries fractions", "[runtime][audio]") {
     world::AudioClock Clock{};
     u64 Total = 0;
     for (u32 Tick = 0; Tick < 14400u; ++Tick) {

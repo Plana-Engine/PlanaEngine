@@ -53,7 +53,7 @@ template <typename PickType>
 
 }  // namespace
 
-TEST_CASE("Every visualization mode name maps to its own value", "[world][visualization]") {
+TEST_CASE("Every visualization mode name maps to its own value", "[render][world][visualization]") {
     const core::FieldDescriptor& Field = VisualizationField();
     CHECK(Field.JsonKey == "visualization_mode");
     REQUIRE(Field.EnumOptions.size() == 21u);

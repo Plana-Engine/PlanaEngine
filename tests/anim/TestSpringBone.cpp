@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -25,6 +26,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
@@ -383,7 +385,9 @@ TEST_CASE(
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
         asset::HumanoidAvatarData Reloaded{};
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, &Skeleton));
+        std::string ReloadError;
+        REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, ReloadError, &Skeleton));
+        CHECK(ReloadError.empty());
         REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
         CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
         CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
@@ -405,7 +409,8 @@ TEST_CASE(
         asset::HumanoidAvatarData Legacy{};
         nlohmann::json LegacyJson = Parsed;
         LegacyJson.erase("spring_bones");
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(LegacyJson.dump(), Legacy, &Skeleton));
+        std::string LegacyError;
+        REQUIRE(asset::ParseHumanoidAvatarFromJson(LegacyJson.dump(), Legacy, LegacyError, &Skeleton));
         CHECK(Legacy.SpringBones.IsEmpty());
         CHECK_FALSE(nlohmann::json::parse(asset::SerializeHumanoidAvatarToJson(Legacy)).contains("spring_bones"));
     }
@@ -1729,9 +1734,14 @@ TEST_CASE(
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
             Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animator.AnimationGraphProfile = "default";
-            Animator.LocalMoveVelocity = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
-            Animator.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
-            Animator.CurrentTimeSec = 0.11f * static_cast<f32>(Index);
+            Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
+            auto& Motion = W.AddOrReplace<anim::AnimationRuntimeComponent>(
+                anim::AnimationWrite,
+                Entity,
+                anim::MakeAnimationRuntime(&Animator)
+            );
+            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
+            Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
             Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);
             Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Index);
@@ -1768,8 +1778,12 @@ TEST_CASE(
                 auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
                 REQUIRE(HeroRagdoll != nullptr);
                 HeroRagdoll->TuningProfile = "det_hero";
-                HeroRagdoll->TriggerRequested = true;
-                HeroRagdoll->PendingImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f};
+                W.SendRequest(
+                    physics::RagdollActivateRequest{
+                        .Target = W.MakeRef(Hero),
+                        .ImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f}
+                    }
+                );
             }
 
             for (usize Index = 0; Index < Dancers.size(); ++Index) {

@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstring>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestTemporaryPath.h"
@@ -161,6 +163,14 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK(EnumName(SampleEnumWithCount::Second) == "Second");
     CHECK(EnumName(SampleEnumWithCount::Count).empty());
     CHECK(EnumName(static_cast<SampleEnumWithCount>(7)).empty());
+    // EnumName views static, null-terminated text, so `.data()` is a valid C string for every value.
+    for (const SampleEnumWithCount Value :
+         {SampleEnumWithCount::First, SampleEnumWithCount::Count, static_cast<SampleEnumWithCount>(7)}) {
+        const std::string_view Name = EnumName(Value);
+        REQUIRE(Name.data() != nullptr);
+        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): this line tests that data() is null-terminated.
+        CHECK(std::strlen(Name.data()) == Name.size());
+    }
     CHECK(EnumFromName<SampleEnumWithCount>("First") == std::optional{SampleEnumWithCount::First});
     CHECK_FALSE(EnumFromName<SampleEnumWithCount>("Count").has_value());
     CHECK_FALSE(EnumFromName<SampleEnumWithCount>("first").has_value());
@@ -184,7 +194,7 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK(Mesh.ShadingOverride == ShadingModelOverride::Unlit);
 }
 
-TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[platform][vfs]") {
+TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[core][platform][vfs]") {
     const std::filesystem::path TemporaryDirectory =
         plana::test::MakeUniqueTemporaryPath("plana_vfs_list_recursive_test");
     std::error_code Ec;
@@ -232,7 +242,10 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
-TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection", "[platform][vfs][hotreload]") {
+TEST_CASE(
+    "VirtualFileSystem logical mounts, atomic writes, and FileWatcher detection",
+    "[core][platform][vfs][hotreload]"
+) {
     const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_vfs_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryDirectory, Ec);
@@ -299,7 +312,7 @@ TEST_CASE("VirtualFileSystem logical mounts, atomic writes, and FileWatcher dete
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
 
-TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[tests][tempdir]") {
+TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[core][tests][tempdir]") {
     const std::filesystem::path PngPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test", ".png");
     const std::filesystem::path DirectoryPath = plana::test::MakeUniqueTemporaryPath("plana_temp_path_test");
 

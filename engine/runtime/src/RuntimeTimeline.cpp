@@ -3,22 +3,21 @@
 // Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
 // clock (and TimeSec) is the end of the current tick, which is the instant the pose / camera are evaluated for.
-// A seek re-anchors, moves the music stream, resets the performer's SpringBone state and marks a camera cut, so the
-// result at a time never depends on where playback was before.
+// A seek re-anchors, moves the music stream, sends the performer drive as a cut (SpringBone restarts) and marks a
+// camera cut, so the result at a time never depends on where playback was before.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <glm/gtc/quaternion.hpp>
 #include <numbers>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "RuntimeImpl.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/ClipChannels.h"
-#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
@@ -68,6 +67,13 @@ void Runtime::StepTimelines() {
         return Self->Assets.GetAnimation(Lease);
     };
 
+    std::unordered_map<u64, f32> Seeks;
+    for (const world::TimelineSeekRequest& Seek : World.TakeRequests<world::TimelineSeekRequest>()) {
+        if (std::isfinite(Seek.TimeSec) && Seek.TimeSec >= 0.0f) {
+            Seeks.insert_or_assign(World.Resolve(Seek.Target).Pack64(), Seek.TimeSec);
+        }
+    }
+
     World.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity, world::TimelineComponent& Timeline) {
         const u64 Key = Entity.Pack64();
         Alive.insert(Key);
@@ -112,7 +118,7 @@ void Runtime::StepTimelines() {
             }
             if (!Cache.Stream.IsValid()) {
                 Cache.AudioFailed = true;
-                PLANA_LOG_WARN("Runtime", "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
+                PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
             }
             Timeline.Anchored = false;  // Re-anchor so the new stream is positioned at the current time.
         }
@@ -143,11 +149,10 @@ void Runtime::StepTimelines() {
             (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
         const f32 PreviousTime = Timeline.TimeSec;
         bool Discontinuity = false;
-        if (Timeline.SeekRequestSec >= 0.0f && std::isfinite(Timeline.SeekRequestSec)) {
-            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.SeekRequestSec);
+        if (const auto Seek = Seeks.find(Key); Seek != Seeks.end()) {
+            Timeline.AnchorTimeSec = static_cast<f64>(Seek->second);
             Timeline.AnchorClockFrames = ClockFrames;
             Timeline.Anchored = true;
-            Timeline.SeekRequestSec = -1.0f;
             ++Timeline.SeekCount;
             Discontinuity = true;
             // Stop the music so a paused seek is silent; a playing seek restarts it at the new time below.
@@ -198,17 +203,15 @@ void Runtime::StepTimelines() {
         // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it).
         if (const world::EntityId Performer = World.Resolve(Timeline.Performer); Performer.IsValid()) {
             // Drives this tick's pose without touching the authored Animator / Expression settings: anim.step
-            // consumes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
-            if (auto* Animator = World.TryGet<anim::AnimatorComponent>(Performer)) {
-                Animator->ExternalDriveActive = true;
-                Animator->ExternalClipPath = Timeline.ClipPath;
-                Animator->ExternalTimeSec = Time;
-            }
-            if (Discontinuity) {
-                if (auto* AnimationRuntime = World.TryGet<anim::AnimationRuntimeComponent>(Performer)) {
-                    anim::ResetSpringBoneSimulation(AnimationRuntime->SpringSim);
+            // takes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
+            World.SendRequest(
+                anim::AnimationExternalDriveRequest{
+                    .Target = Timeline.Performer,
+                    .ClipPath = Timeline.ClipPath,
+                    .TimeSec = Time,
+                    .Cut = Discontinuity,
                 }
-            }
+            );
         }
 
         // Camera.

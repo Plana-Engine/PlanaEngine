@@ -8,6 +8,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::physics {
@@ -204,25 +205,21 @@ nlohmann::json SurfaceMaterialTable::ToJson() const {
 }
 
 bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
-    if (!RootJson.is_object()) {
-        OutError = "physics surfaces root must be a JSON object";
-        return false;
+    core::JsonObjectReader Reader(RootJson, "physics surfaces");
+    i64 SchemaVersion = 1;
+    Reader.Read("schema_version", SchemaVersion);
+    if (SchemaVersion != 1) {
+        Reader.Fail("schema_version", "must be 1");
     }
     SurfaceMaterialTable Staged;
-    for (const auto& [Key, Value] : RootJson.items()) {
-        if (Key == "schema_version") {
-            if (!Value.is_number_integer() || Value.get<i64>() != 1) {
-                OutError = "physics surfaces schema_version must be 1";
-                return false;
-            }
-        } else if (Key == "surfaces") {
-            if (!Staged.PatchFromJson(Value, OutError)) {
-                return false;
-            }
-        } else {
-            OutError = std::format("unknown physics surfaces key '{}' (a file holds schema_version and surfaces)", Key);
-            return false;
+    if (const nlohmann::json* Surfaces = Reader.Find("surfaces"); Surfaces != nullptr && !Reader.HasError()) {
+        std::string SurfacesError;
+        if (!Staged.PatchFromJson(*Surfaces, SurfacesError)) {
+            Reader.Fail("surfaces", SurfacesError);
         }
+    }
+    if (!Reader.Finish(OutError)) {
+        return false;
     }
     Entries = std::move(Staged.Entries);
     ++Revision;

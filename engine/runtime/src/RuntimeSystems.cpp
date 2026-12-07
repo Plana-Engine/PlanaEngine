@@ -17,6 +17,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -36,7 +37,7 @@ bool Runtime::RegisterEngineSystems() {
     const auto Add = [&](world::SystemDescription Description) {
         std::string Error;
         if (!Self->Systems.AddSystem(std::move(Description), Error)) {
-            PLANA_LOG_ERROR("Runtime", "Engine system registration failed: {}", Error);
+            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Error);
             AllAdded = false;
         }
     };
@@ -81,7 +82,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"audio.update"},
         .Before = {"runtime.player_character_input"},
         .Reads = {"AudioClock"},
-        .Writes = {"Timeline", "Animator", "AnimationRuntime", "Transform", "Camera", "DirectionalLight"},
+        .Writes = {"Timeline", "Transform", "Camera", "DirectionalLight"},
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
         },
@@ -93,7 +94,7 @@ bool Runtime::RegisterEngineSystems() {
         .Run = [this](world::SystemContext& /*Context*/) {
             const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
             Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId /*Entity*/, physics::CharacterControllerComponent& Character) {
+                [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
                     if (!Character.Enabled || !Character.PlayerControlled) {
                         return;
                     }
@@ -102,10 +103,9 @@ bool Runtime::RegisterEngineSystems() {
                     Character.CrouchHeld = Resolved.IsActionDown("crouch");
                     Character.JumpHeld = Resolved.IsActionDown("jump");
                     if (Resolved.WasActionPressed("jump")) {
-                        Character.JumpRequested = true;
-                    }
-                    if (Resolved.WasActionPressed("interact")) {
-                        Character.InteractRequested = true;
+                        Self->ActiveWorld.SendRequest(
+                            physics::CharacterJumpRequest{.Target = Self->ActiveWorld.MakeRef(Entity)}
+                        );
                     }
                 }
             );
@@ -116,8 +116,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
-        .Reads = {"Animator"},
-        .Writes = {"Transform", "CharacterController", "AnimationRuntime"},
+        .Reads = {"Animator", "CharacterController"},
+        .Writes = {"Transform", "AnimationRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             HandOffRootMotionToPhysics(Self->ActiveWorld);
         },
@@ -190,8 +190,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform"},
-        .Writes = {"Transform", "Animator", "AnimationRuntime", "FootPlacement", "CrouchPose"},
+        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform", "Animator"},
+        .Writes = {"Transform", "AnimationRuntime", "FootPlacement", "CrouchPose"},
         .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
                 Self->ActiveWorld,
@@ -239,8 +239,9 @@ bool Runtime::RegisterEngineSystems() {
              "CrouchPose",
              "LookAtIk",
              "HandIk",
-             "Expression"},
-        .Writes = {"Animator", "AnimationRuntime", "SpringBone", "GlobalTransform"},
+             "Expression",
+             "Animator"},
+        .Writes = {"AnimationRuntime", "SpringBone", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
@@ -284,8 +285,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.particles",
         .Stage = world::SystemStage::Animation,
         .After = {"anim.step"},
-        .Reads = {"GlobalTransform"},
-        .Writes = {"ParticleEffect"},
+        .Reads = {"GlobalTransform", "ParticleEffect"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Particles.Step(Self->ActiveWorld);
         },
@@ -368,14 +368,14 @@ bool Runtime::RegisterEngineSystems() {
             Module->GetProjectName().empty() ? Module->GetName() : Module->GetProjectName();
         gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", ProjectName));
         if (!Module->OnRegisterSystems(Registrar, ModuleError)) {
-            PLANA_LOG_ERROR("Runtime", "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
+            PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
             AllAdded = false;
         }
     }
 
     std::string BuildError;
     if (!AllAdded || !Self->Systems.Build(BuildError)) {
-        PLANA_LOG_ERROR("Runtime", "Engine system schedule is invalid: {}", BuildError);
+        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: {}", BuildError);
         return false;
     }
     return true;

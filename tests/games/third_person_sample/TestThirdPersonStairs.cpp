@@ -16,7 +16,7 @@
 
 TEST_CASE(
     "Third person character climbs stairs and the spring arm pulls in behind a wall",
-    "[character][camera][third_person_sample]"
+    "[third_person_sample][character][camera]"
 ) {
     using namespace plana;
 

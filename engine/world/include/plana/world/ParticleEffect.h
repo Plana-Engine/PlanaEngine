@@ -20,16 +20,19 @@ class VirtualFileSystem;
 namespace plana::world {
 
 // A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
-// list of modules in four stages (spawn, init, update, render), plus named parameters that a placement or a game call
-// can override. The modules are authoring sugar: the loader folds each emitter into one flat
-// ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every emitter.
-// Format, module types and value forms: ARCHITECTURE "파티클".
+// list of modules in four stages (spawn, init, update, render), plus named parameters that a play request
+// (ParticlePlayRequest) can override; an entity's ParticleEffect uses the file's values. The modules are authoring
+// sugar: the loader folds each emitter into one flat ParticleEmitterDescription, so the GPU simulation runs the same
+// fixed function for every emitter. The loader (ParticleEffect.cpp) is the reference for keys, module types and
+// value forms; a load error names the first bad key.
 
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
 // Most keys of one `over_life` curve or `gradient`.
 inline constexpr u32 ParticleCurveMaxKeys = 8;
 // Largest `max_particles` of one emitter.
 inline constexpr u32 ParticleEmitterMaxParticles = 65536;
+// Largest `max_particles` of a Mesh emitter (each particle is one mesh instance per submesh).
+inline constexpr u32 ParticleMeshEmitterMaxParticles = 4096;
 // Most columns (and most rows) of one flipbook texture.
 inline constexpr u32 ParticleFlipbookMaxSide = 16;
 
@@ -40,11 +43,41 @@ enum class ParticleBlendMode : u8 {
     AlphaBlend = 1,
 };
 
+// How an emitter's particles are drawn (`render.type`).
+enum class ParticleRendererType : u8 {
+    // Each particle is a camera-facing quad (textured, flipbook, rotated or stretched along its motion).
+    Sprite = 0,
+    // The emitter's particles, in spawn order, are the points of one strip facing the camera (trails, swooshes,
+    // streamers): its width at each point is the particle's size, its color the particle's color, and a texture
+    // runs along it from the newest point (u = 0) to the oldest (u = 1) by life fraction.
+    Ribbon = 1,
+    // Each particle is an opaque instance of a mesh (debris, shards, shell casings, leaves): lit and shadowed like a
+    // StaticMesh by its own material, scaled by the particle's size, tinted by its color (alpha ignored) and tumbling
+    // about a random axis of its own by the Rotation module's angle.
+    Mesh = 2,
+};
+
 enum class ParticleLighting : u8 {
     // Shows only the color (and emitted light): sparks, glows, most stylized effects.
     Unlit = 0,
     // The color is an albedo lit by the sun and sky: dust, smoke, debris.
     Lit = 1,
+};
+
+// `DepthCollision` update module: particles bounce off the opaque surfaces the camera sees (the scene depth buffer),
+// like Unity VFX Graph's "Collide with Depth Buffer". A particle is a sphere of half its drawn size. Particles off
+// screen, or hidden behind a surface by more than SurfaceThicknessM, fly on without colliding.
+struct ParticleDepthCollision {
+    bool Enabled = false;
+    // Fraction of the speed into the surface kept, bounced back out (0 = stops on it, 1 = no loss).
+    f32 Bounce = 0.3f;
+    // Fraction of the speed along the surface lost at each collision (0 = slides freely, 1 = sticks).
+    f32 Friction = 0.2f;
+    // Fraction of the particle's lifetime used up by each collision (1 = dies on the first hit).
+    f32 LifetimeLoss = 0.0f;
+    // How far behind the visible surface a particle still collides: thicker than the fastest particle moves in one
+    // frame, thinner than the gaps between objects it should pass behind.
+    f32 SurfaceThicknessM = 0.5f;
 };
 
 // A value drawn once per particle at spawn, uniformly between Min and Max (equal for a constant).
@@ -118,8 +151,11 @@ struct ParticleEmitterDescription {
     // Multiply the size and color drawn at spawn.
     ParticleCurve SizeOverLife{};
     ParticleGradient ColorOverLife{};
+    ParticleDepthCollision DepthCollision{};
 
-    // render (Sprite)
+    // render (Sprite, Ribbon or Mesh; the flipbook and velocity stretch are Sprite only; blend mode, lighting,
+    // emitted light, texture and sort priority are Sprite and Ribbon only)
+    ParticleRendererType Renderer = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
     // Light the particle emits: its color times this luminance (sunny day exposure needs ~100000 to glow).
@@ -138,6 +174,10 @@ struct ParticleEmitterDescription {
     f32 VelocityStretchSec = 0.0f;
     // Higher draws later (over lower), whatever the distance; transparent surfaces are 0.
     i32 SortPriority = 0;
+    // Mesh only: the mesh key (`engine://primitives/box`, `engine://models/pbr_test_kit/mesh_0`) and an optional
+    // material key that replaces the mesh's own materials.
+    std::string MeshPath;
+    std::string MaterialPath;
 };
 
 // A named value of the effect: a number (`Size` 1) or a linear RGBA color (`Size` 4, in `Value`).

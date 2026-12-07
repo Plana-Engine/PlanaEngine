@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "plana/core/Profiler.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
@@ -42,6 +43,9 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TimelineComponent>();
     RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ReflectionProbeComponent>();
+    RegisterRequest<ParticlePlayRequest>();
+    RegisterRequest<ParticleBurstRequest>();
+    RegisterRequest<TimelineSeekRequest>();
 }
 
 World::~World() noexcept {
@@ -243,6 +247,38 @@ void World::Clear() {
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;
+}
+
+bool World::SendRequestJson(std::string_view TypeName, const nlohmann::json& Fields, std::string& OutError) {
+    const auto Found = RequestQueuesByName.find(std::string(TypeName));
+    if (Found == RequestQueuesByName.end()) {
+        OutError = std::format("Unknown request type '{}'", TypeName);
+        return false;
+    }
+    return Found->second->PushJson(Fields, OutError);
+}
+
+std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
+    std::vector<const core::TypeDescriptor*> Types;
+    Types.reserve(RequestQueuesByName.size());
+    for (const auto& [Name, Queue] : RequestQueuesByName) {
+        Types.push_back(Queue->Descriptor);
+    }
+    std::ranges::sort(Types, {}, &core::TypeDescriptor::Name);
+    return Types;
+}
+
+std::vector<World::UntakenRequests> World::EndRequestTick() {
+    std::vector<UntakenRequests> Dropped;
+    for (const auto& [Name, Queue] : RequestQueuesByName) {
+        if (Queue->CarriedCount > 0) {
+            Dropped.push_back(UntakenRequests{.TypeName = Name, .Count = Queue->CarriedCount});
+            Queue->DropOldest(Queue->CarriedCount);
+        }
+        Queue->CarriedCount = Queue->Size();
+    }
+    std::ranges::sort(Dropped, {}, &UntakenRequests::TypeName);
+    return Dropped;
 }
 
 bool World::IsAlive(EntityId Entity) const noexcept {
@@ -511,6 +547,13 @@ bool World::ValidateEntityComponentsJson(
             OutError = std::format("unknown component type '{}'", ComponentName);
             return false;
         }
+        if (Pool->HasWriteOwner()) {
+            OutError = std::format(
+                "{} is engine state only its module changes; send that module a request instead (world.send_request)",
+                ComponentName
+            );
+            return false;
+        }
         if (!Pool->ValidatePatchJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
             return false;
         }
@@ -560,6 +603,10 @@ bool World::RemoveEntityComponentsByName(
         IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
             OutError = std::format("unknown component type '{}'", ComponentName);
+            return false;
+        }
+        if (Pool->HasWriteOwner()) {
+            OutError = std::format("{} is engine state only its module adds or removes", ComponentName);
             return false;
         }
         ResolvedPools.push_back(Pool);

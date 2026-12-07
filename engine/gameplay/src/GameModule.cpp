@@ -28,16 +28,6 @@ std::string GameInputContexts::GetActiveContext() const {
     return Map != nullptr ? Map->GetActiveContext() : std::string{};
 }
 
-core::RandomStream MakeTickRandom(
-    const GameModuleContext& Context,
-    const GameStepInfo& Step,
-    const core::Uuid& Entity,
-    u64 Salt
-) noexcept {
-    const u64 WorldSeed = Context.ActiveWorld != nullptr ? Context.ActiveWorld->GetDeterministicSeed() : 0;
-    return core::RandomStream::FromKeys({WorldSeed, Step.SimTick, Entity.High, Entity.Low, Salt});
-}
-
 world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept {
     switch (Stage) {
         case GameSystemStage::Input:
@@ -60,13 +50,15 @@ GameSystemRegistrar::GameSystemRegistrar(world::SystemScheduler& InSystems, std:
     : Systems(&InSystems)
     , NamePrefix(std::move(InNamePrefix)) {}
 
-bool GameSystemRegistrar::Add(GameSystemDescription Description, std::string& OutError) {
+bool GameSystemRegistrar::AddErased(
+    GameSystemDescription Description,
+    std::vector<std::string> ReadNames,
+    std::vector<std::string> WriteNames,
+    ErasedRun Run,
+    std::string& OutError
+) {
     if (!Description.Name.starts_with(NamePrefix) || Description.Name.size() == NamePrefix.size()) {
         OutError = std::format("game system '{}' must be named '{}<system>'", Description.Name, NamePrefix);
-        return false;
-    }
-    if (!Description.Run) {
-        OutError = std::format("game system '{}' has no Run function", Description.Name);
         return false;
     }
     world::SystemDescription EngineDescription{};
@@ -74,25 +66,25 @@ bool GameSystemRegistrar::Add(GameSystemDescription Description, std::string& Ou
     EngineDescription.Stage = ToSystemStage(Description.Stage);
     EngineDescription.After = std::move(Description.After);
     EngineDescription.Before = std::move(Description.Before);
-    EngineDescription.Reads = std::move(Description.Reads);
-    EngineDescription.Writes = std::move(Description.Writes);
-    EngineDescription.Run = [Body = std::move(Description.Run)](world::SystemContext& RunContext) {
+    EngineDescription.Reads = std::move(ReadNames);
+    EngineDescription.Writes = std::move(WriteNames);
+    EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
         if (RunContext.TargetWorld == nullptr) {
             return;
         }
-        auto* const Context = RunContext.TargetWorld->TryGetResource<GameModuleContext>();
+        const auto* const Context = RunContext.TargetWorld->TryGetResource<GameModuleContext>();
         const auto* const Step = RunContext.TargetWorld->TryGetResource<GameStepInfo>();
-        if (Context == nullptr || Step == nullptr || Context->ActiveWorld == nullptr || !Context->Physics.IsValid() ||
-            Step->ResolvedInput == nullptr || !(Step->DeltaSec > 0.0)) {
+        if (Context == nullptr || Step == nullptr || !Context->Physics.IsValid() || Step->ResolvedInput == nullptr ||
+            !(Step->DeltaSec > 0.0)) {
             return;
         }
-        Body(*Context, *Step);
+        Body(*RunContext.TargetWorld, *Step, Context->Physics);
     };
     return Systems->AddSystem(std::move(EngineDescription), OutError);
 }
 
-nlohmann::json IGameModule::Inspect(const GameModuleContext& Context) const {
-    (void)Context;
+nlohmann::json IGameModule::Inspect(const world::World& SourceWorld) const {
+    (void)SourceWorld;
     return nlohmann::json::object();
 }
 

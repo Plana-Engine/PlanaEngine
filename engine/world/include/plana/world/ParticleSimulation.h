@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
@@ -66,20 +67,24 @@ struct ParticleEffectInstance {
 };
 
 // Request (World::SendRequest): play the effect file once at Position along Direction: one burst of every emitter,
-// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters. Missing
-// or invalid files are logged and dropped.
+// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters (C++ only;
+// not reflected). Missing or invalid files are logged and dropped.
 struct ParticlePlayRequest {
     std::string EffectPath;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     // Zero = world +Z.
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     std::vector<ParticleParameterOverride> Parameters;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
 // local +Z (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
 struct ParticleBurstRequest {
     EntityRef Effect{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Live particle count the renderer read back for one emitter (ParticleEmitterState::RenderKey).
@@ -93,12 +98,13 @@ struct ParticleLiveCount {
 // class only keeps the instances and decides when and where particles start.
 //
 // Two steps: Step, in the "world.particles" fixed-tick system, takes the World's ParticlePlayRequest and
-// ParticleBurstRequest requests, follows the entities
-// and writes each component's LiveParticles. AdvanceFrame, once per rendered frame with that frame's game time (0
-// while paused), ages the instances, counts the particles each emitter starts this frame and drops finished
-// instances. Particles are visual only: nothing in gameplay, physics or the network reads them, so the instances are
-// a cache outside the simulation state that may change per rendered frame (AGENTS.md rules `ecs-state-placement`,
-// `multiplayer-ready`). Not deterministic across machines (the GPU and the frame rate decide the particles).
+// ParticleBurstRequest requests and follows the entities (it only reads their components). AdvanceFrame, once per
+// rendered frame with that frame's game time (0 while paused), ages the instances, counts the particles each emitter
+// starts this frame and drops finished instances. Particles are visual only: nothing in gameplay, physics or the
+// network reads them, and nothing here writes a component, so the instances are a cache outside the simulation state
+// that may change per rendered frame (AGENTS.md rules `ecs-state-placement`, `multiplayer-ready`). Live counts the
+// renderer read back are telemetry for Inspect only. Not deterministic across machines (the GPU and the frame rate
+// decide the particles).
 class ParticleSimulation {
 public:
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
@@ -109,8 +115,7 @@ public:
     }
 
     // Starts the requested played effects, follows every entity with a ParticleEffect, hands the requested bursts to
-    // their instances, picks up reloaded effect files, detaches instances whose entity is gone and writes each
-    // component's LiveParticles.
+    // their instances, picks up reloaded effect files and detaches instances whose entity is gone.
     void Step(World& TargetWorld);
 
     // One rendered frame of FrameDeltaSec game time: counts the particles every emitter starts (continuous emission

@@ -30,6 +30,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -1668,18 +1669,18 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        PLANA_LOG_WARN("AgentLogTest", "log read marker {}", 42);
+        PLANA_LOG_WARN(Test, "log read marker {}", 42);
         REQUIRE(Dispatcher.InvokeMethod("log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error));
         REQUIRE(Result["lines"].size() == 1u);
         CHECK(Result["lines"][0]["level"] == "WARN");
-        CHECK(Result["lines"][0]["category"] == "AgentLogTest");
+        CHECK(Result["lines"][0]["category"] == "Test");
         CHECK(Result["lines"][0]["message"] == "log read marker 42");
         CHECK_FALSE(Result["lines"][0].contains("system"));  // logged outside any scheduled system
         CHECK(Result["lines"][0]["source"].get<std::string>().starts_with("TestAgentIpcAndMcp.cpp:"));
         const std::uint64_t Last = Result["last_sequence"].get<std::uint64_t>();
 
         // Only lines after the cursor; info lines only when asked for.
-        PLANA_LOG_INFO("AgentLogTest", "log read info marker");
+        PLANA_LOG_INFO(Test, "log read info marker");
         REQUIRE(Dispatcher.InvokeMethod("log.read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
         for (const nlohmann::json& Line : Result["lines"]) {
             CHECK(Line["message"] != "log read info marker");
@@ -1694,6 +1695,99 @@ TEST_CASE("log.read returns new warnings and errors after a sequence", "[agent][
         CHECK(Result["lines"].size() == 1u);
 
         CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(Dispatcher.InvokeMethod("log.read", {{"category", "Rendering"}}, Result, ErrorCode, Error));
+    }
+}
+
+TEST_CASE("log.set_level changes one category's lowest kept level", "[agent][log]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    {
+        AgentSceneFixture Fixture("plana_agent_log_set_level");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        nlohmann::json Result;
+        plana::i32 ErrorCode = 0;
+        std::string Error;
+        const plana::core::LogLevel PreviousPhysics =
+            plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics);
+
+        REQUIRE(
+            Dispatcher
+                .InvokeMethod("log_set_level", {{"category", "Physics"}, {"level", "debug"}}, Result, ErrorCode, Error)
+        );
+        CHECK(Result["min_levels"]["Physics"] == "debug");
+        PLANA_LOG_DEBUG(Physics, "set level physics marker");
+        PLANA_LOG_DEBUG(Render, "set level render marker");
+
+        REQUIRE(Dispatcher.InvokeMethod(
+            "log.read",
+            {{"min_level", "debug"}, {"contains", "set level"}, {"category", "Physics"}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        REQUIRE(Result["lines"].size() == 1u);
+        CHECK(Result["lines"][0]["message"] == "set level physics marker");
+        CHECK(Result["lines"][0]["category"] == "Physics");
+        CHECK(Result["min_levels"]["Physics"] == "debug");
+        REQUIRE(Dispatcher.InvokeMethod(
+            "log.read",
+            {{"min_level", "debug"}, {"contains", "set level render marker"}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(Result["lines"].empty());  // Render stayed at its level, so the line was never made
+
+        CHECK_FALSE(Dispatcher.InvokeMethod("log.set_level", {{"level", "loud"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(
+            Dispatcher
+                .InvokeMethod("log.set_level", {{"category", "Physic"}, {"level", "info"}}, Result, ErrorCode, Error)
+        );
+        plana::core::Logger::SetMinLevel(plana::core::LogCategory::Physics, PreviousPhysics);
+    }
+}
+
+TEST_CASE("world.send_request sends a reflected request by type name", "[agent][world]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    {
+        AgentSceneFixture Fixture("plana_agent_send_request");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const plana::world::EntityId Mover = LiveWorld.FindEntityByName("Mover");
+        const std::string MoverUuid = LiveWorld.GetUuid(Mover).ToString();
+        nlohmann::json Result;
+        plana::i32 ErrorCode = 0;
+        std::string Error;
+
+        REQUIRE(Dispatcher.InvokeMethod(
+            "world_send_request",
+            {{"type", "ParticleBurstRequest"}, {"fields", {{"effect", MoverUuid}}}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(Result["sent"] == true);
+        const std::vector<plana::world::ParticleBurstRequest> Sent =
+            LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>();
+        REQUIRE(Sent.size() == 1);
+        CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
+
+        // An unknown type names the registered ones; an unknown field is refused and nothing is queued.
+        CHECK_FALSE(Dispatcher.InvokeMethod("world.send_request", {{"type", "Jump"}}, Result, ErrorCode, Error));
+        CHECK(Error.find("AnimationActionRequest") != std::string::npos);
+        CHECK_FALSE(Dispatcher.InvokeMethod(
+            "world.send_request",
+            {{"type", "ParticleBurstRequest"}, {"fields", {{"entity", MoverUuid}}}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>().empty());
+
+        REQUIRE(Dispatcher.InvokeMethod("world.query", {{"include_schemas", true}}, Result, ErrorCode, Error));
+        CHECK(Result["request_schemas"].contains("AnimationActionRequest"));
     }
 }
 

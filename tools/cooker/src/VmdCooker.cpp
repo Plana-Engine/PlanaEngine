@@ -12,9 +12,12 @@
 #include <iterator>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "CookerFiles.h"
 #include "SkeletonJointOrder.h"
@@ -22,7 +25,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/SourceConventions.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -483,45 +486,111 @@ struct ModelBinding {
     return Hex;
 }
 
-// True when Object has Key with a value that is not a string (a missing key is fine).
-[[nodiscard]] bool HasNonStringField(const nlohmann::json& Object, std::string_view Key) {
-    const auto It = Object.find(Key);
-    return It != Object.end() && !It->is_string();
+struct GltfNode {
+    std::string Name;
+    std::optional<core::Vec3> Translation;
+    std::vector<u32> Children;
+};
+
+struct RigBone {
+    std::optional<i64> Node;
+    std::string NameSjis;
+};
+
+struct RigMorph {
+    std::string NameSjis;
+    std::optional<u32> Target;
+    std::vector<std::pair<u32, f32>> TargetWeights;
+};
+
+void ReadRigMorph(core::JsonObjectReader& Item, RigMorph& Out) {
+    Item.Read("name_sjis", Out.NameSjis);
+    Item.Read("target", Out.Target);
+    Item.ReadObject("target_weights", [&Item, &Out](core::JsonObjectReader& Weights) {
+        for (const std::string& Target : Weights.Keys()) {
+            u32 TargetIndex = 0;
+            const char* const TargetEnd = Target.data() + Target.size();
+            const std::from_chars_result Parsed = std::from_chars(Target.data(), TargetEnd, TargetIndex);
+            if (Target.empty() || Parsed.ec != std::errc{} || Parsed.ptr != TargetEnd) {
+                Item.Fail("target_weights", std::format("key \"{}\" is not a target index", Target));
+                return;
+            }
+            f32 Weight = 0.0f;
+            Weights.Read(Target, Weight);
+            Out.TargetWeights.emplace_back(TargetIndex, Weight);
+        }
+    });
 }
 
-// Malformed rig entries fail the cook with the entry named, instead of throwing or being dropped quietly.
+// The glTF parts BindModel needs; other glTF keys are ignored. Malformed entries fail the cook with the entry named
+// ("model.extras.mmd.morphs[2].target_weights: ..."), instead of throwing or being dropped quietly.
+struct BindModelSource {
+    std::vector<GltfNode> Nodes;
+    std::vector<std::vector<u32>> SkinJoints;
+    std::vector<std::vector<f32>> MeshWeights;
+    bool HasRig = false;
+    std::vector<RigBone> Bones;
+    std::vector<RigMorph> Morphs;
+};
+
+[[nodiscard]] bool ReadBindModelSource(const nlohmann::json& Gltf, BindModelSource& Out, std::string& OutError) {
+    core::JsonObjectReader Root(Gltf, "model", core::JsonObjectReader::UnknownKeys::Allow);
+    Root.ReadArray("nodes", Out.Nodes, [](core::JsonObjectReader& Node, GltfNode& Parsed) {
+        Node.Read("name", Parsed.Name);
+        Node.Read("translation", Parsed.Translation);
+        Node.Read("children", Parsed.Children);
+    });
+    Root.ReadArray("skins", Out.SkinJoints, [](core::JsonObjectReader& Skin, std::vector<u32>& Joints) {
+        Skin.Read("joints", Joints);
+    });
+    Root.ReadArray("meshes", Out.MeshWeights, [](core::JsonObjectReader& Mesh, std::vector<f32>& Weights) {
+        Mesh.Read("weights", Weights);
+    });
+    Root.ReadObject("extras", [&Out](core::JsonObjectReader& Extras) {
+        Extras.ReadObject("mmd", [&Out](core::JsonObjectReader& Mmd) {
+            Out.HasRig = Mmd.Has("bones");
+            Mmd.ReadArray("bones", Out.Bones, [](core::JsonObjectReader& Bone, RigBone& Parsed) {
+                Bone.Read("node", Parsed.Node);
+                Bone.Read("name_sjis", Parsed.NameSjis);
+            });
+            Mmd.ReadArray("morphs", Out.Morphs, ReadRigMorph);
+        });
+    });
+    if (!Root.Finish(OutError)) {
+        return false;
+    }
+    if (!Out.HasRig) {
+        OutError = "model has no extras.mmd rig table (convert it with scripts/convert_pmx_to_gltf.py)";
+        return false;
+    }
+    return true;
+}
+
 [[nodiscard]] bool BindModel(std::string_view GltfJson, ModelBinding& Out, std::string& OutError) {
     const nlohmann::json Gltf = nlohmann::json::parse(GltfJson, nullptr, false);
     if (!Gltf.is_object()) {
         OutError = "model is not valid glTF JSON";
         return false;
     }
-    const nlohmann::json* const Rig =
-        (Gltf.contains("extras") && Gltf["extras"].is_object() && Gltf["extras"].contains("mmd"))
-        ? &Gltf["extras"]["mmd"]
-        : nullptr;
-    if (Rig == nullptr || !Rig->is_object() || !Rig->contains("bones")) {
-        OutError = "model has no extras.mmd rig table (convert it with scripts/convert_pmx_to_gltf.py)";
+    BindModelSource Source;
+    if (!ReadBindModelSource(Gltf, Source, OutError)) {
         return false;
     }
-    const nlohmann::json& Nodes = Gltf.value("nodes", nlohmann::json::array());
+    const usize NodeCount = Source.Nodes.size();
     // Joint indices must match the skeleton the glTF cooker writes for this model, so use its ordering rule.
-    std::vector<i32> NodeParents(Nodes.size(), -1);
-    for (usize NodeIndex = 0; NodeIndex < Nodes.size(); ++NodeIndex) {
-        const nlohmann::json& Children = Nodes[NodeIndex].value("children", nlohmann::json::array());
-        for (const nlohmann::json& Child : Children) {
-            if (Child.is_number_unsigned() && Child.get<u64>() < Nodes.size()) {
-                NodeParents[static_cast<usize>(Child.get<u64>())] = static_cast<i32>(NodeIndex);
+    std::vector<i32> NodeParents(NodeCount, -1);
+    for (usize NodeIndex = 0; NodeIndex < NodeCount; ++NodeIndex) {
+        for (const u32 Child : Source.Nodes[NodeIndex].Children) {
+            if (Child < NodeCount) {
+                NodeParents[Child] = static_cast<i32>(NodeIndex);
             }
         }
     }
     std::vector<std::vector<usize>> SkinJoints;
-    for (const nlohmann::json& Skin : Gltf.value("skins", nlohmann::json::array())) {
-        std::vector<usize>& Joints = SkinJoints.emplace_back();
-        for (const nlohmann::json& Joint : Skin.value("joints", nlohmann::json::array())) {
-            // Out-of-range entries keep their slot so skins[0] positions still line up.
-            Joints.push_back(Joint.is_number_unsigned() ? static_cast<usize>(Joint.get<u64>()) : Nodes.size());
-        }
+    SkinJoints.reserve(Source.SkinJoints.size());
+    for (const std::vector<u32>& Joints : Source.SkinJoints) {
+        // Out-of-range entries keep their slot so skins[0] positions still line up.
+        SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
     const VrmExtractedMetadata VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
     const SkeletonJointOrder Order = BuildSkeletonJointOrder(
@@ -532,38 +601,21 @@ struct ModelBinding {
         return false;
     }
 
-    for (const nlohmann::json& Bone : (*Rig)["bones"]) {
-        if (!Bone.is_object() || !Bone.contains("node") || !Bone["node"].is_number_integer()) {
+    for (const RigBone& Bone : Source.Bones) {
+        if (!Bone.Node || *Bone.Node < 0 || std::cmp_greater_equal(*Bone.Node, NodeCount)) {
             continue;
         }
-        const i64 Node = Bone["node"].get<i64>();
-        if (Node < 0 || std::cmp_greater_equal(Node, Nodes.size())) {
-            continue;
-        }
-        const auto JointIt = Order.JointOfNode.find(static_cast<usize>(Node));
+        const auto Node = static_cast<usize>(*Bone.Node);
+        const auto JointIt = Order.JointOfNode.find(Node);
         if (JointIt == Order.JointOfNode.end()) {
             continue;
         }
-        const nlohmann::json& NodeJson = Nodes[static_cast<usize>(Node)];
-        const std::string NodeLabel = "model node " + std::to_string(Node);
-        if (HasNonStringField(NodeJson, "name") || HasNonStringField(Bone, "name_sjis")) {
-            OutError = NodeLabel + ": name / name_sjis must be a string";
-            return false;
+        const GltfNode& NodeEntry = Source.Nodes[Node];
+        BoundBone Bound{.JointIndex = JointIt->second, .JointName = NodeEntry.Name};
+        if (NodeEntry.Translation) {
+            Bound.BindTranslation = *NodeEntry.Translation;
         }
-        BoundBone Bound{.JointIndex = JointIt->second, .JointName = core::JsonStringOr(NodeJson, "name")};
-        if (const auto Translation = NodeJson.find("translation"); Translation != NodeJson.end()) {
-            if (!Translation->is_array() || Translation->size() != 3u ||
-                !std::ranges::all_of(*Translation, [](const nlohmann::json& Value) {
-                    return Value.is_number() && std::isfinite(Value.get<f64>());
-                })) {
-                OutError = NodeLabel + ": translation must be three finite numbers";
-                return false;
-            }
-            for (glm::length_t Axis = 0; Axis < 3; ++Axis) {
-                Bound.BindTranslation[Axis] = static_cast<f32>((*Translation)[static_cast<usize>(Axis)].get<f64>());
-            }
-        }
-        const std::string Name = HexToBytes(core::JsonStringOr(Bone, "name_sjis"));
+        const std::string Name = HexToBytes(Bone.NameSjis);
         if (Name.empty()) {
             continue;
         }
@@ -571,60 +623,25 @@ struct ModelBinding {
         Out.IkBonesByName.try_emplace(Name.substr(0, VmdIkNameBytes), Bound);
     }
 
-    if (Gltf.contains("meshes") && Gltf["meshes"].is_array() && !Gltf["meshes"].empty()) {
-        const nlohmann::json& Mesh = Gltf["meshes"][0];
-        if (Mesh.contains("weights") && Mesh["weights"].is_array()) {
-            Out.MorphTargetCount = static_cast<u32>(Mesh["weights"].size());
-        }
+    if (!Source.MeshWeights.empty()) {
+        Out.MorphTargetCount = static_cast<u32>(Source.MeshWeights.front().size());
     }
-    if (Rig->contains("morphs") && (*Rig)["morphs"].is_array()) {
-        for (usize MorphIndex = 0; MorphIndex < (*Rig)["morphs"].size(); ++MorphIndex) {
-            const nlohmann::json& Morph = (*Rig)["morphs"][MorphIndex];
-            const std::string MorphLabel = "extras.mmd.morphs[" + std::to_string(MorphIndex) + "]";
-            if (HasNonStringField(Morph, "name_sjis")) {
-                OutError = MorphLabel + ": name_sjis must be a string";
-                return false;
-            }
-            const std::string Name = HexToBytes(core::JsonStringOr(Morph, "name_sjis"));
-            if (Name.empty()) {
-                continue;
-            }
-            BoundMorph Bound{};
-            if (Morph.contains("target")) {
-                const nlohmann::json& Target = Morph["target"];
-                if (!Target.is_number_integer() || !std::in_range<u32>(Target.get<i64>())) {
-                    OutError = MorphLabel + ": target must be a non-negative integer";
-                    return false;
-                }
-                Bound.TargetWeights.emplace_back(static_cast<u32>(Target.get<i64>()), 1.0f);
-            } else if (Morph.contains("target_weights")) {
-                if (!Morph["target_weights"].is_object()) {
-                    OutError = MorphLabel + ": target_weights must be an object";
-                    return false;
-                }
-                for (const auto& [Target, Weight] : Morph["target_weights"].items()) {
-                    u32 TargetIndex = 0;
-                    const char* const TargetEnd = Target.data() + Target.size();
-                    const std::from_chars_result Parsed = std::from_chars(Target.data(), TargetEnd, TargetIndex);
-                    if (Target.empty() || Parsed.ec != std::errc{} || Parsed.ptr != TargetEnd) {
-                        OutError =
-                            std::format("{}: target_weights key \"{}\" is not a target index", MorphLabel, Target);
-                        return false;
-                    }
-                    if (!Weight.is_number() || !std::isfinite(Weight.get<f64>())) {
-                        OutError =
-                            std::format("{}: target_weights[\"{}\"] must be a finite number", MorphLabel, Target);
-                        return false;
-                    }
-                    Bound.TargetWeights.emplace_back(TargetIndex, static_cast<f32>(Weight.get<f64>()));
-                }
-            }
-            std::erase_if(Bound.TargetWeights, [&](const std::pair<u32, f32>& Entry) {
-                return Entry.first >= Out.MorphTargetCount;
-            });
-            if (!Bound.TargetWeights.empty()) {
-                Out.MorphsByName.try_emplace(Name.substr(0, VmdBoneNameBytes), std::move(Bound));
-            }
+    for (RigMorph& Morph : Source.Morphs) {
+        const std::string Name = HexToBytes(Morph.NameSjis);
+        if (Name.empty()) {
+            continue;
+        }
+        BoundMorph Bound{};
+        if (Morph.Target) {
+            Bound.TargetWeights.emplace_back(*Morph.Target, 1.0f);
+        } else {
+            Bound.TargetWeights = std::move(Morph.TargetWeights);
+        }
+        std::erase_if(Bound.TargetWeights, [&](const std::pair<u32, f32>& Entry) {
+            return Entry.first >= Out.MorphTargetCount;
+        });
+        if (!Bound.TargetWeights.empty()) {
+            Out.MorphsByName.try_emplace(Name.substr(0, VmdBoneNameBytes), std::move(Bound));
         }
     }
     return true;

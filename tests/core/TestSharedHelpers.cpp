@@ -10,6 +10,7 @@
 #include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -93,7 +94,61 @@ TEST_CASE("Tolerant JSON reads fall back to defaults for missing, mistyped, or n
     CHECK(Indices.size() == 3u);
 }
 
-TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[anim][clip]") {
+TEST_CASE("JSON value readers check the type and range and never throw", "[core][json]") {
+    const nlohmann::json Values{
+        {"flag", true},
+        {"float", 0.5},
+        {"huge_float", 1e300},
+        {"integer", -3},
+        {"unsigned", 4000000000ULL},
+        {"text", "hair"},
+        {"array", {1, 2}},
+    };
+    const nlohmann::json& Flag = *core::JsonFind(Values, "flag");
+    const nlohmann::json& Float = *core::JsonFind(Values, "float");
+    const nlohmann::json& HugeFloat = *core::JsonFind(Values, "huge_float");
+    const nlohmann::json& Integer = *core::JsonFind(Values, "integer");
+    const nlohmann::json& Unsigned = *core::JsonFind(Values, "unsigned");
+    const nlohmann::json& Text = *core::JsonFind(Values, "text");
+
+    CHECK(core::JsonAsBool(Flag) == std::optional<bool>(true));
+    CHECK_FALSE(core::JsonAsBool(Integer).has_value());
+
+    CHECK(core::JsonAsF64(Float) == std::optional<f64>(0.5));
+    CHECK(core::JsonAsF64(Integer) == std::optional<f64>(-3.0));
+    CHECK(core::JsonAsF64(Unsigned) == std::optional<f64>(4000000000.0));
+    CHECK(core::JsonAsF64(HugeFloat) == std::optional<f64>(1e300));
+    CHECK_FALSE(core::JsonAsF64(Text).has_value());
+    CHECK_FALSE(core::JsonAsF64(nlohmann::json(std::numeric_limits<f64>::infinity())).has_value());
+    CHECK(core::JsonAsF32(Float) == std::optional<f32>(0.5f));
+    CHECK_FALSE(core::JsonAsF32(HugeFloat).has_value());
+
+    CHECK(core::JsonAsI64(Integer) == std::optional<i64>(-3));
+    CHECK(core::JsonAsI32(Integer) == std::optional<i32>(-3));
+    CHECK_FALSE(core::JsonAsI64(Float).has_value());
+    CHECK_FALSE(core::JsonAsU64(Integer).has_value());
+    CHECK_FALSE(core::JsonAsU32(Integer).has_value());
+    CHECK(core::JsonAsU64(Unsigned) == std::optional<u64>(4000000000ULL));
+    CHECK(core::JsonAsU32(Unsigned) == std::optional<u32>(4000000000u));
+    CHECK_FALSE(core::JsonAsI32(Unsigned).has_value());
+    CHECK(core::JsonAsI64(Unsigned) == std::optional<i64>(4000000000LL));
+    CHECK(core::JsonAsU64(nlohmann::json(18446744073709551615ULL)) == std::optional<u64>(18446744073709551615ULL));
+    CHECK_FALSE(core::JsonAsI64(nlohmann::json(18446744073709551615ULL)).has_value());
+
+    REQUIRE(core::JsonAsString(Text) != nullptr);
+    CHECK(*core::JsonAsString(Text) == "hair");
+    CHECK(core::JsonAsString(Flag) == nullptr);
+
+    CHECK(core::JsonFind(Values, "missing") == nullptr);
+    CHECK(core::JsonFind(Text, "text") == nullptr);
+    const nlohmann::json& Array = *core::JsonFind(Values, "array");
+    REQUIRE(core::JsonElement(Array, 1) != nullptr);
+    CHECK(core::JsonAsI32(*core::JsonElement(Array, 1)) == std::optional<i32>(2));
+    CHECK(core::JsonElement(Array, 2) == nullptr);
+    CHECK(core::JsonElement(Text, 0) == nullptr);
+}
+
+TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[core][anim][clip]") {
     const std::array<f32, 4> Times{0.0f, 1.0f, 1.0f, 3.0f};
     using Interp = asset::AnimationInterpolation;
 
@@ -121,7 +176,7 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == 0.0f);
 }
 
-TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform][file]") {
+TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][platform][file]") {
     const std::filesystem::path Directory = test::MakeUniqueTemporaryPath("plana_file_util");
     const std::string NameUtf8 = "\xED\x94\x84\xEB\x9D\xBC\xEB\x82\x98.txt";  // "프라나.txt"
     const std::filesystem::path Target = Directory / "sub" / platform::Utf8ToPath(NameUtf8);
@@ -146,7 +201,7 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[platform
     std::filesystem::remove_all(Directory, Ec);
 }
 
-TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[render][toon]") {
+TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[core][render][toon]") {
     const runtime::ToonLookParams Look{};
     const render::RenderToonSettings Settings = Look.ToRenderSettings(7u);
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));

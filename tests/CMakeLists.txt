@@ -15,6 +15,7 @@ add_executable(plana_tests
     core/TestFramePacer.cpp
     core/TestGroundMotion.cpp
     core/TestJobSystem.cpp
+    core/TestJsonObjectReader.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
     asset/TestAsset.cpp
@@ -81,6 +82,7 @@ add_executable(plana_tests
     cooker/TestVmdCooker.cpp
     devtools/TestDevToolsOverlay.cpp
     games/TestGameProjects.cpp
+    games/TestSampleGoldens.cpp
     games/third_person_sample/TestMotionQuality.cpp
     games/third_person_sample/TestMotionReviewMovies.cpp
     games/third_person_sample/TestThirdPersonSample.cpp
@@ -94,7 +96,13 @@ plana_add_windows_exe_resources(plana_tests)
 
 # Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
 # render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
-target_include_directories(plana_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support" "${CMAKE_SOURCE_DIR}/engine/render/src")
+# engine/anim/src: AnimationWriteKey.h, so tests can set animation runtime state directly (AGENTS.md rule
+# `write-owner`).
+target_include_directories(plana_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/support"
+    "${CMAKE_SOURCE_DIR}/engine/render/src"
+    "${CMAKE_SOURCE_DIR}/engine/anim/src"
+)
 
 target_compile_definitions(plana_tests
     PRIVATE

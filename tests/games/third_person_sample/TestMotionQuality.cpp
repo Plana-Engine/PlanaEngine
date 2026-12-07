@@ -1,7 +1,8 @@
 // Motion quality of the Third Person Sample player, measured on the CPU with no window: the player is driven with
 // stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
-// bones are read after animation and IK. The numbers (foot slide, feet in or above the ground, joint jerk, response
-// times, knee/foot/palm directions and left/right symmetry) are compared with
+// bones are read after animation and IK. Every scenario starts its animation over; the flat ones run once per start
+// time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
+// response times, knee/foot/palm directions and left/right symmetry) are compared with
 // tests/games/third_person_sample/motion_quality_baseline.json: a number worse than its baseline by more than the
 // tolerance fails the test. Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull
 // request shows the numbers before and after its change. An intended change records new baselines: run the test with
@@ -23,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
@@ -427,15 +429,28 @@ private:
     i32 PalmTicks = 0;
 };
 
+// Extra standing ticks before each flat scenario starts, one measured run each; the numbers are their means. Motion
+// matching picks its clips from the pose it stands in, so a single start time measures one path of clips by chance.
+constexpr std::array<i32, 3> StartStandTicks{0, 10, 20};
+
 // Drives the sample through one scenario and keeps every tick's body.
 class ScenarioRun final {
 public:
-    explicit ScenarioRun(ThirdPersonSampleSession& Sample)
-        : Session(Sample) {}
+    explicit ScenarioRun(ThirdPersonSampleSession& Sample, i32 InStandTicks = 0)
+        : Session(Sample)
+        , StandTicks(InStandTicks) {}
 
-    // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second.
+    // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second plus
+    // StandTicks. The animation starts over, so no scenario depends on the clips the one before it ended in.
     void Start(const glm::dvec3& Position, f32 YawDeg) {
+        auto* Runtime =
+            Session.Engine.GetWorld().TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Session.Player);
+        REQUIRE(Runtime != nullptr);
+        *Runtime = anim::AnimationRuntimeComponent{};
         StartScenario(Session, Position, YawDeg);
+        if (StandTicks > 0) {
+            Session.Step(StandTicks);
+        }
         Bodies.clear();
         Bodies.push_back(ReadBody(Session));
     }
@@ -476,6 +491,7 @@ public:
 
 private:
     ThirdPersonSampleSession& Session;
+    i32 StandTicks = 0;
 };
 
 // Time in seconds from body First until the capsule first reaches 90 % of its speed at the end of the run.
@@ -550,8 +566,13 @@ private:
     return Rest;
 }
 
-void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
-    ScenarioRun Run(Session);
+void MeasureIdle(
+    ThirdPersonSampleSession& Session,
+    const RestHeights& Rest,
+    i32 StandTicks,
+    std::map<std::string, f64>& Metrics
+) {
+    ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     const usize First = Run.Hold({.Ticks = 180});
     Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Metrics);
@@ -563,9 +584,10 @@ void MeasureGait(
     const RestHeights& Rest,
     std::string_view Name,
     bool Sprint,
+    i32 StandTicks,
     std::map<std::string, f64>& Metrics
 ) {
-    ScenarioRun Run(Session);
+    ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     const usize StartIndex = Run.Hold({.Ticks = 60, .MoveAxis = StickForward, .Sprint = Sprint});
     const usize SteadyIndex = Run.Hold({.Ticks = 180, .MoveAxis = StickForward, .Sprint = Sprint});
@@ -588,9 +610,10 @@ void MeasureTurn(
     std::string_view Name,
     core::Vec2 Stick,
     bool Sprint,
+    i32 StandTicks,
     std::map<std::string, f64>& Metrics
 ) {
-    ScenarioRun Run(Session);
+    ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM + 10.0}, 0.0f);
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = Sprint});
     const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
@@ -676,13 +699,20 @@ constexpr MotionQualitySetup MotionMatchingFollowSetup{
         REQUIRE(Character != nullptr);
         Character->TuningProfile = std::string(Setup.TuningProfile);
     }
+    // Flat scenarios: the mean of one run per start time.
     std::map<std::string, f64> Metrics;
-    MeasureIdle(Session, Rest, Metrics);
-    MeasureGait(Session, Rest, "walk", false, Metrics);
-    MeasureGait(Session, Rest, "sprint", true, Metrics);
-    MeasureTurn(Session, Rest, "walk_turn90", StickRight, false, Metrics);
-    MeasureTurn(Session, Rest, "walk_turn180", StickBack, false, Metrics);
-    MeasureTurn(Session, Rest, "sprint_turn180", StickBack, true, Metrics);
+    for (const i32 StandTicks : StartStandTicks) {
+        std::map<std::string, f64> Run;
+        MeasureIdle(Session, Rest, StandTicks, Run);
+        MeasureGait(Session, Rest, "walk", false, StandTicks, Run);
+        MeasureGait(Session, Rest, "sprint", true, StandTicks, Run);
+        MeasureTurn(Session, Rest, "walk_turn90", StickRight, false, StandTicks, Run);
+        MeasureTurn(Session, Rest, "walk_turn180", StickBack, false, StandTicks, Run);
+        MeasureTurn(Session, Rest, "sprint_turn180", StickBack, true, StandTicks, Run);
+        for (const auto& [Name, Value] : Run) {
+            Metrics[Name] += Value / static_cast<f64>(StartStandTicks.size());
+        }
+    }
     if (!Setup.FlatOnly) {
         MeasureStairs(Session, Rest, Metrics);
         MeasureSlope(Session, Rest, Metrics);

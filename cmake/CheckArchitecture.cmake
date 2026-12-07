@@ -2,8 +2,8 @@
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
-# (rule `vulkan-in-rhi`), plus exceptions (rule `exception-boundary`), the function-size ratchet, reflected field
-# names and milestone labels in code.
+# (rule `vulkan-in-rhi`), log categories matching the module folder, plus exceptions (rule `exception-boundary`), the
+# function-size ratchet, reflected field names and milestone labels in code.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -146,7 +146,8 @@ endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
 # global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from gameplay::MakeTickRandom; time from GameStepInfo.
+# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameStepInfo. Game code logs
+# only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/games/*.h"
@@ -156,10 +157,10 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
-    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer)([^A-Za-z0-9_]|$)"
+    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"
 )
 set(GAME_CODE_ERRORS "")
 foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
@@ -176,8 +177,66 @@ endforeach()
 if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
-        "Game code uses the clock, threads, files or unseeded random numbers (ARCHITECTURE.md 3.5; use GameStepInfo "
-        "for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state):\n${GAME_CODE_TEXT}")
+        "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
+        "3.5; use GameStepInfo for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
+        "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
+endif()
+
+# Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> logs as that module's
+# core::LogCategory, tools/<tool> as that tool's. games/* use PLANA_GAME_LOG_* (checked above). tests/* are not
+# checked: they log as Test but also log other categories to test per-category levels.
+# Catches a log call copied from another module together with its category.
+set(LOG_CATEGORY_BY_FOLDER
+    "engine/core:Core"
+    "engine/platform:Platform"
+    "engine/rhi:Rhi"
+    "engine/render:Render"
+    "engine/asset:Asset"
+    "engine/audio:Audio"
+    "engine/physics:Physics"
+    "engine/anim:Animation"
+    "engine/world:World"
+    "engine/gameplay:Gameplay"
+    "engine/runtime:Runtime"
+    "engine/agent:Agent"
+    "tools/cli:Cli"
+    "tools/cooker:Cooker"
+    "tools/devtools:DevTools"
+)
+set(LOG_CATEGORY_ERRORS "")
+foreach(LOG_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH LOG_RELATIVE "${SOURCE_ROOT}" "${LOG_PATH}")
+    # The macro definitions themselves take a parameter named Category.
+    if(LOG_RELATIVE MATCHES "^engine/core/include/plana/core/Log\\.h$|^engine/gameplay/include/plana/gameplay/GameLog\\.h$")
+        continue()
+    endif()
+    set(EXPECTED_CATEGORY "")
+    foreach(LOG_ENTRY IN LISTS LOG_CATEGORY_BY_FOLDER)
+        string(REPLACE ":" ";" LOG_PAIR "${LOG_ENTRY}")
+        list(GET LOG_PAIR 0 LOG_FOLDER)
+        list(GET LOG_PAIR 1 LOG_CATEGORY)
+        if(LOG_RELATIVE MATCHES "^${LOG_FOLDER}/")
+            set(EXPECTED_CATEGORY "${LOG_CATEGORY}")
+        endif()
+    endforeach()
+    if(EXPECTED_CATEGORY STREQUAL "")
+        continue()
+    endif()
+    file(READ "${LOG_PATH}" LOG_TEXT)
+    string(REGEX MATCHALL "PLANA_LOG_(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\\([ \t\r\n]*[A-Za-z0-9_]+" LOG_CALLS "${LOG_TEXT}")
+    foreach(LOG_CALL IN LISTS LOG_CALLS)
+        string(REGEX REPLACE "^.*[( \t\r\n]([A-Za-z0-9_]+)$" "\\1" USED_CATEGORY "${LOG_CALL}")
+        if(NOT USED_CATEGORY STREQUAL EXPECTED_CATEGORY)
+            list(APPEND LOG_CATEGORY_ERRORS "  - ${LOG_RELATIVE}: ${USED_CATEGORY} (expected ${EXPECTED_CATEGORY})")
+        endif()
+    endforeach()
+endforeach()
+if(LOG_CATEGORY_ERRORS)
+    list(REMOVE_DUPLICATES LOG_CATEGORY_ERRORS)
+    string(JOIN "\n" LOG_CATEGORY_TEXT ${LOG_CATEGORY_ERRORS})
+    message(FATAL_ERROR
+        "Log calls use another module's category (ARCHITECTURE.md 3.1, Log: the category is the module the file "
+        "lives in):\n${LOG_CATEGORY_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `ecs-state-placement` links: an ECS component (`struct <Name>Component`) never stores a bare
@@ -307,9 +366,7 @@ set(EXCEPTION_TRY_ALLOWLIST
     "engine/core/src/Log.cpp=1"
     # nlohmann::json access or parsing that throws.
     "engine/agent/src/AgentDispatcher.cpp=1"
-    "engine/asset/src/MmdRig.cpp=1"
     "engine/platform/src/InputActionMap.cpp=1"
-    "engine/world/include/plana/world/ProfileTuningStoreImpl.h=1"
     "tools/cooker/src/MmdRigCooker.cpp=1"
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"
@@ -581,8 +638,8 @@ endif()
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
 # with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
-# state, Info = read-only query result). Synonyms of these suffixes are not used, and only components and tuning
-# Params are reflected.
+# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest). Synonyms of these
+# suffixes are not used, and only components, tuning Params and requests are reflected.
 set(TYPE_SUFFIX_ERRORS "")
 set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
@@ -603,14 +660,40 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
         # `Self` is the alias the profiled look tuning types (ToonLookParams, ...) use for themselves.
-        if(NOT REFLECTED_TYPE MATCHES "(Component|Params)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
-                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component and tuning *Params types are reflected")
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params and *Request types are reflected")
         endif()
     endforeach()
 endforeach()
 if(TYPE_SUFFIX_ERRORS)
     string(JOIN "\n" TYPE_SUFFIX_TEXT ${TYPE_SUFFIX_ERRORS})
     message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `names`):\n${TYPE_SUFFIX_TEXT}")
+endif()
+
+# AGENTS.md rule `write-owner`: every *RuntimeComponent is owned engine state (`using WriteKey = ...;`), and a
+# *WriteKey type is defined (with a body) only in its module's src/ folder, so no other code can make one.
+set(WRITE_OWNER_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "struct [A-Za-z0-9]+RuntimeComponent {" RUNTIME_COMPONENTS "${FILE_TEXT}")
+    foreach(RUNTIME_COMPONENT IN LISTS RUNTIME_COMPONENTS)
+        string(REGEX MATCH "[A-Za-z0-9]+RuntimeComponent" RUNTIME_NAME "${RUNTIME_COMPONENT}")
+        # The first member, after any comment lines.
+        if(NOT FILE_TEXT MATCHES "struct ${RUNTIME_NAME} {([ \t\r\n]*//[^\n]*)*[ \t\r\n]*using WriteKey = ")
+            list(APPEND WRITE_OWNER_ERRORS
+                "  - ${RELATIVE_FILE}: ${RUNTIME_NAME} needs `using WriteKey = <Module>WriteKey` as its first member")
+        endif()
+    endforeach()
+    if(FILE_TEXT MATCHES "struct [A-Za-z0-9]+WriteKey[ \t]*{" AND NOT RELATIVE_FILE MATCHES "^engine/[a-z_]+/src/")
+        list(APPEND WRITE_OWNER_ERRORS
+            "  - ${RELATIVE_FILE}: defines a *WriteKey, which only the owner module's src/ folder defines")
+    endif()
+endforeach()
+if(WRITE_OWNER_ERRORS)
+    string(JOIN "\n" WRITE_OWNER_TEXT ${WRITE_OWNER_ERRORS})
+    message(FATAL_ERROR
+        "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
 endif()

@@ -145,7 +145,7 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[runtime][bloom]") {
+TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[render][runtime][bloom]") {
     runtime::PostProcessLookStore Post;
     std::string Error;
     REQUIRE(Post.LoadFromJson(

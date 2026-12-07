@@ -13,6 +13,35 @@
 
 namespace plana::world {
 
+const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticlePlayRequest>(
+            "ParticlePlayRequest",
+            "Plays a .particle.json effect once at a world position"
+        )
+            .Field("EffectPath", &ParticlePlayRequest::EffectPath, core::FieldFlags::Default, "Effect file path")
+            .Field("Position", &ParticlePlayRequest::Position, core::FieldFlags::Default, "World position")
+            .Field(
+                "Direction",
+                &ParticlePlayRequest::Direction,
+                core::FieldFlags::Default,
+                "Effect +Z direction; zero = world +Z"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleBurstRequest>(
+            "ParticleBurstRequest",
+            "One burst of every emitter of the ParticleEffect on an entity"
+        )
+            .Field("Effect", &ParticleBurstRequest::Effect, core::FieldFlags::Default, "Entity with a ParticleEffect")
+            .Build();
+    return Description;
+}
+
 namespace {
 
 // High word of the generated Ids of played effects ("PARTICLE"); entity Uuids are random version-4 values.
@@ -156,7 +185,7 @@ void ParticleSimulation::ResolveInstance(
     std::vector<std::string> Unknown;
     std::vector<ParticleEmitterDescription> Emitters = Source->ResolveEmitters(Instance.Overrides, &Unknown);
     for (const std::string& Name : Unknown) {
-        PLANA_LOG_WARN("Particles", "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
+        PLANA_LOG_WARN(World, "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
     }
     const bool SameEmitters = std::ranges::equal(
         Emitters,
@@ -196,9 +225,11 @@ void ParticleSimulation::Step(World& TargetWorld) {
 
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
-    TargetWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
-        [&](EntityId Entity, const GlobalTransformComponent& Transform, ParticleEffectComponent& Component) {
-            const core::Uuid Id = TargetWorld.GetUuid(Entity);
+    // Components are only read: nothing particles do changes the simulation state.
+    const World& ReadWorld = TargetWorld;
+    ReadWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
+        [&](EntityId Entity, const GlobalTransformComponent& Transform, const ParticleEffectComponent& Component) {
+            const core::Uuid Id = ReadWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
                 Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
@@ -216,7 +247,6 @@ void ParticleSimulation::Step(World& TargetWorld) {
                         return Burst.Effect.Id == Id;
                     }));
             }
-            Component.LiveParticles = static_cast<u32>(Instance.GetLiveParticleCount());
         }
     );
 

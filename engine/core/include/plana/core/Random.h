@@ -8,7 +8,7 @@ namespace plana::core {
 
 // Small deterministic random stream (SplitMix64). Same keys -> same values on every platform and build, so it is
 // safe for simulation, replays, rewinds and network peers. Build one where it is used from stable keys (world seed,
-// tick, entity Uuid, a per-use salt; gameplay::MakeTickRandom) instead of keeping a generator alive across ticks.
+// tick, entity Uuid, a per-use salt; GameWorld::MakeTickRandom) instead of keeping a generator alive across ticks.
 class RandomStream {
 public:
     constexpr RandomStream() noexcept = default;

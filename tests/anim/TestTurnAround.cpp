@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
@@ -114,10 +115,10 @@ struct MannequinDriver {
             const core::Vec3 Local = glm::inverse(Transform->Rotation) * core::Vec3{0.0f, 0.0f, WorldZ};
             return core::Vec2{Local.x, Local.z};
         };
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Entity);
-        Animator->LocalMoveVelocity = ToLocal(SpeedZMps);
-        Animator->LocomotionSpeedMps = std::abs(SpeedZMps);
-        Animator->LocalMoveIntent = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
+        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
+        Motion.LocalMoveVelocityMps = ToLocal(SpeedZMps);
+        Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
+        Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
         Animation.Step(World, Assets, Jobs, TickSec, true);
         return *World.TryGet<anim::AnimationRuntimeComponent>(Entity);
     }
@@ -216,7 +217,7 @@ TEST_CASE(
         std::abs(Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->Locomotion.LeanRad.y) > 0.05f
     );
     const core::Vec3 Before = Driver.BoneModel(asset::HumanoidBoneId::Head);
-    Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+    Driver.World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Driver.Entity)->LocomotionState =
         anim::LocomotionAnimationState::Jumping;
     Driver.Step(4.0f);
     const core::Vec3 After = Driver.BoneModel(asset::HumanoidBoneId::Head);
@@ -231,7 +232,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
         for (i32 Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
             Driver.Step(4.0f);
         }
-        Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->LocomotionState =
+        Driver.World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Driver.Entity)->LocomotionState =
             anim::LocomotionAnimationState::Jumping;
         const i32 Clip = Driver.Step(4.0f).StateMovingClip;
         REQUIRE(Clip >= 0);
@@ -244,7 +245,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
     // From a standstill the state's normal clip plays.
     MannequinDriver Standing;
     Standing.Step(0.0f);
-    Standing.World.TryGet<anim::AnimatorComponent>(Standing.Entity)->LocomotionState =
+    Standing.World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Standing.Entity)->LocomotionState =
         anim::LocomotionAnimationState::Jumping;
     CHECK(Standing.Step(0.0f).StateMovingClip == -1);
 }
@@ -260,10 +261,10 @@ TEST_CASE(
         for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(0.0f);
         }
-        auto* Animator = Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity);
-        Animator->NormalizedPhase = StalePhase;
+        Driver.World.TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Driver.Entity)->NormalizedPhase =
+            StalePhase;
         Driver.Step(1.6f);
-        FirstPhases.push_back(Driver.World.TryGet<anim::AnimatorComponent>(Driver.Entity)->NormalizedPhase);
+        FirstPhases.push_back(Driver.World.TryGet<anim::AnimationRuntimeComponent>(Driver.Entity)->NormalizedPhase);
     }
     for (const f32 Phase : FirstPhases) {
         CHECK(Phase == Catch::Approx(FirstPhases.front()).margin(0.01));

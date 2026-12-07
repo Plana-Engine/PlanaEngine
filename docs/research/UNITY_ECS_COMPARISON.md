@@ -1,13 +1,13 @@
 # Unity ECS(Entities) vs PlanaEngine ECS 심층 비교
 
 > 기준: PlanaEngine `main` e128321. 분석 문서이며 설계 결정이 아닙니다. 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
-> 여러 엔진을 넓게 본 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에 있습니다. 두 문서에서 이미 다룬 결론(Sparse-Set 유지, 조합 쿼리 개선, 청크 단위 `ParallelEach`, 관찰자 일괄화, 프리팹 오버라이드 형식, 씬 쿠킹은 M18 측정 후)은 반복하지 않고, 여기서는 Unity Entities를 기준으로 **M12 설계에 직접 걸리는 부분**만 깊게 봅니다.
+> 여러 엔진을 넓게 본 비교는 [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), Unreal Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에 있습니다. 두 문서에서 이미 다룬 결론(Sparse-Set 유지, 조합 쿼리 개선, 청크 단위 `ParallelEach`, 관찰자 일괄화, 프리팹 오버라이드 형식, 씬 쿠킹은 M19 측정 후)은 반복하지 않고, 여기서는 Unity Entities를 기준으로 **M12 설계에 직접 걸리는 부분**만 깊게 봅니다.
 
 ## 0. 범위와 출처 표기
 
 **대상**: Unity Entities 패키지(DOTS ECS). 문서 버전은 항목마다 다르며 각 주장 옆에 적습니다. Unity는 6.4부터 ECS 패키지 버전을 에디터 버전에 맞췄고, Unity 6.6 공지 기준으로 모든 ECS 패키지가 코어 패키지가 되었습니다 [문서: 포럼 공지].
 
-**Plana 쪽 기준**: `main` 3e09a10의 `engine/world`(`World.h`, `ComponentPool.h`, `SystemScheduler.h`), `engine/runtime/src/Runtime.cpp`, ROADMAP M12·M18·M20.
+**Plana 쪽 기준**: `main` 3e09a10의 `engine/world`(`World.h`, `ComponentPool.h`, `SystemScheduler.h`), `engine/runtime/src/Runtime.cpp`, ROADMAP M12·M19·M21.
 
 **출처 표기**
 - **[문서]**: Unity 공식 매뉴얼이나 Unity 직원의 공식 포럼 공지에서 이번에 원문을 읽고 확인한 내용. 대부분 짧은 인용을 붙였습니다.
@@ -28,7 +28,7 @@
 | 시스템 순서 | `ComponentSystemGroup` 계층 + 형제 사이 `UpdateBefore/After`, `OrderFirst/Last` [문서] | 고정 8단계 + 단계 안 `After/Before`, 동률은 등록 순서, 순환은 빌드 오류 |
 | 병렬 실행 | 시스템은 메인 스레드에서 순서대로 돌며 잡을 예약하고, 잡 의존성은 접근 컴포넌트 타입으로 자동 연결 [문서] | 시스템 순차 실행. 시스템 내부만 `JobSystem::ParallelFor`(애니메이션 등) |
 | 접근 선언 | 쿼리·`ComponentTypeHandle`·`[ReadOnly]`가 곧 선언, 실행 시 잡 안전 검사 [문서] | `SystemDescription::Reads/Writes` 문자열 + 디버그 실행 시 실제 접근과 비교(#64) |
-| 변경 감지 | Chunk × 컴포넌트 타입마다 change version, 쓰기 접근 시 갱신 [문서] | 없음(M18에 `SyncTransforms` dirty 플래그 예정) |
+| 변경 감지 | Chunk × 컴포넌트 타입마다 change version, 쓰기 접근 시 갱신 [문서] | 없음(M19에 `SyncTransforms` dirty 플래그 예정) |
 | 저작 → 런타임 | GameObject 저작 → 에디터 전용 Baking → Entity Scene 파일 [문서] | `.scene.json`을 런타임이 직접 읽음, 에셋만 Cooker가 `.passet`으로 |
 | 프리팹 | 월드 안의 프리팹 엔티티(`Prefab` 태그로 쿼리 제외) + `LinkedEntityGroup` [문서] | M12 예정(`.prefab.json`, 인스턴스 오버라이드) |
 
@@ -50,7 +50,7 @@
 
 **판단**
 - [추론] Unity 문서가 스스로 단편화(태그 순열, 공유 컴포넌트, 프리팹마다 Chunk 하나)를 관리 대상으로 경고한다는 점이 Sparse-Set 유지 결정을 뒷받침합니다. Plana는 런타임 전용 컴포넌트(`AnimationRuntimeComponent` 등)를 자주 붙이고, 빈 컴포넌트를 태그로 쓰므로 Archetype 방식이면 Unity가 경고하는 패턴을 그대로 밟습니다.
-- [추론] 순회 순서 차이가 더 중요합니다. Unity는 순회 순서가 Chunk 배치를 따르고, 구조 변경(뒤에서 채우기, Archetype 이동)으로 바뀝니다. Plana는 `EachDeterministic`이 매번 EntityId로 정렬해 순서를 고정합니다. 이 정렬이 지금 조합 순회의 고정 비용이지만, Plana의 결정성 원칙의 핵심이기도 합니다. M18 항목 2(가장 작은 풀 기준, 정렬 상태 캐시)가 이 비용을 줄이는 계획이므로 추가로 제안할 것은 없습니다.
+- [추론] 순회 순서 차이가 더 중요합니다. Unity는 순회 순서가 Chunk 배치를 따르고, 구조 변경(뒤에서 채우기, Archetype 이동)으로 바뀝니다. Plana는 `EachDeterministic`이 매번 EntityId로 정렬해 순서를 고정합니다. 이 정렬이 지금 조합 순회의 고정 비용이지만, Plana의 결정성 원칙의 핵심이기도 합니다. M19 항목 2(가장 작은 풀 기준, 정렬 상태 캐시)가 이 비용을 줄이는 계획이므로 추가로 제안할 것은 없습니다.
 
 ### 2.2 구조 변경과 커맨드 버퍼
 
@@ -92,11 +92,11 @@
 - 시스템 업데이트 전마다 전역 버전이 증가하고, Chunk의 change version은 "the value of ... GlobalVersion at the time the component array was last accessed as writeable within this chunk"입니다. "This doesn't guarantee that anything has changed, only that it might have changed"([Version numbers 1.0](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/systems-version-numbers.html), 페이지의 일부 API 이름은 구버전).
 - 변경 필터는 "applies to whole archetype chunks, and not individual entities"입니다([Query filters 1.0](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/systems-entityquery-filters.html)).
 
-**Plana**: 범용 변경 감지가 없습니다. 관련 계획은 두 가지입니다. M12 변경 세트(Pending Changes)는 **편집 단위**(사람·에이전트가 바꾼 필드)를 추적하고, M18 항목 3은 `SyncTransforms` 전용 dirty 플래그입니다.
+**Plana**: 범용 변경 감지가 없습니다. 관련 계획은 두 가지입니다. M13 변경 세트(Pending Changes)는 **편집 단위**(사람·에이전트가 바꾼 필드)를 추적하고, M19 항목 3은 `SyncTransforms` 전용 dirty 플래그입니다.
 
 **판단 [추론]**
 - Unity 방식의 장점은 "쓰기 권한으로 접근했다 = 바뀌었을 수 있다"로 정의해서 값 비교 없이 거의 공짜라는 점입니다. 이것은 2.3의 읽기/쓰기 구분과 **같은 API 변경**에 기대고 있습니다. 수정 가능한 참조를 받는 순간이 곧 쓰기이므로, `const` 순회 API를 만들면 나중에 풀 페이지(또는 촘촘한 배열 블록)마다 쓰기 버전을 다는 것은 작은 추가입니다.
-- 쓰임새는 M18 `SyncTransforms` 증분화, `RenderSync` 추출의 부분 갱신, M20 복제의 변경분 선별입니다. 따라서 **지금 변경 버전을 만들 필요는 없고, M12에서 읽기 전용 API를 설계할 때 "가변 접근 = 쓰기"라는 의미를 지키게만** 하면 됩니다. M18 dirty 플래그도 이 범용 버전으로 대체할 수 있는지 그때 보면 됩니다.
+- 쓰임새는 M19 `SyncTransforms` 증분화, `RenderSync` 추출의 부분 갱신, M21 복제의 변경분 선별입니다. 따라서 **지금 변경 버전을 만들 필요는 없고, M12에서 읽기 전용 API를 설계할 때 "가변 접근 = 쓰기"라는 의미를 지키게만** 하면 됩니다. M19 dirty 플래그도 이 범용 버전으로 대체할 수 있는지 그때 보면 됩니다.
 - 버전 단위가 엔티티가 아니라 블록이라는 Unity의 타협은 Plana에도 맞습니다. 엔티티마다 버전을 두면 쓰기마다 비용이 붙고, 블록 단위면 쓰기 비용이 거의 없고 거짓 양성만 늘어납니다.
 
 ### 2.5 Baking·Subscene vs Plana 쿠킹
@@ -110,8 +110,8 @@
 **Plana**: 컴포넌트 하나가 저작과 런타임 모두의 형식입니다(필드 플래그로 저장 여부 구분). 씬은 JSON 그대로 로드되고, Hot Reload는 `Uuid`로 엔티티를 맞춰 바뀐 필드만 적용합니다. Cooker는 에셋만 다룹니다.
 
 **판단 [추론]**
-- Unity가 저작/런타임을 나눈 대가는 Baker 코드, 증분과 전체 결과의 불일치, 그리고 그것을 잡기 위한 결정성 검사기입니다. Plana는 에이전트가 **런타임 월드를 직접 패치하고 같은 필드를 저장**하는 구조라서, 저작 형식을 따로 두면 M12 통일 편집 모델(변경 세트 → Patch-Back)이 두 형식 사이 변환을 거쳐야 합니다. 저작=런타임 컴포넌트 원칙은 유지하는 것이 맞습니다.
-- 씬 바이너리 쿠킹은 기존 결론대로 M18 측정 후입니다. 다만 그때 지킬 조건 두 가지를 미리 적어 둡니다. (1) 쿠킹 결과는 JSON의 순수 함수이고 엔티티 생성 순서(=EntityId 순서)가 JSON 로드와 같아야 합니다. Unity의 "증분은 순서가 다르다"를 Plana가 허용하면 같은 씬이 로드 경로에 따라 다른 시뮬레이션을 냅니다. (2) Unity 6.6 검사기처럼 "두 번 쿠킹 → 해시 비교"와 "JSON 로드 vs 바이너리 로드 → 월드 스냅샷 비교"를 CTest로 둡니다.
+- Unity가 저작/런타임을 나눈 대가는 Baker 코드, 증분과 전체 결과의 불일치, 그리고 그것을 잡기 위한 결정성 검사기입니다. Plana는 에이전트가 **런타임 월드를 직접 패치하고 같은 필드를 저장**하는 구조라서, 저작 형식을 따로 두면 M13 통일 편집 모델(변경 세트 → Patch-Back)이 두 형식 사이 변환을 거쳐야 합니다. 저작=런타임 컴포넌트 원칙은 유지하는 것이 맞습니다.
+- 씬 바이너리 쿠킹은 기존 결론대로 M19 측정 후입니다. 다만 그때 지킬 조건 두 가지를 미리 적어 둡니다. (1) 쿠킹 결과는 JSON의 순수 함수이고 엔티티 생성 순서(=EntityId 순서)가 JSON 로드와 같아야 합니다. Unity의 "증분은 순서가 다르다"를 Plana가 허용하면 같은 씬이 로드 경로에 따라 다른 시뮬레이션을 냅니다. (2) Unity 6.6 검사기처럼 "두 번 쿠킹 → 해시 비교"와 "JSON 로드 vs 바이너리 로드 → 월드 스냅샷 비교"를 CTest로 둡니다.
 
 ### 2.6 프리팹
 
@@ -145,7 +145,7 @@
 
 | Unity 기능 | 이유 |
 | --- | --- |
-| Archetype/Chunk 저장 | Unity 문서 스스로 단편화를 경고. Plana는 런타임 컴포넌트·태그 추가/제거가 잦음. M18 쿼리 개선이 먼저(기존 결론) |
+| Archetype/Chunk 저장 | Unity 문서 스스로 단편화를 경고. Plana는 런타임 컴포넌트·태그 추가/제거가 잦음. M19 쿼리 개선이 먼저(기존 결론) |
 | 공유 컴포넌트(Shared) | 값마다 Chunk를 나누는 기능이라 Sparse-Set에선 의미가 없음. 공유 값은 `ProfileTuningStore` 프로필 참조로 충분 |
 | Enableable 컴포넌트 | Sparse-Set 추가/제거가 싸서 필요 없음. "있지만 꺼짐" 상태는 저장·`Inspect()` 규칙을 늘림 |
 | 관리형 컴포넌트 | Unity도 6.6에서 폐기 예고. Plana는 `ReflectableComponent` 콘셉트로 이미 값 타입만 허용 |
@@ -163,10 +163,10 @@ ROADMAP과 대조한 결과입니다. "이미 계획됨"은 새로 제안하지 
 | 1 | 읽기 전용 접근 API(`const` 순회) + #64 검사의 읽기/쓰기 구분 | 없음(이전 비교 문서에서 제안, 사용자 결정 대기) | M12, ECS 벤치마크와 함께. 2.3의 병렬 DAG, 2.4 변경 버전, 2.7 기록의 공통 선행 조건 |
 | 2 | 리소스 접근 기록(`TryGetResource` → `WorldAccessRecorder`) | 없음 | 1번과 함께. 작은 변경 |
 | 3 | 모호성 검사의 위치 조정: 안전장치가 아니라 린트(경고 + 선택적 CI 실패). 병렬 DAG는 "해결된 순서 + 충돌 간선"으로 결정성 확보 | 없음(이전 문서에서 "모호하면 실패" 기본값으로 제안) | 1번 뒤, 단계 안 병렬 실행 전 |
-| 4 | 지연 명령 확장: 스폰·컴포넌트 추가/제거, 정렬 키 `(시스템 순번, EntityId, 기록 순번)`, 새 Uuid 결정적 생성 | 없음 | 단계 안 병렬 실행 또는 `ParallelEach`를 켜기 전(M18 이전) |
+| 4 | 지연 명령 확장: 스폰·컴포넌트 추가/제거, 정렬 키 `(시스템 순번, EntityId, 기록 순번)`, 새 Uuid 결정적 생성 | 없음 | 단계 안 병렬 실행 또는 `ParallelEach`를 켜기 전(M19 이전) |
 | 5 | 프리팹: 템플릿은 월드 밖, 인스턴스 Uuid = Hash(루트, 로컬), 내부 참조 재매핑, 인스턴스 단위 파괴, 중첩 평탄화 | 프리팹 자체는 M12 계획, 이 세부는 없음 | M12 프리팹 설계 때 |
-| 6 | 블록 단위 쓰기 버전(변경 필터) | `SyncTransforms` dirty만 M18 계획 | M18에서 dirty 플래그 구현 때 범용화 검토. M12에서는 1번 API 의미만 지킴 |
-| 7 | 씬 바이너리 쿠킹 시 순서 동일성 + 이중 쿠킹 해시 검사 | 씬 쿠킹 자체가 M18 측정 후 판단(기존 결론) | 씬 쿠킹을 하게 될 때만 |
+| 6 | 블록 단위 쓰기 버전(변경 필터) | `SyncTransforms` dirty만 M19 계획 | M19에서 dirty 플래그 구현 때 범용화 검토. M12에서는 1번 API 의미만 지킴 |
+| 7 | 씬 바이너리 쿠킹 시 순서 동일성 + 이중 쿠킹 해시 검사 | 씬 쿠킹 자체가 M19 측정 후 판단(기존 결론) | 씬 쿠킹을 하게 될 때만 |
 | 8 | 디버그 쓰기 기록(누가 바꿨나) | 없음 | 선택. 1번 뒤 |
 
 ---

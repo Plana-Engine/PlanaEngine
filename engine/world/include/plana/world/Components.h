@@ -277,9 +277,6 @@ struct ParticleEffectComponent {
     // Content path of the effect file (`game://particles/muzzle_flash.particle.json`).
     std::string EffectPath;
 
-    // Live telemetry: counted on the GPU a few frames back (0 without graphics).
-    u32 LiveParticles = 0;
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

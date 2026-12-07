@@ -1,18 +1,22 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Math.h"
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
+#include "plana/gameplay/GameLog.h"
 
 TEST_CASE("WorldPosition64 preserves sub-millimeter precision at open-world distances", "[core][math]") {
     using plana::core::Vec3;
@@ -59,7 +63,7 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
         Messages.emplace_back(Record.Message);
     });
 
-    PLANA_LOG_INFO("Test", "Hello log {}", 42);
+    PLANA_LOG_INFO(Test, "Hello log {}", 42);
     REQUIRE(Messages.size() == 1);
     REQUIRE(Messages[0] == "Hello log 42");
 
@@ -83,7 +87,7 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
     using plana::core::RandomStream;
 
-    // Same keys -> same sequence; any key change -> a different one (gameplay::MakeTickRandom keys).
+    // Same keys -> same sequence; any key change -> a different one (GameWorld::MakeTickRandom keys).
     RandomStream First = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream Second = RandomStream::FromKeys({1U, 42U, 7U});
     RandomStream OtherTick = RandomStream::FromKeys({1U, 43U, 7U});
@@ -116,7 +120,7 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
 
     LogHistory History(3);
     const auto Add = [&History](LogLevel Level, std::string_view Message) {
-        History.Add(LogRecord{.Level = Level, .Category = "Test", .Message = Message});
+        History.Add(LogRecord{.Level = Level, .Category = plana::core::LogCategory::Test, .Message = Message});
     };
     Add(LogLevel::Info, "one");
     Add(LogLevel::Warn, "two");
@@ -125,7 +129,7 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     Add(LogLevel::Warn, "five");
 
     // Capacity 3: lines 1 and 2 are gone and reported as dropped.
-    const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Trace, 10);
+    const plana::core::LogHistoryReadResult All = History.Read(0, LogLevel::Debug, 10);
     REQUIRE(All.Entries.size() == 3u);
     CHECK(All.Entries.front().Message == "three");
     CHECK(All.Entries.back().Sequence == 5u);
@@ -140,13 +144,13 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(Problems.OmittedCount == 1u);
 
     // Reading after the last sequence returns nothing new.
-    CHECK(History.Read(All.LastSequence, LogLevel::Trace, 10).Entries.empty());
+    CHECK(History.Read(All.LastSequence, LogLevel::Debug, 10).Entries.empty());
     CHECK(History.CountAfter(3, LogLevel::Warn) == 1u);
     CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
 
     // Lines logged through the Logger reach the history, with the source file of warnings.
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    PLANA_LOG_WARN("Test", "log history marker {}", 7);
+    PLANA_LOG_WARN(Test, "log history marker {}", 7);
     const plana::core::LogHistoryReadResult Logged = History.Read(5, LogLevel::Warn, 10);
     REQUIRE(Logged.Entries.size() == 1u);
     CHECK(Logged.Entries.front().Message == "log history marker 7");
@@ -156,4 +160,51 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(plana::core::TryParseLogLevel("Warning", Parsed));
     CHECK(Parsed == LogLevel::Warn);
     CHECK_FALSE(plana::core::TryParseLogLevel("loud", Parsed));
+}
+
+TEST_CASE("Log levels are set per category and game code logs as Game", "[core][log]") {
+    using plana::core::LogCategory;
+    using plana::core::Logger;
+    using plana::core::LogLevel;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    std::array<LogLevel, plana::core::LogCategoryCount> SavedLevels{};
+    for (const LogCategory Category : plana::core::EnumValues<LogCategory>) {
+        SavedLevels[static_cast<plana::usize>(Category)] = Logger::GetMinLevel(Category);
+    }
+
+    std::mutex LogMutex;
+    std::vector<std::pair<LogCategory, std::string>> Lines;
+    const plana::u64 SinkId = Logger::AddSink([&](const plana::core::LogRecord& Record) {
+        std::scoped_lock Lock(LogMutex);
+        Lines.emplace_back(Record.Category, std::string(Record.Message));
+    });
+
+    Logger::SetMinLevel(LogLevel::Info);
+    Logger::SetMinLevel(LogCategory::Physics, LogLevel::Debug);
+    CHECK(Logger::GetMinLevel(LogCategory::Physics) == LogLevel::Debug);
+    CHECK(Logger::GetMinLevel(LogCategory::Render) == LogLevel::Info);
+    CHECK(Logger::IsEnabled(LogLevel::Debug, LogCategory::Physics));
+    CHECK_FALSE(Logger::IsEnabled(LogLevel::Debug, LogCategory::Render));
+    CHECK_FALSE(Logger::IsEnabled(LogLevel::Off, LogCategory::Render));
+
+    PLANA_LOG_DEBUG(Physics, "physics debug {}", 1);
+    PLANA_LOG_DEBUG(Render, "render debug {}", 2);
+    PLANA_GAME_LOG_INFO("game info {}", 3);
+    PLANA_GAME_LOG_DEBUG("game debug {}", 4);
+    Logger::SetMinLevel(LogCategory::Game, LogLevel::Error);
+    PLANA_GAME_LOG_WARN("game warn {}", 5);
+
+    Logger::RemoveSink(SinkId);
+    for (const LogCategory Category : plana::core::EnumValues<LogCategory>) {
+        Logger::SetMinLevel(Category, SavedLevels[static_cast<plana::usize>(Category)]);
+    }
+
+    const std::vector<std::pair<LogCategory, std::string>> Expected = {
+        {LogCategory::Physics, "physics debug 1"},
+        {LogCategory::Game, "game info 3"},
+    };
+    CHECK(Lines == Expected);
+    CHECK(Logger::CategoryToString(LogCategory::Game) == "Game");
+    CHECK(Logger::CategoryToString(LogCategory::DevTools) == "DevTools");
 }

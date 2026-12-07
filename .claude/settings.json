@@ -14,5 +14,19 @@
     "additionalDirectories": [
       "../PlanaEngine.worktrees"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -B scripts/clean_build.py --remove-finished-worktrees || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
   }
 }

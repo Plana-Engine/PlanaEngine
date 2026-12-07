@@ -2,9 +2,12 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include "PhysicsWorldInternal.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/VehicleComponents.h"
@@ -32,34 +35,24 @@ namespace {
     const nlohmann::json& PatchJson,
     std::string& OutError
 ) {
-    if (!PatchJson.is_object()) {
-        OutError = "vehicle profile patch must be a JSON object";
+    // forward_gear_ratios is a list the reflection patch cannot express; every other key goes to the reflected fields.
+    core::JsonObjectReader Reader(PatchJson, "vehicle profile patch", core::JsonObjectReader::UnknownKeys::Allow);
+    std::optional<std::vector<f32>> Gears;
+    Reader.Read("forward_gear_ratios", Gears);
+    const auto TooLow = [](f32 Ratio) {
+        return Ratio <= 0.05f;
+    };
+    if (Gears && (Gears->empty() || Gears->size() > 12u || std::ranges::any_of(*Gears, TooLow))) {
+        Reader.Fail("forward_gear_ratios", "must be an array of 1..12 numbers, each > 0.05");
+    }
+    if (!Reader.Finish(OutError)) {
         return false;
     }
 
     VehicleTuningParams Staged = InOutParams;
     nlohmann::json Filtered = PatchJson;
-    if (Filtered.contains("forward_gear_ratios")) {
-        const nlohmann::json& GearsJson = Filtered.at("forward_gear_ratios");
-        if (!GearsJson.is_array() || GearsJson.empty() || GearsJson.size() > 12u) {
-            OutError = "forward_gear_ratios must be an array of 1..12 positive numbers";
-            return false;
-        }
-        std::vector<f32> ParsedGears;
-        ParsedGears.reserve(GearsJson.size());
-        for (const nlohmann::json& Item : GearsJson) {
-            if (!Item.is_number()) {
-                OutError = "ForwardGearRatios elements must be numeric";
-                return false;
-            }
-            const f32 Value = Item.get<f32>();
-            if (!std::isfinite(Value) || Value <= 0.05f) {
-                OutError = "ForwardGearRatios elements must be finite and > 0.05";
-                return false;
-            }
-            ParsedGears.push_back(Value);
-        }
-        Staged.ForwardGearRatios = std::move(ParsedGears);
+    if (Gears) {
+        Staged.ForwardGearRatios = std::move(*Gears);
         Filtered.erase("forward_gear_ratios");
     }
 

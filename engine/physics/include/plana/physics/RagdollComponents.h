@@ -99,10 +99,7 @@ struct RagdollComponent {
     std::string TuningProfile = "default";
     bool AutoRecoverWhenSettled = true;
 
-    // Live command triggers (settable via Gameplay, DevTools, or Agent JSON-RPC)
-    bool TriggerRequested = false;
-    bool RecoverRequested = false;
-    core::Vec3 PendingImpulseNs{0.0f, 0.0f, 0.0f};
+    // Turning it on and ending it early are RagdollActivateRequest / RagdollRecoverRequest.
 
     // Live simulation telemetry
     RagdollState State = RagdollState::Inactive;
