@@ -57,7 +57,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
 // Blends a state change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
 // to the new state's pose.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
 
     if (Run.PendingInertialization) {
@@ -106,7 +106,7 @@ void EvaluateAnimatedPose(
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
 
@@ -241,7 +241,7 @@ void EvaluateAnimatedPose(
 void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
@@ -335,7 +335,7 @@ void EvaluateAnimatorPose(EvaluationWorkItem& Item) {
 // SpringBone secondary physics: after animgraph / IK pose evaluation, before the palette is consumed.
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
@@ -462,7 +462,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     State.LocalNotifies.clear();

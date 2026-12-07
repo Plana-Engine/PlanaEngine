@@ -1735,10 +1735,10 @@ TEST_CASE(
             Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animator.AnimationGraphProfile = "default";
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
-            auto& Motion = W.AddOrReplace<anim::AnimationRuntimeComponent>(
+            auto& Motion = W.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,
                 Entity,
-                anim::MakeAnimationRuntime(&Animator)
+                anim::MakeAnimatorRuntime(&Animator)
             );
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);

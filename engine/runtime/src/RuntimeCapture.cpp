@@ -73,10 +73,11 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
     nlohmann::json Timelines = nlohmann::json::array();
     WorldRef.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity,
                                                              const world::TimelineComponent& Timeline) {
+        const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
         Timelines.push_back({
             {"uuid", WorldRef.GetUuid(Entity).ToString()},
-            {"time_sec", Timeline.TimeSec},
-            {"playing", Timeline.Playing},
+            {"time_sec", TimelineRun != nullptr ? TimelineRun->TimeSec : 0.0f},
+            {"playing", Timeline.Playing && (TimelineRun == nullptr || !TimelineRun->AtEnd)},
         });
     });
 
@@ -170,8 +171,8 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
             ++FramesStepped;
             bool AllReady = true;
             for (const world::EntityId Entity : WaitForClips) {
-                const auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
-                AllReady = AllReady && (Timeline == nullptr || Timeline->ClipReady);
+                const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
+                AllReady = AllReady && (TimelineRun == nullptr || TimelineRun->ClipReady);
             }
             if (AllReady) {
                 break;

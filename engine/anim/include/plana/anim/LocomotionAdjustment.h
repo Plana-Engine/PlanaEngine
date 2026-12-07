@@ -14,7 +14,7 @@ namespace plana::anim {
 
 // Pose adjustments that make clip-based locomotion follow the character's real motion. Each feature is its own
 // opt-in component on a SkeletalMesh entity (settings only); what a later tick reads back lives in
-// AnimationRuntimeComponent::Locomotion. anim.step applies them after the base pose and before foot placement IK:
+// AnimatorRuntimeComponent::Locomotion. anim.step applies them after the base pose and before foot placement IK:
 // lean, then stride warping; foot locking runs after foot placement IK.
 
 // Pins the ball of a planted foot to the spot where it touched down until the clip lifts it (or it drifts too far),
@@ -155,7 +155,7 @@ struct FootLockFootState {
     f32 FlattenWeight = 0.0f;
 };
 
-// Carried state of the adjustments above (AnimationRuntimeComponent::Locomotion).
+// Carried state of the adjustments above (AnimatorRuntimeComponent::Locomotion).
 struct LocomotionAdjustmentState {
     FootLockFootState LeftFoot;
     FootLockFootState RightFoot;

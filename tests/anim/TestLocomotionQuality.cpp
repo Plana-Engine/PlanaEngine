@@ -6,10 +6,11 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
 #include "plana/anim/AnimationTypes.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/Inertialization.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -1210,7 +1211,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position =
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, WalkSpeedMps};
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
@@ -1219,7 +1220,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
             Before.assign(Model.begin(), Model.end());
         }
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
-        const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Entity);
+        const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
         Result.AnyFootLocked =
             Result.AnyFootLocked || Run->Locomotion.LeftFoot.Locked || Run->Locomotion.RightFoot.Locked;
     }
@@ -1295,17 +1296,18 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
-            auto* Foot = World.TryGet<anim::FootPlacementComponent>(Entity);
+            const f32 SoleM = World.TryGet<anim::FootPlacementComponent>(Entity)->SoleHeightM;
+            auto& Foot = World.GetOrAdd<anim::FootPlacementRuntimeComponent>(runtime::RuntimeWrite, Entity);
             const core::Vec3& Left = Feet[Feet.size() - 2];
             const core::Vec3& Right = Feet[Feet.size() - 1];
-            Foot->Active = true;
-            Foot->Weight = 0.8f;
-            Foot->LeftFootTargetModel = core::Vec3{Left.x, Foot->SoleHeightM, Left.z};
-            Foot->RightFootTargetModel = core::Vec3{Right.x, Foot->SoleHeightM, Right.z};
+            Foot.Active = true;
+            Foot.Weight = 0.8f;
+            Foot.LeftFootTargetModel = core::Vec3{Left.x, SoleM, Left.z};
+            Foot.RightFootTargetModel = core::Vec3{Right.x, SoleM, Right.z};
         }
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         const auto Model = Animation.FindModelSpaceMatrices(Entity);
@@ -1375,11 +1377,11 @@ TEST_CASE(
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
-        return World.TryGet<anim::AnimationRuntimeComponent>(Entity)->BlendWeights;
+        return World.TryGet<anim::AnimatorRuntimeComponent>(Entity)->BlendWeights;
     };
     // The first pose blends for the current speed at once; a change then eases every weight in over several ticks.
     std::vector<f32> Previous = StepAt(1.6f);

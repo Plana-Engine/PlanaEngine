@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Types.h"
@@ -139,6 +140,13 @@ public:
     [[nodiscard]] std::vector<AccessViolation> GetAccessViolations() const;
     void ClearAccessViolations() noexcept;
 
+    // Called right before (Finished false) and after (Finished true) every system run, so a test can see what each
+    // system changes (the write-owner audit). Empty = none.
+    using RunObserver = std::function<void(const SystemDescription& System, bool Finished)>;
+    void SetRunObserver(RunObserver InObserver) {
+        Observer = std::move(InObserver);
+    }
+
 private:
     struct SystemEntry {
         SystemDescription Description;
@@ -164,6 +172,7 @@ private:
     bool AccessCheckEnabled = false;
     std::optional<u64> TieOrderSeed;
     std::string LastBuildError;
+    RunObserver Observer;
 };
 
 }  // namespace plana::world

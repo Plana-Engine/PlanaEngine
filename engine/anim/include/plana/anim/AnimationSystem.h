@@ -7,8 +7,8 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationTypes.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/HumanoidRetargeter.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -54,7 +54,7 @@ public:
 
     void BindWorldLifecycle(world::World& TargetWorld);
     // Drops the per-entity caches (asset leases, rigs, skinning matrices). Everything the next evaluation
-    // reads back lives in AnimationRuntimeComponent, so this never changes the animation result.
+    // reads back lives in AnimatorRuntimeComponent, so this never changes the animation result.
     void ResetCaches();
     // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
@@ -98,7 +98,7 @@ public:
         world::EntityId Entity
     ) const noexcept;
 
-    // Consumes and clears the latest extracted Root Motion delta for an entity (AnimationRuntimeComponent).
+    // Consumes and clears the latest extracted Root Motion delta for an entity (AnimatorRuntimeComponent).
     [[nodiscard]] static RootMotionDelta ConsumeRootMotionDelta(
         world::World& TargetWorld,
         world::EntityId Entity

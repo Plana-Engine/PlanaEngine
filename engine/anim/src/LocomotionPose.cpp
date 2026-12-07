@@ -258,7 +258,7 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 // the clip runs out of searchable frames) and jump to a cheaper frame with an inertialized transition.
 void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
@@ -402,7 +402,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 // Eases the 2D blend weights toward their new values through two lags in a row, so a change of speed or direction
 // starts and ends softly however close together the blend space's clips are.
-void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimationRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
+void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimatorRuntimeComponent& Run, std::vector<f32>& InOutWeights) {
     if (HalfLifeSec <= 1e-4f || Run.BlendWeights.size() != InOutWeights.size()) {
         Run.BlendWeights = InOutWeights;
         Run.BlendWeightsLeading = InOutWeights;
@@ -482,7 +482,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     constexpr f32 EntryWindowSec = 0.3f;
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
     const FootPoseFeature Shown =
         MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
@@ -538,7 +538,7 @@ f32 StateStartSec(const EvaluationWorkItem& Item) {
 // On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
     constexpr f32 StepSec = 1.0f / 60.0f;
-    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
     if (Item.Carried->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
@@ -572,7 +572,7 @@ namespace {
 
 // Velocity the blend space is asked for. A character with somewhere to go turns to face it, so it takes forward steps;
 // stride warping points them along the actual travel until the turn is done.
-core::Vec2 BlendSpaceVelocity(const AnimationRuntimeComponent& Run) {
+core::Vec2 BlendSpaceVelocity(const AnimatorRuntimeComponent& Run) {
     const core::Vec2& VelocityMps = Run.LocalMoveVelocityMps;
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Run.LocomotionSpeedMps > 0.02f) {
         return {0.0f, Run.LocomotionSpeedMps};
@@ -588,7 +588,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
     constexpr i32 PhaseSteps = 24;
     constexpr f32 TurningStartRad = 0.35f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     usize Strongest = Item.GraphSamples2D.size();
     for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
         if (glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f && Item.GraphSamples2D[Index].Ref.Clip &&
@@ -654,7 +654,7 @@ namespace {
 void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
     constexpr f32 StartSpeedMps = 0.05f;
     constexpr f32 StandingWeight = 0.001f;
-    const AnimationRuntimeComponent& Run = *Item.Carried;
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
     if (SafeDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
@@ -677,7 +677,7 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
 // Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
 // pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const AnimatorComponent& Animation = *Item.Animator;
     const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
@@ -817,7 +817,7 @@ void SampleAnimationGraphPose(
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {

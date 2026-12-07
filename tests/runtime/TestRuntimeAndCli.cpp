@@ -18,7 +18,7 @@
 #include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -441,37 +441,35 @@ static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformCompon
 static_assert(!CanCreateEntity<ReadTransformWorld>);
 
 // Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const
-// AnimationRuntimeComponent and cannot add or remove it; the anim module passes anim::AnimationWrite.
-static_assert(plana::world::OwnedComponent<plana::anim::AnimationRuntimeComponent>);
+// AnimatorRuntimeComponent and cannot add or remove it; the anim module passes anim::AnimationWrite.
+static_assert(plana::world::OwnedComponent<plana::anim::AnimatorRuntimeComponent>);
 static_assert(!plana::world::OwnedComponent<plana::anim::AnimatorComponent>);
 static_assert(std::is_same_v<
-              decltype(std::declval<plana::world::World&>().TryGet<plana::anim::AnimationRuntimeComponent>({})),
-              const plana::anim::AnimationRuntimeComponent*>);
-static_assert(!CanAddComponent<plana::world::World, plana::anim::AnimationRuntimeComponent>);
+              decltype(std::declval<plana::world::World&>().TryGet<plana::anim::AnimatorRuntimeComponent>({})),
+              const plana::anim::AnimatorRuntimeComponent*>);
+static_assert(!CanAddComponent<plana::world::World, plana::anim::AnimatorRuntimeComponent>);
 static_assert(CanAddComponent<plana::world::World, plana::anim::AnimatorComponent>);
 static_assert(std::is_same_v<
               decltype(std::declval<plana::world::World&>()
-                           .TryGet<plana::anim::AnimationRuntimeComponent>(plana::anim::AnimationWrite, {})),
-              plana::anim::AnimationRuntimeComponent*>);
+                           .TryGet<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, {})),
+              plana::anim::AnimatorRuntimeComponent*>);
 
 }  // namespace
 
 TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][world]") {
     plana::world::World World;
-    World.RegisterComponent<plana::anim::AnimationRuntimeComponent>();
+    World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.CreateEntity("Hero");
     std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(
-        Entity,
-        nlohmann::json{{"AnimationRuntime", {{"current_time_sec", 1.0}}}},
-        Error
-    ));
-    CHECK(Error.find("AnimationRuntime") != std::string::npos);
-    CHECK(World.TryGet<plana::anim::AnimationRuntimeComponent>(Entity) == nullptr);
+    CHECK_FALSE(
+        World.ApplyEntityComponentsJson(Entity, nlohmann::json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}}, Error)
+    );
+    CHECK(Error.find("AnimatorRuntime") != std::string::npos);
+    CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
-    (void)World.AddOrReplace<plana::anim::AnimationRuntimeComponent>(plana::anim::AnimationWrite, Entity);
-    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimationRuntime"}, Error));
-    CHECK(World.TryGet<plana::anim::AnimationRuntimeComponent>(Entity) != nullptr);
+    (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
+    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"}, Error));
+    CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) != nullptr);
 }
 
 TEST_CASE("Runtime runs engine and game module systems through one SystemScheduler", "[runtime][scheduler]") {

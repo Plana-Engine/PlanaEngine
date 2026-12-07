@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "PhysicsWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
@@ -23,6 +24,25 @@
 #include "plana/world/World.h"
 
 namespace {
+
+// What physics wrote for Entity, looked up each time (adding or removing a component moves pool storage).
+const plana::physics::RagdollRuntimeComponent& RagdollRunOf(
+    const plana::world::World& WorldRef,
+    plana::world::EntityId Entity
+) {
+    static const plana::physics::RagdollRuntimeComponent NotSimulated{};
+    const auto* Run = WorldRef.TryGet<plana::physics::RagdollRuntimeComponent>(Entity);
+    return Run != nullptr ? *Run : NotSimulated;
+}
+
+const plana::physics::CharacterControllerRuntimeComponent& CharacterRunOf(
+    const plana::world::World& WorldRef,
+    plana::world::EntityId Entity
+) {
+    static const plana::physics::CharacterControllerRuntimeComponent NotSimulated{};
+    const auto* Run = WorldRef.TryGet<plana::physics::CharacterControllerRuntimeComponent>(Entity);
+    return Run != nullptr ? *Run : NotSimulated;
+}
 
 [[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
@@ -121,9 +141,10 @@ TEST_CASE(
         // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
         Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        if (auto* Character = W.TryGet<physics::CharacterControllerComponent>(Entity)) {
-            Character->State = physics::CharacterMovementState::Grounded;
-            Character->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+        if (auto* CharacterRun =
+                W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
+            CharacterRun->State = physics::CharacterMovementState::Grounded;
+            CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
@@ -166,13 +187,13 @@ TEST_CASE(
                 CHECK(RBendRad >= core::ToRadians(QuickRecover.HingeMinAngleDeg - core::Degrees{8.0f}).Value);
                 CHECK(RBendRad <= MaxElbowRad + glm::radians(8.0f));
             }
-            if (Ragdoll->IsRecovering() && ObservedRecoveryA == physics::RagdollState::Inactive) {
-                ObservedRecoveryA = Ragdoll->State;
+            if (RagdollRunOf(W, Entity).IsRecovering() && ObservedRecoveryA == physics::RagdollState::Inactive) {
+                ObservedRecoveryA = RagdollRunOf(W, Entity).State;
                 const core::Vec3 StandForward = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                 CHECK(StandForward.z > 0.70f);
             }
             if (ObservedRecoveryA != physics::RagdollState::Inactive &&
-                Ragdoll->State == physics::RagdollState::Inactive) {
+                RagdollRunOf(W, Entity).State == physics::RagdollState::Inactive) {
                 break;
             }
         }
@@ -188,9 +209,10 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        if (auto* Character = W.TryGet<physics::CharacterControllerComponent>(Entity)) {
-            Character->State = physics::CharacterMovementState::Grounded;
-            Character->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+        if (auto* CharacterRun =
+                W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
+            CharacterRun->State = physics::CharacterMovementState::Grounded;
+            CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
@@ -201,13 +223,13 @@ TEST_CASE(
         physics::RagdollState ObservedRecoveryB = physics::RagdollState::Inactive;
         for (plana::i32 Tick = 0; Tick < 240; ++Tick) {
             REQUIRE(Engine.StepFrame());
-            if (Ragdoll->IsRecovering() && ObservedRecoveryB == physics::RagdollState::Inactive) {
-                ObservedRecoveryB = Ragdoll->State;
+            if (RagdollRunOf(W, Entity).IsRecovering() && ObservedRecoveryB == physics::RagdollState::Inactive) {
+                ObservedRecoveryB = RagdollRunOf(W, Entity).State;
                 const core::Vec3 StandForward = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
                 CHECK(StandForward.z > 0.70f);
             }
             if (ObservedRecoveryB != physics::RagdollState::Inactive &&
-                Ragdoll->State == physics::RagdollState::Inactive) {
+                RagdollRunOf(W, Entity).State == physics::RagdollState::Inactive) {
                 break;
             }
         }
@@ -311,34 +333,31 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     bool TriggeredActiveRagdoll = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         REQUIRE(Engine.StepFrame());
-        if (HeroRagdoll->IsPhysicsActive()) {
+        if (RagdollRunOf(WorldRef, Hero).IsPhysicsActive()) {
             TriggeredActiveRagdoll = true;
             break;
         }
     }
     REQUIRE(TriggeredActiveRagdoll);
     CHECK(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
-    CHECK(
-        WorldRef.TryGet<physics::CharacterControllerComponent>(Hero)->State == physics::CharacterMovementState::Ragdoll
-    );
-    CHECK(HeroRagdoll->CurrentBoundsRadiusM >= 0.45f);
+    CHECK(CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Ragdoll);
+    CHECK(RagdollRunOf(WorldRef, Hero).CurrentBoundsRadiusM >= 0.45f);
 
     // Observe settle -> RecoveringFront/RecoveringBack -> Grounded!
     bool SawRecoveryPhase = false;
     bool ReturnedToGrounded = false;
     for (plana::i32 Tick = 0; Tick < 260; ++Tick) {
         REQUIRE(Engine.StepFrame());
-        if (HeroRagdoll->IsRecovering()) {
+        if (RagdollRunOf(WorldRef, Hero).IsRecovering()) {
             SawRecoveryPhase = true;
-            const auto AnimationState = WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero)->LocomotionState;
+            const auto AnimationState = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->LocomotionState;
             CHECK(
                 (AnimationState == anim::LocomotionAnimationState::GetUpFront ||
                  AnimationState == anim::LocomotionAnimationState::GetUpBack)
             );
         }
-        if (SawRecoveryPhase && HeroRagdoll->State == physics::RagdollState::Inactive &&
-            WorldRef.TryGet<physics::CharacterControllerComponent>(Hero)->State ==
-                physics::CharacterMovementState::Grounded) {
+        if (SawRecoveryPhase && RagdollRunOf(WorldRef, Hero).State == physics::RagdollState::Inactive &&
+            CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Grounded) {
             ReturnedToGrounded = true;
             break;
         }
@@ -357,23 +376,21 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         }
     );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    REQUIRE(HeroRagdoll->IsPhysicsActive());
+    REQUIRE(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
 
     std::string TuningError;
     REQUIRE(Physics.GetRagdollTuning()
                 .PatchFromJson(nlohmann::json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuningError));
     REQUIRE(Engine.StepFrame());
-    CHECK(HeroRagdoll->IsPhysicsActive());
+    CHECK(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
 
     // Disabling RagdollComponent mid-flight must destroy Jolt ragdoll bodies and restore Grounded!
     HeroRagdoll->Enabled = false;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
-    CHECK(HeroRagdoll->State == physics::RagdollState::Inactive);
-    CHECK(
-        WorldRef.TryGet<physics::CharacterControllerComponent>(Hero)->State != physics::CharacterMovementState::Ragdoll
-    );
+    CHECK(RagdollRunOf(WorldRef, Hero).State == physics::RagdollState::Inactive);
+    CHECK(CharacterRunOf(WorldRef, Hero).State != physics::CharacterMovementState::Ragdoll);
 
     // Re-enable, trigger again, then Remove<RagdollComponent> while active!
     HeroRagdoll->Enabled = true;
@@ -383,9 +400,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(WorldRef.Remove<physics::RagdollComponent>(Hero));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
-    CHECK(
-        WorldRef.TryGet<physics::CharacterControllerComponent>(Hero)->State != physics::CharacterMovementState::Ragdoll
-    );
+    CHECK(CharacterRunOf(WorldRef, Hero).State != physics::CharacterMovementState::Ragdoll);
 
     Engine.Shutdown();
 }
@@ -439,7 +454,7 @@ TEST_CASE(
             if (Tick == 150u) {
                 // Trigger Root-Motion CustomState ("Rolling") on VrmHeroine!
                 W.SendRequest(anim::AnimationActionRequest{.Target = W.MakeRef(Hero), .StateName = "Rolling"});
-                W.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
+                W.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
             }
             if (Tick == 220u) {
                 // Trigger simultaneous Jolt Ragdolls with asymmetric impulses on Hero & Bravo!
@@ -481,7 +496,7 @@ TEST_CASE(
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
     REQUIRE(HeroA.IsValid());
     // HeroAlpha rolled, tumbled in Jolt Ragdoll, stood back up, and sprinted on foot!
-    CHECK(WorldA.TryGet<physics::RagdollComponent>(HeroA)->State == physics::RagdollState::Inactive);
+    CHECK(RagdollRunOf(WorldA, HeroA).State == physics::RagdollState::Inactive);
     CHECK(
         WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
             core::WorldPosition64{0.0, 0.0, 0.0}
@@ -509,23 +524,23 @@ TEST_CASE(
             MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.z - TransformB->Rotation.z));
         }
 
-        const auto* RagdollA = WorldA.TryGet<physics::RagdollComponent>(EntityA);
-        const auto* RagdollB = WorldB.TryGet<physics::RagdollComponent>(EntityB);
+        const auto* RagdollA = WorldA.TryGet<physics::RagdollRuntimeComponent>(EntityA);
+        const auto* RagdollB = WorldB.TryGet<physics::RagdollRuntimeComponent>(EntityB);
         if (RagdollA != nullptr && RagdollB != nullptr) {
             CHECK(RagdollA->State == RagdollB->State);
             CHECK(RagdollA->ActiveTimerSec == RagdollB->ActiveTimerSec);
             CHECK(RagdollA->SettledTimerSec == RagdollB->SettledTimerSec);
         }
 
-        const auto* RunA = WorldA.TryGet<anim::AnimationRuntimeComponent>(EntityA);
-        const auto* RunB = WorldB.TryGet<anim::AnimationRuntimeComponent>(EntityB);
+        const auto* RunA = WorldA.TryGet<anim::AnimatorRuntimeComponent>(EntityA);
+        const auto* RunB = WorldB.TryGet<anim::AnimatorRuntimeComponent>(EntityB);
         if (RunA != nullptr && RunB != nullptr) {
             CHECK(RunA->TargetState == RunB->TargetState);
             CHECK(RunA->NormalizedPhase == RunB->NormalizedPhase);
         }
 
-        const auto* FootA = WorldA.TryGet<anim::FootPlacementComponent>(EntityA);
-        const auto* FootB = WorldB.TryGet<anim::FootPlacementComponent>(EntityB);
+        const auto* FootA = WorldA.TryGet<anim::FootPlacementRuntimeComponent>(EntityA);
+        const auto* FootB = WorldB.TryGet<anim::FootPlacementRuntimeComponent>(EntityB);
         if (FootA != nullptr && FootB != nullptr) {
             CHECK(FootA->PelvisHeightOffsetM == FootB->PelvisHeightOffsetM);
         }

@@ -97,14 +97,14 @@ struct CachedHumanoidJoints {
 
 // Per-entity rebuildable caches of AnimationSystem (asset leases, joint indices, skinning matrices, SpringBone rig,
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
-// AnimationRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
+// AnimatorRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimationRuntimeState {
     // This tick's evaluation copy of the Animator while an external clock drives it (AnimationExternalDriveRequest):
     // rebuilt from the component every tick, so evaluation never writes the authored fields.
     AnimatorComponent DrivenAnimator;
 
     // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
-    // state in AnimationRuntimeComponent).
+    // state in AnimatorRuntimeComponent).
     std::vector<core::Mat4> SkinningMatrices;
     std::string LastActiveClipPath;
 
@@ -139,7 +139,7 @@ struct EntityAnimationRuntimeState {
     std::vector<AnimationNotifyEvent> LocalNotifies;
 
     // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in
-    // AnimationRuntimeComponent.
+    // AnimatorRuntimeComponent.
     SpringBoneRig SpringRig;
     asset::HumanoidAvatarPtr SpringRigAvatar;
     asset::SkeletonAssetPtr SpringRigSkeleton;
@@ -160,7 +160,9 @@ struct EvaluationWorkItem {
     f32 EffectiveDeltaSec = 0.0f;
     SkeletalMeshComponent* SkeletonMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
-    FootPlacementComponent* FootComponent = nullptr;
+    const FootPlacementComponent* FootComponent = nullptr;
+    // What the runtime foot probe solved last; null until it ran (then foot placement is off this tick).
+    const FootPlacementRuntimeComponent* FootRun = nullptr;
     const FootLockComponent* FootLock = nullptr;
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;
@@ -183,8 +185,8 @@ struct EvaluationWorkItem {
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
     EntityAnimationRuntimeState* State = nullptr;
-    // Valid only during Step(): no structural change touches the AnimationRuntime pool while workers run.
-    AnimationRuntimeComponent* Carried = nullptr;
+    // Valid only during Step(): no structural change touches the AnimatorRuntime pool while workers run.
+    AnimatorRuntimeComponent* Carried = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     const AnimationGraphProfile* GraphProfile = nullptr;
 

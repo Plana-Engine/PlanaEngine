@@ -665,6 +665,8 @@ TEST_CASE(
              }},
         });
         REQUIRE(SpawnResponse.contains("result"));
+        // Physics adds the runtime components (what it computes) on the next tick.
+        REQUIRE(Engine.StepFrame());
 
         const nlohmann::json QueryResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -676,17 +678,16 @@ TEST_CASE(
         REQUIRE(QueryResponse["result"]["entities"].size() == 1u);
 
         const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
-        CHECK(ActorComponents["CharacterController"].contains("state"));
-        CHECK(ActorComponents["CharacterController"].contains("is_grounded"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].contains("state"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].contains("is_grounded"));
         CHECK(ActorComponents["CharacterController"].contains("sprint_held"));
-        CHECK(ActorComponents["Vehicle"].contains("speed_kmh"));
-        CHECK(ActorComponents["Vehicle"].contains("engine_rpm"));
+        CHECK(ActorComponents["VehicleRuntime"].contains("speed_kmh"));
+        CHECK(ActorComponents["VehicleRuntime"].contains("engine_rpm"));
 
-        const nlohmann::json& CharacterSchema =
-            QueryResponse["result"]["component_schemas"]["CharacterController"]["properties"];
-        CHECK(CharacterSchema["is_grounded"]["readOnly"] == true);
-        CHECK(CharacterSchema["sprint_held"]["readOnly"] == false);
-        CHECK(CharacterSchema["enabled"]["readOnly"] == false);
+        const nlohmann::json& Schemas = QueryResponse["result"]["component_schemas"];
+        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
+        CHECK(Schemas["CharacterController"]["properties"]["sprint_held"]["readOnly"] == false);
+        CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity.patch must fail transactionally!
         const nlohmann::json BadTelemetryPatch = Dispatcher.ExecuteRequest({

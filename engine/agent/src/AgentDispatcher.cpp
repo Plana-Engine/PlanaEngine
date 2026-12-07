@@ -1944,18 +1944,22 @@ bool AgentDispatcher::HandleTimeline(
         };
     };
     const auto* Clock = WorldRef.TryGetResource<world::AudioClock>();
+    // Before the timeline's first tick there is no runtime state yet: report zero time, nothing loaded.
+    const world::TimelineRuntimeComponent NotStepped{};
+    const auto* TimelineRunPtr = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
+    const world::TimelineRuntimeComponent& TimelineRun = (TimelineRunPtr != nullptr) ? *TimelineRunPtr : NotStepped;
     OutResult = nlohmann::json{
         {"uuid", WorldRef.GetUuid(Entity).ToString()},
-        {"playing", Timeline->Playing},
-        {"time_sec", Timeline->TimeSec},
-        {"duration_sec", Timeline->DurationSec},
+        {"playing", Timeline->Playing && !TimelineRun.AtEnd},
+        {"time_sec", TimelineRun.TimeSec},
+        {"duration_sec", TimelineRun.DurationSec},
         {"clip_path", Timeline->ClipPath},
         {"camera_clip_path", Timeline->CameraClipPath},
         {"audio_path", Timeline->AudioPath},
-        {"clip_ready", Timeline->ClipReady},
-        {"audio_ready", Timeline->AudioReady},
-        {"cut_count", Timeline->CutCount},
-        {"seek_count", Timeline->SeekCount},
+        {"clip_ready", TimelineRun.ClipReady},
+        {"audio_ready", TimelineRun.AudioReady},
+        {"cut_count", TimelineRun.CutCount},
+        {"seek_count", TimelineRun.SeekCount},
         {"audio_clock",
          {
              {"frames", (Clock != nullptr) ? Clock->Frames : 0u},

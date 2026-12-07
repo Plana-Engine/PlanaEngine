@@ -92,13 +92,22 @@ struct ThirdPersonCameraComponent {
     core::Degrees OrbitYawDeg{0.0f};
     core::Degrees OrbitPitchDeg{16.0f};
 
-    // Live spring-arm & profile blend state (inspectable)
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct GameplayWriteKey;
+
+// What the spring-arm rig computes for a ThirdPersonCameraComponent entity (runtime only, never saved): the camera rig
+// adds it and is its only writer (AGENTS.md rule `write-owner`).
+struct ThirdPersonCameraRuntimeComponent {
+    using WriteKey = GameplayWriteKey;
+
     f32 CurrentArmLengthM = 3.60f;
     f32 CurrentProfileBlend = 1.0f;
     f32 ManualLookCooldownSec = 0.0f;
     bool WallOccluded = false;
 
-    // Internal transition memory for smooth profile switching
+    // Profile switching blends from the parameters in use when TuningProfile changed.
     std::string ActiveBlendTargetProfile;
     CameraTuningParams BlendStartParams{};
     bool HasInitializedBlend = false;

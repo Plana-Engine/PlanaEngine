@@ -672,9 +672,20 @@ if(TYPE_SUFFIX_ERRORS)
     message(FATAL_ERROR "Type suffixes have fixed meanings (AGENTS.md rule `names`):\n${TYPE_SUFFIX_TEXT}")
 endif()
 
-# AGENTS.md rule `write-owner`: every *RuntimeComponent is owned engine state (`using WriteKey = ...;`), and a
-# *WriteKey type is defined (with a body) only in its module's src/ folder, so no other code can make one.
+# AGENTS.md rule `write-owner`: every *RuntimeComponent is owned engine state (`using WriteKey = ...;`) paired by name
+# with the component a game writes (FootPlacementComponent -> FootPlacementRuntimeComponent), only such a component
+# is owned, and a *WriteKey type is defined (with a body) only in its module's src/ folder, so no other code can make
+# one.
 set(WRITE_OWNER_ERRORS "")
+set(ALL_COMPONENT_NAMES "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    string(REGEX MATCHALL "struct [A-Za-z0-9]+Component {" COMPONENT_DECLARATIONS "${FILE_TEXT}")
+    foreach(COMPONENT_DECLARATION IN LISTS COMPONENT_DECLARATIONS)
+        string(REGEX REPLACE "struct ([A-Za-z0-9]+Component) {" "\\1" COMPONENT_NAME "${COMPONENT_DECLARATION}")
+        list(APPEND ALL_COMPONENT_NAMES "${COMPONENT_NAME}")
+    endforeach()
+endforeach()
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
     file(READ "${FILE_PATH}" FILE_TEXT)
@@ -686,7 +697,25 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
             list(APPEND WRITE_OWNER_ERRORS
                 "  - ${RELATIVE_FILE}: ${RUNTIME_NAME} needs `using WriteKey = <Module>WriteKey` as its first member")
         endif()
+        string(REGEX REPLACE "RuntimeComponent$" "Component" PAIRED_NAME "${RUNTIME_NAME}")
+        if(NOT PAIRED_NAME IN_LIST ALL_COMPONENT_NAMES)
+            list(APPEND WRITE_OWNER_ERRORS
+                "  - ${RELATIVE_FILE}: ${RUNTIME_NAME} is named after the component a game writes, which would be "
+                "${PAIRED_NAME} (rename it <Name>RuntimeComponent after its <Name>Component)")
+        endif()
     endforeach()
+    # Matched by name (a comment may hold a semicolon, which would split a CMake list of whole matches).
+    if(FILE_TEXT MATCHES "using WriteKey = ")
+        string(REGEX MATCHALL "struct [A-Za-z0-9]+ {" STRUCT_DECLARATIONS "${FILE_TEXT}")
+        foreach(STRUCT_DECLARATION IN LISTS STRUCT_DECLARATIONS)
+            string(REGEX REPLACE "struct ([A-Za-z0-9]+) {" "\\1" STRUCT_NAME "${STRUCT_DECLARATION}")
+            if(NOT STRUCT_NAME MATCHES "RuntimeComponent$" AND
+               FILE_TEXT MATCHES "struct ${STRUCT_NAME} {([ \t\r\n]*//[^\n]*)*[ \t\r\n]*using WriteKey = ")
+                list(APPEND WRITE_OWNER_ERRORS
+                    "  - ${RELATIVE_FILE}: ${STRUCT_NAME} has a WriteKey, which only a <Name>RuntimeComponent has")
+            endif()
+        endforeach()
+    endif()
     if(FILE_TEXT MATCHES "struct [A-Za-z0-9]+WriteKey[ \t]*{" AND NOT RELATIVE_FILE MATCHES "^engine/[a-z_]+/src/")
         list(APPEND WRITE_OWNER_ERRORS
             "  - ${RELATIVE_FILE}: defines a *WriteKey, which only the owner module's src/ folder defines")

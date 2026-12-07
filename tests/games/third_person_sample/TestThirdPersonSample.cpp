@@ -10,8 +10,8 @@
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -208,7 +208,7 @@ TEST_CASE(
         Step(60, 0.0f);
     };
     const auto PlayerState = [&] {
-        return World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionState;
+        return World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionState;
     };
     const auto PlayerPosition = [&] {
         return World.TryGet<world::TransformComponent>(Player)->Position;
@@ -274,15 +274,15 @@ TEST_CASE(
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
     Step(10, 1.0f);
-    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
+    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
-        const auto* Placement = World.TryGet<anim::FootPlacementComponent>(Player);
+        const auto* Placement = World.TryGet<anim::FootPlacementRuntimeComponent>(Player);
         HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
     }
     CHECK(HighestFootM < 0.1f);
-    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
+    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
@@ -293,7 +293,7 @@ TEST_CASE(
     REQUIRE(Tick < 180);
     CHECK(PlayerPosition().Y > 2.1);
     Step(1, 1.0f);
-    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
+    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

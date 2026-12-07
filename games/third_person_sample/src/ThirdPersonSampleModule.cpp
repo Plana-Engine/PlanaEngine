@@ -97,12 +97,16 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
             if (!Runner.Enabled) {
                 return;
             }
+            const auto* CharacterRun = WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
+            const physics::CharacterControllerRuntimeComponent NoRuntime{};
+            const physics::CharacterControllerRuntimeComponent& Movement =
+                (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
             Runners.push_back({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
                 {"player_controlled", Character.PlayerControlled},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},
-                {"movement_state", core::EnumName(Character.State)},
-                {"grounded", Character.IsGrounded},
+                {"movement_state", core::EnumName(Movement.State)},
+                {"grounded", Movement.IsGrounded},
                 {"finished", Runner.Finished},
                 {"finished_sim_tick", Runner.Finished ? nlohmann::json(Runner.FinishedSimTick) : nlohmann::json()},
                 {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Runner.FinishedGoal))},

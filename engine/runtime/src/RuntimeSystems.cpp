@@ -81,8 +81,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
         .Before = {"runtime.player_character_input"},
-        .Reads = {"AudioClock"},
-        .Writes = {"Timeline", "Transform", "Camera", "DirectionalLight"},
+        .Reads = {"AudioClock", "Timeline"},
+        .Writes = {"TimelineRuntime", "Transform", "Camera", "DirectionalLight"},
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
         },
@@ -117,7 +117,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.root_motion_handoff",
         .Stage = world::SystemStage::PrePhysics,
         .Reads = {"Animator", "CharacterController"},
-        .Writes = {"Transform", "AnimationRuntime"},
+        .Writes = {"Transform", "AnimatorRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             HandOffRootMotionToPhysics(Self->ActiveWorld);
         },
@@ -126,8 +126,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
-        .Reads = {"Transform"},
-        .Writes = {"Ragdoll"},
+        .Reads = {"Transform", "CharacterController"},
+        .Writes = {"Ragdoll", "RagdollRuntime", "CharacterControllerRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
         },
@@ -149,6 +149,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle", "Ragdoll"},
+        .Writes = {"CharacterControllerRuntime", "RagdollRuntime", "VehicleRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
         },
@@ -158,7 +159,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
-        .Reads = {"CharacterController", "Vehicle"},
+        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
+        .Writes = {"CharacterControllerRuntime", "RagdollRuntime", "VehicleRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             if (Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
                 Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
@@ -170,7 +172,14 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
-        .Writes = {"Transform", "RigidBody", "CharacterController", "Vehicle", "VehicleWheelVisual"},
+        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
+        .Writes =
+            {"Transform",
+             "RigidBody",
+             "CharacterControllerRuntime",
+             "RagdollRuntime",
+             "VehicleRuntime",
+             "VehicleWheelVisual"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncToWorld(Self->ActiveWorld);
         },
@@ -190,8 +199,16 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform", "Animator"},
-        .Writes = {"Transform", "AnimationRuntime", "FootPlacement", "CrouchPose"},
+        .Reads =
+            {"CharacterController",
+             "CharacterControllerRuntime",
+             "Ragdoll",
+             "RagdollRuntime",
+             "SkeletalMesh",
+             "GlobalTransform",
+             "Animator",
+             "FootPlacement"},
+        .Writes = {"Transform", "AnimatorRuntime", "FootPlacementRuntime", "CrouchPose"},
         .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
                 Self->ActiveWorld,
@@ -208,8 +225,14 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
-        .Reads = {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "RigidBody"},
-        .Writes = {"Transform", "Camera", "GlobalTransform"},
+        .Reads =
+            {"ThirdPersonCamera",
+             "FirstPersonCamera",
+             "Name",
+             "CharacterController",
+             "CharacterControllerRuntime",
+             "RigidBody"},
+        .Writes = {"Transform", "Camera", "GlobalTransform", "ThirdPersonCameraRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,
@@ -232,6 +255,7 @@ bool Runtime::RegisterEngineSystems() {
              "SkeletalMesh",
              "SocketAttachment",
              "FootPlacement",
+             "FootPlacementRuntime",
              "FootLock",
              "LocomotionLean",
              "StrideWarping",
@@ -241,7 +265,7 @@ bool Runtime::RegisterEngineSystems() {
              "HandIk",
              "Expression",
              "Animator"},
-        .Writes = {"AnimationRuntime", "SpringBone", "GlobalTransform"},
+        .Writes = {"AnimatorRuntime", "SpringBone", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
             bool FoundViewer = false;
@@ -297,7 +321,7 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = {"GlobalTransform", "AnimationRuntime"},
+        .Reads = {"GlobalTransform", "AnimatorRuntime"},
         .Writes = {"Camera"},
         .Run = [this](world::SystemContext& Context) {
             UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
@@ -334,9 +358,9 @@ bool Runtime::RegisterEngineSystems() {
              "PointLight",
              "SpotLight",
              "ReflectionProbe",
-             "Ragdoll",
-             "AnimationRuntime",
-             "FootPlacement"},
+             "RagdollRuntime",
+             "AnimatorRuntime",
+             "FootPlacementRuntime"},
         .Writes = {"GlobalTransform"},
         .Run = [this](world::SystemContext& Context) {
             if (IsGraphicsActive()) {

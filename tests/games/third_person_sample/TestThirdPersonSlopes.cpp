@@ -107,7 +107,7 @@ TEST_CASE(
         bool FootIkSeenOnSlope = false;
         for (i32 Chunk = 0; Chunk < 48 && Transform.Position.Z < SlopeTopZM + 1.0; ++Chunk) {
             Session.Step(15, true);
-            const anim::FootPlacementComponent& Foot = Session.PlayerFootPlacement();
+            const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
             const bool OnSlope = Transform.Position.Y > 0.2 && Transform.Position.Z < SlopeTopZM - 0.5;
             FootIkSeenOnSlope = FootIkSeenOnSlope || (OnSlope && Foot.Active && Foot.Weight > 0.4f);
         }
@@ -133,7 +133,7 @@ TEST_CASE(
         PlaceOnSurface(Session, SlopeCenterXM(SlopeIndex), MiddleZ, 0.0f);
         Session.Step(45);
 
-        const anim::FootPlacementComponent& Foot = Session.PlayerFootPlacement();
+        const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
         CHECK(Session.PlayerCharacter().IsGrounded);
         CHECK(Foot.Active);
         CHECK(Foot.Weight > 0.7f);
@@ -150,7 +150,7 @@ TEST_CASE(
     INFO("20 degree slope, standing across it");
     PlaceOnSurface(Session, SlopeCenterXM(1), (SlopeStartZM(1) + SlopeTopZM) * 0.5, -90.0f);
     Session.Step(45);
-    const anim::FootPlacementComponent& Foot = Session.PlayerFootPlacement();
+    const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
     CHECK(Foot.Active);
     CHECK(std::abs(Foot.LeftFootTargetModel.y - Foot.RightFootTargetModel.y) > 0.03f);
     CHECK(Foot.PelvisHeightOffsetM < -0.01f);

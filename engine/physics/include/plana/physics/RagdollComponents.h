@@ -94,14 +94,22 @@ using RagdollTuningStore = world::ProfileTuningStore<RagdollTuningTraits>;
 // Culling sphere radius around the entity while the ragdoll is not simulating (standing pose).
 inline constexpr f32 RagdollDefaultBoundsRadiusM = 1.25f;
 
+struct PhysicsWriteKey;
+
+// A character's ragdoll setup (AGENTS.md rule `write-owner`: others write it, physics reads it). Turning it on and
+// ending it early are RagdollActivateRequest / RagdollRecoverRequest; its simulation is RagdollRuntimeComponent.
 struct RagdollComponent {
     bool Enabled = true;
     std::string TuningProfile = "default";
     bool AutoRecoverWhenSettled = true;
 
-    // Turning it on and ending it early are RagdollActivateRequest / RagdollRecoverRequest.
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
-    // Live simulation telemetry
+// The ragdoll simulation of a RagdollComponent entity (runtime only, never saved). Physics adds it; others read it.
+struct RagdollRuntimeComponent {
+    using WriteKey = PhysicsWriteKey;
+
     RagdollState State = RagdollState::Inactive;
     f32 ActiveTimerSec = 0.0f;
     f32 SettledTimerSec = 0.0f;

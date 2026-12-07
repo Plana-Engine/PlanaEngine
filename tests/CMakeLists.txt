@@ -71,6 +71,7 @@ add_executable(plana_tests
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
     runtime/TestTimeline.cpp
+    runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
@@ -96,12 +97,15 @@ plana_add_windows_exe_resources(plana_tests)
 
 # Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
 # render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
-# engine/anim/src: AnimationWriteKey.h, so tests can set animation runtime state directly (AGENTS.md rule
-# `write-owner`).
+# engine/<module>/src for anim, physics, gameplay and runtime: their <Module>WriteKey.h, so tests can set engine runtime
+# state directly (AGENTS.md rule `write-owner`).
 target_include_directories(plana_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"
     "${CMAKE_SOURCE_DIR}/engine/render/src"
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
+    "${CMAKE_SOURCE_DIR}/engine/physics/src"
+    "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
+    "${CMAKE_SOURCE_DIR}/engine/runtime/src"
 )
 
 target_compile_definitions(plana_tests

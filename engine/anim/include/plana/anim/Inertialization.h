@@ -34,7 +34,7 @@ void DampSpring(
 [[nodiscard]] core::Vec3 QuatToScaledAngleAxis(const core::Quat& Rotation) noexcept;
 [[nodiscard]] core::Quat ScaledAngleAxisToQuat(const core::Vec3& ScaledAxis) noexcept;
 
-// Per-joint offsets still fading out. Runtime state of one entity (AnimationRuntimeComponent).
+// Per-joint offsets still fading out. Runtime state of one entity (AnimatorRuntimeComponent).
 struct PoseInertializationState {
     bool Active = false;
     std::vector<core::Vec3> RotationOffsets;

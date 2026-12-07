@@ -248,8 +248,11 @@ TEST_CASE(
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
     }
-    CHECK(Vehicle.GroundedWheelCount == 4u);
-    CHECK(Vehicle.DominantSurface == physics::SurfaceType::Asphalt);
+    const auto* VehicleRunPtr = SimWorld.TryGet<physics::VehicleRuntimeComponent>(Coupe);
+    REQUIRE(VehicleRunPtr != nullptr);
+    const physics::VehicleRuntimeComponent& VehicleRun = *VehicleRunPtr;
+    CHECK(VehicleRun.GroundedWheelCount == 4u);
+    CHECK(VehicleRun.DominantSurface == physics::SurfaceType::Asphalt);
     CHECK(WheelVisual.Vehicle.Entity == Coupe);  // cache resolved from the saved Uuid
 
     // 2. Accelerate straight at full throttle -> verify zero-delay gear 1 launch!
@@ -257,18 +260,18 @@ TEST_CASE(
     Physics.SyncFromWorld(SimWorld, DeltaSec);
     Physics.Step(SimWorld, DeltaSec);
     Physics.SyncToWorld(SimWorld);
-    CHECK(Vehicle.CurrentGear == 1);
-    CHECK(Vehicle.ForwardSpeedMps > 0.0f);
+    CHECK(VehicleRun.CurrentGear == 1);
+    CHECK(VehicleRun.ForwardSpeedMps > 0.0f);
 
     for (plana::i32 Tick = 1; Tick < 150; ++Tick) {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
     }
-    const f32 SpeedBeforePatchKmh = Vehicle.SpeedKmh;
+    const f32 SpeedBeforePatchKmh = VehicleRun.SpeedKmh;
     CHECK(SpeedBeforePatchKmh > 60.0f);
-    CHECK(Vehicle.CurrentGear >= 1);
-    CHECK(Vehicle.Wheels[0].AngularVelocityRad > 15.0f);
+    CHECK(VehicleRun.CurrentGear >= 1);
+    CHECK(VehicleRun.Wheels[0].AngularVelocityRad > 15.0f);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z > 25.0);
     CHECK(
         SimWorld.TryGet<world::TransformComponent>(WheelFl)->Position.Z >
@@ -282,7 +285,7 @@ TEST_CASE(
     Physics.Step(SimWorld, DeltaSec);
     Physics.SyncToWorld(SimWorld);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z > PositionZBeforePatch);
-    CHECK(Vehicle.SpeedKmh >= SpeedBeforePatchKmh * 0.98f);
+    CHECK(VehicleRun.SpeedKmh >= SpeedBeforePatchKmh * 0.98f);
 
     // 4. Initiate high-speed cornering handbrake drift (SteerInput = +1.0 = Right = -X in RH +Z
     // forward) -> rear lateral slip rises cleanly without rollover and car turns toward -X!
@@ -295,7 +298,7 @@ TEST_CASE(
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
-        if (Vehicle.IsDrifting) {
+        if (VehicleRun.IsDrifting) {
             ObservedDrift = true;
         }
         const core::Vec3 UpVector =
@@ -314,12 +317,12 @@ TEST_CASE(
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
-        if (Vehicle.CurrentGear == -1 && Vehicle.ForwardSpeedMps < -2.0f) {
+        if (VehicleRun.CurrentGear == -1 && VehicleRun.ForwardSpeedMps < -2.0f) {
             break;
         }
     }
-    CHECK(Vehicle.CurrentGear == -1);
-    CHECK(Vehicle.ForwardSpeedMps < -2.0f);
+    CHECK(VehicleRun.CurrentGear == -1);
+    CHECK(VehicleRun.ForwardSpeedMps < -2.0f);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -370,7 +373,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     Character->MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
-    const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+    const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
     const core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
     REQUIRE(glm::length(HorizontalVelocity) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizontalVelocity), ExpectedForward) > 0.99f);
@@ -386,7 +389,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     StepTicks(90);
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
     StepTicks(6);
-    const core::Vec3 StrafeVelocity = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+    const core::Vec3 StrafeVelocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
     const core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
@@ -458,7 +461,7 @@ TEST_CASE(
         f32 Slowest = 100.0f;
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
-            const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->Velocity;
+            const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
             Slowest = std::min(Slowest, glm::length(core::Vec2{Velocity.x, Velocity.z}));
         }
         Physics.Shutdown();
@@ -523,21 +526,27 @@ TEST_CASE(
     const auto VehicleOf = [&]() -> physics::VehicleComponent& {
         return *SimWorld.TryGet<physics::VehicleComponent>(Coupe);
     };
+    const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    const auto VehicleRunOf = [&]() -> const physics::VehicleRuntimeComponent& {
+        return *SimWorld.TryGet<physics::VehicleRuntimeComponent>(Coupe);
+    };
     StepTicks(45);
-    REQUIRE(CharacterOf().IsGrounded);
-    REQUIRE(VehicleOf().GroundedWheelCount == 4u);
+    REQUIRE(CharacterRunOf().IsGrounded);
+    REQUIRE(VehicleRunOf().GroundedWheelCount == 4u);
 
     // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec); the steering wheel is mid-turn.
     CharacterOf().CrouchHeld = true;
     VehicleOf().SteerInput = 1.0f;
     StepTicks(3);
-    REQUIRE(CharacterOf().UsingCrouchShape);
+    REQUIRE(CharacterRunOf().UsingCrouchShape);
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(1);
-    CHECK(CharacterOf().JumpBufferTimerSec > 0.0f);
-    CHECK(CharacterOf().CoyoteTimerSec > 0.0f);
-    CHECK(CharacterOf().Velocity.y < 1.0f);
-    const f32 SteerBeforeRebuild = VehicleOf().CurrentSteerInput;
+    CHECK(CharacterRunOf().JumpBufferTimerSec > 0.0f);
+    CHECK(CharacterRunOf().CoyoteTimerSec > 0.0f);
+    CHECK(CharacterRunOf().Velocity.y < 1.0f);
+    const f32 SteerBeforeRebuild = VehicleRunOf().CurrentSteerInput;
     REQUIRE(SteerBeforeRebuild > 0.2f);
     REQUIRE(SteerBeforeRebuild < 0.95f);
 
@@ -548,10 +557,10 @@ TEST_CASE(
     CHECK(Physics.Inspect()["tracked_vehicles"].get<u64>() == 0u);
     CharacterOf().CrouchHeld = false;
     StepTicks(1);
-    CHECK_FALSE(CharacterOf().UsingCrouchShape);
-    CHECK(CharacterOf().Velocity.y > 2.0f);
-    CHECK(CharacterOf().JumpBufferTimerSec == 0.0f);
-    CHECK(VehicleOf().CurrentSteerInput > SteerBeforeRebuild);
+    CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
+    CHECK(CharacterRunOf().Velocity.y > 2.0f);
+    CHECK(CharacterRunOf().JumpBufferTimerSec == 0.0f);
+    CHECK(VehicleRunOf().CurrentSteerInput > SteerBeforeRebuild);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -588,6 +597,9 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
             return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
         };
+        const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+            return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+        };
         const auto StepTick = [&]() {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
@@ -596,7 +608,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
             StepTick();
         }
-        REQUIRE(CharacterOf().IsGrounded);
+        REQUIRE(CharacterRunOf().IsGrounded);
 
         for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
             if (SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z >= TakeOffZ) {
@@ -607,7 +619,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         }
         SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
         StepTick();
-        f32 PreviousRiseMps = CharacterOf().Velocity.y;
+        f32 PreviousRiseMps = CharacterRunOf().Velocity.y;
         REQUIRE(PreviousRiseMps > 2.0f);
 
         // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
@@ -616,10 +628,10 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
             SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
             StepTick();
-            const f32 RiseMps = CharacterOf().Velocity.y;
+            const f32 RiseMps = CharacterRunOf().Velocity.y;
             INFO("tick " << Tick << " rise " << PreviousRiseMps << " -> " << RiseMps);
             CHECK(RiseMps < PreviousRiseMps);
-            CHECK_FALSE(CharacterOf().IsGrounded);
+            CHECK_FALSE(CharacterRunOf().IsGrounded);
             PreviousRiseMps = RiseMps;
         }
         Physics.Shutdown();

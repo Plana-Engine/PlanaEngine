@@ -42,7 +42,7 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "transition_mode": None,
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,
-        # Engine-written playback state moved to the runtime-only AnimationRuntime component (after the renames above):
+        # Engine-written playback state moved to the runtime-only AnimatorRuntime component (after the renames above):
         # the authored clock is now only where the entity starts.
         "current_time_sec": "start_time_sec",
         "locomotion_speed_mps": None,
@@ -52,6 +52,10 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
+    },
+    # The parking brake is held by physics until the driver first throttles or brakes (VehicleRuntime).
+    "Vehicle": {
+        "parking_brake_engaged": None,
     },
 }
 

@@ -13,7 +13,7 @@ void ExtractRootMotion(
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     const f32 ClipDuration = std::max(0.0f, RootMotionClipRef.Clip->DurationSec);
@@ -132,7 +132,7 @@ void ExtractRootMotion(
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const std::string& Action = Run.TargetUpperBodyAction;
     const f32 Weight = Run.TargetUpperBodyWeight;
@@ -245,7 +245,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
 
 // Lean (local pose only): runs before the model matrices of foot placement are built.
 void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMps) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     core::Vec3 AccelerationMps2{0.0f};
     TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
@@ -274,7 +274,7 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
 
 // Stride warping: needs this tick's model matrices, runs before foot placement IK.
 void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     if (Item.StrideWarping == nullptr || !Item.StrideWarping->Enabled) {
         Run.Locomotion.StrideRatio = 1.0f;
         return;
@@ -301,12 +301,13 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
 }
 
 bool HasFootPlacement(const EvaluationWorkItem& Item) {
-    return Item.FootComponent != nullptr && Item.FootComponent->Active && Item.FootComponent->Weight > 1e-3f;
+    return Item.FootComponent != nullptr && Item.FootRun != nullptr && Item.FootRun->Active &&
+        Item.FootRun->Weight > 1e-3f;
 }
 
 // Foot locking: after foot placement IK, so a pinned foot keeps this tick's ground height.
 void ApplyFootLockStep(EvaluationWorkItem& Item) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     if (Item.FootLock == nullptr || !Item.FootLock->Enabled) {
         Run.Locomotion.LeftFoot = FootLockFootState{};
         Run.Locomotion.RightFoot = FootLockFootState{};
@@ -344,7 +345,7 @@ struct FootPlacementLeg {
 
 std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item) {
     const CachedHumanoidJoints& Joints = Item.State->Joints;
-    const FootPlacementComponent& Foot = *Item.FootComponent;
+    const FootPlacementRuntimeComponent& Foot = *Item.FootRun;
     const std::array<f32, 2>& GroundM = Item.Carried->Locomotion.FootGroundM;
     return {{
         {.Thigh = Joints.LeftThigh,
@@ -375,8 +376,8 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
         return;
     }
     const std::array<f32, 2> TargetM{
-        Item.FootComponent->LeftFootTargetModel.y,
-        Item.FootComponent->RightFootTargetModel.y,
+        Item.FootRun->LeftFootTargetModel.y,
+        Item.FootRun->RightFootTargetModel.y,
     };
     const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
     const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
@@ -434,8 +435,9 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
 f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     constexpr f32 HalfLifeSec = 0.06f;
     const FootPlacementComponent* Foot = Item.FootComponent;
-    AnimationRuntimeComponent& Run = *Item.Carried;
-    if (Foot == nullptr || !std::isfinite(Foot->PelvisHeightOffsetM)) {
+    const FootPlacementRuntimeComponent* FootRun = Item.FootRun;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    if (Foot == nullptr || FootRun == nullptr || !std::isfinite(FootRun->PelvisHeightOffsetM)) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
         Run.Locomotion.PelvisReachM = 0.0f;
@@ -443,7 +445,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     }
     const f32 LowestM = -(Foot->MaxPelvisDropM + 0.17f);
     const f32 HighestM = Foot->MaxPelvisRaiseM;
-    f32 OffsetM = std::clamp(Foot->PelvisHeightOffsetM, LowestM, HighestM);
+    f32 OffsetM = std::clamp(FootRun->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
@@ -482,7 +484,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
 
 // Puts one foot on its ground, keeping the clip's swing lift and bending the knee outward.
 void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 PelvisOffsetM) {
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const FootPlacementComponent& Foot = *Item.FootComponent;
     if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0) {
         return;
@@ -509,7 +511,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetPosition,
             .PoleVectorModelDirection = core::Vec3{std::sin(SwivelRad) * Leg.OutwardSign, 0.0f, std::cos(SwivelRad)},
-            .Weight = Foot.Weight,
+            .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
         },
@@ -525,10 +527,10 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
-    // Foot placement targets come from FootPlacementComponent telemetry, written by the runtime ground probe
+    // Foot placement targets come from FootPlacementRuntimeComponent, written by the runtime ground probe
     // (which also fades them out when the component is disabled, so they are applied regardless of Enabled).
     core::Vec3 VelocityMps{0.0f};
     ApplyLocomotionLeanStep(Item, VelocityMps);
@@ -592,7 +594,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationRuntimeState& State = *Item.State;
-    AnimationRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (const LookAtIkComponent* LookAt = Item.LookAtComponent;

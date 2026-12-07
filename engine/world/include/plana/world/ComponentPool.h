@@ -35,6 +35,10 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
 template <typename ComponentType>
 concept OwnedComponent = requires { typename ComponentType::WriteKey; };
 
+// True when a caller holding KeyType may write ComponentType: it is not owned, or KeyType is its owner's key.
+template <typename ComponentType, typename KeyType>
+concept WritableWithKey = !OwnedComponent<ComponentType> || std::same_as<typename ComponentType::WriteKey, KeyType>;
+
 // Contract on every World request type (World::SendRequest): a movable value struct that exposes
 // `static const core::TypeDescriptor& DescribeType()`, so agents and DevTools can send it by name.
 template <typename RequestType>

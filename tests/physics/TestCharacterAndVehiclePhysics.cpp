@@ -13,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/VehicleComponents.h"
 #include "plana/render/Renderer.h"
@@ -67,7 +68,8 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
 }
 
 // The car's inputs for one replay tick: full throttle, a handbrake drift, counter-steer, then braking to a stop.
-void DriveShowcaseCoupe(plana::physics::VehicleComponent& Vehicle, plana::usize Tick) {
+void DriveShowcaseCoupe(plana::world::World& WorldRef, plana::world::EntityId Coupe, plana::usize Tick) {
+    plana::physics::VehicleComponent& Vehicle = *WorldRef.TryGet<plana::physics::VehicleComponent>(Coupe);
     Vehicle.ThrottleInput = 0.0f;
     Vehicle.BrakeInput = 0.0f;
     Vehicle.SteerInput = 0.0f;
@@ -75,7 +77,6 @@ void DriveShowcaseCoupe(plana::physics::VehicleComponent& Vehicle, plana::usize 
     if (Tick < 60u) {
         return;
     }
-    Vehicle.ParkingBrakeEngaged = false;
     if (Tick < 360u) {
         Vehicle.ThrottleInput = 1.0f;
         if (Tick >= 220u && Tick < 260u) {
@@ -93,7 +94,7 @@ void DriveShowcaseCoupe(plana::physics::VehicleComponent& Vehicle, plana::usize 
         Vehicle.HandbrakeInput = true;
     } else {
         Vehicle.HandbrakeInput = true;
-        Vehicle.ParkingBrakeEngaged = true;
+        WorldRef.SendRequest(plana::physics::VehicleParkingBrakeRequest{.Target = WorldRef.MakeRef(Coupe)});
     }
 }
 
@@ -121,7 +122,7 @@ TEST_CASE(
         const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
         REQUIRE(Coupe.IsValid());
         for (usize Tick = 0; Tick < Script.size(); ++Tick) {
-            DriveShowcaseCoupe(*WorldRef.TryGet<physics::VehicleComponent>(Coupe), Tick);
+            DriveShowcaseCoupe(WorldRef, Coupe, Tick);
             OutEngine.GetPlatform().InjectInput(Script[Tick]);
             REQUIRE(OutEngine.StepFrame());
         }
@@ -194,8 +195,8 @@ TEST_CASE(
             );
         }
 
-        const auto* VehicleA = WorldA.TryGet<physics::VehicleComponent>(EntityA);
-        const auto* VehicleB = WorldB.TryGet<physics::VehicleComponent>(EntityB);
+        const auto* VehicleA = WorldA.TryGet<physics::VehicleRuntimeComponent>(EntityA);
+        const auto* VehicleB = WorldB.TryGet<physics::VehicleRuntimeComponent>(EntityB);
         if (VehicleA != nullptr && VehicleB != nullptr) {
             CHECK(VehicleA->SpeedKmh == VehicleB->SpeedKmh);
             CHECK(VehicleA->EngineRpm == VehicleB->EngineRpm);
@@ -205,8 +206,8 @@ TEST_CASE(
             }
         }
 
-        const auto* CharacterA = WorldA.TryGet<physics::CharacterControllerComponent>(EntityA);
-        const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerComponent>(EntityB);
+        const auto* CharacterA = WorldA.TryGet<physics::CharacterControllerRuntimeComponent>(EntityA);
+        const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerRuntimeComponent>(EntityB);
         if (CharacterA != nullptr && CharacterB != nullptr) {
             CHECK(CharacterA->State == CharacterB->State);
             CHECK(CharacterA->Velocity == CharacterB->Velocity);
@@ -369,7 +370,6 @@ TEST_CASE(
 
     auto* CarComponent = World.TryGet<physics::VehicleComponent>(Car);
     REQUIRE(CarComponent != nullptr);
-    CarComponent->ParkingBrakeEngaged = false;
     CarComponent->ThrottleInput = 1.0f;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         Physics.SyncFromWorld(World, 1.0 / 60.0);
@@ -377,7 +377,7 @@ TEST_CASE(
         Physics.SyncToWorld(World);
     }
 
-    const auto* CarComponentBeforePatch = World.TryGet<physics::VehicleComponent>(Car);
+    const auto* CarComponentBeforePatch = World.TryGet<physics::VehicleRuntimeComponent>(Car);
     REQUIRE(CarComponentBeforePatch != nullptr);
     CHECK(CarComponentBeforePatch->SpeedKmh > 40.0f);
     CHECK(CarComponentBeforePatch->CurrentGear >= 2);
@@ -394,7 +394,7 @@ TEST_CASE(
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
 
-    const auto* CarComponentAfterPatch = World.TryGet<physics::VehicleComponent>(Car);
+    const auto* CarComponentAfterPatch = World.TryGet<physics::VehicleRuntimeComponent>(Car);
     REQUIRE(CarComponentAfterPatch != nullptr);
     CHECK(CarComponentAfterPatch->CurrentGear == 1);
     CHECK(std::abs(CarComponentAfterPatch->Wheels[2].AngularVelocityRad) > 2.0f);
@@ -441,7 +441,7 @@ TEST_CASE("Parked vehicles settle onto 4 wheels and sleep without rattling or la
     const world::EntityId VehicleEntity = WorldRef.FindEntityByName("TestCoupe");
     REQUIRE(VehicleEntity.IsValid());
 
-    const auto* Vehicle = WorldRef.TryGet<physics::VehicleComponent>(VehicleEntity);
+    const auto* Vehicle = WorldRef.TryGet<physics::VehicleRuntimeComponent>(VehicleEntity);
     const auto* RigidBody = WorldRef.TryGet<physics::RigidBodyComponent>(VehicleEntity);
     const auto* Transform = WorldRef.TryGet<world::TransformComponent>(VehicleEntity);
     REQUIRE(Vehicle != nullptr);

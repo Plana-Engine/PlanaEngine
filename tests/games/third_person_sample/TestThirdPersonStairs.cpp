@@ -39,7 +39,7 @@ TEST_CASE(
 
     // 1. Settle on foot, then walk up the 0.2 m stairs (x 7, first step at z 3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
-    CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->IsGrounded);
+    CHECK(WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->IsGrounded);
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{7.0, 0.02, 1.8};
     WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
@@ -58,16 +58,18 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(10) == 10);
     auto* CameraRigComponent = WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity);
     REQUIRE(CameraRigComponent != nullptr);
-    for (plana::i32 Tick = 0; Tick < 60 && CameraRigComponent->CurrentProfileBlend < 1.0f; ++Tick) {
+    const auto* CameraRigRun = WorldRef.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(CameraEntity);
+    REQUIRE(CameraRigRun != nullptr);
+    for (plana::i32 Tick = 0; Tick < 60 && CameraRigRun->CurrentProfileBlend < 1.0f; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
-    REQUIRE(CameraRigComponent->CurrentProfileBlend == 1.0f);
-    for (plana::i32 Tick = 0; Tick < 60 && CameraRigComponent->WallOccluded; ++Tick) {
+    REQUIRE(CameraRigRun->CurrentProfileBlend == 1.0f);
+    for (plana::i32 Tick = 0; Tick < 60 && CameraRigRun->WallOccluded; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
     const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
-    REQUIRE_FALSE(CameraRigComponent->WallOccluded);
-    REQUIRE(CameraRigComponent->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
+    REQUIRE_FALSE(CameraRigRun->WallOccluded);
+    REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 
     // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDirection * CurrentArmLengthM.
     const f32 YawRad = core::ToRadians(CameraRigComponent->OrbitYawDeg).Value;
@@ -81,7 +83,7 @@ TEST_CASE(
     );
     const core::WorldPosition64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
     const core::WorldPosition64 PivotPosition =
-        CameraPosition.Translated(LookDirection * CameraRigComponent->CurrentArmLengthM);
+        CameraPosition.Translated(LookDirection * CameraRigRun->CurrentArmLengthM);
     const core::WorldPosition64 PlayerPositionBeforeOcclusion =
         WorldRef.TryGet<world::TransformComponent>(Player)->Position;
 
@@ -109,14 +111,14 @@ TEST_CASE(
     };
 
     StepAndTrackDrift(4);
-    CHECK(CameraRigComponent->WallOccluded);
-    CHECK(CameraRigComponent->CurrentArmLengthM < DesiredArm * 0.75f);
+    CHECK(CameraRigRun->WallOccluded);
+    CHECK(CameraRigRun->CurrentArmLengthM < DesiredArm * 0.75f);
 
     // Removing the occluder smoothly recovers the spring-arm length.
     REQUIRE(WorldRef.DestroyEntity(CameraWall));
     StepAndTrackDrift(30);
-    CHECK_FALSE(CameraRigComponent->WallOccluded);
-    CHECK(CameraRigComponent->CurrentArmLengthM > DesiredArm * 0.97f);
+    CHECK_FALSE(CameraRigRun->WallOccluded);
+    CHECK(CameraRigRun->CurrentArmLengthM > DesiredArm * 0.97f);
     CHECK(MaxPlayerDriftSquared < 0.05 * 0.05);
 
     Engine.Shutdown();

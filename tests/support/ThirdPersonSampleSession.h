@@ -117,14 +117,14 @@ public:
         return *Transform;
     }
 
-    [[nodiscard]] const physics::CharacterControllerComponent& PlayerCharacter() const {
-        const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
+    [[nodiscard]] const physics::CharacterControllerRuntimeComponent& PlayerCharacter() const {
+        const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerRuntimeComponent>(Player);
         REQUIRE(Character != nullptr);
         return *Character;
     }
 
-    [[nodiscard]] const anim::FootPlacementComponent& PlayerFootPlacement() const {
-        const auto* Foot = Engine.GetWorld().TryGet<anim::FootPlacementComponent>(Player);
+    [[nodiscard]] const anim::FootPlacementRuntimeComponent& PlayerFootPlacement() const {
+        const auto* Foot = Engine.GetWorld().TryGet<anim::FootPlacementRuntimeComponent>(Player);
         REQUIRE(Foot != nullptr);
         return *Foot;
     }

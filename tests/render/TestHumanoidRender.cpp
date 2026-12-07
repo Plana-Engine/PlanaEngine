@@ -11,7 +11,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -250,10 +250,10 @@ TEST_CASE(
             Animation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
             Animation.AnimationGraphProfile = "default";
             Animation.StartTimeSec = static_cast<f32>(Index % 10) * 0.08f;
-            auto& Run = WorldRef.AddOrReplace<anim::AnimationRuntimeComponent>(
+            auto& Run = WorldRef.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,
                 Entity,
-                anim::MakeAnimationRuntime(&Animation)
+                anim::MakeAnimatorRuntime(&Animation)
             );
             Run.LocalMoveVelocityMps = core::Vec2{0.0f, 2.5f};
             Run.LocomotionSpeedMps = 2.5f;
