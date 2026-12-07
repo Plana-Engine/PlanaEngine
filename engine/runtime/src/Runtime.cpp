@@ -337,7 +337,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
     // The game module's own content folder (games/<project>/content) becomes 'game://'.
     VfsConfig.GameProjectName =
-        (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetProjectName()) : std::string{};
+        (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
@@ -1234,7 +1234,6 @@ nlohmann::json Runtime::InspectGameModule() const {
     gameplay::IGameModule* const Module = Self->Config.GameModule;
     nlohmann::json Json{
         {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
-        {"project", Module != nullptr ? std::string(Module->GetProjectName()) : std::string{}},
         {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
         {"scene_mismatch", Self->SceneGameModuleMismatch},
         {"state", nlohmann::json::object()},

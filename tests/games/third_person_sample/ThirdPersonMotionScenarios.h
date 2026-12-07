@@ -10,10 +10,10 @@
 
 namespace plana::test::motion_scenarios {
 
-// An open, flat lane of the sample scene (scripts/build_third_person_sample_scene.py keeps x < -12 empty).
+// An open, flat lane of the sample scene (scripts/generate_third_person_sample_scene.py keeps x < -12 empty).
 inline constexpr f64 LaneXM = -20.0;
 inline constexpr f64 LaneStartZM = -24.0;
-// Must match the side stations in scripts/build_third_person_sample_scene.py (build_side_stations: 0.2 m steps from
+// Must match the side stations in scripts/generate_third_person_sample_scene.py (build_side_stations: 0.2 m steps from
 // z = 3 to the landing at 1.2 m; build_slope_station: the 20 degree slope at x = 15 up to 1.5 m at z = 12).
 inline constexpr f64 StairsXM = 7.0;
 inline constexpr f64 StairsLandingTopM = 1.2;

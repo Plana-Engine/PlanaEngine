@@ -74,7 +74,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     // Before playing: the player stands at the start and has not finished.
     const nlohmann::json Start = Call("subsystem.inspect", {{"subsystem", "game"}});
     REQUIRE(Start.contains("result"));
-    CHECK(Start["result"]["active"] == "ThirdPersonSample");
+    CHECK(Start["result"]["active"] == "third_person_sample");
     const nlohmann::json& StartState = Start["result"]["state"];
     REQUIRE(StartState["runners"].size() == 1u);
     CHECK(StartState["runners"][0]["name"] == "PlayerMannequin");

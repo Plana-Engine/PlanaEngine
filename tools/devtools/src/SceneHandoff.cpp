@@ -8,8 +8,8 @@
 
 namespace plana::devtools {
 
-std::string FindProjectExecutableForGameModule(const nlohmann::json& Registry, std::string_view GameModule) {
-    if (GameModule.empty() || !Registry.is_object() || !Registry.contains("projects") ||
+std::string FindProjectExecutable(const nlohmann::json& Registry, std::string_view GameName) {
+    if (GameName.empty() || !Registry.is_object() || !Registry.contains("projects") ||
         !Registry["projects"].is_array()) {
         return {};
     }
@@ -17,9 +17,9 @@ std::string FindProjectExecutableForGameModule(const nlohmann::json& Registry, s
         if (!Project.is_object()) {
             continue;
         }
-        const std::string Module = Project.value("game_module", std::string{});
+        const std::string Name = Project.value("name", std::string{});
         const std::string Executable = Project.value("executable", std::string{});
-        if (Module == GameModule && !Executable.empty()) {
+        if (Name == GameName && !Executable.empty()) {
             return Executable;
         }
     }
@@ -39,9 +39,8 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
             continue;
         }
         const std::string Name = Project.value("name", std::string{});
-        const std::string Module = Project.value("game_module", std::string{});
         const std::string ContentDirectory = Project.value("content_dir", std::string{});
-        if (Name.empty() || Name == ExcludeProject || Module.empty() || ContentDirectory.empty()) {
+        if (Name.empty() || Name == ExcludeProject || ContentDirectory.empty()) {
             continue;
         }
         std::error_code Ec;
@@ -68,7 +67,7 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(
         }
         std::ranges::sort(Scenes);
         for (std::string& ScenePath : Scenes) {
-            Out.push_back(GameProjectScene{.Project = Name, .GameModule = Module, .ScenePath = std::move(ScenePath)});
+            Out.push_back(GameProjectScene{.Project = Name, .ScenePath = std::move(ScenePath)});
         }
     }
     return Out;

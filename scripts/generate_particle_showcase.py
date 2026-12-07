@@ -32,7 +32,7 @@ Falling sparks, shards, rocks, droplets and debris bounce off the ground and pro
 The effects are hand-written files; this script only places them. The glass pane is one double-sided quad with an
 alpha-blended material (cooked key engine://models/particle_showcase_glass/mesh_0, material mat_0).
 
-Usage: python scripts/build_particle_showcase.py
+Usage: python scripts/generate_particle_showcase.py
 """
 
 import json
@@ -42,7 +42,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
+from generate_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
 from sample_scene_parts import write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,7 +82,7 @@ def write_glass():
     gltf = {
         "asset": {
             "version": "2.0",
-            "generator": "PlanaEngine scripts/build_particle_showcase.py",
+            "generator": "PlanaEngine scripts/generate_particle_showcase.py",
             "copyright": "CC0-1.0",
         },
         "scene": 0,
@@ -286,7 +286,7 @@ def main():
     write_glass()
     build_scene()
     glass = os.path.relpath(GLASS_DIRECTORY, ROOT)
-    print(f"[build_particle_showcase] wrote {glass} and {os.path.relpath(SCENE_PATH, ROOT)}")
+    print(f"[generate_particle_showcase] wrote {glass} and {os.path.relpath(SCENE_PATH, ROOT)}")
 
 
 if __name__ == "__main__":

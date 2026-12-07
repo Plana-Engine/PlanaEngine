@@ -418,9 +418,7 @@ bool Runtime::RegisterEngineSystems() {
     }
     if (AllAdded && Module != nullptr) {
         std::string ModuleError;
-        const std::string_view ProjectName =
-            Module->GetProjectName().empty() ? Module->GetName() : Module->GetProjectName();
-        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", ProjectName));
+        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
         if (!Module->OnRegisterSystems(Registrar, ModuleError)) {
             PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
             AllAdded = false;
