@@ -69,13 +69,6 @@ void Runtime::RegisterCoreTuningDomains() {
         Self->TuningRegistry.RegisterDomain(std::move(EngineEntry));
     }
 
-    world::RegisterProfiledTuningDomain<physics::VehicleTuningStore, physics::VehicleTuningParams>(
-        Self->TuningRegistry,
-        "vehicle",
-        "Vehicle Physics Tuning",
-        "engine://config/vehicle_tuning.json",
-        Self->Physics.GetVehicleTuning()
-    );
     world::RegisterProfiledTuningDomain<physics::CharacterTuningStore, physics::CharacterTuningParams>(
         Self->TuningRegistry,
         "character",

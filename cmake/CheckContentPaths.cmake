@@ -6,7 +6,7 @@
 #   2. Direction: engine content (root content/) never references game:// (it must work without any game).
 #   3. Prefixes: content file paths in data carry engine:// or game:// ("scenes/x.scene.json" alone does not load).
 #   4. Engine scenes never declare "required_game_module": a scene that needs a game's rules belongs in that
-#      game's content/scenes/ (engine scenes may still hold engine components such as Vehicle as props).
+#      game's content/scenes/ (engine scenes may still hold engine components such as Ragdoll as props).
 # Gitignored trees (local/, cooked/) and downloaded content/external/ are skipped.
 cmake_minimum_required(VERSION 3.25)
 

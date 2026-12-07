@@ -316,65 +316,6 @@
           "scale": [1.0, 1.0, 1.0]
         }
       }
-    },
-    {
-      "name": "TestCoupe",
-      "tag": "Vehicle",
-      "uuid": "30f9685b-5c29-5ace-8e20-86347d5fe2bb",
-      "components": {
-        "RigidBody": {
-          "allow_sleeping": true,
-          "angular_damping": 0.38,
-          "angular_velocity_rad": [0.0, 0.0, 0.0],
-          "continuous_collision_detection": true,
-          "enabled": true,
-          "gravity_factor": 1.0,
-          "layer": "VehicleChassis",
-          "linear_damping": 0.04,
-          "linear_velocity": [0.0, 0.0, 0.0],
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
-          "mass_kg": 1420.0,
-          "motion_kind": "Dynamic"
-        },
-        "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
-          "position": [-2.75, 0.66, -5.3],
-          "rotation": [0.98480775, 0.0, 0.17364818, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        },
-        "Vehicle": {
-          "brake_input": 0.0,
-          "enabled": true,
-          "handbrake_input": false,
-          "steer_input": 0.0,
-          "throttle_input": 0.0,
-          "tuning_profile": "sports_coupe"
-        }
-      }
-    },
-    {
-      "name": "TestCoupeBody",
-      "tag": "VehicleVisual",
-      "uuid": "6fd31cc7-20bb-51f2-adde-feaa6de911f8",
-      "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://models/pbr_test_kit/mat_0",
-          "mesh_asset_path": "engine://models/pbr_test_kit/mesh_0",
-          "shading_override": "LitPbr",
-          "tint_color": [0.16, 0.56, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
-        },
-        "Transform": {
-          "parent_uuid": "30f9685b-5c29-5ace-8e20-86347d5fe2bb",
-          "position": [0.0, 0.36, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.22, 0.48, 3.18]
-        }
-      }
     }
   ]
 }

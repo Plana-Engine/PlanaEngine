@@ -60,15 +60,6 @@ const core::TypeDescriptor& RagdollRecoverRequest::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& VehicleParkingBrakeRequest::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<VehicleParkingBrakeRequest>("VehicleParkingBrakeRequest", "Sets or releases a parking brake")
-            .Field("Target", &VehicleParkingBrakeRequest::Target, core::FieldFlags::Default, "Entity with a Vehicle")
-            .Field("Engaged", &VehicleParkingBrakeRequest::Engaged, core::FieldFlags::Default, "Brake on")
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BodyImpulseRequest>("BodyImpulseRequest", "An impulse on a dynamic body or active ragdoll")

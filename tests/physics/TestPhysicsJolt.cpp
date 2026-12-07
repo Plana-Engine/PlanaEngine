@@ -13,7 +13,6 @@
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/SurfaceType.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -190,142 +189,6 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     PhysicsB.Shutdown();
     JobsA.Shutdown();
     JobsB.Shutdown();
-}
-
-TEST_CASE(
-    "4-wheel Jolt vehicle acceleration, visual wheel sync, handbrake drift, and live tuning",
-    "[physics][vehicle]"
-) {
-    using namespace plana;
-
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
-
-    core::JobSystem Jobs;
-    Jobs.Initialize(2);
-
-    world::World SimWorld;
-    physics::PhysicsWorld::RegisterComponents(SimWorld);
-
-    physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
-
-    std::string Error;
-    REQUIRE(Physics.GetSurfaces().LoadFromFile(Vfs, "engine://config/physics_surfaces.json", Error));
-    REQUIRE(Physics.GetVehicleTuning().LoadFromFile(Vfs, "engine://config/vehicle_tuning.json", Error));
-
-    // Wide asphalt test pad.
-    const world::EntityId Track = SimWorld.CreateEntity("AsphaltTrack");
-    auto& TrackTransform = SimWorld.AddOrReplace<world::TransformComponent>(Track);
-    TrackTransform.Position = core::WorldPosition64{0.0, -0.5, 0.0};
-    auto& TrackCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Track);
-    TrackCollider.Shape = physics::ColliderShapeKind::Box;
-    TrackCollider.HalfExtents = core::Vec3{400.0f, 0.5f, 400.0f};
-    TrackCollider.Surface = physics::SurfaceType::Asphalt;
-
-    // 4-wheel sports coupe + 1 visual front-left wheel entity.
-    const world::EntityId Coupe = SimWorld.CreateEntity("SportsCoupe");
-    auto& CoupeTransform = SimWorld.AddOrReplace<world::TransformComponent>(Coupe);
-    CoupeTransform.Position = core::WorldPosition64{0.0, 0.70, 0.0};
-    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
-    auto& Vehicle = SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
-    Vehicle.TuningProfile = "sports_coupe";
-
-    const world::EntityId WheelFl = SimWorld.CreateEntity("WheelFL");
-    SimWorld.AddOrReplace<world::TransformComponent>(WheelFl);
-    auto& WheelVisual = SimWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(WheelFl);
-    WheelVisual.Vehicle = world::EntityRef{.Id = SimWorld.GetUuid(Coupe)};
-    WheelVisual.WheelIndex = 0u;
-
-    constexpr f64 DeltaSec = 1.0 / 60.0;
-
-    // 1. Settle suspension on asphalt for 45 ticks.
-    for (plana::i32 Tick = 0; Tick < 45; ++Tick) {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
-    }
-    const auto* VehicleRunPtr = SimWorld.TryGet<physics::VehicleRuntimeComponent>(Coupe);
-    REQUIRE(VehicleRunPtr != nullptr);
-    const physics::VehicleRuntimeComponent& VehicleRun = *VehicleRunPtr;
-    CHECK(VehicleRun.GroundedWheelCount == 4u);
-    CHECK(VehicleRun.DominantSurface == physics::SurfaceType::Asphalt);
-    CHECK(WheelVisual.Vehicle.Entity == Coupe);  // cache resolved from the saved Uuid
-
-    // 2. Accelerate straight at full throttle -> verify zero-delay gear 1 launch!
-    Vehicle.ThrottleInput = 1.0f;
-    Physics.SyncFromWorld(SimWorld, DeltaSec);
-    Physics.Step(SimWorld, DeltaSec);
-    Physics.SyncToWorld(SimWorld);
-    CHECK(VehicleRun.CurrentGear == 1);
-    CHECK(VehicleRun.ForwardSpeedMps > 0.0f);
-
-    for (plana::i32 Tick = 1; Tick < 150; ++Tick) {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
-    }
-    const f32 SpeedBeforePatchKmh = VehicleRun.SpeedKmh;
-    CHECK(SpeedBeforePatchKmh > 60.0f);
-    CHECK(VehicleRun.CurrentGear >= 1);
-    CHECK(VehicleRun.Wheels[0].AngularVelocityRad > 15.0f);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z > 25.0);
-    CHECK(
-        SimWorld.TryGet<world::TransformComponent>(WheelFl)->Position.Z >
-        SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z
-    );
-
-    // 3. Zero-restart Live Tuning patch mid-drive (boost engine torque) without losing momentum!
-    const f64 PositionZBeforePatch = SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z;
-    REQUIRE(Physics.GetVehicleTuning().PatchFromJson(nlohmann::json{{"max_engine_torque_nm", 900.0f}}, Error));
-    Physics.SyncFromWorld(SimWorld, DeltaSec);
-    Physics.Step(SimWorld, DeltaSec);
-    Physics.SyncToWorld(SimWorld);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.Z > PositionZBeforePatch);
-    CHECK(VehicleRun.SpeedKmh >= SpeedBeforePatchKmh * 0.98f);
-
-    // 4. Initiate high-speed cornering handbrake drift (SteerInput = +1.0 = Right = -X in RH +Z
-    // forward) -> rear lateral slip rises cleanly without rollover and car turns toward -X!
-    const f64 PositionXBeforeRightTurn = SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.X;
-    Vehicle.SteerInput = 1.0f;
-    Vehicle.HandbrakeInput = true;
-    Vehicle.ThrottleInput = 0.7f;
-    bool ObservedDrift = false;
-    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
-        if (VehicleRun.IsDrifting) {
-            ObservedDrift = true;
-        }
-        const core::Vec3 UpVector =
-            SimWorld.TryGet<world::TransformComponent>(Coupe)->Rotation * core::Vec3{0.0f, 1.0f, 0.0f};
-        CHECK(UpVector.y > 0.5f);  // Never flips/rolls over during aggressive drift
-    }
-    CHECK(ObservedDrift);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Coupe)->Position.X < PositionXBeforeRightTurn - 1.0);
-
-    // 5. Brake down and verify zero-delay transition into Reverse (-1) when pressing S!
-    Vehicle.SteerInput = 0.0f;
-    Vehicle.HandbrakeInput = false;
-    Vehicle.ThrottleInput = 0.0f;
-    Vehicle.BrakeInput = 1.0f;
-    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
-        if (VehicleRun.CurrentGear == -1 && VehicleRun.ForwardSpeedMps < -2.0f) {
-            break;
-        }
-    }
-    CHECK(VehicleRun.CurrentGear == -1);
-    CHECK(VehicleRun.ForwardSpeedMps < -2.0f);
-
-    Physics.Shutdown();
-    Jobs.Shutdown();
 }
 
 TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward convention)", "[physics][convention]") {
@@ -507,11 +370,6 @@ TEST_CASE(
     SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
-    const world::EntityId Coupe = SimWorld.CreateEntity("Coupe");
-    SimWorld.AddOrReplace<world::TransformComponent>(Coupe).Position = core::WorldPosition64{40.0, 0.70, 0.0};
-    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Coupe).MotionKind = physics::BodyMotionKind::Dynamic;
-    SimWorld.AddOrReplace<physics::VehicleComponent>(Coupe);
-
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](plana::i32 Ticks) {
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
@@ -523,22 +381,14 @@ TEST_CASE(
     const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
         return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
     };
-    const auto VehicleOf = [&]() -> physics::VehicleComponent& {
-        return *SimWorld.TryGet<physics::VehicleComponent>(Coupe);
-    };
     const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
         return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
     };
-    const auto VehicleRunOf = [&]() -> const physics::VehicleRuntimeComponent& {
-        return *SimWorld.TryGet<physics::VehicleRuntimeComponent>(Coupe);
-    };
     StepTicks(45);
     REQUIRE(CharacterRunOf().IsGrounded);
-    REQUIRE(VehicleRunOf().GroundedWheelCount == 4u);
 
-    // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec); the steering wheel is mid-turn.
+    // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec).
     CharacterOf().CrouchHeld = true;
-    VehicleOf().SteerInput = 1.0f;
     StepTicks(3);
     REQUIRE(CharacterRunOf().UsingCrouchShape);
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
@@ -546,21 +396,16 @@ TEST_CASE(
     CHECK(CharacterRunOf().JumpBufferTimerSec > 0.0f);
     CHECK(CharacterRunOf().CoyoteTimerSec > 0.0f);
     CHECK(CharacterRunOf().Velocity.y < 1.0f);
-    const f32 SteerBeforeRebuild = VehicleRunOf().CurrentSteerInput;
-    REQUIRE(SteerBeforeRebuild > 0.2f);
-    REQUIRE(SteerBeforeRebuild < 0.95f);
 
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
-    // on the next tick must fire the buffered jump, and steering must continue from where it was, not from zero.
+    // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
     CHECK(Physics.Inspect()["tracked_characters"].get<u64>() == 0u);
-    CHECK(Physics.Inspect()["tracked_vehicles"].get<u64>() == 0u);
     CharacterOf().CrouchHeld = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
     CHECK(CharacterRunOf().Velocity.y > 2.0f);
     CHECK(CharacterRunOf().JumpBufferTimerSec == 0.0f);
-    CHECK(VehicleRunOf().CurrentSteerInput > SteerBeforeRebuild);
 
     Physics.Shutdown();
     Jobs.Shutdown();

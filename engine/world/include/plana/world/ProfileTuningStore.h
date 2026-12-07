@@ -61,16 +61,13 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
 // with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
-// (vehicle, character, ragdoll, camera, toon/postprocess look, game modules) is one instantiation.
+// (character, ragdoll, camera, toon/postprocess look, game modules) is one instantiation.
 //
 // `Traits` supplies what differs per domain:
 //   using Params = <reflected struct with static DescribeType()>;
 //   static constexpr ProfileTuningPolicy Policy{...};
 //   static std::string_view DomainKey();           // label used in error messages
 //   static bool Validate(const Params& Candidate, std::string& OutError);
-// and optionally, for fields reflection cannot express:
-//   static nlohmann::json SerializeProfile(const Params& Profile);
-//   static bool PatchProfile(Params& InOutProfile, const nlohmann::json& Patch, std::string& OutError);
 //
 // Member definitions live in ProfileTuningStoreImpl.h; the .cpp that defines the Traits functions
 // includes it and explicitly instantiates the store (`template class ProfileTuningStore<Traits>;`),

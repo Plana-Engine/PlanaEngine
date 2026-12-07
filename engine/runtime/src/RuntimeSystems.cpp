@@ -148,8 +148,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
-        .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle", "Ragdoll"},
-        .Writes = {"CharacterControllerRuntime", "RagdollRuntime", "VehicleRuntime"},
+        .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Ragdoll"},
+        .Writes = {"CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
         },
@@ -159,8 +159,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
-        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
-        .Writes = {"CharacterControllerRuntime", "RagdollRuntime", "VehicleRuntime"},
+        .Reads = {"CharacterController", "Ragdoll"},
+        .Writes = {"CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             if (Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
                 Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
@@ -172,14 +172,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
-        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
-        .Writes =
-            {"Transform",
-             "RigidBody",
-             "CharacterControllerRuntime",
-             "RagdollRuntime",
-             "VehicleRuntime",
-             "VehicleWheelVisual"},
+        .Reads = {"CharacterController", "Ragdoll"},
+        .Writes = {"Transform", "RigidBody", "CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncToWorld(Self->ActiveWorld);
         },

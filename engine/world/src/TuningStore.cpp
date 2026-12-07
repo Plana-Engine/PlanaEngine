@@ -156,7 +156,7 @@ void AddDebugDrawAndLodFields(core::TypeBuilder<EngineTuningParams>& Builder) {
             "DrawPhysicsConstraints",
             &EngineTuningParams::DrawPhysicsConstraints,
             core::FieldFlags::Default,
-            "Emit physics constraint and wheel suspension debug wireframes"
+            "Emit physics constraint debug wireframes"
         )
         .Field(
             "MeshLodBias",

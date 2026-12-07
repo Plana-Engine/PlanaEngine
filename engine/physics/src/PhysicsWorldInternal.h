@@ -98,7 +98,6 @@ public:
         LayerMap[static_cast<usize>(PhysicsLayer::StaticWorld)] = BroadPhaseLayers::NonMoving;
         LayerMap[static_cast<usize>(PhysicsLayer::DynamicProp)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::Character)] = BroadPhaseLayers::Moving;
-        LayerMap[static_cast<usize>(PhysicsLayer::VehicleChassis)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::TriggerSensor)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::Debris)] = BroadPhaseLayers::Moving;
         LayerMap[static_cast<usize>(PhysicsLayer::Ragdoll)] = BroadPhaseLayers::Moving;
@@ -232,8 +231,7 @@ private:
 
 enum class BodyOwnerKind : u8 {
     StandaloneCollider = 0,
-    VehicleChassis = 1,
-    CharacterInner = 2,
+    CharacterInner = 1,
 };
 
 struct TrackedBodyRecord {
@@ -270,39 +268,6 @@ public:
 private:
     std::mutex Mutex;
     std::vector<CollisionContactEvent> Pending;
-};
-
-class WheelGroundObjectLayerFilter final : public JPH::ObjectLayerFilter {
-public:
-    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer Layer) const override {
-        const PhysicsLayer EngineLayer = FromObjectLayer(Layer);
-        return EngineLayer == PhysicsLayer::StaticWorld || EngineLayer == PhysicsLayer::DynamicProp ||
-            EngineLayer == PhysicsLayer::VehicleChassis;
-    }
-};
-
-struct TrackedVehicleRecord {
-    world::EntityId Entity{};
-    JPH::BodyID ChassisBodyId{};
-    std::string ProfileName;
-    VehicleTuningParams ActiveTuning{};
-    u64 AppliedTuningRevision = 0;
-
-    WheelGroundObjectLayerFilter WheelLayerFilter{};
-    JPH::Ref<JPH::VehicleCollisionTesterCastCylinder> CollisionTester;
-    JPH::Ref<JPH::VehicleConstraint> Constraint;
-    JPH::WheeledVehicleController* Controller = nullptr;
-
-    core::WorldPosition64 LastPosition{};
-    core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
-    bool HandbrakeActive = false;
-    std::array<SurfaceType, 4> WheelSurfaces{
-        SurfaceType::Asphalt,
-        SurfaceType::Asphalt,
-        SurfaceType::Asphalt,
-        SurfaceType::Asphalt,
-    };
 };
 
 class CharacterPushContactListener final : public JPH::CharacterContactListener {
@@ -388,7 +353,6 @@ struct JoltSimulationState {
     JPH::PhysicsSystem JoltSystem;
 
     std::unordered_map<u64, TrackedBodyRecord> BodiesByEntity;
-    std::unordered_map<u64, std::unique_ptr<TrackedVehicleRecord>> VehiclesByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
     std::unordered_map<u64, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
     std::vector<CollisionContactEvent> LastContacts;
@@ -405,7 +369,6 @@ struct JoltSimulationState {
 struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
     SurfaceMaterialTable Surfaces;
-    VehicleTuningStore VehicleTuning;
     CharacterTuningStore CharacterTuning;
     RagdollTuningStore RagdollTuning;
     world::WorldLifecycleSubscription WorldDestroyedSub;
@@ -413,30 +376,6 @@ struct PhysicsWorld::ImplState {
 };
 
 [[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;
-
-void DestroyTrackedVehicle(JoltSimulationState& Sim, world::EntityId Entity);
-void DestroyAllTrackedVehicles(JoltSimulationState& Sim);
-void SyncVehiclesFromWorld(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    world::World& TargetWorld,
-    f64 FixedDeltaSec
-);
-void StepVehiclesPreUpdate(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    world::World& TargetWorld,
-    f64 FixedDeltaSec
-);
-void SyncVehiclesToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
-void EmitVehicleDebugDraw(
-    const JoltSimulationState& Sim,
-    const world::World& TargetWorld,
-    world::DebugDrawBuffer& OutDebugDraw,
-    const core::WorldPosition64& ViewOrigin,
-    const PhysicsDebugDrawSettings& Settings
-);
-[[nodiscard]] nlohmann::json InspectVehicles(const JoltSimulationState& Sim);
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);

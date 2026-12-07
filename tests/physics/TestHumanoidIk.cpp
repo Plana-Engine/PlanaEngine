@@ -152,7 +152,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     }
 
     // 4. Hand IK: with full weight both hands follow their model-space targets, so raising the targets raises the
-    // hands (a game drives these targets, e.g. onto a steering wheel or a ledge).
+    // hands (a game drives these targets, e.g. onto a lever or a ledge).
     const i32 LeftHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
     const i32 RightHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
     REQUIRE(LeftHandIndex >= 0);

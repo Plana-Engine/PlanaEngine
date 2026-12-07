@@ -71,9 +71,8 @@ bool LooksGrounded(
     Ray.Origin = Transform.Position.Translated(core::Vec3{0.0f, UpMarginM, 0.0f});
     Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
     Ray.MaxDistance = static_cast<f64>(UpMarginM + StepBelowM);
-    Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
-        physics::LayerBit(physics::PhysicsLayer::DynamicProp) |
-        physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+    Ray.LayerMask =
+        physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
     Ray.IgnoreEntity1 = Entity;
     return Physics.RaycastClosest(Ray).Hit;
 }
@@ -240,9 +239,8 @@ void SolveFootPlacement(
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
-    const u32 IkGroundMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
-        physics::LayerBit(physics::PhysicsLayer::DynamicProp) |
-        physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+    const u32 IkGroundMask =
+        physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
 
     ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent, anim::FootPlacementComponent>(RuntimeWrite);

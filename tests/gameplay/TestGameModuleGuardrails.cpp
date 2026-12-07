@@ -19,51 +19,6 @@
 // Game rules belong to game modules: an engine Runtime without one never runs game logic, and a game's own
 // input contexts decide what the character reads.
 
-TEST_CASE("Engine without a game module never puts a character into a car", "[gameplay][guardrails]") {
-    using namespace plana;
-
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
-
-    // Entering and driving vehicles is game logic: a pure engine Runtime (GameModule = nullptr) loads a scene with a
-    // car and a player, registers no vehicle input context, and pressing Interact beside the car does nothing.
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(
-        plana::test::MakeHeadlessConfig(
-            "plana-pure-engine-guardrail",
-            PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"
-        )
-    ));
-    CHECK(Engine.GetGameModule() == nullptr);
-    CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
-    CHECK_FALSE(Engine.GetInputActions().HasContext("Vehicle"));
-
-    world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId Player = WorldRef.FindEntityByName("VrmHeroine");
-    const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
-    REQUIRE(Player.IsValid());
-    REQUIRE(Coupe.IsValid());
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position =
-        WorldRef.TryGet<world::TransformComponent>(Coupe)->Position.Translated(core::Vec3{-2.0f, -0.64f, 0.0f});
-    REQUIRE(Engine.StepFrames(20) == 20ULL);
-
-    platform::InputFrame InteractFrame{};
-    InteractFrame.SetKeyDown(platform::KeyCode::KeyE, true);
-    Engine.GetPlatform().InjectInput(InteractFrame);
-    REQUIRE(Engine.StepFrames(20) == 20ULL);
-
-    const auto* Character = WorldRef.TryGet<physics::CharacterControllerComponent>(Player);
-    REQUIRE(Character != nullptr);
-    CHECK_FALSE(Character->ExternalControlActive);
-    const auto* CharacterRun = WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Player);
-    REQUIRE(CharacterRun != nullptr);
-    CHECK(CharacterRun->State == physics::CharacterMovementState::Grounded);
-    CHECK(Engine.GetInputActions().GetActiveContext() == "Default");
-
-    Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
-}
-
 TEST_CASE(
     "A game input context without move keys stops the character, raw KeyCode AgentDispatcher injection, and VFS "
     "ListFiles",

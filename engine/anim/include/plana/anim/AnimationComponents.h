@@ -193,7 +193,7 @@ struct LookAtIkComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Two-bone left / right hand IK toward model-space targets (e.g. a steering wheel set by gameplay).
+// Two-bone left / right hand IK toward model-space targets (e.g. a lever or handle set by gameplay).
 struct HandIkComponent {
     bool Enabled = true;
     core::Vec3 LeftTargetModel{0.18f, 1.02f, 0.42f};

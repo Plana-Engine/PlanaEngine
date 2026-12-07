@@ -7,7 +7,6 @@
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/SurfaceType.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/TuningStore.h"
 
@@ -123,24 +122,6 @@ TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from t
 
     REQUIRE(Store.LoadFromJson(json{{"profiles", {{"default", json::object()}}}}, Error));
     CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(DefaultThreshold));
-}
-
-TEST_CASE("ProfileTuningStore custom profile hooks carry non-reflected fields", "[world][tuning]") {
-    plana::physics::VehicleTuningStore Store;
-    std::string Error;
-
-    CHECK(Store.GetDefaultProfileName() == "sports_coupe");
-    // Only the default profile comes from code; named variants live only in vehicle_tuning.json.
-    CHECK(Store.ToJson().at("profiles").size() == 1u);
-
-    REQUIRE(Store.PatchFromJson(json{{"forward_gear_ratios", {3.0, 2.0, 1.0}}}, Error));
-    CHECK(Store.GetProfile("").ForwardGearRatios.size() == 3u);
-    CHECK(Store.ToJson().at("profiles").at("sports_coupe").at("forward_gear_ratios").size() == 3u);
-
-    const plana::u64 Revision = Store.GetRevision();
-    CHECK_FALSE(Store.PatchFromJson(json{{"forward_gear_ratios", json::array()}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(json{{"chassis_mass_kg", 1.0}}, Error));
-    CHECK(Store.GetRevision() == Revision);
 }
 
 TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {

@@ -13,9 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
@@ -23,8 +21,7 @@
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
-// Engine character, camera-rig and vehicle physics, run without any game rules: the vehicle scenes here are engine
-// scenes, and the car is driven by writing its VehicleComponent inputs the way a game module would.
+// Engine character and camera-rig physics, run without any game rules.
 
 namespace {
 
@@ -36,7 +33,7 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
     return Config;
 }
 
-// On-foot input for the 1,000-tick replay; the car's inputs are written by DriveShowcaseCoupe on the same ticks.
+// On-foot input for the 1,000-tick replay.
 [[nodiscard]] std::vector<plana::platform::InputFrame> BuildDeterministic1000FrameScript() {
     using namespace plana;
 
@@ -67,43 +64,9 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
     return Script;
 }
 
-// The car's inputs for one replay tick: full throttle, a handbrake drift, counter-steer, then braking to a stop.
-void DriveShowcaseCoupe(plana::world::World& WorldRef, plana::world::EntityId Coupe, plana::usize Tick) {
-    plana::physics::VehicleComponent& Vehicle = *WorldRef.TryGet<plana::physics::VehicleComponent>(Coupe);
-    Vehicle.ThrottleInput = 0.0f;
-    Vehicle.BrakeInput = 0.0f;
-    Vehicle.SteerInput = 0.0f;
-    Vehicle.HandbrakeInput = false;
-    if (Tick < 60u) {
-        return;
-    }
-    if (Tick < 360u) {
-        Vehicle.ThrottleInput = 1.0f;
-        if (Tick >= 220u && Tick < 260u) {
-            Vehicle.SteerInput = -0.18f;
-        }
-    } else if (Tick < 470u) {
-        Vehicle.ThrottleInput = 0.78f;
-        Vehicle.SteerInput = 0.88f;
-        Vehicle.HandbrakeInput = true;
-    } else if (Tick < 540u) {
-        Vehicle.ThrottleInput = 0.55f;
-        Vehicle.SteerInput = -0.5f;
-    } else if (Tick < 760u) {
-        Vehicle.BrakeInput = 1.0f;
-        Vehicle.HandbrakeInput = true;
-    } else {
-        Vehicle.HandbrakeInput = true;
-        WorldRef.SendRequest(plana::physics::VehicleParkingBrakeRequest{.Target = WorldRef.MakeRef(Coupe)});
-    }
-}
-
 }  // namespace
 
-TEST_CASE(
-    "1000-frame headless deterministic character + vehicle + collision replay (0.0 error)",
-    "[physics][determinism][vehicle]"
-) {
+TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 error)", "[physics][determinism]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -118,12 +81,8 @@ TEST_CASE(
         Config.WorkerThreads = 4;
 
         REQUIRE(OutEngine.Initialize(Config));
-        world::World& WorldRef = OutEngine.GetWorld();
-        const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
-        REQUIRE(Coupe.IsValid());
-        for (usize Tick = 0; Tick < Script.size(); ++Tick) {
-            DriveShowcaseCoupe(WorldRef, Coupe, Tick);
-            OutEngine.GetPlatform().InjectInput(Script[Tick]);
+        for (const platform::InputFrame& Frame : Script) {
+            OutEngine.GetPlatform().InjectInput(Frame);
             REQUIRE(OutEngine.StepFrame());
         }
     };
@@ -139,16 +98,9 @@ TEST_CASE(
     const std::vector<world::EntityId> EntitiesB = WorldB.GetAliveEntitiesSorted();
     REQUIRE(EntitiesA.size() == EntitiesB.size());
 
-    // Sanity check that the scenario actually drove the car and walked the player.
-    const world::EntityId CoupeA = WorldA.FindEntityByName("TestCoupe");
+    // Sanity check that the scenario actually walked the player.
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
-    REQUIRE(CoupeA.IsValid());
     REQUIRE(HeroA.IsValid());
-    CHECK(
-        WorldA.TryGet<world::TransformComponent>(CoupeA)->Position.DistanceSquaredTo(
-            core::WorldPosition64{-2.75, 0.66, -5.3}
-        ) > 16.0
-    );
     CHECK(
         WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
             core::WorldPosition64{-0.82, 0.0, 0.0}
@@ -195,17 +147,6 @@ TEST_CASE(
             );
         }
 
-        const auto* VehicleA = WorldA.TryGet<physics::VehicleRuntimeComponent>(EntityA);
-        const auto* VehicleB = WorldB.TryGet<physics::VehicleRuntimeComponent>(EntityB);
-        if (VehicleA != nullptr && VehicleB != nullptr) {
-            CHECK(VehicleA->SpeedKmh == VehicleB->SpeedKmh);
-            CHECK(VehicleA->EngineRpm == VehicleB->EngineRpm);
-            CHECK(VehicleA->CurrentGear == VehicleB->CurrentGear);
-            for (usize WheelIndex = 0; WheelIndex < 4u; ++WheelIndex) {
-                CHECK(VehicleA->Wheels[WheelIndex].SpinAngleRad == VehicleB->Wheels[WheelIndex].SpinAngleRad);
-            }
-        }
-
         const auto* CharacterA = WorldA.TryGet<physics::CharacterControllerRuntimeComponent>(EntityA);
         const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerRuntimeComponent>(EntityB);
         if (CharacterA != nullptr && CharacterB != nullptr) {
@@ -224,7 +165,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("Vehicle and character scene physics debug draw renders without validation errors", "[physics][render]") {
+TEST_CASE("Character scene physics debug draw renders without validation errors", "[physics][render]") {
     using namespace plana;
 
     runtime::RuntimeConfig Config = MakeHeadlessConfig("plana-physics-debug-draw", ShowcaseScene);
@@ -264,8 +205,8 @@ TEST_CASE("Vehicle and character scene physics debug draw renders without valida
 }
 
 TEST_CASE(
-    "Physics lifecycle & edge-case guards: collider exclusion, seated character, gear clamp, re-init",
-    "[physics][vehicle]"
+    "Physics lifecycle & edge-case guards: collider exclusion, externally controlled character, re-init",
+    "[physics]"
 ) {
     using namespace plana;
 
@@ -296,16 +237,12 @@ TEST_CASE(
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
-    // Vehicle + Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
-    const world::EntityId Car = World.CreateEntity("TestCar");
-    World.AddOrReplace<world::TransformComponent>(Car).Position = core::WorldPosition64{0.0, 0.70, 0.0};
-    World.AddOrReplace<physics::VehicleComponent>(Car);
-
+    // A Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
     const world::EntityId Driver = World.CreateEntity("TestDriver");
     World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
     auto& DriverCharacter = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
-    // body or leak on vehicle enter/exit.
+    // body or leak when external control toggles.
     auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
     RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
 
@@ -315,9 +252,8 @@ TEST_CASE(
         Physics.SyncToWorld(World);
     }
 
-    // Floor (1) + Vehicle chassis (1) + Character native inner body (1) = 3 total Jolt bodies (no
-    // 4th leaked standalone collider!).
-    CHECK(Physics.GetTotalBodyCount() == 3u);
+    // Floor (1) + Character native inner body (1) = 2 total Jolt bodies (no 3rd leaked standalone collider).
+    CHECK(Physics.GetTotalBodyCount() == 2u);
 
     const core::WorldPosition64 OnFootDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
     physics::RaycastQuery CharacterRay{};
@@ -357,7 +293,7 @@ TEST_CASE(
     REQUIRE(PhysicsInspect["characters"].size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
-    // 2. While ExternalControlActive is enabled (e.g. seated in vehicle), native inner body
+    // 2. While ExternalControlActive is enabled (e.g. a cutscene or a seat), native inner body
     // switches to EmptyShape so Character-layer raycasts pass cleanly through without hitting
     // the hidden occupant.
     DriverCharacter.ExternalControlActive = true;
@@ -368,44 +304,13 @@ TEST_CASE(
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
-    auto* CarComponent = World.TryGet<physics::VehicleComponent>(Car);
-    REQUIRE(CarComponent != nullptr);
-    CarComponent->ThrottleInput = 1.0f;
-    for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
-        Physics.SyncFromWorld(World, 1.0 / 60.0);
-        Physics.Step(World, 1.0 / 60.0);
-        Physics.SyncToWorld(World);
-    }
-
-    const auto* CarComponentBeforePatch = World.TryGet<physics::VehicleRuntimeComponent>(Car);
-    REQUIRE(CarComponentBeforePatch != nullptr);
-    CHECK(CarComponentBeforePatch->SpeedKmh > 40.0f);
-    CHECK(CarComponentBeforePatch->CurrentGear >= 2);
-    const f32 WheelOmegaBefore = CarComponentBeforePatch->Wheels[2].AngularVelocityRad;
-    CHECK(std::abs(WheelOmegaBefore) > 5.0f);
-
-    // 3. Live-patch sports_coupe down to a single forward gear while moving fast -> CurrentGear
-    // must clamp safely to 1 and wheel angular velocity must survive constraint rebuild!
-    physics::VehicleTuningParams SingleSpeed = Physics.GetVehicleTuning().GetProfile("sports_coupe");
-    SingleSpeed.ForwardGearRatios = {2.20f};
-    Physics.GetVehicleTuning().SetProfile("sports_coupe", SingleSpeed);
-
-    Physics.SyncFromWorld(World, 1.0 / 60.0);
-    Physics.Step(World, 1.0 / 60.0);
-    Physics.SyncToWorld(World);
-
-    const auto* CarComponentAfterPatch = World.TryGet<physics::VehicleRuntimeComponent>(Car);
-    REQUIRE(CarComponentAfterPatch != nullptr);
-    CHECK(CarComponentAfterPatch->CurrentGear == 1);
-    CHECK(std::abs(CarComponentAfterPatch->Wheels[2].AngularVelocityRad) > 2.0f);
-
     REQUIRE(World.DestroyEntity(Driver));
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
-    CHECK(Physics.GetTotalBodyCount() == 2u);
+    CHECK(Physics.GetTotalBodyCount() == 1u);
 
-    // 4. Bidirectional WorldLifecycleSubscription safety: both subscriber-first and World-first
+    // 3. Bidirectional WorldLifecycleSubscription safety: both subscriber-first and World-first
     // destruction orders must detach cleanly with zero dangling callbacks.
     {
         auto ScopedPhysics = std::make_unique<physics::PhysicsWorld>();
@@ -424,43 +329,5 @@ TEST_CASE(
     Physics.Shutdown();
     Assets.Shutdown();
     Jobs.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
-}
-
-TEST_CASE("Parked vehicles settle onto 4 wheels and sleep without rattling or lateral creep", "[physics][vehicle]") {
-    using namespace plana;
-
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
-
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeHeadlessConfig("plana-parked-vehicle-sleep", ShowcaseScene)));
-    REQUIRE(Engine.StepFrames(120) == 120ULL);
-
-    world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId VehicleEntity = WorldRef.FindEntityByName("TestCoupe");
-    REQUIRE(VehicleEntity.IsValid());
-
-    const auto* Vehicle = WorldRef.TryGet<physics::VehicleRuntimeComponent>(VehicleEntity);
-    const auto* RigidBody = WorldRef.TryGet<physics::RigidBodyComponent>(VehicleEntity);
-    const auto* Transform = WorldRef.TryGet<world::TransformComponent>(VehicleEntity);
-    REQUIRE(Vehicle != nullptr);
-    REQUIRE(RigidBody != nullptr);
-    REQUIRE(Transform != nullptr);
-
-    CHECK(Vehicle->ParkingBrakeEngaged);
-    CHECK(Vehicle->GroundedWheelCount == 4u);
-    CHECK(glm::length(RigidBody->LinearVelocity) < 0.01f);
-    CHECK(glm::length(RigidBody->AngularVelocityRad) < 0.01f);
-
-    const core::WorldPosition64 SettledPosition = Transform->Position;
-    REQUIRE(Engine.StepFrames(120) == 120ULL);
-
-    CHECK(Vehicle->GroundedWheelCount == 4u);
-    CHECK(glm::length(RigidBody->LinearVelocity) < 0.001f);
-    CHECK(glm::length(RigidBody->AngularVelocityRad) < 0.001f);
-    CHECK(Transform->Position.DistanceTo(SettledPosition) < 0.001);
-
-    Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }

@@ -14,7 +14,7 @@ flowchart TB
     end
     subgraph Character["캐릭터 & 물리 (완료)"]
         direction LR
-        M4["M4<br/>Physics & Vehicles"] --> M5["M5<br/>Humanoid & Animation"] --> M6["M6<br/>Toon & SpringBone"]
+        M4["M4<br/>Physics & Character"] --> M5["M5<br/>Humanoid & Animation"] --> M6["M6<br/>Toon & SpringBone"]
     end
     subgraph Stage1["무대 연출"]
         direction LR
@@ -80,8 +80,8 @@ flowchart TB
 ### M3: 3D PBR Renderer & Async Asset Pipeline (완료)
 - `plana::asset` 비동기 로더와 오프라인 `tools/cooker`(glTF → `.passet`), Bindless PBR 머티리얼, IBL, 4-CSM, 톤 매핑·자동 노출·FXAA/TAA, GPU 컬링 + Indirect Draw, 지연 삭제 큐, Tracy, DevTools 도킹 뷰포트·Inspector.
 
-### M4: Physics, Character & Vehicle Sandbox (완료)
-- Jolt(`JPH_DOUBLE_PRECISION`, 잡 시스템 공유), 캐릭터 컨트롤러(`CharacterVirtual`), 3인칭 카메라 리그, 선언적 입력 액션 맵, 4륜 차량 물리, `IGameModule` 경계와 차량 샘플 게임(이후 삭제, 차량 물리는 엔진에 남음). 같은 빌드에서 멀티스레드 1,000프레임 결정성 오차 0.
+### M4: Physics & Character Sandbox (완료)
+- Jolt(`JPH_DOUBLE_PRECISION`, 잡 시스템 공유), 캐릭터 컨트롤러(`CharacterVirtual`), 3인칭 카메라 리그, 선언적 입력 액션 맵, `IGameModule` 경계. 같은 빌드에서 멀티스레드 1,000프레임 결정성 오차 0.
 
 ### M5: Humanoid Character & Advanced Animation (완료)
 - VRM 1.0 호환 55본 표준 휴머노이드와 VRM/glTF 자동 매핑, 리타게팅, 2D BlendSpace·애니메이션 그래프·레이어 블렌딩·루트 모션, Foot/Look-At/Hand IK, Jolt 래그돌, 모프 타깃 표정, 반투명 패스, 모듈형 파츠, 스키닝 LOD.
@@ -505,6 +505,7 @@ flowchart TB
 마일스톤에 묶지 않고, 적힌 착수 조건이 생기면 판단합니다.
 
 - **C# 게임플레이 스크립트**: 미션·수배·NPC 행동·차량 조작 규칙·상점·무기 같은 게임플레이 시스템을 C#으로 짜서 C++ ECS 컴포넌트를 쿼리하는 안. 렌더·물리·애니메이션·스트리밍·네트워크 동기화 같은 엔진 핵심은 C++에 둡니다. 지금은 AI가 C++로 바로 구현하고 Fast Restart로 이어 플레이하므로 스크립트 언어의 이득(빠른 수정)이 작고, .NET 런타임·바인딩·멀티플레이 규칙 적용 비용만 생겨 보류합니다. **착수 조건**: 게임플레이 코드가 늘어 C++ 재빌드 시간이 Fast Restart를 방해하거나, AI 없이 콘텐츠를 직접 짜는 사람이 합류할 때. **지금 지킬 준비 원칙**: 게임플레이 로직은 ECS 컴포넌트와 공개 쿼리·`gameplay::*` 공개 API만 씁니다(AGENTS.md 규칙 `multiplayer-ready`와 같은 경계). 그래야 나중에 같은 표면에 C# 바인딩만 붙이면 됩니다.
+- **차량**: 엔진에 차량 지원이 없습니다. 바퀴·서스펜션·구동계 시뮬레이션은 엔진 물리(`plana::physics`, Jolt 차량 제약)에 두고, 승하차·탑승자·운전 입력·튜닝 값 같은 장르 규칙은 게임 모듈에 둡니다. **착수 조건**: 차량을 쓰는 게임을 만들 때(Stage 4 오픈월드와 M19·M20 교통이 차량 주행을 쓰므로 늦어도 그 전).
 
 ---
 

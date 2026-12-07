@@ -53,6 +53,17 @@ class MigrateScenesTest(unittest.TestCase):
                 {"schema_version": 2, "entities": [{"components": {"PointLight": {"intensity": 1.0}}}]}
             )
 
+    def test_drops_the_removed_vehicle_components(self):
+        car = {
+            "RigidBody": {"layer": "VehicleChassis", "mass_kg": 1420.0},
+            "Vehicle": {"throttle_input": 0.0},
+            "VehicleWheelVisual": {"vehicle": "00000000-0000-4000-8000-000000000001"},
+        }
+        scene = {"entities": [{"components": car}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"RigidBody": {"layer": "DynamicProp", "mass_kg": 1420.0}})
+
     def test_renames_renamed_engine_assets(self):
         timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
         scene = {"entities": [{"components": {"Timeline": timeline}}]}
