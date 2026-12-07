@@ -89,13 +89,13 @@ TEST_CASE(
     CHECK(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
     CHECK(std::ranges::find(Scenes, "engine://scenes/lookdev_day.scene.json") != Scenes.end());
 
-    // Inject W + Left Shift (Default move / sprint) + KeyI + Digit1 via AgentDispatcher sim.step.
+    // Inject W + Left Shift (Default move / sprint) + KeyI + Digit1 via AgentDispatcher sim_step.
     // The active "Dialogue" context has no move binding or sprint action, so VrmHeroine gets no move/sprint input.
     agent::AgentDispatcher Dispatcher(Engine);
     const nlohmann::json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "sim.step"},
+        {"method", "sim_step"},
         {"params", {{"frames", 2}, {"inputs", {{{"keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"repeat", 2}}}}}},
     });
     REQUIRE(Response.contains("result"));

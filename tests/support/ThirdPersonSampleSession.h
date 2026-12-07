@@ -187,7 +187,7 @@ private:
         const nlohmann::json Response = Dispatcher->ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "sim.step"},
+            {"method", "sim_step"},
             {"params", std::move(Params)},
         });
         REQUIRE(Response.contains("result"));

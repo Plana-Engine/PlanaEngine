@@ -113,28 +113,28 @@ def build_commands(args, content_root):
         commands.append({"jsonrpc": "2.0", "id": len(commands) + 1, "method": method, "params": params})
 
     for domain, patch in args.patch:
-        rpc("tuning.patch", {"domain": domain, "patch": json.loads(patch)})
+        rpc("tuning_patch", {"domain": domain, "patch": json.loads(patch)})
     for preset_index, preset in enumerate(args.presets):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
             sys.exit(f"missing scene {physical} (generate it with scripts/generate_lookdev_scenes.py)")
         cameras = shot_cameras(physical)
         if preset_index > 0:
-            rpc("scene.load", {"path": logical})
-        rpc("sim.step", {"frames": args.warmup_ticks})
+            rpc("scene_load", {"path": logical})
+        rpc("sim_step", {"frames": args.warmup_ticks})
         for shot in args.shots:
             if shot not in cameras:
                 sys.exit(f"{physical} has no Shot_{shot.capitalize()} camera")
             for other, uuid in cameras.items():
-                rpc("entity.patch", {"uuid": uuid, "components": {"Camera": {"primary": other == shot}}})
+                rpc("entity_patch", {"uuid": uuid, "components": {"Camera": {"primary": other == shot}}})
             for view in args.views:
-                rpc("tuning.patch", {"domain": "engine", "patch": {"visualization_mode": view}})
+                rpc("tuning_patch", {"domain": "engine", "patch": {"visualization_mode": view}})
                 for _ in range(args.settle - 1):
-                    rpc("render.capture", {})
+                    rpc("render_capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
-                rpc("render.capture", {"output_path": f"captures/{file_name}"})
+                rpc("render_capture", {"output_path": f"captures/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
-    rpc("tuning.patch", {"domain": "engine", "patch": {"visualization_mode": "Lit"}})
+    rpc("tuning_patch", {"domain": "engine", "patch": {"visualization_mode": "Lit"}})
     return commands, images
 
 
@@ -158,7 +158,7 @@ def main():
         action="append",
         default=[],
         metavar=("DOMAIN", "JSON"),
-        help="tuning.patch applied before capturing (repeatable)",
+        help="tuning_patch applied before capturing (repeatable)",
     )
     args = parser.parse_args()
     args.presets = split_list(args.presets, PRESETS, "preset")

@@ -1,4 +1,4 @@
-// Agent prefab tools: prefab.spawn places a whole prefab instance in the live world, checked first, all or nothing.
+// Agent prefab tools: prefab_spawn places a whole prefab instance in the live world, checked first, all or nothing.
 
 #include <format>
 #include <memory>
@@ -69,7 +69,7 @@ bool AgentDispatcher::HandlePrefabSpawn(
             return false;
         }
     } else {
-        // An instance placed by editing gets a random root Uuid (not the game's seeded sequence), like entity.spawn.
+        // An instance placed by editing gets a random root Uuid (not the game's seeded sequence), like entity_spawn.
         Spawn.RootUuid = core::Uuid::NewRandom();
     }
     Spawn.Options.Name = core::JsonStringOr(Params, "name", "");

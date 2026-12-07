@@ -228,7 +228,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
     }
 }
 
-TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
+TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runtime][sim_step][agent]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -250,7 +250,7 @@ TEST_CASE("Agent sim.step advances ticks while the simulation is paused", "[runt
     nlohmann::json Result;
     plana::i32 ErrorCode = 0;
     std::string Error;
-    REQUIRE(Dispatcher.InvokeMethod("sim.step", nlohmann::json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
+    REQUIRE(Dispatcher.InvokeMethod("sim_step", nlohmann::json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
     CHECK(Error.empty());
     CHECK(Result["simulation_paused"] == true);
     CHECK(Result["paused_ticks_stepped"] == SteppedTicks);

@@ -26,7 +26,7 @@ namespace plana::runtime {
 namespace {
 
 constexpr u64 ReplaySchemaVersion = 1;
-// One hour of play is kept; a longer session replays its first hour only (scene.reload starts a new recording).
+// One hour of play is kept; a longer session replays its first hour only (scene_reload starts a new recording).
 constexpr f64 MaxRecordingSec = 3600.0;
 // Ticks run per rendered frame while a replay catches up to the part to watch.
 constexpr u32 ReplayCatchUpTicksPerFrame = 600;

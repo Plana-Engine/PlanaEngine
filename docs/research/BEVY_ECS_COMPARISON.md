@@ -35,7 +35,7 @@
 | 생명주기 반응 | 컴포넌트 훅 5종(Add/Insert/Discard/Remove/Despawn) + 옵저버(여럿, 런타임 추가) [문서] | 풀마다 `OnConstruct`/`OnRemove` 하나 + 월드 엔티티 생성/파괴 콜백 |
 | 계층 | `ChildOf(Entity)`가 원본, `Children`은 훅이 유지하는 역방향 목록. 부모 despawn 시 자식도 despawn [문서] | `TransformComponent::ParentUuid`가 원본, 역방향 목록 없음. 부모 파괴가 자식에 전파되지 않음 |
 | 씬/프리팹 | 0.19 BSN(`bsn!`, 패치 합성), 저장 형식은 `DynamicWorld`(리플렉션). `.bsn` 로더는 아직 없음 [문서] | `.scene.json` 직접 로드, Patch-Back 저장, 프리팹은 M12 |
-| 원격 제어 | BRP(JSON-RPC): `world.query`, `world.*_components`, `+watch`, `schedule.graph`, `registry.schema` [문서] | MCP/IPC: `world.query`(스키마 포함), `entity.*`, `sim.step observe`, `subsystem.inspect` |
+| 원격 제어 | BRP(JSON-RPC): `world.query`, `world.*_components`, `+watch`, `schedule.graph`, `registry.schema` [문서] | MCP/IPC: `world_query`(스키마 포함), `entity_*`, `sim_step observe`, `subsystem_inspect` |
 | 렌더 | 별도 Render World + 동기화·추출, 0.19에 렌더 그래프를 ECS 스케줄로 대체, wgpu [문서] | `RenderSync`에서 `RenderScene` 스냅샷, 자체 RenderGraph v2(Vulkan 배리어 자동 생성) |
 
 ---
@@ -123,7 +123,7 @@
 
 **판단 [추론]**
 - 기존 Unreal 문서의 "관찰자 일괄화" 결론과 Plana의 등록 순서 콜백은 유지합니다. Bevy가 옵저버 순서를 "임의"로 남긴 것은 Plana가 따라가면 안 되는 지점입니다. 콜백은 등록 순서(=모듈 초기화 순서)로 부르는 지금 방식이 결정성 원칙에 맞습니다.
-- **M13에서 정할 세부 하나**: `component.add`가 이미 있는 컴포넌트에 오면 지금은 "교체 = 훅 없음"입니다. M13에서 에이전트가 `component.add`/`entity.patch`로 **외부 상태를 만드는 컴포넌트**를 바꾸면, 그 외부 상태가 새 값을 반영해야 하는지가 문제가 됩니다. Bevy가 `Add`와 `Insert`를 나눈 이유가 이것입니다. 물리는 이미 셰이프·설정 해시를 비교해 바디를 다시 만듭니다(`PhysicsWorld.cpp`). Plana는 훅을 늘리기보다, 다른 서브시스템도 같은 방식으로 교체를 감지하는지 점검하고 못 하는 곳만 "교체 시 재생성"을 두는 편이 단순합니다. 이 점검은 M13 에이전트 편집 명령 작업에 포함하면 됩니다.
+- **M13에서 정할 세부 하나**: `component.add`가 이미 있는 컴포넌트에 오면 지금은 "교체 = 훅 없음"입니다. M13에서 에이전트가 `component.add`/`entity_patch`로 **외부 상태를 만드는 컴포넌트**를 바꾸면, 그 외부 상태가 새 값을 반영해야 하는지가 문제가 됩니다. Bevy가 `Add`와 `Insert`를 나눈 이유가 이것입니다. 물리는 이미 셰이프·설정 해시를 비교해 바디를 다시 만듭니다(`PhysicsWorld.cpp`). Plana는 훅을 늘리기보다, 다른 서브시스템도 같은 방식으로 교체를 감지하는지 점검하고 못 하는 곳만 "교체 시 재생성"을 두는 편이 단순합니다. 이 점검은 M13 에이전트 편집 명령 작업에 포함하면 됩니다.
 - 리소스를 컴포넌트로 통합한 Bevy 0.19의 동기는 "도구·네트워크 코드가 엔티티+컴포넌트만 다루면 되게"입니다. Plana에서 같은 효과는 Unity 문서 4장 2번(리소스 접근을 `WorldAccessRecorder`에 기록)으로 대부분 얻습니다. 저장 구조까지 바꿀 이유는 없습니다.
 
 ### 2.7 관계(Relationships)와 계층
@@ -141,7 +141,7 @@
 - **원본은 자식 쪽 한 방향**이라는 점에서 Plana와 Bevy는 같은 선택입니다. 저장되는 것은 `ParentUuid`(Bevy `ChildOf`)뿐이고 역방향 목록은 파생 데이터라는 원칙을 M19 증분화 때도 지키면 됩니다. ROADMAP M19 항목 3("부모가 있는 엔티티 목록과 dirty 플래그를 `World` 내부 캐시로", "씬·프리팹 형식은 바뀌지 않음")이 정확히 이 형태입니다.
 - Bevy에서 가져올 세부는 두 가지입니다.
   1. **dirty를 조상 방향으로 올리는 방식**: M19 dirty 플래그를 "엔티티별"로만 두면 여전히 부모가 있는 엔티티를 모두 확인합니다. Bevy처럼 바뀐 엔티티에서 루트까지 "하위 트리 변경" 비트를 올리고 루트에서 내려가며 비트가 없는 하위 트리를 통째로 건너뛰면, 정적 무대·도시 소품이 대부분인 M19 장면에서 비용이 바뀐 트리에 비례합니다. Bevy가 동적 장면에선 손해일 수 있다고 적은 만큼, M12 ECS 벤치마크(25% 계층)에 "정적 99% / 동적 50%" 두 경우를 넣어 판단하면 됩니다. M19 항목 3의 구현 세부로, ROADMAP 변경 없이 그때 반영할 수 있습니다.
-  2. **부모 파괴 시 자식 처리 규칙**: 지금은 암묵적으로 "자식은 고아로 남아 멈춤"입니다. M12 프리팹이 계층형 묶음을 스폰하고 `entity.destroy`가 생기면 이 규칙이 겉으로 드러납니다. Unity 문서 2.6의 "인스턴스 단위 파괴"는 프리팹 그룹만 다룹니다. 그와 별개로 **일반 계층에서 부모를 지우면 자식을 함께 지울지(Bevy 기본) 루트로 승격할지**를 M13 `entity.destroy` 설계 때 정해야 합니다. 결정성 측면에서는 둘 다 괜찮고, 에이전트에게 예측 가능한 쪽은 Bevy처럼 "하위 트리 전체 삭제 + 응답에 삭제된 엔티티 목록 반환"입니다.
+  2. **부모 파괴 시 자식 처리 규칙**: 지금은 암묵적으로 "자식은 고아로 남아 멈춤"입니다. M12 프리팹이 계층형 묶음을 스폰하고 `entity_despawn`가 생기면 이 규칙이 겉으로 드러납니다. Unity 문서 2.6의 "인스턴스 단위 파괴"는 프리팹 그룹만 다룹니다. 그와 별개로 **일반 계층에서 부모를 지우면 자식을 함께 지울지(Bevy 기본) 루트로 승격할지**를 M13 `entity_despawn` 설계 때 정해야 합니다. 결정성 측면에서는 둘 다 괜찮고, 에이전트에게 예측 가능한 쪽은 Bevy처럼 "하위 트리 전체 삭제 + 응답에 삭제된 엔티티 목록 반환"입니다.
 - 기본 쿼리 필터(비활성 엔티티)는 따라가지 않습니다. Unity 문서의 "템플릿은 월드 밖" 결론과 같은 이유이고, Bevy 문서 스스로 모든 쿼리에 비용이 붙는다고 적습니다.
 - 일반 관계(1급 관계, 다대다)는 필요가 보이지 않습니다. Plana는 `EntityRef`(Uuid 링크 + 캐시)로 임의 참조를 표현하고, 역방향 조회가 필요한 사례가 아직 없습니다. Transform의 부모 정보를 별도 컴포넌트로 분리하자는 제안(사용자 결정 대기)과 겹치는 부분은 여기서 다시 제안하지 않습니다.
 
@@ -202,9 +202,9 @@
 - `+watch` 변형(`world.get_components+watch` 등)은 "components added or changed in the last tick"과 "removed"를 계속 돌려줍니다. 변경 감지 위에 만든 스트리밍입니다.
 
 **판단 [추론]**
-- Plana는 이미 같은 범위를 갖췄거나 M13에 계획했습니다: `world.query`(+ `include_schemas`), `entity.spawn/patch`, M13의 `entity.destroy`·`component.add/remove`, `subsystem.inspect`의 시스템 일정(`Runtime::Inspect()["systems"]`). Plana는 짧은 리플렉션 이름("Transform")과 Uuid를 쓰므로 에이전트 입장에서 Bevy의 타입 경로 + 런타임 엔티티 ID보다 다루기 쉽습니다.
-- `+watch`는 Plana에 필요 없습니다. Plana 에이전트는 `sim.step`으로 시간을 직접 진행하고 같은 응답의 `observe`로 결과를 받으므로, 실시간으로 흐르는 월드를 구독할 이유가 없습니다. 결정적 재현이라는 점에서도 `sim.step observe`가 낫습니다.
-- `world.reparent_entities` 같은 계층 전용 명령도 따로 둘 필요가 없습니다. Plana에서 부모는 `Transform.ParentUuid` 필드라 `entity.patch` 하나로 됩니다. 단 2.7의 "부모 파괴 시 자식 규칙"은 `entity.destroy` 응답에 반영해야 합니다.
+- Plana는 이미 같은 범위를 갖췄거나 M13에 계획했습니다: `world_query`(+ `include_schemas`), `entity_spawn/patch`, M13의 `entity_despawn`·`component.add/remove`, `subsystem_inspect`의 시스템 일정(`Runtime::Inspect()["systems"]`). Plana는 짧은 리플렉션 이름("Transform")과 Uuid를 쓰므로 에이전트 입장에서 Bevy의 타입 경로 + 런타임 엔티티 ID보다 다루기 쉽습니다.
+- `+watch`는 Plana에 필요 없습니다. Plana 에이전트는 `sim_step`으로 시간을 직접 진행하고 같은 응답의 `observe`로 결과를 받으므로, 실시간으로 흐르는 월드를 구독할 이유가 없습니다. 결정적 재현이라는 점에서도 `sim_step observe`가 낫습니다.
+- `world.reparent_entities` 같은 계층 전용 명령도 따로 둘 필요가 없습니다. Plana에서 부모는 `Transform.ParentUuid` 필드라 `entity_patch` 하나로 됩니다. 단 2.7의 "부모 파괴 시 자식 규칙"은 `entity_despawn` 응답에 반영해야 합니다.
 
 ---
 
@@ -222,7 +222,7 @@
 | 의존 에셋 대기 후 스폰(`queue_spawn_scene`) | 엔티티 생성 시점이 로드 타이밍에 흔들림(2.8) |
 | 렌더 그래프 → 스케줄 | wgpu가 배리어를 맡기에 가능했던 결정. Plana RenderGraph는 배리어 생성이 핵심(2.10) |
 | 엔진 전체 플러그인화 | 빌드 시점 모듈 DAG가 같은 문제를 더 일찍 막음(2.11) |
-| BRP `+watch` | `sim.step observe`가 결정적이고 충분(2.12) |
+| BRP `+watch` | `sim_step observe`가 결정적이고 충분(2.12) |
 
 ---
 
@@ -233,7 +233,7 @@ ROADMAP과 대조했습니다. 사용자 결정으로 3·4번을 ROADMAP M12 세
 | # | 항목 | ROADMAP 상태 | 제안 시점 |
 | --- | --- | --- | --- |
 | 1 | `SyncTransforms` 증분화에서 dirty를 **조상 방향으로 올려** 바뀌지 않은 하위 트리를 통째로 건너뜀. 벤치마크에 정적/동적 두 경우 | M19 항목 3(부모 목록 + dirty)에 포함되는 구현 세부. 형식 변경 없음 | M12 ECS 벤치마크에 경우 추가, 구현은 M19 |
-| 2 | 일반 계층에서 **부모 파괴 시 자식 규칙** 확정(권장: 하위 트리 삭제 + 삭제 목록 반환). 지금은 자식이 고아로 남아 멈춤 | 없음(프리팹 인스턴스 단위 파괴는 Unity 문서 제안 5번) | M13 `entity.destroy` 설계 때 |
+| 2 | 일반 계층에서 **부모 파괴 시 자식 규칙** 확정(권장: 하위 트리 삭제 + 삭제 목록 반환). 지금은 자식이 고아로 남아 멈춤 | 없음(프리팹 인스턴스 단위 파괴는 Unity 문서 제안 5번) | M13 `entity_despawn` 설계 때 |
 | 3 | 프리팹 **해석 결과 캐시**(평탄화·기본값·에셋 키 해석 1회, 스폰 때는 오버라이드 패치만) | 프리팹은 M12, 대량 스폰 무히치는 M19 완료 조건. 캐시 세부는 없음 | M12 프리팹 구현 때(M19 목표를 위해) |
 | 4 | 프리팹 **인스턴스 준비 완료 콜백**: 동기 스폰 끝에 루트 단위로 한 번, 생성 순서대로 | 없음 | M12 프리팹 구현 때 |
 | 5 | `component.add`가 기존 컴포넌트를 **교체할 때의 반영 규칙**: 외부 상태가 교체를 감지하는지 서브시스템별 점검(물리는 해시 비교로 이미 감지)과 "교체 시 재생성" 규칙 | 없음(`EmplaceOrReplace`는 교체 시 훅 없음) | M13 에이전트 편집 명령 확장 때 |

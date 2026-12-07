@@ -168,7 +168,7 @@ TEST_CASE(
 
     CHECK_FALSE(
         Dispatcher
-            .InvokeMethod("render.capture", {{"visualization_mode", "ShaderComplexity"}}, Result, ErrorCode, Error)
+            .InvokeMethod("render_capture", {{"visualization_mode", "ShaderComplexity"}}, Result, ErrorCode, Error)
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
     CHECK(Engine.GetEngineTuning().GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Lit);

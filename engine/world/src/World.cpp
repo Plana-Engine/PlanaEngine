@@ -573,7 +573,7 @@ bool World::ValidateEntityComponentsJson(
         }
         if (Pool->HasWriteOwner()) {
             OutError = std::format(
-                "{} is engine state only its module changes; send that module a request instead (world.send_request)",
+                "{} is engine state only its module changes; send that module a request instead (world_send_request)",
                 ComponentName
             );
             return false;

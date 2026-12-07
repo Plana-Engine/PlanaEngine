@@ -28,5 +28,5 @@
 
 - 이동·카메라·애니메이션은 엔진 기능입니다: `CharacterController`, `ThirdPersonCamera`, `Animator`(`content/config/animation_graph.json`).
 - 캐릭터는 표준 마네킹 `content/models/ual_mannequin`(Quaternius Universal Animation Library, CC0)이고, 표준 애니메이션 뼈대 `mpfb2_human`의 클립을 휴머노이드 리타깃으로 재생합니다(ARCHITECTURE "표준 휴머노이드").
-- 게임 모듈(`ThirdPersonSampleModule`)은 목표 판정과 에이전트용 상태(`subsystem.inspect game`)만 담당합니다. 목표는 트리거 콜라이더에 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다. 판정은 물리 단계가 보고한 트리거 진입 이벤트만 읽습니다.
+- 게임 모듈(`ThirdPersonSampleModule`)은 목표 판정과 에이전트용 상태(`subsystem_inspect game`)만 담당합니다. 목표는 트리거 콜라이더에 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다. 판정은 물리 단계가 보고한 트리거 진입 이벤트만 읽습니다.
 - 씬은 `scripts/generate_third_person_sample_scene.py`로 다시 만듭니다. 씬 파일을 직접 고치지 말고 스크립트를 고친 뒤 실행하세요.

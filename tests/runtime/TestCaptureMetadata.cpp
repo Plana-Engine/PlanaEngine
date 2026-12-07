@@ -23,7 +23,7 @@
 #include "plana/world/World.h"
 
 // Capture metadata (ARCHITECTURE 3.6): every capture PNG carries the info an agent needs to put the same view back
-// (capture.read / capture.restore).
+// (capture_read / capture_restore).
 
 namespace {
 
@@ -157,7 +157,7 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runt
     std::filesystem::remove(Path, Ec);
 }
 
-TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[runtime][agent][capture]") {
+TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[runtime][agent][capture]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         CaptureSceneFixture Fixture("plana_capture_restore");
@@ -168,7 +168,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         Fixture.CameraTransform().Position = core::WorldPosition64{3.0, 2.0, 1.0};
         (void)Invoke(
             Dispatcher,
-            "tuning.patch",
+            "tuning_patch",
             {{"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
         );
         (void)Fixture.Engine.StepFrames(3);
@@ -200,11 +200,11 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
         (void)Invoke(
             Dispatcher,
-            "tuning.patch",
+            "tuning_patch",
             {{"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
-        const nlohmann::json Restored = Invoke(Dispatcher, "capture.restore", {{"path", "captures/restore_test.png"}});
+        const nlohmann::json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "captures/restore_test.png"}});
         CHECK(Restored["scene_loaded"] == true);
         CHECK(Restored["camera_restored"] == true);
         CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
@@ -219,7 +219,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         const world::EngineTuningParams& Tuning = Fixture.Engine.GetEngineTuning().GetEngineParams();
         CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
         CHECK(Tuning.VisualizationMode == world::TuningVisualizationMode::WorldNormal);
-        // A restored view is live state: scene.save must not pick it up.
+        // A restored view is live state: scene_save must not pick it up.
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         // A PNG without metadata is refused with a clear error.
@@ -229,7 +229,7 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         std::string Error;
         CHECK_FALSE(
             Dispatcher
-                .InvokeMethod("capture.restore", {{"path", "captures/restore_test.png"}}, Result, ErrorCode, Error)
+                .InvokeMethod("capture_restore", {{"path", "captures/restore_test.png"}}, Result, ErrorCode, Error)
         );
         CHECK(Error.find("plana_capture") != std::string::npos);
     }

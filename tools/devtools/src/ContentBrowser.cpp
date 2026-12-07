@@ -128,7 +128,7 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const world::PrefabPath& Prefab, 
     const nlohmann::json Response = Dispatcher->ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.spawn"},
+        {"method", "prefab_spawn"},
         {"params", {{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}}},
     });
     if (const nlohmann::json* const Error = core::JsonFind(Response, "error"); Error != nullptr) {

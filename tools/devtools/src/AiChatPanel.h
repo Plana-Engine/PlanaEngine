@@ -43,7 +43,7 @@ struct AiChatContextInfo {
 // another agent); otherwise on the first message or the Connect button. An agent that is missing or fails shows its
 // setup hint in the window and the game keeps running. The agent and conversation id are kept in the state directory
 // so the next DevTools run continues it until "New Chat" or another agent is picked. It also carries out
-// `engine.rebuild_restart`: once the AI's reply ends it starts scripts/rebuild_and_restart.* and quits; the restarted
+// `engine_rebuild_restart`: once the AI's reply ends it starts scripts/rebuild_and_restart.* and quits; the restarted
 // engine tells the AI the build result. Every AI reply is recorded (world edits through the chat's agent server, and
 // the repository files it changed) so the Undo button can take the last reply back.
 class AiChatPanel {

@@ -1,4 +1,4 @@
-// Agent replay.save / replay.play / replay.status / replay.stop (ARCHITECTURE 3.6, Input Replay).
+// Agent replay_save / replay_play / replay_inspect / replay_stop (ARCHITECTURE 3.6, Input Replay).
 
 #include <chrono>
 #include <ctime>
@@ -67,7 +67,7 @@ bool AgentDispatcher::HandleReplay(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    if (Action == "status") {
+    if (Action == "inspect") {
         OutResult = TargetRuntime.InspectReplay();
         return true;
     }

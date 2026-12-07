@@ -47,7 +47,7 @@ struct AgentUndoResult {
 // Records the world changes agent commands make, grouped into turns, so the DevTools AI chat can undo one AI reply
 // (AgentDispatcher::SetUndoJournal). Only changes the person would call edits are recorded: entity spawn / patch /
 // destroy (the fields the command named), live tuning patches and material overrides. Simulation progress
-// (sim.step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
+// (sim_step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
 // unsaved scene change set (Runtime::GetSceneEdits) as it was when the turn began. Owner-thread only.
 class AgentUndoJournal {
 public:
@@ -80,7 +80,7 @@ public:
     void AfterEntitySpawned(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeTuningPatch(const runtime::Runtime& SourceRuntime, std::string_view Domain);
     void BeforeMaterialChange(const runtime::Runtime& SourceRuntime);
-    // scene.load / scene.reload / scene.clear: the entities recorded so far are gone.
+    // scene_load / scene_reload / scene_clear: the entities recorded so far are gone.
     void NoteSceneReplaced();
 
     // Recorded turns that changed something, oldest first.

@@ -18,7 +18,7 @@ class Runtime;
 namespace plana::devtools {
 
 // The "Content Browser" DevTools window: the prefabs of the engine and the game as tiles. A tile dragged onto the
-// 3D viewport spawns that prefab where the view ray hits the world, through the agent's prefab.spawn (DevTools only
+// 3D viewport spawns that prefab where the view ray hits the world, through the agent's prefab_spawn (DevTools only
 // views and picks; agents edit, AGENTS.md rule `devtools-view-agents-edit`).
 class ContentBrowserPanel {
 public:

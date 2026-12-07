@@ -144,7 +144,7 @@ TEST_CASE(
             INFO("purple (Hair) pixel share " << Purple);
             CHECK(Purple > 0.01);
 
-            // A live material.patch reaches the next frame: the framed heroine's Hair materials turn Cloth
+            // A live material_patch reaches the next frame: the framed heroine's Hair materials turn Cloth
             // (green), so the purple share collapses; resetting brings it back.
             std::vector<std::string> HairPaths;
             for (i32 Slot = 0; Slot < 64; ++Slot) {
@@ -230,7 +230,7 @@ TEST_CASE(
     }
     CHECK(FoundFaceFrame);
 
-    // 3. Zero-restart tuning.patch through the registry: outline + rim + see-through off.
+    // 3. Zero-restart tuning_patch through the registry: outline + rim + see-through off.
     nlohmann::json PatchResult;
     std::string PatchError;
     const nlohmann::json ToonPatch{
@@ -353,7 +353,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "material.get / material.patch / material.reset override cooked looks live",
+    "material_inspect / material_patch / material_reset override cooked looks live",
     "[render][runtime][toon][material]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;

@@ -72,7 +72,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     };
 
     // Before playing: the player stands at the start and has not finished.
-    const nlohmann::json Start = Call("subsystem.inspect", {{"subsystem", "game"}});
+    const nlohmann::json Start = Call("subsystem_inspect", {{"subsystem", "game"}});
     REQUIRE(Start.contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
     const nlohmann::json& StartState = Start["result"]["state"];
@@ -85,12 +85,12 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     CHECK(StartState["goals"][0] == "CourseGoal");
 
     // Settle on the ground, then walk forward (+Z) while jumping up four 0.6 m risers.
-    const nlohmann::json Settle = Call("sim.step", {{"frames", 30}});
+    const nlohmann::json Settle = Call("sim_step", {{"frames", 30}});
     REQUIRE(Settle.contains("result"));
 
     constexpr plana::i32 HopTicks = 900;  // 15 s at the 1.6 m/s walk
     const nlohmann::json Hop = Call(
-        "sim.step",
+        "sim_step",
         {
             {"frames", HopTicks},
             {"inputs", BuildForwardHopInputs(HopTicks)},
@@ -191,7 +191,7 @@ TEST_CASE(
         const nlohmann::json Result = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "sim.step"},
+            {"method", "sim_step"},
             {"params",
              {{"frames", Frames},
               {"inputs",

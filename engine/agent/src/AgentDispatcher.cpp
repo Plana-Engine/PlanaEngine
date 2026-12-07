@@ -61,20 +61,7 @@ nlohmann::json MakeSuccessResponse(const nlohmann::json& Id, nlohmann::json Resu
     };
 }
 
-// MCP tool names are the RPC method with its first '.' written as '_' ("entity_spawn" -> "entity.spawn",
-// "sim_set_speed" -> "sim.set_speed"); a name that already has a '.' is an RPC method.
-std::string NormalizeMethodName(std::string_view Name) {
-    std::string Canonical(Name);
-    if (Canonical.find('.') == std::string::npos) {
-        const usize Underscore = Canonical.find('_');
-        if (Underscore != std::string::npos) {
-            Canonical[Underscore] = '.';
-        }
-    }
-    return Canonical;
-}
-
-// Tells the undo journal what an entity.patch is about to change (after validation, before any mutation).
+// Tells the undo journal what an entity_patch is about to change (after validation, before any mutation).
 void RecordPatchForUndo(
     AgentUndoJournal& Journal,
     const world::World& SourceWorld,
@@ -423,8 +410,8 @@ std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_vi
     return Physical;
 }
 
-// render.capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
-// back when the capture is done (also on failure), so the capture is live-only like the rest of render.capture.
+// render_capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
+// back when the capture is done (also on failure), so the capture is live-only like the rest of render_capture.
 class ScopedVisualizationMode final {
 public:
     explicit ScopedVisualizationMode(world::EngineTuningStore& InTuning)
@@ -561,128 +548,135 @@ bool AgentDispatcher::InvokeMethod(
     i32& OutErrorCode,
     std::string& OutErrorMessage
 ) {
-    const std::string Canonical = NormalizeMethodName(Method);
     OutErrorCode = RpcInvalidParams;
     // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
     if (!Params.is_object()) {
-        OutErrorMessage = std::format("{} params must be a JSON object", Canonical);
+        OutErrorMessage = std::format("{} params must be a JSON object", Method);
         return false;
     }
-    const AgentToolSpecification* Tool = FindTool(Canonical);
+    const AgentToolSpecification* Tool = FindTool(Method);
     if (Tool == nullptr) {
         OutErrorCode = RpcMethodNotFound;
-        OutErrorMessage = std::format("Unknown RPC method '{}'", Method);
+        OutErrorMessage = std::format("Unknown tool '{}'", Method);
+        if (Method.find('.') != std::string_view::npos) {
+            OutErrorMessage += "; tool names use '_', never '.' (tools/list has them all)";
+        }
         return false;
     }
     if (!CheckJsonAgainstSchema(Params, Tool->InputSchema, "params", OutErrorMessage)) {
-        OutErrorMessage = std::format("{}: {}", Canonical, OutErrorMessage);
+        OutErrorMessage = std::format("{}: {}", Method, OutErrorMessage);
         return false;
     }
 
-    if (Canonical == "world.query") {
+    if (Method == "world_query") {
         return HandleWorldQuery(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "subsystem.inspect") {
+    if (Method == "subsystem_inspect") {
         return HandleSubsystemInspect(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "entity.spawn") {
+    if (Method == "entity_inspect") {
+        return HandleEntityInspect(Params, OutResult, OutErrorMessage);
+    }
+    if (Method == "entity_spawn") {
         return HandleEntitySpawn(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "prefab.spawn") {
+    if (Method == "entity_despawn") {
+        return HandleEntityDespawn(Params, OutResult, OutErrorMessage);
+    }
+    if (Method == "prefab_spawn") {
         return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "entity.patch") {
+    if (Method == "entity_patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "sim.step") {
+    if (Method == "sim_step") {
         return HandleSimStep(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "world.send_request") {
+    if (Method == "world_send_request") {
         return HandleWorldSendRequest(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "sim.set_speed") {
+    if (Method == "sim_set_speed") {
         return HandleSimSetSpeed(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "log.read") {
+    if (Method == "log_read") {
         return HandleLogRead(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "log.set_level") {
+    if (Method == "log_set_level") {
         return HandleLogSetLevel(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "render.capture") {
+    if (Method == "render_capture") {
         const bool Ok = HandleRenderCapture(Params, OutResult, OutErrorMessage);
         if (!Ok) {
             OutErrorCode = RpcExecutionError;
         }
         return Ok;
     }
-    if (Canonical == "capture.read") {
+    if (Method == "capture_read") {
         return HandleCaptureRead(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "capture.restore") {
+    if (Method == "capture_restore") {
         const bool Ok = HandleCaptureRestore(Params, OutResult, OutErrorMessage);
         if (Ok && UndoJournal != nullptr && OutResult.value("scene_loaded", false)) {
             UndoJournal->NoteSceneReplaced();
         }
         return Ok;
     }
-    if (Canonical == "perf.snapshot") {
+    if (Method == "perf_inspect") {
         return HandlePerformanceSnapshot(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "scene.load" || Canonical == "scene.reload" || Canonical == "scene.clear") {
-        const bool Ok = (Canonical == "scene.load") ? HandleSceneLoad(Params, OutResult, OutErrorMessage)
-            : (Canonical == "scene.reload")         ? HandleSceneReload(Params, OutResult, OutErrorMessage)
-                                                    : HandleSceneClear(Params, OutResult, OutErrorMessage);
+    if (Method == "scene_load" || Method == "scene_reload" || Method == "scene_clear") {
+        const bool Ok = (Method == "scene_load") ? HandleSceneLoad(Params, OutResult, OutErrorMessage)
+            : (Method == "scene_reload")         ? HandleSceneReload(Params, OutResult, OutErrorMessage)
+                                                 : HandleSceneClear(Params, OutResult, OutErrorMessage);
         if (Ok && UndoJournal != nullptr) {
             UndoJournal->NoteSceneReplaced();
         }
         return Ok;
     }
-    if (Canonical == "scene.save") {
+    if (Method == "scene_save") {
         return HandleSceneSave(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "replay.save" || Canonical == "replay.play" || Canonical == "replay.status" ||
-        Canonical == "replay.stop") {
-        const bool Ok = HandleReplay(std::string_view{Canonical}.substr(7), Params, OutResult, OutErrorMessage);
-        if (Ok && Canonical == "replay.play" && UndoJournal != nullptr) {
+    if (Method == "replay_save" || Method == "replay_play" || Method == "replay_inspect" || Method == "replay_stop") {
+        const bool Ok = HandleReplay(Method.substr(7), Params, OutResult, OutErrorMessage);
+        if (Ok && Method == "replay_play" && UndoJournal != nullptr) {
             UndoJournal->NoteSceneReplaced();
         }
         return Ok;
     }
-    if (Canonical == "tuning.get") {
+    if (Method == "tuning_inspect") {
         return HandleTuningGet(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "tuning.patch") {
+    if (Method == "tuning_patch") {
         return HandleTuningPatch(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "debug.draw") {
+    if (Method == "debug_draw") {
         return HandleDebugDraw(Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "material.get" || Canonical == "material.patch" || Canonical == "material.reset") {
-        return HandleMaterial(std::string_view{Canonical}.substr(9), Params, OutResult, OutErrorMessage);
+    if (Method == "material_inspect" || Method == "material_patch" || Method == "material_reset") {
+        return HandleMaterial(Method.substr(9), Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "timeline.play" || Canonical == "timeline.pause" || Canonical == "timeline.seek" ||
-        Canonical == "timeline.inspect") {
-        return HandleTimeline(std::string_view{Canonical}.substr(9), Params, OutResult, OutErrorMessage);
+    if (Method == "timeline_play" || Method == "timeline_pause" || Method == "timeline_seek" ||
+        Method == "timeline_inspect") {
+        return HandleTimeline(Method.substr(9), Params, OutResult, OutErrorMessage);
     }
-    if (Canonical == "engine.quit") {
+    if (Method == "engine_quit") {
         QuitRequested = true;
         TargetRuntime.GetPlatform().RequestQuit();
-        PLANA_LOG_INFO(Agent, "Received engine.quit request");
+        PLANA_LOG_INFO(Agent, "Received engine_quit request");
         OutResult = nlohmann::json{{"quitting", true}};
         return true;
     }
 
-    if (Canonical == "engine.rebuild_restart") {
+    if (Method == "engine_rebuild_restart") {
         if (!TargetRuntime.IsRebuildRestartAvailable()) {
             OutErrorCode = RpcExecutionError;
             OutErrorMessage =
-                "engine.rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
+                "engine_rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
                 "and restart the engine";
             return false;
         }
         TargetRuntime.RequestRebuildRestart();
-        PLANA_LOG_INFO(Agent, "Received engine.rebuild_restart request");
+        PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request");
         OutResult = nlohmann::json{
             {"restart_scheduled", true},
             {"next",
@@ -693,7 +687,7 @@ bool AgentDispatcher::InvokeMethod(
     }
 
     OutErrorCode = RpcMethodNotFound;
-    OutErrorMessage = std::format("Unknown RPC method '{}'", Method);
+    OutErrorMessage = std::format("Unknown tool '{}'", Method);
     return false;
 }
 
@@ -846,46 +840,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         }
     }
 
-    const bool HasEntityTarget = (Params.contains("uuid") && !Params["uuid"].is_null()) ||
-        (Params.contains("name") && !Params["name"].is_null());
-
-    if (HasEntityTarget) {
-        world::World& WorldRef = TargetRuntime.GetWorld();
-        world::EntityId TargetEntity{};
-        if (!ResolveTargetEntity(WorldRef, Params, TargetEntity, OutError)) {
-            return false;
-        }
-        if (Target == "all" || Target == "runtime") {
-            const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(TargetEntity);
-            OutResult = nlohmann::json{
-                {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
-                {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
-                {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
-                {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity)},
-                {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity)},
-            };
-            return true;
-        }
-        if (Target == "world") {
-            OutResult = WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable);
-            return true;
-        }
-        if (Target == "physics" || Target == "physics_world") {
-            OutResult = TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity);
-            return true;
-        }
-        if (Target == "anim" || Target == "animation") {
-            OutResult = TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity);
-            return true;
-        }
-        OutError = std::format(
-            "subsystem '{}' does not support per-entity inspection (use 'all', 'world', 'physics', or 'anim')",
-            Target
-        );
-        return false;
-    }
-
-    if (Target == "all" || Target == "runtime") {
+    if (Target == "all") {
         OutResult = TargetRuntime.Inspect();
         OutResult["agent_dispatcher"] = Inspect();
         return true;
@@ -894,7 +849,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetWorld().Inspect();
         return true;
     }
-    if (Target == "render" || Target == "renderer") {
+    if (Target == "render") {
         if (TargetRuntime.GetRenderer() == nullptr) {
             OutResult = {{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
         } else {
@@ -914,7 +869,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetPlatform().Inspect();
         return true;
     }
-    if (Target == "jobs" || Target == "job_system") {
+    if (Target == "jobs") {
         OutResult = TargetRuntime.GetJobSystem().Inspect();
         return true;
     }
@@ -922,7 +877,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetVfs().Inspect();
         return true;
     }
-    if (Target == "watcher" || Target == "file_watcher") {
+    if (Target == "watcher") {
         OutResult = TargetRuntime.GetFileWatcher().Inspect();
         return true;
     }
@@ -930,15 +885,15 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.GetEngineTuning().Inspect();
         return true;
     }
-    if (Target == "asset" || Target == "assets" || Target == "asset_manager") {
+    if (Target == "asset") {
         OutResult = TargetRuntime.GetAssetManager().Inspect();
         return true;
     }
-    if (Target == "physics" || Target == "physics_world") {
+    if (Target == "physics") {
         OutResult = TargetRuntime.GetPhysics().Inspect();
         return true;
     }
-    if (Target == "anim" || Target == "animation") {
+    if (Target == "anim") {
         OutResult = TargetRuntime.GetAnimation().Inspect();
         return true;
     }
@@ -946,11 +901,11 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult = TargetRuntime.InspectAudio();
         return true;
     }
-    if (Target == "input" || Target == "input_actions") {
+    if (Target == "input") {
         OutResult = TargetRuntime.GetInputActions().Inspect();
         return true;
     }
-    if (Target == "game" || Target == "game_module") {
+    if (Target == "game") {
         OutResult = TargetRuntime.InspectGameModule();
         return true;
     }
@@ -965,6 +920,27 @@ bool AgentDispatcher::HandleSubsystemInspect(
 
     OutError = std::format("unknown subsystem '{}'", Target);
     return false;
+}
+
+bool AgentDispatcher::HandleEntityInspect(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    world::EntityId TargetEntity{};
+    if (!ResolveTargetEntity(WorldRef, Params, TargetEntity, OutError)) {
+        return false;
+    }
+    const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(TargetEntity);
+    OutResult = nlohmann::json{
+        {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
+        {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
+        {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
+        {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity)},
+        {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity)},
+    };
+    return true;
 }
 
 bool AgentDispatcher::HandleEntitySpawn(
@@ -991,10 +967,10 @@ bool AgentDispatcher::HandleEntitySpawn(
         return false;
     }
 
-    // spawn only creates: changing an existing entity is entity.patch, which records just the changed fields.
+    // spawn only creates: changing an existing entity is entity_patch, which records just the changed fields.
     if (ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid()) {
         OutError = std::format(
-            "an entity with uuid {} already exists; use entity.patch to change it",
+            "an entity with uuid {} already exists; use entity_patch to change it",
             ExplicitUuid.ToString()
         );
         return false;
@@ -1035,7 +1011,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     const world::EntityId Created = WorldRef.SpawnWithUuid(Name, SpawnUuid);
     if (!Created.IsValid()) {
         OutError =
-            std::format("an entity with uuid {} already exists; use entity.patch to change it", SpawnUuid.ToString());
+            std::format("an entity with uuid {} already exists; use entity_patch to change it", SpawnUuid.ToString());
         return false;
     }
 
@@ -1073,7 +1049,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     return true;
 }
 
-bool AgentDispatcher::HandleEntityPatch(
+bool AgentDispatcher::HandleEntityDespawn(
     const nlohmann::json& Params,
     nlohmann::json& OutResult,
     std::string& OutError
@@ -1083,29 +1059,33 @@ bool AgentDispatcher::HandleEntityPatch(
     if (!ResolveTargetEntity(WorldRef, Params, Target, OutError)) {
         return false;
     }
-
-    bool ShouldDestroy = false;
-    if (!ReadOptionalBool(Params, "destroy", false, ShouldDestroy, OutError)) {
-        return false;
-    }
-    if (ShouldDestroy) {
-        const std::string DeletedUuid = WorldRef.GetUuid(Target).ToString();
-        // Children go with their parent (World::Despawn), so each one is journaled and saved as destroyed too.
-        nlohmann::json DestroyedUuids = nlohmann::json::array();
-        for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
-            if (UndoJournal != nullptr) {
-                UndoJournal->BeforeEntityDestroyed(WorldRef, Member);
-            }
-            TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
-            DestroyedUuids.push_back(WorldRef.GetUuid(Member).ToString());
+    const std::string DespawnedUuid = WorldRef.GetUuid(Target).ToString();
+    // Children go with their parent (World::Despawn), so each one is journaled and saved as despawned too.
+    nlohmann::json DespawnedUuids = nlohmann::json::array();
+    for (const world::EntityId Member : WorldRef.CollectWithDescendants(Target)) {
+        if (UndoJournal != nullptr) {
+            UndoJournal->BeforeEntityDestroyed(WorldRef, Member);
         }
-        (void)WorldRef.Despawn(Target);
-        OutResult = nlohmann::json{
-            {"destroyed", true},
-            {"uuid", DeletedUuid},
-            {"destroyed_uuids", std::move(DestroyedUuids)},
-        };
-        return true;
+        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
+        DespawnedUuids.push_back(WorldRef.GetUuid(Member).ToString());
+    }
+    (void)WorldRef.Despawn(Target);
+    OutResult = nlohmann::json{
+        {"uuid", DespawnedUuid},
+        {"despawned_uuids", std::move(DespawnedUuids)},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandleEntityPatch(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    world::EntityId Target{};
+    if (!ResolveTargetEntity(WorldRef, Params, Target, OutError)) {
+        return false;
     }
 
     // Phase 1: Validate all patch fields BEFORE mutating Target (transactional patch).
@@ -1187,7 +1167,7 @@ bool AgentDispatcher::HandleEntityPatch(
         NameEntry.Tag = std::move(NewTag);
     }
 
-    // Each applied change is recorded right away (values as set, before any tick) for scene.save.
+    // Each applied change is recorded right away (values as set, before any tick) for scene_save.
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     const core::Uuid TargetUuid = WorldRef.GetUuid(Target);
     if (HasSetName || HasSetTag) {
@@ -1464,7 +1444,7 @@ bool AgentDispatcher::ValidateObserveSpecification(const nlohmann::json& Specifi
             }
         } else if (Key == "capture") {
             if (!Value.is_object() && !Value.is_boolean()) {
-                OutError = "'observe.capture' must be a boolean or a render.capture params object";
+                OutError = "'observe.capture' must be a boolean or a render_capture params object";
                 return false;
             }
         } else {
@@ -1481,11 +1461,10 @@ nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Specifica
     if (Specification.contains("entities")) {
         nlohmann::json Entities = nlohmann::json::array();
         for (const nlohmann::json& Item : Specification["entities"]) {
-            nlohmann::json Query = Item.is_string() ? nlohmann::json{{"name", Item}} : Item;
-            Query["subsystem"] = Query.value("subsystem", std::string{"all"});
+            const nlohmann::json Query = Item.is_string() ? nlohmann::json{{"name", Item}} : Item;
             nlohmann::json Result;
             std::string Error;
-            if (HandleSubsystemInspect(Query, Result, Error)) {
+            if (HandleEntityInspect(Query, Result, Error)) {
                 Entities.push_back(std::move(Result));
             } else {
                 Entities.push_back({{"query", Item}, {"error", Error}});
@@ -1576,7 +1555,7 @@ bool AgentDispatcher::HandleRenderCapture(
         Captured.Pixels[CenterOffset + 3],
     });
 
-    // Reproduction info (scene, camera, tick, Tuning, build) inside the PNG for capture.read / capture.restore.
+    // Reproduction info (scene, camera, tick, Tuning, build) inside the PNG for capture_read / capture_restore.
     const std::string CaptureMetadataText = core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata());
 
     std::string ResolvedOutputPath;
@@ -1909,7 +1888,7 @@ bool AgentDispatcher::HandleTimeline(
     if (Action == "seek") {
         f64 Sec = 0.0;
         if (!Params.contains("time_sec")) {
-            OutError = "timeline.seek requires 'time_sec'";
+            OutError = "timeline_seek requires 'time_sec'";
             return false;
         }
         if (!ReadOptionalF64(Params, "time_sec", 0.0, Sec, OutError)) {
@@ -2007,7 +1986,7 @@ bool AgentDispatcher::HandleMaterial(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    if (Action == "get") {
+    if (Action == "inspect") {
         std::string Target;
         if (!ReadOptionalString(Params, "target", {}, Target, OutError)) {
             return false;
@@ -2026,11 +2005,11 @@ bool AgentDispatcher::HandleMaterial(
         return true;
     }
     if (Path.empty()) {
-        OutError = "material.patch needs path (<model>/mat_<n>, from material.get)";
+        OutError = "material_patch needs path (<model>/mat_<n>, from material_inspect)";
         return false;
     }
     if (!Params.contains("fields")) {
-        OutError = "material.patch needs fields (an object of .cook.json material keys)";
+        OutError = "material_patch needs fields (an object of .cook.json material keys)";
         return false;
     }
     return TargetRuntime.PatchMaterial(Path, Params["fields"], OutResult, OutError);
@@ -2184,7 +2163,7 @@ bool AgentDispatcher::HandleLogSetLevel(
     }
     core::LogLevel Level = core::LogLevel::Info;
     if (!core::TryParseLogLevel(LevelName, Level)) {
-        OutError = std::format("log.set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName);
+        OutError = std::format("log_set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName);
         return false;
     }
     if (OnlyCategory.has_value()) {
@@ -2203,7 +2182,7 @@ bool AgentDispatcher::HandleSimSetSpeed(
 ) {
     if (!Params.contains("speed")) {
         OutError = std::format(
-            "sim.set_speed needs speed ({} to {}; 1 = normal, 0.25 = quarter speed, 2 = double)",
+            "sim_set_speed needs speed ({} to {}; 1 = normal, 0.25 = quarter speed, 2 = double)",
             runtime::Runtime::MinPlaySpeed,
             runtime::Runtime::MaxPlaySpeed
         );
@@ -2306,7 +2285,7 @@ bool AgentDispatcher::HandleDebugDraw(const nlohmann::json& Params, nlohmann::js
         }
         Debug.AddWorldAxes(Origin, Length, DepthTest, Duration);
     } else {
-        OutError = std::format("unknown debug.draw kind '{}'", Kind);
+        OutError = std::format("unknown debug_draw kind '{}'", Kind);
         return false;
     }
 
@@ -2361,8 +2340,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     }
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "world_query",
-            .RpcMethod = "world.query",
+            .Name = "world_query",
             .Kind = AgentToolKind::Query,
             .Description = "Query alive ECS entities, component values, and registered component schemas",
             .InputSchema = {
@@ -2386,25 +2364,35 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "subsystem_inspect",
-            .RpcMethod = "subsystem.inspect",
+            .Name = "subsystem_inspect",
             .Kind = AgentToolKind::Query,
             .Description =
-                "Inspect live engine subsystem state as structured JSON, or inspect per-entity runtime state "
-                "(AnimationGraph/2D BlendSpace/IK/Retarget/Morphs, Jolt Physics/Ragdoll) by specifying uuid or a "
-                "unique "
-                "name. 'game' returns the game module's rule state (IGameModule::Inspect)",
+                "Inspect live engine subsystem state as structured JSON ('all' = every subsystem). 'game' returns "
+                "the game module's rule state (IGameModule::Inspect). One entity's state is entity_inspect",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
                      {"subsystem",
                       {{"type", "string"},
-                       {"enum", {"all",  "runtime",   "world",  "render",     "rhi",    "platform",      "jobs",
-                                 "vfs",  "watcher",   "tuning", "asset",      "assets", "asset_manager", "physics",
-                                 "anim", "animation", "input",  "camera_rig", "game",   "agent",         "audio"}}}},
-                     {"name", {{"type", "string"}}},
-                     {"uuid", {{"type", "string"}}},
+                       {"enum",
+                        {"all",
+                         "world",
+                         "render",
+                         "rhi",
+                         "platform",
+                         "jobs",
+                         "vfs",
+                         "watcher",
+                         "tuning",
+                         "asset",
+                         "physics",
+                         "anim",
+                         "input",
+                         "camera_rig",
+                         "game",
+                         "agent",
+                         "audio"}}}},
                  }},
             },
         }
@@ -2412,8 +2400,25 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "entity_spawn",
-            .RpcMethod = "entity.spawn",
+            .Name = "entity_inspect",
+            .Kind = AgentToolKind::Query,
+            .Description = "Inspect one entity by uuid or unique name: its components (world) and its live engine "
+                           "state (physics: Jolt body/character/ragdoll; anim: graph, blend space, IK, retarget, "
+                           "morphs)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Name = "entity_spawn",
             .Kind = AgentToolKind::Edit,
             .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
                            "right-handed, +Y up, meters; every entity (cameras too) faces local +Z, right is local "
@@ -2434,8 +2439,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "prefab_spawn",
-            .RpcMethod = "prefab.spawn",
+            .Name = "prefab_spawn",
             .Kind = AgentToolKind::Edit,
             .Description = "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
                            "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
@@ -2458,12 +2462,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "entity_patch",
-            .RpcMethod = "entity.patch",
+            .Name = "entity_patch",
             .Kind = AgentToolKind::Edit,
-            .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
-                           "patch). destroy also removes its children (entities whose ChildOf chain leads to it) "
-                           "and returns every removed uuid in destroyed_uuids. Axes: right-handed, +Y up, meters; "
+            .Description = "Modify an existing entity by uuid or unique name (partial field patch). Removing "
+                           "an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
                            "every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",
             .InputSchema = {
@@ -2472,7 +2474,6 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                  {
                      {"uuid", {{"type", "string"}}},
                      {"name", {{"type", "string"}}},
-                     {"destroy", {{"type", "boolean"}}},
                      {"set_name", {{"type", "string"}}},
                      {"set_tag", {{"type", "string"}}},
                      {"components", ComponentsMapSchema},
@@ -2485,8 +2486,24 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "sim_step",
-            .RpcMethod = "sim.step",
+            .Name = "entity_despawn",
+            .Kind = AgentToolKind::Edit,
+            .Description = "Despawn an entity by uuid or unique name, with its children (entities whose ChildOf "
+                           "chain leads to it); returns every removed uuid in despawned_uuids",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Name = "sim_step",
             .Kind = AgentToolKind::Control,
             .Description =
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
@@ -2539,8 +2556,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "world_send_request",
-            .RpcMethod = "world.send_request",
+            .Name = "world_send_request",
             .Kind = AgentToolKind::Control,
             .Description =
                 "Send a one-shot command to an engine system, the same request game code sends with "
@@ -2561,8 +2577,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "sim_set_speed",
-            .RpcMethod = "sim.set_speed",
+            .Name = "sim_set_speed",
             .Kind = AgentToolKind::Control,
             .Description =
                 "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
@@ -2579,8 +2594,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "render_capture",
-            .RpcMethod = "render.capture",
+            .Name = "render_capture",
             .Kind = AgentToolKind::Control,
             .Description = "Render the current scene offscreen, save PNG, and optionally run Golden Image "
                            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
@@ -2589,7 +2603,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
                            "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
                            "CsmCascades, ScreenOcclusion, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
-                           "tuning_get engine visualization_mode description). To keep a mode on, "
+                           "tuning_inspect engine visualization_mode description). To keep a mode on, "
                            "tuning_patch engine {\"visualization_mode\": ...}. The PNG metadata records the mode",
             .InputSchema = {
                 {"type", "object"},
@@ -2614,8 +2628,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "capture_read",
-            .RpcMethod = "capture.read",
+            .Name = "capture_read",
             .Kind = AgentToolKind::Query,
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
@@ -2628,8 +2641,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "capture_restore",
-            .RpcMethod = "capture.restore",
+            .Name = "capture_restore",
             .Kind = AgentToolKind::Control,
             .Description = "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
                            "loaded one), applies its engine Tuning, seeks its timelines to the captured time "
@@ -2643,8 +2655,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "log_read",
-            .RpcMethod = "log.read",
+            .Name = "log_read",
             .Kind = AgentToolKind::Query,
             .Description =
                 "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
@@ -2670,8 +2681,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "log_set_level",
-            .RpcMethod = "log.set_level",
+            .Name = "log_set_level",
             .Kind = AgentToolKind::Control,
             .Description =
                 "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
@@ -2693,8 +2703,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "perf_snapshot",
-            .RpcMethod = "perf.snapshot",
+            .Name = "perf_inspect",
             .Kind = AgentToolKind::Query,
             .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, "
                            "drawcall stats, long frames and audio output underruns. gpu=false skips the GPU section "
@@ -2712,8 +2721,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "scene_load",
-            .RpcMethod = "scene.load",
+            .Name = "scene_load",
             .Kind = AgentToolKind::Control,
             .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
                            "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
@@ -2728,8 +2736,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "scene_save",
-            .RpcMethod = "scene.save",
+            .Name = "scene_save",
             .Kind = AgentToolKind::Control,
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
@@ -2746,8 +2753,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "scene_reload",
-            .RpcMethod = "scene.reload",
+            .Name = "scene_reload",
             .Kind = AgentToolKind::Control,
             .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
                            "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
@@ -2759,8 +2765,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "scene_clear",
-            .RpcMethod = "scene.clear",
+            .Name = "scene_clear",
             .Kind = AgentToolKind::Control,
             .Description = "Clear all entities and switch to an empty scene",
             .InputSchema = {
@@ -2772,8 +2777,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "tuning_get",
-            .RpcMethod = "tuning.get",
+            .Name = "tuning_inspect",
             .Kind = AgentToolKind::Query,
             .Description = "Read current tuning parameters for any registered tuning domain or 'all'",
             .InputSchema = {
@@ -2785,11 +2789,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "tuning_patch",
-            .RpcMethod = "tuning.patch",
+            .Name = "tuning_patch",
             .Kind = AgentToolKind::Control,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
-                           "fields only (tuning_get shows them), profile names a non-default profile. Live only: "
+                           "fields only (tuning_inspect shows them), profile names a non-default profile. Live only: "
                            "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
             .InputSchema = {
                 {"type", "object"},
@@ -2809,8 +2812,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "debug_draw",
-            .RpcMethod = "debug.draw",
+            .Name = "debug_draw",
             .Kind = AgentToolKind::Control,
             .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
             .InputSchema = {
@@ -2839,8 +2841,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "timeline_play",
-            .RpcMethod = "timeline.play",
+            .Name = "timeline_play",
             .Kind = AgentToolKind::Control,
             .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
@@ -2848,8 +2849,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "timeline_pause",
-            .RpcMethod = "timeline.pause",
+            .Name = "timeline_pause",
             .Kind = AgentToolKind::Control,
             .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
@@ -2860,8 +2860,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     SeekProperties["play"] = {{"type", "boolean"}};
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "timeline_seek",
-            .RpcMethod = "timeline.seek",
+            .Name = "timeline_seek",
             .Kind = AgentToolKind::Control,
             .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
                            "the same time gives the same state wherever playback was",
@@ -2874,8 +2873,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "timeline_inspect",
-            .RpcMethod = "timeline.inspect",
+            .Name = "timeline_inspect",
             .Kind = AgentToolKind::Query,
             .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
@@ -2884,8 +2882,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "engine_quit",
-            .RpcMethod = "engine.quit",
+            .Name = "engine_quit",
             .Kind = AgentToolKind::Control,
             .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
                            "every later tool call fails until the user starts the engine again. Unsaved "
@@ -2898,8 +2895,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "engine_rebuild_restart",
-            .RpcMethod = "engine.rebuild_restart",
+            .Name = "engine_rebuild_restart",
             .Kind = AgentToolKind::Control,
             .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
                            "executables, starts again in the same scene and the conversation continues with a "
@@ -2913,8 +2909,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     const nlohmann::json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "material_get",
-            .RpcMethod = "material.get",
+            .Name = "material_inspect",
             .Kind = AgentToolKind::Query,
             .Description =
                 "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
@@ -2930,8 +2925,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "material_patch",
-            .RpcMethod = "material.patch",
+            .Name = "material_patch",
             .Kind = AgentToolKind::Control,
             .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
@@ -2972,8 +2966,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "material_reset",
-            .RpcMethod = "material.reset",
+            .Name = "material_reset",
             .Kind = AgentToolKind::Control,
             .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
                            "values show again",
@@ -2986,8 +2979,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "replay_save",
-            .RpcMethod = "replay.save",
+            .Name = "replay_save",
             .Kind = AgentToolKind::Control,
             .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
                            "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
@@ -3003,15 +2995,14 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "replay_play",
-            .RpcMethod = "replay.play",
+            .Name = "replay_play",
             .Kind = AgentToolKind::Control,
             .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
                            "changes are dropped) and feed its recorded input tick by tick instead of live input. "
                            "watch_last_sec: run everything before the last N seconds fast and play those at the play "
                            "speed (default: play all). run_to_end: run the whole replay inside this call (no "
                            "watching) and return the result. At the end the simulation pauses on the last recorded "
-                           "tick; replay_status says whether the state matches the recording (same build and "
+                           "tick; replay_inspect says whether the state matches the recording (same build and "
                            "platform only)",
             .InputSchema = {
                 {"type", "object"},
@@ -3027,8 +3018,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "replay_status",
-            .RpcMethod = "replay.status",
+            .Name = "replay_inspect",
             .Kind = AgentToolKind::Query,
             .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
                            "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
@@ -3038,8 +3028,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     );
     Tools.push_back(
         AgentToolSpecification{
-            .McpName = "replay_stop",
-            .RpcMethod = "replay.stop",
+            .Name = "replay_stop",
             .Kind = AgentToolKind::Control,
             .Description = "Stop a running replay; live input drives the game again from the current state",
             .InputSchema = {{"type", "object"}, {"properties", nlohmann::json::object()}},
@@ -3052,10 +3041,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 Tool.Description += ". [query: reads only]";
                 break;
             case AgentToolKind::Edit:
-                Tool.Description += ". [edit: recorded for scene.save]";
+                Tool.Description += ". [edit: recorded for scene_save]";
                 break;
             case AgentToolKind::Control:
-                Tool.Description += ". [control: drives the running engine; scene.save never keeps it]";
+                Tool.Description += ". [control: drives the running engine; scene_save never keeps it]";
                 break;
         }
     }
@@ -3071,7 +3060,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
     return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
 }
 
-const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view RpcMethod) {
+const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view Name) {
     // Game modules register components at startup, so the catalog (whose component schemas follow the registry) is
     // rebuilt only when the number of registered components changes.
     const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
@@ -3079,7 +3068,7 @@ const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view RpcMeth
         CachedToolCatalog = BuildToolCatalog();
         CachedToolCatalogComponentCount = ComponentCount;
     }
-    const auto It = std::ranges::find(CachedToolCatalog, RpcMethod, &AgentToolSpecification::RpcMethod);
+    const auto It = std::ranges::find(CachedToolCatalog, Name, &AgentToolSpecification::Name);
     return It == CachedToolCatalog.end() ? nullptr : &*It;
 }
 

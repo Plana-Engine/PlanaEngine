@@ -198,7 +198,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
         if (!WorldRef.IsAlive(Target)) {
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.contains("components") && CameraJson["components"].is_object()) {
-            // Not recorded in GetSceneEdits(): a restored view is live state that scene.save never writes.
+            // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
             if (!WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], OutError) ||
                 !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], OutError)) {
                 OutError = "camera: " + OutError;
@@ -215,7 +215,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     }
     if (Metadata.contains("material_overrides") && Metadata["material_overrides"].is_number() &&
         Metadata["material_overrides"].get<u64>() > 0) {
-        Warnings.emplace_back("the capture had live material overrides (material.patch) that are not restored");
+        Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
     }
 
     OutResult = nlohmann::json{

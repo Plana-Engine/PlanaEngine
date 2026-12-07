@@ -190,7 +190,7 @@ public:
         std::string& OutError
     ) const;
 
-    // Synthetic input by action/axis name (agent sim.step "actions"/"axes", tests): writes into Frame the
+    // Synthetic input by action/axis name (agent sim_step "actions"/"axes", tests): writes into Frame the
     // binding that makes the named action report down, or the named axis report Value. Lookup order is the
     // active context, then "Default", then the remaining contexts by name, so a frame staged before a
     // context switch (e.g. "throttle" queued while still on foot) still targets the context that defines it.

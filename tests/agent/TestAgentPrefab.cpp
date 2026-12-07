@@ -15,7 +15,7 @@
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
-// prefab.spawn: an agent places a whole prefab instance, checked first, all or nothing.
+// prefab_spawn: an agent places a whole prefab instance, checked first, all or nothing.
 
 namespace {
 
@@ -41,14 +41,14 @@ constexpr const char* LampBulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
     return Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.spawn"},
+        {"method", "prefab_spawn"},
         {"params", Params},
     });
 }
 
 }  // namespace
 
-TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns without changing the world", "[agent]") {
+TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns without changing the world", "[agent]") {
     using namespace plana;
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
@@ -101,7 +101,7 @@ TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns wi
     const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
     REQUIRE(BulbParent != nullptr);
     CHECK(BulbParent->Parent.Id == RootUuid);
-    // Both entities are authored edits, so scene.save writes the instance.
+    // Both entities are authored edits, so scene_save writes the instance.
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
 
     SECTION("the same root uuid twice spawns nothing") {

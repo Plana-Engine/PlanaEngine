@@ -40,7 +40,7 @@ constexpr std::string_view ChatInstructions =
     "log problems, and an undo the person did (the Undo button takes back your last reply: its world edits and the "
     "files it changed). When the person says something just looked wrong, call replay_save right away (the engine "
     "keeps the input since the scene started), then replay_play it with watch_last_sec (e.g. 10) to see it again "
-    "and inspect the paused end; replay_status tells whether it reproduced. Reply in the person's language and keep "
+    "and inspect the paused end; replay_inspect tells whether it reproduced. Reply in the person's language and keep "
     "replies short: the "
     "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
     "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "

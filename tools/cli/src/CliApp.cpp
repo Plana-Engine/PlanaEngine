@@ -183,7 +183,7 @@ std::string GetUsageText() {
            "  --scene <NAME|PATH>        'empty' (default), 'sandbox', or .scene.json\n"
            "  --content-root <DIR>       Override VFS logical content root directory\n"
            "  --capture-dir <DIR>        Directory behind the writable 'captures' VFS mount\n"
-           "                             (agent render.capture output; default <repo>/scratch/captures)\n"
+           "                             (agent render_capture output; default <repo>/scratch/captures)\n"
            "  --no-hot-reload            Do not watch scene/Tuning files (benchmarks)\n"
            "  --hot-reload-poll-ms <MS>  Minimum interval between Hot Reload polls\n"
            "                             (default: every frame headless, 100 window)\n"

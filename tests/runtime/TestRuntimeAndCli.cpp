@@ -849,7 +849,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     }
 }
 
-TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", "[runtime][perf][agent]") {
+TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "[runtime][perf][agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
@@ -879,7 +879,7 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     const nlohmann::json Performance = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "perf.snapshot"},
+        {"method", "perf_inspect"},
         {"params", {{"gpu", false}, {"reset_peaks", true}}},
     });
     REQUIRE(Performance.contains("result"));
@@ -896,7 +896,7 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     const nlohmann::json BadGpu = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "perf.snapshot"},
+        {"method", "perf_inspect"},
         {"params", {{"gpu", "no"}}},
     });
     REQUIRE(BadGpu.contains("error"));
@@ -904,7 +904,7 @@ TEST_CASE("Runtime counts long frames and perf.snapshot can skip the GPU wait", 
     const nlohmann::json Audio = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "subsystem.inspect"},
+        {"method", "subsystem_inspect"},
         {"params", {{"subsystem", "audio"}}},
     });
     REQUIRE(Audio.contains("result"));
