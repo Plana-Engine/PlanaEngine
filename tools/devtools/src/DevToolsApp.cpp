@@ -1403,7 +1403,7 @@ struct DevToolsSession::ImplState {
                     RuntimePtr->GetInputActions().GetActiveContext().c_str(),
                     PhysicsRef.GetActiveBodyCount(),
                     PhysicsRef.GetTotalBodyCount(),
-                    PhysicsRef.GetLastStepContacts().size()
+                    PhysicsRef.GetLastStepContactCount()
                 );
 
                 std::as_const(RuntimePtr->GetWorld())

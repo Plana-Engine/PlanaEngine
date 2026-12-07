@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -15,6 +16,12 @@
 #include "plana/world/World.h"
 
 namespace {
+
+// A message the scheduler tests write and read.
+struct BumpMessage {
+    static constexpr std::string_view MessageName = "BumpMessage";
+    plana::i32 Strength = 0;
+};
 
 // A World resource the scheduler tests declare in Reads/Writes.
 struct StepClock {
@@ -527,4 +534,56 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     CHECK(Read.Entries[1].Message == "scheduler log outside marker");
     CHECK(Read.Entries[1].SystemName.empty());
     CHECK(Read.Entries[1].SimTick == 0u);
+}
+
+TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][scheduler][message]") {
+    plana::world::World TargetWorld;
+    SystemScheduler Scheduler;
+    std::string Error;
+    std::vector<plana::usize> SeenCounts;
+
+    SystemDescription Reader{};
+    Reader.Name = "game.reader";
+    Reader.Stage = SystemStage::PostPhysics;
+    Reader.Reads = plana::world::Access<BumpMessage>();
+    Reader.Run = [&SeenCounts](SystemContext& Context) {
+        SeenCounts.push_back(std::as_const(*Context.TargetWorld).ReadMessages<BumpMessage>().size());
+    };
+    SystemDescription Writer{};
+    Writer.Name = "engine.writer";
+    Writer.Stage = SystemStage::PostPhysics;
+    Writer.Writes = plana::world::Access<BumpMessage>();
+    Writer.Run = [](SystemContext& Context) {
+        Context.TargetWorld->WriteMessage(BumpMessage{.Strength = 2});
+    };
+    // The reader is registered first: the message alone puts the writer ahead of it.
+    const bool ReaderAdded = Scheduler.AddSystem(std::move(Reader), Error);
+    const bool WriterAdded = Scheduler.AddSystem(std::move(Writer), Error);
+    REQUIRE(ReaderAdded);
+    REQUIRE(WriterAdded);
+    REQUIRE(Scheduler.Build(Error));
+    CHECK(
+        Scheduler.GetStageOrder(SystemStage::PostPhysics) == std::vector<std::string>{"engine.writer", "game.reader"}
+    );
+
+    SystemContext Context{};
+    Context.TargetWorld = &TargetWorld;
+    for (plana::i32 Tick = 0; Tick < 2; ++Tick) {
+        TargetWorld.ClearMessages();
+        REQUIRE(Scheduler.RunStage(SystemStage::PostPhysics, Context));
+    }
+    // Each tick's reader sees exactly that tick's message.
+    CHECK(SeenCounts == std::vector<plana::usize>{1, 1});
+
+    // A reader in an earlier stage than the writer would see nothing: the schedule does not build.
+    SystemDescription EarlyReader{};
+    EarlyReader.Name = "game.early_reader";
+    EarlyReader.Stage = SystemStage::PrePhysics;
+    EarlyReader.Reads = plana::world::Access<BumpMessage>();
+    EarlyReader.Run = [](SystemContext& /*Context*/) {};
+    const bool EarlyReaderAdded = Scheduler.AddSystem(std::move(EarlyReader), Error);
+    REQUIRE(EarlyReaderAdded);
+    CHECK_FALSE(Scheduler.Build(Error));
+    CHECK(Error.find("game.early_reader") != std::string::npos);
+    CHECK(Error.find("BumpMessage") != std::string::npos);
 }

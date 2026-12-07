@@ -125,7 +125,8 @@ public:
         bool ZeroVelocity = true
     );
 
-    [[nodiscard]] std::span<const CollisionContactEvent> GetLastStepContacts() const noexcept;
+    // Contacts and trigger overlaps of the last step (also written as CollisionMessage World messages).
+    [[nodiscard]] usize GetLastStepContactCount() const noexcept;
 
     // Emits GPU-independent WorldPosition64 debug lines into DebugDrawBuffer (zero plana::render dep).
     void EmitDebugDraw(

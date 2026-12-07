@@ -46,12 +46,12 @@ private:
     platform::InputActionMap* Map = nullptr;
 };
 
-// The part of PhysicsWorld game code may use: queries only (scene queries, body activity, the last step's contacts,
-// read-only tuning). Commands are data like everywhere else: a velocity is RigidBodyComponent::LinearVelocity /
-// AngularVelocityRad, moving a body or character is writing its Transform, and one-shots are requests
-// (BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest; plana/physics/PhysicsRequests.h). Stepping,
-// syncing, resetting and shutting down the simulation, and editing tuning stores, stay with the engine
-// (ARCHITECTURE.md 3.5).
+// The part of PhysicsWorld game code may use: queries only (scene queries, body activity, read-only tuning). Contacts
+// are CollisionMessage messages (GameWorld::ReadMessages). Commands are data like everywhere else: a velocity is
+// RigidBodyComponent::LinearVelocity / AngularVelocityRad, moving a body or character is writing its Transform, and
+// one-shots are requests (BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest;
+// plana/physics/PhysicsRequests.h). Stepping, syncing, resetting and shutting down the simulation, and editing tuning
+// stores, stay with the engine (ARCHITECTURE.md 3.5).
 class GamePhysics {
 public:
     GamePhysics() = default;
@@ -77,9 +77,6 @@ public:
 
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
         return World->IsBodyActive(Entity);
-    }
-    [[nodiscard]] std::span<const physics::CollisionContactEvent> GetLastStepContacts() const noexcept {
-        return World->GetLastStepContacts();
     }
 
     [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaces() const noexcept {
@@ -109,9 +106,9 @@ struct GameModuleContext {
 // The components a game system declares (GameSystemRegistrar::Add): it reads Reads<...> and Writes<...> types and
 // changes only Writes<...> types. The scheduler's Reads/Writes names come from these lists, so the declaration and
 // the code cannot disagree.
-template <world::ReflectableComponent... ComponentTypes>
+template <world::DeclarableAccess... AccessTypes>
 struct Reads {};
-template <world::ReflectableComponent... ComponentTypes>
+template <world::DeclarableAccess... AccessTypes>
 struct Writes {};
 
 template <typename ReadList, typename WriteList>
@@ -119,9 +116,9 @@ class GameWorld;
 
 // What a game system body gets instead of the World: the components its Reads/Writes declare (a Reads type arrives
 // const, so writing it does not compile; an undeclared type does not compile at all), entity lookups, requests to
-// engine systems (World::SendRequest), the tick's time and input and the physics view. Game systems run only on ticks
-// that advance time: a paused tick (or a simulation speed of 0) skips them, so Time().DeltaSec is always > 0 and no
-// "am I paused?" check is needed.
+// engine systems (World::SendRequest), messages (ReadMessages/WriteMessage), the tick's time and input and the physics
+// view. Game systems run only on ticks that advance time: a paused tick (or a simulation speed of 0) skips them, so
+// Time().DeltaSec is always > 0 and no "am I paused?" check is needed.
 template <typename... ReadTypes, typename... WriteTypes>
 class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
     static_assert(
@@ -224,6 +221,20 @@ public:
                 Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
             }
         );
+    }
+
+    // --- Messages ---
+    // What happened this tick (plana/world/Message.h): MessageType in Reads<> to read, in Writes<> to write. The
+    // scheduler runs this system after every writer of a message it reads.
+    template <world::NamedMessage MessageType>
+        requires CanRead<MessageType>
+    [[nodiscard]] std::span<const MessageType> ReadMessages() const {
+        return std::as_const(*Target).template ReadMessages<MessageType>();
+    }
+    template <world::NamedMessage MessageType>
+        requires CanWrite<MessageType>
+    void WriteMessage(MessageType Message) {
+        Target->WriteMessage(std::move(Message));
     }
 
     // --- Requests ---

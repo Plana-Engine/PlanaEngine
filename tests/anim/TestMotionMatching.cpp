@@ -606,7 +606,6 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     core::Vec3 PreviousRight{0.0f};
     bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
-    std::vector<anim::AnimationNotifyEvent> Notifies;
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
         f32 Speed = WalkMps;
@@ -626,10 +625,9 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
+        World.ClearMessages();
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
-        Notifies.clear();
-        Animation.DrainNotifyEvents(Notifies);
-        for (const anim::AnimationNotifyEvent& Event : Notifies) {
+        for (const anim::AnimationNotifyMessage& Event : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
             Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
         }
