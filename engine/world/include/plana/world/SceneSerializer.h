@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "plana/core/Types.h"
+#include "plana/world/Entity.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -22,6 +23,13 @@ public:
     static constexpr i32 CurrentSchemaVersion = 4;
 
     [[nodiscard]] static nlohmann::json SaveToJson(const World& SourceWorld);
+    // The components a scene entry of Entity holds, from its serialized components: all of them, or only Transform,
+    // ChildOf and Prefab for a prefab instance root (loading brings in the rest from the prefab).
+    [[nodiscard]] static nlohmann::json SceneComponentsOf(
+        const World& SourceWorld,
+        EntityId Entity,
+        const nlohmann::json& SerializedComponents
+    );
 
     [[nodiscard]] static bool LoadFromJson(World& TargetWorld, const nlohmann::json& RootJson, std::string& OutError);
 

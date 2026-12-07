@@ -4,13 +4,15 @@
 #include <utility>
 
 #include "plana/core/JsonRead.h"
+#include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
 
 namespace {
 
-// The entity's scene entry as SceneSerializer writes it (Serializable fields, runtime-only components left out).
+// The entity's scene entry as SceneSerializer writes it (Serializable fields, runtime-only components left out; an
+// instance root keeps only what SceneSerializer::SceneComponentsOf keeps).
 [[nodiscard]] nlohmann::json MakeEntry(const World& SourceWorld, EntityId Entity) {
     const nlohmann::json Full = SourceWorld.SerializeEntity(Entity);
     const nlohmann::json* Components = core::JsonFind(Full, "components");
@@ -18,7 +20,9 @@ namespace {
         {"uuid", SourceWorld.GetUuid(Entity).ToString()},
         {"name", core::JsonStringOr(Full, "name")},
         {"tag", core::JsonStringOr(Full, "tag")},
-        {"components", Components != nullptr ? *Components : nlohmann::json::object()},
+        {"components",
+         Components != nullptr ? SceneSerializer::SceneComponentsOf(SourceWorld, Entity, *Components)
+                               : nlohmann::json::object()},
     };
 }
 
