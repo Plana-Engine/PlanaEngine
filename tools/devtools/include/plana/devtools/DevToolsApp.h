@@ -21,6 +21,8 @@ struct DevToolsConfig {
     bool ShowInspector = true;
     bool ShowTuning = true;
     bool ShowDiagnostics = true;
+    // Prefab tiles; drag one onto the 3D viewport to spawn it there. Docked as a tab next to Diagnostics.
+    bool ShowContentBrowser = true;
     // AI chat window: a local AI coding agent (Claude Code, Codex, Gemini CLI...) connected to this engine's MCP
     // bridge. Shown from the start, docked next to Diagnostics.
     bool ShowAiChat = true;
