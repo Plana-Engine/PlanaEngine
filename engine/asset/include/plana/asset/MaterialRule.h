@@ -23,11 +23,13 @@ namespace plana::asset {
 [[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
 
 // Applies every look field present in Rule to Description and ignores other keys (the cooker's match / texture keys).
-// Returns false with OutError on the first malformed value, leaving Description unchanged.
+// Returns false with OutError on the first malformed value, leaving Description unchanged. ErrorPath names the rule in
+// OutError ("cook sidecar.materials[2]").
 [[nodiscard]] bool ApplyMaterialRuleFields(
     const nlohmann::json& Rule,
     MaterialBinaryDescription& Description,
-    std::string& OutError
+    std::string& OutError,
+    std::string_view ErrorPath = "material rule"
 );
 
 // Description's look fields in the same vocabulary (every key above).
