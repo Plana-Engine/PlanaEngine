@@ -370,11 +370,11 @@ public:
             return Systems.Add<ProbeWorld>(
                 std::move(Description),
                 [this, Name](ProbeWorld& World) {
-                    const plana::gameplay::GameStepInfo& Step = World.Step();
+                    const plana::world::FixedTime& Time = World.Time();
                     Ran.push_back(Name);
-                    LastSimTick = Step.SimTick;
-                    SawResolvedInput = SawResolvedInput || Step.ResolvedInput != nullptr;
-                    AllDeltasPositive = AllDeltasPositive && Step.DeltaSec > 0.0;
+                    LastSimTick = Time.Tick;
+                    SawResolvedInput = SawResolvedInput || !World.Input().ActiveContext.empty();
+                    AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
             );
@@ -544,7 +544,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Probe.RejectedForeignName);
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
-    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameStepInfo>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::platform::ResolvedInputActions>());
 
     const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].get<bool>());

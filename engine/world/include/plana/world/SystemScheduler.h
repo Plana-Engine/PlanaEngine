@@ -36,14 +36,11 @@ enum class SystemStage : u8 {
     return Stage < SystemStage::RenderSync;
 }
 
-// Per-invocation view handed to every system. Engine services and per-tick data (input, step
-// info, tuning) reach systems as World resources (World::SetResource) or lambda captures.
+// Per-invocation view handed to every system: the World and the stage. Time comes only from the FixedTime and
+// FrameTime World resources (plana/world/Time.h); other per-tick data (input, tuning) are World resources too.
 struct SystemContext {
     World* TargetWorld = nullptr;
     SystemStage Stage = SystemStage::Input;
-    u64 FrameIndex = 0;
-    u64 SimTick = 0;
-    f64 DeltaSec = 0.0;
 };
 
 using SystemFunction = std::function<void(SystemContext&)>;

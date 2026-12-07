@@ -517,8 +517,9 @@ public:
     );
 
     // --- Deterministic Simulation Stages ---
-    // Integrates KinematicMotionComponent velocities into transforms (system world.kinematic_motion).
-    void StepKinematicMotion(f64 FixedDeltaSec, f64 SpeedScale = 1.0);
+    // Integrates KinematicMotionComponent velocities over DeltaSec (FixedTime::DeltaSec) into transforms (system
+    // world.kinematic_motion).
+    void StepKinematicMotion(f64 DeltaSec);
     // Writes GlobalTransformComponent (adding it where missing) for every entity with a TransformComponent: roots copy
     // their Transform, children combine it with their parent's GlobalTransform.
     void SyncTransforms();

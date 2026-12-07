@@ -72,13 +72,15 @@ bool GameSystemRegistrar::AddErased(
         if (RunContext.TargetWorld == nullptr) {
             return;
         }
-        const auto* const Context = RunContext.TargetWorld->TryGetResource<GameModuleContext>();
-        const auto* const Step = RunContext.TargetWorld->TryGetResource<GameStepInfo>();
-        if (Context == nullptr || Step == nullptr || !Context->Physics.IsValid() || Step->ResolvedInput == nullptr ||
-            !(Step->DeltaSec > 0.0)) {
+        const world::World& ReadWorld = *RunContext.TargetWorld;
+        const auto* const Context = ReadWorld.TryGetResource<GameModuleContext>();
+        const auto* const Time = ReadWorld.TryGetResource<world::FixedTime>();
+        const auto* const Input = ReadWorld.TryGetResource<platform::ResolvedInputActions>();
+        if (Context == nullptr || Time == nullptr || Input == nullptr || !Context->Physics.IsValid() ||
+            Time->IsPaused()) {
             return;
         }
-        Body(*RunContext.TargetWorld, *Step, Context->Physics);
+        Body(*RunContext.TargetWorld, *Time, *Input, Context->Physics);
     };
     return Systems->AddSystem(std::move(EngineDescription), OutError);
 }

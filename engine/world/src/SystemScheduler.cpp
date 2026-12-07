@@ -7,6 +7,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -289,6 +290,11 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
         RunningScope& operator=(RunningScope&&) = delete;
     } const Scope(Running);
 
+    // Log lines of the systems carry the simulated tick (the last fixed tick during RenderSync).
+    const auto* const Time =
+        (Context.TargetWorld != nullptr) ? std::as_const(*Context.TargetWorld).TryGetResource<FixedTime>() : nullptr;
+    const u64 LogTick = (Time != nullptr) ? Time->Tick : 0;
+
     Context.Stage = Stage;
     core::Timer SystemTimer;
     for (const usize Index : StageOrder[static_cast<usize>(Stage)]) {
@@ -308,7 +314,7 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
             Observer(Entry.Description, false);
         }
         {
-            const core::LogContextScope LogScope(Entry.Description.Name, Context.SimTick);
+            const core::LogContextScope LogScope(Entry.Description.Name, LogTick);
             Entry.Description.Run(Context);
         }
         if (Observer) {

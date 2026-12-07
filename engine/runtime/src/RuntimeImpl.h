@@ -62,23 +62,10 @@ struct Runtime::Impl {
     // Visual-only particles of every ParticleEffect and played effect (world.particles and world.particle_frame
     // systems; the renderer simulates and draws them on the GPU).
     world::ParticleSimulation Particles;
-    // Game time of the current rendered frame for particles: the frame time at the play speed, 0 while paused (the
-    // ticks' own time when single-stepping).
-    f64 ParticleFrameDeltaSec = 0.0;
     // Request types already logged as left untaken at a tick end (logged once each, so a disabled consumer does not
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    // Per fixed tick inputs shared by the engine systems (filled in StepFrame before the stages run).
-    struct SimTickState {
-        platform::ResolvedInputActions Resolved{};
-        f64 EffectiveSimDeltaSec = 0.0;
-        f64 SimSpeed = 1.0;
-        // False while paused, in slow motion or fast forward: the sound card only plays real-time ticks.
-        bool RealTime = true;
-        bool UseDeterministicDelta = false;
-    };
-    SimTickState CurrentTick{};
     ToonLookStore ToonLook;
     PostProcessLookStore PostProcessLook;
     EnvironmentLookStore EnvironmentLook;
