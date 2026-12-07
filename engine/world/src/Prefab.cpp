@@ -1,6 +1,7 @@
 #include "plana/world/Prefab.h"
 
 #include <format>
+#include <ranges>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -372,6 +373,132 @@ nlohmann::json MakePrefabInstanceEntities(
     return Entries;
 }
 
+const core::TypeDescriptor& PrefabComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<PrefabComponent>("Prefab", "Root of a prefab instance: the prefab file it was spawned from")
+            .Field(
+                "Path",
+                &PrefabComponent::Path,
+                core::FieldFlags::Default,
+                "engine://prefabs/... or game://prefabs/....prefab.json"
+            )
+            .Build();
+    return Description;
+}
+
+std::shared_ptr<const PrefabTemplate> PrefabLibrary::Get(
+    const World& ComponentSource,
+    const PrefabPath& Path,
+    std::string& OutError
+) {
+    if (const auto Found = Templates.find(Path.GetPath()); Found != Templates.end()) {
+        return Found->second;
+    }
+    if (Files == nullptr) {
+        OutError = std::format("prefab '{}': this world has no file system to read prefabs from", Path.GetPath());
+        return nullptr;
+    }
+    auto Loaded = std::make_shared<PrefabTemplate>();
+    if (!ReadPrefabFile(ComponentSource, *Files, Path, *Loaded, OutError)) {
+        return nullptr;
+    }
+    std::shared_ptr<const PrefabTemplate> Shared = std::move(Loaded);
+    Templates.emplace(Path.GetPath(), Shared);
+    return Shared;
+}
+
+namespace {
+
+// Every instance Uuid must be free before anything is created.
+[[nodiscard]] bool CheckInstanceUuidsFree(
+    const World& Target,
+    const PrefabTemplate& Template,
+    const core::Uuid& InstanceRootUuid,
+    std::string& OutError
+) {
+    for (const PrefabEntity& Entity : Template.Entities) {
+        const core::Uuid InstanceUuid = MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid);
+        const EntityId Existing = Target.FindEntityByUuid(InstanceUuid);
+        if (Existing.IsValid()) {
+            const auto* ExistingName = Target.TryGet<NameComponent>(Existing);
+            OutError = std::format(
+                "prefab '{}': uuid {} for {} is already used by entity '{}' (was this instance root spawned twice?)",
+                Template.Path.GetPath(),
+                InstanceUuid.ToString(),
+                DescribeEntity(Entity),
+                ExistingName != nullptr ? ExistingName->Name : std::string{}
+            );
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string& OutError) {
+    const std::shared_ptr<const PrefabTemplate> Template = Target.GetPrefabs().Get(Target, Spawn.Prefab, OutError);
+    if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, Spawn.RootUuid, OutError)) {
+        return false;
+    }
+    const nlohmann::json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
+    std::vector<EntityId> Created;
+    Created.reserve(Template->Entities.size());
+    const auto RollBack = [&Target, &Created]() {
+        for (const EntityId Entity : std::ranges::reverse_view(Created)) {
+            if (Target.IsAlive(Entity)) {
+                (void)Target.Despawn(Entity);
+            }
+        }
+    };
+    for (usize Index = 0; Index < Template->Entities.size(); ++Index) {
+        const PrefabEntity& Entity = Template->Entities[Index];
+        const std::string& Name = (Index == 0 && !Spawn.Options.Name.empty()) ? Spawn.Options.Name : Entity.Name;
+        const EntityId Spawned =
+            Target.SpawnWithUuid(Name, MakePrefabInstanceUuid(Spawn.RootUuid, *Template, Entity.LocalUuid));
+        if (!Spawned.IsValid()) {
+            OutError =
+                std::format("prefab '{}': could not create {}", Template->Path.GetPath(), DescribeEntity(Entity));
+            RollBack();
+            return false;
+        }
+        Created.push_back(Spawned);
+        if (!Name.empty() || !Entity.Tag.empty()) {
+            auto& EntityName = Target.AddOrReplace<NameComponent>(Spawned);
+            EntityName.Name = Name;
+            EntityName.Tag = Entity.Tag;
+        }
+        const nlohmann::json* Entry = core::JsonElement(Entries, Index);
+        const nlohmann::json* Components = Entry != nullptr ? core::JsonFind(*Entry, "components") : nullptr;
+        std::string ComponentError;
+        if (Components == nullptr ||
+            !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
+            OutError =
+                std::format("prefab '{}': {}: {}", Template->Path.GetPath(), DescribeEntity(Entity), ComponentError);
+            RollBack();
+            return false;
+        }
+    }
+
+    const EntityId Root = Created.front();
+    auto& RootTransform = Target.GetOrAdd<TransformComponent>(Root);
+    RootTransform.Position = Spawn.Options.Position;
+    RootTransform.Rotation = Spawn.Options.Rotation;
+    RootTransform.Scale = Spawn.Options.Scale;
+    Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
+    for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
+        Setter(Target, Root);
+    }
+    return true;
+}
+
+EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options) {
+    const core::Uuid RootUuid = Owner->TakeSeededUuid();
+    PendingPrefabSpawns.push_back(
+        PendingPrefabSpawn{.Prefab = Prefab, .RootUuid = RootUuid, .Options = std::move(Options)}
+    );
+    return EntityRef{.Id = RootUuid, .Entity = EntityId{}};
+}
 }  // namespace plana::world
 
 namespace plana::core {

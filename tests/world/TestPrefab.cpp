@@ -280,3 +280,113 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
     );
     CHECK_THAT(ReadFails("game://scenes/gun.scene.json"), ContainsSubstring("is not a prefab path"));
 }
+
+namespace {
+
+// A content root holding prefabs/gun.prefab.json, mounted as game://.
+struct PrefabContent {
+    plana::test::ScopedTemporaryDirectory Directory{"prefab_spawn"};
+    plana::platform::VirtualFileSystem Vfs;
+
+    PrefabContent() {
+        std::filesystem::create_directories(Directory.Path / "prefabs");
+        std::ofstream(Directory.Path / "prefabs" / "gun.prefab.json") << MakeGunPrefab().dump();
+        plana::platform::VfsConfig Config{};
+        Config.GameContentRoot = Directory.Path.string();
+        REQUIRE(Vfs.Initialize(Config));
+    }
+};
+
+[[nodiscard]] PrefabPath GunPrefab() {
+    return PrefabPath("game://prefabs/gun.prefab.json");
+}
+
+}  // namespace
+
+TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync point", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+
+    plana::world::PrefabSpawnOptions Options{
+        .Position = plana::core::WorldPosition64{1.0, 2.0, 3.0},
+        .Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f},
+        .Name = "Gun7",
+    };
+    Options.SetRootField(&plana::world::CameraComponent::NearPlane, 0.5f)
+        .SetRootComponent(plana::world::KinematicMotionComponent{});
+    const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
+    REQUIRE(Root.IsSet());
+    CHECK_FALSE(World.Resolve(Root).IsValid());
+    CHECK(World.GetAliveEntityCount() == 0u);
+
+    World.ApplyCommands();
+    const plana::world::EntityId RootEntity = World.Resolve(Root);
+    REQUIRE(RootEntity.IsValid());
+    CHECK(World.GetAliveEntityCount() == 3u);
+    CHECK(World.TryGet<plana::world::NameComponent>(RootEntity)->Name == "Gun7");
+    const auto* RootTransform = World.TryGet<plana::world::TransformComponent>(RootEntity);
+    REQUIRE(RootTransform != nullptr);
+    CHECK(RootTransform->Position.Y == 2.0);
+    CHECK(RootTransform->Scale.x == 2.0f);
+    REQUIRE(World.TryGet<plana::world::PrefabComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
+    REQUIRE(World.TryGet<plana::world::CameraComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::CameraComponent>(RootEntity)->NearPlane == 0.5f);
+    CHECK(World.TryGet<plana::world::KinematicMotionComponent>(RootEntity) != nullptr);
+
+    const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
+    REQUIRE(Barrel.IsValid());
+    CHECK(World.TryGet<plana::world::TransformComponent>(Barrel)->ParentUuid == Root.Id);
+    CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
+
+    // The root Uuid comes from the seeded sequence: a second world with the same seed gets the same one.
+    ComponentWorld Replay;
+    Replay.World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    CHECK(Replay.World.GetCommands().SpawnPrefab(GunPrefab()).Id == Root.Id);
+
+    // Despawning the root takes the whole instance.
+    World.GetCommands().Despawn(RootEntity);
+    World.ApplyCommands();
+    CHECK(World.GetAliveEntityCount() == 0u);
+}
+
+TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    std::string Error;
+
+    SECTION("no file system") {
+        const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("no file system"));
+    }
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    SECTION("missing file") {
+        const plana::world::EntityRef Root =
+            World.GetCommands().SpawnPrefab(PrefabPath("game://prefabs/missing.prefab.json"));
+        World.ApplyCommands();
+        CHECK_FALSE(World.Resolve(Root).IsValid());
+        CHECK(World.GetAliveEntityCount() == 0u);
+    }
+    SECTION("the same root twice") {
+        const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
+        REQUIRE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK(World.GetAliveEntityCount() == 3u);
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        CHECK_THAT(Error, ContainsSubstring("already used by entity 'Gun'"));
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
+    SECTION("a child Uuid already taken") {
+        PrefabTemplate Template;
+        REQUIRE(plana::world::ReadPrefabFile(World, Content.Vfs, GunPrefab(), Template, Error));
+        const plana::core::Uuid Root = ParseUuid(OutsideUuid);
+        const plana::core::Uuid Sight = plana::world::MakePrefabInstanceUuid(Root, Template, ParseUuid(SightUuid));
+        REQUIRE(World.SpawnWithUuid("Squatter", Sight).IsValid());
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, {.Prefab = GunPrefab(), .RootUuid = Root}, Error));
+        CHECK_THAT(Error, ContainsSubstring("Squatter"));
+        CHECK(World.GetAliveEntityCount() == 1u);
+    }
+}

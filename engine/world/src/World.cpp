@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/TimelineComponent.h"
@@ -49,6 +50,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TimelineRuntimeComponent>();
     RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ReflectionProbeComponent>();
+    RegisterComponent<PrefabComponent>();
     RegisterRequest<ParticlePlayRequest>();
     RegisterRequest<ParticleBurstRequest>();
     RegisterRequest<TimelineSeekRequest>();
@@ -66,6 +68,10 @@ void World::SetDeterministicSeed(u64 InSeed) noexcept {
 }
 
 EntityId World::Spawn(std::string_view Name) {
+    return SpawnUnchecked(Name, TakeSeededUuid());
+}
+
+core::Uuid World::TakeSeededUuid() {
     // Namespace 0 leaves the seed untouched, so single-player Uuids do not depend on the namespace feature.
     const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
@@ -73,7 +79,7 @@ EntityId World::Spawn(std::string_view Name) {
         ++NextUuidCounter;
         AssignedUuid = core::Uuid::FromSeed(Seed, NextUuidCounter);
     } while (UuidToEntity.contains(AssignedUuid));
-    return SpawnUnchecked(Name, AssignedUuid);
+    return AssignedUuid;
 }
 
 EntityId World::SpawnWithUuid(std::string_view Name, core::Uuid Id) {
@@ -246,6 +252,7 @@ void World::Clear() {
     }
 
     UuidToEntity.clear();
+    PendingCommands.PendingPrefabSpawns.clear();
     PendingCommands.PendingDespawns.clear();
     for (auto& [Type, Queue] : RequestQueues) {
         Queue->Clear();
@@ -371,10 +378,22 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
 
 void World::ApplyCommands() {
     PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::EachDeterministic");
-    if (PendingCommands.PendingDespawns.empty()) {
+    if (PendingCommands.PendingDespawns.empty() && PendingCommands.PendingPrefabSpawns.empty()) {
         return;
     }
     PLANA_PROFILE_SCOPE("World::ApplyCommands");
+    WorldAccessRecorder* const CallerRecorder = AccessRecorder;
+    AccessRecorder = nullptr;
+    while (!PendingCommands.PendingPrefabSpawns.empty()) {
+        std::vector<PendingPrefabSpawn> Spawns;
+        Spawns.swap(PendingCommands.PendingPrefabSpawns);
+        for (const PendingPrefabSpawn& Spawn : Spawns) {
+            std::string Error;
+            if (!SpawnPrefabNow(*this, Spawn, Error)) {
+                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Error);
+            }
+        }
+    }
     while (!PendingCommands.PendingDespawns.empty()) {
         std::vector<EntityId> Batch;
         Batch.swap(PendingCommands.PendingDespawns);
@@ -393,6 +412,7 @@ void World::ApplyCommands() {
             }
         }
     }
+    AccessRecorder = CallerRecorder;
 }
 
 WorldLifecycleSubscription World::AddDespawnHook(WorldEntityCallback Callback) {
