@@ -440,7 +440,12 @@ static_assert(std::is_same_v<
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
 static_assert(CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
+// Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
+static_assert(
+    !CanSpawn<
+        plana::gameplay::GameWorld<plana::gameplay::Reads<>, plana::gameplay::Writes<plana::world::NameComponent>>>
+);
 
 // Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const
 // AnimatorRuntimeComponent and cannot add or remove it; the anim module passes anim::AnimationWrite.
@@ -504,6 +509,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
             "world.kinematic_motion",
+            "world.apply_commands",
             "physics.sync_from_world",
         }
     );
