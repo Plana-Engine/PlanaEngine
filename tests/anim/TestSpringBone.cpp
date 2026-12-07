@@ -302,7 +302,9 @@ TEST_CASE(
             }}
         })");
 
-        const cooker::VrmRawSpringBoneData Raw = cooker::ExtractVrmSpringBones(Gltf);
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
         CHECK_FALSE(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 3u);
         REQUIRE(Raw.Springs.size() == 1u);
@@ -432,7 +434,9 @@ TEST_CASE(
             }}}
         })");
 
-        const cooker::VrmRawSpringBoneData Raw = cooker::ExtractVrmSpringBones(Gltf);
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
         CHECK(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 2u);
         // Unity left-handed node-local offset -> glTF right-handed node-local offset (Z flipped).
@@ -478,9 +482,21 @@ TEST_CASE(
     }
 
     SECTION("Non-VRM glTF yields no spring data") {
-        const cooker::VrmRawSpringBoneData Raw =
-            cooker::ExtractVrmSpringBones(nlohmann::json::parse(R"({"nodes": []})"));
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        REQUIRE(cooker::ExtractVrmSpringBones(nlohmann::json::parse(R"({"nodes": []})"), Raw, ExtractError));
         CHECK(Raw.IsEmpty());
+    }
+
+    SECTION("Wrong types in VRM spring bones fail with the JSON path") {
+        cooker::VrmRawSpringBoneData Raw;
+        std::string ExtractError;
+        const nlohmann::json Gltf = nlohmann::json::parse(R"({
+            "extensions": {"VRMC_springBone": {"springs": [{"joints": [{"node": "two"}]}]}}
+        })");
+        CHECK_FALSE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
+        CHECK(Raw.IsEmpty());
+        CHECK(ExtractError.find("springs[0].joints[0].node") != std::string::npos);
         CHECK(cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false).IsEmpty());
     }
 }

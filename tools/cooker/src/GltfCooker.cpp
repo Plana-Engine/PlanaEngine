@@ -2714,12 +2714,13 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
         // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics (a sidecar avatar
         // that authors its own "spring_bones" block stays authoritative).
         if (CookedAvatar.SpringBones.IsEmpty()) {
-            CookedAvatar.SpringBones = BuildCookedSpringBones(
-                ExtractVrmSpringBones(RawGltfJson),
-                SkeletonData,
-                UnifiedNodeToJointIndex,
-                NormalizeFromNegativeZ
-            );
+            VrmRawSpringBoneData RawSpringBones;
+            std::string SpringBoneError;
+            if (!ExtractVrmSpringBones(RawGltfJson, RawSpringBones, SpringBoneError)) {
+                PLANA_LOG_WARN(Cooker, "Spring bones skipped: {}", SpringBoneError);
+            }
+            CookedAvatar.SpringBones =
+                BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, NormalizeFromNegativeZ);
         }
         if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
             HasCookedAvatar = true;
