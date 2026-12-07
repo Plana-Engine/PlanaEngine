@@ -44,7 +44,7 @@ struct ComponentWorld {
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] nlohmann::json MakeGunPrefab() {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
-    Sight["components"]["Camera"] = {{"focus_target", BarrelUuid}};
+    Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
         {"schema_version", 4},
         {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
@@ -141,7 +141,7 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
     CHECK(First[1]["components"]["Transform"]["parent_uuid"] == FirstRoot.ToString());
     CHECK(First[2]["components"]["Transform"]["parent_uuid"] == Barrel);
-    CHECK(First[2]["components"]["Camera"]["focus_target"] == Barrel);
+    CHECK(First[2]["components"]["DepthOfField"]["focus_target"] == Barrel);
     CHECK(First[2]["components"]["Transform"]["position"] == nlohmann::json{0.0, 1.0, 0.0});
 
     // The same root always gives the same Uuids (reloads, replays); another root gives other ones.
@@ -203,8 +203,8 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
         Prefab["entities"][1]["components"]["RigidBody"] = nlohmann::json::object();
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("only works on the prefab's root"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][0]["components"]["Camera"] = {{"focus_target", OutsideUuid}};
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("Camera.focus_target"));
+        Prefab["entities"][0]["components"]["DepthOfField"] = {{"focus_target", OutsideUuid}};
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("DepthOfField.focus_target"));
     }
 }
 
