@@ -66,7 +66,7 @@ struct LauncherBalls {
         }
         Projectile.RemainingLifetimeSec = std::max(0.0f, Projectile.RemainingLifetimeSec - DeltaSec);
         if (Projectile.RemainingLifetimeSec <= 0.0f) {
-            WorldRef.QueueDestroyEntity(Entity);
+            WorldRef.GetCommands().Despawn(Entity);
             return;
         }
         const world::EntityId Launcher = WorldRef.Resolve(Projectile.Launcher);
@@ -95,7 +95,7 @@ struct LauncherBalls {
 }
 
 void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
-    const world::EntityId Ball = WorldRef.CreateEntity(std::format("Projectile{}", Shot.ShotNumber));
+    const world::EntityId Ball = WorldRef.Spawn(std::format("Projectile{}", Shot.ShotNumber));
     const f32 DiameterM = Shot.RadiusM * 2.0f;
 
     world::TransformComponent Transform{};
@@ -153,7 +153,7 @@ void FireProjectiles(FireWorld& WorldRef) {
                 if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
                     Oldest->RemainingLifetimeSec = 0.0f;
                 }
-                WorldRef.QueueDestroyEntity(Live->Oldest);
+                WorldRef.GetCommands().Despawn(Live->Oldest);
             }
 
             ++Launcher.ShotsFired;

@@ -66,7 +66,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     REQUIRE(HeroEntity.IsValid());
     REQUIRE(MannequinEntity.IsValid());
 
-    const world::EntityId ModularBody = WorldRef.CreateEntity("ModularTestBody");
+    const world::EntityId ModularBody = WorldRef.Spawn("ModularTestBody");
     {
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
@@ -84,7 +84,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         "engine://models/vroid_sample_a/mesh_2",
     };
     for (const std::string& PartMesh : PartMeshes) {
-        const world::EntityId PartEntity = WorldRef.CreateEntity("ModularTestPart");
+        const world::EntityId PartEntity = WorldRef.Spawn("ModularTestPart");
         WorldRef.AddOrReplace<world::TransformComponent>(PartEntity);
         auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(PartEntity);
         PartSkeleton.MeshAssetPath = PartMesh;
@@ -123,9 +123,9 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
-        REQUIRE(WorldRef.DestroyEntity(PartEntity));
+        REQUIRE(WorldRef.Despawn(PartEntity));
     }
-    REQUIRE(WorldRef.DestroyEntity(ModularBody));
+    REQUIRE(WorldRef.Despawn(ModularBody));
 
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
@@ -211,14 +211,14 @@ TEST_CASE(
 
     // Camera looking toward world -Z (camera turned 180 deg about +Y, since entities face local +Z) and pitched
     // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
-    const world::EntityId CameraEntity = WorldRef.CreateEntity("CrowdCamera");
+    const world::EntityId CameraEntity = WorldRef.Spawn("CrowdCamera");
     auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
     CameraTransform.Position = core::WorldPosition64{0.0, 3.2, 6.0};
     CameraTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity).Primary = true;
 
-    const world::EntityId EnvironmentEntity = WorldRef.CreateEntity("CrowdSun");
+    const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);
     WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 
@@ -227,7 +227,7 @@ TEST_CASE(
     for (plana::i32 R = 0; R < Rows; ++R) {
         for (plana::i32 C = 0; C < Cols; ++C) {
             const plana::i32 Index = R * Cols + C;
-            const world::EntityId Entity = WorldRef.CreateEntity("CrowdHumanoid_" + std::to_string(Index));
+            const world::EntityId Entity = WorldRef.Spawn("CrowdHumanoid_" + std::to_string(Index));
             auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{
                 (static_cast<f64>(C) - 3.5) * 1.65,

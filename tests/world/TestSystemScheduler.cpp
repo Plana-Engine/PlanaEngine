@@ -204,7 +204,7 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
 
 TEST_CASE("SystemScheduler systems read and write World components and resources", "[world][ecs][scheduler]") {
     plana::world::World TargetWorld;
-    const plana::world::EntityId Mover = TargetWorld.CreateEntity("Mover");
+    const plana::world::EntityId Mover = TargetWorld.Spawn("Mover");
     TargetWorld.AddOrReplace<plana::world::TransformComponent>(Mover);
     TargetWorld.SetResource(StepClock{});
 
@@ -341,7 +341,7 @@ TEST_CASE(
     using plana::world::TransformComponent;
 
     plana::world::World TargetWorld;
-    const plana::world::EntityId Lamp = TargetWorld.CreateEntity("Lamp");
+    const plana::world::EntityId Lamp = TargetWorld.Spawn("Lamp");
     TargetWorld.AddOrReplace<TransformComponent>(Lamp);
     TargetWorld.AddOrReplace<PointLightComponent>(Lamp);
 
@@ -412,7 +412,7 @@ TEST_CASE(
     using plana::world::TransformComponent;
 
     plana::world::World TargetWorld;
-    const plana::world::EntityId Lamp = TargetWorld.CreateEntity("Lamp");
+    const plana::world::EntityId Lamp = TargetWorld.Spawn("Lamp");
     TargetWorld.AddOrReplace<TransformComponent>(Lamp);
 
     std::string Error;
@@ -431,7 +431,7 @@ TEST_CASE(
     FrameSpawner.Stage = SystemStage::RenderSync;
     FrameSpawner.Writes = plana::world::Access<plana::world::CameraComponent>();
     FrameSpawner.Run = [](SystemContext& Context) {
-        const plana::world::EntityId Spawned = Context.TargetWorld->CreateEntity("Spawned");
+        const plana::world::EntityId Spawned = Context.TargetWorld->Spawn("Spawned");
         Context.TargetWorld->AddOrReplace<CameraComponent>(Spawned);
     };
     const bool ReadOnlyAdded = Scheduler.AddSystem(std::move(ReadOnly), Error);
@@ -451,7 +451,7 @@ TEST_CASE(
     CHECK(Violations[0].System == "game.read_only");
     CHECK(Violations[0].Components == std::vector<std::string>{"PointLight (write)"});
     CHECK(Violations[1].System == "game.frame_spawner");
-    // CreateEntity also adds a Name component.
+    // Spawn also adds a Name component.
     CHECK(
         Violations[1].Components ==
         std::vector<std::string>{"Camera (write)", "Name", "Name (write)", "entities (create/destroy)"}

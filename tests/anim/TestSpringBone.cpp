@@ -1707,7 +1707,7 @@ TEST_CASE(
     // Scene opt-in JSON shape (what a .scene.json entity must carry).
     world::World Authoring(0x5B0BULL);
     anim::AnimationSystem::RegisterComponents(Authoring);
-    const world::EntityId Entity = Authoring.CreateEntity("SpringAuthored");
+    const world::EntityId Entity = Authoring.Spawn("SpringAuthored");
     auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 1.5f;
     Spring.StiffnessScale = 0.8f;
@@ -1782,7 +1782,7 @@ TEST_CASE(
         // kinematic circling / spinning paths with per-entity SpringBone multipliers.
         std::vector<world::EntityId> Dancers;
         for (i32 Index = 0; Index < ExtraDancers; ++Index) {
-            const world::EntityId Entity = W.CreateEntity("SpringDancer_" + std::to_string(Index));
+            const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
             auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
             auto& SkeletonMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Entity);

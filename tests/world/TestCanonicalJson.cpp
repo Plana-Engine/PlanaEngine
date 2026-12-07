@@ -130,9 +130,9 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 
     plana::world::World LiveWorld(0x5EEDULL);
     LiveWorld.SetSceneName("patch_back");
-    const auto Crate = LiveWorld.CreateEntity("Crate");
+    const auto Crate = LiveWorld.Spawn("Crate");
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Crate);
-    const auto Lamp = LiveWorld.CreateEntity("Lamp");
+    const auto Lamp = LiveWorld.Spawn("Lamp");
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
     const std::string Path = "engine://scenes/patch_back.scene.json";

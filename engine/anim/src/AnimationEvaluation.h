@@ -179,7 +179,7 @@ struct EvaluationWorkItem {
     core::Vec2 ClipDirection{0.0f, 0.0f};  // where the sampled steps go, character-local; 0 = along the travel
     LookAtIkComponent* LookAtComponent = nullptr;
     HandIkComponent* HandComponent = nullptr;
-    ExpressionComponent* Expression = nullptr;
+    const ExpressionComponent* Expression = nullptr;
     // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
     bool ExternalDrive = false;
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};

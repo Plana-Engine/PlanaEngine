@@ -183,6 +183,13 @@ flowchart TD
 - **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다. `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다. 엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 순서는 `After`/`Before`로만 정하며 건드리는 컴포넌트를 `Reads`/`Writes`로 선언합니다(AGENTS.md 규칙 `scheduled-systems`). 어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트). 서브시스템 표에는 버려도 결과가 같은 캐시만 둡니다. 엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다. 쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다. 컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
+- **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
+  - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다. 틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
+  - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다. 엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
+  - **디스폰**: 대상과 모든 자손(`ParentUuid` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
+  - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다. `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
+  - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다. 컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.
+  - **알림**: 게임 코드용 훅·옵저버는 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다. 엔진 모듈만 캐시 정리에 디스폰 훅(`World::AddDespawnHook`)을 씁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `RenderSync` 단계에서 `RenderScene`과 함께 추출합니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.

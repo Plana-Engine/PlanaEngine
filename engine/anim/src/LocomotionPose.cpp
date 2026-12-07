@@ -749,7 +749,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     // Moving one way and asked to go the other: a start from rest that has to turn first is not a turn-around.
     const bool Opposed = glm::dot(Run.LocalMoveVelocityMps, Intent) < 0.0f;
     // The clips turn upright: over crouched legs they would leave a planted foot out of reach.
-    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Crouch->Crouching;
+    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Run.Crouching;
     if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
         Run.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {

@@ -90,7 +90,7 @@ struct MannequinDriver {
         }
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
-        Entity = World.CreateEntity("Mannequin");
+        Entity = World.Spawn("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
         Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
@@ -194,7 +194,8 @@ TEST_CASE(
 
     // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
-    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity).Crouching = true;
+    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
+    Crouched.World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Crouched.Entity).Crouching = true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         Crouched.Step(1.6f);
     }

@@ -133,6 +133,23 @@ private:
     LifecycleHookId HookId = 0;
 };
 
+// Structural changes a system asks for while the world may be iterating (Bevy `Commands`, Unity
+// `EntityCommandBuffer`). They wait here until the next sync point, World::ApplyCommands, which applies them in
+// ascending EntityId order.
+class Commands {
+public:
+    // Despawns Entity and its descendants at the next sync point; an entity already gone by then is skipped.
+    void Despawn(EntityId Entity) {
+        if (Entity.IsValid()) {
+            PendingDespawns.push_back(Entity);
+        }
+    }
+
+private:
+    friend class World;
+    std::vector<EntityId> PendingDespawns;
+};
+
 // Instance-owned pragmatic hybrid ECS registry (zero global singletons).
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
 class World {
@@ -184,16 +201,16 @@ public:
     // --- Entity Lifecycle ---
     // Entity created by the running game: its Uuid is the next one of the seeded sequence
     // FromSeed(seed mixed with the Uuid namespace, counter), so a replay with the same seed gets the same Uuids.
-    [[nodiscard]] EntityId CreateEntity(std::string_view Name = {});
+    [[nodiscard]] EntityId Spawn(std::string_view Name = {});
     // Entity with a Uuid chosen by the caller (scene file, undo, agent edit). Returns an invalid EntityId and changes
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
-    [[nodiscard]] EntityId CreateEntityWithUuid(std::string_view Name, core::Uuid Id);
+    [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
     // Destroys Entity and every descendant (each entity whose TransformComponent::ParentUuid chain leads to it), like
     // Bevy's recursive despawn, so no child is left with a missing parent. Returns false when Entity is not alive.
-    [[nodiscard]] bool DestroyEntity(EntityId Entity);
+    [[nodiscard]] bool Despawn(EntityId Entity);
     // Entity followed by its descendants (children, then grandchildren, ...; ascending EntityId within each level).
-    // Empty when Entity is not alive. These are the entities DestroyEntity(Entity) removes.
+    // Empty when Entity is not alive. These are the entities Despawn(Entity) removes.
     [[nodiscard]] std::vector<EntityId> CollectWithDescendants(EntityId Entity) const;
     void Clear();
 
@@ -216,12 +233,16 @@ public:
     // Returns all alive entities sorted in ascending EntityId order for deterministic processing.
     [[nodiscard]] std::vector<EntityId> GetAliveEntitiesSorted() const;
 
-    // Deferred structural command buffer committed in deterministic EntityId order.
-    void QueueDestroyEntity(EntityId Entity);
-    void FlushCommands();
+    // The deferred structural changes systems queue (see Commands). ApplyCommands is the sync point that applies them;
+    // Runtime calls it after each fixed-tick stage.
+    [[nodiscard]] Commands& GetCommands() noexcept {
+        return PendingCommands;
+    }
+    void ApplyCommands();
 
-    // Calls Callback after each entity is destroyed, until the returned subscription is reset or destroyed.
-    [[nodiscard]] WorldLifecycleSubscription SubscribeEntityDestroyed(WorldEntityCallback Callback);
+    // Despawn hook: calls Callback after each entity is despawned, until the returned subscription is reset or
+    // destroyed. Engine modules use it to drop their caches; game code detects changes by query instead.
+    [[nodiscard]] WorldLifecycleSubscription AddDespawnHook(WorldEntityCallback Callback);
 
     // --- Access Recording (SystemScheduler access check) ---
     // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
@@ -289,6 +310,11 @@ public:
     ComponentType& AddOrReplace(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity, Args&&... InArgs) {
         return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
     }
+    // Deleted: engine state one module owns (a *RuntimeComponent) is written only by that module with its WriteKey;
+    // other code reads it and sends the module a request (AGENTS.md rule `write-owner`).
+    template <ReflectableComponent ComponentType, typename... Args>
+        requires OwnedComponent<ComponentType>
+    ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) = delete;
 
     // The entity's component, added with default values first when it has none (an existing one is kept as is).
     template <ReflectableComponent ComponentType>
@@ -301,6 +327,10 @@ public:
     ComponentType& GetOrAdd(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
         return GetOrAddComponent<ComponentType>(Entity);
     }
+    // Deleted: only the owner module, with its WriteKey (AGENTS.md rule `write-owner`).
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    ComponentType& GetOrAdd(EntityId Entity) = delete;
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool Has(EntityId Entity) const noexcept {
@@ -337,6 +367,10 @@ public:
     [[nodiscard]] bool Remove(const typename ComponentType::WriteKey& /*Key*/, EntityId Entity) {
         return RemoveComponent<ComponentType>(Entity);
     }
+    // Deleted: only the owner module, with its WriteKey (AGENTS.md rule `write-owner`).
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    [[nodiscard]] bool Remove(EntityId Entity) = delete;
 
     // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding InputType gets a
     // RuntimeType with default values, and a RuntimeType whose InputType is gone is removed. The owning module calls
@@ -573,8 +607,8 @@ private:
 
     // Appends to Entities (alive entities, no duplicates) every descendant not already in it, level by level.
     void AppendDescendants(std::vector<EntityId>& Entities) const;
-    // Destroys one alive entity only (hooks, components, slot); DestroyEntity and FlushCommands add the descendants.
-    void DestroySingleEntity(EntityId Entity);
+    // Destroys one alive entity only (hooks, components, slot); Despawn and ApplyCommands add the descendants.
+    void DespawnSingle(EntityId Entity);
 
     // Shared body of both EachDeterministic forms; WorldType is World or const World. Only the typed lookups and the
     // callback are templates; collecting and locking live in World.cpp.
@@ -697,7 +731,7 @@ private:
         core::Uuid Id{};
     };
 
-    [[nodiscard]] EntityId CreateEntityUnchecked(std::string_view Name, core::Uuid AssignedUuid);
+    [[nodiscard]] EntityId SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid);
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
@@ -803,7 +837,7 @@ private:
 
     std::shared_ptr<World*> AliveToken;
     LifecycleHookId NextHookId = 1;
-    std::vector<EntityId> PendingDestroys;
+    Commands PendingCommands;
     std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     // Mutable so a const World can still guard its pools against structural changes while iterating them.
     mutable u32 IterationLockDepth = 0;

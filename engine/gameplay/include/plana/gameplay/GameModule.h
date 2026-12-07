@@ -182,14 +182,15 @@ public:
         return Target->GetUuid(Entity);
     }
     // A new entity named Name (its Name component, so the system writes Name).
-    [[nodiscard]] world::EntityId CreateEntity(std::string_view Name)
+    [[nodiscard]] world::EntityId Spawn(std::string_view Name)
         requires CanWrite<world::NameComponent>
     {
-        return Target->CreateEntity(Name);
+        return Target->Spawn(Name);
     }
-    // Destroyed with its children at the end of the stage (World::QueueDestroyEntity).
-    void QueueDestroyEntity(world::EntityId Entity) {
-        Target->QueueDestroyEntity(Entity);
+    // Deferred structural changes (world::Commands): GetCommands().Despawn(Entity) despawns Entity with its children
+    // at the end of the stage (World::ApplyCommands).
+    [[nodiscard]] world::Commands& GetCommands() noexcept {
+        return Target->GetCommands();
     }
 
     // --- Components ---

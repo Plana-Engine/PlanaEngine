@@ -261,7 +261,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     // 1. Verify PhysicsLayer::Hitbox responds to explicit Hitbox raycasts while never blocking
     // rigid-body simulation or StaticWorld/Character queries!
-    const world::EntityId HitboxEntity = WorldRef.CreateEntity("HeadHitbox");
+    const world::EntityId HitboxEntity = WorldRef.Spawn("HeadHitbox");
     WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{8.0, 2.0, 0.0};
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
     HitboxRigidBody.MotionKind = physics::BodyMotionKind::Kinematic;
@@ -270,7 +270,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     HitboxCollider.Shape = physics::ColliderShapeKind::Sphere;
     HitboxCollider.Radius = 0.35f;
 
-    const world::EntityId FallingProp = WorldRef.CreateEntity("FallingPropThroughHitbox");
+    const world::EntityId FallingProp = WorldRef.Spawn("FallingPropThroughHitbox");
     WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{8.0, 3.0, 0.0};
     auto& PropRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(FallingProp);
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;

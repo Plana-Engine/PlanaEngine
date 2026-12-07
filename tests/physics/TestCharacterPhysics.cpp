@@ -231,14 +231,14 @@ TEST_CASE(
     Physics.BindWorldLifecycle(World);
 
     // Static ground floor.
-    const world::EntityId Floor = World.CreateEntity("Floor");
+    const world::EntityId Floor = World.Spawn("Floor");
     World.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = World.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
     FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
 
     // A Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
-    const world::EntityId Driver = World.CreateEntity("TestDriver");
+    const world::EntityId Driver = World.Spawn("TestDriver");
     World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
     auto& DriverCharacter = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
@@ -265,7 +265,7 @@ TEST_CASE(
 
     // Static TriggerSensor volume must fire IsTriggerOverlap contact with active Character inner
     // body!
-    const world::EntityId ZoneTrigger = World.CreateEntity("ZoneTrigger");
+    const world::EntityId ZoneTrigger = World.Spawn("ZoneTrigger");
     World.AddOrReplace<world::TransformComponent>(ZoneTrigger).Position =
         OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
     auto& TriggerCollider = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
@@ -286,7 +286,7 @@ TEST_CASE(
         }
     }
     CHECK(SawCharacterTrigger);
-    REQUIRE(World.DestroyEntity(ZoneTrigger));
+    REQUIRE(World.Despawn(ZoneTrigger));
 
     // Verify Inspect() reports live character state ("Grounded"), never "Unknown".
     const nlohmann::json PhysicsInspect = Physics.Inspect();
@@ -305,7 +305,7 @@ TEST_CASE(
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
-    REQUIRE(World.DestroyEntity(Driver));
+    REQUIRE(World.Despawn(Driver));
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
@@ -317,8 +317,8 @@ TEST_CASE(
         auto ScopedPhysics = std::make_unique<physics::PhysicsWorld>();
         ScopedPhysics->BindWorldLifecycle(World);
         ScopedPhysics.reset();
-        const world::EntityId Ephemeral = World.CreateEntity("AfterPhysicsDeath");
-        CHECK(World.DestroyEntity(Ephemeral));
+        const world::EntityId Ephemeral = World.Spawn("AfterPhysicsDeath");
+        CHECK(World.Despawn(Ephemeral));
     }
     {
         auto ScopedWorld = std::make_unique<world::World>();

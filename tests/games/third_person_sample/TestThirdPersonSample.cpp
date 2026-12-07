@@ -126,7 +126,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     // A second runner (not player-controlled) waits at the start next to the player.
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
-    const world::EntityId Rival = World.CreateEntity("RivalRunner");
+    const world::EntityId Rival = World.Spawn("RivalRunner");
     World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{2.0, 0.0, 0.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Rival).PlayerControlled = false;
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
