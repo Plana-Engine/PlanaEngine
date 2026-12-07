@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "AgentPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/asset/AssetManager.h"
@@ -68,9 +67,9 @@ struct WorldBox {
     }
 };
 
-// Local bounds of a static mesh: built-in primitives from their geometry, cooked meshes from their header. False when
-// the mesh cannot be read.
-bool ReadLocalMeshBounds(
+// Local bounds of a static mesh: built-in primitives from their geometry, cooked meshes from their header. A mesh that
+// cannot be read leaves OutMin/OutMax as they are.
+void ReadLocalMeshBounds(
     asset::AssetManager& Assets,
     const std::string& MeshPath,
     core::Vec3& OutMin,
@@ -78,29 +77,25 @@ bool ReadLocalMeshBounds(
 ) {
     if (asset::IsBuiltinPrimitiveMeshPath(MeshPath)) {
         const asset::BuiltinPrimitiveMesh Mesh = asset::BuildBuiltinPrimitiveMesh(MeshPath);
-        if (Mesh.Vertices.empty()) {
-            return false;
-        }
         OutMin = core::Vec3{std::numeric_limits<f32>::max()};
         OutMax = core::Vec3{std::numeric_limits<f32>::lowest()};
         for (const asset::BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
             OutMin = glm::min(OutMin, Vertex.Position);
             OutMax = glm::max(OutMax, Vertex.Position);
         }
-        return true;
+        return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
     const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease);
     if (Mesh == nullptr) {
-        return false;
+        return;
     }
     OutMin = core::Vec3{Mesh->Header.BoundsMin[0], Mesh->Header.BoundsMin[1], Mesh->Header.BoundsMin[2]};
     OutMax = core::Vec3{Mesh->Header.BoundsMax[0], Mesh->Header.BoundsMax[1], Mesh->Header.BoundsMax[2]};
-    return true;
 }
 
-// World box around the visible static meshes of Entities (their GlobalTransform must be current). Entities without one
-// add a 1 m box around their position, so a prefab with no mesh still gets a view.
+// World box around the visible static meshes of Entities (their GlobalTransform must be current). With no mesh at all
+// it is a 1 m box around the first entity, so a prefab without a mesh still gets a view.
 WorldBox ComputeVisibleBounds(
     world::World& WorldRef,
     asset::AssetManager& Assets,
@@ -109,22 +104,15 @@ WorldBox ComputeVisibleBounds(
     WorldBox Box;
     for (const world::EntityId Entity : Entities) {
         const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entity);
-        if (Global == nullptr) {
+        const auto* const Mesh = WorldRef.TryGet<world::StaticMeshComponent>(Entity);
+        if (Global == nullptr || Mesh == nullptr || !Mesh->Visible) {
             continue;
         }
         const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
-        const auto* const Mesh = WorldRef.TryGet<world::StaticMeshComponent>(Entity);
+        // A mesh that cannot be read counts as a 1 m box.
         core::Vec3 LocalMin{-0.5f};
         core::Vec3 LocalMax{0.5f};
-        const bool HasMesh =
-            Mesh != nullptr && Mesh->Visible && ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath, LocalMin, LocalMax);
-        if (!HasMesh) {
-            if (Mesh == nullptr) {
-                continue;
-            }
-            LocalMin = core::Vec3{-0.5f};
-            LocalMax = core::Vec3{0.5f};
-        }
+        ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath, LocalMin, LocalMax);
         for (u32 Corner = 0; Corner < 8u; ++Corner) {
             const core::Vec3 Local{
                 (Corner & 1u) != 0u ? LocalMax.x : LocalMin.x,
@@ -256,8 +244,10 @@ bool AgentDispatcher::HandlePrefabThumbnail(
         OutError = "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json";
         return false;
     }
-    const std::string ResolvedOutput = ResolveAgentWritePath(TargetRuntime, OutputPath, OutError);
+    // Like every agent file path: only a logical path inside a writable VFS mount, never an absolute or '..' path.
+    const std::string ResolvedOutput = TargetRuntime.GetVfs().ResolveMountedWritePath(OutputPath);
     if (ResolvedOutput.empty()) {
+        OutError = std::format("'{}' is not inside a writable VFS mount; use 'captures/<name>.png'", OutputPath);
         return false;
     }
 

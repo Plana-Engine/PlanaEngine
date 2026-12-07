@@ -208,6 +208,11 @@ TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as
     const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << MakeVisibleLampPrefab().dump(2);
+    // No mesh at all, and a mesh that cannot be read.
+    std::ofstream(GameRoot.Path / "prefabs" / "bare.prefab.json") << MakeLampPrefab().dump(2);
+    nlohmann::json Unreadable = MakeVisibleLampPrefab();
+    Unreadable["entities"][0]["components"]["StaticMesh"]["mesh_asset_path"] = "engine://models/no_such_mesh";
+    std::ofstream(GameRoot.Path / "prefabs" / "unreadable.prefab.json") << Unreadable.dump(2);
 
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig(
         "plana-agent-prefab-thumbnail",
@@ -253,6 +258,45 @@ TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as
     CHECK(CameraAfter.X == CameraBefore.X);
     CHECK(CameraAfter.Y == CameraBefore.Y);
     CHECK(CameraAfter.Z == CameraBefore.Z);
+
+    SECTION("a prefab without a mesh gets a 1 m box around its root") {
+        const nlohmann::json Bare = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "captures/thumbnails/bare.png"}}
+        );
+        REQUIRE(Bare.contains("result"));
+        CHECK(Bare["result"]["bounds_max"][1].get<f64>() == Catch::Approx(0.5));
+    }
+    SECTION("a mesh that cannot be read counts as a 1 m box") {
+        const nlohmann::json Unread = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "captures/thumbnails/unread.png"}}
+        );
+        REQUIRE(Unread.contains("result"));
+        CHECK(Unread["result"]["bounds_min"][1].get<f64>() == Catch::Approx(-0.5));
+    }
+    SECTION("bad requests are refused and change nothing") {
+        std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");
+        for (const nlohmann::json& Params : {
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}},
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
+                 nlohmann::json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "captures/none.png"}},
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/taken.png"}},
+             }) {
+            INFO(Params.dump());
+            CHECK(CallThumbnail(Dispatcher, Params).contains("error"));
+        }
+        CHECK(WorldRef.GetAliveEntityCount() == AliveBefore);
+    }
+    SECTION("a scene without a camera is refused") {
+        REQUIRE(WorldRef.Despawn(Camera));
+        const nlohmann::json NoCamera = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+        );
+        REQUIRE(NoCamera.contains("error"));
+        CHECK(NoCamera["error"]["message"].get<std::string>().find("camera") != std::string::npos);
+    }
 
     Engine.Shutdown();
 }

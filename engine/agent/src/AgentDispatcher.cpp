@@ -11,7 +11,6 @@
 #include <string_view>
 #include <vector>
 
-#include "AgentPaths.h"
 #include "JsonRpcErrorCodes.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
@@ -397,6 +396,33 @@ bool ResolveTargetEntity(
     return false;
 }
 
+// Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
+// drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
+std::string ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
+            "'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths "
+            "are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
+}
+
+std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedWritePath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
+            "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
+}
+
 // render.capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
 // back when the capture is done (also on failure), so the capture is live-only like the rest of render.capture.
 class ScopedVisualizationMode final {
@@ -447,33 +473,6 @@ private:
 };
 
 }  // namespace
-
-// Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
-// drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
-std::string ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
-    if (Physical.empty()) {
-        OutError = std::format(
-            "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
-            "'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths "
-            "are rejected)",
-            LogicalPath
-        );
-    }
-    return Physical;
-}
-
-std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Engine.GetVfs().ResolveMountedWritePath(LogicalPath);
-    if (Physical.empty()) {
-        OutError = std::format(
-            "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
-            "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
-            LogicalPath
-        );
-    }
-    return Physical;
-}
 
 AgentDispatcher::AgentDispatcher(runtime::Runtime& InRuntime) noexcept
     : TargetRuntime(InRuntime) {}
