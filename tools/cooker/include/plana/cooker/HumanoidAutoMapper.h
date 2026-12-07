@@ -59,7 +59,14 @@ struct VrmExtractedMetadata {
 
 [[nodiscard]] bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann::json& OutJson);
 
-[[nodiscard]] VrmExtractedMetadata ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson);
+// Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
+// bones and expressions of VRM 1.0 (`extensions.VRMC_vrm`) or VRM 0.x (`extensions.VRM`). A wrong type in the parts
+// read fails with OutError naming the JSON path; Out is then left empty.
+[[nodiscard]] bool ExtractVrmAndMorphMetadata(
+    const nlohmann::json& RawGltfJson,
+    VrmExtractedMetadata& Out,
+    std::string& OutError
+);
 
 // Detects whether a humanoid skeleton's global bind positions face -Z (e.g. VRM 0.x or -Z Mixamo
 // exports where LeftArm/LeftLeg lie on -X instead of +X).
