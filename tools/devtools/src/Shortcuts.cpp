@@ -70,6 +70,9 @@ std::string KeyChordLabel(KeyChord Chord) {
     if (Chord.Ctrl) {
         Label += "Ctrl+";
     }
+    if (Chord.Shift) {
+        Label += "Shift+";
+    }
     if (Chord.Alt) {
         Label += "Alt+";
     }
@@ -80,7 +83,7 @@ std::string KeyChordLabel(KeyChord Chord) {
 
 bool WasChordPressed(KeyChord Chord, bool Repeat) {
     const ImGuiIO& Io = ImGui::GetIO();
-    if (Io.KeyCtrl != Chord.Ctrl || Io.KeyAlt != Chord.Alt) {
+    if (Io.KeyCtrl != Chord.Ctrl || Io.KeyShift != Chord.Shift || Io.KeyAlt != Chord.Alt) {
         return false;
     }
     return ImGui::IsKeyPressed(Chord.Key, Repeat);
