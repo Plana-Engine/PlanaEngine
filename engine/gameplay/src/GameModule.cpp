@@ -52,8 +52,8 @@ GameSystemRegistrar::GameSystemRegistrar(world::SystemScheduler& InSystems, std:
 
 bool GameSystemRegistrar::AddErased(
     GameSystemDescription Description,
-    std::vector<std::string> ReadNames,
-    std::vector<std::string> WriteNames,
+    const world::SystemAccess& ReadNames,
+    world::SystemAccess WriteNames,
     ErasedRun Run,
     std::string& OutError
 ) {
@@ -66,7 +66,8 @@ bool GameSystemRegistrar::AddErased(
     EngineDescription.Stage = ToSystemStage(Description.Stage);
     EngineDescription.After = std::move(Description.After);
     EngineDescription.Before = std::move(Description.Before);
-    EngineDescription.Reads = std::move(ReadNames);
+    // Every game system gets the tick's time and input (GameWorld::Time / Input).
+    EngineDescription.Reads = ReadNames.With(world::Access<world::FixedTime, platform::ResolvedInputActions>());
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
         if (RunContext.TargetWorld == nullptr) {
