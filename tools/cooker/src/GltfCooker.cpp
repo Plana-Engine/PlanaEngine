@@ -977,7 +977,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     std::string MaterialJsonString;
     if (!Input.MaterialSlotPaths.empty()) {
         const nlohmann::json MaterialSlotArray = Input.MaterialSlotPaths;
-        MaterialJsonString = MaterialSlotArray.dump();
+        MaterialJsonString = core::ToCompactJsonText(MaterialSlotArray);
     }
 
     std::vector<asset::AssetChunkWriteInput> Chunks;
@@ -1109,7 +1109,7 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
         {"face_sdf_path", Material.FaceSdfTexturePath},
         {"matcap_path", Material.MatCapTexturePath},
     };
-    const std::string MetaText = MetaJson.dump();
+    const std::string MetaText = core::ToCompactJsonText(MetaJson);
 
     const std::array<asset::AssetChunkWriteInput, 2> Chunks = {{
         {
@@ -1242,12 +1242,12 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
     if (Animation.SourceHipsHeightM > 0.0f) {
         MetaJson["source_hips_height_m"] = Animation.SourceHipsHeightM;
     }
-    const std::string MetaText = MetaJson.dump();
+    const std::string MetaText = core::ToCompactJsonText(MetaJson);
 
     std::string NamesText;
     if (!Animation.ChannelTargetNames.empty()) {
         const nlohmann::json NamesArray = Animation.ChannelTargetNames;
-        NamesText = NamesArray.dump();
+        NamesText = core::ToCompactJsonText(NamesArray);
     }
 
     std::vector<asset::AssetChunkWriteInput> Chunks;

@@ -92,7 +92,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     world::World Source;
     Source.SetSceneName("needs_module");
     Source.SetRequiredGameModule("third_person_sample");
-    (void)Source.CreateEntity("Probe");
+    (void)Source.Spawn("Probe");
 
     const nlohmann::json Saved = world::SceneSerializer::SaveToJson(Source);
     REQUIRE(Saved.contains("required_game_module"));

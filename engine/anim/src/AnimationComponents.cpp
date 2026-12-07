@@ -409,12 +409,6 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Duration of a single blink pulse (seconds)"
             )
-            .Field(
-                "BlinkTimerSec",
-                &ExpressionComponent::BlinkTimerSec,
-                core::FieldFlags::Inspectable,
-                "Current deterministic auto-blink phase (seconds)"
-            )
             .Build();
     return Description;
 }
@@ -536,6 +530,8 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("LocomotionSpeedMps", &AnimatorRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
             .Field("LocalMoveVelocityMps", &AnimatorRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
             .Field("LocalMoveInput", &AnimatorRuntimeComponent::LocalMoveInput, TelemetryFlags)
+            .Field("Crouching", &AnimatorRuntimeComponent::Crouching, TelemetryFlags)
+            .Field("BlinkTimerSec", &AnimatorRuntimeComponent::BlinkTimerSec, TelemetryFlags)
             .Field("ExternalDriveApplied", &AnimatorRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
             .Field("ExternalClipPath", &AnimatorRuntimeComponent::ExternalClipPath, TelemetryFlags)
             .Field("ExternalTimeSec", &AnimatorRuntimeComponent::ExternalTimeSec, TelemetryFlags)
@@ -665,6 +661,7 @@ const core::TypeDescriptor& AnimationMovementRequest::DescribeType() {
                 core::FieldFlags::Default,
                 "Local move input"
             )
+            .Field("Crouching", &AnimationMovementRequest::Crouching, core::FieldFlags::Default, "The mover crouches")
             .Build();
     return Description;
 }

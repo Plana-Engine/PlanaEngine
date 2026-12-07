@@ -237,6 +237,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
             Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
+        .Crouching = Item.Carried->Crouching,
         .UsesClipContacts = Item.Carried->TurnAround.Active,
         .ClipContacts = Item.TurnAroundContacts,
         .PoseJumpCount = Item.Carried->MotionMatching.JumpCount,

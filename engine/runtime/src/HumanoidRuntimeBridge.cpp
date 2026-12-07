@@ -126,9 +126,7 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
             Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
             Movement.LocalMoveLimits =
                 physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
-            if (auto* Crouch = ActiveWorld.TryGet<anim::CrouchPoseComponent>(Entity); Crouch != nullptr) {
-                Crouch->Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
-            }
+            Movement.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
 
             const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
             anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;

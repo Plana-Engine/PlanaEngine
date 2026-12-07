@@ -766,7 +766,7 @@ void ApplyCrouchPose(
     if (Frame.DeltaSec > 0.0f) {
         core::Vec3 Crouch{State.Crouch, 0.0f, 0.0f};
         core::Vec3 Velocity{State.CrouchVelocityPerSec, 0.0f, 0.0f};
-        const f32 Target = (Settings.Crouching && Frame.Grounded) ? 1.0f : 0.0f;
+        const f32 Target = (Frame.Crouching && Frame.Grounded) ? 1.0f : 0.0f;
         DampSpring(Crouch, Velocity, core::Vec3{Target, 0.0f, 0.0f}, Settings.HalfLifeSec, Frame.DeltaSec);
         State.Crouch = Crouch.x;
         State.CrouchVelocityPerSec = Velocity.x;
@@ -1068,12 +1068,6 @@ const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
                 &CrouchPoseComponent::HalfLifeSec,
                 core::FieldFlags::Default,
                 "Half of the way down (or up) is done after this many seconds"
-            )
-            .Field(
-                "Crouching",
-                &CrouchPoseComponent::Crouching,
-                core::FieldFlags::Inspectable,
-                "The character is crouching"
             )
             .Build();
     return Description;
