@@ -22,6 +22,7 @@ add_executable(plana_tests
     asset/TestBuiltinPrimitives.cpp
     rhi/TestRhi.cpp
     render/TestBloomDiffusion.cpp
+    render/TestCameraRay.cpp
     render/TestCharacterRender.cpp
     render/TestGoldenImage.cpp
     render/TestGpuStructLayout.cpp
@@ -48,6 +49,7 @@ add_executable(plana_tests
     world/TestLightUnits.cpp
     world/TestPrefab.cpp
     world/TestPrefabHotReload.cpp
+    world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
     world/TestWorldEcsAndScene.cpp
@@ -75,6 +77,7 @@ add_executable(plana_tests
     runtime/TestTimeline.cpp
     runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
+    agent/TestAgentPrefab.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp

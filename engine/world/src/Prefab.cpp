@@ -493,6 +493,16 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     return true;
 }
 
+std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
+    std::vector<PrefabPath> Paths;
+    for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
+        for (std::string& Path : Vfs.ListFiles(Folder, PrefabFileSuffix, true)) {
+            Paths.emplace_back(std::move(Path));
+        }
+    }
+    return Paths;
+}
+
 EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options) {
     const core::Uuid RootUuid = Owner->TakeSeededUuid();
     PendingPrefabSpawns.push_back(

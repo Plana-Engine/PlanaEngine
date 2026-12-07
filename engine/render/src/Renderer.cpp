@@ -399,6 +399,10 @@ void Renderer::SetRenderScene(RenderScene Scene) {
     Impl->ActiveScene = std::move(Scene);
 }
 
+const CameraData& Renderer::GetRenderCamera() const noexcept {
+    return Impl->ActiveScene.Camera;
+}
+
 const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() const noexcept {
     return Impl->Particles.LiveCounts;
 }
