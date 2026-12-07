@@ -6,14 +6,13 @@ humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camer
 0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
 ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
 camera in. Further left are a row of ledges at and around the step-up limit, drop platforms of 1, 2 and 3 m and a
-50 degree slope steeper than the walkable limit; behind the start is a patch of uneven ground: slabs and pebbles.
+50 degree slope steeper than the walkable limit.
 
 Usage: python scripts/build_third_person_sample_scene.py
 """
 
 import math
 import os
-import random
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
@@ -22,7 +21,6 @@ from sample_scene_parts import (  # noqa: E402
     ACCENT_ORANGE,
     GOAL_GREEN,
     GRAY_LIGHT,
-    GRAY_MID,
     IDENTITY,
     ZERO_UUID,
     UuidAllocator,
@@ -30,7 +28,6 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
-    rotation_x,
     rotation_y,
     solid_box,
     static_mesh,
@@ -142,6 +139,7 @@ def build_player(player_uuid):
                 "spine_bend_deg_per_m": 70.0,
             },
             "LocomotionLean": {
+                "body_fraction": 0.5,
                 "enabled": True,
                 "lean_deg_per_mps2": 1.6,
                 "lean_half_life_sec": 0.12,
@@ -370,30 +368,6 @@ STEEP_SLOPE_X_M = 25.0
 STEEP_SLOPE_WIDTH_M = 4.0
 STEEP_SLOPE_HEIGHT_M = 2.0
 STEEP_SLOPE_START_Z_M = 12.0
-# Uneven ground behind the start: low slabs, some tilted, scattered over a rectangle (seeded, so stable).
-UNEVEN_MIN_X_M = -5.0
-UNEVEN_MAX_X_M = 5.0
-UNEVEN_MIN_Z_M = -16.0
-UNEVEN_MAX_Z_M = -5.0
-UNEVEN_SEED = 7
-
-
-def quaternion_multiply(a, b):
-    """Quaternion product a * b, both [w, x, y, z]."""
-    aw, ax, ay, az = a
-    bw, bx, by, bz = b
-    return (
-        aw * bw - ax * bx - ay * by - az * bz,
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-    )
-
-
-def rotation_z(degrees):
-    """Quaternion [w, x, y, z] turning about +Z."""
-    half = math.radians(degrees) * 0.5
-    return (math.cos(half), 0.0, 0.0, math.sin(half))
 
 
 def ramp_entity(new_uuid, name, center, size, tint, checker_length_m):
@@ -473,64 +447,6 @@ def build_steep_slope(new_uuid):
     ]
 
 
-def build_uneven_ground(new_uuid):
-    """Slabs 3-15 cm high on a jittered 0.9 m grid, turned at random and some tilted up to 6 degrees."""
-    generator = random.Random(UNEVEN_SEED)
-    entities = []
-    spacing_m = 0.9
-    column_count = int((UNEVEN_MAX_X_M - UNEVEN_MIN_X_M) / spacing_m)
-    row_count = int((UNEVEN_MAX_Z_M - UNEVEN_MIN_Z_M) / spacing_m)
-    for row in range(row_count):
-        for column in range(column_count):
-            if generator.random() < 0.3:
-                continue
-            x_m = UNEVEN_MIN_X_M + spacing_m * (column + 0.5) + generator.uniform(-0.25, 0.25)
-            z_m = UNEVEN_MIN_Z_M + spacing_m * (row + 0.5) + generator.uniform(-0.25, 0.25)
-            height_m = generator.uniform(0.03, 0.15)
-            size = (generator.uniform(0.45, 0.95), height_m, generator.uniform(0.45, 0.95))
-            rotation = rotation_y(generator.uniform(0.0, 90.0))
-            if generator.random() < 0.4:
-                tilt = quaternion_multiply(
-                    rotation_x(generator.uniform(-6.0, 6.0)), rotation_z(generator.uniform(-6.0, 6.0))
-                )
-                rotation = quaternion_multiply(rotation, tilt)
-            rotation = tuple(round(component, 7) for component in rotation)
-            tint = GRAY_LIGHT if generator.random() < 0.5 else GRAY_MID
-            entities.append(
-                solid_box(new_uuid, f"UnevenSlab{len(entities) + 1}", (x_m, height_m * 0.5, z_m), size, tint, rotation)
-            )
-    return entities
-
-
-def build_gravel(new_uuid):
-    """Pebbles over the uneven ground: spheres 10-30 cm across, sunk so 3-12 cm of each sticks out (seeded)."""
-    generator = random.Random(UNEVEN_SEED + 1)
-    entities = []
-    for index in range(140):
-        x_m = generator.uniform(UNEVEN_MIN_X_M, UNEVEN_MAX_X_M)
-        z_m = generator.uniform(UNEVEN_MIN_Z_M, UNEVEN_MAX_Z_M)
-        radius_m = generator.uniform(0.05, 0.15)
-        above_ground_m = generator.uniform(0.03, min(0.12, radius_m * 1.6))
-        diameter_m = radius_m * 2.0
-        tint = GRAY_MID if generator.random() < 0.6 else GRAY_LIGHT
-        collider = dict(box_collider(), shape="Sphere")
-        entities.append(
-            {
-                "name": f"Pebble{index + 1}",
-                "tag": "Course",
-                "uuid": new_uuid(),
-                "components": {
-                    "Collider": collider,
-                    "StaticMesh": static_mesh("sphere", tint),
-                    "Transform": transform(
-                        (x_m, above_ground_m - radius_m, z_m), IDENTITY, (diameter_m, diameter_m, diameter_m)
-                    ),
-                },
-            }
-        )
-    return entities
-
-
 def main():
     new_uuid = UuidAllocator(0xA00)
     camera_and_world = build_environment(new_uuid, player_uuid="00000000-0000-4000-8000-000000000a00")
@@ -543,8 +459,6 @@ def main():
     entities += build_ledge_row(new_uuid)
     entities += build_drop_platforms(new_uuid)
     entities += build_steep_slope(new_uuid)
-    entities += build_uneven_ground(new_uuid)
-    entities += build_gravel(new_uuid)
     scene = {
         "entities": entities,
         "required_game_module": "ThirdPersonSample",
