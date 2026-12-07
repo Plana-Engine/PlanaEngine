@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -83,7 +84,11 @@ struct RootMotionDelta {
     f32 TurnYawDeltaRad = 0.0f;
 };
 
-struct AnimationNotifyEvent {
+// A clip notify that fired this tick (a footstep), written by anim.finish as a World message
+// (plana/world/Message.h); game systems read them with Reads<AnimationNotifyMessage> and WorldRef.ReadMessages.
+struct AnimationNotifyMessage {
+    static constexpr std::string_view MessageName = "AnimationNotifyMessage";
+
     world::EntityId Entity{};
     std::string EventName;
     f32 NormalizedPhase = 0.0f;

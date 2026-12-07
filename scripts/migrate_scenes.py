@@ -249,6 +249,18 @@ def drop_vehicle_components(scene: dict) -> None:
             rigid_body["layer"] = "DynamicProp"
 
 
+def parent_in_child_of(scene: dict) -> None:
+    """The parent left Transform (parent_uuid) for its own component: ChildOf {"parent": uuid}."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        transform = components.get("Transform")
+        if not isinstance(transform, dict) or "parent_uuid" not in transform:
+            continue
+        parent = transform.pop("parent_uuid")
+        if isinstance(parent, str) and parent.strip("0-") != "":
+            components.setdefault("ChildOf", {"parent": parent})
+
+
 CAMERA_LENS_FIELDS = {
     "Projection": {"fov_y_degrees": "fov_y_deg", "near_plane": "near_plane_m", "far_plane": "far_plane_m"},
     "Exposure": {"exposure_ev100": "ev100"},
@@ -295,6 +307,7 @@ STEPS = [
     animator_custom_state_only,
     game_name_in_header,
     drop_vehicle_components,
+    parent_in_child_of,
     split_camera_lens,
 ]
 

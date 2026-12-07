@@ -34,11 +34,11 @@ struct ComponentWorld {
 };
 
 [[nodiscard]] nlohmann::json MakeEntity(const char* Uuid, const char* Name, const char* ParentUuid = nullptr) {
-    nlohmann::json Transform = {{"position", {0.0, 1.0, 0.0}}};
+    nlohmann::json Components = {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}};
     if (ParentUuid != nullptr) {
-        Transform["parent_uuid"] = ParentUuid;
+        Components["ChildOf"] = {{"parent", ParentUuid}};
     }
-    return {{"uuid", Uuid}, {"name", Name}, {"components", {{"Transform", Transform}}}};
+    return {{"uuid", Uuid}, {"name", Name}, {"components", Components}};
 }
 
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
@@ -139,8 +139,8 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     const std::string Sight = First[2]["uuid"];
     CHECK(Barrel != BarrelUuid);
     CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
-    CHECK(First[1]["components"]["Transform"]["parent_uuid"] == FirstRoot.ToString());
-    CHECK(First[2]["components"]["Transform"]["parent_uuid"] == Barrel);
+    CHECK(First[1]["components"]["ChildOf"]["parent"] == FirstRoot.ToString());
+    CHECK(First[2]["components"]["ChildOf"]["parent"] == Barrel);
     CHECK(First[2]["components"]["DepthOfField"]["focus_target"] == Barrel);
     CHECK(First[2]["components"]["Transform"]["position"] == nlohmann::json{0.0, 1.0, 0.0});
 
@@ -149,7 +149,7 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     const nlohmann::json Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
     CHECK(Second[1]["uuid"] != Barrel);
     CHECK(Second[2]["uuid"] != Sight);
-    CHECK(Second[2]["components"]["Transform"]["parent_uuid"] == Second[1]["uuid"]);
+    CHECK(Second[2]["components"]["ChildOf"]["parent"] == Second[1]["uuid"]);
 }
 
 TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[world][prefab]") {
@@ -182,14 +182,14 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     }
     SECTION("hierarchy") {
         nlohmann::json Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["Transform"].erase("parent_uuid");
+        Prefab["entities"][1]["components"].erase("ChildOf");
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("exactly one root"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["Transform"]["parent_uuid"] = OutsideUuid;
+        Prefab["entities"][1]["components"]["ChildOf"]["parent"] = OutsideUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("not an entity of this prefab"));
         // Barrel and Sight name each other: the chain never reaches the root.
         Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["Transform"]["parent_uuid"] = SightUuid;
+        Prefab["entities"][1]["components"]["ChildOf"]["parent"] = SightUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("cycle"));
     }
     SECTION("components") {
@@ -241,7 +241,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
         std::ofstream(Content.Path / "prefabs" / "gun.prefab.json") << MakeGunPrefab().dump();
         std::ofstream(Content.Path / "prefabs" / "broken.prefab.json") << "{ not json";
         nlohmann::json Unparented = MakeGunPrefab();
-        Unparented["entities"][1]["components"]["Transform"].erase("parent_uuid");
+        Unparented["entities"][1]["components"].erase("ChildOf");
         std::ofstream(Content.Path / "prefabs" / "two_roots.prefab.json") << Unparented.dump();
     }
     plana::platform::VirtualFileSystem Vfs;
@@ -338,7 +338,8 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
 
     const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
     REQUIRE(Barrel.IsValid());
-    CHECK(World.TryGet<plana::world::TransformComponent>(Barrel)->ParentUuid == Root.Id);
+    REQUIRE(World.TryGet<plana::world::ChildOfComponent>(Barrel) != nullptr);
+    CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == Root.Id);
     CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
 
     // The root Uuid comes from the seeded sequence: a second world with the same seed gets the same one.

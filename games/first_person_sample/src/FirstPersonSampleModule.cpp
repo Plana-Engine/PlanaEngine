@@ -39,8 +39,9 @@ using FireWorld = gameplay::GameWorld<
     gameplay::
         Reads<gameplay::FirstPersonCameraComponent, physics::CharacterControllerComponent, world::TransformComponent>,
     gameplay::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
-using HitsWorld =
-    gameplay::GameWorld<gameplay::Reads<ProjectileLauncherComponent>, gameplay::Writes<ProjectileComponent>>;
+using HitsWorld = gameplay::GameWorld<
+    gameplay::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
+    gameplay::Writes<ProjectileComponent>>;
 
 // Live balls of one launcher, for the MaxLiveProjectiles limit.
 struct LauncherBalls {
@@ -159,7 +160,7 @@ void FireProjectiles(FireWorld& WorldRef) {
 
 // Records the first body each ball touched in the physics step that just ran.
 void RecordProjectileHits(HitsWorld& WorldRef) {
-    for (const physics::CollisionContactEvent& Contact : WorldRef.Physics().GetLastStepContacts()) {
+    for (const physics::CollisionMessage& Contact : WorldRef.ReadMessages<physics::CollisionMessage>()) {
         if (Contact.IsTriggerOverlap) {
             continue;
         }

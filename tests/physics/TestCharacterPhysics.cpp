@@ -273,11 +273,12 @@ TEST_CASE(
     TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
     TriggerCollider.IsTrigger = true;
 
+    World.ClearMessages();
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
     bool SawCharacterTrigger = false;
-    for (const physics::CollisionContactEvent& Contact : Physics.GetLastStepContacts()) {
+    for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
         if (Contact.IsTriggerOverlap &&
             ((Contact.EntityA == Driver && Contact.EntityB == ZoneTrigger) ||
              (Contact.EntityA == ZoneTrigger && Contact.EntityB == Driver))) {

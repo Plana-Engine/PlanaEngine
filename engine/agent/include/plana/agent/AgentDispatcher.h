@@ -87,6 +87,12 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    // AgentPrefabTools.cpp
+    [[nodiscard]] bool HandlePrefabSpawn(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandleEntityPatch(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,

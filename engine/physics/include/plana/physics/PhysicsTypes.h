@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
@@ -94,7 +96,11 @@ struct SweepHit {
     PhysicsLayer Layer = PhysicsLayer::StaticWorld;
 };
 
-struct CollisionContactEvent {
+// One contact or trigger overlap of a physics step, written by physics.step as a World message
+// (plana/world/Message.h); game systems read them with Reads<CollisionMessage> and WorldRef.ReadMessages.
+struct CollisionMessage {
+    static constexpr std::string_view MessageName = "CollisionMessage";
+
     world::EntityId EntityA{};
     world::EntityId EntityB{};
     core::WorldPosition64 ContactPoint{};

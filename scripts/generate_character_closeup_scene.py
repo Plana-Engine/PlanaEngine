@@ -51,7 +51,6 @@ def look_at_quat(eye, target):
 
 def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
     return {
-        "parent_uuid": ZERO_UUID,
         "position": list(position),
         "rotation": list(rotation),
         "scale": list(scale),

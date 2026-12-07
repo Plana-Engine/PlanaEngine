@@ -30,33 +30,39 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
-            "Placement relative to the parent (parent_uuid), or world placement without one: 64-bit position "
+            "Placement relative to the ChildOf parent, or world placement without one: 64-bit position "
             "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
             .Field(
                 "Position",
                 &TransformComponent::Position,
                 ReplicatedDefault,
-                "[x, y, z] in meters (float64), in the parent's space when parent_uuid is set"
+                "[x, y, z] in meters (float64), in the parent's space when the entity has a ChildOf parent"
             )
             .Field(
                 "Rotation",
                 &TransformComponent::Rotation,
                 ReplicatedDefault,
-                "Unit quaternion [w, x, y, z], relative to the parent when parent_uuid is set"
+                "Unit quaternion [w, x, y, z], relative to the ChildOf parent when it has one"
             )
             .Field(
                 "Scale",
                 &TransformComponent::Scale,
                 ReplicatedDefault,
-                "Non-uniform scale [x, y, z], multiplied by the parent's when parent_uuid is set"
+                "Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one"
             )
-            .Field(
-                "ParentUuid",
-                &TransformComponent::ParentUuid,
-                ReplicatedDefault,
-                "Optional parent entity UUID; position, rotation and scale are then relative to it"
-            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ChildOfComponent::DescribeType() {
+    constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ChildOfComponent>(
+            "ChildOf",
+            "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
+        )
+            .Field("Parent", &ChildOfComponent::Parent, ReplicatedDefault, "Parent entity UUID")
             .Build();
     return Description;
 }

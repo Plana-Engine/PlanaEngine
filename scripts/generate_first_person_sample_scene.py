@@ -21,7 +21,7 @@ from sample_scene_parts import (  # noqa: E402
     UuidAllocator,
     box_collider,
     checker_ground,
-    child_transform,
+    child_of,
     dynamic_box,
     hull_collider,
     particle_effect,
@@ -94,8 +94,9 @@ def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, loc
         "tag": "ViewModel",
         "uuid": new_uuid(),
         "components": {
+            "ChildOf": child_of(camera_uuid),
             "StaticMesh": static_mesh(shape, tint, cast_shadows=False),
-            "Transform": child_transform(camera_uuid, local_offset, local_rotation, scale),
+            "Transform": transform(local_offset, local_rotation, scale),
         },
     }
 
@@ -140,7 +141,8 @@ def build_shot_effects(new_uuid, camera_uuid):
         "components": {
             # Short hot sparks along the view (camera +Z), glowing on their own (unlit, additive).
             "ParticleEffect": particle_effect(MUZZLE_FLASH_EFFECT),
-            "Transform": child_transform(camera_uuid, (-0.19, -0.17, 0.59)),
+            "ChildOf": child_of(camera_uuid),
+            "Transform": transform((-0.19, -0.17, 0.59)),
         },
     }
     return [muzzle]

@@ -19,7 +19,6 @@
           "near_plane_m": 0.1
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.6, 7.2],
           "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
           "scale": [1.0, 1.0, 1.0]
@@ -64,7 +63,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [20.0, 1.0, 20.0]
@@ -87,7 +85,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-0.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.2, 1.2, 1.2]
@@ -108,7 +105,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.8, 2.2, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]

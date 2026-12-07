@@ -277,7 +277,7 @@ bool ReadOptionalF64(
     return true;
 }
 
-// Refuses a parent the hierarchy cannot hold: a parent_uuid that is not alive, closes a cycle or nests deeper than
+// Refuses a parent the hierarchy cannot hold: a ChildOf parent that is not alive, closes a cycle or nests deeper than
 // SyncTransforms resolves (World::ValidateParent), a parent on an entity with a root-only component (physics body,
 // socket, camera rig: their systems write world values into Transform), and look_at on a child (look_at aims in world
 // space; a child's rotation is relative to its parent). Entity is invalid for a spawn (nothing exists yet).
@@ -288,19 +288,19 @@ bool ValidateTransformParenting(
     bool HasLookAt,
     std::string& OutError
 ) {
-    const nlohmann::json* TransformJson = nullptr;
-    if (ComponentsJson != nullptr && ComponentsJson->is_object() && ComponentsJson->contains("Transform") &&
-        (*ComponentsJson)["Transform"].is_object()) {
-        TransformJson = &(*ComponentsJson)["Transform"];
+    const nlohmann::json* ChildOfJson = nullptr;
+    if (ComponentsJson != nullptr && ComponentsJson->is_object() && ComponentsJson->contains("ChildOf") &&
+        (*ComponentsJson)["ChildOf"].is_object()) {
+        ChildOfJson = &(*ComponentsJson)["ChildOf"];
     }
     core::Uuid ParentId{};
-    if (TransformJson != nullptr && TransformJson->contains("parent_uuid")) {
+    if (ChildOfJson != nullptr && ChildOfJson->contains("parent")) {
         std::string ParseError;
-        if (!core::FieldCodec<core::Uuid>::FromJson((*TransformJson)["parent_uuid"], ParentId, ParseError)) {
+        if (!core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"], ParentId, ParseError)) {
             return true;  // The component validation reports the malformed value.
         }
-    } else if (const auto* Current = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-        ParentId = Current->ParentUuid;
+    } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
+        ParentId = Current->Parent.Id;
     }
     if (!ParentId.IsValid()) {
         return true;
@@ -308,7 +308,7 @@ bool ValidateTransformParenting(
 
     if (HasLookAt) {
         OutError =
-            "look_at cannot aim an entity with parent_uuid (its rotation is relative to the parent); set "
+            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
             "Transform.rotation in the parent's space instead";
         return false;
     }
@@ -325,7 +325,7 @@ bool ValidateTransformParenting(
     }
     if (!RootOnly.empty()) {
         OutError = std::format(
-            "parent_uuid is not allowed with the {} component: it only works on an entity without a parent",
+            "ChildOf is not allowed with the {} component: it only works on an entity without a parent",
             RootOnly
         );
         return false;
@@ -587,6 +587,9 @@ bool AgentDispatcher::InvokeMethod(
     }
     if (Canonical == "entity.spawn") {
         return HandleEntitySpawn(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "prefab.spawn") {
+        return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "entity.patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
@@ -2431,11 +2434,35 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
 
     Tools.push_back(
         AgentToolSpecification{
+            .McpName = "prefab_spawn",
+            .RpcMethod = "prefab.spawn",
+            .Kind = AgentToolKind::Edit,
+            .Description = "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
+                           "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
+                           "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
+                           "look_at turns the root's local +Z toward the point",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"prefab", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"position", WorldPositionSchema},
+                     {"look_at", WorldPositionSchema},
+                 }},
+                {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
             .McpName = "entity_patch",
             .RpcMethod = "entity.patch",
             .Kind = AgentToolKind::Edit,
             .Description = "Modify or destroy an existing entity by uuid or unique name (partial field "
-                           "patch). destroy also removes its children (entities whose parent_uuid chain leads to it) "
+                           "patch). destroy also removes its children (entities whose ChildOf chain leads to it) "
                            "and returns every removed uuid in destroyed_uuids. Axes: right-handed, +Y up, meters; "
                            "every entity (cameras too) faces local +Z, "
                            "right is local -X. look_at turns local +Z toward the point",

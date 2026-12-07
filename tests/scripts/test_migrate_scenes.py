@@ -185,7 +185,6 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(
             root,
             {
-                "parent_uuid": zero,
                 "position": [10.0, 0.0, 0.0],
                 "rotation": [0.7071068, 0.0, 0.7071068, 0.0],
                 "scale": [2.0, 4.0, 1.0],
@@ -196,12 +195,14 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(
             child,
             {
-                "parent_uuid": parent,
                 "position": [0.0, 1.0, 0.5],
                 "rotation": [0.9659258, 0.258819, 0.0, 0.0],
                 "scale": [0.5, 0.5, 3.0],
             },
         )
+        # The parent moved from Transform.parent_uuid to its own ChildOf component; a zero parent is no ChildOf.
+        self.assertNotIn("ChildOf", scene["entities"][0]["components"])
+        self.assertEqual(scene["entities"][1]["components"]["ChildOf"], {"parent": parent})
         before = json.dumps(scene, sort_keys=True)
         for step in migrate_scenes.STEPS:
             step(scene)

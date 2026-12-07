@@ -19,7 +19,6 @@
           "near_plane_m": 0.1
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 2.6, 7.2],
           "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
           "scale": [1.0, 1.0, 1.0]
@@ -64,7 +63,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [20.0, 1.0, 20.0]
@@ -87,7 +85,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 1.5, -3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [10.0, 3.0, 0.3]
@@ -110,7 +107,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-1.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.2, 1.2, 1.2]
@@ -133,7 +129,6 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [1.6, 0.75, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.5, 1.5, 1.5]
@@ -154,7 +149,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-2.8, 1.1, 1.4],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
@@ -175,7 +169,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [2.8, 1.1, 1.4],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
@@ -199,7 +192,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [0.0, 4.5, 0.6],
           "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
@@ -223,7 +215,6 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "parent_uuid": "00000000-0000-0000-0000-000000000000",
           "position": [-3.5, 3.5, 3.0],
           "rotation": [0.3651311, 0.3604964, 0.8583249, 0.0],
           "scale": [1.0, 1.0, 1.0]

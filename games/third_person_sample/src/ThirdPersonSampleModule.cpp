@@ -16,14 +16,14 @@ namespace plana::games::third_person_sample {
 
 namespace {
 
-using CourseGoalWorld =
-    gameplay::GameWorld<gameplay::Reads<CourseGoalComponent>, gameplay::Writes<CourseRunnerComponent>>;
+using CourseGoalWorld = gameplay::
+    GameWorld<gameplay::Reads<CourseGoalComponent, physics::CollisionMessage>, gameplay::Writes<CourseRunnerComponent>>;
 
 // Records the first goal each runner enters. Goals are trigger volumes, so the physics step reports an overlap event
 // when a runner's character enters one; no goal geometry is computed here.
 void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
-    const std::span<const physics::CollisionContactEvent> Contacts = WorldRef.Physics().GetLastStepContacts();
-    for (const physics::CollisionContactEvent& Contact : Contacts) {
+    const std::span<const physics::CollisionMessage> Contacts = WorldRef.ReadMessages<physics::CollisionMessage>();
+    for (const physics::CollisionMessage& Contact : Contacts) {
         if (!Contact.IsTriggerOverlap) {
             continue;
         }

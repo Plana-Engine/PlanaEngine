@@ -19,8 +19,8 @@ namespace plana::world {
 namespace {
 
 constexpr std::string_view PrefabComponentName = "Prefab";
-constexpr std::string_view TransformComponentName = "Transform";
-constexpr std::string_view ParentUuidKey = "parent_uuid";
+constexpr std::string_view ChildOfComponentName = "ChildOf";
+constexpr std::string_view ChildOfParentKey = "parent";
 
 using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
@@ -133,7 +133,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
     return true;
 }
 
-// Fills LocalParentUuid from Transform.parent_uuid and checks that there is one root and every chain ends in it.
+// Fills LocalParentUuid from ChildOf.parent and checks that there is one root and every chain ends in it.
 [[nodiscard]] bool LinkParents(std::vector<PrefabEntity>& Entities, std::string& OutError) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
@@ -144,8 +144,8 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
     }
     const PrefabEntity* Root = nullptr;
     for (PrefabEntity& Entity : Entities) {
-        const nlohmann::json* Transform = core::JsonFind(Entity.Components, TransformComponentName);
-        const nlohmann::json* Parent = Transform != nullptr ? core::JsonFind(*Transform, ParentUuidKey) : nullptr;
+        const nlohmann::json* ChildOf = core::JsonFind(Entity.Components, ChildOfComponentName);
+        const nlohmann::json* Parent = ChildOf != nullptr ? core::JsonFind(*ChildOf, ChildOfParentKey) : nullptr;
         const std::string* ParentText = Parent != nullptr ? core::JsonAsString(*Parent) : nullptr;
         if (ParentText != nullptr) {
             // ValidateEntityComponentsJson already checked the uuid form.
@@ -154,7 +154,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
         if (!Entity.LocalParentUuid.IsValid()) {
             if (Root != nullptr) {
                 OutError = std::format(
-                    "{} and {} both have no Transform.parent_uuid; a prefab has exactly one root and every other "
+                    "{} and {} both have no ChildOf parent; a prefab has exactly one root and every other "
                     "entity names its parent",
                     DescribeEntity(*Root),
                     DescribeEntity(Entity)
@@ -164,7 +164,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
             Root = &Entity;
         } else if (!IndexByUuid.contains(Entity.LocalParentUuid)) {
             OutError = std::format(
-                "{} has parent_uuid {}, which is not an entity of this prefab",
+                "{} has ChildOf parent {}, which is not an entity of this prefab",
                 DescribeEntity(Entity),
                 Entity.LocalParentUuid.ToString()
             );
@@ -490,6 +490,16 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
         Setter(Target, Root);
     }
     return true;
+}
+
+std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
+    std::vector<PrefabPath> Paths;
+    for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
+        for (std::string& Path : Vfs.ListFiles(Folder, PrefabFileSuffix, true)) {
+            Paths.emplace_back(std::move(Path));
+        }
+    }
+    return Paths;
 }
 
 EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options) {
