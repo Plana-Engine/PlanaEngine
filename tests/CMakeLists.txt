@@ -93,6 +93,7 @@ add_executable(plana_tests
     games/third_person_sample/TestThirdPersonStations.cpp
     games/first_person_sample/TestFirstPersonSample.cpp
     platform/TestCrashHandler.cpp
+    platform/TestInputBindingsFile.cpp
 )
 plana_add_windows_exe_resources(plana_tests)
 

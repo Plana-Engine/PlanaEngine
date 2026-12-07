@@ -5,11 +5,15 @@
 #include <format>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::platform {
@@ -18,28 +22,24 @@ namespace {
 
 inline constexpr i32 InputBindingsSchemaVersion = 3;
 
-// Reads a JSON array of KeyCode names ("KeyW", "Space", "MouseRight", "GamepadSouth").
-[[nodiscard]] bool ParseKeyList(
-    const nlohmann::json& Value,
-    std::vector<KeyCode>& OutKeys,
-    std::string_view Where,
-    std::string& OutError
-) {
-    OutKeys.clear();
-    if (!Value.is_array()) {
-        OutError = std::format(R"({} must be an array of KeyCode names (e.g. ["KeyW", "GamepadSouth"]))", Where);
-        return false;
+// Reads Key as an array of KeyCode names ("KeyW", "Space", "MouseRight", "GamepadSouth"); absent keys leave OutKeys
+// unchanged.
+void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vector<KeyCode>& OutKeys) {
+    if (!Reader.Has(Key)) {
+        return;
     }
-    for (const nlohmann::json& Item : Value) {
-        const std::optional<KeyCode> Parsed =
-            Item.is_string() ? core::EnumFromName<KeyCode>(Item.get_ref<const std::string&>()) : std::nullopt;
+    std::vector<std::string> Names;
+    Reader.Read(Key, Names);
+    std::vector<KeyCode> Keys;
+    for (const std::string& Name : Names) {
+        const std::optional<KeyCode> Parsed = core::EnumFromName<KeyCode>(Name);
         if (!Parsed) {
-            OutError = std::format("{}: unknown KeyCode {}", Where, Item.dump());
-            return false;
+            Reader.Fail(Key, std::format("unknown KeyCode '{}' (e.g. KeyW, Space, MouseRight, GamepadSouth)", Name));
+            return;
         }
-        OutKeys.push_back(*Parsed);
+        Keys.push_back(*Parsed);
     }
-    return true;
+    OutKeys = std::move(Keys);
 }
 
 [[nodiscard]] nlohmann::json SerializeKeyList(const std::vector<KeyCode>& Keys) {
@@ -96,74 +96,23 @@ inline constexpr i32 InputBindingsSchemaVersion = 3;
     return Object;
 }
 
-[[nodiscard]] bool ParseAxisBinding(
-    const nlohmann::json& Object,
-    std::string_view AxisName,
-    InputAxisBinding& OutAxis,
-    std::string& OutError
-) {
-    if (!Object.is_object()) {
-        OutError = std::format("axis '{}' must be a JSON object", AxisName);
-        return false;
+[[nodiscard]] InputAxisBinding ReadAxisBinding(core::JsonObjectReader& Reader) {
+    InputAxisBinding Axis{};
+    ReadKeyList(Reader, "positive_keys", Axis.PositiveKeys);
+    ReadKeyList(Reader, "negative_keys", Axis.NegativeKeys);
+    Reader.Read("use_move_axis_x", Axis.UseMoveAxisX);
+    Reader.Read("use_move_axis_y", Axis.UseMoveAxisY);
+    Reader.Read("use_left_trigger", Axis.UseLeftTrigger);
+    Reader.Read("use_right_trigger", Axis.UseRightTrigger);
+    Reader.Read("use_left_stick_x", Axis.UseLeftStickX);
+    Reader.Read("use_left_stick_y", Axis.UseLeftStickY);
+    Reader.Read("use_signed_axis_curve", Axis.UseSignedAxisCurve);
+    Reader.Read("min_value", Axis.MinValue);
+    Reader.Read("max_value", Axis.MaxValue);
+    if (Axis.MaxValue < Axis.MinValue) {
+        Reader.Fail("max_value", "must be >= min_value");
     }
-    InputAxisBinding Staged{};
-    for (const auto& [Key, Value] : Object.items()) {
-        const std::string Where = std::format("axis '{}' {}", AxisName, Key);
-        bool* Flag = nullptr;
-        f32* Number = nullptr;
-        if (Key == "positive_keys" || Key == "negative_keys") {
-            if (!ParseKeyList(
-                    Value,
-                    Key == "positive_keys" ? Staged.PositiveKeys : Staged.NegativeKeys,
-                    Where,
-                    OutError
-                )) {
-                return false;
-            }
-            continue;
-        }
-        if (Key == "use_move_axis_x") {
-            Flag = &Staged.UseMoveAxisX;
-        } else if (Key == "use_move_axis_y") {
-            Flag = &Staged.UseMoveAxisY;
-        } else if (Key == "use_left_trigger") {
-            Flag = &Staged.UseLeftTrigger;
-        } else if (Key == "use_right_trigger") {
-            Flag = &Staged.UseRightTrigger;
-        } else if (Key == "use_left_stick_x") {
-            Flag = &Staged.UseLeftStickX;
-        } else if (Key == "use_left_stick_y") {
-            Flag = &Staged.UseLeftStickY;
-        } else if (Key == "use_signed_axis_curve") {
-            Flag = &Staged.UseSignedAxisCurve;
-        } else if (Key == "min_value") {
-            Number = &Staged.MinValue;
-        } else if (Key == "max_value") {
-            Number = &Staged.MaxValue;
-        } else {
-            OutError = std::format("axis '{}': unknown key '{}'", AxisName, Key);
-            return false;
-        }
-        if (Flag != nullptr) {
-            if (!Value.is_boolean()) {
-                OutError = std::format("{} must be a boolean", Where);
-                return false;
-            }
-            *Flag = Value.get<bool>();
-        } else {
-            if (!Value.is_number() || !std::isfinite(Value.get<f32>())) {
-                OutError = std::format("{} must be a finite number", Where);
-                return false;
-            }
-            *Number = Value.get<f32>();
-        }
-    }
-    if (Staged.MaxValue < Staged.MinValue) {
-        OutError = std::format("axis '{}' max_value must be >= min_value", AxisName);
-        return false;
-    }
-    OutAxis = std::move(Staged);
-    return true;
+    return Axis;
 }
 
 [[nodiscard]] nlohmann::json SerializeMoveBinding(const InputMoveBinding& Move) {
@@ -175,32 +124,13 @@ inline constexpr i32 InputBindingsSchemaVersion = 3;
     };
 }
 
-[[nodiscard]] bool ParseMoveBinding(const nlohmann::json& Object, InputMoveBinding& OutMove, std::string& OutError) {
-    if (!Object.is_object()) {
-        OutError = "'move' must be a JSON object with forward / backward / left / right key arrays";
-        return false;
-    }
-    InputMoveBinding Staged{};
-    for (const auto& [Key, Value] : Object.items()) {
-        std::vector<KeyCode>* Target = nullptr;
-        if (Key == "forward") {
-            Target = &Staged.Forward;
-        } else if (Key == "backward") {
-            Target = &Staged.Backward;
-        } else if (Key == "left") {
-            Target = &Staged.Left;
-        } else if (Key == "right") {
-            Target = &Staged.Right;
-        } else {
-            OutError = std::format("move: unknown key '{}' (forward, backward, left, right)", Key);
-            return false;
-        }
-        if (!ParseKeyList(Value, *Target, std::format("move {}", Key), OutError)) {
-            return false;
-        }
-    }
-    OutMove = std::move(Staged);
-    return true;
+[[nodiscard]] InputMoveBinding ReadMoveBinding(core::JsonObjectReader& Reader) {
+    InputMoveBinding Move{};
+    ReadKeyList(Reader, "forward", Move.Forward);
+    ReadKeyList(Reader, "backward", Move.Backward);
+    ReadKeyList(Reader, "left", Move.Left);
+    ReadKeyList(Reader, "right", Move.Right);
+    return Move;
 }
 
 [[nodiscard]] nlohmann::json SerializeContextBindings(const InputContextBindings& Bindings) {
@@ -223,66 +153,29 @@ inline constexpr i32 InputBindingsSchemaVersion = 3;
     return Object;
 }
 
-[[nodiscard]] bool PatchContextBindings(
-    const nlohmann::json& Object,
-    InputContextBindings& InOutBindings,
-    std::string& OutError
-) {
-    if (!Object.is_object()) {
-        OutError = "context binding entry must be a JSON object";
-        return false;
+// Patches InOutBindings with the keys present; "move": null removes the move binding. Actions and axes named in the
+// patch are replaced whole, the others stay.
+void PatchContextBindings(core::JsonObjectReader& Reader, InputContextBindings& InOutBindings) {
+    Reader.Read("camera_look", InOutBindings.CameraLook);
+    if (const nlohmann::json* Move = Reader.Find("move"); Move != nullptr && Move->is_null()) {
+        InOutBindings.Move.reset();
+    } else {
+        Reader.ReadObject("move", [&InOutBindings](core::JsonObjectReader& MoveReader) {
+            InOutBindings.Move = ReadMoveBinding(MoveReader);
+        });
     }
-
-    InputContextBindings Staged = InOutBindings;
-    for (const auto& [Key, Value] : Object.items()) {
-        if (Key == "camera_look") {
-            if (!Value.is_boolean()) {
-                OutError = "'camera_look' must be a boolean";
-                return false;
-            }
-            Staged.CameraLook = Value.get<bool>();
-        } else if (Key == "move") {
-            if (Value.is_null()) {
-                Staged.Move.reset();
-                continue;
-            }
-            InputMoveBinding Parsed{};
-            if (!ParseMoveBinding(Value, Parsed, OutError)) {
-                return false;
-            }
-            Staged.Move = std::move(Parsed);
-        } else if (Key == "actions") {
-            if (!Value.is_object()) {
-                OutError = "'actions' must be a JSON object of action name -> KeyCode array";
-                return false;
-            }
-            for (const auto& [ActionName, Keys] : Value.items()) {
-                std::vector<KeyCode> Parsed;
-                if (!ParseKeyList(Keys, Parsed, std::format("action '{}'", ActionName), OutError)) {
-                    return false;
-                }
-                Staged.Actions[ActionName] = std::move(Parsed);
-            }
-        } else if (Key == "axes") {
-            if (!Value.is_object()) {
-                OutError = "'axes' must be a JSON object";
-                return false;
-            }
-            for (const auto& [AxisName, AxisObject] : Value.items()) {
-                InputAxisBinding Parsed{};
-                if (!ParseAxisBinding(AxisObject, AxisName, Parsed, OutError)) {
-                    return false;
-                }
-                Staged.Axes[AxisName] = std::move(Parsed);
-            }
-        } else {
-            OutError = std::format("unknown context key '{}' (camera_look, move, actions, axes)", Key);
-            return false;
+    Reader.ReadObject("actions", [&InOutBindings](core::JsonObjectReader& Actions) {
+        for (const std::string& ActionName : Actions.Keys()) {
+            ReadKeyList(Actions, ActionName, InOutBindings.Actions[ActionName]);
         }
-    }
-
-    InOutBindings = std::move(Staged);
-    return true;
+    });
+    Reader.ReadObject("axes", [&InOutBindings](core::JsonObjectReader& Axes) {
+        for (const std::string& AxisName : Axes.Keys()) {
+            Axes.ReadObject(AxisName, [&InOutBindings, &AxisName](core::JsonObjectReader& Axis) {
+                InOutBindings.Axes[AxisName] = ReadAxisBinding(Axis);
+            });
+        }
+    });
 }
 
 [[nodiscard]] core::Vec2 MoveVectorFromKeys(const InputMoveBinding& Move, const InputFrame& Frame) noexcept {
@@ -716,60 +609,48 @@ bool InputActionMap::LoadFromJson(const nlohmann::json& RootJson, std::string& O
 }
 
 bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
-    if (!PatchJson.is_object()) {
-        OutError = "InputActionMap JSON must be an object";
-        return false;
-    }
-
-    for (const auto& [Key, Value] : PatchJson.items()) {
-        if (Key != "schema_version" && Key != "default_context" && Key != "gamepad" && Key != "contexts") {
-            OutError = std::format(
-                "unknown input bindings key '{}' (schema_version, default_context, gamepad, contexts)",
-                Key
-            );
-            return false;
-        }
-    }
-    if (PatchJson.contains("schema_version") &&
-        (!PatchJson["schema_version"].is_number_integer() ||
-         PatchJson["schema_version"].get<i32>() != InputBindingsSchemaVersion)) {
-        OutError = std::format("input bindings 'schema_version' must be {}", InputBindingsSchemaVersion);
-        return false;
+    core::JsonObjectReader Reader(PatchJson, "input bindings");
+    std::optional<i32> SchemaVersion;
+    Reader.Read("schema_version", SchemaVersion);
+    if (SchemaVersion.has_value() && *SchemaVersion != InputBindingsSchemaVersion) {
+        Reader.Fail("schema_version", std::format("must be {}", InputBindingsSchemaVersion));
     }
 
     InputActionMap Staged = *this;
-    if (PatchJson.contains("default_context") && !PatchJson["default_context"].is_null()) {
-        if (!PatchJson["default_context"].is_string() ||
-            PatchJson["default_context"].get_ref<const std::string&>().empty()) {
-            OutError = "'default_context' must be a non-empty string";
-            return false;
-        }
-        Staged.ActiveContext = PatchJson["default_context"].get<std::string>();
-    }
-
-    if (PatchJson.contains("gamepad") && !PatchJson["gamepad"].is_null()) {
-        if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, PatchJson["gamepad"], OutError)) {
-            return false;
+    if (Reader.Has("default_context") && !Reader.Find("default_context")->is_null()) {
+        std::string DefaultContext;
+        Reader.Read("default_context", DefaultContext);
+        if (DefaultContext.empty()) {
+            Reader.Fail("default_context", "must be a non-empty string");
+        } else {
+            Staged.ActiveContext = std::move(DefaultContext);
         }
     }
 
-    if (PatchJson.contains("contexts") && !PatchJson["contexts"].is_null()) {
-        if (!PatchJson["contexts"].is_object()) {
-            OutError = "'contexts' must be a JSON object";
-            return false;
+    if (const nlohmann::json* Gamepad = Reader.Find("gamepad"); Gamepad != nullptr && !Gamepad->is_null()) {
+        std::string GamepadError;
+        if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad, GamepadError)) {
+            Reader.Fail("gamepad", GamepadError);
         }
-        for (const auto& [ContextName, ContextObject] : PatchJson["contexts"].items()) {
-            if (ContextName.empty()) {
-                OutError = "context name cannot be empty";
-                return false;
+    }
+
+    if (const nlohmann::json* Contexts = Reader.Find("contexts"); Contexts != nullptr && !Contexts->is_null()) {
+        Reader.ReadObject("contexts", [&Staged](core::JsonObjectReader& ContextsReader) {
+            for (const std::string& ContextName : ContextsReader.Keys()) {
+                if (ContextName.empty()) {
+                    ContextsReader.Fail(ContextName, "context name cannot be empty");
+                    return;
+                }
+                ContextsReader.ReadObject(ContextName, [&Staged, &ContextName](core::JsonObjectReader& Context) {
+                    PatchContextBindings(Context, Staged.Contexts[ContextName]);
+                });
             }
-            InputContextBindings& Target = Staged.Contexts[ContextName];
-            if (!PatchContextBindings(ContextObject, Target, OutError)) {
-                return false;
-            }
-        }
+        });
     }
 
+    if (!Reader.Finish(OutError)) {
+        return false;
+    }
     *this = std::move(Staged);
     ++Revision;
     return true;
@@ -785,11 +666,9 @@ bool InputActionMap::LoadFromFile(
         OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    nlohmann::json Parsed;
-    try {
-        Parsed = nlohmann::json::parse(RawText);
-    } catch (const std::exception& Ex) {
-        OutError = std::format("InputActionMap JSON parse error: {}", Ex.what());
+    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
+    if (Parsed.is_discarded()) {
+        OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
         return false;
     }
     return LoadFromJson(Parsed, OutError);
