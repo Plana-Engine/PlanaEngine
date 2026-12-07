@@ -9,7 +9,7 @@
 #include "Shortcuts.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace plana::devtools {
 
@@ -70,7 +70,7 @@ const char* ModeName(TuningVisualizationMode Mode) {
     return "?";
 }
 
-void SetMode(world::TuningStore& Tuning, TuningVisualizationMode Mode) {
+void SetMode(world::EngineTuningStore& Tuning, TuningVisualizationMode Mode) {
     if (Tuning.GetEngineParams().VisualizationMode == Mode) {
         return;
     }
@@ -88,7 +88,7 @@ bool IsListed(i64 Value) {
     return false;
 }
 
-void DrawVisualizationModeItems(world::TuningStore& Tuning) {
+void DrawVisualizationModeItems(world::EngineTuningStore& Tuning) {
     const TuningVisualizationMode Current = Tuning.GetEngineParams().VisualizationMode;
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         if (Entry.StartsGroup) {
@@ -123,7 +123,7 @@ void DrawVisualizationModeItems(world::TuningStore& Tuning) {
     }
 }
 
-void ShowFlagItem(world::TuningStore& Tuning, const char* Label, bool world::EngineTuningParams::* Flag) {
+void ShowFlagItem(world::EngineTuningStore& Tuning, const char* Label, bool world::EngineTuningParams::* Flag) {
     bool Value = Tuning.GetEngineParams().*Flag;
     if (ImGui::MenuItem(Label, nullptr, &Value)) {
         Tuning.EditEngineParams([Flag, Value](world::EngineTuningParams& Params) {
@@ -134,7 +134,7 @@ void ShowFlagItem(world::TuningStore& Tuning, const char* Label, bool world::Eng
 
 }  // namespace
 
-void DrawViewMenu(world::TuningStore& Tuning) {
+void DrawViewMenu(world::EngineTuningStore& Tuning) {
     if (!ImGui::BeginMenu("View")) {
         return;
     }
@@ -155,7 +155,7 @@ void DrawViewMenu(world::TuningStore& Tuning) {
     ImGui::EndMenu();
 }
 
-void HandleViewHotkeys(world::TuningStore& Tuning) {
+void HandleViewHotkeys(world::EngineTuningStore& Tuning) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         if (Entry.Key != ImGuiKey_None && WasChordPressed(ModeChord(Entry), false)) {
             SetMode(Tuning, Entry.Mode);
@@ -175,7 +175,7 @@ void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
     }
 }
 
-const char* GetVisualizationModeBadge(const world::TuningStore& Tuning) {
+const char* GetVisualizationModeBadge(const world::EngineTuningStore& Tuning) {
     const TuningVisualizationMode Current = Tuning.GetEngineParams().VisualizationMode;
     return Current == TuningVisualizationMode::Lit ? "" : ModeName(Current);
 }

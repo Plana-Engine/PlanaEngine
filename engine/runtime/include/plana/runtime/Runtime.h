@@ -36,7 +36,7 @@ class AssetManager;
 namespace plana::world {
 class World;
 class SceneEditSet;
-class TuningStore;
+class EngineTuningStore;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
 struct DepthOfFieldComponent;
@@ -303,8 +303,8 @@ public:
     [[nodiscard]] world::World& GetWorld() noexcept;
     [[nodiscard]] const world::World& GetWorld() const noexcept;
 
-    [[nodiscard]] world::TuningStore& GetTuning() noexcept;
-    [[nodiscard]] const world::TuningStore& GetTuning() const noexcept;
+    [[nodiscard]] world::EngineTuningStore& GetEngineTuning() noexcept;
+    [[nodiscard]] const world::EngineTuningStore& GetEngineTuning() const noexcept;
 
     [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
@@ -353,12 +353,12 @@ public:
     [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept;
 
     [[nodiscard]] gameplay::CameraRigSystem& GetCameraRig() noexcept;
-    [[nodiscard]] ToonLookStore& GetToonLook() noexcept;
-    [[nodiscard]] const ToonLookStore& GetToonLook() const noexcept;
-    [[nodiscard]] PostProcessLookStore& GetPostProcessLook() noexcept;
-    [[nodiscard]] const PostProcessLookStore& GetPostProcessLook() const noexcept;
-    [[nodiscard]] EnvironmentLookStore& GetEnvironmentLook() noexcept;
-    [[nodiscard]] const EnvironmentLookStore& GetEnvironmentLook() const noexcept;
+    [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
+    [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
+    [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
+    [[nodiscard]] const PostProcessTuningStore& GetPostProcessTuning() const noexcept;
+    [[nodiscard]] EnvironmentTuningStore& GetEnvironmentTuning() noexcept;
+    [[nodiscard]] const EnvironmentTuningStore& GetEnvironmentTuning() const noexcept;
     [[nodiscard]] const gameplay::CameraRigSystem& GetCameraRig() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;

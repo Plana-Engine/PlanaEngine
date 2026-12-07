@@ -67,7 +67,7 @@ struct CameraTuningTraits {
         .RequireProfileOnLoad = false
     };
     [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "camera_tuning";
+        return "camera";
     }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };
@@ -143,10 +143,10 @@ class CameraRigSystem {
 public:
     static void RegisterComponents(world::World& TargetWorld);
 
-    [[nodiscard]] CameraTuningStore& GetTuning() noexcept {
+    [[nodiscard]] CameraTuningStore& GetCameraTuning() noexcept {
         return Tuning;
     }
-    [[nodiscard]] const CameraTuningStore& GetTuning() const noexcept {
+    [[nodiscard]] const CameraTuningStore& GetCameraTuning() const noexcept {
         return Tuning;
     }
 

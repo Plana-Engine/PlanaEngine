@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rejects commits whose staged C++ files are not clang-formatted.
-# Enable once per clone:  git config core.hooksPath .githooks
+# Enable once per clone:  git config core.hooksPath scripts/githooks
 set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR -- '*.h' '*.hpp' '*.inl' '*.cpp' '*.cc')

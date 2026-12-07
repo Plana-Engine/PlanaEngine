@@ -173,7 +173,7 @@ flowchart TD
 - **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다. 기하·재질 슬롯은 아레나와 Free-List로 회수합니다.
 - **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 완료 / Thin Prepass M22 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다. Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
 - **Visualization mode (뷰포트 분석 모드)** `[완료: 21개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: 엔진 Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다. 모드별 색은 그 Tuning 필드 설명이 원본입니다.
-- **룩 데이터 경계**: 전역 Toon 룩·후처리·안개는 `Tuning` 프로필(`"toon"`, `"postprocess"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고릅니다. 카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다. 렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
+- **룩 데이터 경계**: 전역 Toon 룩·후처리·안개는 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고릅니다. 카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다. 렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
 - **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님). 엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
 - **단계적 확장 경로 (고밀도 도심 → 대규모 오픈월드)**: GPU-Driven Frustum Culling + Bindless PBR/CSM/IBL(M3, 완료) → Depth/Stencil Prepass + PBR/Toon 하이브리드 캐릭터 패스(M6, 완료) → Clustered Forward+ 다중 광원·볼류메트릭 산란(M7, 완료) → Thin Normal/Roughness Prepass·TOD 캐릭터 라이팅·대기 산란·SSR(M22) → `BC1`~`BC7` VRAM 스트리밍 예산·HLOD(M21) → 날씨 연동 파티클·데칼 VFX(M23).
 
@@ -194,6 +194,7 @@ flowchart TD
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `RenderSync` 단계에서 `RenderScene`과 함께 추출합니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다. 코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
+- **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다. 에이전트 `tuning.get`/`tuning.patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다. 프로필형 도메인과 엔진 도메인의 스토어 형식은 `<이름>TuningStore`(`ToonTuningStore`, `EngineTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M18 · 수십 km 정밀도 검증 M21 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라를 포함한 모든 엔티티의 정면은 로컬 `+Z`, 오른쪽은 로컬 `-X`입니다(`TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`). `-Z` 시야 공간으로의 변환은 렌더러 뷰 행렬(`CameraData::ComputeCameraRelativeView`) 안에서만 일어납니다(AGENTS.md 규칙 `axis-convention`).
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다. `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있습니다. 위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다. 물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
@@ -206,9 +207,9 @@ flowchart TD
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
 - **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다. 노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다. 충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다. 차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
-- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다. VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`.animgraph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다. `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다. 게임은 `Animator`에 원하는 상태와 그래프 파라미터를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
+- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다. VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다. `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다. 게임은 `Animator`에 원하는 상태와 그래프 파라미터를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
 - **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 일곱 개가 이 순서로 돕니다. `anim.prepare`(요청 받기, 에셋, 이번 틱에 계산할 엔티티) → `anim.state`(시계, 상태 머신, 전환 스냅샷) → `anim.trajectory`(모션 매칭 캐릭터의 예측 경로) → `anim.motion_matching`(쿼리, 검색, 점프 결정) → `anim.pose`(클립·블렌드 공간·모션 매칭 기본 자세, 루트 모션, 관성화, 상체 레이어) → `anim.adjust`(이동 보정, 시선·손 IK) → `anim.finish`(SpringBone, 모프·표정, 알림, 본 소켓). 각 단계는 앞 단계가 이번 틱에 돈 뒤에만 돌고, `anim.adjust`만 꺼도 되어 보정 없는 기본 자세를 볼 수 있습니다. 순서의 기준은 `AnimationStageOrder`(`AnimationSystem.h`)입니다.
-- **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, `+Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PMX·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다. 샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다. 기본 캐릭터 캡슐(`content/config/character_tuning.json`)은 마네킹 키에 맞춥니다. 검사: `[standard-humanoid]` 테스트.
+- **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, `+Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PMX·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다. 샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다. 기본 캐릭터 캡슐(`content/config/character.json`)은 마네킹 키에 맞춥니다. 검사: `[standard-humanoid]` 테스트.
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·기본 3D 음향·립싱크 M18 · 스트리밍 M21 · 차폐·잔향·보이스 가상화 M23]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다. `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다. `plana::audio`는 `plana::world`·`plana::physics`를 모르고 `plana::runtime`이 추출한 스냅샷만 받습니다.
 - **런타임 게임 UI (`plana::ui`)** `[예정 M14]`:
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다. 화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다. 외부 UI 라이브러리는 쓰지 않고 배치(Yoga 후보)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다. 게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
@@ -230,7 +231,7 @@ flowchart TD
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
   - 모듈 둘 이상을 잇는 엔진 시스템(플레이어 캐릭터 입력, 루트 모션 인계, 휴머노이드 후처리, 래그돌 전환, 카메라 리그·초점, 타임라인, 렌더 추출)은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
-- **카메라 리그 (`plana::gameplay` `CameraRigSystem`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera_tuning` 프로필을 씁니다.
+- **카메라 리그 (`plana::gameplay` `CameraRigSystem`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M24, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M24에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
   - **동기화 방식**: 목표는 많은 NPC와 플레이어가 함께 돌아다니는 오픈월드(GTA류)이므로, 모든 클라이언트가 같은 입력으로 같은 결과를 내야 하는 락스텝 대신 서버가 상태를 정하고 클라이언트에 복제하는 상태 동기화를 씁니다. 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지). 관심 영역(AOI) 선별 복제, 예측·보간 등 넷코드 자체는 M24에서 정합니다.
@@ -332,7 +333,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they fail and save the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines, so a golden can also be taken from a Lavapipe run (the sample game goldens, `tests/games/TestSampleGoldens.cpp`). All flags: `plana.exe --help`.
 
-선택 사항: `git config core.hooksPath .githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
+선택 사항: `git config core.hooksPath scripts/githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 
 ---
 
@@ -371,8 +372,7 @@ PlanaEngine/
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리 (필요해질 때 생성, 현재 없음)
 ├── CMakeLists.txt
 ├── CMakePresets.json
-├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 선언 및 feature 분리)
-├── vcpkg-configuration.json # vcpkg 레지스트리 baseline 고정
+├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성, feature 분리, 레지스트리 baseline 고정)
 ├── run_plana.bat          # Windows 원클릭 대화형 통합 실행기 진입점
 ├── README.md              # 프로젝트 개요 및 빠른 시작 안내
 └── AGENTS.md              # AI 에이전트용 핵심 명령과 규칙 (모든 세션이 읽음)

@@ -19,7 +19,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 // Visualization modes (ARCHITECTURE 3.2 "Visualization mode"): engine Tuning `visualization_mode` picks what the
 // viewport shows; DevTools View menu and the agent `render_capture` `visualization_mode` parameter both set it.
@@ -66,7 +66,7 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
         CHECK(Field.Description.find(Option.Name) != std::string::npos);
     }
 
-    world::TuningStore Tuning;
+    world::EngineTuningStore Tuning;
     std::string Error;
     REQUIRE(Tuning.PatchFromJson(nlohmann::json{{"visualization_mode", "Wireframe"}}, Error));
     CHECK(Tuning.GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Wireframe);
@@ -110,7 +110,9 @@ TEST_CASE(
             continue;
         }
         INFO("visualization_mode " << Option.Name);
-        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", Option.Name}}, PatchError));
+        REQUIRE(
+            Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", Option.Name}}, PatchError)
+        );
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -146,7 +148,7 @@ TEST_CASE(
     }
 
     // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     agent::AgentDispatcher Dispatcher(Engine);
     nlohmann::json Result;
     i32 ErrorCode = 0;
@@ -159,7 +161,7 @@ TEST_CASE(
         Error
     ));
     CHECK(Result["visualization_mode"] == "Wireframe");
-    CHECK(Engine.GetTuning().GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Lit);
+    CHECK(Engine.GetEngineTuning().GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Lit);
     std::string MetadataText;
     REQUIRE(render::ReadPngCaptureMetadata(Result["output_path"].get<std::string>(), MetadataText));
     CHECK(nlohmann::json::parse(MetadataText)["tuning"]["engine"]["visualization_mode"] == "Wireframe");
@@ -169,7 +171,7 @@ TEST_CASE(
             .InvokeMethod("render.capture", {{"visualization_mode", "ShaderComplexity"}}, Result, ErrorCode, Error)
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
-    CHECK(Engine.GetTuning().GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Lit);
+    CHECK(Engine.GetEngineTuning().GetEngineParams().VisualizationMode == world::TuningVisualizationMode::Lit);
 
     const rhi::ValidationStats Validation = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

@@ -1,8 +1,0 @@
-# Python style for scripts/ and tests/scripts/ (AGENTS.md rule `mechanical-formatting`): `ruff format` lays the code
-# out and `ruff check` lints it. scripts/format.sh runs both; CI pins the same ruff version.
-line-length = 120
-target-version = "py310"
-
-[lint]
-# pycodestyle, pyflakes, import order, PEP 8 names, bugbear, pyupgrade.
-select = ["E", "F", "W", "I", "N", "B", "UP"]

@@ -14,7 +14,7 @@ class InputActionMap;
 }
 
 namespace plana::world {
-class TuningStore;
+class EngineTuningStore;
 }
 
 namespace plana::devtools {
@@ -79,7 +79,7 @@ inline constexpr std::array<DevToolsShortcut, 7> DevToolsShortcuts = {{
 [[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
 
 // Everything the Shortcuts window lists, in order: DevTools keys, View keys, engine window keys, then the live game
-// input bindings (every context of Inputs, so a binding edited in input_bindings.json shows after Hot Reload).
+// input bindings (every context of Inputs, so a binding edited in input_actions.json shows after Hot Reload).
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs);
 
 // The Shortcuts window (Ctrl+/, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.

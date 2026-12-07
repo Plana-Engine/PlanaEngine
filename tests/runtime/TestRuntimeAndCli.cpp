@@ -29,9 +29,9 @@
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/Time.h"
 #include "plana/world/TuningDomainRegistry.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[runtime][platform][input]") {
@@ -327,7 +327,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     std::string Error;
     REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"walk_speed_mps", 3.5}}, Error));
     REQUIRE(EngineRuntime.GetPhysics().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error));
-    REQUIRE(EngineRuntime.GetTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
+    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();

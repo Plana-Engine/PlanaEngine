@@ -101,7 +101,7 @@ public:
     [[nodiscard]] AnimationGraphStore& GetGraphStore() noexcept;
     [[nodiscard]] const AnimationGraphStore& GetGraphStore() const noexcept;
 
-    // Global SpringBone secondary physics tuning (tuning domain "springbone", .springbone.json).
+    // Global SpringBone secondary physics tuning (tuning domain "spring_bone").
     [[nodiscard]] SpringBoneTuningStore& GetSpringBoneTuning() noexcept;
     [[nodiscard]] const SpringBoneTuningStore& GetSpringBoneTuning() const noexcept;
 

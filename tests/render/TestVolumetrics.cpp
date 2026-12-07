@@ -21,7 +21,7 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Volumetric fog (froxels + height fog) and ray-marched spot beams on the volumetric_beams scene.
@@ -119,9 +119,9 @@ struct LightStepResponse {
 }  // namespace
 
 TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime][volumetrics]") {
-    runtime::EnvironmentLookParams Params{};
+    runtime::EnvironmentTuningParams Params{};
     std::string Error;
-    CHECK(runtime::EnvironmentLookParams::Validate(Params, Error));
+    CHECK(runtime::EnvironmentTuningParams::Validate(Params, Error));
 
     render::RenderVolumetricSettings Settings{};
     Params.ApplyTo(Settings);
@@ -137,13 +137,13 @@ TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime
     CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
     // Out-of-range values are refused when written (the field ranges), whoever writes them.
-    const core::TypeDescriptor& Descriptor = runtime::EnvironmentLookParams::DescribeType();
+    const core::TypeDescriptor& Descriptor = runtime::EnvironmentTuningParams::DescribeType();
     for (const nlohmann::json& BadPatch : {
              nlohmann::json{{"froxel_slices", 4}},
              nlohmann::json{{"anisotropy", 0.99}},
              nlohmann::json{{"temporal_blend", 1.0}},
          }) {
-        runtime::EnvironmentLookParams Bad = Params;
+        runtime::EnvironmentTuningParams Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, Error));
     }
 }
@@ -155,11 +155,11 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams"));
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze"));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -217,11 +217,11 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("street_night_beams"));
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_show"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_show"));
 
     const auto Capture = [&](const std::string& Profile) {
         SetFogProfile(Engine, Profile);
@@ -289,7 +289,7 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
                 Params.AutoExposureEnabled = false;
             });
             SetFogProfile(Engine, Case.Profile);
@@ -362,7 +362,7 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
             if (!Engine.Initialize(MakeConfig())) {
                 return false;
             }
-            Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
                 Params.AntiAliasing = world::TuningAntiAliasingMode::Taa;
                 Params.AutoExposureEnabled = true;
             });
@@ -414,7 +414,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -436,7 +436,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
     const double ClearBeam = Measure(Clear).Beam;
 
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams_analytic"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"));
     SetFogProfile(Engine, "stage_haze_beams_analytic");
     const auto CaptureBeam = [&](bool CastShadows) {
         World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
@@ -484,7 +484,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -505,7 +505,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
 
     // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
     // the haze appears.
-    REQUIRE(Engine.GetEnvironmentLook().HasProfile("stage_haze_beams_analytic"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"));
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     SetFogProfile(Engine, "stage_haze_beams_analytic");
@@ -527,7 +527,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -549,7 +549,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     }};
     double RaymarchGain = 0.0;
     for (const MethodCase& Case : Cases) {
-        REQUIRE(Engine.GetEnvironmentLook().HasProfile(Case.Profile));
+        REQUIRE(Engine.GetEnvironmentTuning().HasProfile(Case.Profile));
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         const nlohmann::json VolumeJson = TargetRenderer->Inspect()["volumetrics"];

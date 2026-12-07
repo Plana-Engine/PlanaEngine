@@ -26,8 +26,8 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
@@ -219,7 +219,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
-    REQUIRE(EngineRuntime.GetTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
+    REQUIRE(EngineRuntime.GetEngineTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -1027,31 +1027,34 @@ TEST_CASE(
             REQUIRE(Parsed.is_object());
 
             std::string Error;
-            if (FileName == "engine_tuning.json") {
-                plana::world::TuningStore Store;
+            if (FileName == "engine.json") {
+                plana::world::EngineTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
-                CheckSameTuningValues(plana::world::TuningStore{}.ToJson().at("engine"), Store.ToJson().at("engine"));
-            } else if (FileName == "character_tuning.json") {
+                CheckSameTuningValues(
+                    plana::world::EngineTuningStore{}.ToJson().at("engine"),
+                    Store.ToJson().at("engine")
+                );
+            } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
-            } else if (FileName == "camera_tuning.json") {
+            } else if (FileName == "camera.json") {
                 CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath, Error);
-            } else if (FileName.ends_with(".toon.json")) {
-                CheckProfiledTuningFile<plana::runtime::ToonLookStore>(Vfs, LogicalPath, Error);
-            } else if (FileName.ends_with(".postprocess.json")) {
-                CheckProfiledTuningFile<plana::runtime::PostProcessLookStore>(Vfs, LogicalPath, Error);
-            } else if (FileName.ends_with(".environment.json")) {
-                CheckProfiledTuningFile<plana::runtime::EnvironmentLookStore>(Vfs, LogicalPath, Error);
-            } else if (FileName == "physics_surfaces.json") {
+            } else if (FileName == "toon.json") {
+                CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath, Error);
+            } else if (FileName == "post_process.json") {
+                CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath, Error);
+            } else if (FileName == "environment.json") {
+                CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath, Error);
+            } else if (FileName == "surface_materials.json") {
                 plana::physics::SurfaceMaterialTable Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
                 CheckSameTuningValues(plana::physics::SurfaceMaterialTable{}.ToJson(), Store.ToJson());
-            } else if (FileName == "input_bindings.json") {
+            } else if (FileName == "input_actions.json") {
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
-            } else if (FileName.ends_with(".ragdoll.json")) {
+            } else if (FileName == "ragdoll.json") {
                 CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath, Error);
-            } else if (FileName.ends_with(".springbone.json")) {
+            } else if (FileName == "spring_bone.json") {
                 plana::anim::SpringBoneTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 nlohmann::json CodeValues = plana::anim::SpringBoneTuningStore{}.Inspect();
@@ -1059,7 +1062,7 @@ TEST_CASE(
                 CodeValues.erase("revision");
                 FileValues.erase("revision");
                 CheckSameTuningValues(CodeValues, FileValues);
-            } else if (FileName.ends_with(".animgraph.json")) {
+            } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
             } else {

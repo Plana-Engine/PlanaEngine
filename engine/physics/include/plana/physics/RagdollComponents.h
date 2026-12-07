@@ -83,7 +83,7 @@ struct RagdollTuningTraits {
     using Params = RagdollTuningParams;
     static constexpr world::ProfileTuningPolicy Policy{};
     [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "ragdoll_tuning";
+        return "ragdoll";
     }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };

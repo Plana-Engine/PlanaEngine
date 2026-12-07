@@ -21,8 +21,8 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/TuningDomainRegistry.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -124,7 +124,7 @@ TEST_CASE(
     std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
+        REQUIRE(Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -176,7 +176,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -202,10 +202,10 @@ TEST_CASE(
 
     // 1. Shipped config profiles were loaded and selected by EnvironmentComponent.
     CHECK(Engine.GetTuningRegistry().HasDomain("toon"));
-    CHECK(Engine.GetTuningRegistry().HasDomain("postprocess"));
-    CHECK(Engine.GetToonLook().HasProfile("closeup"));
-    CHECK(Engine.GetToonLook().HasProfile("daylight"));
-    CHECK(Engine.GetPostProcessLook().HasProfile("character_closeup"));
+    CHECK(Engine.GetTuningRegistry().HasDomain("post_process"));
+    CHECK(Engine.GetToonTuning().HasProfile("closeup"));
+    CHECK(Engine.GetToonTuning().HasProfile("daylight"));
+    CHECK(Engine.GetPostProcessTuning().HasProfile("character_closeup"));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
@@ -241,7 +241,7 @@ TEST_CASE(
     REQUIRE(Engine.GetTuningRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
     const nlohmann::json PostPatch{{"dof_enabled", false}, {"bloom_enabled", false}};
     REQUIRE(
-        Engine.GetTuningRegistry().PatchDomain("postprocess", PostPatch, "character_closeup", PatchResult, PatchError)
+        Engine.GetTuningRegistry().PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError)
     );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -254,10 +254,10 @@ TEST_CASE(
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
     // 4. Invalid patches are rejected atomically.
-    const u64 RevisionBefore = Engine.GetToonLook().GetRevision();
+    const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
     const nlohmann::json BadPatch{{"shading_outline_width_pixels", -4.0}};
     CHECK_FALSE(Engine.GetTuningRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
-    CHECK(Engine.GetToonLook().GetRevision() == RevisionBefore);
+    CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -581,7 +581,7 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
 }
 
 TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[render][runtime][tuning][toon]") {
-    runtime::ToonLookStore Toon;
+    runtime::ToonTuningStore Toon;
     std::string Error;
     const u64 Revision0 = Toon.GetRevision();
     REQUIRE(Toon.PatchFromJson(
@@ -627,11 +627,11 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     );
 
     // JSON round trip preserves every profile.
-    runtime::ToonLookStore Reloaded;
+    runtime::ToonTuningStore Reloaded;
     REQUIRE(Reloaded.LoadFromJson(Toon.ToJson(), Error));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
-    runtime::PostProcessLookStore Post;
+    runtime::PostProcessTuningStore Post;
     REQUIRE(Post.LoadFromJson(
         nlohmann::json{
             {"profiles",

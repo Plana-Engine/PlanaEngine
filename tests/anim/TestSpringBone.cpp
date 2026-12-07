@@ -1462,7 +1462,7 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     // The shipped JSON mirrors the built-in defaults (no balance constants hidden in C++).
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()}));
-    REQUIRE(Store.LoadFromFile(Vfs, "engine://config/humanoid_springbone.springbone.json"));
+    REQUIRE(Store.LoadFromFile(Vfs, "engine://config/spring_bone.json"));
     CHECK(Store.GetRevision() == InitialRevision + 1u);
     const anim::SpringBoneTuningParams& Loaded = Store.GetParams();
     CHECK(Loaded.Enabled == Defaults.Enabled);
@@ -1529,7 +1529,7 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
 }
 
 TEST_CASE(
-    "SpringBone 'springbone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
+    "SpringBone 'spring_bone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
     "[anim][springbone][tuning][agent][hotreload]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -1538,7 +1538,7 @@ TEST_CASE(
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    const std::filesystem::path ConfigPath = TemporaryContent / "config" / "humanoid_springbone.springbone.json";
+    const std::filesystem::path ConfigPath = TemporaryContent / "config" / "spring_bone.json";
 
     const auto WriteConfig = [&](const nlohmann::json& Root) {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
@@ -1556,10 +1556,10 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
 
     // 1. Domain registered and the declarative config was loaded at startup.
-    REQUIRE(Engine.GetTuningRegistry().HasDomain("springbone"));
-    const world::TuningDomainEntry* Domain = Engine.GetTuningRegistry().Find("springbone");
+    REQUIRE(Engine.GetTuningRegistry().HasDomain("spring_bone"));
+    const world::TuningDomainEntry* Domain = Engine.GetTuningRegistry().Find("spring_bone");
     REQUIRE(Domain != nullptr);
-    CHECK(Domain->ConfigPath == "engine://config/humanoid_springbone.springbone.json");
+    CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
     const anim::SpringBoneTuningStore& Store = Engine.GetAnimation().GetSpringBoneTuning();
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
@@ -1572,7 +1572,7 @@ TEST_CASE(
         {"id", 1},
         {"method", "tuning.patch"},
         {"params",
-         {{"domain", "springbone"},
+         {{"domain", "spring_bone"},
           {"patch", {{"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}}}},
     });
     REQUIRE(GoodPatch.contains("result"));
@@ -1585,7 +1585,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "springbone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
     });
     CHECK(BadPatch.contains("error"));
     CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
@@ -1594,7 +1594,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.get"},
-        {"params", {{"domain", "springbone"}}},
+        {"params", {{"domain", "spring_bone"}}},
     });
     REQUIRE(GetResponse.contains("result"));
     CHECK(GetResponse["result"].dump().find("gust_amplitude") != std::string::npos);

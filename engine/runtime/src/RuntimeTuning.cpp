@@ -26,42 +26,40 @@ void Runtime::RegisterCoreTuningDomains() {
     {
         world::TuningDomainEntry EngineEntry{};
         EngineEntry.Name = "engine";
-        EngineEntry.DisplayName = "Engine & PostFX";
-        EngineEntry.ConfigPath = "engine://config/engine_tuning.json";
         EngineEntry.DefaultExpanded = true;
         EngineEntry.InspectFunction = [this]() {
-            return Self->Tuning.Inspect();
+            return Self->EngineTuning.Inspect();
         };
         EngineEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
-            return Self->Tuning.LoadFromJson(Root, OutError);
+            return Self->EngineTuning.LoadFromJson(Root, OutError);
         };
         EngineEntry.PatchFromJsonFunction =
             [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
-                return Self->Tuning.PatchFromJson(Patch, OutError);
+                return Self->EngineTuning.PatchFromJson(Patch, OutError);
             };
         EngineEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->Tuning.LoadFromFile(VfsRef, Path, OutError);
+                return Self->EngineTuning.LoadFromFile(VfsRef, Path, OutError);
             };
         EngineEntry.SaveToFileFunction =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->Tuning.SaveToFile(VfsRef, Path, OutError);
+                return Self->EngineTuning.SaveToFile(VfsRef, Path, OutError);
             };
         EngineEntry.ResetToDefaultsFunction = [this]() {
             std::string IgnoredError;
-            (void)Self->Tuning.LoadFromJson(nlohmann::json::object(), IgnoredError);
+            (void)Self->EngineTuning.LoadFromJson(nlohmann::json::object(), IgnoredError);
         };
         EngineEntry.GetRevisionFunction = [this]() {
-            return Self->Tuning.GetRevision();
+            return Self->EngineTuning.GetRevision();
         };
         EngineEntry.SnapshotFunction = [this]() {
-            return Self->Tuning.ToJson();
+            return Self->EngineTuning.ToJson();
         };
         EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
         EngineEntry.EditProfileFunction =
             [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
                 bool Edited = false;
-                Self->Tuning.EditEngineParams([&](world::EngineTuningParams& Params) {
+                Self->EngineTuning.EditEngineParams([&](world::EngineTuningParams& Params) {
                     Edited = EditCallback(&Params);
                 });
                 return Edited;
@@ -69,54 +67,16 @@ void Runtime::RegisterCoreTuningDomains() {
         Self->TuningRegistry.RegisterDomain(std::move(EngineEntry));
     }
 
-    world::RegisterProfiledTuningDomain<physics::CharacterTuningStore, physics::CharacterTuningParams>(
-        Self->TuningRegistry,
-        "character",
-        "Character Tuning",
-        "engine://config/character_tuning.json",
-        Self->Physics.GetCharacterTuning()
-    );
-    world::RegisterProfiledTuningDomain<physics::RagdollTuningStore, physics::RagdollTuningParams>(
-        Self->TuningRegistry,
-        "ragdoll",
-        "Ragdoll Tuning",
-        "engine://config/humanoid_ragdoll.ragdoll.json",
-        Self->Physics.GetRagdollTuning()
-    );
-    world::RegisterProfiledTuningDomain<gameplay::CameraTuningStore, gameplay::CameraTuningParams>(
-        Self->TuningRegistry,
-        "camera",
-        "Camera Rig Tuning",
-        "engine://config/camera_tuning.json",
-        Self->CameraRig.GetTuning()
-    );
-    world::RegisterProfiledTuningDomain<ToonLookStore, ToonLookParams>(
-        Self->TuningRegistry,
-        "toon",
-        "Character Toon Look Tuning",
-        "engine://config/character_toon.toon.json",
-        Self->ToonLook
-    );
-    world::RegisterProfiledTuningDomain<PostProcessLookStore, PostProcessLookParams>(
-        Self->TuningRegistry,
-        "postprocess",
-        "Post-Process Look Tuning",
-        "engine://config/post_process.postprocess.json",
-        Self->PostProcessLook
-    );
-    world::RegisterProfiledTuningDomain<EnvironmentLookStore, EnvironmentLookParams>(
-        Self->TuningRegistry,
-        "environment",
-        "Environment (Volumetric Fog) Tuning",
-        "engine://config/atmosphere.environment.json",
-        Self->EnvironmentLook
-    );
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->CameraRig.GetCameraTuning());
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->ToonTuning);
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->PostProcessTuning);
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->EnvironmentTuning);
 
     {
         world::TuningDomainEntry AnimationGraphEntry{};
-        AnimationGraphEntry.Name = "animgraph";
-        AnimationGraphEntry.DisplayName = "AnimationGraph Tuning";
-        AnimationGraphEntry.ConfigPath = "engine://config/humanoid_locomotion.animgraph.json";
+        AnimationGraphEntry.Name = "animation_graph";
         AnimationGraphEntry.InspectFunction = [this]() {
             return Self->Animation.GetGraphStore().Inspect();
         };
@@ -146,9 +106,7 @@ void Runtime::RegisterCoreTuningDomains() {
 
     {
         world::TuningDomainEntry SpringBoneEntry{};
-        SpringBoneEntry.Name = "springbone";
-        SpringBoneEntry.DisplayName = "SpringBone Tuning";
-        SpringBoneEntry.ConfigPath = "engine://config/humanoid_springbone.springbone.json";
+        SpringBoneEntry.Name = "spring_bone";
         SpringBoneEntry.InspectFunction = [this]() {
             return Self->Animation.GetSpringBoneTuning().Inspect();
         };
@@ -162,7 +120,7 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Animation.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
-                    OutError = "failed loading springbone tuning";
+                    OutError = "failed loading spring_bone tuning";
                     return false;
                 }
                 return true;
@@ -170,7 +128,7 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.SaveToFileFunction =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
                 if (!Self->Animation.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
-                    OutError = "failed saving springbone tuning";
+                    OutError = "failed saving spring_bone tuning";
                     return false;
                 }
                 return true;
@@ -186,9 +144,7 @@ void Runtime::RegisterCoreTuningDomains() {
 
     {
         world::TuningDomainEntry SurfacesEntry{};
-        SurfacesEntry.Name = "surfaces";
-        SurfacesEntry.DisplayName = "Physics Surfaces";
-        SurfacesEntry.ConfigPath = "engine://config/physics_surfaces.json";
+        SurfacesEntry.Name = "surface_materials";
         SurfacesEntry.InspectFunction = [this]() {
             return Self->Physics.GetSurfaces().Inspect();
         };
@@ -221,9 +177,7 @@ void Runtime::RegisterCoreTuningDomains() {
 
     {
         world::TuningDomainEntry InputEntry{};
-        InputEntry.Name = "input";
-        InputEntry.DisplayName = "Input Bindings";
-        InputEntry.ConfigPath = "engine://config/input_bindings.json";
+        InputEntry.Name = "input_actions";
         InputEntry.InspectFunction = [this]() {
             return Self->InputActions.Inspect();
         };

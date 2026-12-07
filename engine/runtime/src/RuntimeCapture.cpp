@@ -85,7 +85,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
         {"tuning",
          {{"engine",
            world::EngineTuningParams::DescribeType()
-               .SerializeToJson(&Self->Tuning.GetEngineParams(), core::FieldFlags::LiveTunable)}}},
+               .SerializeToJson(&Self->EngineTuning.GetEngineParams(), core::FieldFlags::LiveTunable)}}},
     };
 }
 
@@ -109,7 +109,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     if (Metadata.contains("tuning") && Metadata["tuning"].is_object() && Metadata["tuning"].contains("engine")) {
         // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
         std::string TuningError;
-        if (!Self->Tuning.PatchFromJson(Metadata["tuning"]["engine"], TuningError)) {
+        if (!Self->EngineTuning.PatchFromJson(Metadata["tuning"]["engine"], TuningError)) {
             Warnings.push_back("tuning not restored: " + TuningError);
         }
     }

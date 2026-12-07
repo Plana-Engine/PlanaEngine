@@ -8,7 +8,7 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/runtime/RenderLookTuning.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 
 // world::ProfileTuningStore is exercised through its real instantiations so each policy knob is
 // covered by a domain that relies on it.
@@ -113,7 +113,7 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
-    plana::runtime::ToonLookStore Store;
+    plana::runtime::ToonTuningStore Store;
     const float DefaultThreshold = Store.GetProfile("").RampDefault.ShadowThreshold;
     std::string Error;
 
@@ -143,7 +143,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
     }
 
     SECTION("engine tuning") {
-        plana::world::TuningStore Store;
+        plana::world::EngineTuningStore Store;
         REQUIRE(Store.LoadFromJson(json{{"schema_version", 1}, {"engine", {{"simulation_speed_scale", 0.5}}}}, Error));
         CHECK(Store.GetEngineParams().SimulationSpeedScale == Approx(0.5f));
         CHECK_FALSE(Store.LoadFromJson(json::array(), Error));

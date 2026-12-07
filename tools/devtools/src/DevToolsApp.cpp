@@ -1065,7 +1065,7 @@ struct DevToolsSession::ImplState {
             ImGui::EndMenu();
         }
 
-        DrawViewMenu(RuntimePtr->GetTuning());
+        DrawViewMenu(RuntimePtr->GetEngineTuning());
 
         if (ImGui::BeginMenu("Panels")) {
             ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
@@ -1086,7 +1086,7 @@ struct DevToolsSession::ImplState {
 
         ImGui::Separator();
         ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
-        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetTuning()); ModeBadge[0] != '\0') {
+        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetEngineTuning()); ModeBadge[0] != '\0') {
             ImGui::Separator();
             ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
         }
@@ -1316,7 +1316,7 @@ struct DevToolsSession::ImplState {
                 if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFunction) {
                     continue;
                 }
-                const char* HeaderLabel = Entry.DisplayName.empty() ? Entry.Name.c_str() : Entry.DisplayName.c_str();
+                const char* HeaderLabel = Entry.Name.c_str();
                 const ImGuiTreeNodeFlags Flags =
                     Entry.DefaultExpanded ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
                 if (!ImGui::CollapsingHeader(HeaderLabel, Flags)) {
@@ -1463,7 +1463,7 @@ struct DevToolsSession::ImplState {
             }
         }
         if (!Io.WantTextInput) {
-            HandleViewHotkeys(RuntimePtr->GetTuning());
+            HandleViewHotkeys(RuntimePtr->GetEngineTuning());
         }
         if (PendingInjectedKeyRelease.has_value()) {
             Io.AddKeyEvent(PendingInjectedKeyRelease->Key, false);

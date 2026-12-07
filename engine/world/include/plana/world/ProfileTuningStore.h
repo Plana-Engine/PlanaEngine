@@ -61,7 +61,7 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
 // with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
-// (character, ragdoll, camera, toon/postprocess look, game modules) is one instantiation.
+// (character, ragdoll, camera, toon/post_process/environment, game modules) is one instantiation.
 //
 // `Traits` supplies what differs per domain:
 //   using Params = <reflected struct with static DescribeType()>;
@@ -75,6 +75,7 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 template <typename Traits>
 class ProfileTuningStore {
 public:
+    using TraitsType = Traits;
     using ParamsType = typename Traits::Params;
 
     ProfileTuningStore();

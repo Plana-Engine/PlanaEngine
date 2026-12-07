@@ -196,12 +196,12 @@ const world::World& Runtime::GetWorld() const noexcept {
     return Self->ActiveWorld;
 }
 
-world::TuningStore& Runtime::GetTuning() noexcept {
-    return Self->Tuning;
+world::EngineTuningStore& Runtime::GetEngineTuning() noexcept {
+    return Self->EngineTuning;
 }
 
-const world::TuningStore& Runtime::GetTuning() const noexcept {
-    return Self->Tuning;
+const world::EngineTuningStore& Runtime::GetEngineTuning() const noexcept {
+    return Self->EngineTuning;
 }
 
 world::TuningDomainRegistry& Runtime::GetTuningRegistry() noexcept {
@@ -264,28 +264,28 @@ gameplay::CameraRigSystem& Runtime::GetCameraRig() noexcept {
     return Self->CameraRig;
 }
 
-ToonLookStore& Runtime::GetToonLook() noexcept {
-    return Self->ToonLook;
+ToonTuningStore& Runtime::GetToonTuning() noexcept {
+    return Self->ToonTuning;
 }
 
-const ToonLookStore& Runtime::GetToonLook() const noexcept {
-    return Self->ToonLook;
+const ToonTuningStore& Runtime::GetToonTuning() const noexcept {
+    return Self->ToonTuning;
 }
 
-PostProcessLookStore& Runtime::GetPostProcessLook() noexcept {
-    return Self->PostProcessLook;
+PostProcessTuningStore& Runtime::GetPostProcessTuning() noexcept {
+    return Self->PostProcessTuning;
 }
 
-const PostProcessLookStore& Runtime::GetPostProcessLook() const noexcept {
-    return Self->PostProcessLook;
+const PostProcessTuningStore& Runtime::GetPostProcessTuning() const noexcept {
+    return Self->PostProcessTuning;
 }
 
-EnvironmentLookStore& Runtime::GetEnvironmentLook() noexcept {
-    return Self->EnvironmentLook;
+EnvironmentTuningStore& Runtime::GetEnvironmentTuning() noexcept {
+    return Self->EnvironmentTuning;
 }
 
-const EnvironmentLookStore& Runtime::GetEnvironmentLook() const noexcept {
-    return Self->EnvironmentLook;
+const EnvironmentTuningStore& Runtime::GetEnvironmentTuning() const noexcept {
+    return Self->EnvironmentTuning;
 }
 
 const gameplay::CameraRigSystem& Runtime::GetCameraRig() const noexcept {
@@ -519,10 +519,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Initialized = true;
 
-    // Load engine://config/engine_tuning.json when present.
-    if (Self->Vfs.Exists("engine://config/engine_tuning.json")) {
+    // Load engine://config/engine.json when present.
+    if (Self->Vfs.Exists("engine://config/engine.json")) {
         std::string IgnoredError;
-        (void)LoadTuning("engine://config/engine_tuning.json", IgnoredError);
+        (void)LoadTuning("engine://config/engine.json", IgnoredError);
     }
 
     // Load optional initial .scene.json if provided.
@@ -871,7 +871,7 @@ bool Runtime::StepFrame() {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        f64 SimSpeed = TickPaused ? 0.0 : Self->Tuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
+        f64 SimSpeed = TickPaused ? 0.0 : Self->EngineTuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
         f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
@@ -984,7 +984,7 @@ bool Runtime::StepFrame() {
             .DeltaSec = FrameDeltaSec,
             .GameDeltaSec = Self->SimulationPaused
                 ? TickGameTimeSec
-                : FrameDeltaSec * FastForward * SlowMotion * Self->Tuning.GetEngineParams().SimulationSpeedScale,
+                : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetEngineParams().SimulationSpeedScale,
         }
     );
 
@@ -1231,11 +1231,11 @@ nlohmann::json Runtime::Inspect() const {
         {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
-        {"toon_look", Self->ToonLook.Inspect()},
-        {"post_process_look", Self->PostProcessLook.Inspect()},
-        {"environment_look", Self->EnvironmentLook.Inspect()},
+        {"toon_look", Self->ToonTuning.Inspect()},
+        {"post_process_look", Self->PostProcessTuning.Inspect()},
+        {"environment_look", Self->EnvironmentTuning.Inspect()},
         {"color_lut", Self->LookLutCache.Inspect()},
-        {"tuning", Self->Tuning.Inspect()},
+        {"tuning", Self->EngineTuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},
         {"game_module", InspectGameModule()},
