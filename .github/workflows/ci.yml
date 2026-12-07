@@ -224,7 +224,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-win-${{ steps.runner-image.outputs.version }}-
             vcpkg-win-
@@ -384,7 +384,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
@@ -617,7 +617,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             vcpkg-linux-${{ steps.runner-image.outputs.version }}-
             vcpkg-linux-

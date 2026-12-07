@@ -1,0 +1,16 @@
+# Python tool settings for scripts/ and tests/scripts/ (no package is built from this repository).
+
+# `ruff format` lays the code out and `ruff check` lints it (AGENTS.md rule `mechanical-formatting`). scripts/format.sh
+# runs both with --no-cache (no .ruff_cache folder); CI pins the same ruff version.
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, PEP 8 names, bugbear, pyupgrade.
+select = ["E", "F", "W", "I", "N", "B", "UP"]
+
+# The tests under tests/scripts are plain unittest files run by CTest; a direct pytest run must leave nothing behind
+# (no .pytest_cache here; tests/scripts/conftest.py keeps __pycache__ away).
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider"

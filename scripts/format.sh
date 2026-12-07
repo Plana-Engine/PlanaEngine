@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data files
-# (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (ruff.toml: `ruff format`
+# (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (pyproject.toml: `ruff format`
 # plus `ruff check`) and scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
 #
 #   scripts/format.sh            # rewrite files in place
@@ -69,12 +69,12 @@ if [ ${#PY_FILES[@]} -ne 0 ]; then
         exit 2
     fi
     if [ "${MODE}" = check ]; then
-        "${RUFF}" format --check "${PY_FILES[@]}" || PY_STATUS=1
-        "${RUFF}" check "${PY_FILES[@]}" || PY_STATUS=1
+        "${RUFF}" format --no-cache --check "${PY_FILES[@]}" || PY_STATUS=1
+        "${RUFF}" check --no-cache "${PY_FILES[@]}" || PY_STATUS=1
         [ "${PY_STATUS}" -ne 0 ] && echo "error: Python is not ruff-clean (AGENTS.md rule `mechanical-formatting`). Run scripts/format.sh (or scripts/format.ps1); fix what ruff check still reports by hand." >&2
     else
-        "${RUFF}" format "${PY_FILES[@]}" || PY_STATUS=$?
-        "${RUFF}" check --fix "${PY_FILES[@]}" || PY_STATUS=$?
+        "${RUFF}" format --no-cache "${PY_FILES[@]}" || PY_STATUS=$?
+        "${RUFF}" check --no-cache --fix "${PY_FILES[@]}" || PY_STATUS=$?
     fi
     # Spelled-out names (AGENTS.md rule `names`); reports only, in both modes.
     "${PYTHON}" -B scripts/check_python_names.py -- "${PY_FILES[@]}" || PY_STATUS=1

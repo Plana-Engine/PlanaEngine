@@ -1,0 +1,20 @@
+{
+  "context": {
+    "fileName": ["AGENTS.md"]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "name": "remove-finished-worktrees",
+            "type": "command",
+            "command": "python -B scripts/clean_build.py --remove-finished-worktrees || true",
+            "timeout": 120000
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -331,7 +331,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they fail and save the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines, so a golden can also be taken from a Lavapipe run (the sample game goldens, `tests/games/TestSampleGoldens.cpp`). All flags: `plana.exe --help`.
 
-선택 사항: `git config core.hooksPath .githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
+선택 사항: `git config core.hooksPath scripts/githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 
 ---
 
@@ -370,8 +370,7 @@ PlanaEngine/
 ├── third_party/           # 커스텀 패치가 필요한 예외적 외부 라이브러리 (필요해질 때 생성, 현재 없음)
 ├── CMakeLists.txt
 ├── CMakePresets.json
-├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성 선언 및 feature 분리)
-├── vcpkg-configuration.json # vcpkg 레지스트리 baseline 고정
+├── vcpkg.json             # vcpkg 매니페스트 (외부 의존성, feature 분리, 레지스트리 baseline 고정)
 ├── run_plana.bat          # Windows 원클릭 대화형 통합 실행기 진입점
 ├── README.md              # 프로젝트 개요 및 빠른 시작 안내
 └── AGENTS.md              # AI 에이전트용 핵심 명령과 규칙 (모든 세션이 읽음)
