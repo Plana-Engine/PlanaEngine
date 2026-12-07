@@ -39,10 +39,6 @@ constexpr std::array AllowedEngineWrites{
             "Shared placement: physics, the camera rig, the timeline and root motion move entities a game also moves"
     },
     AllowedEngineWrite{
-        .Field = "GlobalTransform.*",
-        .Reason = "Derived from Transform by world.sync_transforms; nobody authors it"
-    },
-    AllowedEngineWrite{
         .Field = "RigidBody.LinearVelocity",
         .Reason =
             "A body's velocity is one value: physics reads it back, a game sets it (GamePhysics has no velocity call)"
