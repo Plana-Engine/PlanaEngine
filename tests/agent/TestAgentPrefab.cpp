@@ -1,21 +1,26 @@
+#include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
+#include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
-// prefab.spawn: an agent places a whole prefab instance, checked first, all or nothing.
+// prefab.spawn: an agent places a whole prefab instance, checked first, all or nothing. prefab.thumbnail renders one.
 
 namespace {
 
@@ -158,4 +163,140 @@ TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns wi
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+namespace {
+
+// A lamp with something to see: a box post and a sphere bulb one meter above it.
+[[nodiscard]] nlohmann::json MakeVisibleLampPrefab() {
+    nlohmann::json Prefab = MakeLampPrefab();
+    Prefab["entities"][0]["components"]["StaticMesh"] = {{"mesh_asset_path", "engine://primitives/box"}};
+    Prefab["entities"][1]["components"]["StaticMesh"] = {{"mesh_asset_path", "engine://primitives/sphere"}};
+    return Prefab;
+}
+
+[[nodiscard]] nlohmann::json CallThumbnail(plana::agent::AgentDispatcher& Dispatcher, const nlohmann::json& Params) {
+    return Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "prefab.thumbnail"},
+        {"params", Params},
+    });
+}
+
+}  // namespace
+
+TEST_CASE("prefab.thumbnail needs rendering", "[agent]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-prefab-thumbnail-headless")));
+    agent::AgentDispatcher Dispatcher(Engine);
+    const nlohmann::json Response = CallThumbnail(
+        Dispatcher,
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+    );
+    REQUIRE(Response.contains("error"));
+    CHECK(Response["error"]["message"].get<std::string>().find("--render") != std::string::npos);
+    Engine.Shutdown();
+}
+
+TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as it was", "[agent][render]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_thumbnail");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << MakeVisibleLampPrefab().dump(2);
+    // No mesh at all, and a mesh that cannot be read.
+    std::ofstream(GameRoot.Path / "prefabs" / "bare.prefab.json") << MakeLampPrefab().dump(2);
+    nlohmann::json Unreadable = MakeVisibleLampPrefab();
+    Unreadable["entities"][0]["components"]["StaticMesh"]["mesh_asset_path"] = "engine://models/no_such_mesh";
+    std::ofstream(GameRoot.Path / "prefabs" / "unreadable.prefab.json") << Unreadable.dump(2);
+
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig(
+        "plana-agent-prefab-thumbnail",
+        "engine://scenes/prefab_thumbnail.scene.json",
+        128,
+        128
+    );
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    Config.CaptureDirectory = (GameRoot.Path / "captures").string();
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping prefab thumbnail test");
+    }
+    agent::AgentDispatcher Dispatcher(Engine);
+    world::World& WorldRef = Engine.GetWorld();
+    const usize AliveBefore = WorldRef.GetAliveEntityCount();
+    const world::EntityId Camera = Engine.FindActiveCamera();
+    REQUIRE(Camera.IsValid());
+    const core::WorldPosition64 CameraBefore = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
+
+    const nlohmann::json Response = CallThumbnail(
+        Dispatcher,
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+    );
+    REQUIRE(Response.contains("result"));
+    const nlohmann::json& Result = Response["result"];
+    // The post's box and the bulb's sphere one meter above it.
+    CHECK(Result["bounds_min"][1].get<f64>() == Catch::Approx(-0.5));
+    CHECK(Result["bounds_max"][1].get<f64>() == Catch::Approx(1.5));
+
+    render::ImageRgba8 Image{};
+    REQUIRE(render::LoadPng(Result["output_path"].get<std::string>(), Image));
+    CHECK(Image.Width == 128u);
+    // The prefab fills the middle: the center pixel is not the sky seen in the corner.
+    const auto PixelAt = [&Image](u32 X, u32 Y) {
+        const usize Offset = ((static_cast<usize>(Y) * Image.Width) + X) * 4u;
+        return std::array<u8, 3>{Image.Pixels[Offset], Image.Pixels[Offset + 1u], Image.Pixels[Offset + 2u]};
+    };
+    CHECK(PixelAt(Image.Width / 2u, Image.Height / 2u) != PixelAt(1u, 1u));
+
+    CHECK(WorldRef.GetAliveEntityCount() == AliveBefore);
+    const core::WorldPosition64 CameraAfter = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
+    CHECK(CameraAfter.X == CameraBefore.X);
+    CHECK(CameraAfter.Y == CameraBefore.Y);
+    CHECK(CameraAfter.Z == CameraBefore.Z);
+
+    SECTION("a prefab without a mesh gets a 1 m box around its root") {
+        const nlohmann::json Bare = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "captures/thumbnails/bare.png"}}
+        );
+        REQUIRE(Bare.contains("result"));
+        CHECK(Bare["result"]["bounds_max"][1].get<f64>() == Catch::Approx(0.5));
+    }
+    SECTION("a mesh that cannot be read counts as a 1 m box") {
+        const nlohmann::json Unread = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "captures/thumbnails/unread.png"}}
+        );
+        REQUIRE(Unread.contains("result"));
+        CHECK(Unread["result"]["bounds_min"][1].get<f64>() == Catch::Approx(-0.5));
+    }
+    SECTION("bad requests are refused and change nothing") {
+        std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");
+        for (const nlohmann::json& Params : {
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}},
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
+                 nlohmann::json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "captures/none.png"}},
+                 nlohmann::json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/taken.png"}},
+             }) {
+            INFO(Params.dump());
+            CHECK(CallThumbnail(Dispatcher, Params).contains("error"));
+        }
+        CHECK(WorldRef.GetAliveEntityCount() == AliveBefore);
+    }
+    SECTION("a scene without a camera is refused") {
+        REQUIRE(WorldRef.Despawn(Camera));
+        const nlohmann::json NoCamera = CallThumbnail(
+            Dispatcher,
+            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "captures/thumbnails/lamp.png"}}
+        );
+        REQUIRE(NoCamera.contains("error"));
+        CHECK(NoCamera["error"]["message"].get<std::string>().find("camera") != std::string::npos);
+    }
+
+    Engine.Shutdown();
 }
