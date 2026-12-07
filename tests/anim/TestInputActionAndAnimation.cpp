@@ -624,7 +624,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         Animation.SetViewerWorldPosition(core::WorldPosition64{0.0, 0.0, 0.0});
         // Near the viewer, exactly at the half-rate distance and exactly at the quarter-rate distance.
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
-            const world::EntityId Npc = World.CreateEntity("ThrottledNpc");
+            const world::EntityId Npc = World.Spawn("ThrottledNpc");
             World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
             World.AddOrReplace<anim::SkeletalMeshComponent>(Npc).SkeletonAssetPath =
                 "engine://models/mpfb2_human/skeleton";
@@ -654,7 +654,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         anim::AnimationSystem Animation;
         anim::AnimationSystem::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
-        const world::EntityId Statue = World.CreateEntity("BindPoseStatue");
+        const world::EntityId Statue = World.Spawn("BindPoseStatue");
         World.AddOrReplace<world::TransformComponent>(Statue);
         World.AddOrReplace<anim::SkeletalMeshComponent>(Statue).SkeletonAssetPath =
             "engine://models/mpfb2_human/skeleton";
