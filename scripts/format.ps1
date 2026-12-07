@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data
-    files (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (ruff.toml) and
+    files (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (pyproject.toml) and
     scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1
@@ -51,16 +51,16 @@ if ($PythonFiles.Count -gt 0) {
     }
     $PythonStatus = 0
     if ($Check) {
-        & $Ruff format --check @PythonFiles
+        & $Ruff format --no-cache --check @PythonFiles
         if ($LASTEXITCODE -ne 0) { $PythonStatus = 1 }
-        & $Ruff check @PythonFiles
+        & $Ruff check --no-cache @PythonFiles
         if ($LASTEXITCODE -ne 0) { $PythonStatus = 1 }
         if ($PythonStatus -ne 0) {
             Write-Host "error: Python is not ruff-clean. Run scripts/format.ps1; fix what ruff check still reports by hand."
         }
     } else {
-        & $Ruff format @PythonFiles
-        & $Ruff check --fix @PythonFiles
+        & $Ruff format --no-cache @PythonFiles
+        & $Ruff check --no-cache --fix @PythonFiles
         if ($LASTEXITCODE -ne 0) { $PythonStatus = $LASTEXITCODE }
     }
     # Spelled-out names (AGENTS.md rule `names`); reports only, in both modes.
