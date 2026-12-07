@@ -9,6 +9,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
@@ -51,6 +52,17 @@ TEST_CASE(
         }
 
         bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+            // The usual player controls: they must see no move or sprint while "Dialogue" is active.
+            if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+                    gameplay::GameSystemDescription{
+                        .Name = "custom_input_module.player_character_input",
+                        .Stage = gameplay::GameSystemStage::Input,
+                    },
+                    gameplay::ApplyPlayerCharacterInput,
+                    OutError
+                )) {
+                return false;
+            }
             gameplay::GameSystemDescription Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = gameplay::GameSystemStage::Input;

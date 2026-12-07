@@ -586,6 +586,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Method == "prefab_spawn") {
         return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
     }
+    if (Method == "prefab_thumbnail") {
+        return HandlePrefabThumbnail(Params, OutResult, OutErrorMessage);
+    }
     if (Method == "entity_patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
     }
@@ -2459,6 +2462,22 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"look_at", WorldPositionSchema},
                  }},
                 {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "prefab_thumbnail",
+            .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
+                           "active camera from the front, captures, then removes the instance and puts the camera "
+                           "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+                           "output_path is a logical VFS path such as 'captures/thumbnails/<name>.png'",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
+                {"required", {"prefab", "output_path"}},
             },
         }
     );

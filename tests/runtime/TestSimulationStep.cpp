@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
@@ -25,6 +26,7 @@ namespace {
     // Rigid bodies, character controllers, animation and SpringBone all in one scene.
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
+    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
     return Config;
 }
 

@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -76,7 +77,8 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
 
     // Runs the scripted frames; with Capture set, also captures after every CaptureEvery-th frame.
     const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-        std::unique_ptr<games::third_person_sample::ThirdPersonSampleModule> Module;
+        // An engine scene still gets the usual player controls, so the input script moves its character.
+        std::unique_ptr<gameplay::IGameModule> Module = std::make_unique<plana::test::PlayerInputGameModule>();
         if (Case.WithThirdPersonSample) {
             Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         }
