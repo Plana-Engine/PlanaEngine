@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -29,6 +31,19 @@ struct CameraData {
 
     [[nodiscard]] core::Mat4 ComputeCameraRelativeViewProj() const noexcept {
         return ComputeProjection() * ComputeCameraRelativeView();
+    }
+
+    // World-space direction of the view ray through a point of the image: NdcX -1 = left edge, +1 = right edge; NdcY
+    // -1 = bottom, +1 = top. (0, 0) is Forward.
+    [[nodiscard]] core::Vec3 ComputeViewRayDirection(f32 NdcX, f32 NdcY) const noexcept {
+        const core::Vec3 SafeForward = glm::normalize(Forward);
+        const core::Vec3 Right = glm::normalize(glm::cross(SafeForward, Up));
+        const core::Vec3 ScreenUp = glm::cross(Right, SafeForward);
+        const f32 HalfFovSlope = std::tan(FovYRadians * 0.5f);
+        const f32 SafeAspect = (AspectRatio > 0.0001f) ? AspectRatio : 1.0f;
+        return glm::normalize(
+            SafeForward + (Right * (NdcX * HalfFovSlope * SafeAspect)) + (ScreenUp * (NdcY * HalfFovSlope))
+        );
     }
 };
 
