@@ -140,13 +140,12 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureAssetHandle Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
     REQUIRE(Assets.GetTextureState(Texture) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
     CHECK(Loaded->Header.MipLevels > 1u);
-    Assets.ReleaseTexture(Texture);
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
@@ -185,11 +184,11 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const auto SkeletonHandle = Assets.LoadSkeletonSync("engine://models/big/skeleton");
+    const plana::asset::SkeletonLease SkeletonHandle = Assets.LoadSkeletonSync("engine://models/big/skeleton");
     const auto Skeleton = Assets.GetSkeleton(SkeletonHandle);
     REQUIRE(Skeleton != nullptr);
     CHECK(Skeleton->Joints.size() == JointCount);
-    const auto MeshHandle = Assets.LoadMeshSync("engine://models/big/mesh_0");
+    const plana::asset::MeshLease MeshHandle = Assets.LoadMeshSync("engine://models/big/mesh_0");
     const auto Mesh = Assets.GetMesh(MeshHandle);
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
@@ -197,8 +196,6 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
         CHECK(Skin.JointIndices[0] == JointCount - 1u);
     }
 
-    Assets.ReleaseSkeleton(SkeletonHandle);
-    Assets.ReleaseMesh(MeshHandle);
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();

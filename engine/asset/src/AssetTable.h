@@ -86,8 +86,10 @@ public:
         if (const auto Existing = ByKey.find(Key); Existing != ByKey.end()) {
             const u32 Index = Existing->second.Index;
             Slot& Reused = Slots[Index];
+            // Old handles go stale with the generation, so the references they held go with them: the
+            // releases of their leases are ignored, and a count carried over would never reach zero.
             BumpGeneration(Reused);
-            ++Reused.RefCount;
+            Reused.RefCount = 1;
             Reused.LoadJob = {};
             Reused.Data = std::move(Data);
             Reused.State = AssetLoadState::Ready;
