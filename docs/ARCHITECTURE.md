@@ -60,7 +60,7 @@ flowchart TD
 
     subgraph Subsystems["Engine Subsystems"]
         Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / RenderScene)"]
-        Physics["plana::physics<br/>(RigidBody / Vehicles / Character / Ragdoll)"]
+        Physics["plana::physics<br/>(RigidBody / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
         UI["plana::ui (planned)<br/>(ECS UI / HUD & Menus / 2D draw list)"]
@@ -197,7 +197,7 @@ flowchart TD
   - GPU 업로드(Staging Buffer → VRAM, Mipmap 업로드, Bindless 슬롯 등록)와 GPU 리소스 지연 삭제는 `plana::render`의 GPU 리소스 캐시가 `plana::asset` 로드 완료를 소비해 수행합니다. 이를 통해 GPU가 없는 Dedicated Server 및 순수 Headless 환경에서도 충돌 메시·에셋 메타데이터·오디오 스트림을 동일 파이프라인으로 로드할 수 있습니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
-- **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다. 노면 재질, 4륜 차량, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다. 승하차, 충돌 시 래그돌 전환 판정, 주행 어시스트 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`VehicleComponent`의 throttle/brake/steer, `CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `VehicleParkingBrakeRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`·`VehicleRuntimeComponent`에 씁니다.
+- **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다. 노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다. 충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다. 차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다. VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`.animgraph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다. `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다. 게임은 `Animator`에 원하는 상태와 그래프 파라미터를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
 - **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, `+Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PMX·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다. 샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다. 기본 캐릭터 캡슐(`content/config/character_tuning.json`)은 마네킹 키에 맞춥니다. 검사: `[standard-humanoid]` 테스트.
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·기본 3D 음향·립싱크 M16 · 스트리밍 M19 · 차폐·잔향·보이스 가상화 M20]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다. `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다. `plana::audio`는 `plana::world`·`plana::physics`를 모르고 `plana::runtime`이 추출한 스냅샷만 받습니다.

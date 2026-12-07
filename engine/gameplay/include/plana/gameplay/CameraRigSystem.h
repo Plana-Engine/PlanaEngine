@@ -29,7 +29,7 @@ class World;
 namespace plana::gameplay {
 
 // Generic 3rd-person spring-arm camera profile. Games define multiple named profiles
-// (e.g. "default", "on_foot", "chase", "vehicle") and switch ThirdPersonCameraComponent::TuningProfile
+// (e.g. "default", "aim", "chase") and switch ThirdPersonCameraComponent::TuningProfile
 // for smooth interpolated transitions without engine-side genre hardcoding.
 struct CameraTuningParams {
     f32 ArmLengthM = 3.60f;
@@ -80,8 +80,8 @@ struct ThirdPersonCameraComponent {
     // The entity the camera follows (saved as its Uuid).
     world::EntityRef Target{};
 
-    // Optional focus override set by game logic every tick (e.g. the vehicle being driven). When set and alive,
-    // pivot/velocity/heading follow Focus and both Target and Focus are ignored by spring-arm wall probes.
+    // Optional focus override set by game logic every tick (e.g. a moving platform the player rides). When set and
+    // alive, pivot/velocity/heading follow Focus and both Target and Focus are ignored by spring-arm wall probes.
     world::EntityRef Focus{};
 
     std::string TuningProfile = "default";

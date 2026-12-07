@@ -12,7 +12,6 @@
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
-#include "plana/physics/VehicleComponents.h"
 
 namespace plana::asset {
 class AssetManager;
@@ -62,7 +61,7 @@ public:
         return true;
     }
 
-    // Resets all Jolt bodies, vehicles, characters, and contact queues while keeping configuration. The Jolt
+    // Resets all Jolt bodies, characters, ragdolls and contact queues while keeping configuration. The Jolt
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
@@ -74,9 +73,6 @@ public:
 
     [[nodiscard]] SurfaceMaterialTable& GetSurfaces() noexcept;
     [[nodiscard]] const SurfaceMaterialTable& GetSurfaces() const noexcept;
-
-    [[nodiscard]] VehicleTuningStore& GetVehicleTuning() noexcept;
-    [[nodiscard]] const VehicleTuningStore& GetVehicleTuning() const noexcept;
 
     [[nodiscard]] CharacterTuningStore& GetCharacterTuning() noexcept;
     [[nodiscard]] const CharacterTuningStore& GetCharacterTuning() const noexcept;
@@ -96,11 +92,11 @@ public:
     [[nodiscard]] bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
-    // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Vehicle mutations into
+    // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Ragdoll mutations into
     // Jolt in deterministic ascending EntityId order.
     void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec);
 
-    // FrameStage::Physics: Advances Jolt simulation, vehicles, and characters by FixedDeltaSec.
+    // FrameStage::Physics: Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
     void Step(world::World& TargetWorld, f64 FixedDeltaSec);
 
     // FrameStage::TransformSync: Copies 64-bit RVec3/Quat transforms and velocities back to ECS.

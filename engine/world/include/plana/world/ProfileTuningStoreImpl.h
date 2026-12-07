@@ -20,11 +20,7 @@ namespace profile_tuning_detail {
 
 template <typename Traits>
 [[nodiscard]] nlohmann::json SerializeProfile(const typename Traits::Params& Profile) {
-    if constexpr (requires { Traits::SerializeProfile(Profile); }) {
-        return Traits::SerializeProfile(Profile);
-    } else {
-        return Traits::Params::DescribeType().SerializeToJson(&Profile);
-    }
+    return Traits::Params::DescribeType().SerializeToJson(&Profile);
 }
 
 // Patches then validates a staged copy, so `InOutProfile` only changes on success.
@@ -35,14 +31,8 @@ template <typename Traits>
     std::string& OutError
 ) {
     typename Traits::Params Staged = InOutProfile;
-    if constexpr (requires { Traits::PatchProfile(Staged, Patch, OutError); }) {
-        if (!Traits::PatchProfile(Staged, Patch, OutError)) {
-            return false;
-        }
-    } else {
-        if (!Traits::Params::DescribeType().PatchFromJson(&Staged, Patch, OutError)) {
-            return false;
-        }
+    if (!Traits::Params::DescribeType().PatchFromJson(&Staged, Patch, OutError)) {
+        return false;
     }
     if (!Traits::Validate(Staged, OutError)) {
         return false;

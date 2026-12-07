@@ -553,7 +553,6 @@ void JoltSimulationState::DestroyTrackedEntity(world::EntityId Entity) {
     }
     DestroyTrackedRagdoll(*this, Entity);
     DestroyTrackedCharacter(*this, Entity);
-    DestroyTrackedVehicle(*this, Entity);
     const u64 Key = Entity.Pack64();
     const auto Found = BodiesByEntity.find(Key);
     if (Found != BodiesByEntity.end()) {
@@ -583,9 +582,6 @@ PhysicsWorld::~PhysicsWorld() {
 void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RigidBodyComponent>();
     TargetWorld.RegisterComponent<ColliderComponent>();
-    TargetWorld.RegisterComponent<VehicleComponent>();
-    TargetWorld.RegisterComponent<VehicleRuntimeComponent>();
-    TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
     TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
@@ -595,7 +591,6 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
     TargetWorld.RegisterRequest<RagdollActivateRequest>();
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
-    TargetWorld.RegisterRequest<VehicleParkingBrakeRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
 }
 
@@ -698,7 +693,6 @@ void PhysicsWorld::DestroyAllBodies() {
 
     DestroyAllTrackedRagdolls(Sim);
     DestroyAllTrackedCharacters(Sim);
-    DestroyAllTrackedVehicles(Sim);
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     std::vector<u64> SortedKeys;
@@ -749,14 +743,6 @@ const SurfaceMaterialTable& PhysicsWorld::GetSurfaces() const noexcept {
     return Impl->Surfaces;
 }
 
-VehicleTuningStore& PhysicsWorld::GetVehicleTuning() noexcept {
-    return Impl->VehicleTuning;
-}
-
-const VehicleTuningStore& PhysicsWorld::GetVehicleTuning() const noexcept {
-    return Impl->VehicleTuning;
-}
-
 CharacterTuningStore& PhysicsWorld::GetCharacterTuning() noexcept {
     return Impl->CharacterTuning;
 }
@@ -775,12 +761,11 @@ const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
 
 namespace {
 
-// Every character, ragdoll and vehicle carries what physics produces for it in a *RuntimeComponent that only physics
+// Every character and ragdoll carries what physics produces for it in a *RuntimeComponent that only physics
 // writes (AGENTS.md rule `write-owner`).
 void MatchRuntimeComponents(world::World& TargetWorld) {
     TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent, CharacterControllerComponent>(PhysicsWrite);
     TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite);
-    TargetWorld.MatchRuntimeComponents<VehicleRuntimeComponent, VehicleComponent>(PhysicsWrite);
 }
 
 }  // namespace
@@ -794,7 +779,6 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    SyncVehiclesFromWorld(*Impl, Sim, TargetWorld, FixedDeltaSec);
     SyncCharactersFromWorld(*Impl, Sim, TargetWorld, FixedDeltaSec);
     SyncRagdollsFromWorld(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
 
@@ -1104,7 +1088,6 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
     }
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
-    StepVehiclesPreUpdate(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
     const JPH::EPhysicsUpdateError Error =
         Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
@@ -1126,7 +1109,6 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    SyncVehiclesToWorld(*Impl, Sim, TargetWorld);
     SyncCharactersToWorld(*Impl, Sim, TargetWorld);
     SyncRagdollsToWorld(*this, *Impl, Sim, TargetWorld, Sim.LastFixedDeltaSec);
 
@@ -1715,7 +1697,6 @@ void PhysicsWorld::EmitDebugDraw(
         }
     }
 
-    EmitVehicleDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
     EmitCharacterDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
     EmitRagdollDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
 }
@@ -1754,15 +1735,12 @@ nlohmann::json PhysicsWorld::Inspect() const {
         {"total_bodies", GetTotalBodyCount()},
         {"active_bodies", GetActiveBodyCount()},
         {"tracked_entities", Sim.BodiesByEntity.size()},
-        {"tracked_vehicles", Sim.VehiclesByEntity.size()},
         {"tracked_characters", Sim.CharactersByEntity.size()},
         {"tracked_ragdolls", Sim.RagdollsByEntity.size()},
-        {"vehicles", InspectVehicles(Sim)},
         {"characters", InspectCharacters(Sim)},
         {"ragdolls", InspectRagdolls(Sim)},
         {"last_step_contacts", Sim.LastContacts.size()},
         {"surface_revision", Impl->Surfaces.GetRevision()},
-        {"vehicle_tuning_revision", Impl->VehicleTuning.GetRevision()},
         {"character_tuning_revision", Impl->CharacterTuning.GetRevision()},
         {"ragdoll_tuning_revision", Impl->RagdollTuning.GetRevision()},
     };

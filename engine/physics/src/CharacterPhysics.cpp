@@ -363,8 +363,7 @@ void SyncCharactersFromWorld(
         const world::EntityId Entity = world::EntityId::Unpack64(Key);
         const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity);
-        if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Character == nullptr || !Character->Enabled ||
-            Sim.VehiclesByEntity.contains(Key)) {
+        if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Character == nullptr || !Character->Enabled) {
             StaleKeys.push_back(Key);
         }
     }
@@ -373,8 +372,7 @@ void SyncCharactersFromWorld(
         DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key));
     }
 
-    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp) |
-        LayerBit(PhysicsLayer::VehicleChassis);
+    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
     std::as_const(TargetWorld)
@@ -389,15 +387,6 @@ void SyncCharactersFromWorld(
                 return;
             }
             const u64 Key = Entity.Pack64();
-            if (Sim.VehiclesByEntity.contains(Key)) {
-                PLANA_LOG_WARN(
-                    Physics,
-                    "Entity #{} has both enabled Vehicle and CharacterController; "
-                    "skipping CharacterController",
-                    Entity.Index
-                );
-                return;
-            }
             const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
             const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
 
@@ -586,8 +575,7 @@ void StepCharacters(
     }
     std::ranges::sort(SortedKeys);
 
-    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp) |
-        LayerBit(PhysicsLayer::VehicleChassis);
+    const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
     for (const u64 Key : SortedKeys) {

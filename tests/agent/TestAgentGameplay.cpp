@@ -7,8 +7,8 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -46,38 +46,40 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"params", {{"domain", "all"}}},
     });
     REQUIRE(AllTuning.contains("result"));
-    CHECK(AllTuning["result"].contains("vehicle"));
+    CHECK(AllTuning["result"].contains("ragdoll"));
     CHECK(AllTuning["result"].contains("character"));
     CHECK(AllTuning["result"].contains("camera"));
     CHECK(AllTuning["result"].contains("surfaces"));
     CHECK(AllTuning["result"].contains("input"));
 
-    const nlohmann::json BadVehiclePatch = Dispatcher.ExecuteRequest({
+    const nlohmann::json BadCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"patch", {{"chassis_mass_kg", -50.0f}}}}},
+        {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 5.0f}}}}},
     });
-    CHECK(BadVehiclePatch.contains("error"));
+    CHECK(BadCharacterPatch.contains("error"));
 
-    const nlohmann::json GoodVehiclePatch = Dispatcher.ExecuteRequest({
+    const nlohmann::json GoodCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning.patch"},
-        {"params", {{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 720.0f}}}}},
+        {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 46.0f}}}}},
     });
-    REQUIRE(GoodVehiclePatch.contains("result"));
-    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
+    REQUIRE(GoodCharacterPatch.contains("result"));
+    CHECK(
+        Engine.GetPhysics().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value == Catch::Approx(46.0f)
+    );
 
     // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
     // domain without profiles are refused.
     for (const nlohmann::json& RefusedParams : {
-             nlohmann::json{{"domain", "vehicle"}, {"max_engine_torque_nm", 700.0f}},
+             nlohmann::json{{"domain", "character"}, {"max_slope_angle_deg", 47.0f}},
              nlohmann::json{
-                 {"domain", "vehicle"},
-                 {"patch", {{"profiles", {{"sports_coupe", nlohmann::json::object()}}}}}
+                 {"domain", "character"},
+                 {"patch", {{"profiles", {{"default", nlohmann::json::object()}}}}}
              },
-             nlohmann::json{{"domain", "vehicle"}, {"patch", {{"max_engine_torque_nm", 700.0f}}}, {"profile", "tank"}},
+             nlohmann::json{{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 47.0f}}}, {"profile", "tank"}},
              nlohmann::json{{"domain", "surfaces"}, {"patch", nlohmann::json::object()}, {"profile", "default"}},
          }) {
         const nlohmann::json Refused = Dispatcher.ExecuteRequest({
@@ -103,7 +105,9 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(AcceptedParams.dump());
         CHECK(Accepted.contains("result"));
     }
-    CHECK(Engine.GetPhysics().GetVehicleTuning().GetProfile("sports_coupe").MaxEngineTorqueNm == Catch::Approx(720.0f));
+    CHECK(
+        Engine.GetPhysics().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value == Catch::Approx(46.0f)
+    );
 
     // 3. Scripted sim.step with 'repeat': the player walks forward after a short wait.
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");

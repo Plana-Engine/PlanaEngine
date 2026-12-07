@@ -234,6 +234,21 @@ def game_name_in_header(scene: dict) -> None:
         scene["required_game_module"] = RENAMED_GAMES.get(required, required)
 
 
+REMOVED_COMPONENTS = ("Vehicle", "VehicleRuntime", "VehicleWheelVisual")
+
+
+def drop_vehicle_components(scene: dict) -> None:
+    """Vehicle support left the engine: its components are dropped, and a body on the VehicleChassis layer becomes an
+    ordinary DynamicProp (the layer is gone too)."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        for name in REMOVED_COMPONENTS:
+            components.pop(name, None)
+        rigid_body = components.get("RigidBody")
+        if isinstance(rigid_body, dict) and rigid_body.get("layer") == "VehicleChassis":
+            rigid_body["layer"] = "DynamicProp"
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -244,6 +259,7 @@ STEPS = [
     free_fly_camera_flag,
     animator_custom_state_only,
     game_name_in_header,
+    drop_vehicle_components,
 ]
 
 

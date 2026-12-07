@@ -510,7 +510,7 @@ public:
     // hot reload omits it; still visible to Inspect / agents through its Inspectable fields.
     bool RuntimeOnly = false;
     // Root-only component: its systems write the entity's world pose into TransformComponent (physics bodies, bone
-    // sockets, wheel visuals), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
+    // sockets), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
     bool RootOnly = false;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;

@@ -56,7 +56,7 @@ struct InputMoveBinding {
 };
 
 // Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCamera", or any
-// game-defined context such as "Vehicle").
+// game-defined context such as "Menu").
 struct InputContextBindings {
     // False for a context that does not turn the camera (e.g. "Ui"): ResolvedInputActions::LookDelta stays zero.
     bool CameraLook = true;
