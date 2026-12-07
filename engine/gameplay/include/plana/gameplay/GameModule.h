@@ -309,11 +309,11 @@ private:
     struct Declared;
     template <typename... ReadTypes, typename... WriteTypes>
     struct Declared<GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>>> {
-        [[nodiscard]] static std::vector<std::string> ReadNames() {
-            return {ReadTypes::DescribeType().Name...};
+        [[nodiscard]] static world::SystemAccess ReadNames() {
+            return world::Access<ReadTypes...>();
         }
-        [[nodiscard]] static std::vector<std::string> WriteNames() {
-            return {WriteTypes::DescribeType().Name...};
+        [[nodiscard]] static world::SystemAccess WriteNames() {
+            return world::Access<WriteTypes...>();
         }
     };
 
@@ -321,8 +321,8 @@ private:
         void(world::World&, const world::FixedTime&, const platform::ResolvedInputActions&, const GamePhysics&)>;
     [[nodiscard]] bool AddErased(
         GameSystemDescription Description,
-        std::vector<std::string> ReadNames,
-        std::vector<std::string> WriteNames,
+        const world::SystemAccess& ReadNames,
+        world::SystemAccess WriteNames,
         ErasedRun Run,
         std::string& OutError
     );

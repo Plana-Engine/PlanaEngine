@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 
 namespace plana::world {
@@ -45,6 +46,64 @@ struct SystemContext {
 
 using SystemFunction = std::function<void(SystemContext&)>;
 
+// A World resource a system can declare in its Reads/Writes: the type names itself.
+//   struct AudioClock { static constexpr std::string_view ResourceName = "AudioClock"; ... };
+template <typename ResourceType>
+concept NamedResource = requires {
+    { ResourceType::ResourceName } -> std::convertible_to<std::string_view>;
+};
+
+// A type a system can declare it reads or writes: a component (named by its reflection, TypeDescriptor::Name, the
+// scene JSON key) or a named World resource.
+template <typename AccessType>
+concept DeclarableAccess = NamedResource<AccessType> || requires {
+    { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+};
+
+// The components and resources one system reads or writes. Made only from types (world::Access<...>()), so a
+// declaration cannot name something that does not exist or misspell it.
+class SystemAccess {
+public:
+    SystemAccess() = default;
+
+    template <DeclarableAccess... AccessTypes>
+    [[nodiscard]] static SystemAccess Of() {
+        SystemAccess Result;
+        (Result.Add(NameOf<AccessTypes>()), ...);
+        return Result;
+    }
+
+    // This access and Other together (shared lists: Access<...>().With(CommonReads)).
+    [[nodiscard]] SystemAccess With(const SystemAccess& Other) const;
+
+    [[nodiscard]] const std::vector<std::string>& Names() const noexcept {
+        return NameList;
+    }
+    [[nodiscard]] bool Contains(std::string_view Name) const noexcept;
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return NameList.empty();
+    }
+
+private:
+    template <DeclarableAccess AccessType>
+    [[nodiscard]] static std::string_view NameOf() {
+        if constexpr (NamedResource<AccessType>) {
+            return AccessType::ResourceName;
+        } else {
+            return AccessType::DescribeType().Name;
+        }
+    }
+    void Add(std::string_view Name);
+
+    std::vector<std::string> NameList;
+};
+
+// world::Access<TransformComponent, AudioClock>(): the declaration of SystemDescription::Reads / Writes.
+template <DeclarableAccess... AccessTypes>
+[[nodiscard]] SystemAccess Access() {
+    return SystemAccess::Of<AccessTypes...>();
+}
+
 // Declarative system registration. Order inside a stage comes only from After/Before (names of
 // other systems); ties keep registration order, so the schedule is deterministic.
 struct SystemDescription {
@@ -55,11 +114,10 @@ struct SystemDescription {
     std::vector<std::string> After{};
     // Systems that must run later. A name in a later stage is already satisfied; an earlier stage is an error.
     std::vector<std::string> Before{};
-    // Component / resource names the system reads or writes. Components use their reflection names
-    // (TypeDescriptor::Name, the scene JSON key: "Transform", "RigidBody"). Reported by Inspect(),
-    // verified by the access check (SetAccessCheckEnabled), reserved for parallel execution.
-    std::vector<std::string> Reads{};
-    std::vector<std::string> Writes{};
+    // Components and resources the system reads or writes (world::Access<...>()). Reported by Inspect(), verified by
+    // the access check (SetAccessCheckEnabled), reserved for parallel execution.
+    SystemAccess Reads{};
+    SystemAccess Writes{};
     SystemFunction Run{};
 };
 

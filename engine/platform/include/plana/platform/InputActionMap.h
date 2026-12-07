@@ -73,6 +73,9 @@ struct InputNameCatalog {
 };
 
 struct ResolvedInputActions {
+    // Name when declared as a World resource in a system's Reads (world::Access).
+    static constexpr std::string_view ResourceName = "ResolvedInputActions";
+
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
 

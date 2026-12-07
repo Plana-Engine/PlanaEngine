@@ -15,11 +15,13 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningStore.h"
@@ -244,15 +246,24 @@ TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][wo
     std::string Error;
     const auto Noop = [](world::SystemContext& /*Context*/) {};
     REQUIRE(Scheduler.AddSystem(
-        {.Name = "test.a", .Stage = world::SystemStage::RenderSync, .Writes = {"Camera", "Transform"}, .Run = Noop},
+        {.Name = "test.a",
+         .Stage = world::SystemStage::RenderSync,
+         .Writes = world::Access<world::CameraComponent, world::TransformComponent>(),
+         .Run = Noop},
         Error
     ));
     REQUIRE(Scheduler.AddSystem(
-        {.Name = "test.b", .Stage = world::SystemStage::RenderSync, .Writes = {"Camera"}, .Run = Noop},
+        {.Name = "test.b",
+         .Stage = world::SystemStage::RenderSync,
+         .Writes = world::Access<world::CameraComponent>(),
+         .Run = Noop},
         Error
     ));
     REQUIRE(Scheduler.AddSystem(
-        {.Name = "test.c", .Stage = world::SystemStage::Physics, .Writes = {"RigidBody"}, .Run = Noop},
+        {.Name = "test.c",
+         .Stage = world::SystemStage::Physics,
+         .Writes = world::Access<plana::physics::RigidBodyComponent>(),
+         .Run = Noop},
         Error
     ));
     CHECK(Scheduler.GetStageWrites(world::SystemStage::RenderSync) == std::vector<std::string>{"Camera", "Transform"});
