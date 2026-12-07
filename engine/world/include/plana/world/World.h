@@ -255,6 +255,9 @@ public:
     [[nodiscard]] PrefabLibrary& GetPrefabs() noexcept {
         return Prefabs;
     }
+    [[nodiscard]] const PrefabLibrary& GetPrefabs() const noexcept {
+        return Prefabs;
+    }
 
     // Despawn hook: calls Callback after each entity is despawned, until the returned subscription is reset or
     // destroyed. Engine modules use it to drop their caches; game code detects changes by query instead.

@@ -103,21 +103,15 @@ bool AgentDispatcher::HandlePrefabSpawn(
     }
     WorldRef.SyncTransforms();
 
-    // The spawn above cached the template.
-    const std::shared_ptr<const world::PrefabTemplate> Template =
-        WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, OutError);
-    if (Template == nullptr) {
-        return false;
+    // The scene file gets the instance root only (loading brings in the rest); undoing the root's spawn despawns
+    // the whole instance with it.
+    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
+    if (UndoJournal != nullptr) {
+        UndoJournal->AfterEntitySpawned(WorldRef, Root);
     }
-    nlohmann::json EntityUuids = nlohmann::json::array();
-    for (const world::PrefabEntity& Entry : Template->Entities) {
-        const core::Uuid InstanceUuid = world::MakePrefabInstanceUuid(Spawn.RootUuid, *Template, Entry.LocalUuid);
-        const world::EntityId Created = WorldRef.FindEntityByUuid(InstanceUuid);
-        TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
-        if (UndoJournal != nullptr) {
-            UndoJournal->AfterEntitySpawned(WorldRef, Created);
-        }
-        EntityUuids.push_back(InstanceUuid.ToString());
+    nlohmann::json EntityUuids = nlohmann::json::array({Spawn.RootUuid.ToString()});
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
+        EntityUuids.push_back(Member.ToString());
     }
 
     PLANA_LOG_INFO(

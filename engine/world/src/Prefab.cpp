@@ -415,9 +415,10 @@ namespace {
     const World& Target,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid,
-    std::string& OutError
+    std::string& OutError,
+    usize FirstEntity = 0
 ) {
-    for (const PrefabEntity& Entity : Template.Entities) {
+    for (const PrefabEntity& Entity : Template.Entities | std::views::drop(FirstEntity)) {
         const core::Uuid InstanceUuid = MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid);
         const EntityId Existing = Target.FindEntityByUuid(InstanceUuid);
         if (Existing.IsValid()) {
@@ -433,6 +434,50 @@ namespace {
         }
     }
     return true;
+}
+
+// Creates entity Index of one instance (Entries from MakePrefabInstanceEntities) with its name and components and
+// appends it to Created; false with OutError when it cannot.
+[[nodiscard]] bool CreateInstanceEntity(
+    World& Target,
+    const PrefabTemplate& Template,
+    const nlohmann::json& Entries,
+    usize Index,
+    const std::string& Name,
+    std::vector<EntityId>& Created,
+    std::string& OutError
+) {
+    const PrefabEntity& Entity = Template.Entities[Index];
+    const nlohmann::json* Entry = core::JsonElement(Entries, Index);
+    core::Uuid InstanceUuid;
+    (void)core::Uuid::TryParse(Entry != nullptr ? core::JsonStringOr(*Entry, "uuid", "") : "", InstanceUuid);
+    const EntityId Spawned = Target.SpawnWithUuid(Name, InstanceUuid);
+    if (!Spawned.IsValid()) {
+        OutError = std::format("prefab '{}': could not create {}", Template.Path.GetPath(), DescribeEntity(Entity));
+        return false;
+    }
+    Created.push_back(Spawned);
+    if (!Name.empty() || !Entity.Tag.empty()) {
+        auto& EntityName = Target.AddOrReplace<NameComponent>(Spawned);
+        EntityName.Name = Name;
+        EntityName.Tag = Entity.Tag;
+    }
+    const nlohmann::json* Components = Entry != nullptr ? core::JsonFind(*Entry, "components") : nullptr;
+    std::string ComponentError;
+    if (Components == nullptr ||
+        !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
+        OutError = std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), ComponentError);
+        return false;
+    }
+    return true;
+}
+
+void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
+    for (const EntityId Entity : std::ranges::reverse_view(Created)) {
+        if (Target.IsAlive(Entity)) {
+            (void)Target.Despawn(Entity);
+        }
+    }
 }
 
 }  // namespace
@@ -451,36 +496,12 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
     const auto RollBack = [&Target, &Created]() {
-        for (const EntityId Entity : std::ranges::reverse_view(Created)) {
-            if (Target.IsAlive(Entity)) {
-                (void)Target.Despawn(Entity);
-            }
-        }
+        DespawnInReverse(Target, Created);
     };
     for (usize Index = 0; Index < Template->Entities.size(); ++Index) {
-        const PrefabEntity& Entity = Template->Entities[Index];
-        const std::string& Name = (Index == 0 && !Spawn.Options.Name.empty()) ? Spawn.Options.Name : Entity.Name;
-        const EntityId Spawned =
-            Target.SpawnWithUuid(Name, MakePrefabInstanceUuid(Spawn.RootUuid, *Template, Entity.LocalUuid));
-        if (!Spawned.IsValid()) {
-            OutError =
-                std::format("prefab '{}': could not create {}", Template->Path.GetPath(), DescribeEntity(Entity));
-            RollBack();
-            return false;
-        }
-        Created.push_back(Spawned);
-        if (!Name.empty() || !Entity.Tag.empty()) {
-            auto& EntityName = Target.AddOrReplace<NameComponent>(Spawned);
-            EntityName.Name = Name;
-            EntityName.Tag = Entity.Tag;
-        }
-        const nlohmann::json* Entry = core::JsonElement(Entries, Index);
-        const nlohmann::json* Components = Entry != nullptr ? core::JsonFind(*Entry, "components") : nullptr;
-        std::string ComponentError;
-        if (Components == nullptr ||
-            !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
-            OutError =
-                std::format("prefab '{}': {}: {}", Template->Path.GetPath(), DescribeEntity(Entity), ComponentError);
+        const std::string& Name =
+            (Index == 0 && !Spawn.Options.Name.empty()) ? Spawn.Options.Name : Template->Entities[Index].Name;
+        if (!CreateInstanceEntity(Target, *Template, Entries, Index, Name, Created, OutError)) {
             RollBack();
             return false;
         }
@@ -508,6 +529,67 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
         Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
     }
     return true;
+}
+
+bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError) {
+    const auto* const Marker = std::as_const(Target).TryGet<PrefabComponent>(Root);
+    if (Marker == nullptr) {
+        OutError = "entity has no Prefab component";
+        return false;
+    }
+    const core::Uuid RootUuid = Target.GetUuid(Root);
+    const std::shared_ptr<const PrefabTemplate> Template = Target.GetPrefabs().Get(Target, Marker->Path, OutError);
+    if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, RootUuid, OutError, 1u)) {
+        return false;
+    }
+    const nlohmann::json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
+    // The root's own values come from the prefab; its placement and parent stay as the scene wrote them.
+    const nlohmann::json* const RootEntry = core::JsonElement(Entries, 0);
+    const nlohmann::json* const RootFound = RootEntry != nullptr ? core::JsonFind(*RootEntry, "components") : nullptr;
+    nlohmann::json RootComponents = RootFound != nullptr ? *RootFound : nlohmann::json::object();
+    RootComponents.erase("ChildOf");
+    if (nlohmann::json* const Transform = RootComponents.contains("Transform") ? &RootComponents["Transform"] : nullptr;
+        Transform != nullptr && Transform->is_object()) {
+        for (const char* const Key : {"position", "rotation", "scale"}) {
+            Transform->erase(Key);
+        }
+    }
+    std::string ComponentError;
+    if (!Target.ApplyEntityComponentsJson(Root, RootComponents, ComponentError, core::FieldFlags::Serializable)) {
+        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), ComponentError);
+        return false;
+    }
+    std::vector<EntityId> Created;
+    for (usize Index = 1; Index < Template->Entities.size(); ++Index) {
+        if (!CreateInstanceEntity(
+                Target,
+                *Template,
+                Entries,
+                Index,
+                Template->Entities[Index].Name,
+                Created,
+                OutError
+            )) {
+            DespawnInReverse(Target, Created);
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root) {
+    std::vector<core::Uuid> Members;
+    const auto* const Marker = Source.TryGet<PrefabComponent>(Root);
+    const std::shared_ptr<const PrefabTemplate> Template =
+        Marker != nullptr ? Source.GetPrefabs().Find(Marker->Path) : nullptr;
+    if (Template == nullptr) {
+        return Members;
+    }
+    const core::Uuid RootUuid = Source.GetUuid(Root);
+    for (const PrefabEntity& Entity : Template->Entities | std::views::drop(1)) {
+        Members.push_back(MakePrefabInstanceUuid(RootUuid, *Template, Entity.LocalUuid));
+    }
+    return Members;
 }
 
 std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {

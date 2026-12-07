@@ -101,8 +101,8 @@ TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns wi
     const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
     REQUIRE(BulbParent != nullptr);
     CHECK(BulbParent->Parent.Id == RootUuid);
-    // Both entities are authored edits, so scene.save writes the instance.
-    CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
+    // Only the instance root is an authored spawn: the scene file lists roots, loading brings in the rest.
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
 
     SECTION("the same root uuid twice spawns nothing") {
         const nlohmann::json Again =
