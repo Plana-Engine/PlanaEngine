@@ -272,13 +272,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
-    const asset::SkeletonAssetHandle MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
-    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
-    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
-    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
-    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
+    const asset::MeshLease MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
+    const asset::SkeletonLease MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
+    const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+    const asset::AnimationLease IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
+    const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+    const asset::AnimationLease RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
+    const asset::AnimationLease DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(MeshSkeletonH.IsValid());
@@ -399,8 +399,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
     {
-        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+        const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+        const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
         REQUIRE(SkeletonH.IsValid());
         REQUIRE(WalkH.IsValid());
 
@@ -476,8 +476,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
             CHECK(std::isfinite(Joint.Rotation.w));
         }
 
-        Assets.ReleaseSkeleton(SkeletonH);
-        Assets.ReleaseAnimation(WalkH);
         (void)Assets.CollectUnreferenced();
     }
 

@@ -22,13 +22,12 @@ namespace {
     asset::MaterialBinaryDescription& OutDescription,
     std::string& OutSourceName
 ) {
-    const asset::MaterialAssetHandle Handle = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Handle);
+    const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
+    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease);
     if (Material) {
         OutDescription = Material->Description;
         OutSourceName = Material->SourceName;
     }
-    Assets.ReleaseMaterial(Handle);
     return Material != nullptr;
 }
 
@@ -44,15 +43,14 @@ namespace {
         if (Node.MeshLogicalPath.empty()) {
             continue;
         }
-        const asset::MeshAssetHandle Handle = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Handle)) {
+        const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
+        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease)) {
             for (const std::string& Path : Mesh->MaterialSlotPaths) {
                 if (!Path.empty() && std::ranges::find(Paths, Path) == Paths.end()) {
                     Paths.push_back(Path);
                 }
             }
         }
-        Assets.ReleaseMesh(Handle);
     }
     return Paths;
 }

@@ -219,7 +219,7 @@ private:
 };
 
 struct CachedGpuTexture {
-    asset::TextureAssetHandle CpuHandle{};
+    asset::TextureLease CpuLease{};
     rhi::TextureHandle GpuTexture{};
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     bool IsCubemap = false;
@@ -243,7 +243,7 @@ struct DeferredArenaFreeEntry {
 };
 
 struct CachedGpuMaterial {
-    asset::MaterialAssetHandle CpuHandle{};
+    asset::MaterialLease CpuLease{};
     u32 MaterialSlotIndex = 0;
     std::string AlbedoPath;
     std::string NormalPath;
@@ -271,7 +271,7 @@ struct TransparentStringHash {
 };
 
 struct CachedGpuMesh {
-    asset::MeshAssetHandle CpuHandle{};
+    asset::MeshLease CpuLease{};
     u32 VertexOffset = 0;
     u32 VertexCount = 0;
     u32 ExtraOffset = 0;
@@ -474,9 +474,9 @@ struct GpuAssetCache::ImplState {
 
         const std::string Key(LogicalPath);
         auto& Entry = TexturesByPath[Key];
-        if (!Entry.CpuHandle.IsValid() || Assets.GetTextureState(Entry.CpuHandle) == asset::AssetLoadState::Unloaded) {
-            Entry.CpuHandle = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.RequestTextureAsync(Key);
-        } else if (WaitIfLoading && Assets.GetTextureState(Entry.CpuHandle) == asset::AssetLoadState::Loading) {
+        if (!Entry.CpuLease.IsValid() || Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Unloaded) {
+            Entry.CpuLease = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
+        } else if (WaitIfLoading && Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Loading) {
             Assets.WaitAllPending();
         }
 
@@ -484,7 +484,7 @@ struct GpuAssetCache::ImplState {
             return Entry.BindlessIndex;
         }
 
-        const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuHandle);
+        const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuLease);
         if (!CpuTexture || CpuTexture->Mips.empty()) {
             return FallbackBindless;
         }
@@ -572,7 +572,7 @@ struct GpuAssetCache::ImplState {
                 return DefaultSolidMaterialIndex;
             }
             CachedGpuMaterial NewMaterial{};
-            NewMaterial.CpuHandle = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.RequestMaterialAsync(Key);
+            NewMaterial.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
 
             GpuMaterialData Placeholder{};
             Placeholder.AlbedoBindlessIndex = DefaultWhiteBindless;
@@ -593,16 +593,16 @@ struct GpuAssetCache::ImplState {
 
             It = MaterialsByPath.emplace(Key, std::move(NewMaterial)).first;
         } else if (
-            !It->second.CpuHandle.IsValid() ||
-            Assets.GetMaterialState(It->second.CpuHandle) == asset::AssetLoadState::Unloaded
+            !It->second.CpuLease.IsValid() ||
+            Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Unloaded
         ) {
-            It->second.CpuHandle = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.RequestMaterialAsync(Key);
-        } else if (WaitIfLoading && Assets.GetMaterialState(It->second.CpuHandle) == asset::AssetLoadState::Loading) {
+            It->second.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
+        } else if (WaitIfLoading && Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Loading) {
             Assets.WaitAllPending();
         }
 
         CachedGpuMaterial& Entry = It->second;
-        const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry.CpuHandle);
+        const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry.CpuLease);
         if (!CpuMaterial) {
             return Entry.MaterialSlotIndex;
         }
@@ -1106,14 +1106,14 @@ bool GpuAssetCache::ResolveCookedMesh(
 
     const std::string Key(MeshLogicalPath);
     auto& MeshEntry = Impl->MeshesByPath[Key];
-    if (!MeshEntry.CpuHandle.IsValid() || Assets.GetMeshState(MeshEntry.CpuHandle) == asset::AssetLoadState::Unloaded) {
-        MeshEntry.CpuHandle = WaitIfLoading ? Assets.LoadMeshSync(Key) : Assets.RequestMeshAsync(Key);
-    } else if (WaitIfLoading && Assets.GetMeshState(MeshEntry.CpuHandle) == asset::AssetLoadState::Loading) {
+    if (!MeshEntry.CpuLease.IsValid() || Assets.GetMeshState(MeshEntry.CpuLease) == asset::AssetLoadState::Unloaded) {
+        MeshEntry.CpuLease = WaitIfLoading ? Assets.LoadMeshSync(Key) : Assets.LoadMeshAsync(Key);
+    } else if (WaitIfLoading && Assets.GetMeshState(MeshEntry.CpuLease) == asset::AssetLoadState::Loading) {
         Assets.WaitAllPending();
     }
 
     if (!MeshEntry.Uploaded) {
-        const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.CpuHandle);
+        const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.CpuLease);
         if (!CpuMesh || CpuMesh->Vertices.empty() || CpuMesh->Indices.empty()) {
             return false;
         }
@@ -1478,7 +1478,7 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
     rhi::Device& Device = *Impl->Device;
 
     for (auto It = Impl->MeshesByPath.begin(); It != Impl->MeshesByPath.end();) {
-        if (Assets.GetMeshState(It->second.CpuHandle) == asset::AssetLoadState::Unloaded) {
+        if (Assets.GetMeshState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
             if (It->second.Uploaded) {
                 const u64 RetireValue = Device.GetSafeRetireTimelineValue();
                 if (Device.GetCompletedTimelineValue() >= RetireValue) {
@@ -1519,7 +1519,7 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
     }
 
     for (auto It = Impl->MaterialsByPath.begin(); It != Impl->MaterialsByPath.end();) {
-        if (Assets.GetMaterialState(It->second.CpuHandle) == asset::AssetLoadState::Unloaded) {
+        if (Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
             const u32 SlotIndex = It->second.MaterialSlotIndex;
             if (SlotIndex >= 2u && SlotIndex < Impl->MaterialCpuTable.size()) {
                 Impl->MaterialCpuTable[SlotIndex] = Impl->MaterialCpuTable[0];
@@ -1534,7 +1534,7 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
     }
 
     for (auto It = Impl->TexturesByPath.begin(); It != Impl->TexturesByPath.end();) {
-        if (Assets.GetTextureState(It->second.CpuHandle) == asset::AssetLoadState::Unloaded) {
+        if (Assets.GetTextureState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
             if (It->second.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
                 if (It->second.IsCubemap) {
                     Device.UnregisterBindlessCubemap(It->second.BindlessIndex);
