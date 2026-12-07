@@ -190,6 +190,9 @@ jobs:
       SHARDS: ${{ matrix.part.shards }}
       # Build cache entry of this job: the build job's sccache objects, or a clang-tidy job's results and objects.
       CACHE_PREFIX: ${{ matrix.part.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.part.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
+      # A main push builds and saves the caches without testing: main only takes commits through the merge queue,
+      # whose run built and tested that same commit (the queue's merge commit becomes main).
+      RUN_TESTS: ${{ github.event_name != 'push' }}
       CTEST_PARALLEL_LEVEL: '4'
     steps:
       - name: Skip build (pull request or docs-only change)
@@ -282,6 +285,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset $env:PRESET
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:RUN_TESTS -ne 'true') {
+            Write-Output "Main push: the merge queue run tested this commit; building for the caches only."
+            exit 0
+          }
           ctest --preset $env:PRESET
           exit $LASTEXITCODE
 
@@ -324,7 +331,7 @@ jobs:
       # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
       # windows-debug and windows-release produce identical archives; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.part.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.part.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
@@ -478,7 +485,10 @@ jobs:
       # Build cache entry of this job (see the Windows job); the test shards of a sanitizer preset share one.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-linux-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-linux-{0}', matrix.preset) }}
       # headless-sanitize-* are queue-only: pull requests skip their build (see Queue-only jobs at the top).
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !startsWith(matrix.preset, 'headless-sanitize')) }}
+      # A main push builds and saves the caches without testing (see the Windows job), so the second and third test
+      # shards of a sanitizer preset, which save nothing, skip it.
+      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !startsWith(matrix.preset, 'headless-sanitize')) && !(github.event_name == 'push' && matrix.test_shard > 1) }}
+      RUN_TESTS: ${{ github.event_name != 'push' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
@@ -500,7 +510,7 @@ jobs:
     steps:
       - name: Skip build (docs-only change or queue-only preset)
         if: env.RUN_BUILD != 'true'
-        run: echo "Docs-only change, or a sanitizer preset on a pull request (it runs in the merge queue); skipping the C++ build and tests."
+        run: echo "Docs-only change, a sanitizer preset on a pull request (it runs in the merge queue), or a main push's second or third sanitizer test shard (main pushes do not test); skipping the C++ build and tests."
 
       # The skipped build would have run the cmake/Check*.cmake scripts as CTest tests, and some of them read the
       # documents (doc-paths-exist). Run them here without a build, once, in this required job.
@@ -548,7 +558,7 @@ jobs:
           echo "hash=$(echo "$debs" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           mkdir -p "$HOME/apt-archives/partial"
 
-      # Restore only on PRs and dispatched runs; main pushes save (see the Windows job).
+      # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
       - name: Restore apt package downloads
         id: apt-cache
         if: env.RUN_BUILD == 'true'
@@ -569,10 +579,14 @@ jobs:
             -o APT::Keep-Downloaded-Packages=true -o APT::Sandbox::User=root $PACKAGES
           # Drop .deb files of older versions so the cache entry only holds what this install used.
           sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives" > /dev/null || true
+          # apt leaves a root-only lock file (and root-owned .deb files) there; the cache save runs tar as the runner
+          # user and failed on the lock with "Permission denied", so no apt entry was ever saved.
+          sudo rm -f "$HOME/apt-archives/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"
 
       # All presets install the same packages; headless-debug saves the entry.
       - name: Save apt package downloads
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.preset == 'headless-debug' && matrix.name == 'build' && steps.apt-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.name == 'build' && steps.apt-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -596,7 +610,7 @@ jobs:
       # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
       # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
       # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
-      # Restore only on PRs and dispatched runs; main pushes save (see the Windows job).
+      # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: env.RUN_BUILD == 'true'
@@ -661,7 +675,9 @@ jobs:
         run: |
           cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset "$PRESET"
-          if [ -z "$TEST_SHARD" ]; then
+          if [ "$RUN_TESTS" != true ]; then
+            echo "Main push: the merge queue run tested this commit; building for the caches only."
+          elif [ -z "$TEST_SHARD" ]; then
             ctest --preset "$PRESET"
           else
             ctest --preset "$PRESET" -I "$TEST_SHARD,,$SHARDS"
@@ -771,7 +787,7 @@ jobs:
 
       # All presets build the same ports; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives

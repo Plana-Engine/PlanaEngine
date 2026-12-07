@@ -550,14 +550,6 @@ function Select-InteractiveMenu {
                     }
                 }
 
-                Write-Host ("-" * $BarCols) -ForegroundColor DarkCyan
-                $ActiveItem = $Items[$Selected]
-                $ActiveEnabled = Test-ItemEnabled $ActiveItem
-                $ActiveDesc = if ($ActiveItem.Desc) { $ActiveItem.Desc } else { "" }
-                $DescColor = if ($ActiveEnabled) { "Yellow" } else { "DarkGray" }
-                foreach ($DescLine in (Split-FixedColumns -Text $ActiveDesc -Prefix "  설명 : " -Indent "         " -TargetColumns $BarCols -LineCount 2)) {
-                    Write-Host $DescLine -ForegroundColor $DescColor
-                }
                 if ($null -ne $RenderFooter) {
                     & $RenderFooter $BarCols
                 }
@@ -877,11 +869,9 @@ function Invoke-ScenePicker {
         if ($IsLocal) {
             $RelPath = $File.FullName.Substring($LocalScenesDir.Length + 1).Replace("\", "/")
             $Label = ("{0}  (로컬)" -f ($RelPath -replace "\.scene\.json$", ""))
-            $Desc = "content\local\scenes 폴더의 로컬 전용 씬(커밋되지 않음)을 불러와 엽니다."
         } else {
             $RelPath = $File.FullName.Substring($ScenesDir.Length + 1).Replace("\", "/")
             $Label = ($RelPath -replace "\.scene\.json$", "")
-            $Desc = "content\scenes 폴더에 저장된 씬 파일을 불러와 엽니다."
         }
         $SceneArgById[$SceneId] = $SceneId
         $Required = Get-SceneRequiredGameModule -ScenePath $File.FullName
@@ -890,16 +880,14 @@ function Invoke-ScenePicker {
             if ($null -ne $Owner) {
                 $SceneProjects[$SceneId] = $Owner
                 $Label = ("{0}  ({1})" -f $Label, $Owner.DisplayName)
-                $Desc = ("게임 모듈 '{0}'이 필요한 씬이라 {1}.exe로 엽니다." -f $Required, $Owner.Executable)
             } else {
-                $Desc = ("[주의] 게임 모듈 '{0}'을 제공하는 프로젝트가 없어 상호작용 없이 plana.exe로 엽니다." -f $Required)
+                $Label = ("{0}  (게임 모듈 '{1}' 없음)" -f $Label, $Required)
             }
         }
         $SubItems += @{
             Id = $SceneId
             Key = "$Idx"
             Label = $Label
-            Desc = $Desc
             Color = "White"
             Enabled = $true
         }
@@ -918,14 +906,13 @@ function Invoke-ScenePicker {
                 Id = $SceneId
                 Key = "$Idx"
                 Label = ("{0}  ({1})" -f ($RelPath -replace "\.scene\.json$", ""), $Project.DisplayName)
-                Desc = ("{0} 프로젝트의 씬이라 {1}.exe로 엽니다." -f $Project.DisplayName, $Project.Executable)
                 Color = "White"
                 Enabled = $true
             }
             $Idx++
         }
     }
-    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "씬을 바꾸지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+    $SubItems += @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Color = "White"; Enabled = $true }
 
     $Chosen = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
         Write-Host "============================================================================" -ForegroundColor DarkCyan
@@ -959,9 +946,9 @@ function Invoke-AllTests {
 
 function Invoke-FullBuildMenu {
     $BuildItems = @(
-        @{ Id = "windows-debug"; Key = "1"; Label = "일반 디버그 빌드 (windows-debug)"; Desc = "3D 창 지원 개발용 빌드와 코드 검사/전체 테스트를 실행합니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "windows-release"; Key = "2"; Label = "릴리스 최적화 빌드 (windows-release)"; Desc = "실행 속도를 최적화한 배포용 빌드를 만들고 검증합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Desc = "빌드를 시작하지 않고 메인 메뉴로 돌아갑니다. (Esc 키로도 가능)"; Color = "White"; Enabled = $true }
+        @{ Id = "windows-debug"; Key = "1"; Label = "일반 디버그 빌드 (windows-debug)"; Color = "Green"; Enabled = $true },
+        @{ Id = "windows-release"; Key = "2"; Label = "릴리스 최적화 빌드 (windows-release)"; Color = "White"; Enabled = $true },
+        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Color = "White"; Enabled = $true }
     )
 
     $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
@@ -1090,19 +1077,13 @@ function Invoke-BuildCleanupMenu {
 }
 
 function Get-MainMenuItems {
-    $Desc2 = if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-        "바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 기본 샘플 씬을 DevTools로 엽니다."
-    } else {
-        ("바뀐 C++/셰이더 코드만 빠르게 컴파일한 뒤 마지막으로 연 씬({0})을 다시 엽니다." -f [System.IO.Path]::GetFileName($Script:LastSceneArg))
-    }
-
     return @(
-        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Desc = "열 씬을 골라 DevTools(AI 채팅 창 포함)로 엽니다. 게임 규칙이 필요한 씬(예: 3인칭 샘플)은 해당 게임 실행 파일로 열립니다."; Color = "Green"; Enabled = $true },
-        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Desc = $Desc2; Color = "White"; Enabled = $true },
-        @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Desc = "Debug 빌드로 모든 자동 테스트를 실행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Desc = "디버그 또는 릴리스를 골라 전체 빌드와 검사를 수행합니다."; Color = "White"; Enabled = $true },
-        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Desc = "끝난 작업 폴더(워크트리), 오래 안 쓴 빌드 폴더, 오래된 캡처·영상을 크기와 함께 보여줍니다(직접 지움). 빈 폴더는 바로 지웁니다."; Color = "White"; Enabled = $true },
-        @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Desc = "열려 있는 3D 창을 닫고 종료합니다."; Color = "White"; Enabled = $true }
+        @{ Id = "1"; Key = "1"; Label = "씬 열기"; Color = "Green"; Enabled = $true },
+        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Color = "White"; Enabled = $true },
+        @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Color = "White"; Enabled = $true },
+        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
+        @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Color = "White"; Enabled = $true }
     )
 }
 
@@ -1130,7 +1111,6 @@ if ($NonInteractive) {
         $IsEn = Test-ItemEnabled $Item
         $RowColor = if ($IsEn) { "White" } else { "DarkGray" }
         Write-Host ("  [{0}] {1}" -f $Item.Key, $Item.Label) -ForegroundColor $RowColor
-        Write-Host ("      - {0}" -f $Item.Desc) -ForegroundColor DarkGray
     }
     & $RenderSandboxControls 76
     exit 0

@@ -219,7 +219,10 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
         .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent, world::FixedTime>(),
-        .Writes = world::Access<physics::CharacterControllerRuntimeComponent, physics::RagdollRuntimeComponent>(),
+        .Writes = world::Access<
+            physics::CharacterControllerRuntimeComponent,
+            physics::RagdollRuntimeComponent,
+            physics::CollisionMessage>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (const world::FixedTime& Time = TickTime(Self->ActiveWorld); !Time.IsPaused()) {
                 Self->Physics.Step(Self->ActiveWorld, Time.DeltaSec);
@@ -245,7 +248,7 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
-        .Reads = world::Access<world::TransformComponent>(),
+        .Reads = world::Access<world::TransformComponent, world::ChildOfComponent>(),
         .Writes = world::Access<world::GlobalTransformComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.SyncTransforms();
@@ -288,6 +291,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
         .Reads = world::Access<
+            world::ChildOfComponent,
             gameplay::ThirdPersonCameraComponent,
             gameplay::FirstPersonCameraComponent,
             world::NameComponent,
@@ -392,10 +396,14 @@ bool Runtime::RegisterEngineSystems() {
                 };
                 break;
             case anim::AnimationStage::Finish:
-                // SpringBone and morphs, then bone sockets move their attached entities.
-                Description.Reads = Description.Reads.With(world::Access<anim::SocketAttachmentComponent>());
+                // SpringBone and morphs, the tick's notifies, then bone sockets move their attached entities.
+                Description.Reads =
+                    Description.Reads.With(world::Access<anim::SocketAttachmentComponent, world::ChildOfComponent>());
                 Description.Writes = Description.Writes.With(
-                    world::Access<world::TransformComponent, world::GlobalTransformComponent>()
+                    world::Access<
+                        world::TransformComponent,
+                        world::GlobalTransformComponent,
+                        anim::AnimationNotifyMessage>()
                 );
                 Description.Run = [RunAnimationStage](world::SystemContext& /*Context*/) {
                     RunAnimationStage(anim::AnimationStage::Finish);
@@ -461,6 +469,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.camera_focus", "world.particle_frame"},
         .Reads = world::Access<
             world::TransformComponent,
+            world::ChildOfComponent,
             world::GlobalTransformComponent,
             world::CameraComponent,
             world::StaticMeshComponent,

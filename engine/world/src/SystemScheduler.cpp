@@ -17,6 +17,9 @@ SystemAccess SystemAccess::With(const SystemAccess& Other) const {
     for (const std::string& Name : Other.NameList) {
         Result.Add(Name);
     }
+    for (const std::string& Name : Other.MessageList) {
+        AddUnique(Result.MessageList, Name);
+    }
     return Result;
 }
 
@@ -25,8 +28,12 @@ bool SystemAccess::Contains(std::string_view Name) const noexcept {
 }
 
 void SystemAccess::Add(std::string_view Name) {
-    if (!Contains(Name)) {
-        NameList.emplace_back(Name);
+    AddUnique(NameList, Name);
+}
+
+void SystemAccess::AddUnique(std::vector<std::string>& List, std::string_view Name) {
+    if (std::ranges::find(List, Name) == List.end()) {
+        List.emplace_back(Name);
     }
 }
 
@@ -227,6 +234,40 @@ bool SystemScheduler::Build(std::string& OutError) {
             if (OtherStage == Description.Stage) {
                 Successors[Index].push_back(Other);
                 ++InDegree[Other];
+            }
+        }
+    }
+
+    // Messages (plana/world/Message.h): every reader runs after every writer of the message in the tick, so it sees
+    // each message once, in the tick it happened. Same stage: the writer goes first; an earlier stage cannot read it.
+    for (usize Reader = 0; Reader < Count; ++Reader) {
+        const SystemDescription& ReaderDescription = Systems[Reader].Description;
+        for (const std::string& Message : ReaderDescription.Reads.MessageNames()) {
+            for (usize Writer = 0; Writer < Count; ++Writer) {
+                const SystemDescription& WriterDescription = Systems[Writer].Description;
+                if (Writer == Reader ||
+                    std::ranges::find(WriterDescription.Writes.MessageNames(), Message) ==
+                        WriterDescription.Writes.MessageNames().end()) {
+                    continue;
+                }
+                if (WriterDescription.Stage > ReaderDescription.Stage) {
+                    return Fail(
+                        std::format(
+                            "system '{}' ({}) reads {}, which '{}' writes in the later stage {}: move the reader to "
+                            "{} or later",
+                            ReaderDescription.Name,
+                            SystemStageToString(ReaderDescription.Stage),
+                            Message,
+                            WriterDescription.Name,
+                            SystemStageToString(WriterDescription.Stage),
+                            SystemStageToString(WriterDescription.Stage)
+                        )
+                    );
+                }
+                if (WriterDescription.Stage == ReaderDescription.Stage) {
+                    Successors[Writer].push_back(Reader);
+                    ++InDegree[Reader];
+                }
             }
         }
     }

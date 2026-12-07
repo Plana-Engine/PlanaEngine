@@ -10,6 +10,7 @@
 
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/world/Message.h"
 
 namespace plana::world {
 
@@ -54,9 +55,9 @@ concept NamedResource = requires {
 };
 
 // A type a system can declare it reads or writes: a component (named by its reflection, TypeDescriptor::Name, the
-// scene JSON key) or a named World resource.
+// scene JSON key), a named World resource or a message (plana/world/Message.h).
 template <typename AccessType>
-concept DeclarableAccess = NamedResource<AccessType> || requires {
+concept DeclarableAccess = NamedResource<AccessType> || NamedMessage<AccessType> || requires {
     { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
 };
 
@@ -70,6 +71,7 @@ public:
     [[nodiscard]] static SystemAccess Of() {
         SystemAccess Result;
         (Result.Add(NameOf<AccessTypes>()), ...);
+        (Result.AddMessage<AccessTypes>(), ...);
         return Result;
     }
 
@@ -80,6 +82,10 @@ public:
         return NameList;
     }
     [[nodiscard]] bool Contains(std::string_view Name) const noexcept;
+    // The message types among Names() (orders readers after writers in SystemScheduler::Build).
+    [[nodiscard]] const std::vector<std::string>& MessageNames() const noexcept {
+        return MessageList;
+    }
     [[nodiscard]] bool IsEmpty() const noexcept {
         return NameList.empty();
     }
@@ -89,13 +95,23 @@ private:
     [[nodiscard]] static std::string_view NameOf() {
         if constexpr (NamedResource<AccessType>) {
             return AccessType::ResourceName;
+        } else if constexpr (NamedMessage<AccessType>) {
+            return AccessType::MessageName;
         } else {
             return AccessType::DescribeType().Name;
         }
     }
+    template <DeclarableAccess AccessType>
+    void AddMessage() {
+        if constexpr (NamedMessage<AccessType>) {
+            AddUnique(MessageList, AccessType::MessageName);
+        }
+    }
     void Add(std::string_view Name);
+    static void AddUnique(std::vector<std::string>& List, std::string_view Name);
 
     std::vector<std::string> NameList;
+    std::vector<std::string> MessageList;
 };
 
 // world::Access<TransformComponent, AudioClock>(): the declaration of SystemDescription::Reads / Writes.
