@@ -76,6 +76,7 @@ add_executable(plana_tests
     runtime/TestTimeline.cpp
     runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
+    agent/TestAgentPrefab.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp
