@@ -279,6 +279,37 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     // No extras.mmd: no rig, no error.
     REQUIRE(cooker::BuildMmdRigFromGltfExtras(nlohmann::json::parse(R"({"asset":{}})"), NodeToJoint, Rig, Error));
     CHECK(Rig.IsEmpty());
+
+    // extras.mmd is read strictly: a wrong type or an unknown key fails with its JSON path.
+    CHECK_FALSE(
+        cooker::BuildMmdRigFromGltfExtras(
+            nlohmann::json::parse(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
+            NodeToJoint,
+            Rig,
+            Error
+        )
+    );
+    CHECK(Error.find("extras.mmd.ik[0].loop_count") != std::string::npos);
+    CHECK(Rig.IsEmpty());
+    CHECK_FALSE(
+        cooker::BuildMmdRigFromGltfExtras(
+            nlohmann::json::parse(R"({"extras": {"mmd": {"append": [{"node": 11, "ratoi": 0.5}]}}})"),
+            NodeToJoint,
+            Rig,
+            Error
+        )
+    );
+    CHECK(Error.find("ratoi") != std::string::npos);
+    // Other tools' extras are left alone.
+    REQUIRE(
+        cooker::BuildMmdRigFromGltfExtras(
+            nlohmann::json::parse(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
+            NodeToJoint,
+            Rig,
+            Error
+        )
+    );
+    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u});
 }
 
 #endif
