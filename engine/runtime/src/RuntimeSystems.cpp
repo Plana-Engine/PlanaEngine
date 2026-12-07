@@ -22,7 +22,6 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
@@ -83,7 +82,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "audio.update",
         .Stage = world::SystemStage::Input,
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::FixedTime>(),
         .Writes = world::Access<world::AudioClock>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -115,7 +113,6 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
         .Writes = world::Access<
             world::TimelineRuntimeComponent,
@@ -124,31 +121,6 @@ bool Runtime::RegisterEngineSystems() {
             world::DirectionalLightComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "runtime.player_character_input",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<platform::ResolvedInputActions>(),
-        .Writes = world::Access<physics::CharacterControllerComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            const platform::ResolvedInputActions& Resolved = TickInput(Self->ActiveWorld);
-            Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
-                    if (!Character.Enabled || !Character.PlayerControlled) {
-                        return;
-                    }
-                    Character.MoveInput = Resolved.MoveVector;
-                    Character.SprintHeld = Resolved.IsActionDown("sprint");
-                    Character.CrouchHeld = Resolved.IsActionDown("crouch");
-                    Character.JumpHeld = Resolved.IsActionDown("jump");
-                    if (Resolved.WasActionPressed("jump")) {
-                        Self->ActiveWorld.SendRequest(
-                            physics::CharacterJumpRequest{.Target = Self->ActiveWorld.MakeRef(Entity)}
-                        );
-                    }
-                }
-            );
         },
     });
 
