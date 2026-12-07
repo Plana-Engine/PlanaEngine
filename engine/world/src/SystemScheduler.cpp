@@ -12,6 +12,24 @@
 
 namespace plana::world {
 
+SystemAccess SystemAccess::With(const SystemAccess& Other) const {
+    SystemAccess Result = *this;
+    for (const std::string& Name : Other.NameList) {
+        Result.Add(Name);
+    }
+    return Result;
+}
+
+bool SystemAccess::Contains(std::string_view Name) const noexcept {
+    return std::ranges::find(NameList, Name) != NameList.end();
+}
+
+void SystemAccess::Add(std::string_view Name) {
+    if (!Contains(Name)) {
+        NameList.emplace_back(Name);
+    }
+}
+
 namespace {
 
 constexpr usize StageCount = static_cast<usize>(SystemStage::Count);
@@ -335,8 +353,7 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
 
 void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder) {
     const auto IsDeclared = [&Entry](const std::string& Name) {
-        return std::ranges::find(Entry.Description.Reads, Name) != Entry.Description.Reads.end() ||
-            std::ranges::find(Entry.Description.Writes, Name) != Entry.Description.Writes.end();
+        return Entry.Description.Reads.Contains(Name) || Entry.Description.Writes.Contains(Name);
     };
     const auto Report = [&Entry](std::string Item, std::string_view Why) {
         if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
@@ -355,7 +372,7 @@ void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAcce
     for (const std::string& Name : Recorder.GetWrittenNames()) {
         if (FrameStage) {
             Report(std::format("{} (write)", Name), "was added or removed in a per-frame stage");
-        } else if (std::ranges::find(Entry.Description.Writes, Name) == Entry.Description.Writes.end()) {
+        } else if (!Entry.Description.Writes.Contains(Name)) {
             Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
         }
     }
@@ -398,7 +415,8 @@ std::vector<std::string> SystemScheduler::GetStageWrites(SystemStage Stage) cons
     std::vector<std::string> Writes;
     for (const SystemEntry& Entry : Systems) {
         if (Entry.Description.Stage == Stage) {
-            Writes.insert(Writes.end(), Entry.Description.Writes.begin(), Entry.Description.Writes.end());
+            const std::vector<std::string>& Declared = Entry.Description.Writes.Names();
+            Writes.insert(Writes.end(), Declared.begin(), Declared.end());
         }
     }
     std::ranges::sort(Writes);
@@ -432,8 +450,8 @@ nlohmann::json SystemScheduler::Inspect() const {
                     {"enabled", Entry.Enabled},
                     {"after", ToJsonArray(Entry.Description.After)},
                     {"before", ToJsonArray(Entry.Description.Before)},
-                    {"reads", ToJsonArray(Entry.Description.Reads)},
-                    {"writes", ToJsonArray(Entry.Description.Writes)},
+                    {"reads", ToJsonArray(Entry.Description.Reads.Names())},
+                    {"writes", ToJsonArray(Entry.Description.Writes.Names())},
                     {"undeclared_access", ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},

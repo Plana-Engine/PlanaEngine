@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -14,6 +15,13 @@
 #include "plana/world/World.h"
 
 namespace {
+
+// A World resource the scheduler tests declare in Reads/Writes.
+struct StepClock {
+    static constexpr std::string_view ResourceName = "StepClock";
+    plana::u64 Ticks = 0;
+    plana::f64 ElapsedSec = 0.0;
+};
 
 using plana::world::SystemContext;
 using plana::world::SystemDescription;
@@ -188,11 +196,6 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
 }
 
 TEST_CASE("SystemScheduler systems read and write World components and resources", "[world][ecs][scheduler]") {
-    struct StepClock {
-        plana::u64 Ticks = 0;
-        plana::f64 ElapsedSec = 0.0;
-    };
-
     plana::world::World TargetWorld;
     const plana::world::EntityId Mover = TargetWorld.Spawn("Mover");
     TargetWorld.AddOrReplace<plana::world::TransformComponent>(Mover);
@@ -203,7 +206,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     SystemDescription Clock{};
     Clock.Name = "engine.clock";
     Clock.Stage = SystemStage::PrePhysics;
-    Clock.Writes = {"StepClock"};
+    Clock.Writes = plana::world::Access<StepClock>();
     Clock.Run = [](SystemContext& Context) {
         auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
         REQUIRE(ClockState != nullptr);
@@ -214,8 +217,8 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     Move.Name = "game.move";
     Move.Stage = SystemStage::PrePhysics;
     Move.After = {"engine.clock"};
-    Move.Reads = {"StepClock"};
-    Move.Writes = {"TransformComponent"};
+    Move.Reads = plana::world::Access<StepClock>();
+    Move.Writes = plana::world::Access<plana::world::TransformComponent>();
     Move.Run = [](SystemContext& Context) {
         const auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
         Context.TargetWorld->EachDeterministic<plana::world::TransformComponent>(
@@ -342,7 +345,7 @@ TEST_CASE(
     SystemDescription Sloppy{};
     Sloppy.Name = "game.sloppy";
     Sloppy.Stage = SystemStage::PrePhysics;
-    Sloppy.Writes = {"Transform"};
+    Sloppy.Writes = plana::world::Access<plana::world::TransformComponent>();
     Sloppy.Run = [](SystemContext& Context) {
         Context.TargetWorld->EachDeterministic<TransformComponent, PointLightComponent>(
             [](plana::world::EntityId, TransformComponent& Transform, PointLightComponent&) {
@@ -355,7 +358,7 @@ TEST_CASE(
     SystemDescription Tidy{};
     Tidy.Name = "game.tidy";
     Tidy.Stage = SystemStage::PrePhysics;
-    Tidy.Reads = {"PointLight", "Camera"};
+    Tidy.Reads = plana::world::Access<plana::world::PointLightComponent, plana::world::CameraComponent>();
     Tidy.Run = [](SystemContext& Context) {
         const plana::world::World& ReadOnly = *Context.TargetWorld;
         (void)ReadOnly.TryGet<PointLightComponent>(plana::world::EntityId{});
@@ -411,7 +414,7 @@ TEST_CASE(
     SystemDescription ReadOnly{};
     ReadOnly.Name = "game.read_only";
     ReadOnly.Stage = SystemStage::PrePhysics;
-    ReadOnly.Reads = {"PointLight"};
+    ReadOnly.Reads = plana::world::Access<plana::world::PointLightComponent>();
     ReadOnly.Run = [Lamp](SystemContext& Context) {
         Context.TargetWorld->AddOrReplace<PointLightComponent>(Lamp);
     };
@@ -419,7 +422,7 @@ TEST_CASE(
     SystemDescription FrameSpawner{};
     FrameSpawner.Name = "game.frame_spawner";
     FrameSpawner.Stage = SystemStage::RenderSync;
-    FrameSpawner.Writes = {"Camera"};
+    FrameSpawner.Writes = plana::world::Access<plana::world::CameraComponent>();
     FrameSpawner.Run = [](SystemContext& Context) {
         const plana::world::EntityId Spawned = Context.TargetWorld->Spawn("Spawned");
         Context.TargetWorld->AddOrReplace<CameraComponent>(Spawned);

@@ -7,12 +7,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 #include "plana/core/Types.h"
 
 namespace plana::world {
 
 struct AudioClock {
+    static constexpr std::string_view ResourceName = "AudioClock";
+
     // Frames mixed up to the end of the current tick.
     u64 Frames = 0;
     u32 SampleRate = 48000;

@@ -4,12 +4,16 @@
 // They are the only source of time for engine and game systems: no system takes a delta as an argument, keeps its own
 // copy of the step, or reads a clock of its own.
 
+#include <string_view>
+
 #include "plana/core/Types.h"
 
 namespace plana::world {
 
 // The fixed tick being simulated (stages Input..Animation). Set before each tick's first stage.
 struct FixedTime {
+    static constexpr std::string_view ResourceName = "FixedTime";
+
     // Number of this tick, counted from 0 since the runtime started.
     u64 Tick = 0;
     // The fixed step, unscaled (RuntimeConfig::FixedTimestepSec).
@@ -31,6 +35,8 @@ struct FixedTime {
 
 // The rendered frame (stage RenderSync). Set before RenderSync runs.
 struct FrameTime {
+    static constexpr std::string_view ResourceName = "FrameTime";
+
     // Number of this rendered frame.
     u64 Frame = 0;
     // Wall seconds since the previous frame (paced; the fixed step on the deterministic clock).

@@ -25,9 +25,11 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Time.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -1004,4 +1006,66 @@ TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig o
     REQUIRE_FALSE(plana::cli::ParseArgs(BadValue).Ok);
     const std::array<std::string_view, 1> MissingValue = {"--hot-reload-poll-ms"};
     REQUIRE_FALSE(plana::cli::ParseArgs(MissingValue).Ok);
+}
+
+TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and frame", "[runtime][time]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.FixedTimestepSec = 1.0 / 60.0;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    const plana::world::World& ReadWorld = std::as_const(EngineRuntime.GetWorld());
+    const auto Fixed = [&ReadWorld]() -> const plana::world::FixedTime& {
+        const auto* const Time = ReadWorld.TryGetResource<plana::world::FixedTime>();
+        REQUIRE(Time != nullptr);
+        return *Time;
+    };
+    const auto Frame = [&ReadWorld]() -> const plana::world::FrameTime& {
+        const auto* const Time = ReadWorld.TryGetResource<plana::world::FrameTime>();
+        REQUIRE(Time != nullptr);
+        return *Time;
+    };
+    constexpr plana::f64 Step = 1.0 / 60.0;
+
+    // Before the first tick: the step, deterministic, and the input resource exists too.
+    CHECK(Fixed().StepSec == Step);
+    CHECK(Fixed().Deterministic);
+    CHECK(ReadWorld.HasResource<plana::platform::ResolvedInputActions>());
+
+    // Normal speed: one tick per frame at the full step, in real time.
+    REQUIRE(EngineRuntime.StepFrame());
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(Fixed().Tick == 1u);
+    CHECK(Fixed().DeltaSec == Step);
+    CHECK(Fixed().Speed == 1.0);
+    CHECK(Fixed().RealTime);
+    CHECK_FALSE(Fixed().IsPaused());
+    CHECK(Frame().DeltaSec == Step);
+    CHECK(Frame().GameDeltaSec == Step);
+
+    // Slow motion shortens each tick and the frame's game time; it is not real time.
+    EngineRuntime.SetPlaySpeed(0.5);
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(Fixed().Speed == 0.5);
+    CHECK(Fixed().DeltaSec == Step * 0.5);
+    CHECK_FALSE(Fixed().RealTime);
+    CHECK(Frame().GameDeltaSec == Step * 0.5);
+    EngineRuntime.SetPlaySpeed(1.0);
+
+    // Paused: ticks run with no time, frames show no game time.
+    EngineRuntime.SetSimulationPaused(true);
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(Fixed().IsPaused());
+    CHECK(Fixed().Speed == 0.0);
+    CHECK_FALSE(Fixed().RealTime);
+    CHECK(Frame().GameDeltaSec == 0.0);
+
+    // A single step while paused advances exactly one tick of game time.
+    EngineRuntime.RequestSimulationStep(1);
+    REQUIRE(EngineRuntime.StepFrame());
+    CHECK(Fixed().DeltaSec == Step);
+    CHECK(Frame().GameDeltaSec == Step);
+    EngineRuntime.Shutdown();
 }
