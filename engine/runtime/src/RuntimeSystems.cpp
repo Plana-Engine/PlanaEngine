@@ -209,7 +209,10 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
         .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent, world::FixedTime>(),
-        .Writes = world::Access<physics::CharacterControllerRuntimeComponent, physics::RagdollRuntimeComponent>(),
+        .Writes = world::Access<
+            physics::CharacterControllerRuntimeComponent,
+            physics::RagdollRuntimeComponent,
+            physics::CollisionMessage>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (const world::FixedTime& Time = TickTime(Self->ActiveWorld); !Time.IsPaused()) {
                 Self->Physics.Step(Self->ActiveWorld, Time.DeltaSec);
@@ -382,10 +385,13 @@ bool Runtime::RegisterEngineSystems() {
                 };
                 break;
             case anim::AnimationStage::Finish:
-                // SpringBone and morphs, then bone sockets move their attached entities.
+                // SpringBone and morphs, the tick's notifies, then bone sockets move their attached entities.
                 Description.Reads = Description.Reads.With(world::Access<anim::SocketAttachmentComponent>());
                 Description.Writes = Description.Writes.With(
-                    world::Access<world::TransformComponent, world::GlobalTransformComponent>()
+                    world::Access<
+                        world::TransformComponent,
+                        world::GlobalTransformComponent,
+                        anim::AnimationNotifyMessage>()
                 );
                 Description.Run = [RunAnimationStage](world::SystemContext& /*Context*/) {
                     RunAnimationStage(anim::AnimationStage::Finish);

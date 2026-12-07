@@ -110,7 +110,7 @@ void EmitMotionMatchingFootsteps(
     for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
         if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
             Item.State->LocalNotifies.push_back(
-                AnimationNotifyEvent{
+                AnimationNotifyMessage{
                     .Entity = Item.Entity,
                     .EventName = Notify.EventName,
                     .NormalizedPhase = Notify.NormalizedPhase,
@@ -912,7 +912,7 @@ void SampleAnimationGraphPose(
                 if (PlanarSpeed >= Notify.MinSpeedMps &&
                     DidPhaseCrossThreshold(PreviousNormalizedPhase, Run.NormalizedPhase, Notify.NormalizedPhase)) {
                     State.LocalNotifies.push_back(
-                        AnimationNotifyEvent{
+                        AnimationNotifyMessage{
                             .Entity = Item.Entity,
                             .EventName = Notify.EventName,
                             .NormalizedPhase = Run.NormalizedPhase,

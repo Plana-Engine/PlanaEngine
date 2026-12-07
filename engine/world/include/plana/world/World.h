@@ -24,6 +24,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/Message.h"
 
 namespace plana::world {
 
@@ -458,6 +459,29 @@ public:
     // for a whole tick) and returns them per type, sorted by name. Requests sent this tick stay for the next one.
     [[nodiscard]] std::vector<UntakenRequests> EndRequestTick();
 
+    // --- Messages ---
+    // Things that happened this fixed tick, for any number of later systems (plana/world/Message.h). The writing
+    // system declares the type in Writes, readers in Reads; the scheduler runs readers after writers.
+    template <NamedMessage MessageType>
+    void WriteMessage(MessageType Message) {
+        RecordNamedAccess(MessageType::MessageName);
+        GetMessageQueue<MessageType>().Messages.push_back(std::move(Message));
+    }
+
+    // Messages of this type written so far this tick, in the order written.
+    template <NamedMessage MessageType>
+    [[nodiscard]] std::span<const MessageType> ReadMessages() const {
+        RecordNamedAccess(MessageType::MessageName);
+        const auto Found = MessageQueues.find(std::type_index(typeid(MessageType)));
+        if (Found == MessageQueues.end()) {
+            return {};
+        }
+        return static_cast<const MessageQueue<MessageType>&>(*Found->second).Messages;
+    }
+
+    // Starts a fixed tick: drops every message of the previous tick.
+    void ClearMessages() noexcept;
+
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
     }
@@ -655,6 +679,11 @@ private:
             AccessRecorder->RecordType(&ComponentType::DescribeType());
         }
     }
+    void RecordNamedAccess(std::string_view Name) const {
+        if (AccessRecorder != nullptr) {
+            AccessRecorder->RecordName(Name);
+        }
+    }
     template <ReflectableComponent ComponentType>
     void RecordTypedWrite() const {
         if (AccessRecorder != nullptr) {
@@ -744,6 +773,28 @@ private:
     // See SendRequest.
     std::unordered_map<std::type_index, std::unique_ptr<IRequestQueue>> RequestQueues;
     std::unordered_map<std::string, IRequestQueue*> RequestQueuesByName;
+
+    struct IMessageQueue {
+        virtual ~IMessageQueue() = default;
+        virtual void Clear() noexcept = 0;
+    };
+    template <typename MessageType>
+    struct MessageQueue final : IMessageQueue {
+        std::vector<MessageType> Messages;
+        void Clear() noexcept override {
+            Messages.clear();
+        }
+    };
+    template <typename MessageType>
+    MessageQueue<MessageType>& GetMessageQueue() {
+        std::unique_ptr<IMessageQueue>& Queue = MessageQueues[std::type_index(typeid(MessageType))];
+        if (Queue == nullptr) {
+            Queue = std::make_unique<MessageQueue<MessageType>>();
+        }
+        return static_cast<MessageQueue<MessageType>&>(*Queue);
+    }
+    // See WriteMessage.
+    std::unordered_map<std::type_index, std::unique_ptr<IMessageQueue>> MessageQueues;
 
     struct LifecycleHookEntry {
         LifecycleHookId Id = 0;

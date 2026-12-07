@@ -63,11 +63,13 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     constexpr plana::f64 DeltaSec = 1.0 / 60.0;
     bool ObservedImpactContact = false;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
+        SimWorld.ClearMessages();
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
         Physics.SyncToWorld(SimWorld);
-        if (!Physics.GetLastStepContacts().empty()) {
-            const auto& Ev = Physics.GetLastStepContacts().front();
+        const auto Contacts = SimWorld.ReadMessages<plana::physics::CollisionMessage>();
+        if (!Contacts.empty()) {
+            const auto& Ev = Contacts.front();
             if ((Ev.SurfaceA == plana::physics::SurfaceType::Asphalt &&
                  Ev.SurfaceB == plana::physics::SurfaceType::Metal) ||
                 (Ev.SurfaceB == plana::physics::SurfaceType::Asphalt &&

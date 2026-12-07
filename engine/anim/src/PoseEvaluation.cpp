@@ -180,7 +180,7 @@ void EvaluateAnimatedPose(
                 ? Run.ActiveCustomStateName
                 : std::string(core::EnumName(Run.ActiveState));
             State.LocalNotifies.push_back(
-                AnimationNotifyEvent{
+                AnimationNotifyMessage{
                     .Entity = Item.Entity,
                     .EventName = "StateFinished:" + FinishedName,
                     .NormalizedPhase = 1.0f,

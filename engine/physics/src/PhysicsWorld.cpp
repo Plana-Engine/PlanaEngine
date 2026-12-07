@@ -421,14 +421,14 @@ void WorldContactListener::ClearPending() {
     Pending.clear();
 }
 
-std::vector<CollisionContactEvent> WorldContactListener::DrainSortedEvents() {
-    std::vector<CollisionContactEvent> Drained;
+std::vector<CollisionMessage> WorldContactListener::DrainSortedEvents() {
+    std::vector<CollisionMessage> Drained;
     {
         std::scoped_lock Lock(Mutex);
         Drained.swap(Pending);
     }
 
-    std::ranges::sort(Drained, [](const CollisionContactEvent& Lhs, const CollisionContactEvent& Rhs) {
+    std::ranges::sort(Drained, [](const CollisionMessage& Lhs, const CollisionMessage& Rhs) {
         if (Lhs.EntityA != Rhs.EntityA) {
             return Lhs.EntityA < Rhs.EntityA;
         }
@@ -505,7 +505,7 @@ void WorldContactListener::OnContactAdded(
         Normal = -Normal;
     }
 
-    CollisionContactEvent Event{
+    CollisionMessage Event{
         .EntityA = EntityA,
         .EntityB = EntityB,
         .ContactPoint = FromJoltRVec3(ContactPosition),
@@ -1097,6 +1097,9 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
     }
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
+    for (const CollisionMessage& Contact : Sim.LastContacts) {
+        TargetWorld.WriteMessage(Contact);
+    }
     Sim.LastStepDurationMs = StepTimer.ElapsedMs();
     Sim.LastFixedDeltaSec = FixedDeltaSec;
     ++Sim.StepsExecuted;
@@ -1566,11 +1569,11 @@ void PhysicsWorld::TeleportCharacter(
     }
 }
 
-std::span<const CollisionContactEvent> PhysicsWorld::GetLastStepContacts() const noexcept {
+usize PhysicsWorld::GetLastStepContactCount() const noexcept {
     if (!IsInitialized()) {
-        return {};
+        return 0;
     }
-    return Impl->Sim->LastContacts;
+    return Impl->Sim->LastContacts.size();
 }
 
 void PhysicsWorld::EmitDebugDraw(
@@ -1682,7 +1685,7 @@ void PhysicsWorld::EmitDebugDraw(
     }
 
     if (Settings.DrawContacts) {
-        for (const CollisionContactEvent& Ev : Sim.LastContacts) {
+        for (const CollisionMessage& Ev : Sim.LastContacts) {
             if (Ev.ContactPoint.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared) {
                 continue;
             }

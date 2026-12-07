@@ -138,7 +138,7 @@ struct EntityAnimationRuntimeState {
     std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
     // Morph keys of the clips sampled this tick (pose stage), merged with the Expression presets in the finish stage.
     std::vector<ActiveMorphWeightEntry> ClipMorphs;
-    std::vector<AnimationNotifyEvent> LocalNotifies;
+    std::vector<AnimationNotifyMessage> LocalNotifies;
 
     // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in
     // AnimatorRuntimeComponent.
