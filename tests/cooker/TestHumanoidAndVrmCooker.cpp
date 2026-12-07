@@ -450,8 +450,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
 
     // Verify all 5 standard humanoid sockets resolved valid joint indices and BackSocket sits
     // behind the spine (-Z in normalized character model space) despite non-identity joint frames.
-    const asset::SkeletonLease VroidSkeletonLease =
-        Assets.AdoptLease(Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton"));
+    const asset::SkeletonLease VroidSkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
     const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease);
     REQUIRE(VroidSkeleton != nullptr);
     std::vector<core::Mat4> VroidBindModelMatrices;
@@ -485,7 +484,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         if (Node.MeshLogicalPath.empty()) {
             continue;
         }
-        const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync(Node.MeshLogicalPath));
+        const asset::MeshLease MeshLease = Assets.LoadMeshSync(Node.MeshLogicalPath);
         const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease);
         REQUIRE(Mesh != nullptr);
         CHECK(Mesh->HasSkinning());
@@ -498,7 +497,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
             }
         }
         for (const std::string& MaterialKey : Mesh->MaterialSlotPaths) {
-            const asset::MaterialLease MaterialLease = Assets.AdoptLease(Assets.LoadMaterialSync(MaterialKey));
+            const asset::MaterialLease MaterialLease = Assets.LoadMaterialSync(MaterialKey);
             const asset::MaterialAssetPtr Material = Assets.GetMaterial(MaterialLease);
             REQUIRE(Material != nullptr);
             if (Material->Description.ShadingModel == asset::ShadingModelId::Toon) {
@@ -565,8 +564,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     }
 
     // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
-    const asset::AnimationLease IdleLease =
-        Assets.AdoptLease(Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle"));
+    const asset::AnimationLease IdleLease = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease);
     REQUIRE(IdleClip != nullptr);
     CHECK_FALSE(IdleClip->ChannelTargetNames.empty());
@@ -613,7 +611,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
 
     // Verify 180-degree Y normalization flipped LeftUpperArm from -X (VRM 0.x -Z space) to +X!
     const asset::SkeletonLease Vrm0SkeletonLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadSkeletonSync("engine://models/vrm0_unit/skeleton"));
+        TemporaryAssets.LoadSkeletonSync("engine://models/vrm0_unit/skeleton");
     const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.GetSkeleton(Vrm0SkeletonLease);
     REQUIRE(Vrm0Skeleton != nullptr);
     std::vector<core::Mat4> BindModelMatrices;
@@ -629,8 +627,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE_FALSE(Vrm0Happy->MorphBinds.empty());
     CHECK(Vrm0Happy->MorphBinds[0].MorphTargetIndex == 0);
 
-    const asset::MaterialLease Vrm0MaterialLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadMaterialSync("engine://models/vrm0_unit/mat_0"));
+    const asset::MaterialLease Vrm0MaterialLease = TemporaryAssets.LoadMaterialSync("engine://models/vrm0_unit/mat_0");
     const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease);
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
@@ -638,7 +635,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     // Verify a glTF morph `weights` animation channel cooks into a MorphWeights channel on the mesh, one value per
     // morph target, keeping its keys.
     const asset::AnimationLease MorphClipLease =
-        TemporaryAssets.AdoptLease(TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse"));
+        TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse");
     const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease);
     REQUIRE(MorphClip != nullptr);
     bool SawMorphChannel = false;
@@ -782,7 +779,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/ual_mannequin/avatar");
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");
-    const asset::MeshLease MeshLease = Assets.AdoptLease(Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0"));
+    const asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
     const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease);
     REQUIRE(Mesh != nullptr);
     CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
@@ -806,9 +803,8 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
           "engine://models/mpfb2_human/anim_RunFwd",
           "engine://models/mpfb2_human/anim_Jump"}) {
         INFO("clip " << Clip);
-        const asset::AnimationAssetHandle ClipHandle = Assets.LoadAnimationSync(Clip);
+        const asset::AnimationLease ClipHandle = Assets.LoadAnimationSync(Clip);
         CHECK(ClipHandle.IsValid());
-        Assets.ReleaseAnimation(ClipHandle);
     }
 
     // Collision capsule (default character tuning profile): covers the mannequin with at most 0.15 m above its head.

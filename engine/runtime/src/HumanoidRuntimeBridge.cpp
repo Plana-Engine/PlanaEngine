@@ -546,13 +546,9 @@ void EmitHumanoidSkeletonDebugDraw(
             if (ModelMatrices.empty()) {
                 return;
             }
-            const asset::SkeletonAssetHandle SkeletonHandle =
-                Assets.LoadSkeletonSync(SkeletonComponent.SkeletonAssetPath);
-            const asset::SkeletonAssetPtr SkeletonPtr = Assets.GetSkeleton(SkeletonHandle);
+            const asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync(SkeletonComponent.SkeletonAssetPath);
+            const asset::SkeletonAssetPtr SkeletonPtr = Assets.GetSkeleton(SkeletonLease);
             if (SkeletonPtr == nullptr) {
-                if (SkeletonHandle.IsValid()) {
-                    Assets.ReleaseSkeleton(SkeletonHandle);
-                }
                 return;
             }
             for (usize JIndex = 0; JIndex < std::min(ModelMatrices.size(), SkeletonPtr->Joints.size()); ++JIndex) {
@@ -571,7 +567,6 @@ void EmitHumanoidSkeletonDebugDraw(
                     Debug.AddLine(ParentWorld, JointWorld, core::Vec4{0.95f, 0.85f, 0.25f, 1.0f}, false, 1);
                 }
             }
-            Assets.ReleaseSkeleton(SkeletonHandle);
 
             if (const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity)) {
                 for (const asset::BoneSocketDescription& Socket : Avatar->Sockets) {
