@@ -431,22 +431,10 @@ bool Runtime::RegisterEngineSystems() {
             Self->Particles.AdvanceFrame(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).GameDeltaSec));
         },
     });
-    // The sun every DirectionalLight shines this frame: its own direction and color, or the light keys a timeline
-    // sampled for it this tick (several timelines on one light: the last in entity order wins).
-    Add(world::SystemDescription{
-        .Name = "runtime.directional_light",
-        .Stage = world::SystemStage::RenderSync,
-        .Reads = world::
-            Access<world::DirectionalLightComponent, world::TimelineComponent, world::TimelineRuntimeComponent>(),
-        .Writes = world::Access<world::DirectionalLightRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            UpdateDirectionalLights();
-        },
-    });
     Add(world::SystemDescription{
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
-        .After = {"runtime.camera_focus", "world.particle_frame", "runtime.directional_light"},
+        .After = {"runtime.camera_focus", "world.particle_frame"},
         .Reads = world::Access<
             world::TransformComponent,
             world::ChildOfComponent,
@@ -455,7 +443,8 @@ bool Runtime::RegisterEngineSystems() {
             world::StaticMeshComponent,
             anim::SkeletalMeshComponent,
             world::DirectionalLightComponent,
-            world::DirectionalLightRuntimeComponent,
+            world::TimelineComponent,
+            world::TimelineRuntimeComponent,
             world::EnvironmentComponent,
             world::PointLightComponent,
             world::SpotLightComponent,

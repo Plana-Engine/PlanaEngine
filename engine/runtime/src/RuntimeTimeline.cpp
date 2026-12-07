@@ -262,7 +262,7 @@ void Runtime::StepTimelines() {
             }
         }
 
-        // Sun: the light keys go to TimelineRuntime; runtime.directional_light shows them on the Light entity.
+        // Sun: the light keys go to TimelineRuntime; the renderer shines them on the Light entity (ExtractLights).
         TimelineRun.SunColorKeyed = false;
         TimelineRun.SunDirectionKeyed = false;
         const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip;
@@ -303,37 +303,6 @@ void Runtime::StepTimelines() {
         }
         It = Self->Timelines.erase(It);
     }
-}
-
-void Runtime::UpdateDirectionalLights() {
-    world::World& World = Self->ActiveWorld;
-    World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent, world::DirectionalLightComponent>(
-        RuntimeWrite
-    );
-    World.EachDeterministic<world::DirectionalLightComponent>([&](world::EntityId Entity,
-                                                                  const world::DirectionalLightComponent& Light) {
-        auto* Sun = World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, Entity);
-        Sun->SunDirection = Light.SunDirection;
-        Sun->Color = Light.Color;
-    });
-    // Several timelines on one light: the last in entity order wins.
-    World.EachDeterministic<world::TimelineComponent, world::TimelineRuntimeComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::TimelineComponent& Timeline,
-            const world::TimelineRuntimeComponent& TimelineRun) {
-            auto* Sun =
-                World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, World.Resolve(Timeline.Light));
-            if (Sun == nullptr) {
-                return;
-            }
-            if (TimelineRun.SunColorKeyed) {
-                Sun->Color = TimelineRun.SunColor;
-            }
-            if (TimelineRun.SunDirectionKeyed) {
-                Sun->SunDirection = TimelineRun.SunDirection;
-            }
-        }
-    );
 }
 
 }  // namespace plana::runtime

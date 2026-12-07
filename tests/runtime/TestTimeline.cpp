@@ -199,9 +199,10 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
     CHECK(Camera->FovYDegrees.Value == Catch::Approx(35.0f));
-    const auto* Sun = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun);
-    CHECK(Sun->Color.x == Catch::Approx(0.75f));
-    CHECK(Sun->Color.z == Catch::Approx(0.25f));
+    // The sun's color keys are the timeline's output; the DirectionalLight itself keeps its authored values.
+    CHECK(GetTimelineRun(Engine, S).SunColorKeyed);
+    CHECK(GetTimelineRun(Engine, S).SunColor.x == Catch::Approx(0.75f));
+    CHECK(GetTimelineRun(Engine, S).SunColor.z == Catch::Approx(0.25f));
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
     const u32 CutSerialBefore = Camera->CutSerial;
@@ -257,7 +258,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
         Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
-        Out.SunColor = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun)->Color;
+        Out.SunColor = GetTimelineRun(Engine, S).SunColor;
         Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
         Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
         Engine.Shutdown();

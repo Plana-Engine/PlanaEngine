@@ -9,10 +9,6 @@
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
 
-namespace plana::runtime {
-struct RuntimeWriteKey;
-}  // namespace plana::runtime
-
 namespace plana::world {
 
 struct NameComponent {
@@ -220,19 +216,6 @@ struct DirectionalLightComponent {
     // Screen-space contact shadows: ray length in meters toward the sun from every visible pixel (0 = off). They add
     // the small shadows the shadow map is too coarse for (feet on the floor, fingers, hair on the neck).
     f32 ContactShadowLengthM = 0.0f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// The sun a DirectionalLightComponent shines this frame (runtime only, never saved): its own SunDirection and Color,
-// or what a timeline's light keys (TimelineComponent::Light) sampled this tick. runtime.directional_light adds it to
-// every DirectionalLightComponent each rendered frame and is its only writer (AGENTS.md rule `write-owner`); the
-// renderer reads the sun from here and the shadow settings from DirectionalLightComponent.
-struct DirectionalLightRuntimeComponent {
-    using WriteKey = runtime::RuntimeWriteKey;
-
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
-    core::Vec3 Color{1.0f, 0.97f, 0.92f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

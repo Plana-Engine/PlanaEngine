@@ -65,7 +65,7 @@ struct TimelineRuntimeComponent {
     bool ClipReady = false;
     bool AudioReady = false;
     // The light keys sampled this tick (DirectionalLight.color / .sun_direction channels) for the Light entity;
-    // runtime.directional_light hands them to its DirectionalLightRuntimeComponent.
+    // the renderer shines them instead of that DirectionalLight's own Color / SunDirection.
     bool SunColorKeyed = false;
     core::Vec3 SunColor{0.0f, 0.0f, 0.0f};
     bool SunDirectionKeyed = false;
