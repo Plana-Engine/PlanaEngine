@@ -13,6 +13,7 @@
 #include "plana/core/Random.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
@@ -54,10 +55,12 @@ private:
     platform::InputActionMap* Map = nullptr;
 };
 
-// The part of PhysicsWorld game code may use: scene queries, forces and velocities on its own bodies, character
-// teleports and the last step's contacts, plus read-only tuning. Stepping, syncing, resetting, (re)initializing and
-// shutting down the simulation, and editing tuning stores, stay with the engine, so a game system cannot run an
-// extra physics step or wipe the simulation (ARCHITECTURE.md 3.5).
+// The part of PhysicsWorld game code may use: queries only (scene queries, body activity, the last step's contacts,
+// read-only tuning). Commands are data like everywhere else: a velocity is RigidBodyComponent::LinearVelocity /
+// AngularVelocityRad, moving a body or character is writing its Transform, and one-shots are requests
+// (BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest; plana/physics/PhysicsRequests.h). Stepping,
+// syncing, resetting and shutting down the simulation, and editing tuning stores, stay with the engine
+// (ARCHITECTURE.md 3.5).
 class GamePhysics {
 public:
     GamePhysics() = default;
@@ -81,46 +84,8 @@ public:
         return World->SweepCapsuleClosest(Query);
     }
 
-    void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs) const {
-        World->AddImpulse(Entity, ImpulseNs);
-    }
-    void AddImpulseAtPosition(
-        world::EntityId Entity,
-        const core::Vec3& ImpulseNs,
-        const core::WorldPosition64& Point
-    ) const {
-        World->AddImpulseAtPosition(Entity, ImpulseNs, Point);
-    }
-    void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false) const {
-        World->AddForce(Entity, ForceN, Activate);
-    }
-    void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps) const {
-        World->SetLinearVelocity(Entity, LinearVelocityMps);
-    }
-    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad) const {
-        World->SetAngularVelocity(Entity, AngularVelocityRad);
-    }
-    [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const {
-        return World->GetLinearVelocity(Entity);
-    }
-    [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const {
-        return World->GetAngularVelocity(Entity);
-    }
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
         return World->IsBodyActive(Entity);
-    }
-    void ActivateBody(world::EntityId Entity) const {
-        World->ActivateBody(Entity);
-    }
-    // Moves the physics character only: set the entity's Transform to the same pose as well, or the next physics sync
-    // reads the old Transform as an ECS teleport and puts the character back there.
-    void TeleportCharacter(
-        world::EntityId Entity,
-        const core::WorldPosition64& Position,
-        const core::Quat& Rotation,
-        bool ZeroVelocity = true
-    ) const {
-        World->TeleportCharacter(Entity, Position, Rotation, ZeroVelocity);
     }
     [[nodiscard]] std::span<const physics::CollisionContactEvent> GetLastStepContacts() const noexcept {
         return World->GetLastStepContacts();

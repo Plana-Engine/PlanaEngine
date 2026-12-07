@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "RuntimeImpl.h"
@@ -67,6 +68,13 @@ void Runtime::StepTimelines() {
         }
         return Self->Assets.GetAnimation(Lease);
     };
+
+    std::unordered_map<u64, f32> Seeks;
+    for (const world::TimelineSeekRequest& Seek : World.TakeRequests<world::TimelineSeekRequest>()) {
+        if (std::isfinite(Seek.TimeSec) && Seek.TimeSec >= 0.0f) {
+            Seeks.insert_or_assign(World.Resolve(Seek.Target).Pack64(), Seek.TimeSec);
+        }
+    }
 
     World.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity, world::TimelineComponent& Timeline) {
         const u64 Key = Entity.Pack64();
@@ -143,11 +151,10 @@ void Runtime::StepTimelines() {
             (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
         const f32 PreviousTime = Timeline.TimeSec;
         bool Discontinuity = false;
-        if (Timeline.SeekRequestSec >= 0.0f && std::isfinite(Timeline.SeekRequestSec)) {
-            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.SeekRequestSec);
+        if (const auto Seek = Seeks.find(Key); Seek != Seeks.end()) {
+            Timeline.AnchorTimeSec = static_cast<f64>(Seek->second);
             Timeline.AnchorClockFrames = ClockFrames;
             Timeline.Anchored = true;
-            Timeline.SeekRequestSec = -1.0f;
             ++Timeline.SeekCount;
             Discontinuity = true;
             // Stop the music so a paused seek is silent; a playing seek restarts it at the new time below.

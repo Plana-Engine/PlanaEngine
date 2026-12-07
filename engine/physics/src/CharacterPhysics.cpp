@@ -3,6 +3,8 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <numbers>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "PhysicsWorldInternal.h"
 #include "plana/core/EnumNames.h"
@@ -10,6 +12,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -140,8 +143,6 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("ReferenceYawRad", &CharacterControllerComponent::ReferenceYawRad, CommandFlags)
             .Field("SprintHeld", &CharacterControllerComponent::SprintHeld, CommandFlags)
             .Field("CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
-            .Field("JumpRequested", &CharacterControllerComponent::JumpRequested, CommandFlags)
-            .Field("InteractRequested", &CharacterControllerComponent::InteractRequested, CommandFlags)
             .EnumField("State", &CharacterControllerComponent::State, TelemetryFlags)
             .Field("Velocity", &CharacterControllerComponent::Velocity, TelemetryFlags)
             .Field("HorizontalSpeedMps", &CharacterControllerComponent::HorizontalSpeedMps, TelemetryFlags)
@@ -539,6 +540,22 @@ void StepCharacters(
     world::World& TargetWorld,
     f64 FixedDeltaSec
 ) {
+    // This step's jumps and animation motion, per entity (several in one tick add up). Taken first so a character
+    // that is disabled, ragdolling or externally controlled simply drops them.
+    std::unordered_set<u64> Jumps;
+    for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
+        Jumps.insert(TargetWorld.Resolve(Jump.Target).Pack64());
+    }
+    std::unordered_map<u64, CharacterRootMotionRequest> RootMotions;
+    for (const CharacterRootMotionRequest& Motion : TargetWorld.TakeRequests<CharacterRootMotionRequest>()) {
+        CharacterRootMotionRequest& Sum = RootMotions[TargetWorld.Resolve(Motion.Target).Pack64()];
+        Sum.WorldDeltaM += Motion.WorldDeltaM;
+        Sum.YawDeltaRad += Motion.YawDeltaRad;
+    }
+    std::unordered_map<u64, f32> Turns;
+    for (const CharacterAnimationTurnRequest& Turn : TargetWorld.TakeRequests<CharacterAnimationTurnRequest>()) {
+        Turns[TargetWorld.Resolve(Turn.Target).Pack64()] += Turn.YawDeltaRad;
+    }
     if (Sim.CharactersByEntity.empty() || FixedDeltaSec <= 0.0) {
         return;
     }
@@ -567,13 +584,6 @@ void StepCharacters(
 
         // 0. Active Jolt Ragdoll owns entity collision & transform; keep CharacterVirtual dormant.
         if (Character->State == CharacterMovementState::Ragdoll) {
-            Character->InteractRequested = false;
-            Character->JumpRequested = false;
-            Character->HasPendingRootMotion = false;
-            Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
-            Character->PendingRootMotionYawDeltaRad = 0.0f;
-            Character->HasPendingAnimationTurn = false;
-            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -592,8 +602,6 @@ void StepCharacters(
         // finishes).
         const bool IsRecoveringRagdoll = (Character->State == CharacterMovementState::RecoveringFromRagdoll);
         if (IsRecoveringRagdoll) {
-            Character->InteractRequested = false;
-            Character->JumpRequested = false;
             Character->StateTimerSec += DeltaSec;
             const f32 RecoverDuration = std::max(0.05f, Character->RecoveryDurationSec);
             if (Character->StateTimerSec >= RecoverDuration) {
@@ -611,12 +619,6 @@ void StepCharacters(
         // CharacterVirtual stepping and mirror ECS transform into the dormant virtual character.
         if (Character->ExternalControlActive) {
             Character->State = CharacterMovementState::ExternalControl;
-            Character->JumpRequested = false;
-            Character->HasPendingRootMotion = false;
-            Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
-            Character->PendingRootMotionYawDeltaRad = 0.0f;
-            Character->HasPendingAnimationTurn = false;
-            Character->PendingAnimationTurnYawDeltaRad = 0.0f;
             Character->HorizontalSpeedMps = 0.0f;
             Character->IsGrounded = false;
             SyncCharacterPresence(Sim, Record, false);
@@ -644,7 +646,6 @@ void StepCharacters(
         }
 
         // 2. On-Foot JPH::CharacterVirtual locomotion, stance, coyote/jump, and stair climb.
-        Character->InteractRequested = false;
         SyncCharacterPresence(Sim, Record, true);
         const QueryBodyExclusionFilter
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
@@ -675,9 +676,9 @@ void StepCharacters(
             Character->CoyoteTimerSec = std::max(0.0f, Character->CoyoteTimerSec - DeltaSec);
         }
 
-        if (Character->JumpRequested) {
+        // A jump sent while getting up from a ragdoll is ignored.
+        if (Jumps.contains(Key) && !IsRecoveringRagdoll) {
             Character->JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
-            Character->JumpRequested = false;
         } else {
             Character->JumpBufferTimerSec = std::max(0.0f, Character->JumpBufferTimerSec - DeltaSec);
         }
@@ -710,27 +711,25 @@ void StepCharacters(
         }
 
         bool UsedRootMotionStep = false;
+        const auto Turn = Turns.find(Key);
+        const bool HasAnimationTurn = Turn != Turns.end();
         core::Vec3 DesiredHorizontalVelocity =
-            (Character->HasPendingAnimationTurn
+            (HasAnimationTurn
                  ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
                  : MoveDirection) *
             (TargetSpeed * ClampedMagnitude);
-        if (Character->HasPendingRootMotion && DeltaSec > 1e-5f) {
-            if (std::abs(Character->PendingRootMotionYawDeltaRad) > 1e-6f) {
-                const core::Quat YawDelta =
-                    glm::angleAxis(Character->PendingRootMotionYawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
+        if (const auto Motion = RootMotions.find(Key); Motion != RootMotions.end() && DeltaSec > 1e-5f) {
+            if (std::abs(Motion->second.YawDeltaRad) > 1e-6f) {
+                const core::Quat YawDelta = glm::angleAxis(Motion->second.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
                 Record.LastRotation = SafeNormalizeQuat(YawDelta * Record.LastRotation);
                 Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
             }
             DesiredHorizontalVelocity = core::Vec3{
-                Character->PendingRootMotionWorldDelta.x / DeltaSec,
+                Motion->second.WorldDeltaM.x / DeltaSec,
                 0.0f,
-                Character->PendingRootMotionWorldDelta.z / DeltaSec,
+                Motion->second.WorldDeltaM.z / DeltaSec,
             };
             UsedRootMotionStep = true;
-            Character->HasPendingRootMotion = false;
-            Character->PendingRootMotionWorldDelta = core::Vec3{0.0f, 0.0f, 0.0f};
-            Character->PendingRootMotionYawDeltaRad = 0.0f;
         }
 
         const core::Vec3 PreviousVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
@@ -817,19 +816,12 @@ void StepCharacters(
             const f32 RemainingRad = core::YawOf(LocalTarget);
             const f32 OwnStepRad =
                 core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
-            const f32 StepRad = Character->HasPendingAnimationTurn ? FacingStepFollowingAnimation(
-                                                                         RemainingRad,
-                                                                         OwnStepRad,
-                                                                         Character->PendingAnimationTurnYawDeltaRad,
-                                                                         Tuning.TurnFollowsAnimationBlend
-                                                                     )
-                                                                   : OwnStepRad;
+            const f32 StepRad = HasAnimationTurn
+                ? FacingStepFollowingAnimation(RemainingRad, OwnStepRad, Turn->second, Tuning.TurnFollowsAnimationBlend)
+                : OwnStepRad;
             Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
             Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
         }
-        Character->HasPendingAnimationTurn = false;
-        Character->PendingAnimationTurnYawDeltaRad = 0.0f;
-
         Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
 
         const bool PostGrounded = IsStandingOnGround(*Record.Character) &&

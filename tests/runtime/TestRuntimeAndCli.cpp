@@ -395,7 +395,7 @@ public:
     bool SawResolvedInput = false;
 };
 
-// Game code gets GamePhysics, not PhysicsWorld: it can query and push bodies but never step, sync, reset or shut down
+// Game code gets GamePhysics, not PhysicsWorld: it can query but never step, sync, reset or shut down
 // the simulation, nor edit tuning stores (compile-time guarantee).
 template <typename T>
 concept CanStepPhysics = requires(T& Physics, plana::world::World& TargetWorld) { Physics.Step(TargetWorld, 0.0); };

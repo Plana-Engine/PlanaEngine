@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <unordered_set>
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
@@ -9,6 +10,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -366,7 +368,6 @@ const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
 
 const core::TypeDescriptor& RagdollComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
-    constexpr core::FieldFlags CommandFlags = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollComponent>(
             "Ragdoll",
@@ -376,9 +377,6 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .Field("Enabled", &RagdollComponent::Enabled)
             .Field("TuningProfile", &RagdollComponent::TuningProfile)
             .Field("AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
-            .Field("TriggerRequested", &RagdollComponent::TriggerRequested, CommandFlags)
-            .Field("RecoverRequested", &RagdollComponent::RecoverRequested, CommandFlags)
-            .Field("PendingImpulseNs", &RagdollComponent::PendingImpulseNs, CommandFlags)
             .EnumField("State", &RagdollComponent::State, TelemetryFlags)
             .Field("ActiveTimerSec", &RagdollComponent::ActiveTimerSec, TelemetryFlags)
             .Field("SettledTimerSec", &RagdollComponent::SettledTimerSec, TelemetryFlags)
@@ -713,9 +711,6 @@ bool PhysicsWorld::ActivateRagdoll(
 
     if (Ragdoll != nullptr) {
         Ragdoll->State = RagdollState::ActivePhysics;
-        Ragdoll->TriggerRequested = false;
-        Ragdoll->RecoverRequested = false;
-        Ragdoll->PendingImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f};
         Ragdoll->ActiveTimerSec = 0.0f;
         Ragdoll->SettledTimerSec = 0.0f;
         Ragdoll->RecoveryTimerSec = 0.0f;
@@ -784,7 +779,6 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
 
     if (auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity)) {
         Ragdoll->State = IsProneFaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
-        Ragdoll->RecoverRequested = false;
         Ragdoll->SettledTimerSec = 0.0f;
         Ragdoll->RecoveryTimerSec = 0.0f;
         Ragdoll->MaxLimbLinearSpeedMps = 0.0f;
@@ -823,6 +817,10 @@ void SyncRagdollsFromWorld(
     f64 FixedDeltaSec
 ) {
     const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
+    std::unordered_set<u64> Recovers;
+    for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
+        Recovers.insert(TargetWorld.Resolve(Recover.Target).Pack64());
+    }
     std::vector<u64> StaleKeys;
     for (const auto& [Key, _] : Sim.RagdollsByEntity) {
         const world::EntityId Entity = world::EntityId::Unpack64(Key);
@@ -909,12 +907,7 @@ void SyncRagdollsFromWorld(
                     Instance.Activate();
                 }
             }
-            if (glm::dot(Ragdoll.PendingImpulseNs, Ragdoll.PendingImpulseNs) > 1e-6f) {
-                Physics.AddImpulse(Entity, Ragdoll.PendingImpulseNs);
-                Ragdoll.PendingImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f};
-            }
-            if (Ragdoll.RecoverRequested) {
-                Ragdoll.RecoverRequested = false;
+            if (Recovers.contains(Entity.Pack64())) {
                 (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
             }
         } else if (Ragdoll.IsRecovering() && DeltaSec > 0.0f) {

@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/runtime/Runtime.h"
@@ -125,8 +126,9 @@ TEST_CASE(
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-        Ragdoll->TriggerRequested = true;
-        Ragdoll->PendingImpulseNs = core::Vec3{0.0f, 20.0f, 260.0f};
+        W.SendRequest(
+            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, 260.0f}}
+        );
 
         f32 MaxLeftBendRad = 0.0f;
         f32 MinLeftBendRad = 0.0f;
@@ -191,8 +193,9 @@ TEST_CASE(
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
-        Ragdoll->TriggerRequested = true;
-        Ragdoll->PendingImpulseNs = core::Vec3{0.0f, 20.0f, -260.0f};
+        W.SendRequest(
+            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, -260.0f}}
+        );
 
         physics::RagdollState ObservedRecoveryB = physics::RagdollState::Inactive;
         for (plana::i32 Tick = 0; Tick < 240; ++Tick) {
@@ -297,8 +300,12 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{0.0, 0.02, 12.0};
     REQUIRE(Engine.StepFrame());
-    HeroRagdoll->TriggerRequested = true;
-    HeroRagdoll->PendingImpulseNs = core::Vec3{0.0f, 400.0f, 1000.0f};
+    WorldRef.SendRequest(
+        physics::RagdollActivateRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .ImpulseNs = core::Vec3{0.0f, 400.0f, 1000.0f}
+        }
+    );
 
     bool TriggeredActiveRagdoll = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
@@ -342,8 +349,12 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     // 3. Verify mid-ragdoll live RagdollTuning patch, Enabled=false recovery, and RemoveComponent
     // Jolt body cleanup (zero leaked ragdoll bodies)!
     HeroRagdoll->TuningProfile = "default";
-    HeroRagdoll->TriggerRequested = true;
-    HeroRagdoll->PendingImpulseNs = core::Vec3{120.0f, 90.0f, 180.0f};
+    WorldRef.SendRequest(
+        physics::RagdollActivateRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .ImpulseNs = core::Vec3{120.0f, 90.0f, 180.0f}
+        }
+    );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     REQUIRE(HeroRagdoll->IsPhysicsActive());
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
@@ -365,7 +376,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     // Re-enable, trigger again, then Remove<RagdollComponent> while active!
     HeroRagdoll->Enabled = true;
-    HeroRagdoll->TriggerRequested = true;
+    WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
     CHECK(WorldRef.Remove<physics::RagdollComponent>(Hero));
@@ -433,13 +444,21 @@ TEST_CASE(
                 // Trigger simultaneous Jolt Ragdolls with asymmetric impulses on Hero & Bravo!
                 auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
                 HeroRagdoll->TuningProfile = "det_hero";
-                HeroRagdoll->TriggerRequested = true;
-                HeroRagdoll->PendingImpulseNs = core::Vec3{165.0f, 85.0f, 290.0f};
+                W.SendRequest(
+                    physics::RagdollActivateRequest{
+                        .Target = W.MakeRef(Hero),
+                        .ImpulseNs = core::Vec3{165.0f, 85.0f, 290.0f}
+                    }
+                );
 
                 auto* BravoRagdoll = W.TryGet<physics::RagdollComponent>(Bravo);
                 BravoRagdoll->TuningProfile = "det_bravo";
-                BravoRagdoll->TriggerRequested = true;
-                BravoRagdoll->PendingImpulseNs = core::Vec3{-140.0f, 70.0f, -240.0f};
+                W.SendRequest(
+                    physics::RagdollActivateRequest{
+                        .Target = W.MakeRef(Bravo),
+                        .ImpulseNs = core::Vec3{-140.0f, 70.0f, -240.0f}
+                    }
+                );
             }
 
             OutEngine.GetPlatform().InjectInput(Script[Tick]);

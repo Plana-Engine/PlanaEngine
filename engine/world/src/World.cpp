@@ -45,6 +45,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<ReflectionProbeComponent>();
     RegisterRequest<ParticlePlayRequest>();
     RegisterRequest<ParticleBurstRequest>();
+    RegisterRequest<TimelineSeekRequest>();
 }
 
 World::~World() noexcept {

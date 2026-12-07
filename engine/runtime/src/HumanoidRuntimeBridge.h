@@ -17,12 +17,13 @@ namespace plana::runtime {
     std::string_view OwnerSkeletonLogicalPath
 );
 
-// FrameStage::PrePhysics: Transfers extracted Root Motion translation & yaw deltas into Physics/ECS.
+// FrameStage::PrePhysics: Sends the animation's root motion and turn of the last tick to the character
+// (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character directly.
 void HandOffRootMotionToPhysics(world::World& ActiveWorld);
 
-// FrameStage::PrePhysics: Activates 11-limb Jolt Ragdolls whose RagdollComponent::TriggerRequested is set
-// (by game systems, DevTools or agent RPC), applying RagdollComponent::PendingImpulseNs. Deciding when a hit
-// should knock a character down is game logic (e.g. a car hitting a pedestrian), not the engine's.
+// FrameStage::PrePhysics: Takes RagdollActivateRequest (from game systems, DevTools or agent RPC): activates the
+// 11-limb Jolt Ragdoll with the impulse, or pushes one already active. Deciding when a hit should knock a character
+// down is game logic (e.g. a car hitting a pedestrian), not the engine's.
 void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,

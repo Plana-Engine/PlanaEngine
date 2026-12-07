@@ -19,6 +19,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
@@ -421,8 +422,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     HeroExpression->BlinkIntervalSec = 0.50f;
     HeroExpression->BlinkDurationSec = 0.20f;
     HeroExpression->BlinkTimerSec = 0.02f;
-    HeroRagdoll->TriggerRequested = true;
-    HeroRagdoll->PendingImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f};
+    WorldRef.SendRequest(
+        physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero), .ImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f}}
+    );
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     REQUIRE(HeroRagdoll->IsPhysicsActive());
     const auto RagdollMorphs = Engine.GetAnimation().FindActiveMorphWeights(Hero);

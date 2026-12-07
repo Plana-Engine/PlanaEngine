@@ -1924,7 +1924,9 @@ bool AgentDispatcher::HandleTimeline(
             }
             Play = Params["play"].get<bool>();
         }
-        Timeline->SeekRequestSec = static_cast<f32>(Sec);
+        WorldRef.SendRequest(
+            world::TimelineSeekRequest{.Target = WorldRef.MakeRef(Entity), .TimeSec = static_cast<f32>(Sec)}
+        );
         Timeline->Playing = Play;
     } else if (Action == "play") {
         Timeline->Playing = true;
@@ -1945,9 +1947,6 @@ bool AgentDispatcher::HandleTimeline(
     OutResult = nlohmann::json{
         {"uuid", WorldRef.GetUuid(Entity).ToString()},
         {"playing", Timeline->Playing},
-        // Applied on the next tick (sim.step); time_sec is the last evaluated tick.
-        {"pending_seek_sec",
-         (Timeline->SeekRequestSec >= 0.0f) ? nlohmann::json(Timeline->SeekRequestSec) : nlohmann::json()},
         {"time_sec", Timeline->TimeSec},
         {"duration_sec", Timeline->DurationSec},
         {"clip_path", Timeline->ClipPath},
