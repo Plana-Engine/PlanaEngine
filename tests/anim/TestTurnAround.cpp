@@ -194,7 +194,8 @@ TEST_CASE(
 
     // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
-    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity).Crouching = true;
+    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
+    Crouched.World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Crouched.Entity).Crouching = true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         Crouched.Step(1.6f);
     }
