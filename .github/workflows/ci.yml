@@ -77,7 +77,7 @@ jobs:
 
       - name: Checkout repository
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -125,10 +125,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -150,7 +150,7 @@ jobs:
     continue-on-error: true
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Report copy-pasted code (jscpd)
         run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
@@ -185,7 +185,7 @@ jobs:
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
       # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
@@ -204,7 +204,7 @@ jobs:
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: env.RUN_BUILD == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
           key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
@@ -228,7 +228,7 @@ jobs:
 
       - name: Install sccache
         if: env.RUN_BUILD == 'true'
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure build caches
         if: env.RUN_BUILD == 'true'
@@ -245,7 +245,7 @@ jobs:
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
         if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.SCCACHE_DIR }}
@@ -267,7 +267,7 @@ jobs:
 
       - name: Save build cache
         if: ${{ success() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.SCCACHE_DIR }}
@@ -288,7 +288,7 @@ jobs:
       # comes from windows-debug or windows-release (identical archives; the first to finish saves it).
       - name: Save vcpkg binary archives
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.preset != 'headless-debug' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
@@ -317,7 +317,7 @@ jobs:
       WARM_VCPKG: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The merge commit's first parent (HEAD^1) is the base the changed lines are found against.
           fetch-depth: 2
@@ -337,7 +337,7 @@ jobs:
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: steps.plan.outputs.mutate == 'true' || env.WARM_VCPKG == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
@@ -369,7 +369,7 @@ jobs:
 
       - name: Set up Python
         if: steps.work.outputs.build != ''
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -392,7 +392,7 @@ jobs:
 
       - name: Save vcpkg binary archives
         if: ${{ !cancelled() && steps.work.outputs.build == 'vcpkg' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
@@ -455,7 +455,7 @@ jobs:
       # documents (doc-paths-exist). Run them here without a build, once, in this required job.
       - name: Checkout repository (docs-only checks)
         if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Repository checks (docs-only change)
         if: env.RUN_BUILD != 'true' && matrix.preset == 'headless-debug'
@@ -463,7 +463,7 @@ jobs:
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the coverage
           # check compares against.
@@ -501,7 +501,7 @@ jobs:
       - name: Restore apt package downloads
         id: apt-cache
         if: env.RUN_BUILD == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-archives
           key: apt-${{ steps.runner-image.outputs.version }}-${{ steps.apt-list.outputs.hash }}
@@ -523,14 +523,14 @@ jobs:
       - name: Save apt package downloads
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && matrix.preset == 'headless-debug' && steps.apt-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
       - name: Set up Python
         if: env.RUN_BUILD == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -549,7 +549,7 @@ jobs:
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: env.RUN_BUILD == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
@@ -567,7 +567,7 @@ jobs:
 
       - name: Install sccache
         if: env.RUN_BUILD == 'true'
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure build caches
         if: env.RUN_BUILD == 'true'
@@ -583,7 +583,7 @@ jobs:
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
         if: env.RUN_BUILD == 'true' && github.event_name != 'schedule'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.SCCACHE_DIR }}
@@ -627,7 +627,7 @@ jobs:
       # Lets a reviewer without a GPU PC see what the visual tests rendered (before/after images of a render change).
       - name: Upload test images
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-images
           path: scratch/test-images/
@@ -681,7 +681,7 @@ jobs:
 
       - name: Upload review movies
         if: ${{ !cancelled() && steps.review-movies.conclusion == 'success' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: review-movies
           path: scratch/review-movies-mp4/
@@ -691,7 +691,7 @@ jobs:
       # Both shards of a sanitizer preset build the same objects; the first shard saves them.
       - name: Save build cache
         if: ${{ success() && env.RUN_BUILD == 'true' && matrix.shard == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.SCCACHE_DIR }}
@@ -709,7 +709,7 @@ jobs:
       # All presets build the same ports; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && github.event_name == 'push' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
