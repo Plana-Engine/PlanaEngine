@@ -238,7 +238,6 @@ TEST_CASE(
              {"name",
               "display_name",
               "executable",
-              "game_module",
               "module_target",
               "module_header",
               "module_class",
