@@ -243,7 +243,7 @@ def main():
     entities += effects
     scene = {
         "entities": entities,
-        "required_game_module": "FirstPersonSample",
+        "required_game_module": "first_person_sample",
         "scene_name": "first_person_sample",
         "schema_version": 4,
     }

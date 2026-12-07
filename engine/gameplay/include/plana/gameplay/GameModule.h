@@ -256,8 +256,7 @@ enum class GameSystemStage : u8 {
 
 // Name, stage and order of a game system; what it reads and writes is GameSystemRegistrar::Add's Reads/Writes.
 struct GameSystemDescription {
-    // "<project_name>.<system>", e.g. "first_person_sample.fire_projectiles" (project_name =
-    // IGameModule::GetProjectName(), or GetName() for a module without a project).
+    // "<module name>.<system>", e.g. "first_person_sample.fire_projectiles" (IGameModule::GetName()).
     std::string Name{};
     GameSystemStage Stage = GameSystemStage::PrePhysics;
     // Same meaning as world::SystemDescription: names of systems that run earlier / later.
@@ -339,13 +338,10 @@ class IGameModule {
 public:
     virtual ~IGameModule() = default;
 
+    // The game's one name, snake_case: its games/<name>/ folder and plana_project.json "name", the prefix of its
+    // system names, and the value a scene's `required_game_module` holds. games/<name>/content, when it exists, is
+    // mounted as 'game://'.
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
-
-    // The games/<name>/ project folder this module belongs to (plana_project.json "name"); its content/
-    // folder is mounted as 'game://'. Empty: the module has no content of its own.
-    [[nodiscard]] virtual std::string_view GetProjectName() const noexcept {
-        return {};
-    }
 
     // Called during Runtime::Initialize before initial scene deserialization.
     virtual void OnRegisterComponents(world::World& TargetWorld) {

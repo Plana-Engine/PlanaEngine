@@ -459,7 +459,7 @@ def main():
     entities += build_steep_slope(new_uuid)
     scene = {
         "entities": entities,
-        "required_game_module": "ThirdPersonSample",
+        "required_game_module": "third_person_sample",
         "scene_name": "third_person_sample",
         "schema_version": 4,
     }

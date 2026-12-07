@@ -158,7 +158,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     // Game-rule state is visible before playing.
     const nlohmann::json Game = Call("subsystem.inspect", {{"subsystem", "game"}});
     REQUIRE(Game.contains("result"));
-    CHECK(Game["result"]["active"] == "ThirdPersonSample");
+    CHECK(Game["result"]["active"] == "third_person_sample");
     REQUIRE(Game["result"]["state"]["runners"].size() >= 1u);
     CHECK(Game["result"]["state"]["runners"][0]["finished"] == false);
     CHECK(Engine.Inspect()["game_module"]["state"]["runners"].size() >= 1u);

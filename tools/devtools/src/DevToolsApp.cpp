@@ -397,14 +397,9 @@ struct DevToolsSession::ImplState {
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
 
-    [[nodiscard]] std::string_view GetActiveGameModuleName() const noexcept {
+    [[nodiscard]] std::string_view GetActiveGameName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
         return (Module != nullptr) ? Module->GetName() : std::string_view{};
-    }
-
-    [[nodiscard]] std::string_view GetActiveProjectName() const noexcept {
-        const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
-        return (Module != nullptr) ? Module->GetProjectName() : std::string_view{};
     }
 
     [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const {
@@ -443,7 +438,7 @@ struct DevToolsSession::ImplState {
     // Scenes in other registered game projects' own content roots (this executable's project excluded).
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
         std::string Ignored;
-        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored), GetActiveProjectName());
+        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored), GetActiveGameName());
     }
 
     // Executable path of the registered project providing GameModule; empty (with OutError) when none.
@@ -456,7 +451,7 @@ struct DevToolsSession::ImplState {
         if (Registry.is_discarded()) {
             return {};
         }
-        const std::string Executable = FindProjectExecutableForGameModule(Registry, GameModule);
+        const std::string Executable = FindProjectExecutable(Registry, GameModule);
         if (Executable.empty()) {
             OutError = std::format("no registered game project provides game module '{}'", GameModule);
             return {};
@@ -478,7 +473,7 @@ struct DevToolsSession::ImplState {
             OutError = "DevTools session is not attached to a Runtime";
             return false;
         }
-        if (Module.empty() || Module == GetActiveGameModuleName()) {
+        if (Module.empty() || Module == GetActiveGameName()) {
             OutError = std::format("'{}' runs in this executable; no handoff needed", ScenePath);
             return false;
         }
@@ -506,7 +501,7 @@ struct DevToolsSession::ImplState {
     // Picking a scene: same-project scenes load in place; scenes needing another game module ask first.
     void PickSceneFromMenu(const std::string& ScenePath) {
         std::string Module = ReadSceneRequiredModule(ScenePath);
-        if (!Module.empty() && Module != GetActiveGameModuleName()) {
+        if (!Module.empty() && Module != GetActiveGameName()) {
             HandoffCandidateScene = ScenePath;
             HandoffCandidateModule = std::move(Module);
             OpenHandoffPopup = true;
@@ -954,7 +949,7 @@ struct DevToolsSession::ImplState {
             ImGui::PushID(Other.ScenePath.c_str());
             if (ImGui::MenuItem(Other.ScenePath.c_str())) {
                 HandoffCandidateScene = Other.ScenePath;
-                HandoffCandidateModule = Other.GameModule;
+                HandoffCandidateModule = Other.Project;
                 OpenHandoffPopup = true;
             }
             ImGui::PopID();
@@ -1524,7 +1519,7 @@ struct DevToolsSession::ImplState {
             return;
         }
         AiChatContextInfo Info;
-        Info.GameProject = std::string(GetActiveProjectName());
+        Info.GameProject = std::string(GetActiveGameName());
         Info.ScenePath = RuntimePtr->GetLoadedScenePath();
         Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
         Info.SimulationPaused = RuntimePtr->IsSimulationPaused();

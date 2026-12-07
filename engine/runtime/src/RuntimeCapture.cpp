@@ -90,7 +90,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
              {"dirty", Build.Dirty},
              {"config", Build.Config},
          }},
-        {"game_module", Game != nullptr ? std::string{Game->GetProjectName()} : std::string{}},
+        {"game_module", Game != nullptr ? std::string{Game->GetName()} : std::string{}},
         {"scene", GetLoadedScenePath()},
         // Live changes the scene file and the commit do not hold; a restore cannot bring them back.
         {"unsaved_scene_edit_entities", Self->SceneEdits.GetEntityCount()},

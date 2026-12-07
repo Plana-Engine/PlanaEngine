@@ -53,6 +53,13 @@ class MigrateScenesTest(unittest.TestCase):
                 {"schema_version": 2, "entities": [{"components": {"PointLight": {"intensity": 1.0}}}]}
             )
 
+    def test_game_header_holds_the_game_folder_name(self):
+        scene = {"required_game_module": "ThirdPersonSample", "entities": []}
+        migrate_scenes.game_name_in_header(scene)
+        self.assertEqual(scene["required_game_module"], "third_person_sample")
+        migrate_scenes.game_name_in_header(scene)
+        self.assertEqual(scene["required_game_module"], "third_person_sample")
+
     def test_renames_renamed_engine_assets(self):
         timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
         scene = {"entities": [{"components": {"Timeline": timeline}}]}

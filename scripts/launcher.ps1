@@ -224,7 +224,6 @@ function Get-GameProjects {
                 DisplayName  = [string]$Json.display_name
                 Description  = [string]$Json.description
                 Executable   = [string]$Json.executable
-                GameModule   = [string]$Json.game_module
                 DefaultScene = [string]$Json.default_scene
                 # The project's own content root (game:// inside its executable).
                 ContentDir   = (Join-Path $Dir.FullName "content")
@@ -240,11 +239,11 @@ function Get-ProjectExe {
     return Join-Path $RepoRoot ("build\{0}\bin\{1}.exe" -f $Preset, $Project.Executable)
 }
 
-function Find-ProjectByGameModule {
-    param([string]$GameModule)
-    if ([string]::IsNullOrWhiteSpace($GameModule)) { return $null }
+function Find-ProjectByName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $null }
     foreach ($Project in (Get-GameProjects)) {
-        if ($Project.GameModule -eq $GameModule) { return $Project }
+        if ($Project.Name -eq $Name) { return $Project }
     }
     return $null
 }
@@ -866,7 +865,7 @@ function Invoke-ScenePicker {
     }
 
     $SubItems = @()
-    # Scenes declaring `required_game_module` open in the game executable that provides that module.
+    # Scenes declaring `required_game_module` open in the executable of the game project with that name.
     $SceneProjects = @{}
     # Menu item id -> --scene argument (engine scenes use their path as id; game scenes are "<project>|game://...").
     $SceneArgById = @{}
@@ -887,7 +886,7 @@ function Invoke-ScenePicker {
         $SceneArgById[$SceneId] = $SceneId
         $Required = Get-SceneRequiredGameModule -ScenePath $File.FullName
         if (-not [string]::IsNullOrWhiteSpace($Required)) {
-            $Owner = Find-ProjectByGameModule -GameModule $Required
+            $Owner = Find-ProjectByName -Name $Required
             if ($null -ne $Owner) {
                 $SceneProjects[$SceneId] = $Owner
                 $Label = ("{0}  ({1})" -f $Label, $Owner.DisplayName)

@@ -220,6 +220,20 @@ def animator_custom_state_only(scene: dict) -> None:
             animator["custom_state_name"] = "OverrideClip"
 
 
+# Old game module names -> the game's one name (its games/<name>/ folder).
+RENAMED_GAMES = {
+    "FirstPersonSample": "first_person_sample",
+    "ThirdPersonSample": "third_person_sample",
+}
+
+
+def game_name_in_header(scene: dict) -> None:
+    """required_game_module holds the game's folder name, not a separate CamelCase module name."""
+    required = scene.get("required_game_module")
+    if isinstance(required, str):
+        scene["required_game_module"] = RENAMED_GAMES.get(required, required)
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -229,6 +243,7 @@ STEPS = [
     rename_asset_keys,
     free_fly_camera_flag,
     animator_custom_state_only,
+    game_name_in_header,
 ]
 
 
