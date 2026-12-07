@@ -383,6 +383,14 @@ struct DevToolsSession::ImplState {
     std::optional<KeyChord> PendingInjectedKeyRelease;
     // Shortcuts window (Ctrl+/, Help > Shortcuts).
     bool ShowShortcuts = false;
+    // Viewport focus, as in Unreal's Play In Editor and Unity's Game view: only while the 3D Viewport has focus do
+    // the person's keyboard and mouse reach the game (and the free camera), and the mouse may lock for mouse-look.
+    // A click on the viewport image gives it focus; Shift+F1, a click on another DevTools window, a text box taking
+    // the keyboard or the app losing OS focus take it back. Starts without focus. Injected input ignores it.
+    bool ViewportFocused = false;
+    // The viewport image was under the pointer in the last DevTools frame (no menu or window over it). The input
+    // stage runs before this frame's UI, so a click is routed by where the pointer was in the frame the person saw.
+    bool ViewportImageHovered = false;
 
     std::unordered_set<std::string> DirtyTuningDomains;
     // Scene list shown by "Scene > Load Scene"; refreshed each time the submenu opens instead of every frame.
@@ -984,6 +992,9 @@ struct DevToolsSession::ImplState {
         if (Chord.Ctrl) {
             Io.AddKeyEvent(ImGuiMod_Ctrl, true);
         }
+        if (Chord.Shift) {
+            Io.AddKeyEvent(ImGuiMod_Shift, true);
+        }
         if (Chord.Alt) {
             Io.AddKeyEvent(ImGuiMod_Alt, true);
         }
@@ -1017,8 +1028,12 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::NewAiChat:
                 if (ChatPanel != nullptr) {
                     Config.ShowAiChat = true;
+                    ViewportFocused = false;
                     ChatPanel->StartNewChatAndFocus();
                 }
+                return;
+            case DevToolsCommand::ReleaseViewportFocus:
+                ViewportFocused = false;
                 return;
         }
     }
@@ -1148,20 +1163,44 @@ struct DevToolsSession::ImplState {
                     EncodeBindlessTextureId(ViewBindless),
                     ImVec2{static_cast<f32>(PanelW), static_cast<f32>(PanelH)}
                 );
+                ViewportImageHovered = ImGui::IsItemHovered();
+                DrawViewportFocusHint(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            } else {
+                ViewportImageHovered = false;
             }
-
-            const ImGuiIO& Io = ImGui::GetIO();
-            const bool KeyboardCapturedByWidget = Io.WantTextInput || Io.WantCaptureKeyboard;
-            const bool Hovered = ImGui::IsItemHovered();
-            const bool RightDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
-            RuntimePtr->SetFreeCameraEnabled(
-                !KeyboardCapturedByWidget && (Hovered || (ImGui::IsWindowFocused() && RightDown))
-            );
         } else {
-            RuntimePtr->SetFreeCameraEnabled(false);
+            // A hidden viewport (another tab in front, collapsed) cannot keep the game's input.
+            ViewportImageHovered = false;
+            ViewportFocused = false;
         }
 
         ImGui::End();
+    }
+
+    // One line in the viewport's top left corner saying where the input goes, and a thin frame while the game has it.
+    void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
+        ImDrawList* DrawList = ImGui::GetWindowDrawList();
+        const std::string Hint = ViewportFocused ? std::format(
+                                                       "Game has input  |  {}: back to DevTools",
+                                                       ShortcutLabel(DevToolsCommand::ReleaseViewportFocus)
+                                                   )
+                                                 : std::string{"Click to give the game input"};
+        const ImVec2 TextPos{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
+        const ImVec2 TextSize = ImGui::CalcTextSize(Hint.c_str());
+        DrawList->AddRectFilled(
+            ImVec2{TextPos.x - 4.0f, TextPos.y - 2.0f},
+            ImVec2{TextPos.x + TextSize.x + 4.0f, TextPos.y + TextSize.y + 2.0f},
+            IM_COL32(0, 0, 0, 140),
+            3.0f
+        );
+        DrawList->AddText(
+            TextPos,
+            ViewportFocused ? IM_COL32(255, 255, 255, 230) : IM_COL32(255, 255, 255, 150),
+            Hint.c_str()
+        );
+        if (ViewportFocused) {
+            DrawList->AddRect(ImageMin, ImageMax, ImGui::GetColorU32(ImGuiCol_CheckMark), 0.0f, 0, 2.0f);
+        }
     }
 
     void DrawHierarchyWindow() {
@@ -1461,6 +1500,9 @@ struct DevToolsSession::ImplState {
             if (PendingInjectedKeyRelease->Ctrl) {
                 Io.AddKeyEvent(ImGuiMod_Ctrl, false);
             }
+            if (PendingInjectedKeyRelease->Shift) {
+                Io.AddKeyEvent(ImGuiMod_Shift, false);
+            }
             if (PendingInjectedKeyRelease->Alt) {
                 Io.AddKeyEvent(ImGuiMod_Alt, false);
             }
@@ -1534,19 +1576,40 @@ struct DevToolsSession::ImplState {
         ChatPanel->Draw(Config.ShowAiChat, Info);
     }
 
-    void OnInputStage() {
+    // Runs before this frame's simulation: decides from the person's clicks whether the game gets their input.
+    void UpdateViewportFocus(const platform::InputFrame& Input, const ImGuiIO& Io) {
+        if (Input.Injected) {
+            return;
+        }
+        const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
+            Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
+        if (Clicked && ViewportImageHovered) {
+            // The click goes on to the game (or locks the mouse, Runtime::UpdateMouseLock). A text box that had the
+            // keyboard lets go of it in this frame's UI, so it does not take the focus back here.
+            ViewportFocused = true;
+            return;
+        }
+        if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
+            // With the mouse locked the pointer is hidden and stays in the viewport, so a click is the game's.
+            ViewportFocused = false;
+        }
+        if (Io.AppFocusLost || Io.WantTextInput) {
+            ViewportFocused = false;
+        }
+    }
+
+    void OnInputStage(const runtime::FrameContext& Frame) {
         if (!Initialized || RuntimePtr == nullptr) {
             return;
         }
         if (Context != nullptr) {
             ImGui::SetCurrentContext(Context);
             const ImGuiIO& Io = ImGui::GetIO();
+            UpdateViewportFocus(Frame.Input, Io);
             const bool ControlSaveChord = Io.KeyCtrl && ImGui::IsKeyDown(ImGuiKey_S);
-            const bool SuppressSimInput = Io.WantTextInput || Io.WantCaptureKeyboard || ControlSaveChord;
+            const bool SuppressSimInput = !ViewportFocused || Io.WantTextInput || ControlSaveChord;
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
-            if (SuppressSimInput) {
-                RuntimePtr->SetFreeCameraEnabled(false);
-            }
+            RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         }
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (!WorldRef.IsAlive(SelectedEntity)) {
@@ -1667,8 +1730,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
     Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
         runtime::FrameStage::Input,
-        [this](const runtime::FrameContext&, core::JobSystem&) {
-            Impl->OnInputStage();
+        [this](const runtime::FrameContext& Frame, core::JobSystem&) {
+            Impl->OnInputStage(Frame);
         }
     );
     Impl->RenderSyncCallbackId = TargetRuntime.RegisterStageCallback(
@@ -1810,6 +1873,22 @@ void DevToolsSession::InjectSaveShortcutInput() noexcept {
 void DevToolsSession::InjectShortcutsWindowKey() noexcept {
     if (Impl && Impl->Initialized) {
         Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ShowShortcuts).Chord);
+    }
+}
+
+void DevToolsSession::FocusViewport() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->ViewportFocused = true;
+    }
+}
+
+bool DevToolsSession::IsViewportFocused() const noexcept {
+    return Impl && Impl->ViewportFocused;
+}
+
+void DevToolsSession::InjectReleaseViewportFocusKey() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ReleaseViewportFocus).Chord);
     }
 }
 
