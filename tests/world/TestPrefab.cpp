@@ -314,7 +314,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
         .Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f},
         .Name = "Gun7",
     };
-    Options.SetRootField(&plana::world::CameraComponent::NearPlane, 0.5f)
+    Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
         .SetRootComponent(plana::world::KinematicMotionComponent{});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());
@@ -332,8 +332,8 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     CHECK(RootTransform->Scale.x == 2.0f);
     REQUIRE(World.TryGet<plana::world::PrefabComponent>(RootEntity) != nullptr);
     CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
-    REQUIRE(World.TryGet<plana::world::CameraComponent>(RootEntity) != nullptr);
-    CHECK(World.TryGet<plana::world::CameraComponent>(RootEntity)->NearPlane == 0.5f);
+    REQUIRE(World.TryGet<plana::world::ProjectionComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::ProjectionComponent>(RootEntity)->NearPlaneM == 0.5f);
     CHECK(World.TryGet<plana::world::KinematicMotionComponent>(RootEntity) != nullptr);
 
     const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
