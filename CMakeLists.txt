@@ -10,6 +10,9 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
+# CI only: its build jobs compile without clang-tidy and separate clang-tidy jobs build the same objects with it in
+# parallel (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py). Local builds keep it ON.
+option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" ON)
 # Sanitizer build (GCC/Clang only): empty = none, address = AddressSanitizer + UndefinedBehaviorSanitizer,
 # thread = ThreadSanitizer. The two cannot share one build, so each has its own headless-sanitize-* preset.
 set(PLANA_SANITIZER "" CACHE STRING "Sanitizer build: empty (none), address or thread")
@@ -113,7 +116,7 @@ endif()
 find_program(PLANA_CLANG_TIDY_EXE NAMES clang-tidy HINTS ${_plana_llvm_hints})
 unset(_plana_llvm_hints)
 
-if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
+if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     set(_plana_tidy_args "--quiet")
     # Query-based custom checks (cmake/ClangTidyCustomChecks.yaml) need a clang-tidy built with
     # --experimental-custom-checks (some distro builds of clang-tidy 21 lack it), so probe the option instead of
@@ -170,7 +173,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_EXE)
         endif()
     endif()
 endif()
-if(PLANA_ENFORCE_STYLE AND NOT PLANA_CLANG_TIDY_EXE)
+if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND NOT PLANA_CLANG_TIDY_EXE)
     message(WARNING
         "clang-tidy not found; identifier naming (AGENTS.md rule `names`), C-style cast (google-readability-casting), and auto (rule `auto-when-obvious`) checks are "
         "skipped in this build. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" or pip install clang-tidy) "

@@ -59,9 +59,7 @@ void Runtime::StepTimelines() {
             return nullptr;
         }
         if (!Lease.IsValid()) {
-            Lease = Self->Assets.AdoptLease(
-                SyncAssets ? Self->Assets.LoadAnimationSync(Path) : Self->Assets.RequestAnimationAsync(Path)
-            );
+            Lease = SyncAssets ? Self->Assets.LoadAnimationSync(Path) : Self->Assets.LoadAnimationAsync(Path);
         }
         if (Self->Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
             return nullptr;

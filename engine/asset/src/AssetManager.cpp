@@ -1408,28 +1408,36 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     Impl->UnresolvedAvatarsByKey.erase(Clean);
 }
 
-MeshAssetHandle AssetManager::RequestMeshAsync(std::string_view LogicalOrHashKey) {
-    return Impl->RequestAsync(Impl->Meshes, LogicalOrHashKey, "mesh", &ParseMeshContainerFromVfs);
-}
-
-MeshAssetHandle AssetManager::LoadMeshSync(std::string_view LogicalOrHashKey) {
-    const MeshAssetHandle Handle = RequestMeshAsync(LogicalOrHashKey);
-    if (Handle.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Meshes, Handle);
+template <typename HandleType>
+AssetLease<HandleType> AssetManager::Adopt(HandleType Handle) const noexcept {
+    if (!IsInitialized() || !Handle.IsValid()) {
+        return {};
     }
-    return Handle;
+    return {Impl->LeaseToken, Handle};
 }
 
-MeshAssetHandle AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data) {
-    return Impl->RegisterMemory(Impl->Meshes, LogicalKey, std::move(Data));
+MeshLease AssetManager::LoadMeshAsync(std::string_view LogicalOrHashKey) {
+    return Adopt(Impl->RequestAsync(Impl->Meshes, LogicalOrHashKey, "mesh", &ParseMeshContainerFromVfs));
 }
 
-void AssetManager::RetainMesh(MeshAssetHandle Handle) {
+MeshLease AssetManager::LoadMeshSync(std::string_view LogicalOrHashKey) {
+    MeshLease Lease = LoadMeshAsync(LogicalOrHashKey);
+    if (Lease.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Meshes, Lease.Get());
+    }
+    return Lease;
+}
+
+MeshLease AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Meshes, LogicalKey, std::move(Data)));
+}
+
+void AssetManager::Retain(MeshAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Meshes.Retain(Handle);
 }
 
-void AssetManager::ReleaseMesh(MeshAssetHandle Handle) {
+void AssetManager::Release(MeshAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Meshes.Release(Handle);
 }
@@ -1449,28 +1457,28 @@ u32 AssetManager::GetMeshRefCount(MeshAssetHandle Handle) const {
     return Impl->Meshes.GetRefCount(Handle);
 }
 
-TextureAssetHandle AssetManager::RequestTextureAsync(std::string_view LogicalOrHashKey) {
-    return Impl->RequestAsync(Impl->Textures, LogicalOrHashKey, "texture", &ParseTextureContainerFromVfs);
+TextureLease AssetManager::LoadTextureAsync(std::string_view LogicalOrHashKey) {
+    return Adopt(Impl->RequestAsync(Impl->Textures, LogicalOrHashKey, "texture", &ParseTextureContainerFromVfs));
 }
 
-TextureAssetHandle AssetManager::LoadTextureSync(std::string_view LogicalOrHashKey) {
-    const TextureAssetHandle Handle = RequestTextureAsync(LogicalOrHashKey);
-    if (Handle.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Textures, Handle);
+TextureLease AssetManager::LoadTextureSync(std::string_view LogicalOrHashKey) {
+    TextureLease Lease = LoadTextureAsync(LogicalOrHashKey);
+    if (Lease.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Textures, Lease.Get());
     }
-    return Handle;
+    return Lease;
 }
 
-TextureAssetHandle AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data) {
-    return Impl->RegisterMemory(Impl->Textures, LogicalKey, std::move(Data));
+TextureLease AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Textures, LogicalKey, std::move(Data)));
 }
 
-void AssetManager::RetainTexture(TextureAssetHandle Handle) {
+void AssetManager::Retain(TextureAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Textures.Retain(Handle);
 }
 
-void AssetManager::ReleaseTexture(TextureAssetHandle Handle) {
+void AssetManager::Release(TextureAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Textures.Release(Handle);
 }
@@ -1490,28 +1498,28 @@ u32 AssetManager::GetTextureRefCount(TextureAssetHandle Handle) const {
     return Impl->Textures.GetRefCount(Handle);
 }
 
-MaterialAssetHandle AssetManager::RequestMaterialAsync(std::string_view LogicalOrHashKey) {
-    return Impl->RequestAsync(Impl->Materials, LogicalOrHashKey, "material", &ParseMaterialContainerFromVfs);
+MaterialLease AssetManager::LoadMaterialAsync(std::string_view LogicalOrHashKey) {
+    return Adopt(Impl->RequestAsync(Impl->Materials, LogicalOrHashKey, "material", &ParseMaterialContainerFromVfs));
 }
 
-MaterialAssetHandle AssetManager::LoadMaterialSync(std::string_view LogicalOrHashKey) {
-    const MaterialAssetHandle Handle = RequestMaterialAsync(LogicalOrHashKey);
-    if (Handle.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Materials, Handle);
+MaterialLease AssetManager::LoadMaterialSync(std::string_view LogicalOrHashKey) {
+    MaterialLease Lease = LoadMaterialAsync(LogicalOrHashKey);
+    if (Lease.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Materials, Lease.Get());
     }
-    return Handle;
+    return Lease;
 }
 
-MaterialAssetHandle AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data) {
-    return Impl->RegisterMemory(Impl->Materials, LogicalKey, std::move(Data));
+MaterialLease AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Materials, LogicalKey, std::move(Data)));
 }
 
-void AssetManager::RetainMaterial(MaterialAssetHandle Handle) {
+void AssetManager::Retain(MaterialAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Materials.Retain(Handle);
 }
 
-void AssetManager::ReleaseMaterial(MaterialAssetHandle Handle) {
+void AssetManager::Release(MaterialAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Materials.Release(Handle);
 }
@@ -1531,28 +1539,28 @@ u32 AssetManager::GetMaterialRefCount(MaterialAssetHandle Handle) const {
     return Impl->Materials.GetRefCount(Handle);
 }
 
-SkeletonAssetHandle AssetManager::RequestSkeletonAsync(std::string_view LogicalOrHashKey) {
-    return Impl->RequestAsync(Impl->Skeletons, LogicalOrHashKey, "skeleton", &ParseSkeletonContainerFromVfs);
+SkeletonLease AssetManager::LoadSkeletonAsync(std::string_view LogicalOrHashKey) {
+    return Adopt(Impl->RequestAsync(Impl->Skeletons, LogicalOrHashKey, "skeleton", &ParseSkeletonContainerFromVfs));
 }
 
-SkeletonAssetHandle AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
-    const SkeletonAssetHandle Handle = RequestSkeletonAsync(LogicalOrHashKey);
-    if (Handle.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Skeletons, Handle);
+SkeletonLease AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
+    SkeletonLease Lease = LoadSkeletonAsync(LogicalOrHashKey);
+    if (Lease.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Skeletons, Lease.Get());
     }
-    return Handle;
+    return Lease;
 }
 
-SkeletonAssetHandle AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data) {
-    return Impl->RegisterMemory(Impl->Skeletons, LogicalKey, std::move(Data));
+SkeletonLease AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Skeletons, LogicalKey, std::move(Data)));
 }
 
-void AssetManager::RetainSkeleton(SkeletonAssetHandle Handle) {
+void AssetManager::Retain(SkeletonAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Skeletons.Retain(Handle);
 }
 
-void AssetManager::ReleaseSkeleton(SkeletonAssetHandle Handle) {
+void AssetManager::Release(SkeletonAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Skeletons.Release(Handle);
 }
@@ -1572,28 +1580,28 @@ u32 AssetManager::GetSkeletonRefCount(SkeletonAssetHandle Handle) const {
     return Impl->Skeletons.GetRefCount(Handle);
 }
 
-AnimationAssetHandle AssetManager::RequestAnimationAsync(std::string_view LogicalOrHashKey) {
-    return Impl->RequestAsync(Impl->Animations, LogicalOrHashKey, "animation", &ParseAnimationContainerFromVfs);
+AnimationLease AssetManager::LoadAnimationAsync(std::string_view LogicalOrHashKey) {
+    return Adopt(Impl->RequestAsync(Impl->Animations, LogicalOrHashKey, "animation", &ParseAnimationContainerFromVfs));
 }
 
-AnimationAssetHandle AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
-    const AnimationAssetHandle Handle = RequestAnimationAsync(LogicalOrHashKey);
-    if (Handle.IsValid()) {
-        Impl->WaitUntilLoaded(Impl->Animations, Handle);
+AnimationLease AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
+    AnimationLease Lease = LoadAnimationAsync(LogicalOrHashKey);
+    if (Lease.IsValid()) {
+        Impl->WaitUntilLoaded(Impl->Animations, Lease.Get());
     }
-    return Handle;
+    return Lease;
 }
 
-AnimationAssetHandle AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data) {
-    return Impl->RegisterMemory(Impl->Animations, LogicalKey, std::move(Data));
+AnimationLease AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Animations, LogicalKey, std::move(Data)));
 }
 
-void AssetManager::RetainAnimation(AnimationAssetHandle Handle) {
+void AssetManager::Retain(AnimationAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Animations.Retain(Handle);
 }
 
-void AssetManager::ReleaseAnimation(AnimationAssetHandle Handle) {
+void AssetManager::Release(AnimationAssetHandle Handle) {
     std::scoped_lock Lock(Impl->TableMutex);
     Impl->Animations.Release(Handle);
 }
@@ -1675,49 +1683,13 @@ nlohmann::json AssetManager::Inspect() const {
     };
 }
 
-namespace {
-
-void RetainTypedHandle(AssetManager& Manager, MeshAssetHandle Handle) {
-    Manager.RetainMesh(Handle);
-}
-void RetainTypedHandle(AssetManager& Manager, TextureAssetHandle Handle) {
-    Manager.RetainTexture(Handle);
-}
-void RetainTypedHandle(AssetManager& Manager, MaterialAssetHandle Handle) {
-    Manager.RetainMaterial(Handle);
-}
-void RetainTypedHandle(AssetManager& Manager, SkeletonAssetHandle Handle) {
-    Manager.RetainSkeleton(Handle);
-}
-void RetainTypedHandle(AssetManager& Manager, AnimationAssetHandle Handle) {
-    Manager.RetainAnimation(Handle);
-}
-
-void ReleaseTypedHandle(AssetManager& Manager, MeshAssetHandle Handle) {
-    Manager.ReleaseMesh(Handle);
-}
-void ReleaseTypedHandle(AssetManager& Manager, TextureAssetHandle Handle) {
-    Manager.ReleaseTexture(Handle);
-}
-void ReleaseTypedHandle(AssetManager& Manager, MaterialAssetHandle Handle) {
-    Manager.ReleaseMaterial(Handle);
-}
-void ReleaseTypedHandle(AssetManager& Manager, SkeletonAssetHandle Handle) {
-    Manager.ReleaseSkeleton(Handle);
-}
-void ReleaseTypedHandle(AssetManager& Manager, AnimationAssetHandle Handle) {
-    Manager.ReleaseAnimation(Handle);
-}
-
-}  // namespace
-
 template <typename HandleType>
 AssetLease<HandleType>::AssetLease(const AssetLease& Other)
     : ManagerToken(Other.ManagerToken)
     , Handle(Other.Handle) {
     if (Handle.IsValid()) {
         if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
-            RetainTypedHandle(**Locked, Handle);
+            (*Locked)->Retain(Handle);
         } else {
             Handle = HandleType{};
         }
@@ -1738,7 +1710,7 @@ void AssetLease<HandleType>::Reset() noexcept {
     if (Handle.IsValid()) {
         try {
             if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
-                ReleaseTypedHandle(**Locked, Handle);
+                (*Locked)->Release(Handle);
             }
         } catch (...) {
             std::fputs("[ERROR][AssetManager] Exception releasing AssetLease\n", stderr);
@@ -1753,40 +1725,5 @@ template class AssetLease<TextureAssetHandle>;
 template class AssetLease<MaterialAssetHandle>;
 template class AssetLease<SkeletonAssetHandle>;
 template class AssetLease<AnimationAssetHandle>;
-
-MeshLease AssetManager::AdoptLease(MeshAssetHandle Handle) noexcept {
-    if (!IsInitialized() || !Handle.IsValid()) {
-        return {};
-    }
-    return {Impl->LeaseToken, Handle};
-}
-
-TextureLease AssetManager::AdoptLease(TextureAssetHandle Handle) noexcept {
-    if (!IsInitialized() || !Handle.IsValid()) {
-        return {};
-    }
-    return {Impl->LeaseToken, Handle};
-}
-
-MaterialLease AssetManager::AdoptLease(MaterialAssetHandle Handle) noexcept {
-    if (!IsInitialized() || !Handle.IsValid()) {
-        return {};
-    }
-    return {Impl->LeaseToken, Handle};
-}
-
-SkeletonLease AssetManager::AdoptLease(SkeletonAssetHandle Handle) noexcept {
-    if (!IsInitialized() || !Handle.IsValid()) {
-        return {};
-    }
-    return {Impl->LeaseToken, Handle};
-}
-
-AnimationLease AssetManager::AdoptLease(AnimationAssetHandle Handle) noexcept {
-    if (!IsInitialized() || !Handle.IsValid()) {
-        return {};
-    }
-    return {Impl->LeaseToken, Handle};
-}
 
 }  // namespace plana::asset

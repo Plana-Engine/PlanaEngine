@@ -31,9 +31,24 @@ namespace {
 }  // namespace
 
 Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
-    u64 State = Seed ^ (Counter * 0xD6E8FEB86659FD93ULL);
-    u64 WordHigh = SplitMix64(State);
-    u64 WordLow = SplitMix64(State);
+    // Four Feistel rounds over the (Seed, Counter) halves: a bijection on 128 bits, so two different pairs (two
+    // worlds, two clients, two streaming cells) never give the same Uuid except through the 6 stamped version bits.
+    constexpr std::array<u64, 4> RoundKeys{
+        0x9E3779B97F4A7C15ULL,
+        0xD6E8FEB86659FD93ULL,
+        0xA0761D6478BD642FULL,
+        0xE7037ED1A0B428DBULL,
+    };
+    u64 Left = Seed;
+    u64 Right = Counter;
+    for (const u64 RoundKey : RoundKeys) {
+        u64 State = Right ^ RoundKey;
+        const u64 Next = Left ^ SplitMix64(State);
+        Left = Right;
+        Right = Next;
+    }
+    u64 WordHigh = Left;
+    u64 WordLow = Right;
 
     // Stamp RFC-4122 version 4 & variant 1 bits for standard UUID tool compatibility.
     WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;

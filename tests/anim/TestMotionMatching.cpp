@@ -691,6 +691,10 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     const nlohmann::json Matching = Inspect.value("motion_matching", nlohmann::json::object());
     CHECK(Matching.value("trajectory", nlohmann::json::object())["positions_m"].size() == 3u);
     CHECK(Matching.value("last_query", nlohmann::json::object())["directions"].size() == 3u);
+    // anim.pose handed the adjustments its contract, without them reading which source played.
+    CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
+    CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount);
+    CHECK(Inspect.value("pose_output", nlohmann::json::object()).contains("captured_turn_lean"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = Animation.FindModelSpaceMatrices(Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());

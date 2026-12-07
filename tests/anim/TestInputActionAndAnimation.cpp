@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Assert.h"
@@ -270,13 +272,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshAssetHandle MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
-    const asset::SkeletonAssetHandle MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
-    const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-    const asset::AnimationAssetHandle IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
-    const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
-    const asset::AnimationAssetHandle RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
-    const asset::AnimationAssetHandle DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
+    const asset::MeshLease MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
+    const asset::SkeletonLease MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
+    const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+    const asset::AnimationLease IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
+    const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+    const asset::AnimationLease RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
+    const asset::AnimationLease DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(MeshSkeletonH.IsValid());
@@ -397,8 +399,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs +Z pole).
     {
-        const asset::SkeletonAssetHandle SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-        const asset::AnimationAssetHandle WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+        const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
+        const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
         REQUIRE(SkeletonH.IsValid());
         REQUIRE(WalkH.IsValid());
 
@@ -474,8 +476,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
             CHECK(std::isfinite(Joint.Rotation.w));
         }
 
-        Assets.ReleaseSkeleton(SkeletonH);
-        Assets.ReleaseAnimation(WalkH);
         (void)Assets.CollectUnreferenced();
     }
 
@@ -669,4 +669,50 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         CHECK_FALSE(Animation.FindModelSpaceMatrices(Statue).empty());
     }
+}
+
+TEST_CASE("Auto blink closes and opens the eyes over its duration, once per interval", "[anim][expression]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    world::World World;
+    anim::AnimationSystem Animation;
+    anim::AnimationSystem::RegisterComponents(World);
+    Animation.BindWorldLifecycle(World);
+    const world::EntityId Face = World.Spawn("BlinkingFace");
+    World.AddOrReplace<world::TransformComponent>(Face);
+    World.AddOrReplace<anim::SkeletalMeshComponent>(Face).SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    auto& Expression = World.AddOrReplace<anim::ExpressionComponent>(Face);
+    Expression.AutoBlinkEnabled = true;
+    Expression.BlinkIntervalSec = 1.0f;
+    Expression.BlinkDurationSec = 0.2f;
+
+    const auto BlinkWeight = [&] {
+        f32 Weight = 0.0f;
+        for (const anim::ActiveMorphWeightEntry& Entry : Animation.FindActiveMorphWeights(Face)) {
+            Weight = std::max(Weight, Entry.Weight);
+        }
+        return Weight;
+    };
+    // A quarter into the blink the eyes are sin(pi / 4) closed.
+    Animation.Step(World, Assets, Jobs, 0.05f, true);
+    const auto BlinkTimerSec = [&] {
+        const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Face);
+        REQUIRE(Run != nullptr);
+        return Run->BlinkTimerSec;
+    };
+    CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-5));
+    CHECK(BlinkWeight() == Catch::Approx(0.70710678f).margin(0.01));
+    // After the blink the eyes stay open until the next interval.
+    Animation.Step(World, Assets, Jobs, 0.25f, true);
+    CHECK(BlinkTimerSec() == Catch::Approx(0.30f).margin(1e-5));
+    CHECK(BlinkWeight() == Catch::Approx(0.0f).margin(1e-3));
+    // The timer wraps at the interval.
+    Animation.Step(World, Assets, Jobs, 0.75f, true);
+    CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-4));
 }

@@ -432,7 +432,8 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Row[Z] * Database.Scale[Z] + Database.Offset[Z]
         );
         // With root follow the pose keeps its own stride (the shown root travels with it): no stride warping.
-        Item.ClipSpeedMps = Item.HasRootOffset ? 0.0f : FeatureSpeedMps / Playing.Variant.StrideScale();
+        Item.Carried->PoseOutput.ClipSpeedMps =
+            Item.HasRootOffset ? 0.0f : FeatureSpeedMps / Playing.Variant.StrideScale();
     }
 }
 
@@ -812,9 +813,9 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
         if (Turn.OwnsTransition) {
             // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
             constexpr f32 ReturnSec = 0.25f;
-            Item.ClipSpeedMps = std::lerp(
+            Item.Carried->PoseOutput.ClipSpeedMps = std::lerp(
                 Item.Carried->LocomotionSpeedMps,
-                Item.ClipSpeedMps,
+                Item.Carried->PoseOutput.ClipSpeedMps,
                 glm::smoothstep(0.0f, ReturnSec, Turn.ElapsedSec)
             );
         }
@@ -833,8 +834,8 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
     const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
-    Item.TurnAroundContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
-    Item.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
+    Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
+    Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
 }
 
 }  // namespace
@@ -880,9 +881,9 @@ void SampleAnimationGraphPose(
         for (usize SIndex = 0; SIndex < std::min(Scratch.BlendWeights.size(), Item.GraphSamples2D.size()); ++SIndex) {
             BlendedClipVelocity += Scratch.BlendWeights[SIndex] * Item.GraphSamples2D[SIndex].VelocityLocal;
         }
-        Item.ClipSpeedMps = glm::length(BlendedClipVelocity);
-        if (Item.ClipSpeedMps > 0.1f) {
-            Item.ClipDirection = BlendedClipVelocity / Item.ClipSpeedMps;
+        Item.Carried->PoseOutput.ClipSpeedMps = glm::length(BlendedClipVelocity);
+        if (Item.Carried->PoseOutput.ClipSpeedMps > 0.1f) {
+            Item.Carried->PoseOutput.ClipDirection = BlendedClipVelocity / Item.Carried->PoseOutput.ClipSpeedMps;
         }
 
         // Phase-synchronized cycle duration across active 2D blend space clips.

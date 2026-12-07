@@ -174,8 +174,8 @@ struct ColliderMeshGeometry {
     if (Sim.Assets == nullptr) {
         return false;
     }
-    const asset::MeshAssetHandle Handle = Sim.Assets->LoadMeshSync(MeshAssetPath);
-    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Handle);
+    const asset::MeshLease Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
+    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Lease);
     bool Loaded = false;
     if (MeshData != nullptr && !MeshData->Vertices.empty()) {
         Loaded = true;
@@ -184,9 +184,6 @@ struct ColliderMeshGeometry {
             OutGeometry.Positions.emplace_back(Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]);
         }
         OutGeometry.Indices = MeshData->Indices;
-    }
-    if (Handle.IsValid()) {
-        Sim.Assets->ReleaseMesh(Handle);
     }
     return Loaded;
 }

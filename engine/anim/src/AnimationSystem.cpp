@@ -167,9 +167,7 @@ struct AnimationSystem::ImplState {
         if (Slot.Path != LogicalPath || !Slot.Lease.IsValid() ||
             Assets.GetAnimationState(Slot.Lease) == asset::AssetLoadState::Unloaded) {
             Slot.Path = std::string(LogicalPath);
-            Slot.Lease = Assets.AdoptLease(
-                WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.RequestAnimationAsync(LogicalPath)
-            );
+            Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
             Slot.CachedSourceAvatarPath.clear();
             Slot.CachedSourceAvatar.reset();
             Slot.CachedRigPair.reset();
@@ -212,10 +210,8 @@ struct AnimationSystem::ImplState {
         if (Slot.SourceSkeletonPath != SourceAvatar->SkeletonLogicalPath || !Slot.SourceSkeletonLease.IsValid() ||
             Assets.GetSkeletonState(Slot.SourceSkeletonLease) == asset::AssetLoadState::Unloaded) {
             Slot.SourceSkeletonPath = SourceAvatar->SkeletonLogicalPath;
-            Slot.SourceSkeletonLease = Assets.AdoptLease(
-                WaitIfLoading ? Assets.LoadSkeletonSync(SourceAvatar->SkeletonLogicalPath)
-                              : Assets.RequestSkeletonAsync(SourceAvatar->SkeletonLogicalPath)
-            );
+            Slot.SourceSkeletonLease = WaitIfLoading ? Assets.LoadSkeletonSync(SourceAvatar->SkeletonLogicalPath)
+                                                     : Assets.LoadSkeletonAsync(SourceAvatar->SkeletonLogicalPath);
             Slot.CachedRigPair.reset();
         } else if (
             WaitIfLoading && Assets.GetSkeletonState(Slot.SourceSkeletonLease) == asset::AssetLoadState::Loading
@@ -922,10 +918,8 @@ void AnimationSystem::PrepareStage(
         if (State.CachedSkeletonPath != SkeletonMesh.SkeletonAssetPath || !State.SkeletonLease.IsValid() ||
             Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Unloaded) {
             State.CachedSkeletonPath = SkeletonMesh.SkeletonAssetPath;
-            State.SkeletonLease = Assets.AdoptLease(
-                WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath)
-                              : Assets.RequestSkeletonAsync(SkeletonMesh.SkeletonAssetPath)
-            );
+            State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath)
+                                                : Assets.LoadSkeletonAsync(SkeletonMesh.SkeletonAssetPath);
             State.Joints.Resolved = false;
             State.Avatar.reset();
         } else if (WaitForAssets && Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Loading) {
@@ -1146,10 +1140,8 @@ void AnimationSystem::ApplyRagdollWorldPoses(
     AnimatorRuntimeComponent& Run = *TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
-        State.SkeletonLease = Assets.AdoptLease(
-            WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
-                          : Assets.RequestSkeletonAsync(SkeletonMesh->SkeletonAssetPath)
-        );
+        State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
+                                            : Assets.LoadSkeletonAsync(SkeletonMesh->SkeletonAssetPath);
     }
     if (!State.SkeletonLease.IsValid()) {
         return;
@@ -1368,6 +1360,29 @@ nlohmann::json AnimationSystem::Inspect() const {
 
 namespace {
 
+// What anim.pose handed the locomotion adjustments this tick and the adjustments' own state.
+void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, nlohmann::json& Out) {
+    Out["locomotion"] = {
+        {"left_foot_locked", Run.Locomotion.LeftFoot.Locked},
+        {"right_foot_locked", Run.Locomotion.RightFoot.Locked},
+        {"lean_rad", {Run.Locomotion.LeanRad.x, Run.Locomotion.LeanRad.y}},
+        {"stride_ratio", Run.Locomotion.StrideRatio},
+        {"velocity_mps",
+         {Run.Locomotion.PreviousVelocityMps.x,
+          Run.Locomotion.PreviousVelocityMps.y,
+          Run.Locomotion.PreviousVelocityMps.z}},
+    };
+    const LocomotionPoseOutput& PoseOutput = Run.PoseOutput;
+    Out["pose_output"] = {
+        {"clip_speed_mps", PoseOutput.ClipSpeedMps},
+        {"clip_direction", {PoseOutput.ClipDirection.x, PoseOutput.ClipDirection.y}},
+        {"uses_clip_contacts", PoseOutput.UsesClipContacts},
+        {"clip_contacts", {PoseOutput.ClipContacts[0], PoseOutput.ClipContacts[1]}},
+        {"pose_jump_count", PoseOutput.PoseJumpCount},
+        {"captured_turn_lean", PoseOutput.CapturedTurnLean},
+    };
+}
+
 // Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
 // Predicted points [x, z] and facing directions of a trajectory (character frame), past points when it has them.
 nlohmann::json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
@@ -1461,16 +1476,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
         Out["inertialization_active"] = Run->Inertialization.Active;
-        Out["locomotion"] = {
-            {"left_foot_locked", Run->Locomotion.LeftFoot.Locked},
-            {"right_foot_locked", Run->Locomotion.RightFoot.Locked},
-            {"lean_rad", {Run->Locomotion.LeanRad.x, Run->Locomotion.LeanRad.y}},
-            {"stride_ratio", Run->Locomotion.StrideRatio},
-            {"velocity_mps",
-             {Run->Locomotion.PreviousVelocityMps.x,
-              Run->Locomotion.PreviousVelocityMps.y,
-              Run->Locomotion.PreviousVelocityMps.z}},
-        };
+        AdjustmentsToJson(*Run, Out);
         const MotionMatchingState& Motion = Run->MotionMatching;
         Out["motion_matching"] = {
             {"database_frames", EffectiveState->MotionDatabaseFrames},

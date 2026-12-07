@@ -29,6 +29,13 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(SeedA1.IsValid());
     REQUIRE(SeedA1 == SeedA1Repeat);
     REQUIRE(SeedA1 != SeedA2);
+    // Seeds and counters that mixed into one 64-bit state before (Seed ^ Counter * K) must still differ: the pair maps
+    // to all 128 bits.
+    constexpr plana::u64 CounterMultiplier = 0xD6E8FEB86659FD93ULL;
+    const plana::u64 CollidingSeed = 0x1234ULL ^ (1ULL * CounterMultiplier) ^ (2ULL * CounterMultiplier);
+    REQUIRE(Uuid::FromSeed(CollidingSeed, 2) != SeedA1);
+    REQUIRE(Uuid::FromSeed(0x1235ULL, 1) != SeedA1);
+    REQUIRE(Uuid::FromSeed(0x1234ULL, 1).High != Uuid::FromSeed(0x1234ULL, 1 + (1ULL << 32u)).High);
 
     const std::string Formatted = SeedA1.ToString();
     REQUIRE(Formatted.size() == 36);

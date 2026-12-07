@@ -1,0 +1,33 @@
+{
+  "required_game_module": "first_person_sample",
+  "scene_name": "projectile_ball",
+  "schema_version": 4,
+  "entities": [
+    {
+      "name": "ProjectileBall",
+      "uuid": "6c1f3e52-8a47-4d0b-9e21-5b7a0c4d9f13",
+      "components": {
+        "Projectile": {},
+        "Collider": {
+          "radius": 0.5,
+          "shape": "Sphere"
+        },
+        "RigidBody": {
+          "continuous_collision_detection": true,
+          "layer": "DynamicProp",
+          "linear_damping": 0.02,
+          "motion_kind": "Dynamic"
+        },
+        "StaticMesh": {
+          "mesh_asset_path": "engine://primitives/sphere",
+          "tint_color": [0.95, 0.78, 0.2, 1.0]
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

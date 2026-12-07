@@ -195,6 +195,25 @@ struct LocomotionAdjustmentState {
     f32 PinnedHipsDropVelocityMps = 0.0f;
 };
 
+// What anim.pose tells the adjustments about the pose it sampled this tick (AnimatorRuntimeComponent::PoseOutput):
+// the adjustments read this, never which pose source (blend space, motion matching, turn-around) played.
+struct LocomotionPoseOutput {
+    // Planar speed the sampled clip's steps travel at (0 = the clip's own steps: no stride warping), and where they go,
+    // character-local [x left, z forward] (0 = along the character's travel).
+    f32 ClipSpeedMps = 0.0f;
+    core::Vec2 ClipDirection{0.0f, 0.0f};
+    // The clip itself says which feet [left, right] stand (its own travel differs from the character's, as in a
+    // turn-around).
+    bool UsesClipContacts = false;
+    std::array<bool, 2> ClipContacts{false, false};
+    // How many times the source has jumped to another frame so far (motion matching): a foot that landed before a jump
+    // keeps a minimum stance.
+    u32 PoseJumpCount = 0;
+    // The clips are captured turns whose whole body already leans into them (motion matching): lean bends the spine
+    // only.
+    bool CapturedTurnLean = false;
+};
+
 // Joint indices the adjustments touch (-1 = missing; the feature then skips that part).
 struct LocomotionJointIndices {
     i32 Hips = -1;
