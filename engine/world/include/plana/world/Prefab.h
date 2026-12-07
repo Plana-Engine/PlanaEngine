@@ -15,6 +15,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -132,11 +133,15 @@ struct PrefabComponent {
 // Input of one Commands::SpawnPrefab: the instance's own root placement and the root component values only this
 // spawn knows (a ball's velocity, its launcher). Values are copied when set, so nothing dangles until the sync point.
 struct PrefabSpawnOptions {
+    // With a parent, Position/Rotation/Scale are relative to it (the root's Transform is local, like any child's).
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
     // The root's name; empty keeps the name written in the prefab.
     std::string Name;
+    // The entity the root is attached to (its ChildOf); empty = a root of the world. It must be alive at the sync
+    // point and the prefab root must hold no root-only component (physics body...), or nothing is spawned.
+    EntityRef Parent{};
 
     // Sets one field of the root's ComponentType after the prefab's values are in (adds the component with defaults
     // when the prefab has none). Engine-owned components (OwnedComponent) do not compile here: send a request.

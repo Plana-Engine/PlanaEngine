@@ -442,6 +442,11 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, Spawn.RootUuid, OutError)) {
         return false;
     }
+    const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
+    if (ParentUuid.IsValid() && !Target.ValidateParent(EntityId{}, ParentUuid, OutError)) {
+        OutError = std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), OutError);
+        return false;
+    }
     const nlohmann::json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
@@ -489,6 +494,18 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
         Setter(Target, Root);
+    }
+    if (ParentUuid.IsValid()) {
+        if (const std::string RootOnly = Target.FindRootOnlyComponent(Root); !RootOnly.empty()) {
+            OutError = std::format(
+                "prefab '{}': its root holds {}, which only a root of the world may have, so it cannot get a parent",
+                Template->Path.GetPath(),
+                RootOnly
+            );
+            RollBack();
+            return false;
+        }
+        Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
     }
     return true;
 }
