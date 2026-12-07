@@ -29,10 +29,11 @@ permissions:
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
-# A merge queue entry has its own temporary branch (gh-readonly-queue/main/pr-...), so github.ref gives each entry its
-# own group; the queue itself cancels the runs of entries it removes.
+# A merge queue run gets a group of its own (its run id): a pull request queued again on the same main commit gets the
+# same temporary branch name (gh-readonly-queue/main/pr-<n>-<sha>), and sharing a group made its new run wait until the
+# removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Queue-only jobs: Windows (all presets) and Linux headless-sanitize-* take the longest and rarely fail where the
@@ -162,6 +163,9 @@ jobs:
     # A pull request run only reports the check (see Queue-only jobs at the top), so it takes a Linux runner, which
     # starts sooner than a Windows one.
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'windows-latest' }}
+    # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
+    # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace
@@ -299,9 +303,10 @@ jobs:
   mutation:
     name: Mutation (changed lines)
     needs: changes
-    # Pull requests and main pushes only: merge queue entries skip it (a skipped job reports success), because the
-    # pull request run already mutated the same changed lines.
-    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
+    # Pull requests, main pushes and manual runs only: merge queue entries skip it (a skipped job reports success),
+    # because the pull request run already mutated the same changed lines. A manual run on a branch mutates the lines
+    # of its last commit (HEAD^1 is then that commit's parent).
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.code != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -398,6 +403,8 @@ jobs:
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # See the Windows job.
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: write # main pushes delete the build cache entries they replace
@@ -604,6 +611,21 @@ jobs:
           path: scratch/test-images/
           if-no-files-found: ignore
           retention-days: 7
+
+      # A golden test whose PNG is missing saves its frame as missing_golden_<name>.png (tests/support/TestGpu.h
+      # CaptureGoldenIfMissing). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
+      # cannot download artifacts can commit the Lavapipe frame as the new golden.
+      - name: Print missing goldens
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' }}
+        run: |
+          shopt -s nullglob
+          for frame in scratch/test-images/missing_golden_*.png; do
+            name=$(basename "$frame")
+            name=${name#missing_golden_}
+            echo "::group::base64 $name"
+            base64 -w 60000 "$frame" | sed "s/^/GOLDEN64 $name /"
+            echo "::endgroup::"
+          done
 
       # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
       # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines

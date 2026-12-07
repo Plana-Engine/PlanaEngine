@@ -201,7 +201,7 @@ void Runtime::StepTimelines() {
             // takes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
             World.SendRequest(
                 anim::AnimationExternalDriveRequest{
-                    .Entity = Performer,
+                    .Target = Timeline.Performer,
                     .ClipPath = Timeline.ClipPath,
                     .TimeSec = Time,
                 }

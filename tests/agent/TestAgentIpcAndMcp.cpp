@@ -30,6 +30,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
@@ -1744,6 +1745,49 @@ TEST_CASE("log.set_level changes one category's lowest kept level", "[agent][log
                 .InvokeMethod("log.set_level", {{"category", "Physic"}, {"level", "info"}}, Result, ErrorCode, Error)
         );
         plana::core::Logger::SetMinLevel(plana::core::LogCategory::Physics, PreviousPhysics);
+    }
+}
+
+TEST_CASE("world.send_request sends a reflected request by type name", "[agent][world]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    {
+        AgentSceneFixture Fixture("plana_agent_send_request");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const plana::world::EntityId Mover = LiveWorld.FindEntityByName("Mover");
+        const std::string MoverUuid = LiveWorld.GetUuid(Mover).ToString();
+        nlohmann::json Result;
+        plana::i32 ErrorCode = 0;
+        std::string Error;
+
+        REQUIRE(Dispatcher.InvokeMethod(
+            "world_send_request",
+            {{"type", "ParticleBurstRequest"}, {"fields", {{"effect", MoverUuid}}}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(Result["sent"] == true);
+        const std::vector<plana::world::ParticleBurstRequest> Sent =
+            LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>();
+        REQUIRE(Sent.size() == 1);
+        CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
+
+        // An unknown type names the registered ones; an unknown field is refused and nothing is queued.
+        CHECK_FALSE(Dispatcher.InvokeMethod("world.send_request", {{"type", "Jump"}}, Result, ErrorCode, Error));
+        CHECK(Error.find("AnimationActionRequest") != std::string::npos);
+        CHECK_FALSE(Dispatcher.InvokeMethod(
+            "world.send_request",
+            {{"type", "ParticleBurstRequest"}, {"fields", {{"entity", MoverUuid}}}},
+            Result,
+            ErrorCode,
+            Error
+        ));
+        CHECK(LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>().empty());
+
+        REQUIRE(Dispatcher.InvokeMethod("world.query", {{"include_schemas", true}}, Result, ErrorCode, Error));
+        CHECK(Result["request_schemas"].contains("AnimationActionRequest"));
     }
 }
 

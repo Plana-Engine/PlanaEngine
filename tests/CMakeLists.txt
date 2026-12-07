@@ -82,6 +82,7 @@ add_executable(plana_tests
     cooker/TestVmdCooker.cpp
     devtools/TestDevToolsOverlay.cpp
     games/TestGameProjects.cpp
+    games/TestSampleGoldens.cpp
     games/third_person_sample/TestMotionQuality.cpp
     games/third_person_sample/TestMotionReviewMovies.cpp
     games/third_person_sample/TestThirdPersonSample.cpp

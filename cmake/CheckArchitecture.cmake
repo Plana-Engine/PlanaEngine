@@ -146,7 +146,7 @@ endif()
 
 # Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
 # global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from gameplay::MakeTickRandom; time from GameStepInfo. Game code logs
+# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameStepInfo. Game code logs
 # only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
@@ -178,7 +178,7 @@ if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
         "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
-        "3.5; use GameStepInfo for time, gameplay::MakeTickRandom for random numbers, components/Tuning for state, "
+        "3.5; use GameStepInfo for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
         "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
@@ -638,8 +638,8 @@ endif()
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
 # with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
-# state, Info = read-only query result). Synonyms of these suffixes are not used, and only components and tuning
-# Params are reflected.
+# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest). Synonyms of these
+# suffixes are not used, and only components, tuning Params and requests are reflected.
 set(TYPE_SUFFIX_ERRORS "")
 set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
@@ -660,10 +660,10 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
         # `Self` is the alias the profiled look tuning types (ToonLookParams, ...) use for themselves.
-        if(NOT REFLECTED_TYPE MATCHES "(Component|Params)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
-                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component and tuning *Params types are reflected")
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params and *Request types are reflected")
         endif()
     endforeach()
 endforeach()

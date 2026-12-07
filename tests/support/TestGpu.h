@@ -31,7 +31,9 @@ namespace plana::test {
 // For a golden test, call after capturing the frame. Returns false when GoldenPath exists: compare against it (the
 // frame is also saved with SaveTestImage as golden_<stem>).
 // When the golden is missing and `PLANA_CAPTURE_GOLDENS` is set, saves Captured as the new golden and returns true
-// (nothing to compare). When the golden is missing otherwise, fails the test: a missing golden never passes.
+// (nothing to compare). When the golden is missing otherwise, saves Captured with SaveTestImage as
+// missing_golden_<stem> (CI: test-images artifact and GOLDEN64 log lines) and fails the test: a missing golden never
+// passes.
 [[nodiscard]] bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured);
 
 // Mean absolute difference per color channel (alpha ignored) of two captures, in 0..1. Fails the test when the

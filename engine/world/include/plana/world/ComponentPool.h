@@ -29,6 +29,15 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
         { ComponentType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// Contract on every World request type (World::SendRequest): a movable value struct that exposes
+// `static const core::TypeDescriptor& DescribeType()`, so agents and DevTools can send it by name.
+template <typename RequestType>
+concept ReflectableRequest =
+    std::is_class_v<RequestType> && !std::is_const_v<RequestType> && !std::is_volatile_v<RequestType> &&
+    std::default_initializable<RequestType> && std::movable<RequestType> && requires {
+        { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+    };
+
 class IComponentPool {
 public:
     virtual ~IComponentPool() = default;

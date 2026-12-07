@@ -566,4 +566,53 @@ void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeCompo
     }
 }
 
+const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationActionRequest>(
+            "AnimationActionRequest",
+            "Plays a graph state once on Target (a roll, a hit reaction), then follows its on_finish"
+        )
+            .Field("Target", &AnimationActionRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
+            .Field("StateName", &AnimationActionRequest::StateName, core::FieldFlags::Default, "Graph state name")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationUpperBodyActionRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationUpperBodyActionRequest>(
+            "AnimationUpperBodyActionRequest",
+            "Plays an upper-body layer once on Target over its Animator's UpperBodyAction"
+        )
+            .Field(
+                "Target",
+                &AnimationUpperBodyActionRequest::Target,
+                core::FieldFlags::Default,
+                "Entity with an Animator"
+            )
+            .Field(
+                "ActionName",
+                &AnimationUpperBodyActionRequest::ActionName,
+                core::FieldFlags::Default,
+                "Graph upper-body layer name or clip path"
+            )
+            .Field("Weight", &AnimationUpperBodyActionRequest::Weight, core::FieldFlags::Default, "Layer weight")
+            .Range(0.0, 1.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationExternalDriveRequest>(
+            "AnimationExternalDriveRequest",
+            "Plays ClipPath at TimeSec on Target for this tick instead of its Animator (an external clock)"
+        )
+            .Field("Target", &AnimationExternalDriveRequest::Target, core::FieldFlags::Default, "Driven entity")
+            .Field("ClipPath", &AnimationExternalDriveRequest::ClipPath, core::FieldFlags::Default, "Clip asset path")
+            .Field("TimeSec", &AnimationExternalDriveRequest::TimeSec, core::FieldFlags::Default, "Clip time")
+            .Build();
+    return Description;
+}
+
 }  // namespace plana::anim
