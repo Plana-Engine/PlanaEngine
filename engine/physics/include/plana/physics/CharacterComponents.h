@@ -90,6 +90,11 @@ using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
 // The ground rules a character with this tuning moves by (on full-grip ground).
 [[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning);
 
+// Defined in engine/physics/src only: World gives a writable physics *RuntimeComponent to the caller passing one.
+struct PhysicsWriteKey;
+
+// What a game, AI or input system asks of a character (AGENTS.md rule `write-owner`: the physics module reads it,
+// others write it). A jump is a CharacterJumpRequest; the movement physics produces is CharacterRuntimeComponent.
 struct CharacterControllerComponent {
     bool Enabled = true;
     bool PlayerControlled = true;
@@ -101,25 +106,30 @@ struct CharacterControllerComponent {
     core::Radians ReferenceYawRad{0.0f};
     bool SprintHeld = false;
     bool CrouchHeld = false;
-    // A jump is a CharacterJumpRequest.
     bool JumpHeld = false;
 
     // When true, CharacterVirtual collision/stepping is suspended so external gameplay logic
-    // (mounting, cutscenes, ladders, etc.) owns entity Transform and Velocity directly.
+    // (mounting, cutscenes, ladders, etc.) owns the entity Transform directly.
     bool ExternalControlActive = false;
 
-    f32 RecoveryDurationSec = 0.85f;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
-    // Live simulation telemetry
+// The movement physics produced for a CharacterControllerComponent this tick, and the state the next tick reads back
+// (runtime only, never saved), so the Jolt CharacterVirtual can be rebuilt from the world at any time without losing a
+// buffered jump or a crouch. Physics adds it to every character; others read it.
+struct CharacterRuntimeComponent {
+    using WriteKey = PhysicsWriteKey;
+
     CharacterMovementState State = CharacterMovementState::Grounded;
     core::Vec3 Velocity{0.0f, 0.0f, 0.0f};
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
     f32 StateTimerSec = 0.0f;
+    // How long the current get-up from a ragdoll takes (set when the ragdoll recovers).
+    f32 RecoveryDurationSec = 0.85f;
 
-    // Carried simulation state (runtime only, never saved): the next fixed tick reads these back, so the Jolt
-    // CharacterVirtual can be rebuilt from the world at any time without losing a buffered jump or a crouch.
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
     bool UsingCrouchShape = false;

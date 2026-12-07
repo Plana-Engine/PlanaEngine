@@ -55,7 +55,9 @@ TEST_CASE("Engine without a game module never puts a character into a car", "[ga
     const auto* Character = WorldRef.TryGet<physics::CharacterControllerComponent>(Player);
     REQUIRE(Character != nullptr);
     CHECK_FALSE(Character->ExternalControlActive);
-    CHECK(Character->State == physics::CharacterMovementState::Grounded);
+    const auto* CharacterRun = WorldRef.TryGet<physics::CharacterRuntimeComponent>(Player);
+    REQUIRE(CharacterRun != nullptr);
+    CHECK(CharacterRun->State == physics::CharacterMovementState::Grounded);
     CHECK(Engine.GetInputActions().GetActiveContext() == "Default");
 
     Engine.Shutdown();

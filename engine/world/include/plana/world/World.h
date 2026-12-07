@@ -430,6 +430,19 @@ public:
     void EachDeterministic(FunctionType&& Function) {
         EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
     }
+    // Writable form for the owner of the OwnedComponents among the types (they all take KeyType).
+    template <
+        ReflectableComponent FirstType,
+        ReflectableComponent... RestTypes,
+        typename KeyType,
+        typename FunctionType>
+        requires(
+            (OwnedComponent<FirstType> || (OwnedComponent<RestTypes> || ...)) && WritableWithKey<FirstType, KeyType> &&
+            (WritableWithKey<RestTypes, KeyType> && ...)
+        )
+    void EachDeterministic(const KeyType& /*Key*/, FunctionType&& Function) {
+        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
+    }
 
     // Read-only form for readers holding a const World& (render extraction): components arrive as const references.
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>

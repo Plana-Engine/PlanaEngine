@@ -126,8 +126,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
-        .Reads = {"Transform"},
-        .Writes = {"Ragdoll"},
+        .Reads = {"Transform", "CharacterController"},
+        .Writes = {"Ragdoll", "RagdollRuntime", "CharacterRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
         },
@@ -149,6 +149,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PrePhysics,
         .After = {"world.kinematic_motion"},
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Vehicle", "Ragdoll"},
+        .Writes = {"CharacterRuntime", "RagdollRuntime", "VehicleRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
         },
@@ -158,7 +159,8 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
-        .Reads = {"CharacterController", "Vehicle"},
+        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
+        .Writes = {"CharacterRuntime", "RagdollRuntime", "VehicleRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
             if (Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
                 Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
@@ -170,7 +172,9 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
-        .Writes = {"Transform", "RigidBody", "CharacterController", "Vehicle", "VehicleWheelVisual"},
+        .Reads = {"CharacterController", "Vehicle", "Ragdoll"},
+        .Writes =
+            {"Transform", "RigidBody", "CharacterRuntime", "RagdollRuntime", "VehicleRuntime", "VehicleWheelVisual"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncToWorld(Self->ActiveWorld);
         },
@@ -190,7 +194,14 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.humanoid_post_physics",
         .Stage = world::SystemStage::PostPhysics,
-        .Reads = {"CharacterController", "Ragdoll", "SkeletalMesh", "GlobalTransform", "Animator"},
+        .Reads =
+            {"CharacterController",
+             "CharacterRuntime",
+             "Ragdoll",
+             "RagdollRuntime",
+             "SkeletalMesh",
+             "GlobalTransform",
+             "Animator"},
         .Writes = {"Transform", "AnimationRuntime", "FootPlacement", "CrouchPose"},
         .Run = [this](world::SystemContext& /*Context*/) {
             SyncPostPhysicsHumanoidState(
@@ -208,7 +219,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
         .After = {"runtime.humanoid_post_physics"},
-        .Reads = {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "RigidBody"},
+        .Reads =
+            {"ThirdPersonCamera", "FirstPersonCamera", "Name", "CharacterController", "CharacterRuntime", "RigidBody"},
         .Writes = {"Transform", "Camera", "GlobalTransform"},
         .Run = [this](world::SystemContext& /*Context*/) {
             (void)Self->CameraRig.Step(
@@ -334,7 +346,7 @@ bool Runtime::RegisterEngineSystems() {
              "PointLight",
              "SpotLight",
              "ReflectionProbe",
-             "Ragdoll",
+             "RagdollRuntime",
              "AnimationRuntime",
              "FootPlacement"},
         .Writes = {"GlobalTransform"},

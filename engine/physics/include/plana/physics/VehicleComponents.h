@@ -128,18 +128,29 @@ struct VehicleWheelTelemetry {
     f32 LateralSlipDeg = 0.0f;
 };
 
+struct PhysicsWriteKey;
+
+// What a driver (game module, AI or test) asks of a vehicle (AGENTS.md rule `write-owner`: others write it, physics
+// reads it); what the simulation produced is VehicleRuntimeComponent.
 struct VehicleComponent {
     bool Enabled = true;
     std::string TuningProfile = "sports_coupe";
 
-    // Low-level wheeled physics command inputs (written by game modules, AI, or tests)
     f32 ThrottleInput = 0.0f;
     f32 BrakeInput = 0.0f;
     f32 SteerInput = 0.0f;
     bool HandbrakeInput = false;
-    bool ParkingBrakeEngaged = true;
 
-    // Live simulation telemetry (populated deterministically in SyncToWorld)
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The simulation state of a VehicleComponent entity, filled deterministically every tick (runtime only, never saved).
+// Physics adds it; others read it.
+struct VehicleRuntimeComponent {
+    using WriteKey = PhysicsWriteKey;
+
+    // Held until the driver first throttles or brakes, so a spawned vehicle stays put.
+    bool ParkingBrakeEngaged = true;
     f32 ForwardSpeedMps = 0.0f;
     f32 SpeedKmh = 0.0f;
     f32 EngineRpm = 1000.0f;

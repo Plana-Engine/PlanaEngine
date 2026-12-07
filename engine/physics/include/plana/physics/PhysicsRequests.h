@@ -53,6 +53,15 @@ struct RagdollRecoverRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Sets or releases Target's parking brake (a vehicle starts parked, and throttle or brake input releases it). Taken by
+// physics.step.
+struct VehicleParkingBrakeRequest {
+    world::EntityRef Target{};
+    bool Engaged = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // An impulse on Target's dynamic body (or active ragdoll), applied before the physics step. Taken by physics.step.
 struct BodyImpulseRequest {
     world::EntityRef Target{};

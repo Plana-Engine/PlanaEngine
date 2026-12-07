@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "PhysicsWorldInternal.h"
+#include "PhysicsWriteKey.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -583,14 +584,18 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RigidBodyComponent>();
     TargetWorld.RegisterComponent<ColliderComponent>();
     TargetWorld.RegisterComponent<VehicleComponent>();
+    TargetWorld.RegisterComponent<VehicleRuntimeComponent>();
     TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
+    TargetWorld.RegisterComponent<CharacterRuntimeComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
+    TargetWorld.RegisterComponent<RagdollRuntimeComponent>();
     TargetWorld.RegisterRequest<CharacterJumpRequest>();
     TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
     TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
     TargetWorld.RegisterRequest<RagdollActivateRequest>();
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
+    TargetWorld.RegisterRequest<VehicleParkingBrakeRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
 }
 
@@ -768,9 +773,45 @@ const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
     return Impl->RagdollTuning;
 }
 
+namespace {
+
+// Every character, ragdoll and vehicle carries what physics produces for it in a *RuntimeComponent that only physics
+// writes (AGENTS.md rule `write-owner`): add the missing ones and drop the ones whose input component is gone.
+template <world::ReflectableComponent InputType, world::ReflectableComponent RuntimeType>
+void MatchRuntimeComponentsOf(world::World& TargetWorld) {
+    const world::World& ReadWorld = TargetWorld;
+    std::vector<world::EntityId> Missing;
+    ReadWorld.EachDeterministic<InputType>([&](world::EntityId Entity, const InputType&) {
+        if (!ReadWorld.Has<RuntimeType>(Entity)) {
+            Missing.push_back(Entity);
+        }
+    });
+    std::vector<world::EntityId> Stale;
+    ReadWorld.EachDeterministic<RuntimeType>([&](world::EntityId Entity, const RuntimeType&) {
+        if (!ReadWorld.Has<InputType>(Entity)) {
+            Stale.push_back(Entity);
+        }
+    });
+    for (const world::EntityId Entity : Missing) {
+        (void)TargetWorld.AddOrReplace<RuntimeType>(PhysicsWrite, Entity);
+    }
+    for (const world::EntityId Entity : Stale) {
+        (void)TargetWorld.Remove<RuntimeType>(PhysicsWrite, Entity);
+    }
+}
+
+void MatchRuntimeComponents(world::World& TargetWorld) {
+    MatchRuntimeComponentsOf<CharacterControllerComponent, CharacterRuntimeComponent>(TargetWorld);
+    MatchRuntimeComponentsOf<RagdollComponent, RagdollRuntimeComponent>(TargetWorld);
+    MatchRuntimeComponentsOf<VehicleComponent, VehicleRuntimeComponent>(TargetWorld);
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
+    MatchRuntimeComponents(TargetWorld);
     if (!IsInitialized()) {
         return;
     }
@@ -1813,11 +1854,12 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
             {"limbs", std::move(LimbsArray)},
         };
     } else if (const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity)) {
+        const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         Out["ragdoll"] = {
             {"active_physics", false},
             {"profile", Ragdoll->TuningProfile},
-            {"state", core::EnumName(Ragdoll->State)},
-            {"recovery_timer_sec", Ragdoll->RecoveryTimerSec},
+            {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
+            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
         };
     }
 

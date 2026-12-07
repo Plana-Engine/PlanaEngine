@@ -39,7 +39,7 @@ TEST_CASE(
 
     // 1. Settle on foot, then walk up the 0.2 m stairs (x 7, first step at z 3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
-    CHECK(WorldRef.TryGet<physics::CharacterControllerComponent>(Player)->IsGrounded);
+    CHECK(WorldRef.TryGet<physics::CharacterRuntimeComponent>(Player)->IsGrounded);
     WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{7.0, 0.02, 1.8};
     WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;

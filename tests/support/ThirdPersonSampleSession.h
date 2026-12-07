@@ -117,8 +117,8 @@ public:
         return *Transform;
     }
 
-    [[nodiscard]] const physics::CharacterControllerComponent& PlayerCharacter() const {
-        const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
+    [[nodiscard]] const physics::CharacterRuntimeComponent& PlayerCharacter() const {
+        const auto* Character = Engine.GetWorld().TryGet<physics::CharacterRuntimeComponent>(Player);
         REQUIRE(Character != nullptr);
         return *Character;
     }

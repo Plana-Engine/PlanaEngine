@@ -192,7 +192,7 @@ struct BodyFrame {
             {Bone::RightHand, Bone::RightIndexProximal, Bone::RightMiddleProximal, Bone::RightLittleProximal}
         ),
     };
-    const physics::CharacterControllerComponent& Character = Session.PlayerCharacter();
+    const physics::CharacterRuntimeComponent& Character = Session.PlayerCharacter();
     Body.CapsuleVelocityMps = glm::dvec3{Character.Velocity};
     Body.Grounded = Character.IsGrounded;
     return Body;

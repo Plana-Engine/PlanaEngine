@@ -1402,19 +1402,20 @@ struct DevToolsSession::ImplState {
                     PhysicsRef.GetLastStepContacts().size()
                 );
 
-                RuntimePtr->GetWorld().EachDeterministic<physics::CharacterControllerComponent>(
-                    [&](world::EntityId CharacterEntity, const physics::CharacterControllerComponent& Character) {
-                        const std::string_view StateName = core::EnumName(Character.State);
-                        ImGui::Text(
-                            "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
-                            CharacterEntity.Index,
-                            static_cast<i32>(StateName.size()),
-                            StateName.data(),
-                            Character.HorizontalSpeedMps,
-                            Character.IsGrounded ? "Yes" : "No"
-                        );
-                    }
-                );
+                std::as_const(RuntimePtr->GetWorld())
+                    .EachDeterministic<physics::CharacterRuntimeComponent>(
+                        [&](world::EntityId CharacterEntity, const physics::CharacterRuntimeComponent& Character) {
+                            const std::string_view StateName = core::EnumName(Character.State);
+                            ImGui::Text(
+                                "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",
+                                CharacterEntity.Index,
+                                static_cast<i32>(StateName.size()),
+                                StateName.data(),
+                                Character.HorizontalSpeedMps,
+                                Character.IsGrounded ? "Yes" : "No"
+                            );
+                        }
+                    );
 
                 if (ImGui::CollapsingHeader(
                         "GPU Pass Timings (Vulkan 1.3 Timestamps)",

@@ -679,7 +679,7 @@ void AppendSkeletalMeshObjects(
     }
 
     f32 RagdollBoundsOverride = 0.0f;
-    if (const auto* Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollComponent>(PoseOwner);
+    if (const auto* Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(PoseOwner);
         Ragdoll != nullptr && (Ragdoll->IsPhysicsActive() || Ragdoll->IsRecovering())) {
         RagdollBoundsOverride =
             Ragdoll->IsPhysicsActive() ? Ragdoll->CurrentBoundsRadiusM : std::max(1.85f, Ragdoll->CurrentBoundsRadiusM);

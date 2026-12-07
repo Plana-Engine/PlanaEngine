@@ -348,7 +348,6 @@
           "brake_input": 0.0,
           "enabled": true,
           "handbrake_input": false,
-          "parking_brake_engaged": true,
           "steer_input": 0.0,
           "throttle_input": 0.0,
           "tuning_profile": "sports_coupe"

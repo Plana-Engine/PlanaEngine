@@ -124,7 +124,7 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Collider.LocalOffset",
     "Collider.FrictionOverride",
     "Collider.RestitutionOverride",
-    "CharacterController.Velocity",
+    "CharacterRuntime.Velocity",
     "RagdollTuningParams.LinearDamping",
     "RagdollTuningParams.AngularDamping",
     "Animator.PlaybackSpeed",

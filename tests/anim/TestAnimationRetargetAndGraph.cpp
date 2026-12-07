@@ -415,7 +415,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
 
     // 3. Facial Expression & AutoBlink morph weights must remain active while Jolt Ragdoll is active!
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(Hero);
-    auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
+    const auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroExpression != nullptr);
     REQUIRE(HeroRagdoll != nullptr);
     HeroExpression->Happy = 0.85f;
@@ -427,7 +427,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero), .ImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f}}
     );
     REQUIRE(Engine.StepFrames(5) == 5ULL);
-    REQUIRE(HeroRagdoll->IsPhysicsActive());
+    REQUIRE(WorldRef.TryGet<physics::RagdollRuntimeComponent>(Hero)->IsPhysicsActive());
     const auto RagdollMorphs = Engine.GetAnimation().FindActiveMorphWeights(Hero);
     CHECK_FALSE(RagdollMorphs.empty());
     CHECK_FALSE(Engine.GetAnimation().FindPreviousMorphWeights(Hero).empty());
