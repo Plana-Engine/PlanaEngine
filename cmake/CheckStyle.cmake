@@ -282,7 +282,7 @@ set(BANNED_ABBREVIATIONS
 # Third-party API names that contain a banned word; our own names never go here.
 set(EXTERNAL_NAMES
     "CalculateConstraintIndexToBodyIdxPair" "Init" "LengthSq" "TempAllocator" "TempAllocatorImpl"  # Jolt
-    "GetContentRegionAvail" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
+    "GetContentRegionAvail" "GetMousePos" "SetNextWindowPos" "ImDrawCmd" "ImDrawVert"  # Dear ImGui
     "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
     "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
     "SampleCmpLevelZero"  # Slang texture method

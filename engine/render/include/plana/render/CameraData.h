@@ -39,10 +39,10 @@ struct CameraData {
         const core::Vec3 SafeForward = glm::normalize(Forward);
         const core::Vec3 Right = glm::normalize(glm::cross(SafeForward, Up));
         const core::Vec3 ScreenUp = glm::cross(Right, SafeForward);
-        const f32 TanHalfFov = std::tan(FovYRadians * 0.5f);
+        const f32 HalfFovSlope = std::tan(FovYRadians * 0.5f);
         const f32 SafeAspect = (AspectRatio > 0.0001f) ? AspectRatio : 1.0f;
         return glm::normalize(
-            SafeForward + (Right * (NdcX * TanHalfFov * SafeAspect)) + (ScreenUp * (NdcY * TanHalfFov))
+            SafeForward + (Right * (NdcX * HalfFovSlope * SafeAspect)) + (ScreenUp * (NdcY * HalfFovSlope))
         );
     }
 };
