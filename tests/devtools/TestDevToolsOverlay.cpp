@@ -196,7 +196,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Shift+F1"}) {
+    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Shift+Escape"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -242,7 +242,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
 }
 
 TEST_CASE(
-    "plana::devtools viewport focus: game input only after a viewport click, Shift+F1 takes it back",
+    "plana::devtools viewport focus: game input only after a viewport click, Shift+Esc takes it back",
     "[devtools]"
 ) {
     plana::runtime::RuntimeConfig Config{};
