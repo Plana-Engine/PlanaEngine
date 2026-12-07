@@ -182,6 +182,25 @@ if(GAME_CODE_ERRORS)
         "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
+# Game C++ code names prefabs only through the generated plana/games/<game>/Prefabs.h (cmake/PlanaGameProject.cmake),
+# where a misspelled or deleted prefab is a compile error; a path string or a hand-built PrefabPath would only fail when
+# the game runs.
+set(GAME_PREFAB_PATH_REGEX "(\\.prefab\\.json|PrefabPath[ \t]*[({])")
+set(GAME_PREFAB_PATH_ERRORS "")
+foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
+    file(STRINGS "${GAME_PATH}" GAME_PREFAB_LINES REGEX "${GAME_PREFAB_PATH_REGEX}")
+    foreach(BAD_LINE IN LISTS GAME_PREFAB_LINES)
+        list(APPEND GAME_PREFAB_PATH_ERRORS "  - ${GAME_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(GAME_PREFAB_PATH_ERRORS)
+    string(JOIN "\n" GAME_PREFAB_PATH_TEXT ${GAME_PREFAB_PATH_ERRORS})
+    message(FATAL_ERROR
+        "Game code spells a prefab path. Include \"plana/games/<game>/Prefabs.h\" and call the generated function "
+        "(prefabs::ProjectileBall(), prefabs::engine::... for engine://prefabs/), which the build makes from the "
+        "prefabs/ folders:\n${GAME_PREFAB_PATH_TEXT}")
+endif()
+
 # Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> logs as that module's
 # core::LogCategory, tools/<tool> as that tool's. games/* use PLANA_GAME_LOG_* (checked above). tests/* are not
 # checked: they log as Test but also log other categories to test per-category levels.

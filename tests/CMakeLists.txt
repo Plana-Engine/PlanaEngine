@@ -46,6 +46,7 @@ add_executable(plana_tests
     render/TestVolumetrics.cpp
     world/TestCanonicalJson.cpp
     world/TestLightUnits.cpp
+    world/TestPrefab.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
     world/TestWorldEcsAndScene.cpp
@@ -84,6 +85,7 @@ add_executable(plana_tests
     cooker/TestVmdCooker.cpp
     cooker/TestVrmMetadata.cpp
     devtools/TestDevToolsOverlay.cpp
+    games/TestGamePrefabs.cpp
     games/TestGameProjects.cpp
     games/TestSampleGoldens.cpp
     games/third_person_sample/TestMotionQuality.cpp
