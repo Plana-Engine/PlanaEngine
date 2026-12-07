@@ -177,6 +177,8 @@ TEST_CASE("capture.restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
         CHECK(Metadata["build"]["commit"] == std::string{core::GetBuildInfo().Commit});
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
+        // No game attached: the game name is empty (with a game it is IGameModule::GetName()).
+        CHECK(Metadata["game_module"] == "");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
         REQUIRE(Metadata["camera"].is_object());
         CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
