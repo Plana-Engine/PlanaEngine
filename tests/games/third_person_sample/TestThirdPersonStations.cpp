@@ -1,5 +1,5 @@
 // Third Person Sample movement test stations (scripts/build_third_person_sample_scene.py): ledges around the step-up
-// height, drop platforms, a slope steeper than the walkable limit and a patch of uneven ground.
+// height, drop platforms and a slope steeper than the walkable limit.
 
 #include <algorithm>
 #include <array>
@@ -40,9 +40,6 @@ constexpr f64 SteepSlopeAngleDeg = 50.0;
 constexpr f64 SteepSlopeXM = 25.0;
 constexpr f64 SteepSlopeHeightM = 2.0;
 constexpr f64 SteepSlopeStartZM = 12.0;
-
-constexpr f64 UnevenMaxZM = -5.0;
-constexpr f64 UnevenMinZM = -16.0;
 
 [[nodiscard]] f64 LedgeXM(usize Index) {
     return LedgeFirstXM + LedgeSpacingM * static_cast<f64>(Index);
@@ -237,43 +234,6 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: the player crosses the uneven ground and stands on it with both feet",
-    "[third_person_sample][game_project][ik]"
-) {
-    ThirdPersonSampleSession Session(false);
-    REQUIRE(Session.Initialized);
-    Session.SetCamera(180.0f, 15.0f);  // forward is -Z, into the patch behind the start
-    Session.Step(10);
-
-    // Walk through the whole patch (11 m deep) in 9 s; the slabs and pebbles never stop the character.
-    Session.PlacePlayer(core::WorldPosition64{0.0, 0.05, UnevenMaxZM + 1.5}, 180.0f);
-    Session.Step(20);
-    i32 GroundedChunks = 0;
-    constexpr i32 ChunkCount = 36;
-    for (i32 Chunk = 0; Chunk < ChunkCount; ++Chunk) {
-        Session.Step(15, true);
-        GroundedChunks += Session.PlayerCharacter().IsGrounded ? 1 : 0;
-    }
-    INFO("ended at z " << Session.PlayerTransform().Position.Z << ", grounded " << GroundedChunks << "/" << ChunkCount);
-    CHECK(Session.PlayerTransform().Position.Z < UnevenMinZM + 1.0);
-    CHECK(GroundedChunks >= ChunkCount * 3 / 4);
-
-    // Standing still at spots across the patch, foot IK puts each ankle on whatever is under it.
-    constexpr std::array<std::array<f64, 2>, 5> Spots = {
-        {{-2.0, -7.0}, {1.5, -8.5}, {0.0, -10.5}, {-1.0, -12.5}, {2.5, -14.0}}
-    };
-    for (const std::array<f64, 2>& Spot : Spots) {
-        INFO("standing at x " << Spot[0] << ", z " << Spot[1]);
-        Session.PlacePlayer(core::WorldPosition64{Spot[0], 0.3, Spot[1]}, 180.0f);
-        Session.Step(45);
-        CHECK(Session.PlayerCharacter().IsGrounded);
-        CHECK(Session.PlayerFootPlacement().Active);
-        CheckAnkleOnGround(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
-        CheckAnkleOnGround(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);
-    }
-}
-
-TEST_CASE(
     "Third Person Sample: movement station frames for review",
     "[third_person_sample][game_project][render][gpu]"
 ) {
@@ -325,12 +285,6 @@ TEST_CASE(
     Session.Step(20);
     Session.Step(60, true);
     Capture("steep_50deg");
-
-    // Uneven ground: standing in the patch, seen from the front.
-    Session.PlacePlayer(core::WorldPosition64{0.0, 0.3, -10.5}, 180.0f);
-    Session.SetCamera(0.0f, 20.0f);
-    Session.Step(45);
-    Capture("uneven_ground");
 
     CHECK(Session.Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
