@@ -422,7 +422,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
 
     // A plate across the cone 0.9 m under the spot: its shadow shaft covers the beam region below it.
     world::World& World = Engine.GetWorld();
-    const world::EntityId Plate = World.CreateEntity("BeamOccluder");
+    const world::EntityId Plate = World.Spawn("BeamOccluder");
     auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
     PlateTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     PlateTransform.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
@@ -492,7 +492,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
 
     // A small block in the cone: its shadow shaft has edges across most of the beam region.
     world::World& World = Engine.GetWorld();
-    const world::EntityId Block = World.CreateEntity("BeamOccluder");
+    const world::EntityId Block = World.Spawn("BeamOccluder");
     auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
     BlockTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     BlockTransform.Scale = core::Vec3{0.25f, 0.05f, 0.25f};

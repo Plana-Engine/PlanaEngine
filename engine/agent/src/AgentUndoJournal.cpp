@@ -264,7 +264,7 @@ namespace {
 void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentUndoResult& Result) {
     world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!Before.Existed) {
-        if (TargetWorld.IsAlive(Entity) && TargetWorld.DestroyEntity(Entity)) {
+        if (TargetWorld.IsAlive(Entity) && TargetWorld.Despawn(Entity)) {
             ++Result.EntitiesRemoved;
         }
         return;
@@ -285,7 +285,7 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
         DestroyedReader.Read("name", Name);
         DestroyedReader.Read("tag", Tag);
         DestroyedReader.ReadRaw("components", Components);
-        Entity = TargetWorld.CreateEntityWithUuid(Name, Before.Id);
+        Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
         if (!Entity.IsValid()) {
             Result.Problems.push_back(
                 std::format("Entity {} cannot come back: another entity has its uuid now", Before.Id.ToString())

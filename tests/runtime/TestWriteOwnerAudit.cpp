@@ -98,14 +98,6 @@ constexpr std::array AllowedEngineWrites{
         .Reason = "One smoothed value of runtime.camera_focus (small exception)"
     },
     AllowedEngineWrite{
-        .Field = "CrouchPose.Crouching",
-        .Reason = "One flag the humanoid bridge copies from CharacterRuntime for anim (small exception)"
-    },
-    AllowedEngineWrite{
-        .Field = "Expression.BlinkTimerSec",
-        .Reason = "One auto-blink timer anim keeps (small exception)"
-    },
-    AllowedEngineWrite{
         .Field = "DirectionalLight.*",
         .Reason = "Timeline light channels animate the sun, as a game would (the timeline is scene data driving it)"
     },

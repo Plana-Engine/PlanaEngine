@@ -81,7 +81,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     anim::AnimationSystem::RegisterComponents(World);
     AnimationSystem.BindWorldLifecycle(World);
 
-    const world::EntityId MpfbEntity = World.CreateEntity("MpfbRef");
+    const world::EntityId MpfbEntity = World.Spawn("MpfbRef");
     {
         World.AddOrReplace<world::TransformComponent>(MpfbEntity);
         auto& MpfbMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(MpfbEntity);
@@ -92,7 +92,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         InitialMpfbAnimator.AnimationGraphProfile = "default";
     }
 
-    const world::EntityId VroidEntity = World.CreateEntity("VroidHeroineRetargeted");
+    const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
     {
         World.AddOrReplace<world::TransformComponent>(VroidEntity);
         auto& VroidMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(VroidEntity);
@@ -259,7 +259,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
     // 4. Deterministic Locomotion Footstep Notifies & SocketAttachment sync.
-    const world::EntityId Baton = World.CreateEntity("TestBaton");
+    const world::EntityId Baton = World.Spawn("TestBaton");
     World.AddOrReplace<world::TransformComponent>(Baton);
     auto& Socket = World.AddOrReplace<anim::SocketAttachmentComponent>(Baton);
     Socket.Target = World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
@@ -424,7 +424,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     HeroExpression->AutoBlinkEnabled = true;
     HeroExpression->BlinkIntervalSec = 0.50f;
     HeroExpression->BlinkDurationSec = 0.20f;
-    HeroExpression->BlinkTimerSec = 0.02f;
+    WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).BlinkTimerSec = 0.02f;
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero), .ImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f}}
     );
@@ -503,7 +503,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         }
         (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
 
-        const world::EntityId TurnEntity = WorldRef.CreateEntity("ScaledRootTurnEntity");
+        const world::EntityId TurnEntity = WorldRef.Spawn("ScaledRootTurnEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
         auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(TurnEntity);
         TurnSkeleton.SkeletonAssetPath = "engine://test_scaled_rig/skeleton";
@@ -537,7 +537,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         const auto TurnModelMatrices = Engine.GetAnimation().FindModelSpaceMatrices(TurnEntity);
         REQUIRE(TurnModelMatrices.size() == 2u);
         CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
-        REQUIRE(WorldRef.DestroyEntity(TurnEntity));
+        REQUIRE(WorldRef.Despawn(TurnEntity));
     }
 
     // 5. Turning Root Motion must re-base clip-frame translation into the already-turned character frame:
@@ -624,7 +624,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         );
 
         const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
-        const world::EntityId WalkEntity = WorldRef.CreateEntity("TurnThenWalkEntity");
+        const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
         WalkSkeleton.SkeletonAssetPath = "engine://test_turn_walk_rig/skeleton";
@@ -671,7 +671,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPosition);
         CHECK(SwapMoved.z == Catch::Approx(-1.0).margin(0.06));
         CHECK(std::abs(SwapMoved.x) < 0.06);
-        REQUIRE(WorldRef.DestroyEntity(WalkEntity));
+        REQUIRE(WorldRef.Despawn(WalkEntity));
     }
     const nlohmann::json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

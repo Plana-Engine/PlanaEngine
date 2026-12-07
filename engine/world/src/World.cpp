@@ -60,7 +60,7 @@ void World::SetDeterministicSeed(u64 InSeed) noexcept {
     DeterministicSeed = InSeed;
 }
 
-EntityId World::CreateEntity(std::string_view Name) {
+EntityId World::Spawn(std::string_view Name) {
     // Namespace 0 leaves the seed untouched, so single-player Uuids do not depend on the namespace feature.
     const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
@@ -68,17 +68,17 @@ EntityId World::CreateEntity(std::string_view Name) {
         ++NextUuidCounter;
         AssignedUuid = core::Uuid::FromSeed(Seed, NextUuidCounter);
     } while (UuidToEntity.contains(AssignedUuid));
-    return CreateEntityUnchecked(Name, AssignedUuid);
+    return SpawnUnchecked(Name, AssignedUuid);
 }
 
-EntityId World::CreateEntityWithUuid(std::string_view Name, core::Uuid Id) {
+EntityId World::SpawnWithUuid(std::string_view Name, core::Uuid Id) {
     if (!Id.IsValid() || UuidToEntity.contains(Id)) {
         return EntityId{};
     }
-    return CreateEntityUnchecked(Name, Id);
+    return SpawnUnchecked(Name, Id);
 }
 
-EntityId World::CreateEntityUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
+EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     if (AccessRecorder != nullptr) {
         AccessRecorder->RecordStructuralChange();
     }
@@ -114,11 +114,11 @@ EntityId World::CreateEntityUnchecked(std::string_view Name, core::Uuid Assigned
     return Handle;
 }
 
-bool World::DestroyEntity(EntityId Entity) {
+bool World::Despawn(EntityId Entity) {
     PLANA_ASSERT(
         IterationLockDepth == 0,
-        "DestroyEntity cannot be called during World::EachDeterministic; call "
-        "QueueDestroyEntity() instead"
+        "Despawn cannot be called during World::EachDeterministic; call "
+        "GetCommands().Despawn() instead"
     );
     if (!IsAlive(Entity)) {
         return false;
@@ -128,7 +128,7 @@ bool World::DestroyEntity(EntityId Entity) {
     for (const EntityId Member : Subtree) {
         // A destroy hook may already have removed a later member.
         if (IsAlive(Member)) {
-            DestroySingleEntity(Member);
+            DespawnSingle(Member);
         }
     }
     return true;
@@ -177,7 +177,7 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     }
 }
 
-void World::DestroySingleEntity(EntityId Entity) {
+void World::DespawnSingle(EntityId Entity) {
     if (AccessRecorder != nullptr) {
         AccessRecorder->RecordStructuralChange();
     }
@@ -241,7 +241,7 @@ void World::Clear() {
     }
 
     UuidToEntity.clear();
-    PendingDestroys.clear();
+    PendingCommands.PendingDespawns.clear();
     for (auto& [Type, Queue] : RequestQueues) {
         Queue->Clear();
     }
@@ -364,21 +364,15 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     return Result;
 }
 
-void World::QueueDestroyEntity(EntityId Entity) {
-    if (Entity.IsValid()) {
-        PendingDestroys.push_back(Entity);
-    }
-}
-
-void World::FlushCommands() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::FlushCommands() cannot be called during World::EachDeterministic");
-    if (PendingDestroys.empty()) {
+void World::ApplyCommands() {
+    PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::EachDeterministic");
+    if (PendingCommands.PendingDespawns.empty()) {
         return;
     }
-    PLANA_PROFILE_SCOPE("World::FlushCommands");
-    while (!PendingDestroys.empty()) {
+    PLANA_PROFILE_SCOPE("World::ApplyCommands");
+    while (!PendingCommands.PendingDespawns.empty()) {
         std::vector<EntityId> Batch;
-        Batch.swap(PendingDestroys);
+        Batch.swap(PendingCommands.PendingDespawns);
 
         std::ranges::sort(Batch);
         const auto UniqueSubrange = std::ranges::unique(Batch);
@@ -386,17 +380,17 @@ void World::FlushCommands() {
         std::erase_if(Batch, [this](EntityId Entity) {
             return !IsAlive(Entity);
         });
-        // One descendant scan for the whole batch, so many queued destroys stay cheap.
+        // One descendant scan for the whole batch, so many queued despawns stay cheap.
         AppendDescendants(Batch);
         for (const EntityId Entity : Batch) {
             if (IsAlive(Entity)) {
-                DestroySingleEntity(Entity);
+                DespawnSingle(Entity);
             }
         }
     }
 }
 
-WorldLifecycleSubscription World::SubscribeEntityDestroyed(WorldEntityCallback Callback) {
+WorldLifecycleSubscription World::AddDespawnHook(WorldEntityCallback Callback) {
     if (!Callback) {
         return {};
     }
