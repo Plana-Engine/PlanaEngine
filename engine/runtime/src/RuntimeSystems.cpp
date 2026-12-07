@@ -323,6 +323,8 @@ bool Runtime::RegisterEngineSystems() {
                 };
                 break;
             case anim::AnimationStage::State:
+            case anim::AnimationStage::Trajectory:
+            case anim::AnimationStage::MotionMatching:
             case anim::AnimationStage::Pose:
             case anim::AnimationStage::Adjust:
                 Description.Run = [RunAnimationStage, Which = Stage.Stage](world::SystemContext& /*Context*/) {

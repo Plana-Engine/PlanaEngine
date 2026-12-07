@@ -47,16 +47,21 @@ struct AnimationLodThrottleConfig {
 // prepare: takes the animation requests, adds missing AnimatorRuntimeComponents, resolves assets, picks the entities
 //          evaluated this tick (distance throttling);
 // state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
-// pose:    samples the base pose (clip, blend space or motion matching, root motion, transition, upper-body layer);
+// trajectory: predicts the path of characters that use motion matching (AnimatorRuntimeComponent::Trajectory);
+// motion_matching: builds the query from that path and the frame playing, searches the database and decides a jump;
+// pose:    samples the base pose (clip, blend space or the motion matching frame, root motion, transition,
+//          upper-body layer);
 // adjust:  locomotion adjustments (lean, crouch, landing, stride warping, foot placement, foot lock), look-at and hand
 //          IK;
 // finish:  SpringBone, morphs and expressions, notifies, bone sockets.
 enum class AnimationStage : u8 {
     Prepare = 0,
     State = 1,
-    Pose = 2,
-    Adjust = 3,
-    Finish = 4,
+    Trajectory = 2,
+    MotionMatching = 3,
+    Pose = 4,
+    Adjust = 5,
+    Finish = 6,
 };
 
 struct AnimationStageSystem {
@@ -64,9 +69,11 @@ struct AnimationStageSystem {
     std::string_view SystemName;
 };
 
-inline constexpr std::array<AnimationStageSystem, 5> AnimationStageOrder{{
+inline constexpr std::array<AnimationStageSystem, 7> AnimationStageOrder{{
     {.Stage = AnimationStage::Prepare, .SystemName = "anim.prepare"},
     {.Stage = AnimationStage::State, .SystemName = "anim.state"},
+    {.Stage = AnimationStage::Trajectory, .SystemName = "anim.trajectory"},
+    {.Stage = AnimationStage::MotionMatching, .SystemName = "anim.motion_matching"},
     {.Stage = AnimationStage::Pose, .SystemName = "anim.pose"},
     {.Stage = AnimationStage::Adjust, .SystemName = "anim.adjust"},
     {.Stage = AnimationStage::Finish, .SystemName = "anim.finish"},

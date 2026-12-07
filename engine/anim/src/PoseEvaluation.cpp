@@ -301,6 +301,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.PendingInertialization = false;
         Run.Inertialization.Active = false;
         ResetLocomotionAdjustment(Run.Locomotion);
+        Run.Trajectory = LocomotionTrajectoryState{};
         Run.MotionMatching = MotionMatchingState{};
     }
     UpdateTurnAround(Item, SafeDeltaSec);
