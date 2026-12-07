@@ -215,6 +215,8 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         REQUIRE(Engine.Initialize(Config));
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
         CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
+        // Captures record the same one name.
+        CHECK(Engine.BuildCaptureMetadata()["game_module"] == "third_person_sample");
         Engine.Shutdown();
     }
 
