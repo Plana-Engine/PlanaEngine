@@ -29,10 +29,11 @@ permissions:
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
-# A merge queue entry has its own temporary branch (gh-readonly-queue/main/pr-...), so github.ref gives each entry its
-# own group; the queue itself cancels the runs of entries it removes.
+# A merge queue run gets a group of its own (its run id): a pull request queued again on the same main commit gets the
+# same temporary branch name (gh-readonly-queue/main/pr-<n>-<sha>), and sharing a group made its new run wait until the
+# removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Queue-only jobs: Windows (all presets) and Linux headless-sanitize-* take the longest and rarely fail where the
