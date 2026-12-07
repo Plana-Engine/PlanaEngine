@@ -97,8 +97,9 @@ struct LandingAbsorptionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Crouches while Crouching is set: the hips sink over bent knees, the back leans forward, the arms hang and the head
-// stays up. Works on top of any grounded clip, so a crouching walk keeps the steps of the walk.
+// Crouches while the character's mover crouches (AnimatorRuntimeComponent::Crouching): the hips sink over bent knees,
+// the back leans forward, the arms hang and the head stays up. Works on top of any grounded clip, so a crouching walk
+// keeps the steps of the walk.
 struct CrouchPoseComponent {
     bool Enabled = true;
     // How far the hips sink, and how far they move back to keep the balance.
@@ -109,8 +110,6 @@ struct CrouchPoseComponent {
     f32 HeadUpFraction = 0.75f;
     // Half of the way down (or up) is done after this many seconds.
     f32 HalfLifeSec = 0.07f;
-    // Set every tick from the character's movement state. Telemetry (not saved).
-    bool Crouching = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -222,6 +221,8 @@ struct LocomotionFrameInfo {
     f32 DeltaSec = 0.0f;
     // False while airborne, ragdolled or in a custom state: foot locks release.
     bool Grounded = true;
+    // The character's mover crouches.
+    bool Crouching = false;
     // Feet [left, right] the clip itself stands on, when its own travel differs from the character's (a turn-around):
     // replaces the world speed test, and a planted foot may stay farther behind its clip pose.
     bool UsesClipContacts = false;

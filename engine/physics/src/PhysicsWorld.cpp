@@ -719,7 +719,7 @@ void PhysicsWorld::BindWorldLifecycle(world::World& TargetWorld) {
     if (!Impl) {
         return;
     }
-    Impl->WorldDestroyedSub = TargetWorld.SubscribeEntityDestroyed(
+    Impl->WorldDestroyedSub = TargetWorld.AddDespawnHook(
         [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
             if (Impl && Impl->Sim) {
                 Impl->Sim->DestroyTrackedEntity(DestroyedEntity);

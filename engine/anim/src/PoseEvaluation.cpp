@@ -361,6 +361,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
     EntityAnimationRuntimeState& State = *Item.State;
+    AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
     for (const ActiveMorphWeightEntry& ClipMorph : State.ClipMorphs) {
@@ -374,16 +375,16 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
     }
 
     if (Item.Expression != nullptr) {
-        ExpressionComponent& Expression = *Item.Expression;
+        const ExpressionComponent& Expression = *Item.Expression;
         f32 AutoBlinkWeight = 0.0f;
         if (Expression.AutoBlinkEnabled && !Item.ExternalDrive) {
             const f32 Interval = Expression.BlinkIntervalSec;
             const f32 Duration = std::clamp(Expression.BlinkDurationSec, 0.04f, Interval * 0.5f);
             if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSec > 0.0f) {
-                Expression.BlinkTimerSec = std::fmod(Expression.BlinkTimerSec + DeltaSec, Interval);
+                Run.BlinkTimerSec = std::fmod(Run.BlinkTimerSec + DeltaSec, Interval);
             }
-            if (Expression.BlinkTimerSec < Duration) {
-                const f32 BlinkPhase = Expression.BlinkTimerSec / Duration;
+            if (Run.BlinkTimerSec < Duration) {
+                const f32 BlinkPhase = Run.BlinkTimerSec / Duration;
                 AutoBlinkWeight = std::sin(BlinkPhase * glm::pi<f32>());
             }
         }
