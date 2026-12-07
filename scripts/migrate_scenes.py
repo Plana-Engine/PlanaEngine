@@ -280,7 +280,7 @@ def split_camera_lens(scene: dict) -> None:
         if "primary" in camera:
             camera["is_active"] = camera.pop("primary")
         if camera.pop("free_fly", False):
-            components.setdefault("FreeFlyCamera", {})
+            components.setdefault("FreeFlyCamera", {"enabled": True})
         camera.pop("current_focus_distance_m", None)
 
 

@@ -77,7 +77,7 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                     "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
                     "Transform": transform(eye, look_at_quat(eye, target)),
                 }
-                | ({"FreeFlyCamera": {}} if name == "Full" else {}),
+                | ({"FreeFlyCamera": {"enabled": True}} if name == "Full" else {}),
             }
         )
     return entities

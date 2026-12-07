@@ -349,6 +349,12 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
             "FreeFlyCamera",
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
+            .Field(
+                "Enabled",
+                &FreeFlyCameraComponent::Enabled,
+                core::FieldFlags::Default,
+                "The free-fly controls move this camera"
+            )
             .Build();
     return Description;
 }

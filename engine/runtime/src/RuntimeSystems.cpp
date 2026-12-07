@@ -12,6 +12,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
@@ -409,6 +410,20 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<world::GlobalTransformComponent, world::ParticleEffectComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Particles.Step(Self->ActiveWorld);
+        },
+    });
+
+    // The focus pull state of every DepthOfField camera, added in the fixed tick because a per-frame stage may not add
+    // components; runtime.camera_focus updates it every rendered frame.
+    Add(world::SystemDescription{
+        .Name = "runtime.camera_lens",
+        .Stage = world::SystemStage::Input,
+        .Reads = world::Access<world::DepthOfFieldComponent>(),
+        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(
+                RuntimeWrite
+            );
         },
     });
 

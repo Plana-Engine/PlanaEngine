@@ -80,7 +80,7 @@ class MigrateScenesTest(unittest.TestCase):
                 "Projection": {"fov_y_deg": 40.0, "near_plane_m": 0.05},
                 "Exposure": {"ev100": 5.0},
                 "DepthOfField": {"focus_mode": "TrackTarget", "focus_smoothing_per_sec": 4.0},
-                "FreeFlyCamera": {},
+                "FreeFlyCamera": {"enabled": True},
             },
         )
         self.assertEqual(scene["entities"][1]["components"], {"Camera": {}, "Projection": {}})

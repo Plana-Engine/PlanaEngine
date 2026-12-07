@@ -161,7 +161,7 @@ def build_stage_entities():
         {
             "Camera": {"is_active": True},
             "Projection": {"far_plane_m": 300.0, "fov_y_deg": 38.0, "near_plane_m": 0.05},
-            "FreeFlyCamera": {},
+            "FreeFlyCamera": {"enabled": True},
             # Night stage exposure (physical light units, ARCHITECTURE 3.3).
             "Exposure": {"ev100": 5.0},
             "DepthOfField": {

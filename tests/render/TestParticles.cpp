@@ -1482,7 +1482,7 @@ namespace {
         {"components",
          {{"Camera", {{"is_active", true}}},
           {"Exposure", {{"ev100", 5.5}}},
-          {"FreeFlyCamera", nlohmann::json::object()},
+          {"FreeFlyCamera", {{"enabled", true}}},
           {"Projection", {{"far_plane_m", 100.0}, {"fov_y_deg", 50.0}, {"near_plane_m", 0.1}}},
           {"Transform",
            {{"parent_uuid", "00000000-0000-0000-0000-000000000000"},

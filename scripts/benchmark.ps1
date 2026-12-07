@@ -41,7 +41,7 @@ function Get-PbrScenePath {
             Camera = @{ is_active = $true }
             Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
             Exposure = @{ ev100 = 14.5 }
-            FreeFlyCamera = @{}
+            FreeFlyCamera = @{ enabled = $true }
             Transform = @{
                 position = @(0.0, 7.5, 22.0)
                 rotation = @(0.0, 0.0, 0.9807853, -0.1950903)

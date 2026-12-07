@@ -48,10 +48,10 @@ namespace {
     u32& OutMouseLockCount
 ) {
     u32 ActiveCount = 0;
-    TargetWorld.EachDeterministic<world::TransformComponent, world::ProjectionComponent, FirstPersonCameraComponent>(
-        [&](world::EntityId /*CameraEntity*/,
+    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
+        [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
-            world::ProjectionComponent& Projection,
+            const world::CameraComponent& /*Camera*/,
             FirstPersonCameraComponent& Rig) {
             if (!Rig.Enabled) {
                 return;
@@ -85,7 +85,9 @@ namespace {
             const f32 YawRad = core::ToRadians(Rig.YawDeg).Value;
             const f32 PitchRad = core::ToRadians(Rig.PitchDeg).Value;
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
-            Projection.FovYDeg = Params.BaseFovDeg;
+            if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
+                Projection->FovYDeg = Params.BaseFovDeg;
+            }
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
             CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
         }
@@ -231,10 +233,10 @@ bool CameraRigSystem::Step(
     u32 MouseLockCount = 0;
 
     TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
-    TargetWorld.EachDeterministic<world::TransformComponent, world::ProjectionComponent, ThirdPersonCameraComponent>(
+    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
-            world::ProjectionComponent& Projection,
+            const world::CameraComponent& /*Camera*/,
             ThirdPersonCameraComponent& Rig) {
             auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
             if (!Rig.Enabled || RigRunPtr == nullptr) {
@@ -377,7 +379,9 @@ bool CameraRigSystem::Step(
             const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
             // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
             const f32 FovAlpha = (SafeDeltaSec > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDeltaSec)) : 0.0f;
-            Projection.FovYDeg = core::Lerp(Projection.FovYDeg, TargetFovDeg, FovAlpha);
+            if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
+                Projection->FovYDeg = core::Lerp(Projection->FovYDeg, TargetFovDeg, FovAlpha);
+            }
 
             CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);
             CameraTransform.SetLookAt(PivotWorld);

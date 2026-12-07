@@ -7,7 +7,6 @@
       "tag": "Timeline",
       "uuid": "ff6df334-be49-535f-b4da-8cab756b7035",
       "components": {
-        "FreeFlyCamera": {},
         "Camera": {
           "is_active": true
         },
@@ -21,6 +20,9 @@
         },
         "Exposure": {
           "ev100": 5.0
+        },
+        "FreeFlyCamera": {
+          "enabled": true
         },
         "Projection": {
           "far_plane_m": 300.0,

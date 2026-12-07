@@ -206,7 +206,7 @@ def build_scene():
             "components": {
                 "Camera": {"is_active": True},
                 "Exposure": {"ev100": 5.5},
-                "FreeFlyCamera": {},
+                "FreeFlyCamera": {"enabled": True},
                 "Projection": {"far_plane_m": 300.0, "fov_y_deg": 55.0, "near_plane_m": 0.1},
                 "Transform": transform(eye, look_at_quat(eye, target)),
             },

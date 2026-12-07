@@ -7,6 +7,7 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "HumanoidRuntimeBridge.h"
@@ -83,8 +84,9 @@ world::EntityId Runtime::UpdateActiveCamera() {
 }
 
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
+    // runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame stage
+    // may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
     world::World& World = Self->ActiveWorld;
-    World.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(RuntimeWrite);
     const world::World& ReadWorld = World;
     std::vector<world::EntityId> Lenses;
     ReadWorld.EachDeterministic<world::DepthOfFieldComponent>([&](world::EntityId Entity,
@@ -138,7 +140,8 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
 
     world::World& World = Self->ActiveWorld;
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    if (!World.Has<world::FreeFlyCameraComponent>(CameraEntity)) {
+    const auto* FreeFly = std::as_const(World).TryGet<world::FreeFlyCameraComponent>(CameraEntity);
+    if (FreeFly == nullptr || !FreeFly->Enabled) {
         return;
     }
     auto* TransformPtr = World.TryGet<world::TransformComponent>(CameraEntity);

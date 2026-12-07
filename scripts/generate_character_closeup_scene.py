@@ -83,7 +83,7 @@ def build_scene(
             "components": {
                 "Camera": {"is_active": True},
                 "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
-                "FreeFlyCamera": {},
+                "FreeFlyCamera": {"enabled": True},
                 "Exposure": {"ev100": 14.5},  # sunny day (physical light units, ARCHITECTURE 3.3)
                 # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
                 "DepthOfField": {

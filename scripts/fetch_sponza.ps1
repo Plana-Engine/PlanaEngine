@@ -57,7 +57,9 @@ try {
         "Exposure": {
           "ev100": 14.5
         },
-        "FreeFlyCamera": {},
+        "FreeFlyCamera": {
+          "enabled": true
+        },
         "Name": {
           "name": "MainCamera",
           "tag": ""
