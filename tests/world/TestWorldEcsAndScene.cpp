@@ -23,7 +23,6 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
@@ -660,7 +659,6 @@ TEST_CASE(
                   {
                       {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
                       {"CharacterController", {{"enabled", true}, {"sprint_held", true}}},
-                      {"Vehicle", {{"enabled", true}, {"throttle_input", 0.5f}}},
                   }},
              }},
         });
@@ -681,8 +679,6 @@ TEST_CASE(
         CHECK(ActorComponents["CharacterControllerRuntime"].contains("state"));
         CHECK(ActorComponents["CharacterControllerRuntime"].contains("is_grounded"));
         CHECK(ActorComponents["CharacterController"].contains("sprint_held"));
-        CHECK(ActorComponents["VehicleRuntime"].contains("speed_kmh"));
-        CHECK(ActorComponents["VehicleRuntime"].contains("engine_rpm"));
 
         const nlohmann::json& Schemas = QueryResponse["result"]["component_schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
@@ -699,17 +695,15 @@ TEST_CASE(
                  {"name", "GuardrailTestActor"},
                  {"components",
                   {
-                      {"Vehicle", {{"throttle_input", 0.9f}, {"speed_kmh", 250.0f}}},
+                      {"CharacterController", {{"sprint_held", false}}},
+                      {"CharacterControllerRuntime", {{"is_grounded", false}}},
                   }},
              }},
         });
         REQUIRE(BadTelemetryPatch.contains("error"));
         const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
         REQUIRE(ActorEntity.IsValid());
-        CHECK(
-            Engine.GetWorld().TryGet<plana::physics::VehicleComponent>(ActorEntity)->ThrottleInput ==
-            Catch::Approx(0.5f)
-        );
+        CHECK(Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->SprintHeld);
 
         // Saved .scene.json must omit transient command/telemetry fields, and LoadFromJson must
         // reject transient fields injected into scene files.
@@ -1032,8 +1026,6 @@ TEST_CASE(
                 plana::world::TuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
                 CheckSameTuningValues(plana::world::TuningStore{}.ToJson().at("engine"), Store.ToJson().at("engine"));
-            } else if (FileName == "vehicle_tuning.json") {
-                CheckProfiledTuningFile<plana::physics::VehicleTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "character_tuning.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "camera_tuning.json") {
@@ -1136,49 +1128,49 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     using namespace plana;
 
     world::World TestWorld;
-    physics::PhysicsWorld::RegisterComponents(TestWorld);
+    gameplay::CameraRigSystem::RegisterComponents(TestWorld);
 
-    const core::Uuid CarId = core::Uuid::FromSeed(77u, 1u);
-    const world::EntityId Car = TestWorld.CreateEntityWithUuid("Car", CarId);
-    const world::EntityId Wheel = TestWorld.CreateEntity("Wheel");
+    const core::Uuid PlayerId = core::Uuid::FromSeed(77u, 1u);
+    const world::EntityId Player = TestWorld.CreateEntityWithUuid("Player", PlayerId);
+    const world::EntityId Camera = TestWorld.CreateEntity("Camera");
 
-    world::EntityRef Ref = TestWorld.MakeRef(Car);
-    CHECK(Ref.Id == CarId);
-    CHECK(Ref.Entity == Car);
-    CHECK(TestWorld.Resolve(Ref) == Car);
+    world::EntityRef Ref = TestWorld.MakeRef(Player);
+    CHECK(Ref.Id == PlayerId);
+    CHECK(Ref.Entity == Player);
+    CHECK(TestWorld.Resolve(Ref) == Player);
     CHECK_FALSE(TestWorld.Resolve(world::EntityRef{}).IsValid());
 
     // The linked entity goes away: the cache must not hand out the dead handle.
-    REQUIRE(TestWorld.DestroyEntity(Car));
+    REQUIRE(TestWorld.DestroyEntity(Player));
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
     // The same Uuid comes back in a new slot (scene reload): the non-const Resolve refreshes the cache.
-    const world::EntityId Reloaded = TestWorld.CreateEntityWithUuid("Car", CarId);
+    const world::EntityId Reloaded = TestWorld.CreateEntityWithUuid("Player", PlayerId);
     CHECK(TestWorld.Resolve(Ref) == Reloaded);
     CHECK(Ref.Entity == Reloaded);
 
     // Scenes and agents see only the Uuid; writing a different Uuid drops the cache.
-    auto& WheelVisual = TestWorld.AddOrReplace<physics::VehicleWheelVisualComponent>(Wheel);
-    WheelVisual.Vehicle = Ref;
-    const nlohmann::json Saved = TestWorld.SerializeEntity(Wheel);
-    REQUIRE(Saved["components"]["VehicleWheelVisual"]["vehicle"] == CarId.ToString());
+    auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
+    Rig.Target = Ref;
+    const nlohmann::json Saved = TestWorld.SerializeEntity(Camera);
+    REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
 
     std::string Error;
     const core::Uuid OtherId = core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
-        Wheel,
-        nlohmann::json{{"VehicleWheelVisual", {{"vehicle", OtherId.ToString()}}}},
+        Camera,
+        nlohmann::json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
         Error
     ));
-    const auto* Patched = TestWorld.TryGet<physics::VehicleWheelVisualComponent>(Wheel);
+    const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
     REQUIRE(Patched != nullptr);
-    CHECK(Patched->Vehicle.Id == OtherId);
-    CHECK_FALSE(Patched->Vehicle.Entity.IsValid());
+    CHECK(Patched->Target.Id == OtherId);
+    CHECK_FALSE(Patched->Target.Entity.IsValid());
 
     // The old name / uuid keys are gone.
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
-        Wheel,
-        nlohmann::json{{"VehicleWheelVisual", {{"vehicle_entity_name", "Car"}}}},
+        Camera,
+        nlohmann::json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
         Error
     ));
 }

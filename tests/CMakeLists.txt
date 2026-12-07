@@ -49,7 +49,7 @@ add_executable(plana_tests
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
     world/TestWorldEcsAndScene.cpp
-    physics/TestCharacterAndVehiclePhysics.cpp
+    physics/TestCharacterPhysics.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
     physics/TestRagdoll.cpp

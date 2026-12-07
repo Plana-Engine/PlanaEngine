@@ -11,12 +11,11 @@ enum class PhysicsLayer : u8 {
     StaticWorld = 0,
     DynamicProp = 1,
     Character = 2,
-    VehicleChassis = 3,
-    TriggerSensor = 4,
-    Debris = 5,
-    Ragdoll = 6,
-    Hitbox = 7,
-    Count = 8,
+    TriggerSensor = 3,
+    Debris = 4,
+    Ragdoll = 5,
+    Hitbox = 6,
+    Count = 7,
 };
 
 [[nodiscard]] constexpr u32 LayerBit(PhysicsLayer Layer) noexcept {

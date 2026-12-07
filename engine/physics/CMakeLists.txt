@@ -6,7 +6,6 @@ add_library(plana_physics STATIC
     src/PhysicsWorld.cpp
     src/RagdollPhysics.cpp
     src/SurfaceType.cpp
-    src/VehiclePhysics.cpp
 )
 add_library(plana::physics ALIAS plana_physics)
 plana_optimize_in_debug(plana_physics)

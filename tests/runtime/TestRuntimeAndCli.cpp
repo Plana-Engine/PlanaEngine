@@ -323,7 +323,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
     std::string Error;
     REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"walk_speed_mps", 3.5}}, Error));
-    REQUIRE(EngineRuntime.GetPhysics().GetVehicleTuning().PatchFromJson({{"chassis_mass_kg", 2500.0}}, Error));
+    REQUIRE(EngineRuntime.GetPhysics().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error));
     REQUIRE(EngineRuntime.GetTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
@@ -406,15 +406,15 @@ concept CanResetPhysics = requires(T& Physics) { Physics.ResetSimulationState();
 template <typename T>
 concept CanShutdownPhysics = requires(T& Physics) { Physics.Shutdown(); };
 template <typename T>
-concept CanEditVehicleTuning = requires(T& Physics) {
-    { Physics.GetVehicleTuning() } -> std::same_as<plana::physics::VehicleTuningStore&>;
+concept CanEditCharacterTuning = requires(T& Physics) {
+    { Physics.GetCharacterTuning() } -> std::same_as<plana::physics::CharacterTuningStore&>;
 };
 static_assert(CanStepPhysics<plana::physics::PhysicsWorld>);
 static_assert(!CanStepPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanResetPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
-static_assert(CanEditVehicleTuning<plana::physics::PhysicsWorld>);
-static_assert(!CanEditVehicleTuning<plana::gameplay::GamePhysics>);
+static_assert(CanEditCharacterTuning<plana::physics::PhysicsWorld>);
+static_assert(!CanEditCharacterTuning<plana::gameplay::GamePhysics>);
 static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
 
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types

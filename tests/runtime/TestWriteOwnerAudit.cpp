@@ -12,7 +12,6 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/Reflection.h"
 #include "plana/physics/PhysicsRequests.h"
-#include "plana/physics/VehicleComponents.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
@@ -253,18 +252,12 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
     Config.WorkerThreads = 2;
     REQUIRE(Engine.Initialize(Config));
     world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId Coupe = WorldRef.FindEntityByName("TestCoupe");
     const world::EntityId Heroine = WorldRef.FindEntityByName("VrmHeroine");
-    REQUIRE(Coupe.IsValid());
     REQUIRE(Heroine.IsValid());
     const EngineWriteRecorder Recorder(Engine);
 
     for (i32 Tick = 0; Tick < 150; ++Tick) {
-        // Game-side writes between ticks (not watched): drive the car, knock the heroine over once.
-        auto* Vehicle = WorldRef.TryGet<physics::VehicleComponent>(Coupe);
-        REQUIRE(Vehicle != nullptr);
-        Vehicle->ThrottleInput = (Tick >= 20 && Tick < 100) ? 1.0f : 0.0f;
-        Vehicle->SteerInput = (Tick >= 60) ? 0.5f : 0.0f;
+        // Game-side writes between ticks (not watched): knock the heroine over once.
         if (Tick == 40) {
             WorldRef.SendRequest(
                 physics::RagdollActivateRequest{

@@ -101,11 +101,6 @@ TEST_CASE(
     world::World& W = Engine.GetWorld();
     physics::PhysicsWorld& Physics = Engine.GetPhysics();
 
-    // Remove props/cars around origin so prone/supine ragdoll falls hit clean flat ground.
-    if (const world::EntityId Coupe = W.FindEntityByName("TestCoupe"); Coupe.IsValid()) {
-        REQUIRE(W.DestroyEntity(Coupe));
-    }
-
     physics::RagdollTuningParams QuickRecover = Physics.GetRagdollTuning().GetProfile("default");
     QuickRecover.MinActiveDurationSec = 0.30f;
     QuickRecover.SettleRequiredDurationSec = 0.25f;

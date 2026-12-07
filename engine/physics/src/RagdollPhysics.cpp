@@ -774,8 +774,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
     FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
     FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
     FloorRay.MaxDistance = 2.60;
-    FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp) |
-        LayerBit(PhysicsLayer::VehicleChassis);
+    FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     FloorRay.IgnoreEntity1 = Entity;
     const RaycastHit FloorHit = RaycastClosest(FloorRay);
     if (FloorHit.Hit) {
@@ -1033,8 +1032,7 @@ void SyncRagdollsToWorld(
         FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
         FloorRay.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
         FloorRay.MaxDistance = 2.00;
-        FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp) |
-            LayerBit(PhysicsLayer::VehicleChassis);
+        FloorRay.LayerMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
         FloorRay.IgnoreEntity1 = Record.Entity;
         const RaycastHit FloorHit = Physics.RaycastClosest(FloorRay);
         if (FloorHit.Hit) {

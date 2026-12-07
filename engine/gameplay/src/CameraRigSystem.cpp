@@ -149,7 +149,8 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "Focus",
                 &ThirdPersonCameraComponent::Focus,
                 TelemetryFlags,
-                "Entity game logic points the camera at instead of the target (e.g. the vehicle being driven); "
+                "Entity game logic points the camera at instead of the target (e.g. a moving platform the player "
+                "rides); "
                 "unset = the target"
             )
             .Field("TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
@@ -348,8 +349,7 @@ bool CameraRigSystem::Step(
                 Probe.Start = PivotWorld;
                 Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
                 Probe.Radius = Params.ProbeSphereRadiusM;
-                Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
-                    physics::LayerBit(physics::PhysicsLayer::VehicleChassis);
+                Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
                 Probe.IgnoreEntity1 = TargetEntity;
                 Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
 

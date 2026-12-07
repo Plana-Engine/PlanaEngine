@@ -94,9 +94,6 @@ public:
     [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaces() const noexcept {
         return std::as_const(*World).GetSurfaces();
     }
-    [[nodiscard]] const physics::VehicleTuningStore& GetVehicleTuning() const noexcept {
-        return std::as_const(*World).GetVehicleTuning();
-    }
     [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
         return std::as_const(*World).GetCharacterTuning();
     }
