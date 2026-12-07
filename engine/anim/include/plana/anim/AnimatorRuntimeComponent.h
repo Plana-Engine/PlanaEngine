@@ -93,7 +93,9 @@ struct AnimatorRuntimeComponent {
     bool PendingInertialization = false;
     // Foot locks, lean spring and velocity history of the locomotion adjustments (LocomotionAdjustment.h).
     LocomotionAdjustmentState Locomotion;
-    // Motion matching playback of the Grounded state (MotionMatching.h), when the graph profile enables it.
+    // Predicted path (anim.trajectory) and motion matching playback (anim.motion_matching, played by anim.pose) of the
+    // Grounded state, when the graph profile enables motion matching (MotionMatching.h).
+    LocomotionTrajectoryState Trajectory;
     MotionMatchingState MotionMatching;
     // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraphProfile
     // BlendWeightHalfLifeSec). Empty until the first Grounded pose.

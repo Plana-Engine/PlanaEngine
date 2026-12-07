@@ -517,7 +517,16 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::Animation) ==
-        Names{"anim.prepare", "anim.state", "anim.pose", "anim.adjust", "anim.finish", "world.particles"}
+        Names{
+            "anim.prepare",
+            "anim.state",
+            "anim.trajectory",
+            "anim.motion_matching",
+            "anim.pose",
+            "anim.adjust",
+            "anim.finish",
+            "world.particles"
+        }
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==

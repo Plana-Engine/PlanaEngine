@@ -290,18 +290,41 @@ struct MotionCostBreakdown {
 // Index of the database frame nearest to ClipIndex / TimeSec (-1 = clip has no searchable frames).
 [[nodiscard]] i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept;
 
-// Carried motion matching playback of one entity (AnimatorRuntimeComponent::MotionMatching).
+// The path the character is heading along (AnimatorRuntimeComponent::Trajectory), predicted every tick by
+// anim.trajectory from the capsule's movement, in the character frame (+Z facing, +X left).
+struct LocomotionTrajectoryState {
+    // Whether Path is this tick's prediction (false while the character does not use motion matching or is not on the
+    // ground).
+    bool Predicted = false;
+    // Future points only (MotionTrajectoryTimesSec ahead); the search adds the past.
+    MotionTrajectoryQuery Path{};
+    // Capsule velocity of the last tick (model frame [x, z]), its facing yaw, and the facing turn rate measured from
+    // them.
+    bool HasPrevious = false;
+    core::Vec2 PreviousVelocityMps{0.0f, 0.0f};
+    f32 PreviousYawRad = 0.0f;
+    f32 YawRateRadPerSec = 0.0f;
+};
+
+// Carried motion matching playback of one entity (AnimatorRuntimeComponent::MotionMatching). anim.motion_matching
+// advances the clip and searches; a jump it decides is played by anim.pose, which fades the pose over from the clip
+// the search left (JumpPending, JumpFrom*).
 struct MotionMatchingState {
     bool Active = false;
     // Database clip playing (MotionDatabase::Clips) and its source clip time (seconds, not looping).
     i32 ClipIndex = -1;
     f32 ClipTimeSec = 0.0f;
     f32 SinceSearchSec = 0.0f;
-    // Capsule velocity of the last tick (model frame [x, z]) and the facing turn rate measured from the entity.
-    bool HasPrevious = false;
-    core::Vec2 PreviousVelocityMps{0.0f, 0.0f};
-    f32 PreviousYawRad = 0.0f;
-    f32 YawRateRadPerSec = 0.0f;
+    // Database frame of ClipIndex / ClipTimeSec after this tick's search (-1 = none).
+    i64 CurrentFrame = -1;
+    // The search of this tick jumped; JumpFromValid: a clip was playing before (ClipIndex / time it left), so the
+    // pose fades over from it.
+    bool JumpPending = false;
+    bool JumpFromValid = false;
+    i32 JumpFromClipIndex = -1;
+    f32 JumpFromTimeSec = 0.0f;
+    // The trajectory the last search matched: the predicted path seen from the shown root, with its past.
+    MotionTrajectoryQuery LastQuery{};
     // Foot carrying the weight (0 left, 1 right, -1 not measured yet): a change is a footstep.
     i32 LowerFoot = -1;
     // Root follow: how far the shown root is ahead of the capsule (world [x, z]) and turned from its facing, and the

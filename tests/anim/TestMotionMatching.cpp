@@ -683,6 +683,14 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
                                          .value("last_search", nlohmann::json::object())["best"];
     REQUIRE(BestCosts.is_object());
     CHECK(BestCosts.value("total", -1.0f) >= 0.0f);
+    // anim.trajectory predicted the path the capsule stops along, and the last search of anim.motion_matching matched
+    // it; Inspect shows both.
+    CHECK(Run->Trajectory.Predicted);
+    CHECK(Run->MotionMatching.CurrentFrame >= 0);
+    CHECK_FALSE(Run->MotionMatching.JumpPending);
+    const nlohmann::json Matching = Inspect.value("motion_matching", nlohmann::json::object());
+    CHECK(Matching.value("trajectory", nlohmann::json::object())["positions_m"].size() == 3u);
+    CHECK(Matching.value("last_query", nlohmann::json::object())["directions"].size() == 3u);
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = Animation.FindModelSpaceMatrices(Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
