@@ -67,7 +67,8 @@ TEST_CASE(
     for (plana::i32 Tick = 0; Tick < 60 && CameraRigRun->WallOccluded; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
-    const f32 DesiredArm = Engine.GetCameraRig().GetTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
+    const f32 DesiredArm =
+        Engine.GetCameraRig().GetCameraTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
     REQUIRE_FALSE(CameraRigRun->WallOccluded);
     REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 

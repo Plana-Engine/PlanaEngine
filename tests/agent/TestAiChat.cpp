@@ -585,6 +585,6 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
 
     CHECK(plana::agent::IsRebuildFile("engine/core/src/Log.cpp"));
     CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
-    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/engine_tuning.json"));
+    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/engine.json"));
     std::filesystem::remove_all(Root, Ignored);
 }

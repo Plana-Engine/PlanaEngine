@@ -43,8 +43,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     anim::AnimationSystem AnimationSystem;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore()
-                .LoadFromFile(Vfs, "engine://config/humanoid_locomotion.animgraph.json", GraphError));
+    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
     const anim::AnimationGraphProfile* DefaultProfile = AnimationSystem.GetGraphStore().FindProfile("default");
     REQUIRE(DefaultProfile != nullptr);
     REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);
@@ -293,7 +292,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     Jobs.Shutdown();
 }
 
-TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll live tuning", "[anim][agent][tuning]") {
+TEST_CASE(
+    "Root Motion extraction handoff & AgentDispatcher animation_graph/ragdoll live tuning",
+    "[anim][agent][tuning]"
+) {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -388,7 +390,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].contains("FootPlacementRuntime"));
 
-    // 2. AgentDispatcher "ragdoll" and "animgraph" live tuning domains + per-entity subsystem.inspect.
+    // 2. AgentDispatcher "ragdoll" and "animation_graph" live tuning domains + per-entity subsystem.inspect.
     agent::AgentDispatcher Dispatcher(Engine);
     const nlohmann::json AnimationEntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -681,7 +683,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
     });
     REQUIRE(AllResponse.contains("result"));
     CHECK(AllResponse["result"].contains("ragdoll"));
-    CHECK(AllResponse["result"].contains("animgraph"));
+    CHECK(AllResponse["result"].contains("animation_graph"));
 
     const nlohmann::json BadRagdollPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -705,7 +707,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher animgraph/ragdoll li
         {"id", 4},
         {"method", "tuning.patch"},
         {"params",
-         {{"domain", "animgraph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
+         {{"domain", "animation_graph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
     });
     REQUIRE(GoodAnimationPatch.contains("result"));
     CHECK(

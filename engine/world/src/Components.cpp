@@ -190,7 +190,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "PostProcessProfile",
                 &EnvironmentComponent::PostProcessProfile,
                 core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                "Post-processing look profile name ('postprocess' tuning domain)"
+                "Post-processing look profile name ('post_process' tuning domain)"
             )
             .Field(
                 "FogProfile",

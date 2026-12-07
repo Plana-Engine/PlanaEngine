@@ -17,7 +17,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningStore.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Local light shadow atlas: tile allocation on the CPU, a shadowed spot (spot_shadow) and a shadowed point light
@@ -134,7 +134,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -182,7 +182,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot shadow test");
     }
-    Engine.GetTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);

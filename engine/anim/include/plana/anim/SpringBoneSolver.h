@@ -25,7 +25,7 @@ struct SpringBoneWindParams {
     f32 SpatialPhasePerMeter = 1.3f;
 };
 
-// Global SpringBone balance (`engine://config/humanoid_springbone.springbone.json`, tuning domain "springbone").
+// Global SpringBone balance (`engine://config/spring_bone.json`, tuning domain "spring_bone").
 struct SpringBoneTuningParams {
     bool Enabled = true;
 
@@ -57,7 +57,7 @@ struct SpringBoneTuningParams {
     SpringBoneWindParams Wind{};
 };
 
-// Declarative live-tuned SpringBone store (.springbone.json) supporting Hot Reload & Agent `tuning.patch`.
+// Declarative live-tuned SpringBone store (tuning domain "spring_bone") supporting Hot Reload & Agent `tuning.patch`.
 class SpringBoneTuningStore {
 public:
     SpringBoneTuningStore() = default;

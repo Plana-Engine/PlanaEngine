@@ -202,7 +202,7 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][pl
 }
 
 TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[core][render][toon]") {
-    const runtime::ToonLookParams Look{};
+    const runtime::ToonTuningParams Look{};
     const render::RenderToonSettings Settings = Look.ToRenderSettings(7u);
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));
     CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
@@ -214,7 +214,7 @@ TEST_CASE("Toon look profile and render settings share one set of shading defaul
     CHECK(Fallback.RampRows[0].DeepShadowTint == Look.RampDefault.DeepShadowTint);
 
     // The look file keeps flat keys for the shared fields.
-    runtime::ToonLookStore Store;
+    runtime::ToonTuningStore Store;
     std::string Error;
     REQUIRE(
         Store.PatchFromJson(nlohmann::json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}, Error)

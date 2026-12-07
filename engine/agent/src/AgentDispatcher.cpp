@@ -31,10 +31,10 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/TuningDomainRegistry.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -427,7 +427,7 @@ std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_vi
 // back when the capture is done (also on failure), so the capture is live-only like the rest of render.capture.
 class ScopedVisualizationMode final {
 public:
-    explicit ScopedVisualizationMode(world::TuningStore& InTuning)
+    explicit ScopedVisualizationMode(world::EngineTuningStore& InTuning)
         : Tuning(InTuning) {}
     ScopedVisualizationMode(const ScopedVisualizationMode&) = delete;
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
@@ -467,7 +467,7 @@ private:
         return Names;
     }
 
-    world::TuningStore& Tuning;
+    world::EngineTuningStore& Tuning;
     world::TuningVisualizationMode Previous = world::TuningVisualizationMode::Lit;
     bool Active = false;
 };
@@ -924,7 +924,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         return true;
     }
     if (Target == "tuning") {
-        OutResult = TargetRuntime.GetTuning().Inspect();
+        OutResult = TargetRuntime.GetEngineTuning().Inspect();
         return true;
     }
     if (Target == "asset" || Target == "assets" || Target == "asset_manager") {
@@ -1534,7 +1534,7 @@ bool AgentDispatcher::HandleRenderCapture(
         return false;
     }
 
-    ScopedVisualizationMode CaptureMode(TargetRuntime.GetTuning());
+    ScopedVisualizationMode CaptureMode(TargetRuntime.GetEngineTuning());
     if (!CaptureMode.Apply(Params, OutError)) {
         return false;
     }
@@ -1597,7 +1597,7 @@ bool AgentDispatcher::HandleRenderCapture(
         {"non_background_pixels", NonBackgroundPixels},
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
-        {"visualization_mode", TargetRuntime.GetTuning().ToJson()["engine"]["visualization_mode"]},
+        {"visualization_mode", TargetRuntime.GetEngineTuning().ToJson()["engine"]["visualization_mode"]},
     };
 
     if (Params.contains("golden_path") && Params["golden_path"].is_string() &&

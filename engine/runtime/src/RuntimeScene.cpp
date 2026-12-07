@@ -189,7 +189,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->Tuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
 
@@ -207,7 +207,7 @@ bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
 }
 
 bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->Tuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (!Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
         return false;
     }
     const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
@@ -319,7 +319,7 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (Self->Tuning.LoadFromJson(Parsed, Error)) {
+            if (Self->EngineTuning.LoadFromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);

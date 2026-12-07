@@ -225,7 +225,7 @@ private:
     GamepadCurveParams GamepadCurve{};
     std::unordered_map<std::string, InputContextBindings> Contexts;
     // Contexts registered from code (game modules). LoadFromJson keeps them unless the JSON defines the same name,
-    // so a hot reload of input_bindings.json never drops a game's context.
+    // so a hot reload of input_actions.json never drops a game's context.
     std::unordered_map<std::string, InputContextBindings> CodeContexts;
     ResolvedInputActions LastResolved{};
     u64 Revision = 1;

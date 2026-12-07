@@ -30,9 +30,9 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningStore.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -1569,7 +1569,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::world::EntityId Post = Find("Post");
         const plana::world::EntityId Mover = Find("Mover");
-        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetTuning().GetEngineParams().CameraMoveSpeed;
+        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetEngineTuning().GetEngineParams().CameraMoveSpeed;
 
         // A turn that patches, renames, spawns and tunes, while the simulation runs.
         Journal.BeginTurn(Fixture.Engine);
@@ -1598,7 +1598,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(PositionOf(Post).Z == 5.0);
         CHECK(LiveWorld.TryGet<plana::world::NameComponent>(Post)->Tag.empty());
         CHECK_FALSE(Find("Extra").IsValid());
-        CHECK(Fixture.Engine.GetTuning().GetEngineParams().CameraMoveSpeed == CameraSpeedBefore);
+        CHECK(Fixture.Engine.GetEngineTuning().GetEngineParams().CameraMoveSpeed == CameraSpeedBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
         CHECK(Journal.GetTurnCount() == 0u);

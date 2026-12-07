@@ -809,7 +809,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
 
     // Collision capsule (default character tuning profile): covers the mannequin with at most 0.15 m above its head.
     std::string TuningText;
-    REQUIRE(Vfs.ReadText("engine://config/character_tuning.json", TuningText));
+    REQUIRE(Vfs.ReadText("engine://config/character.json", TuningText));
     const nlohmann::json Tuning = nlohmann::json::parse(TuningText);
     const nlohmann::json& Profile = Tuning.at("profiles").at(Tuning.at("default_profile").get<std::string>());
     const f32 CapsuleHeightM =

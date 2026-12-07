@@ -21,9 +21,9 @@ class VirtualFileSystem;
 namespace plana::runtime {
 
 // Declarative subculture (NPR / PBR hybrid) character shading look profile ("toon" tuning domain,
-// `content/config/character_toon.toon.json`). Scenes pick a profile through
+// `content/config/toon.json`). Scenes pick a profile through
 // world::EnvironmentComponent::ToonProfile; edits hot-reload with zero restart.
-struct ToonLookParams {
+struct ToonTuningParams {
     // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). The look file
     // lists them flat under keys derived from the member path: RampSkin.DeepShadowThreshold is
     // "ramp_skin_deep_shadow_threshold" (core::JsonKeyFromCppName).
@@ -50,19 +50,19 @@ struct ToonLookParams {
     render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const ToonLookParams& Params, std::string& OutError);
-    [[nodiscard]] static const char* DomainLabel() noexcept {
-        return "character_toon";
+    [[nodiscard]] static bool Validate(const ToonTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "toon";
     }
 
     // Revision feeds RenderToonSettings::RampRevision so the renderer re-bakes the ramp atlas.
     [[nodiscard]] render::RenderToonSettings ToRenderSettings(u64 Revision) const;
 };
 
-// Declarative cinematic post-processing look profile ("postprocess" tuning domain,
-// `content/config/post_process.postprocess.json`): Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space
+// Declarative cinematic post-processing look profile ("post_process" tuning domain,
+// `content/config/post_process.json`): Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space
 // AO. Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
-struct PostProcessLookParams {
+struct PostProcessTuningParams {
     // Added to the engine-wide exposure compensation. Auto exposure pulls every scene's average to mid gray; a bright
     // outdoor scene raises this to look like daylight.
     f32 ExposureCompensationEv = 0.0f;
@@ -107,8 +107,8 @@ struct PostProcessLookParams {
     u32 AoStepsPerSlice = 4;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const PostProcessLookParams& Params, std::string& OutError);
-    [[nodiscard]] static const char* DomainLabel() noexcept {
+    [[nodiscard]] static bool Validate(const PostProcessTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "post_process";
     }
 
@@ -117,9 +117,9 @@ struct PostProcessLookParams {
 };
 
 // Volumetric fog / light scattering profile ("environment" tuning domain,
-// `content/config/atmosphere.environment.json`). Scenes pick a profile through
+// `content/config/environment.json`). Scenes pick a profile through
 // world::EnvironmentComponent::FogProfile. Later atmosphere / time-of-day settings extend this domain.
-struct EnvironmentLookParams {
+struct EnvironmentTuningParams {
     bool FogEnabled = false;
     f32 FogDensity = 0.0f;
     f32 HeightFogDensity = 0.0f;
@@ -140,15 +140,15 @@ struct EnvironmentLookParams {
     render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Analytic;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const EnvironmentLookParams& Params, std::string& OutError);
-    [[nodiscard]] static const char* DomainLabel() noexcept {
+    [[nodiscard]] static bool Validate(const EnvironmentTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "environment";
     }
 
     void ApplyTo(render::RenderVolumetricSettings& Settings) const;
 };
 
-// Traits binding a look parameter struct (ToonLookParams / PostProcessLookParams) to the shared
+// Traits binding a look parameter struct (ToonTuningParams / PostProcessTuningParams) to the shared
 // world::ProfileTuningStore. Look files may omit fields and profiles: missing fields fall back to
 // the struct defaults on every load.
 template <typename ParamsType>
@@ -160,14 +160,14 @@ struct ProfiledLookTraits {
         .ResetFallbackOnLoad = true,
     };
     [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return ParamsType::DomainLabel();
+        return ParamsType::DomainKey();
     }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
         return ParamsType::Validate(Candidate, OutError);
     }
 };
 
-// ToonLookStore, PostProcessLookStore and EnvironmentLookStore are declared in RenderLookTuningForward.h.
+// ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
 // unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).
@@ -178,13 +178,13 @@ struct ProfiledLookTraits {
     std::string& OutError
 );
 
-// Resolves PostProcessLookParams::LutPath into a shared LUT strip, re-reading the `.cube` file
+// Resolves PostProcessTuningParams::LutPath into a shared LUT strip, re-reading the `.cube` file
 // whenever the path or the owning tuning revision changes (zero-restart LUT hot reload).
 class RenderLookLutCache {
 public:
     void Resolve(
         const platform::VirtualFileSystem& Vfs,
-        const PostProcessLookParams& Params,
+        const PostProcessTuningParams& Params,
         u64 TuningRevision,
         render::RenderColorGradingSettings& OutGrading
     );

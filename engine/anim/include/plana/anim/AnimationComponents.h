@@ -18,7 +18,7 @@ struct RuntimeWriteKey;
 namespace plana::anim {
 
 // SingleClip plays ClipAssetPath (posed characters, timelines). AnimationGraph plays the profile AnimationGraphProfile
-// of the animation graph (content/config/humanoid_locomotion.animgraph.json): the blend space while Grounded, a state
+// of the animation graph (content/config/animation_graph.json): the blend space while Grounded, a state
 // clip otherwise.
 enum class AnimationPlaybackMode : u8 {
     SingleClip = 0,
@@ -230,7 +230,7 @@ struct ExpressionComponent {
 };
 
 // Optional VRM SpringBone secondary physics (hair / cloth / accessories) for a SkeletalMesh entity whose
-// cooked avatar carries "spring_bones" data. Scales multiply the global "springbone" tuning domain.
+// cooked avatar carries "spring_bones" data. Scales multiply the global "spring_bone" tuning domain.
 struct SpringBoneComponent {
     bool Enabled = true;
     f32 WindScale = 1.0f;

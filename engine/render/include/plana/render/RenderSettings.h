@@ -140,7 +140,7 @@ struct RenderPostProcessSettings {
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
-// "default" row of runtime::ToonLookParams (RampDefault), which holds this struct.
+// "default" row of runtime::ToonTuningParams (RampDefault), which holds this struct.
 struct RenderToonRampRow {
     f32 ShadowThreshold = 0.50f;
     f32 ShadowSoftness = 0.045f;
@@ -152,7 +152,7 @@ struct RenderToonRampRow {
 
 inline constexpr u32 ToonRampRowCount = 8;
 
-// Character shading look values held by both the "toon" tuning profile (runtime::ToonLookParams) and the per-frame
+// Character shading look values held by both the "toon" tuning profile (runtime::ToonTuningParams) and the per-frame
 // render settings (RenderToonSettings), so the defaults exist once.
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;

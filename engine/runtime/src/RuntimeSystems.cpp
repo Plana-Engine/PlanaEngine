@@ -269,7 +269,7 @@ bool Runtime::RegisterEngineSystems() {
                 Self->Assets,
                 static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec),
                 TickTime(Self->ActiveWorld).Deterministic,
-                Self->Tuning.GetEngineParams().DrawHumanoidSkeleton
+                Self->EngineTuning.GetEngineParams().DrawHumanoidSkeleton
             );
         },
     });
@@ -367,7 +367,7 @@ bool Runtime::RegisterEngineSystems() {
                         }
                     );
                     Self->Animation.SetViewerWorldPosition(ViewerPosition);
-                    const world::EngineTuningParams& EngParams = Self->Tuning.GetEngineParams();
+                    const world::EngineTuningParams& EngParams = Self->EngineTuning.GetEngineParams();
                     Self->Animation.SetLodThrottleConfig(
                         anim::AnimationLodThrottleConfig{
                             .Enabled = EngParams.EnableAnimationLodThrottling,

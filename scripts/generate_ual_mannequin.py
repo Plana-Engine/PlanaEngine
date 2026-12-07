@@ -6,7 +6,7 @@ The source file is not in the repository: it is the same download scripts/retarg
 downloads/ual/UAL1_Standard.glb (gitignored; see scripts/humanoid_clip_sources.json). This script keeps its mannequin
 mesh, materials and 65-joint UE-named skeleton, drops the animations (it plays the clips of the standard animation
 skeleton, mpfb2_human, through humanoid retargeting) and scales the whole figure uniformly to HEIGHT_M, so it fits the
-default character capsule (content/config/character_tuning.json, 1.8 m).
+default character capsule (content/config/character.json, 1.8 m).
 
 Usage: python scripts/generate_ual_mannequin.py
 """

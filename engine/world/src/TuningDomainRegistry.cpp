@@ -20,6 +20,8 @@ void TuningDomainRegistry::RegisterDomain(TuningDomainEntry Entry) {
         "Tuning domain '{}' has no ResetToDefaultsFunction",
         Entry.Name
     );
+    PLANA_VERIFY(Entry.ConfigPath.empty(), "Tuning domain '{}' sets ConfigPath; RegisterDomain derives it", Entry.Name);
+    Entry.ConfigPath = std::format("engine://config/{}.json", Entry.Name);
     const auto It = NameToIndex.find(Entry.Name);
     if (It != NameToIndex.end()) {
         Entries[It->second] = std::move(Entry);

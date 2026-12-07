@@ -79,7 +79,7 @@ struct CharacterTuningTraits {
     using Params = CharacterTuningParams;
     static constexpr world::ProfileTuningPolicy Policy{};
     [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "character_tuning";
+        return "character";
     }
     [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
 };

@@ -102,9 +102,9 @@ struct EngineTuningParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-class TuningStore {
+class EngineTuningStore {
 public:
-    TuningStore();
+    EngineTuningStore();
 
     [[nodiscard]] const EngineTuningParams& GetEngineParams() const noexcept {
         return EngineParams;
