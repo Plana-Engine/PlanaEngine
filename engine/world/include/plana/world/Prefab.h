@@ -100,6 +100,10 @@ struct PrefabTemplate {
     std::string& OutError
 );
 
+// Every prefab file in the content roots, engine://prefabs/... first, then game://prefabs/..., each sorted (subfolders
+// included).
+[[nodiscard]] std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs);
+
 // Uuid of a prefab entity inside one instance: the root takes InstanceRootUuid itself, every other entity
 // Hash(InstanceRootUuid, LocalUuid). Nested prefabs (later) repeat the rule per level.
 [[nodiscard]] core::Uuid MakePrefabInstanceUuid(

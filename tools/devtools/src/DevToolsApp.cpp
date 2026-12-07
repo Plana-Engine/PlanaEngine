@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "AiChatPanel.h"
+#include "ContentBrowser.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
@@ -404,6 +405,7 @@ struct DevToolsSession::ImplState {
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
+    std::unique_ptr<ContentBrowserPanel> ContentBrowser;
 
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept {
         const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->GetGameModule() : nullptr;
@@ -1086,6 +1088,7 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Tuning & PostFX", nullptr, &Config.ShowTuning);
             ImGui::MenuItem("Diagnostics & RenderGraph", nullptr, &Config.ShowDiagnostics);
             ImGui::MenuItem("AI Chat", nullptr, &Config.ShowAiChat);
+            ImGui::MenuItem("Content Browser", nullptr, &Config.ShowContentBrowser);
             ImGui::Separator();
             CommandMenuItem("New AI Chat", DevToolsCommand::NewAiChat);
             ImGui::EndMenu();
@@ -1141,6 +1144,7 @@ struct DevToolsSession::ImplState {
         ImGui::DockBuilderDockWindow("Inspector", RightId);
         ImGui::DockBuilderDockWindow("Tuning & PostFX", RightBottomId);
         ImGui::DockBuilderDockWindow("Diagnostics & RenderGraph", BottomId);
+        ImGui::DockBuilderDockWindow("Content Browser", BottomId);
         ImGui::DockBuilderDockWindow("AI Chat", ChatId);
         ImGui::DockBuilderFinish(DockspaceId);
     }
@@ -1165,6 +1169,11 @@ struct DevToolsSession::ImplState {
                 );
                 ViewportImageHovered = ImGui::IsItemHovered();
                 DrawViewportFocusHint(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                if (ContentBrowser != nullptr) {
+                    const ImVec2 ImageMin = ImGui::GetItemRectMin();
+                    const ImVec2 ImageSize = ImGui::GetItemRectSize();
+                    ContentBrowser->AcceptViewportDrop(ImageMin.x, ImageMin.y, ImageSize.x, ImageSize.y);
+                }
             } else {
                 ViewportImageHovered = false;
             }
@@ -1542,6 +1551,9 @@ struct DevToolsSession::ImplState {
         DrawInspectorWindow();
         DrawTuningWindow();
         DrawDiagnosticsWindow();
+        if (ContentBrowser != nullptr) {
+            ContentBrowser->Draw(&Config.ShowContentBrowser);
+        }
         DrawAiChatWindow();
         DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActions());
 
@@ -1692,6 +1704,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
         Config.ConnectAiChatAtStart
     );
+    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(TargetRuntime);
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
@@ -1755,6 +1768,7 @@ void DevToolsSession::Shutdown() {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();
     }
+    Impl->ContentBrowser.reset();
 
     if (Impl->RuntimePtr != nullptr) {
         Impl->RuntimePtr->UnregisterStageCallback(runtime::FrameStage::Input, Impl->InputCallbackId);
