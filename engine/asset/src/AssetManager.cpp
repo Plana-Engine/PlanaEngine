@@ -7,14 +7,19 @@
 #include <cstring>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "AssetTable.h"
 #include "plana/asset/MmdRig.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 
@@ -48,6 +53,37 @@ std::string CheckAssetKey(std::string_view Key) {
         }
     }
     return {};
+}
+
+// Cooked name tables (mesh material slots, animation channel targets) are a top-level JSON array of strings.
+[[nodiscard]] bool ReadCookedStringArray(
+    std::span<const u8> Bytes,
+    std::string_view What,
+    std::vector<std::string>& Out,
+    std::string& OutError
+) {
+    nlohmann::json Root = nlohmann::json::object();
+    Root[std::string(What)] = nlohmann::json::parse(
+        std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()),
+        nullptr,
+        false
+    );
+    core::JsonObjectReader Reader(Root, "");
+    Reader.Read(What, Out);
+    return Reader.Finish(OutError);
+}
+
+// Cooked JSON metadata chunks are one object the cooker writes; ReadFields reads every key it holds.
+template <typename ReadFunction>
+[[nodiscard]] bool ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields, std::string& OutError) {
+    const nlohmann::json Root = nlohmann::json::parse(
+        std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()),
+        nullptr,
+        false
+    );
+    core::JsonObjectReader Reader(Root, "metadata");
+    std::forward<ReadFunction>(ReadFields)(Reader);
+    return Reader.Finish(OutError);
 }
 
 bool ReadContainerHeaderAndDirectory(
@@ -316,17 +352,10 @@ bool ParseMeshContainerFromVfs(
         MaterialRefChunk != nullptr && MaterialRefChunk->SizeBytes > 0) {
         std::vector<u8> MaterialJsonBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MaterialRefChunk, MaterialJsonBytes)) {
-            const std::string JsonText(
-                reinterpret_cast<const char*>(MaterialJsonBytes.data()),
-                MaterialJsonBytes.size()
-            );
-            const nlohmann::json Parsed = nlohmann::json::parse(JsonText, nullptr, false);
-            if (Parsed.is_array()) {
-                for (const auto& Item : Parsed) {
-                    if (Item.is_string()) {
-                        OutMesh.MaterialSlotPaths.push_back(Item.get<std::string>());
-                    }
-                }
+            if (std::string Error;
+                !ReadCookedStringArray(MaterialJsonBytes, "material_slots", OutMesh.MaterialSlotPaths, Error)) {
+                PLANA_LOG_ERROR(Asset, "Mesh '{}': {}", LogicalKey, Error);
+                return false;
             }
         }
     }
@@ -461,24 +490,20 @@ bool ParseMaterialContainerFromVfs(
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
         std::vector<u8> MetaBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
-            const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
-            if (MetaJson.is_object()) {
-                OutMaterial.SourceName = core::JsonStringOr(MetaJson, "source_name", OutMaterial.SourceName);
-                OutMaterial.AlbedoTexturePath =
-                    core::JsonStringOr(MetaJson, "albedo_path", OutMaterial.AlbedoTexturePath);
-                OutMaterial.NormalTexturePath =
-                    core::JsonStringOr(MetaJson, "normal_path", OutMaterial.NormalTexturePath);
-                OutMaterial.OrmTexturePath = core::JsonStringOr(MetaJson, "orm_path", OutMaterial.OrmTexturePath);
-                OutMaterial.EmissiveTexturePath =
-                    core::JsonStringOr(MetaJson, "emissive_path", OutMaterial.EmissiveTexturePath);
-                OutMaterial.CustomTexturePath =
-                    core::JsonStringOr(MetaJson, "custom_path", OutMaterial.CustomTexturePath);
-                OutMaterial.RampTexturePath = core::JsonStringOr(MetaJson, "ramp_path", OutMaterial.RampTexturePath);
-                OutMaterial.FaceSdfTexturePath =
-                    core::JsonStringOr(MetaJson, "face_sdf_path", OutMaterial.FaceSdfTexturePath);
-                OutMaterial.MatCapTexturePath =
-                    core::JsonStringOr(MetaJson, "matcap_path", OutMaterial.MatCapTexturePath);
+            const auto ReadFields = [&OutMaterial](core::JsonObjectReader& Meta) {
+                Meta.Read("source_name", OutMaterial.SourceName);
+                Meta.Read("albedo_path", OutMaterial.AlbedoTexturePath);
+                Meta.Read("normal_path", OutMaterial.NormalTexturePath);
+                Meta.Read("orm_path", OutMaterial.OrmTexturePath);
+                Meta.Read("emissive_path", OutMaterial.EmissiveTexturePath);
+                Meta.Read("custom_path", OutMaterial.CustomTexturePath);
+                Meta.Read("ramp_path", OutMaterial.RampTexturePath);
+                Meta.Read("face_sdf_path", OutMaterial.FaceSdfTexturePath);
+                Meta.Read("matcap_path", OutMaterial.MatCapTexturePath);
+            };
+            if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
+                PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Error);
+                return false;
             }
         }
     }
@@ -751,16 +776,10 @@ bool ParseAnimationContainerFromVfs(
         NamesChunk != nullptr && NamesChunk->SizeBytes > 0) {
         std::vector<u8> NameBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *NamesChunk, NameBytes)) {
-            const std::string NameText(reinterpret_cast<const char*>(NameBytes.data()), NameBytes.size());
-            const nlohmann::json NameJson = nlohmann::json::parse(NameText, nullptr, false);
-            if (NameJson.is_array()) {
-                for (const auto& Item : NameJson) {
-                    if (Item.is_string()) {
-                        OutAnimation.ChannelTargetNames.push_back(Item.get<std::string>());
-                    } else {
-                        OutAnimation.ChannelTargetNames.emplace_back();
-                    }
-                }
+            if (std::string Error;
+                !ReadCookedStringArray(NameBytes, "channel_targets", OutAnimation.ChannelTargetNames, Error)) {
+                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Error);
+                return false;
             }
         }
     }
@@ -769,19 +788,93 @@ bool ParseAnimationContainerFromVfs(
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
         std::vector<u8> MetaBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            const std::string MetaText(reinterpret_cast<const char*>(MetaBytes.data()), MetaBytes.size());
-            const nlohmann::json MetaJson = nlohmann::json::parse(MetaText, nullptr, false);
-            if (MetaJson.is_object()) {
-                OutAnimation.ClipName = core::JsonStringOr(MetaJson, "clip_name");
-                OutAnimation.SourceAvatarPath = core::JsonStringOr(MetaJson, "source_avatar");
-                const f32 HipsH = core::JsonFloatOr(MetaJson, "source_hips_height_m", 0.0f);
-                if (std::isfinite(HipsH) && HipsH > 0.0f) {
-                    OutAnimation.SourceHipsHeightM = HipsH;
-                }
+            f32 HipsHeight = 0.0f;
+            const auto ReadFields = [&OutAnimation, &HipsHeight](core::JsonObjectReader& Meta) {
+                Meta.Read("clip_name", OutAnimation.ClipName);
+                Meta.Read("source_avatar", OutAnimation.SourceAvatarPath);
+                Meta.Read("source_hips_height_m", HipsHeight);
+            };
+            if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
+                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Error);
+                return false;
+            }
+            if (HipsHeight > 0.0f) {
+                OutAnimation.SourceHipsHeightM = HipsHeight;
             }
         }
     }
     return true;
+}
+
+// `assets`: asset key -> cooked path, written as the path itself (avatars) or as the cooker's entry object.
+void ReadManifestAssets(core::JsonObjectReader& Assets, std::unordered_map<std::string, std::string>& OutRoutes) {
+    for (const std::string& Key : Assets.Keys()) {
+        std::string CookedPath;
+        if (const nlohmann::json* Value = Assets.Find(Key); Value != nullptr && Value->is_object()) {
+            Assets.ReadObject(Key, [&CookedPath](core::JsonObjectReader& Entry) {
+                std::string ContentHash;
+                std::string Kind;
+                Entry.ReadRequired("cooked_path", CookedPath);
+                Entry.Read("content_hash", ContentHash);
+                Entry.Read("kind", Kind);
+            });
+        } else {
+            Assets.Read(Key, CookedPath);
+        }
+        if (std::string AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !CookedPath.empty()) {
+            OutRoutes[std::move(AssetKey)] = std::move(CookedPath);
+        }
+    }
+}
+
+void ReadManifestModelNode(core::JsonObjectReader& Reader, CookedModelNodeDescription& Out) {
+    Reader.Read("name", Out.Name);
+    Reader.Read("mesh", Out.MeshLogicalPath);
+    Reader.Read("skeleton", Out.SkeletonLogicalPath);
+    Reader.Read("materials", Out.MaterialSlotPaths);
+    std::optional<std::vector<f32>> Matrix;
+    Reader.Read("matrix", Matrix);
+    if (Matrix) {
+        if (Matrix->size() != 16u) {
+            Reader.Fail("matrix", "must hold 16 numbers (column-major 4x4)");
+            return;
+        }
+        for (usize Index = 0; Index < 16u; ++Index) {
+            Out.LocalToModel[static_cast<glm::length_t>(Index / 4u)][static_cast<glm::length_t>(Index % 4u)] =
+                (*Matrix)[Index];
+        }
+    }
+}
+
+// `models`: model key -> its cooked prefab (nodes with mesh, skeleton and material slots).
+void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::string, CookedModelEntry>& OutModels) {
+    for (const std::string& ModelKey : Models.Keys()) {
+        CookedModelEntry Entry{};
+        Models.ReadObject(ModelKey, [&Entry](core::JsonObjectReader& Model) {
+            Model.Read("skeleton", Entry.SkeletonLogicalPath);
+            Model.Read("avatar", Entry.AvatarLogicalPath);
+            Model.Read("animations", Entry.AnimationLogicalPaths);
+            if (!Model.Has("nodes")) {
+                Model.Fail("nodes", "is required");
+            }
+            Model.ReadArray("nodes", Entry.Nodes, ReadManifestModelNode);
+        });
+        Entry.SourceLogicalPath = CheckAssetKey(ModelKey);
+        Entry.SkeletonLogicalPath = CheckAssetKey(Entry.SkeletonLogicalPath);
+        Entry.AvatarLogicalPath = CheckAssetKey(Entry.AvatarLogicalPath);
+        for (std::string& Animation : Entry.AnimationLogicalPaths) {
+            Animation = CheckAssetKey(Animation);
+        }
+        for (CookedModelNodeDescription& Node : Entry.Nodes) {
+            Node.MeshLogicalPath = CheckAssetKey(Node.MeshLogicalPath);
+            Node.SkeletonLogicalPath =
+                Node.SkeletonLogicalPath.empty() ? Entry.SkeletonLogicalPath : CheckAssetKey(Node.SkeletonLogicalPath);
+            for (std::string& Material : Node.MaterialSlotPaths) {
+                Material = CheckAssetKey(Material);
+            }
+        }
+        OutModels[Entry.SourceLogicalPath] = std::move(Entry);
+    }
 }
 
 }  // namespace
@@ -1044,17 +1137,15 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
     }
 
     const nlohmann::json Root = nlohmann::json::parse(RawText, nullptr, false, true);
-    if (!Root.is_object()) {
-        PLANA_LOG_WARN(Asset, "Malformed asset manifest '{}'", ManifestLogicalPath);
-        return false;
-    }
-
-    if (Root.value("schema_version", 0u) != AssetManifestSchemaVersion) {
+    core::JsonObjectReader Reader(Root, "asset manifest");
+    u32 SchemaVersion = 0;
+    Reader.Read("schema_version", SchemaVersion);
+    if (!Reader.HasError() && SchemaVersion != AssetManifestSchemaVersion) {
         PLANA_LOG_ERROR(
             Asset,
             "Asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
             ManifestLogicalPath,
-            Root.value("schema_version", 0u),
+            SchemaVersion,
             AssetManifestSchemaVersion
         );
         return false;
@@ -1062,83 +1153,15 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
 
     std::unordered_map<std::string, std::string> NewRoutes;
     std::unordered_map<std::string, CookedModelEntry> NewModels;
-
-    if (Root.contains("assets") && Root["assets"].is_object()) {
-        for (const auto& [LogicalKey, Value] : Root["assets"].items()) {
-            const std::string AssetKey = CheckAssetKey(LogicalKey);
-            if (AssetKey.empty()) {
-                continue;
-            }
-            if (Value.is_string()) {
-                NewRoutes[AssetKey] = Value.get<std::string>();
-            } else if (Value.is_object() && Value.contains("cooked_path") && Value["cooked_path"].is_string()) {
-                NewRoutes[AssetKey] = Value["cooked_path"].get<std::string>();
-            }
-        }
-    }
-
-    if (Root.contains("models") && Root["models"].is_object()) {
-        for (const auto& [ModelKey, ModelValue] : Root["models"].items()) {
-            if (!ModelValue.is_object() || !ModelValue.contains("nodes") || !ModelValue["nodes"].is_array()) {
-                continue;
-            }
-            CookedModelEntry Entry{};
-            Entry.SourceLogicalPath = CheckAssetKey(ModelKey);
-            if (ModelValue.contains("skeleton") && ModelValue["skeleton"].is_string()) {
-                Entry.SkeletonLogicalPath = CheckAssetKey(ModelValue["skeleton"].get<std::string>());
-            }
-            if (ModelValue.contains("avatar") && ModelValue["avatar"].is_string()) {
-                Entry.AvatarLogicalPath = CheckAssetKey(ModelValue["avatar"].get<std::string>());
-            }
-            if (ModelValue.contains("animations") && ModelValue["animations"].is_array()) {
-                for (const auto& AnimationItem : ModelValue["animations"]) {
-                    if (AnimationItem.is_string()) {
-                        Entry.AnimationLogicalPaths.push_back(CheckAssetKey(AnimationItem.get<std::string>()));
-                    }
-                }
-            }
-            for (const auto& NodeJson : ModelValue["nodes"]) {
-                if (!NodeJson.is_object()) {
-                    continue;
-                }
-                CookedModelNodeDescription Node{};
-                Node.Name = core::JsonStringOr(NodeJson, "name");
-                Node.MeshLogicalPath = CheckAssetKey(core::JsonStringOr(NodeJson, "mesh"));
-                Node.SkeletonLogicalPath =
-                    CheckAssetKey(core::JsonStringOr(NodeJson, "skeleton", Entry.SkeletonLogicalPath));
-                if (NodeJson.contains("materials") && NodeJson["materials"].is_array()) {
-                    for (const auto& MaterialItem : NodeJson["materials"]) {
-                        if (MaterialItem.is_string()) {
-                            Node.MaterialSlotPaths.push_back(CheckAssetKey(MaterialItem.get<std::string>()));
-                        }
-                    }
-                }
-                if (NodeJson.contains("matrix") && NodeJson["matrix"].is_array() && NodeJson["matrix"].size() == 16) {
-                    bool ValidMatrix = true;
-                    core::Mat4 ParsedMatrix{1.0f};
-                    for (usize Column = 0; Column < 4 && ValidMatrix; ++Column) {
-                        for (usize Row = 0; Row < 4; ++Row) {
-                            const auto& Element = NodeJson["matrix"][Column * 4 + Row];
-                            if (!Element.is_number()) {
-                                ValidMatrix = false;
-                                break;
-                            }
-                            const auto Value = static_cast<f32>(Element.get<f64>());
-                            if (!std::isfinite(Value)) {
-                                ValidMatrix = false;
-                                break;
-                            }
-                            ParsedMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)] = Value;
-                        }
-                    }
-                    if (ValidMatrix) {
-                        Node.LocalToModel = ParsedMatrix;
-                    }
-                }
-                Entry.Nodes.push_back(std::move(Node));
-            }
-            NewModels[Entry.SourceLogicalPath] = std::move(Entry);
-        }
+    Reader.ReadObject("assets", [&NewRoutes](core::JsonObjectReader& Assets) {
+        ReadManifestAssets(Assets, NewRoutes);
+    });
+    Reader.ReadObject("models", [&NewModels](core::JsonObjectReader& Models) {
+        ReadManifestModels(Models, NewModels);
+    });
+    if (std::string Error; !Reader.Finish(Error)) {
+        PLANA_LOG_ERROR(Asset, "Malformed asset manifest '{}': {}", ManifestLogicalPath, Error);
+        return false;
     }
 
     {
