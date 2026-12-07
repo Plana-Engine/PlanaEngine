@@ -1,12 +1,12 @@
 #pragma once
 
 // Internal to plana_anim: the per-entity evaluation state and work item AnimationSystem hands to its workers, and the
-// pose steps the evaluation files share. The per-character order of the steps is EvaluateWorkItemOnWorker
-// (PoseEvaluation.cpp):
+// pose steps the evaluation files share. A tick runs the AnimationStage systems in order (AnimationSystem.h); the
+// per-character steps of each stage are the Run*Stage functions (PoseEvaluation.cpp):
 //   PoseSampling.cpp    clip sampling, bind pose, joint-space helpers
 //   LocomotionPose.cpp  AnimationGraph base pose: blend space, motion matching, turn-around, state clips
 //   PoseAdjustment.cpp  root motion, upper-body layer, locomotion adjustments, look-at and hand IK
-//   PoseEvaluation.cpp  per-entity evaluation order, state transition, SpringBone, morphs
+//   PoseEvaluation.cpp  the stages' per-entity steps: state transition, pose, adjustments, SpringBone, morphs
 
 #include <algorithm>
 #include <array>
@@ -136,6 +136,8 @@ struct EntityAnimationRuntimeState {
 
     std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
     std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
+    // Morph keys of the clips sampled this tick (pose stage), merged with the Expression presets in the finish stage.
+    std::vector<ActiveMorphWeightEntry> ClipMorphs;
     std::vector<AnimationNotifyEvent> LocalNotifies;
 
     // SpringBone rig (rebuilt when avatar / skeleton / budget change); the Verlet state is in
@@ -184,8 +186,9 @@ struct EvaluationWorkItem {
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
+    // The component pointers above and Carried are bound again at the start of every stage (BindWorkItem): another
+    // system may add or remove components between two stages. Valid only while that stage runs.
     EntityAnimationRuntimeState* State = nullptr;
-    // Valid only during Step(): no structural change touches the AnimatorRuntime pool while workers run.
     AnimatorRuntimeComponent* Carried = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     const AnimationGraphProfile* GraphProfile = nullptr;
@@ -220,6 +223,21 @@ struct EvaluationWorkItem {
     const SpringBoneTuningParams* SpringTuning = nullptr;
     f32 TickDeltaSec = 0.0f;
     f64 SpringSimTimeSec = 0.0;
+
+    // Handed from one stage to the next within a tick.
+    // The entity was despawned (or lost its animation components) since the prepare stage: later stages skip it.
+    bool Gone = false;
+    // A settled ragdoll owns the joint matrices (ApplyRagdollWorldPoses): no stage poses the skeleton.
+    bool HoldRagdollPose = false;
+    // The Animator poses the skeleton this tick (not the bind pose or a ragdoll): the adjust stage runs on it.
+    bool AnimatedPose = false;
+    // Run.ModelSpaceMatrices and the skinning matrices match Run.LocalPoses (the finish stage computes them when the
+    // adjust stage did not run).
+    bool MatricesCurrent = false;
+    // Animator clock of this tick (state stage): the delta it advanced by and the clip time and cycle phase before.
+    f32 SafeDeltaSec = 0.0f;
+    f32 PreviousGlobalTime = 0.0f;
+    f32 PreviousNormalizedPhase = 0.0f;
 };
 
 // This worker thread's scratch (defined in PoseSampling.cpp). Functions, not extern thread_local variables: a
@@ -333,14 +351,21 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
 // Locomotion adjustments on top of the animated pose, in this order: lean, ground tracking, pelvis height, crouch,
 // landing absorption, stride warping, foot placement IK, foot lock. Each step runs only when its component is enabled.
-// The full per-character order is EvaluateWorkItemOnWorker.
+// Runs as the adjust stage (RunAdjustStage).
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item);
 
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
 
-// One entity's whole evaluation on a worker thread; its body is the per-character order of the steps.
-void EvaluateWorkItemOnWorker(EvaluationWorkItem& Item);
+// One entity's part of each stage after the prepare stage, on a worker thread (AnimationStage):
+// state: clocks, state machine (target state -> active state, transition snapshot), turn-around;
+// pose: the base pose (clip, graph or motion matching, root motion, transition, upper-body layer, MMD rig);
+// adjust: locomotion adjustments, look-at and hand IK;
+// finish: joint matrices (when adjust did not run), SpringBone, morphs and expressions.
+void RunStateStage(EvaluationWorkItem& Item);
+void RunPoseStage(EvaluationWorkItem& Item);
+void RunAdjustStage(EvaluationWorkItem& Item);
+void RunFinishStage(EvaluationWorkItem& Item);
 
 // An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
 // the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.

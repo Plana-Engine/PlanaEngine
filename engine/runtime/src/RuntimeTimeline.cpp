@@ -1,4 +1,4 @@
-// Timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.step).
+// Timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.prepare).
 //
 // Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
@@ -217,7 +217,7 @@ void Runtime::StepTimelines() {
 
         // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it).
         if (const world::EntityId Performer = World.Resolve(Timeline.Performer); Performer.IsValid()) {
-            // Drives this tick's pose without touching the authored Animator / Expression settings: anim.step
+            // Drives this tick's pose without touching the authored Animator / Expression settings: anim.prepare
             // takes the drive (and pauses auto blink); a removed timeline hands the performer back next tick.
             World.SendRequest(
                 anim::AnimationExternalDriveRequest{

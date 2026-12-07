@@ -908,7 +908,7 @@ void SampleAnimationGraphPose(
                     true,
                     Run.LocalPoses,
                     Scratch,
-                    &Scratch.ClipMorphScratch
+                    &Item.State->ClipMorphs
                 );
                 AccumulatedWeight = W;
                 InitializedAccumulated = true;
@@ -934,7 +934,7 @@ void SampleAnimationGraphPose(
             Item.ActiveStateLooping,
             Run.LocalPoses,
             Scratch,
-            &Scratch.ClipMorphScratch
+            &Item.State->ClipMorphs
         );
         if (Item.ActiveStateExtractsRootMotion) {
             ExtractRootThisTick = true;

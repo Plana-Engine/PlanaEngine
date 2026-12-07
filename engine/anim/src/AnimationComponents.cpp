@@ -517,7 +517,8 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorRuntimeComponent>(
             "AnimatorRuntime",
-            "Carried animation state (runtime only, added by anim.step): state machine, transition pose, root motion, "
+            "Carried animation state (runtime only, added by anim.prepare): state machine, transition pose, root "
+            "motion, "
             "SpringBone swing"
         )
             .MarkRuntimeOnly()

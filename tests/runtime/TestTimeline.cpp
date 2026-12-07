@@ -435,7 +435,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Dancer);
     REQUIRE(Animator != nullptr);
     REQUIRE(Run != nullptr);
-    // The drive carries the timeline clip and time, and anim.step took it this tick.
+    // The drive carries the timeline clip and time, and anim.prepare took it this tick.
     CHECK(Run->ExternalDriveApplied);
     CHECK(Run->ExternalClipPath == ClipPath);
     CHECK(Run->ExternalTimeSec == GetTimelineRun(Engine, S).TimeSec);
