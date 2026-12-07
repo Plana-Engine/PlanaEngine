@@ -259,9 +259,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(*ReadMagic == plana::asset::AssetContainerMagic);
 
     // Request mesh, material, and texture asynchronously and verify COLOR_0 + TEXCOORD_1 preserved
-    const auto MeshHandle = Assets.RequestMeshAsync("engine://models/test_kit/mesh_1");
-    const auto MaterialHandle = Assets.RequestMaterialAsync("engine://models/test_kit/mat_0");
-    const auto TextureHandle = Assets.RequestTextureAsync("engine://models/test_kit/tex_0_albedo");
+    plana::asset::MeshLease MeshHandle = Assets.LoadMeshAsync("engine://models/test_kit/mesh_1");
+    plana::asset::MaterialLease MaterialHandle = Assets.LoadMaterialAsync("engine://models/test_kit/mat_0");
+    plana::asset::TextureLease TextureHandle = Assets.LoadTextureAsync("engine://models/test_kit/tex_0_albedo");
     REQUIRE(MeshHandle.IsValid());
     REQUIRE(MaterialHandle.IsValid());
     REQUIRE(TextureHandle.IsValid());
@@ -291,7 +291,6 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
                 if (SyncHandle.IsValid() && Assets.GetMesh(SyncHandle) != nullptr) {
                     CallbackLoaded->store(true, std::memory_order_release);
                 }
-                Assets.ReleaseMesh(SyncHandle);
             }
         }
     );
@@ -299,9 +298,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(CallbackLoaded->load(std::memory_order_acquire));
 
     // Reference-counted release & eviction
-    Assets.ReleaseMesh(MeshHandle);
-    Assets.ReleaseMaterial(MaterialHandle);
-    Assets.ReleaseTexture(TextureHandle);
+    MeshHandle.Reset();
+    MaterialHandle.Reset();
+    TextureHandle.Reset();
     REQUIRE(Assets.CollectUnreferenced() == 4u);
 
     Assets.Shutdown();
@@ -373,7 +372,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(BadTextureHandle.IsValid());
     REQUIRE(Assets.GetTextureState(BadTextureHandle) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle) == nullptr);
-    Assets.ReleaseTexture(BadTextureHandle);
 
     // 2. Craft a malformed Mesh .passet with out-of-range submesh index -> must fail safely!
     plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
@@ -417,7 +415,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const auto BadMeshHandle = Assets.LoadMeshSync("engine://test/bad_mesh");
     REQUIRE(BadMeshHandle.IsValid());
     REQUIRE(Assets.GetMeshState(BadMeshHandle) == plana::asset::AssetLoadState::Failed);
-    Assets.ReleaseMesh(BadMeshHandle);
 
     // 2b. Craft a truncated/forged .passet claiming 16 GiB TotalFileBytes & chunk SizeBytes on a
     //     tiny physical file -> must reject before allocating OutPayload (no OOM)!
@@ -436,7 +433,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle) == plana::asset::AssetLoadState::Failed);
-    Assets.ReleaseMesh(ForgedHandle);
 
 #if defined(PLANA_HAS_COOKER)
     // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
@@ -466,11 +462,11 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://textures/odd", CookedRelative);
 
     // One name per asset: the content hash, a bare key and a backslash spelling load nothing.
-    const auto H1 = Assets.RequestTextureAsync("engine://textures/odd");
+    plana::asset::TextureLease H1 = Assets.LoadTextureAsync("engine://textures/odd");
     REQUIRE(H1.IsValid());
-    CHECK_FALSE(Assets.RequestTextureAsync(CookedOdd.ContentHash.ToString()).IsValid());
-    CHECK_FALSE(Assets.RequestTextureAsync("textures/odd").IsValid());
-    CHECK_FALSE(Assets.RequestTextureAsync("engine://textures\\odd").IsValid());
+    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd.ContentHash.ToString()).IsValid());
+    CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
+    CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
     REQUIRE(Assets.GetTextureRefCount(H1) == 1u);
     Assets.WaitAllPending();
 
@@ -480,7 +476,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     // Final 1x1 mip must retain non-zero contribution from the x == 4 edge column!
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
 
-    Assets.ReleaseTexture(H1);
+    H1.Reset();
 #endif
 
     Assets.Shutdown();
@@ -493,11 +489,11 @@ namespace {
 // Member-function bundle so one contract check runs against every asset kind of AssetManager.
 template <typename HandleType, typename DataType>
 struct AssetKindApi {
+    using LeaseType = plana::asset::AssetLease<HandleType>;
     const char* Name;
-    HandleType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
-    HandleType (plana::asset::AssetManager::*RequestAsync)(std::string_view);
-    HandleType (plana::asset::AssetManager::*LoadSync)(std::string_view);
-    void (plana::asset::AssetManager::*Release)(HandleType);
+    LeaseType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
+    LeaseType (plana::asset::AssetManager::*LoadAsync)(std::string_view);
+    LeaseType (plana::asset::AssetManager::*LoadSync)(std::string_view);
     plana::asset::AssetLoadState (plana::asset::AssetManager::*GetState)(HandleType) const;
     plana::u32 (plana::asset::AssetManager::*GetRefCount)(HandleType) const;
 };
@@ -505,50 +501,54 @@ struct AssetKindApi {
 template <typename HandleType, typename DataType>
 void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const AssetKindApi<HandleType, DataType>& Api) {
     using plana::asset::AssetLoadState;
+    using LeaseType = plana::asset::AssetLease<HandleType>;
     INFO("asset kind: " << Api.Name);
     const std::string MemoryKey = std::string("engine://memory/") + Api.Name;
 
-    // A registered key is served from the cache and every request takes one reference.
-    const HandleType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
+    // A registered key is served from the cache; every lease holds one reference and gives it back when it ends.
+    LeaseType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(First.IsValid());
-    CHECK((Assets.*Api.GetState)(First) == AssetLoadState::Ready);
-    CHECK((Assets.*Api.GetRefCount)(First) == 1u);
-    CHECK((Assets.*Api.RequestAsync)(MemoryKey) == First);
-    CHECK((Assets.*Api.GetRefCount)(First) == 2u);
-
-    // Re-registering replaces the data: old handles go stale, the key follows the new handle.
-    const HandleType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
-    REQUIRE(Second.IsValid());
-    CHECK_FALSE(Second == First);
-    CHECK((Assets.*Api.GetState)(First) == AssetLoadState::Unloaded);
-    CHECK((Assets.*Api.GetRefCount)(First) == 0u);
-    CHECK((Assets.*Api.GetRefCount)(Second) == 3u);
-    CHECK((Assets.*Api.RequestAsync)(MemoryKey) == Second);
-    CHECK((Assets.*Api.GetRefCount)(Second) == 4u);
-
-    // Releasing a stale handle is ignored; an unreferenced slot is evicted and its handle dies.
-    (Assets.*Api.Release)(First);
-    CHECK((Assets.*Api.GetRefCount)(Second) == 4u);
-    for (plana::i32 Ref = 0; Ref < 4; ++Ref) {
-        (Assets.*Api.Release)(Second);
+    const HandleType FirstHandle = First.Get();
+    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Ready);
+    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
+    {
+        const LeaseType Again = (Assets.*Api.LoadAsync)(MemoryKey);
+        CHECK(Again.Get() == FirstHandle);
+        const std::vector<LeaseType> Copies{First};
+        CHECK(Copies.front().Get() == FirstHandle);
+        CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 3u);
     }
-    (Assets.*Api.Release)(Second);
-    CHECK((Assets.*Api.GetRefCount)(Second) == 0u);
-    CHECK(Assets.CollectUnreferenced() == 1u);
-    CHECK((Assets.*Api.GetState)(Second) == AssetLoadState::Unloaded);
+    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
 
-    // A load that fails stays cached as Failed (no reload storm) until its references are dropped.
-    const std::string MissingKey = std::string("engine://missing/") + Api.Name;
-    const HandleType Missing = (Assets.*Api.LoadSync)(MissingKey);
-    REQUIRE(Missing.IsValid());
-    CHECK((Assets.*Api.GetState)(Missing) == AssetLoadState::Failed);
-    CHECK((Assets.*Api.RequestAsync)(MissingKey) == Missing);
-    CHECK((Assets.*Api.GetRefCount)(Missing) == 2u);
-    CHECK(Assets.CollectUnreferenced() == 0u);
-    (Assets.*Api.Release)(Missing);
-    (Assets.*Api.Release)(Missing);
+    // Re-registering replaces the data: old leases go stale (with their reference), the key follows the new one.
+    LeaseType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
+    REQUIRE(Second.IsValid());
+    const HandleType SecondHandle = Second.Get();
+    CHECK_FALSE(SecondHandle == FirstHandle);
+    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Unloaded);
+    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 0u);
+    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+
+    // Ending a stale lease changes nothing; an unreferenced slot is evicted and its handle dies.
+    First.Reset();
+    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+    Second.Reset();
+    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 0u);
     CHECK(Assets.CollectUnreferenced() == 1u);
-    CHECK((Assets.*Api.GetState)(Missing) == AssetLoadState::Unloaded);
+    CHECK((Assets.*Api.GetState)(SecondHandle) == AssetLoadState::Unloaded);
+
+    // A load that fails stays cached as Failed (no reload storm) until its leases end.
+    const std::string MissingKey = std::string("engine://missing/") + Api.Name;
+    {
+        const LeaseType Missing = (Assets.*Api.LoadSync)(MissingKey);
+        REQUIRE(Missing.IsValid());
+        CHECK((Assets.*Api.GetState)(Missing.Get()) == AssetLoadState::Failed);
+        const LeaseType MissingAgain = (Assets.*Api.LoadAsync)(MissingKey);
+        CHECK(MissingAgain.Get() == Missing.Get());
+        CHECK((Assets.*Api.GetRefCount)(Missing.Get()) == 2u);
+        CHECK(Assets.CollectUnreferenced() == 0u);
+    }
+    CHECK(Assets.CollectUnreferenced() == 1u);
 }
 
 }  // namespace
@@ -572,9 +572,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         AssetKindApi<plana::asset::MeshAssetHandle, plana::asset::MeshAssetData>{
             .Name = "mesh",
             .RegisterMemory = &AssetManager::RegisterMemoryMesh,
-            .RequestAsync = &AssetManager::RequestMeshAsync,
+            .LoadAsync = &AssetManager::LoadMeshAsync,
             .LoadSync = &AssetManager::LoadMeshSync,
-            .Release = &AssetManager::ReleaseMesh,
             .GetState = &AssetManager::GetMeshState,
             .GetRefCount = &AssetManager::GetMeshRefCount,
         }
@@ -584,9 +583,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         AssetKindApi<plana::asset::TextureAssetHandle, plana::asset::TextureAssetData>{
             .Name = "texture",
             .RegisterMemory = &AssetManager::RegisterMemoryTexture,
-            .RequestAsync = &AssetManager::RequestTextureAsync,
+            .LoadAsync = &AssetManager::LoadTextureAsync,
             .LoadSync = &AssetManager::LoadTextureSync,
-            .Release = &AssetManager::ReleaseTexture,
             .GetState = &AssetManager::GetTextureState,
             .GetRefCount = &AssetManager::GetTextureRefCount,
         }
@@ -596,9 +594,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         AssetKindApi<plana::asset::MaterialAssetHandle, plana::asset::MaterialAssetData>{
             .Name = "material",
             .RegisterMemory = &AssetManager::RegisterMemoryMaterial,
-            .RequestAsync = &AssetManager::RequestMaterialAsync,
+            .LoadAsync = &AssetManager::LoadMaterialAsync,
             .LoadSync = &AssetManager::LoadMaterialSync,
-            .Release = &AssetManager::ReleaseMaterial,
             .GetState = &AssetManager::GetMaterialState,
             .GetRefCount = &AssetManager::GetMaterialRefCount,
         }
@@ -608,9 +605,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         AssetKindApi<plana::asset::SkeletonAssetHandle, plana::asset::SkeletonAssetData>{
             .Name = "skeleton",
             .RegisterMemory = &AssetManager::RegisterMemorySkeleton,
-            .RequestAsync = &AssetManager::RequestSkeletonAsync,
+            .LoadAsync = &AssetManager::LoadSkeletonAsync,
             .LoadSync = &AssetManager::LoadSkeletonSync,
-            .Release = &AssetManager::ReleaseSkeleton,
             .GetState = &AssetManager::GetSkeletonState,
             .GetRefCount = &AssetManager::GetSkeletonRefCount,
         }
@@ -620,9 +616,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         AssetKindApi<plana::asset::AnimationAssetHandle, plana::asset::AnimationAssetData>{
             .Name = "animation",
             .RegisterMemory = &AssetManager::RegisterMemoryAnimation,
-            .RequestAsync = &AssetManager::RequestAnimationAsync,
+            .LoadAsync = &AssetManager::LoadAnimationAsync,
             .LoadSync = &AssetManager::LoadAnimationSync,
-            .Release = &AssetManager::ReleaseAnimation,
             .GetState = &AssetManager::GetAnimationState,
             .GetRefCount = &AssetManager::GetAnimationRefCount,
         }
