@@ -87,3 +87,29 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
 
     Engine.Shutdown();
 }
+
+TEST_CASE("Light units: the sun is the first directional light that has a direction", "[world][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+
+    world::World& WorldRef = Engine.GetWorld();
+    // Comes first in entity order but has no direction: skipped.
+    auto& Flat = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Flat"));
+    Flat.SunDirection = core::Vec3{0.0f, 0.0f, 0.0f};
+    Flat.Color = core::Vec3{1.0f, 0.0f, 0.0f};
+    auto& Sun = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Sun"));
+    Sun.SunDirection = core::Vec3{0.0f, 2.0f, 0.0f};
+    Sun.Color = core::Vec3{0.0f, 1.0f, 0.0f};
+
+    const render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
+    CHECK(Scene.SunDirection.y == Catch::Approx(1.0f));
+    CHECK(Scene.Environment.SunColor.x == Catch::Approx(0.0f));
+    CHECK(Scene.Environment.SunColor.y == Catch::Approx(1.0f));
+
+    Engine.Shutdown();
+}
