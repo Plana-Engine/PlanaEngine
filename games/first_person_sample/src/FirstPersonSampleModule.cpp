@@ -10,6 +10,7 @@
 
 #include "plana/gameplay/CameraRigSystem.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -242,6 +243,18 @@ void FirstPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
 }
 
 bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
+    // Input: the player's keyboard and pad drive the player character.
+    gameplay::GameSystemDescription PlayerInput{};
+    PlayerInput.Name = "first_person_sample.player_character_input";
+    PlayerInput.Stage = gameplay::GameSystemStage::Input;
+    if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+            std::move(PlayerInput),
+            gameplay::ApplyPlayerCharacterInput,
+            OutError
+        )) {
+        return false;
+    }
+
     // PrePhysics, before the physics sync: a ball created this tick gets its body in the same physics step.
     gameplay::GameSystemDescription Fire{};
     Fire.Name = "first_person_sample.fire_projectiles";

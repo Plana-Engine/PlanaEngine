@@ -45,23 +45,6 @@ constexpr std::array AllowedEngineWrites{
     },
     AllowedEngineWrite{.Field = "RigidBody.AngularVelocityRad", .Reason = "Same as RigidBody.LinearVelocity"},
     AllowedEngineWrite{
-        .Field = "CharacterController.MoveInput",
-        .Reason =
-            "runtime.player_character_input fills the player's inputs from the keyboard and pad, as a game module would"
-    },
-    AllowedEngineWrite{
-        .Field = "CharacterController.SprintHeld",
-        .Reason = "Player input, as CharacterController.MoveInput"
-    },
-    AllowedEngineWrite{
-        .Field = "CharacterController.CrouchHeld",
-        .Reason = "Player input, as CharacterController.MoveInput"
-    },
-    AllowedEngineWrite{
-        .Field = "CharacterController.JumpHeld",
-        .Reason = "Player input, as CharacterController.MoveInput"
-    },
-    AllowedEngineWrite{
         .Field = "CharacterController.ReferenceYawRad",
         .Reason = "The camera rig turns the player's move input to where the camera looks"
     },
@@ -92,10 +75,6 @@ constexpr std::array AllowedEngineWrites{
     AllowedEngineWrite{
         .Field = "Camera.CurrentFocusDistanceM",
         .Reason = "One smoothed value of runtime.camera_focus (small exception)"
-    },
-    AllowedEngineWrite{
-        .Field = "DirectionalLight.*",
-        .Reason = "Timeline light channels animate the sun, as a game would (the timeline is scene data driving it)"
     },
 };
 

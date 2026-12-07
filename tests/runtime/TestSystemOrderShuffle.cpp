@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
@@ -74,7 +75,8 @@ struct ShuffleCase {
         case SampleGame::ThirdPerson:
             return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         case SampleGame::None:
-            break;
+            // An engine scene still gets the usual player controls, so the input script moves its character.
+            return std::make_unique<plana::test::PlayerInputGameModule>();
     }
     return nullptr;
 }
