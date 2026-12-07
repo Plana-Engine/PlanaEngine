@@ -74,12 +74,12 @@ public:
     void InjectShortcutsWindowKey() noexcept;
     [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
     // Viewport focus (Unreal Play In Editor, Unity Game view): the person's keyboard and mouse reach the game only
-    // while the 3D Viewport has focus. A click on the viewport gives it; Shift+Esc, a click on another DevTools
+    // while the 3D Viewport has focus. A click on the viewport gives it; Esc, a click on another DevTools
     // window or a text box taking the keyboard returns it to DevTools. Starts without focus. Input injected through
     // Platform::InjectInput (AI agent, tests) reaches the game either way.
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
-    // Presses Shift+Esc for the next frame, as a person would to take the input back from the game.
+    // Presses Esc for the next frame, as a person would to take the input back from the game.
     void InjectReleaseViewportFocusKey() noexcept;
     // The rows the Shortcuts window shows: DevTools and View keys from the tables that dispatch them, engine window
     // keys, and the runtime's current input bindings.

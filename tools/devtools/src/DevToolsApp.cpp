@@ -386,7 +386,7 @@ struct DevToolsSession::ImplState {
     bool ShowShortcuts = false;
     // Viewport focus, as in Unreal's Play In Editor and Unity's Game view: only while the 3D Viewport has focus do
     // the person's keyboard and mouse reach the game (and the free camera), and the mouse may lock for mouse-look.
-    // A click on the viewport image gives it focus; Shift+Esc, a click on another DevTools window, a text box taking
+    // A click on the viewport image gives it focus; Esc, a click on another DevTools window, a text box taking
     // the keyboard or the app losing OS focus take it back. Starts without focus. Injected input ignores it.
     bool ViewportFocused = false;
     // The viewport image was under the pointer in the last DevTools frame (no menu or window over it). The input
@@ -1601,11 +1601,9 @@ struct DevToolsSession::ImplState {
             ViewportFocused = true;
             return;
         }
-        // Shift+Esc is also handled by the shortcut table in the UI frame; checking it here as well keeps that Esc
-        // from reaching the game (a pause menu on ui_cancel) in the frame it is pressed.
-        const bool ShiftDown = Input.IsKeyDown(platform::KeyCode::LeftShift) ||
-            Input.IsKeyDown(platform::KeyCode::RightShift);
-        if (ShiftDown && Input.WasKeyPressed(platform::KeyCode::Escape)) {
+        // Esc is also handled by the shortcut table in the UI frame; checking it here as well takes the focus away
+        // before this frame's input goes to the game, so the game never sees that Esc.
+        if (Input.WasKeyPressed(platform::KeyCode::Escape)) {
             ViewportFocused = false;
         }
         if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {

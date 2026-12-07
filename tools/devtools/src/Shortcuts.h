@@ -28,7 +28,7 @@ struct KeyChord {
     bool Alt = false;
 };
 
-// "Ctrl+S", "Alt+4", "F9", "Ctrl+/", "Shift+Escape".
+// "Ctrl+S", "Alt+4", "F9", "Ctrl+/", "Escape".
 [[nodiscard]] std::string KeyChordLabel(KeyChord Chord);
 // True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F9 does not fire while
 // Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
@@ -74,9 +74,10 @@ inline constexpr std::array<DevToolsShortcut, 8> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .Action = "New AI chat (ends the current conversation)"},
-    // Leaves the game viewport. Not Esc alone, which games bind themselves (ui_cancel).
+    // Leaves the game viewport, as in Unity's Game view. That Esc does not reach the game (DevToolsApp.cpp
+    // UpdateViewportFocus); its ui_cancel still has Backspace and the gamepad.
     {.Command = DevToolsCommand::ReleaseViewportFocus,
-     .Chord = {.Key = ImGuiKey_Escape, .Shift = true},
+     .Chord = {.Key = ImGuiKey_Escape},
      .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
 }};
 
