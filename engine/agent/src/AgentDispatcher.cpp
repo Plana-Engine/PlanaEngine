@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "AgentPaths.h"
 #include "JsonRpcErrorCodes.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
@@ -396,33 +397,6 @@ bool ResolveTargetEntity(
     return false;
 }
 
-// Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
-// drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
-std::string ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
-    if (Physical.empty()) {
-        OutError = std::format(
-            "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
-            "'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths "
-            "are rejected)",
-            LogicalPath
-        );
-    }
-    return Physical;
-}
-
-std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
-    std::string Physical = Engine.GetVfs().ResolveMountedWritePath(LogicalPath);
-    if (Physical.empty()) {
-        OutError = std::format(
-            "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
-            "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
-            LogicalPath
-        );
-    }
-    return Physical;
-}
-
 // render.capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
 // back when the capture is done (also on failure), so the capture is live-only like the rest of render.capture.
 class ScopedVisualizationMode final {
@@ -473,6 +447,33 @@ private:
 };
 
 }  // namespace
+
+// Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,
+// drive, UNC or CWD-relative physical paths (VirtualFileSystem::ResolveMounted*Path).
+std::string ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not an existing file inside a VFS mount; pass a logical path such as "
+            "'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths "
+            "are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
+}
+
+std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath, std::string& OutError) {
+    std::string Physical = Engine.GetVfs().ResolveMountedWritePath(LogicalPath);
+    if (Physical.empty()) {
+        OutError = std::format(
+            "'{}' is not inside a writable VFS mount; pass a logical path such as 'captures/<name>.png' or "
+            "'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)",
+            LogicalPath
+        );
+    }
+    return Physical;
+}
 
 AgentDispatcher::AgentDispatcher(runtime::Runtime& InRuntime) noexcept
     : TargetRuntime(InRuntime) {}
@@ -590,6 +591,9 @@ bool AgentDispatcher::InvokeMethod(
     }
     if (Canonical == "prefab.spawn") {
         return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
+    }
+    if (Canonical == "prefab.thumbnail") {
+        return HandlePrefabThumbnail(Params, OutResult, OutErrorMessage);
     }
     if (Canonical == "entity.patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
@@ -2455,6 +2459,23 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"look_at", WorldPositionSchema},
                  }},
                 {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "prefab_thumbnail",
+            .RpcMethod = "prefab.thumbnail",
+            .Kind = AgentToolKind::Control,
+            .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
+                           "active camera from the front, captures, then removes the instance and puts the camera "
+                           "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+                           "output_path is a logical VFS path such as 'captures/thumbnails/<name>.png'",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
+                {"required", {"prefab", "output_path"}},
             },
         }
     );
