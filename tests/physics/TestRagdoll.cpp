@@ -35,12 +35,12 @@ const plana::physics::RagdollRuntimeComponent& RagdollRunOf(
     return Run != nullptr ? *Run : NotSimulated;
 }
 
-const plana::physics::CharacterRuntimeComponent& CharacterRunOf(
+const plana::physics::CharacterControllerRuntimeComponent& CharacterRunOf(
     const plana::world::World& WorldRef,
     plana::world::EntityId Entity
 ) {
-    static const plana::physics::CharacterRuntimeComponent NotSimulated{};
-    const auto* Run = WorldRef.TryGet<plana::physics::CharacterRuntimeComponent>(Entity);
+    static const plana::physics::CharacterControllerRuntimeComponent NotSimulated{};
+    const auto* Run = WorldRef.TryGet<plana::physics::CharacterControllerRuntimeComponent>(Entity);
     return Run != nullptr ? *Run : NotSimulated;
 }
 
@@ -141,7 +141,8 @@ TEST_CASE(
         // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
         Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        if (auto* CharacterRun = W.TryGet<physics::CharacterRuntimeComponent>(physics::PhysicsWrite, Entity)) {
+        if (auto* CharacterRun =
+                W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
             CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
         }
@@ -208,7 +209,8 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
         Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        if (auto* CharacterRun = W.TryGet<physics::CharacterRuntimeComponent>(physics::PhysicsWrite, Entity)) {
+        if (auto* CharacterRun =
+                W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
             CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
         }
@@ -348,7 +350,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         REQUIRE(Engine.StepFrame());
         if (RagdollRunOf(WorldRef, Hero).IsRecovering()) {
             SawRecoveryPhase = true;
-            const auto AnimationState = WorldRef.TryGet<anim::AnimationRuntimeComponent>(Hero)->LocomotionState;
+            const auto AnimationState = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->LocomotionState;
             CHECK(
                 (AnimationState == anim::LocomotionAnimationState::GetUpFront ||
                  AnimationState == anim::LocomotionAnimationState::GetUpBack)
@@ -452,7 +454,7 @@ TEST_CASE(
             if (Tick == 150u) {
                 // Trigger Root-Motion CustomState ("Rolling") on VrmHeroine!
                 W.SendRequest(anim::AnimationActionRequest{.Target = W.MakeRef(Hero), .StateName = "Rolling"});
-                W.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
+                W.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Hero).CurrentTimeSec = 0.0f;
             }
             if (Tick == 220u) {
                 // Trigger simultaneous Jolt Ragdolls with asymmetric impulses on Hero & Bravo!
@@ -530,15 +532,15 @@ TEST_CASE(
             CHECK(RagdollA->SettledTimerSec == RagdollB->SettledTimerSec);
         }
 
-        const auto* RunA = WorldA.TryGet<anim::AnimationRuntimeComponent>(EntityA);
-        const auto* RunB = WorldB.TryGet<anim::AnimationRuntimeComponent>(EntityB);
+        const auto* RunA = WorldA.TryGet<anim::AnimatorRuntimeComponent>(EntityA);
+        const auto* RunB = WorldB.TryGet<anim::AnimatorRuntimeComponent>(EntityB);
         if (RunA != nullptr && RunB != nullptr) {
             CHECK(RunA->TargetState == RunB->TargetState);
             CHECK(RunA->NormalizedPhase == RunB->NormalizedPhase);
         }
 
-        const auto* FootA = WorldA.TryGet<anim::FootPlacementComponent>(EntityA);
-        const auto* FootB = WorldB.TryGet<anim::FootPlacementComponent>(EntityB);
+        const auto* FootA = WorldA.TryGet<anim::FootPlacementRuntimeComponent>(EntityA);
+        const auto* FootB = WorldB.TryGet<anim::FootPlacementRuntimeComponent>(EntityB);
         if (FootA != nullptr && FootB != nullptr) {
             CHECK(FootA->PelvisHeightOffsetM == FootB->PelvisHeightOffsetM);
         }

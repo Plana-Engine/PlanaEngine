@@ -149,23 +149,23 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& CharacterRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CharacterRuntimeComponent>(
-            "CharacterRuntime",
+        core::TypeBuilder<CharacterControllerRuntimeComponent>(
+            "CharacterControllerRuntime",
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
             .MarkRuntimeOnly()
-            .EnumField("State", &CharacterRuntimeComponent::State, TelemetryFlags)
-            .Field("Velocity", &CharacterRuntimeComponent::Velocity, TelemetryFlags)
-            .Field("HorizontalSpeedMps", &CharacterRuntimeComponent::HorizontalSpeedMps, TelemetryFlags)
-            .Field("IsGrounded", &CharacterRuntimeComponent::IsGrounded, TelemetryFlags)
-            .EnumField("GroundSurface", &CharacterRuntimeComponent::GroundSurface, TelemetryFlags)
-            .Field("CoyoteTimerSec", &CharacterRuntimeComponent::CoyoteTimerSec, TelemetryFlags)
-            .Field("JumpBufferTimerSec", &CharacterRuntimeComponent::JumpBufferTimerSec, TelemetryFlags)
-            .Field("UsingCrouchShape", &CharacterRuntimeComponent::UsingCrouchShape, TelemetryFlags)
-            .Field("BlockedVelocityMps", &CharacterRuntimeComponent::BlockedVelocityMps, TelemetryFlags)
+            .EnumField("State", &CharacterControllerRuntimeComponent::State, TelemetryFlags)
+            .Field("Velocity", &CharacterControllerRuntimeComponent::Velocity, TelemetryFlags)
+            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps, TelemetryFlags)
+            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, TelemetryFlags)
+            .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface, TelemetryFlags)
+            .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec, TelemetryFlags)
+            .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec, TelemetryFlags)
+            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, TelemetryFlags)
+            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -378,174 +378,175 @@ void SyncCharactersFromWorld(
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
     std::as_const(TargetWorld)
-        .EachDeterministic<world::TransformComponent, CharacterControllerComponent, CharacterRuntimeComponent>(
-            [&](world::EntityId Entity,
-                const world::TransformComponent& Transform,
-                const CharacterControllerComponent& Character,
-                const CharacterRuntimeComponent& CharacterRun) {
-                if (!Character.Enabled) {
-                    return;
-                }
-                const u64 Key = Entity.Pack64();
-                if (Sim.VehiclesByEntity.contains(Key)) {
-                    PLANA_LOG_WARN(
-                        Physics,
-                        "Entity #{} has both enabled Vehicle and CharacterController; "
-                        "skipping CharacterController",
-                        Entity.Index
-                    );
-                    return;
-                }
-                const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
-                const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
+        .EachDeterministic<
+            world::TransformComponent,
+            CharacterControllerComponent,
+            CharacterControllerRuntimeComponent>([&](world::EntityId Entity,
+                                                     const world::TransformComponent& Transform,
+                                                     const CharacterControllerComponent& Character,
+                                                     const CharacterControllerRuntimeComponent& CharacterRun) {
+            if (!Character.Enabled) {
+                return;
+            }
+            const u64 Key = Entity.Pack64();
+            if (Sim.VehiclesByEntity.contains(Key)) {
+                PLANA_LOG_WARN(
+                    Physics,
+                    "Entity #{} has both enabled Vehicle and CharacterController; "
+                    "skipping CharacterController",
+                    Entity.Index
+                );
+                return;
+            }
+            const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
+            const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
 
-                auto ExistingIt = Sim.CharactersByEntity.find(Key);
-                if (ExistingIt == Sim.CharactersByEntity.end()) {
-                    // CharacterInner takes authoritative ownership over any StandaloneCollider on this
-                    // entity.
-                    if (const auto OldBodyIt = Sim.BodiesByEntity.find(Key); OldBodyIt != Sim.BodiesByEntity.end()) {
-                        if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
-                            !OldBodyIt->second.BodyId.IsInvalid()) {
-                            BodyInterface.RemoveBody(OldBodyIt->second.BodyId);
-                            BodyInterface.DestroyBody(OldBodyIt->second.BodyId);
-                        }
-                        Sim.BodiesByEntity.erase(OldBodyIt);
+            auto ExistingIt = Sim.CharactersByEntity.find(Key);
+            if (ExistingIt == Sim.CharactersByEntity.end()) {
+                // CharacterInner takes authoritative ownership over any StandaloneCollider on this
+                // entity.
+                if (const auto OldBodyIt = Sim.BodiesByEntity.find(Key); OldBodyIt != Sim.BodiesByEntity.end()) {
+                    if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
+                        !OldBodyIt->second.BodyId.IsInvalid()) {
+                        BodyInterface.RemoveBody(OldBodyIt->second.BodyId);
+                        BodyInterface.DestroyBody(OldBodyIt->second.BodyId);
                     }
-
-                    auto Record = std::make_unique<TrackedCharacterRecord>();
-                    Record->Entity = Entity;
-                    Record->ProfileName = Character.TuningProfile;
-                    Record->ActiveTuning = Tuning;
-                    Record->AppliedTuningRevision = State.CharacterTuning.GetRevision();
-                    Record->StandingShape =
-                        BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
-                    Record->CrouchingShape =
-                        BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
-                    Record->LastPosition = Transform.Position;
-                    Record->LastRotation = SafeRotation;
-                    Record->CachedState = CharacterRun.State;
-                    Record->CachedGrounded = CharacterRun.IsGrounded;
-
-                    // A rebuilt record resumes from the carried component state (stance, velocity).
-                    Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-                    const JPH::RefConst<JPH::Shape> InitialShape =
-                        Record->AppliedCrouchShape ? Record->CrouchingShape : Record->StandingShape;
-
-                    JPH::CharacterVirtualSettings CharacterSettings;
-                    CharacterSettings.mID = JPH::CharacterID(Sim.NextCharacterId++);
-                    CharacterSettings.mShape = InitialShape;
-                    const bool InitiallyActive = !Character.ExternalControlActive &&
-                        (CharacterRun.State != CharacterMovementState::ExternalControl) &&
-                        (CharacterRun.State != CharacterMovementState::Ragdoll);
-                    CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
-                    CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
-                    CharacterSettings.mMass = Tuning.CharacterMassKg;
-                    CharacterSettings.mMaxStrength = Tuning.MaxPushStrengthN;
-                    CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
-                    CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
-                    CharacterSettings.mEnhancedInternalEdgeRemoval = true;
-
-                    Record->Character = new JPH::CharacterVirtual(
-                        &CharacterSettings,
-                        ToJoltRVec3(Transform.Position),
-                        ToJoltQuat(SafeRotation),
-                        Key,
-                        &Sim.JoltSystem
-                    );
-                    if (InitiallyActive) {
-                        Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.Velocity));
-                    }
-                    Record->Character->SetListener(&Sim.CharacterContactCollector);
-                    Record->Character->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
-
-                    const JPH::BodyID InnerId = Record->Character->GetInnerBodyID();
-                    if (!InnerId.IsInvalid()) {
-                        BodyInterface.SetUserData(InnerId, Key);
-                        {
-                            JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), InnerId);
-                            if (Lock.Succeeded()) {
-                                Lock.GetBody().SetAllowSleeping(false);
-                            }
-                        }
-                        Sim.BodiesByEntity[Key] = TrackedBodyRecord{
-                            .Entity = Entity,
-                            .BodyId = InnerId,
-                            .MotionKind = BodyMotionKind::Kinematic,
-                            .Layer = PhysicsLayer::Character,
-                            .Surface = SurfaceType::Character,
-                            .Owner = BodyOwnerKind::CharacterInner,
-                            .LastPosition = Transform.Position,
-                            .LastRotation = SafeRotation,
-                        };
-                    }
-
-                    SyncCharacterPresence(
-                        Sim,
-                        *Record,
-                        !Character.ExternalControlActive &&
-                            (CharacterRun.State != CharacterMovementState::ExternalControl) &&
-                            (CharacterRun.State != CharacterMovementState::Ragdoll)
-                    );
-                    Sim.CharactersByEntity.emplace(Key, std::move(Record));
-                    return;
+                    Sim.BodiesByEntity.erase(OldBodyIt);
                 }
 
-                TrackedCharacterRecord& Record = *ExistingIt->second;
-                Record.CachedState = CharacterRun.State;
-                Record.CachedGrounded = CharacterRun.IsGrounded;
+                auto Record = std::make_unique<TrackedCharacterRecord>();
+                Record->Entity = Entity;
+                Record->ProfileName = Character.TuningProfile;
+                Record->ActiveTuning = Tuning;
+                Record->AppliedTuningRevision = State.CharacterTuning.GetRevision();
+                Record->StandingShape =
+                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
+                Record->CrouchingShape =
+                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
+                Record->LastPosition = Transform.Position;
+                Record->LastRotation = SafeRotation;
+                Record->CachedState = CharacterRun.State;
+                Record->CachedGrounded = CharacterRun.IsGrounded;
 
-                const bool ActiveInPhysics = !Character.ExternalControlActive &&
+                // A rebuilt record resumes from the carried component state (stance, velocity).
+                Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+                const JPH::RefConst<JPH::Shape> InitialShape =
+                    Record->AppliedCrouchShape ? Record->CrouchingShape : Record->StandingShape;
+
+                JPH::CharacterVirtualSettings CharacterSettings;
+                CharacterSettings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+                CharacterSettings.mShape = InitialShape;
+                const bool InitiallyActive = !Character.ExternalControlActive &&
                     (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                     (CharacterRun.State != CharacterMovementState::Ragdoll);
+                CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
+                CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
+                CharacterSettings.mMass = Tuning.CharacterMassKg;
+                CharacterSettings.mMaxStrength = Tuning.MaxPushStrengthN;
+                CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
+                CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
+                CharacterSettings.mEnhancedInternalEdgeRemoval = true;
 
-                if (Record.AppliedTuningRevision != State.CharacterTuning.GetRevision() ||
-                    Record.ProfileName != Character.TuningProfile) {
-                    Record.ProfileName = Character.TuningProfile;
-                    Record.ActiveTuning = Tuning;
-                    Record.AppliedTuningRevision = State.CharacterTuning.GetRevision();
-                    Record.StandingShape =
-                        BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
-                    Record.CrouchingShape =
-                        BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
-                    if (Record.Character != nullptr) {
-                        Record.Character->SetMass(Tuning.CharacterMassKg);
-                        Record.Character->SetMaxStrength(Tuning.MaxPushStrengthN);
-                        Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Tuning));
-                        Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
-                        const JPH::Shape* TargetShape =
-                            Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
-                        const QueryBodyExclusionFilter BodyFilter(
-                            Record.Character->GetInnerBodyID(),
-                            JPH::BodyID{},
-                            true,
-                            &Sim.JoltSystem.GetBodyLockInterface()
-                        );
-                        (void)Record.Character->SetShape(
-                            TargetShape,
-                            FLT_MAX,
-                            JPH::BroadPhaseLayerFilter{},
-                            ObjectFilter,
-                            BodyFilter,
-                            JPH::ShapeFilter{},
-                            *Sim.TempAllocator
-                        );
-                        SyncCharacterPresence(Sim, Record, ActiveInPhysics);
+                Record->Character = new JPH::CharacterVirtual(
+                    &CharacterSettings,
+                    ToJoltRVec3(Transform.Position),
+                    ToJoltQuat(SafeRotation),
+                    Key,
+                    &Sim.JoltSystem
+                );
+                if (InitiallyActive) {
+                    Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.Velocity));
+                }
+                Record->Character->SetListener(&Sim.CharacterContactCollector);
+                Record->Character->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
+
+                const JPH::BodyID InnerId = Record->Character->GetInnerBodyID();
+                if (!InnerId.IsInvalid()) {
+                    BodyInterface.SetUserData(InnerId, Key);
+                    {
+                        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), InnerId);
+                        if (Lock.Succeeded()) {
+                            Lock.GetBody().SetAllowSleeping(false);
+                        }
                     }
+                    Sim.BodiesByEntity[Key] = TrackedBodyRecord{
+                        .Entity = Entity,
+                        .BodyId = InnerId,
+                        .MotionKind = BodyMotionKind::Kinematic,
+                        .Layer = PhysicsLayer::Character,
+                        .Surface = SurfaceType::Character,
+                        .Owner = BodyOwnerKind::CharacterInner,
+                        .LastPosition = Transform.Position,
+                        .LastRotation = SafeRotation,
+                    };
                 }
 
-                // Detect external ECS teleports when not suspended by external control or ragdoll.
-                if (ActiveInPhysics) {
-                    const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
-                        (std::abs(glm::dot(SafeRotation, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
-                    if (Teleported && Record.Character != nullptr) {
-                        Record.Character->SetPosition(ToJoltRVec3(Transform.Position));
-                        Record.Character->SetRotation(ToJoltQuat(SafeRotation));
-                        Record.LastPosition = Transform.Position;
-                        Record.LastRotation = SafeRotation;
-                    }
+                SyncCharacterPresence(
+                    Sim,
+                    *Record,
+                    !Character.ExternalControlActive &&
+                        (CharacterRun.State != CharacterMovementState::ExternalControl) &&
+                        (CharacterRun.State != CharacterMovementState::Ragdoll)
+                );
+                Sim.CharactersByEntity.emplace(Key, std::move(Record));
+                return;
+            }
+
+            TrackedCharacterRecord& Record = *ExistingIt->second;
+            Record.CachedState = CharacterRun.State;
+            Record.CachedGrounded = CharacterRun.IsGrounded;
+
+            const bool ActiveInPhysics = !Character.ExternalControlActive &&
+                (CharacterRun.State != CharacterMovementState::ExternalControl) &&
+                (CharacterRun.State != CharacterMovementState::Ragdoll);
+
+            if (Record.AppliedTuningRevision != State.CharacterTuning.GetRevision() ||
+                Record.ProfileName != Character.TuningProfile) {
+                Record.ProfileName = Character.TuningProfile;
+                Record.ActiveTuning = Tuning;
+                Record.AppliedTuningRevision = State.CharacterTuning.GetRevision();
+                Record.StandingShape =
+                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
+                Record.CrouchingShape =
+                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
+                if (Record.Character != nullptr) {
+                    Record.Character->SetMass(Tuning.CharacterMassKg);
+                    Record.Character->SetMaxStrength(Tuning.MaxPushStrengthN);
+                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Tuning));
+                    Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
+                    const JPH::Shape* TargetShape =
+                        Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
+                    const QueryBodyExclusionFilter BodyFilter(
+                        Record.Character->GetInnerBodyID(),
+                        JPH::BodyID{},
+                        true,
+                        &Sim.JoltSystem.GetBodyLockInterface()
+                    );
+                    (void)Record.Character->SetShape(
+                        TargetShape,
+                        FLT_MAX,
+                        JPH::BroadPhaseLayerFilter{},
+                        ObjectFilter,
+                        BodyFilter,
+                        JPH::ShapeFilter{},
+                        *Sim.TempAllocator
+                    );
+                    SyncCharacterPresence(Sim, Record, ActiveInPhysics);
                 }
             }
-        );
+
+            // Detect external ECS teleports when not suspended by external control or ragdoll.
+            if (ActiveInPhysics) {
+                const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
+                    (std::abs(glm::dot(SafeRotation, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
+                if (Teleported && Record.Character != nullptr) {
+                    Record.Character->SetPosition(ToJoltRVec3(Transform.Position));
+                    Record.Character->SetRotation(ToJoltQuat(SafeRotation));
+                    Record.LastPosition = Transform.Position;
+                    Record.LastRotation = SafeRotation;
+                }
+            }
+        });
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -592,8 +593,10 @@ void StepCharacters(
     for (const u64 Key : SortedKeys) {
         TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun =
-            RuntimeOf<CharacterRuntimeComponent, CharacterControllerComponent>(TargetWorld, Record.Entity);
+        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
+            PhysicsWrite,
+            Record.Entity
+        );
         if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled || Record.Character == nullptr) {
             continue;
         }
@@ -895,7 +898,8 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
             continue;
         }
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        const auto* CharacterRun = std::as_const(TargetWorld).TryGet<CharacterRuntimeComponent>(Record.Entity);
+        const auto* CharacterRun =
+            std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character != nullptr && CharacterRun != nullptr) {
             if (CharacterRun->State == CharacterMovementState::Ragdoll ||
                 CharacterRun->State == CharacterMovementState::ExternalControl || Character->ExternalControlActive) {
@@ -938,7 +942,8 @@ void EmitCharacterDebugDraw(
             continue;
         }
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        const auto* CharacterRun = std::as_const(TargetWorld).TryGet<CharacterRuntimeComponent>(Record.Entity);
+        const auto* CharacterRun =
+            std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr || Character->ExternalControlActive ||
             CharacterRun->State == CharacterMovementState::ExternalControl ||
             CharacterRun->State == CharacterMovementState::Ragdoll) {
@@ -984,7 +989,7 @@ nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::Wo
         std::string_view StateString = core::EnumName(Record.CachedState);
         bool Grounded = Record.CachedGrounded;
         if (OptionalWorld != nullptr) {
-            if (const auto* CharacterRun = OptionalWorld->TryGet<CharacterRuntimeComponent>(Record.Entity)) {
+            if (const auto* CharacterRun = OptionalWorld->TryGet<CharacterControllerRuntimeComponent>(Record.Entity)) {
                 StateString = core::EnumName(CharacterRun->State);
                 Grounded = CharacterRun->IsGrounded;
             }

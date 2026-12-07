@@ -373,7 +373,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     Character->MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
-    const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterRuntimeComponent>(Walker)->Velocity;
+    const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
     const core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
     REQUIRE(glm::length(HorizontalVelocity) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizontalVelocity), ExpectedForward) > 0.99f);
@@ -389,7 +389,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     StepTicks(90);
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
     StepTicks(6);
-    const core::Vec3 StrafeVelocity = SimWorld.TryGet<physics::CharacterRuntimeComponent>(Walker)->Velocity;
+    const core::Vec3 StrafeVelocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
     const core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
@@ -461,7 +461,7 @@ TEST_CASE(
         f32 Slowest = 100.0f;
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
-            const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterRuntimeComponent>(Walker)->Velocity;
+            const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
             Slowest = std::min(Slowest, glm::length(core::Vec2{Velocity.x, Velocity.z}));
         }
         Physics.Shutdown();
@@ -526,8 +526,8 @@ TEST_CASE(
     const auto VehicleOf = [&]() -> physics::VehicleComponent& {
         return *SimWorld.TryGet<physics::VehicleComponent>(Coupe);
     };
-    const auto CharacterRunOf = [&]() -> const physics::CharacterRuntimeComponent& {
-        return *SimWorld.TryGet<physics::CharacterRuntimeComponent>(Walker);
+    const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
     };
     const auto VehicleRunOf = [&]() -> const physics::VehicleRuntimeComponent& {
         return *SimWorld.TryGet<physics::VehicleRuntimeComponent>(Coupe);
@@ -597,8 +597,8 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
             return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
         };
-        const auto CharacterRunOf = [&]() -> const physics::CharacterRuntimeComponent& {
-            return *SimWorld.TryGet<physics::CharacterRuntimeComponent>(Walker);
+        const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+            return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
         };
         const auto StepTick = [&]() {
             Physics.SyncFromWorld(SimWorld, DeltaSec);

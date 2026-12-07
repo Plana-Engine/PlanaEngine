@@ -3,7 +3,7 @@
 #include <array>
 #include <span>
 
-#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 
 namespace plana::anim {
 
@@ -234,47 +234,58 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 "Blend-out rate when airborne or above max speed (1/s)"
             )
             .AtLeast(0.5)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<FootPlacementRuntimeComponent>(
+            "FootPlacementRuntime",
+            "Foot IK ground targets the runtime foot probe solved (runtime only)"
+        )
+            .MarkRuntimeOnly()
             .Field(
                 "Active",
-                &FootPlacementComponent::Active,
+                &FootPlacementRuntimeComponent::Active,
                 core::FieldFlags::Inspectable,
-                "Telemetry: foot IK targets are valid this tick"
+                "foot IK targets are valid this tick"
             )
             .Field(
                 "Weight",
-                &FootPlacementComponent::Weight,
+                &FootPlacementRuntimeComponent::Weight,
                 core::FieldFlags::Inspectable,
-                "Telemetry: 2-bone foot IK blend weight [0..1]"
+                "2-bone foot IK blend weight [0..1]"
             )
             .Field(
                 "PelvisHeightOffsetM",
-                &FootPlacementComponent::PelvisHeightOffsetM,
+                &FootPlacementRuntimeComponent::PelvisHeightOffsetM,
                 core::FieldFlags::Inspectable,
-                "Telemetry: vertical pelvis offset in meters for stair/slope foot reach"
+                "vertical pelvis offset in meters for stair/slope foot reach"
             )
             .Field(
                 "LeftFootTargetModel",
-                &FootPlacementComponent::LeftFootTargetModel,
+                &FootPlacementRuntimeComponent::LeftFootTargetModel,
                 core::FieldFlags::Inspectable,
-                "Telemetry: left foot IK target in character model space"
+                "left foot IK target in character model space"
             )
             .Field(
                 "RightFootTargetModel",
-                &FootPlacementComponent::RightFootTargetModel,
+                &FootPlacementRuntimeComponent::RightFootTargetModel,
                 core::FieldFlags::Inspectable,
-                "Telemetry: right foot IK target in character model space"
+                "right foot IK target in character model space"
             )
             .Field(
                 "LeftFootNormalModel",
-                &FootPlacementComponent::LeftFootNormalModel,
+                &FootPlacementRuntimeComponent::LeftFootNormalModel,
                 core::FieldFlags::Inspectable,
-                "Telemetry: raycast left foot ground normal in model space"
+                "raycast left foot ground normal in model space"
             )
             .Field(
                 "RightFootNormalModel",
-                &FootPlacementComponent::RightFootNormalModel,
+                &FootPlacementRuntimeComponent::RightFootNormalModel,
                 core::FieldFlags::Inspectable,
-                "Telemetry: raycast right foot ground normal in model space"
+                "raycast right foot ground normal in model space"
             )
             .Build();
     return Description;
@@ -501,46 +512,46 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& AnimationRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<AnimationRuntimeComponent>(
-            "AnimationRuntime",
+        core::TypeBuilder<AnimatorRuntimeComponent>(
+            "AnimatorRuntime",
             "Carried animation state (runtime only, added by anim.step): state machine, transition pose, root motion, "
             "SpringBone swing"
         )
             .MarkRuntimeOnly()
-            .EnumField("LocomotionState", &AnimationRuntimeComponent::LocomotionState, TelemetryFlags)
-            .Field("ActionStateName", &AnimationRuntimeComponent::ActionStateName, TelemetryFlags)
-            .EnumField("TargetState", &AnimationRuntimeComponent::TargetState, TelemetryFlags)
-            .Field("TargetCustomStateName", &AnimationRuntimeComponent::TargetCustomStateName, TelemetryFlags)
-            .Field("UpperBodyActionName", &AnimationRuntimeComponent::UpperBodyActionName, TelemetryFlags)
-            .Field("UpperBodyActionWeight", &AnimationRuntimeComponent::UpperBodyActionWeight, TelemetryFlags)
-            .Field("TargetUpperBodyAction", &AnimationRuntimeComponent::TargetUpperBodyAction, TelemetryFlags)
-            .Field("TargetUpperBodyWeight", &AnimationRuntimeComponent::TargetUpperBodyWeight, TelemetryFlags)
-            .Field("CurrentTimeSec", &AnimationRuntimeComponent::CurrentTimeSec, TelemetryFlags)
-            .Field("NormalizedPhase", &AnimationRuntimeComponent::NormalizedPhase, TelemetryFlags)
-            .Field("UpperBodyTimeSec", &AnimationRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
-            .Field("LocomotionSpeedMps", &AnimationRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
-            .Field("LocalMoveVelocityMps", &AnimationRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
-            .Field("LocalMoveInput", &AnimationRuntimeComponent::LocalMoveInput, TelemetryFlags)
-            .Field("ExternalDriveApplied", &AnimationRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
-            .Field("ExternalClipPath", &AnimationRuntimeComponent::ExternalClipPath, TelemetryFlags)
-            .Field("ExternalTimeSec", &AnimationRuntimeComponent::ExternalTimeSec, TelemetryFlags)
-            .Field("StateInitialized", &AnimationRuntimeComponent::StateInitialized, TelemetryFlags)
-            .EnumField("ActiveState", &AnimationRuntimeComponent::ActiveState, TelemetryFlags)
-            .Field("ActiveCustomStateName", &AnimationRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
-            .Field("StateLocalTimeSec", &AnimationRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
-            .Field("StateMovingClip", &AnimationRuntimeComponent::StateMovingClip, TelemetryFlags)
-            .Field("ActiveUpperBodyAction", &AnimationRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
-            .Field("RagdollDriven", &AnimationRuntimeComponent::RagdollDriven, TelemetryFlags)
-            .Field("PendingInertialization", &AnimationRuntimeComponent::PendingInertialization, TelemetryFlags)
-            .Field("AccumulatedThrottleSec", &AnimationRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
+            .EnumField("LocomotionState", &AnimatorRuntimeComponent::LocomotionState, TelemetryFlags)
+            .Field("ActionStateName", &AnimatorRuntimeComponent::ActionStateName, TelemetryFlags)
+            .EnumField("TargetState", &AnimatorRuntimeComponent::TargetState, TelemetryFlags)
+            .Field("TargetCustomStateName", &AnimatorRuntimeComponent::TargetCustomStateName, TelemetryFlags)
+            .Field("UpperBodyActionName", &AnimatorRuntimeComponent::UpperBodyActionName, TelemetryFlags)
+            .Field("UpperBodyActionWeight", &AnimatorRuntimeComponent::UpperBodyActionWeight, TelemetryFlags)
+            .Field("TargetUpperBodyAction", &AnimatorRuntimeComponent::TargetUpperBodyAction, TelemetryFlags)
+            .Field("TargetUpperBodyWeight", &AnimatorRuntimeComponent::TargetUpperBodyWeight, TelemetryFlags)
+            .Field("CurrentTimeSec", &AnimatorRuntimeComponent::CurrentTimeSec, TelemetryFlags)
+            .Field("NormalizedPhase", &AnimatorRuntimeComponent::NormalizedPhase, TelemetryFlags)
+            .Field("UpperBodyTimeSec", &AnimatorRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
+            .Field("LocomotionSpeedMps", &AnimatorRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
+            .Field("LocalMoveVelocityMps", &AnimatorRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
+            .Field("LocalMoveInput", &AnimatorRuntimeComponent::LocalMoveInput, TelemetryFlags)
+            .Field("ExternalDriveApplied", &AnimatorRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
+            .Field("ExternalClipPath", &AnimatorRuntimeComponent::ExternalClipPath, TelemetryFlags)
+            .Field("ExternalTimeSec", &AnimatorRuntimeComponent::ExternalTimeSec, TelemetryFlags)
+            .Field("StateInitialized", &AnimatorRuntimeComponent::StateInitialized, TelemetryFlags)
+            .EnumField("ActiveState", &AnimatorRuntimeComponent::ActiveState, TelemetryFlags)
+            .Field("ActiveCustomStateName", &AnimatorRuntimeComponent::ActiveCustomStateName, TelemetryFlags)
+            .Field("StateLocalTimeSec", &AnimatorRuntimeComponent::StateLocalTimeSec, TelemetryFlags)
+            .Field("StateMovingClip", &AnimatorRuntimeComponent::StateMovingClip, TelemetryFlags)
+            .Field("ActiveUpperBodyAction", &AnimatorRuntimeComponent::ActiveUpperBodyAction, TelemetryFlags)
+            .Field("RagdollDriven", &AnimatorRuntimeComponent::RagdollDriven, TelemetryFlags)
+            .Field("PendingInertialization", &AnimatorRuntimeComponent::PendingInertialization, TelemetryFlags)
+            .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
     return Description;
 }
 
-void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeComponent& Run) {
+void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run) {
     if (Run.LocomotionState != LocomotionAnimationState::Grounded &&
         Run.LocomotionState != LocomotionAnimationState::CustomState) {
         Run.ActionStateName.clear();

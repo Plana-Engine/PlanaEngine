@@ -94,7 +94,8 @@ using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
 struct PhysicsWriteKey;
 
 // What a game, AI or input system asks of a character (AGENTS.md rule `write-owner`: the physics module reads it,
-// others write it). A jump is a CharacterJumpRequest; the movement physics produces is CharacterRuntimeComponent.
+// others write it). A jump is a CharacterJumpRequest; the movement physics produces is
+// CharacterControllerRuntimeComponent.
 struct CharacterControllerComponent {
     bool Enabled = true;
     bool PlayerControlled = true;
@@ -118,7 +119,7 @@ struct CharacterControllerComponent {
 // The movement physics produced for a CharacterControllerComponent this tick, and the state the next tick reads back
 // (runtime only, never saved), so the Jolt CharacterVirtual can be rebuilt from the world at any time without losing a
 // buffered jump or a crouch. Physics adds it to every character; others read it.
-struct CharacterRuntimeComponent {
+struct CharacterControllerRuntimeComponent {
     using WriteKey = PhysicsWriteKey;
 
     CharacterMovementState State = CharacterMovementState::Grounded;

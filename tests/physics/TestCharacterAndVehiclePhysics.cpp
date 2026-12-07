@@ -206,8 +206,8 @@ TEST_CASE(
             }
         }
 
-        const auto* CharacterA = WorldA.TryGet<physics::CharacterRuntimeComponent>(EntityA);
-        const auto* CharacterB = WorldB.TryGet<physics::CharacterRuntimeComponent>(EntityB);
+        const auto* CharacterA = WorldA.TryGet<physics::CharacterControllerRuntimeComponent>(EntityA);
+        const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerRuntimeComponent>(EntityB);
         if (CharacterA != nullptr && CharacterB != nullptr) {
             CHECK(CharacterA->State == CharacterB->State);
             CHECK(CharacterA->Velocity == CharacterB->Velocity);

@@ -42,7 +42,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(Hero.IsValid());
 
     // 1. Asymmetric stair step Foot Placement IK + Pelvis height drop on the mannequin!
-    const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementComponent>(Bravo);
+    const auto* BravoFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(Bravo);
     REQUIRE(BravoFoot != nullptr);
     CHECK(BravoFoot->Active);
     CHECK(BravoFoot->Weight > 0.70f);

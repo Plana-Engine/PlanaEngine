@@ -789,10 +789,9 @@ void StepVehiclesPreUpdate(
     f64 FixedDeltaSec
 ) {
     for (const VehicleParkingBrakeRequest& Parking : TargetWorld.TakeRequests<VehicleParkingBrakeRequest>()) {
-        if (auto* VehicleRun = RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(
-                TargetWorld,
-                TargetWorld.Resolve(Parking.Target)
-            )) {
+        const world::EntityId Vehicle = TargetWorld.Resolve(Parking.Target);
+        if (auto* VehicleRun =
+                TargetWorld.RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(PhysicsWrite, Vehicle)) {
             VehicleRun->ParkingBrakeEngaged = Parking.Engaged;
         }
     }
@@ -813,7 +812,8 @@ void StepVehiclesPreUpdate(
     for (const u64 Key : SortedKeys) {
         TrackedVehicleRecord& Record = *Sim.VehiclesByEntity.at(Key);
         const auto* Vehicle = TargetWorld.TryGet<VehicleComponent>(Record.Entity);
-        auto* VehicleRun = RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(TargetWorld, Record.Entity);
+        auto* VehicleRun =
+            TargetWorld.RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(PhysicsWrite, Record.Entity);
         if (Vehicle == nullptr || VehicleRun == nullptr || !Vehicle->Enabled || Record.Controller == nullptr) {
             continue;
         }
@@ -951,7 +951,7 @@ void SyncVehiclesToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState
             BodyIt->second.LastAngularVelocity = AngularVelocity;
         }
 
-        if (auto* VehicleRun = RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(TargetWorld, Entity)) {
+        if (auto* VehicleRun = TargetWorld.RuntimeOf<VehicleRuntimeComponent, VehicleComponent>(PhysicsWrite, Entity)) {
             const core::Vec3 WorldForward = NewRotation * core::Vec3{0.0f, 0.0f, 1.0f};
             VehicleRun->ForwardSpeedMps = glm::dot(LinearVelocity, WorldForward);
             VehicleRun->SpeedKmh = glm::length(LinearVelocity) * 3.6f;

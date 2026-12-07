@@ -11,6 +11,10 @@
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
+
 namespace plana::anim {
 
 // SingleClip plays ClipAssetPath (posed characters, timelines). AnimationGraph plays the profile AnimationGraphProfile
@@ -47,7 +51,7 @@ struct SkeletalMeshComponent {
 };
 
 // What the scene and game code ask the animation to play. Playback state the engine writes (clip times, phase, the
-// character's movement, the timeline drive) lives in AnimationRuntimeComponent instead.
+// character's movement, the timeline drive) lives in AnimatorRuntimeComponent instead.
 struct AnimatorComponent {
     AnimationPlaybackMode Mode = AnimationPlaybackMode::AnimationGraph;
 
@@ -62,7 +66,7 @@ struct AnimatorComponent {
 
     f32 PlaybackSpeed = 1.0f;
     bool Looping = true;
-    // Clip time the entity starts at (AnimationRuntimeComponent::CurrentTimeSec when its animation state is created),
+    // Clip time the entity starts at (AnimatorRuntimeComponent::CurrentTimeSec when its animation state is created),
     // e.g. to keep two characters playing the same clip out of step.
     f32 StartTimeSec = 0.0f;
 
@@ -158,7 +162,15 @@ struct FootPlacementComponent {
     f32 MaxSpeedMps = 7.5f;
     f32 BlendOutSpeed = 10.0f;
 
-    // Telemetry: solved targets in character model space, carried to the next tick for smoothing.
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The ground the runtime foot probe found for a FootPlacementComponent entity, in character model space, carried to
+// the next tick for smoothing (runtime only, never saved). The probe needs physics raycasts, so engine/runtime adds it
+// and is its only writer (AGENTS.md rule `write-owner`); anim reads it.
+struct FootPlacementRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+
     bool Active = false;
     f32 Weight = 0.0f;
     f32 PelvisHeightOffsetM = 0.0f;

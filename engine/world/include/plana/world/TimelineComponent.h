@@ -12,6 +12,10 @@
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
+
 namespace plana::world {
 
 struct TimelineComponent {
@@ -33,14 +37,24 @@ struct TimelineComponent {
     // Entity with a DirectionalLight the DirectionalLight.* field channels drive.
     EntityRef Light{};
 
-    // Playing advances with the audio clock, paused holds the current time. Playback pauses by itself at DurationSec
-    // (seek to play again with a TimelineSeekRequest).
+    // Playing advances with the audio clock, paused holds the current time. Playback holds at DurationSec by itself
+    // (TimelineRuntimeComponent::AtEnd; seek to play again with a TimelineSeekRequest).
     bool Playing = false;
 
-    // Telemetry (not saved).
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What runtime.timeline computes for a TimelineComponent entity (runtime only, never saved). The timeline needs the
+// audio clock, clips and the performer at once, so engine/runtime adds it and is its only writer (AGENTS.md rule
+// `write-owner`).
+struct TimelineRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+
     f32 TimeSec = 0.0f;
     // Longest of the clips and the music's end in timeline time (music length minus AudioOffsetSec).
     f32 DurationSec = 0.0f;
+    // Reached DurationSec while playing: holds there until the next seek.
+    bool AtEnd = false;
     // Timeline time and audio clock frame at the last play / seek; TimeSec derives from these each tick.
     f64 AnchorTimeSec = 0.0;
     u64 AnchorClockFrames = 0;

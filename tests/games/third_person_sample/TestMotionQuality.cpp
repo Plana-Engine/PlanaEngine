@@ -192,7 +192,7 @@ struct BodyFrame {
             {Bone::RightHand, Bone::RightIndexProximal, Bone::RightMiddleProximal, Bone::RightLittleProximal}
         ),
     };
-    const physics::CharacterRuntimeComponent& Character = Session.PlayerCharacter();
+    const physics::CharacterControllerRuntimeComponent& Character = Session.PlayerCharacter();
     Body.CapsuleVelocityMps = glm::dvec3{Character.Velocity};
     Body.Grounded = Character.IsGrounded;
     return Body;
@@ -444,9 +444,9 @@ public:
     // StandTicks. The animation starts over, so no scenario depends on the clips the one before it ended in.
     void Start(const glm::dvec3& Position, f32 YawDeg) {
         auto* Runtime =
-            Session.Engine.GetWorld().TryGet<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Session.Player);
+            Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Session.Player);
         REQUIRE(Runtime != nullptr);
-        *Runtime = anim::AnimationRuntimeComponent{};
+        *Runtime = anim::AnimatorRuntimeComponent{};
         StartScenario(Session, Position, YawDeg);
         if (StandTicks > 0) {
             Session.Step(StandTicks);

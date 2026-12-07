@@ -587,7 +587,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<VehicleRuntimeComponent>();
     TargetWorld.RegisterComponent<VehicleWheelVisualComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
-    TargetWorld.RegisterComponent<CharacterRuntimeComponent>();
+    TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
     TargetWorld.RegisterComponent<RagdollRuntimeComponent>();
     TargetWorld.RegisterRequest<CharacterJumpRequest>();
@@ -776,34 +776,11 @@ const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
 namespace {
 
 // Every character, ragdoll and vehicle carries what physics produces for it in a *RuntimeComponent that only physics
-// writes (AGENTS.md rule `write-owner`): add the missing ones and drop the ones whose input component is gone.
-template <world::ReflectableComponent InputType, world::ReflectableComponent RuntimeType>
-void MatchRuntimeComponentsOf(world::World& TargetWorld) {
-    const world::World& ReadWorld = TargetWorld;
-    std::vector<world::EntityId> Missing;
-    ReadWorld.EachDeterministic<InputType>([&](world::EntityId Entity, const InputType&) {
-        if (!ReadWorld.Has<RuntimeType>(Entity)) {
-            Missing.push_back(Entity);
-        }
-    });
-    std::vector<world::EntityId> Stale;
-    ReadWorld.EachDeterministic<RuntimeType>([&](world::EntityId Entity, const RuntimeType&) {
-        if (!ReadWorld.Has<InputType>(Entity)) {
-            Stale.push_back(Entity);
-        }
-    });
-    for (const world::EntityId Entity : Missing) {
-        (void)TargetWorld.AddOrReplace<RuntimeType>(PhysicsWrite, Entity);
-    }
-    for (const world::EntityId Entity : Stale) {
-        (void)TargetWorld.Remove<RuntimeType>(PhysicsWrite, Entity);
-    }
-}
-
+// writes (AGENTS.md rule `write-owner`).
 void MatchRuntimeComponents(world::World& TargetWorld) {
-    MatchRuntimeComponentsOf<CharacterControllerComponent, CharacterRuntimeComponent>(TargetWorld);
-    MatchRuntimeComponentsOf<RagdollComponent, RagdollRuntimeComponent>(TargetWorld);
-    MatchRuntimeComponentsOf<VehicleComponent, VehicleRuntimeComponent>(TargetWorld);
+    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent, CharacterControllerComponent>(PhysicsWrite);
+    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite);
+    TargetWorld.MatchRuntimeComponents<VehicleRuntimeComponent, VehicleComponent>(PhysicsWrite);
 }
 
 }  // namespace

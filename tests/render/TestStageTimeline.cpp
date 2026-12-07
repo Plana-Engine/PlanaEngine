@@ -57,6 +57,14 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
     return *Timeline;
 }
 
+// What runtime.timeline computed (time, length, load state), after the timeline's first tick.
+[[nodiscard]] const world::TimelineRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine) {
+    const auto* TimelineRun =
+        Engine.GetWorld().TryGet<world::TimelineRuntimeComponent>(FindNamed(Engine, "StageTimeline"));
+    REQUIRE(TimelineRun != nullptr);
+    return *TimelineRun;
+}
+
 [[nodiscard]] core::Vec3 OrbitPosition(core::Vec3 Target, core::Vec3 PitchYawRoll, f32 Distance) {
     const core::Quat Rotation = glm::angleAxis(PitchYawRoll.y, core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(PitchYawRoll.x, core::Vec3{1.0f, 0.0f, 0.0f}) *
@@ -128,11 +136,11 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     REQUIRE(Engine.Initialize(MakeConfig(false)));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     {
-        const world::TimelineComponent& Timeline = GetTimeline(Engine);
-        CHECK(Timeline.ClipReady);
-        CHECK(Timeline.AudioReady);
-        CHECK(Timeline.DurationSec == Catch::Approx(40.0f));
-        CHECK(Timeline.Playing);
+        const world::TimelineRuntimeComponent& TimelineRun = GetTimelineRun(Engine);
+        CHECK(TimelineRun.ClipReady);
+        CHECK(TimelineRun.AudioReady);
+        CHECK(TimelineRun.DurationSec == Catch::Approx(40.0f));
+        CHECK(GetTimeline(Engine).Playing);
     }
 
     // First shot: wide orbit at yaw -0.25, 7.5 m.
@@ -142,10 +150,10 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
 
     // The tick that reaches 10 s crosses the first cut and lands on the close shot.
     REQUIRE(Engine.StepFrames(599) == 599ULL);
-    CHECK(GetTimeline(Engine).CutCount == 0u);
+    CHECK(GetTimelineRun(Engine).CutCount == 0u);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(GetTimeline(Engine).TimeSec == 10.0f);
-    CHECK(GetTimeline(Engine).CutCount == 1u);
+    CHECK(GetTimelineRun(Engine).TimeSec == 10.0f);
+    CHECK(GetTimelineRun(Engine).CutCount == 1u);
     const core::Vec3 Close = CameraPosition(Engine);
     const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {-0.03f, 0.35f, 0.0f}, 2.8f);
     INFO("close shot camera " << Close.x << ", " << Close.y << ", " << Close.z);
@@ -156,8 +164,8 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
 
     // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);
-    CHECK(GetTimeline(Engine).TimeSec == 20.0f);
-    CHECK(GetTimeline(Engine).CutCount == 2u);
+    CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
+    CHECK(GetTimelineRun(Engine).CutCount == 2u);
     const auto* Moon = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(FindNamed(Engine, "NightSky"));
     REQUIRE(Moon != nullptr);
     CHECK(Moon->Color.x == Catch::Approx(0.85f).margin(1e-3f));
@@ -184,7 +192,7 @@ TEST_CASE(
     while (Ticks < 14401u) {
         REQUIRE(Engine.StepFrames(600) == 600ULL);
         Ticks += 600u;
-        const world::TimelineComponent& Timeline = GetTimeline(Engine);
+        const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
         const f64 Expected = static_cast<f64>(Ticks - 1u) / 60.0;
         INFO("tick " << Ticks);
         REQUIRE(Timeline.TimeSec == Catch::Approx(Expected).margin(1e-4));
@@ -192,7 +200,7 @@ TEST_CASE(
         REQUIRE((std::isfinite(Camera.x) && std::isfinite(Camera.y) && std::isfinite(Camera.z)));
         REQUIRE(AllFinite(Engine.GetAnimation().FindSkinningPalette(Heroine)));
     }
-    const world::TimelineComponent& Timeline = GetTimeline(Engine);
+    const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
     CHECK(Timeline.TimeSec == 240.0f);
     CHECK(Timeline.CutCount == 23u);
     CHECK(Timeline.SeekCount == 0u);
@@ -233,7 +241,7 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         );
         Timeline.Playing = true;
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        CHECK(GetTimeline(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
+        CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
         if (test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
@@ -248,7 +256,7 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         INFO("Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
         CHECK(Diff.Passed);
     }
-    CHECK(GetTimeline(Engine).CutCount >= 1u);
+    CHECK(GetTimelineRun(Engine).CutCount >= 1u);
     const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
     CHECK(Value.WarningCount == 0u);

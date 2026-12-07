@@ -17,7 +17,7 @@
 
 namespace plana::anim {
 
-// Defined in engine/anim/src only: World gives a writable AnimationRuntimeComponent to the caller passing one.
+// Defined in engine/anim/src only: World gives a writable AnimatorRuntimeComponent to the caller passing one.
 struct AnimationWriteKey;
 
 // Carried animation state of one SkeletalMesh entity: everything the next anim.step reads back to produce its
@@ -25,7 +25,7 @@ struct AnimationWriteKey;
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
-struct AnimationRuntimeComponent {
+struct AnimatorRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`); other modules send it requests.
     using WriteKey = AnimationWriteKey;
 
@@ -124,11 +124,11 @@ struct AnimationRuntimeComponent {
 // The state anim.step plays for this posture, action and Animator: a posture other than Grounded wins (and ends the
 // action), then the action, then the Animator's CustomStateName, then the locomotion blend space. The upper-body layer
 // likewise: the one-shot, then the Animator's UpperBodyAction.
-void ResolveTargetState(const AnimatorComponent& Animator, AnimationRuntimeComponent& Run);
+void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run);
 
 // The carried state an entity starts with: its clip clock at the Animator's StartTimeSec (0 without an Animator).
-[[nodiscard]] inline AnimationRuntimeComponent MakeAnimationRuntime(const AnimatorComponent* Animator) {
-    AnimationRuntimeComponent Run{};
+[[nodiscard]] inline AnimatorRuntimeComponent MakeAnimatorRuntime(const AnimatorComponent* Animator) {
+    AnimatorRuntimeComponent Run{};
     if (Animator != nullptr) {
         Run.CurrentTimeSec = Animator->StartTimeSec;
     }

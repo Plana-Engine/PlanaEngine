@@ -32,7 +32,7 @@ struct TurnAroundDescription {
     }
 };
 
-// Carried playback of a turn-around (AnimationRuntimeComponent).
+// Carried playback of a turn-around (AnimatorRuntimeComponent).
 struct TurnAroundState {
     bool Active = false;
     i32 ClipIndex = -1;

@@ -10,8 +10,8 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
@@ -78,10 +78,10 @@ struct SimFingerprint {
             Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
         }
     );
-    TargetWorld.EachDeterministic<plana::anim::AnimationRuntimeComponent>(
-        [&](plana::world::EntityId Entity, const plana::anim::AnimationRuntimeComponent& AnimationState) {
+    TargetWorld.EachDeterministic<plana::anim::AnimatorRuntimeComponent>(
+        [&](plana::world::EntityId Entity, const plana::anim::AnimatorRuntimeComponent& AnimationState) {
             const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
-            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimationRuntime.";
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimatorRuntime.";
             for (plana::usize Joint = 0; Joint < AnimationState.LocalPoses.size(); ++Joint) {
                 const plana::core::Quat& Rotation = AnimationState.LocalPoses[Joint].Rotation;
                 const std::string Label = Prefix + "LocalPoses[" + JointLabel(Avatar, Joint) + "].Rotation.";

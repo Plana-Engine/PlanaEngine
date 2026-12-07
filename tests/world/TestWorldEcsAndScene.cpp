@@ -678,14 +678,14 @@ TEST_CASE(
         REQUIRE(QueryResponse["result"]["entities"].size() == 1u);
 
         const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
-        CHECK(ActorComponents["CharacterRuntime"].contains("state"));
-        CHECK(ActorComponents["CharacterRuntime"].contains("is_grounded"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].contains("state"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].contains("is_grounded"));
         CHECK(ActorComponents["CharacterController"].contains("sprint_held"));
         CHECK(ActorComponents["VehicleRuntime"].contains("speed_kmh"));
         CHECK(ActorComponents["VehicleRuntime"].contains("engine_rpm"));
 
         const nlohmann::json& Schemas = QueryResponse["result"]["component_schemas"];
-        CHECK(Schemas["CharacterRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
+        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
         CHECK(Schemas["CharacterController"]["properties"]["sprint_held"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 

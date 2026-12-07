@@ -290,7 +290,7 @@ struct MotionCostBreakdown {
 // Index of the database frame nearest to ClipIndex / TimeSec (-1 = clip has no searchable frames).
 [[nodiscard]] i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept;
 
-// Carried motion matching playback of one entity (AnimationRuntimeComponent::MotionMatching).
+// Carried motion matching playback of one entity (AnimatorRuntimeComponent::MotionMatching).
 struct MotionMatchingState {
     bool Active = false;
     // Database clip playing (MotionDatabase::Clips) and its source clip time (seconds, not looping).

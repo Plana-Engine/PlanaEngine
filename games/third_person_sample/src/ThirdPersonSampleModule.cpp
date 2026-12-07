@@ -97,9 +97,10 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
             if (!Runner.Enabled) {
                 return;
             }
-            const auto* CharacterRun = WorldRef.TryGet<physics::CharacterRuntimeComponent>(Entity);
-            const physics::CharacterRuntimeComponent NoRuntime{};
-            const physics::CharacterRuntimeComponent& Movement = (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
+            const auto* CharacterRun = WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
+            const physics::CharacterControllerRuntimeComponent NoRuntime{};
+            const physics::CharacterControllerRuntimeComponent& Movement =
+                (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
             Runners.push_back({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
                 {"player_controlled", Character.PlayerControlled},

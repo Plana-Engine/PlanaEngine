@@ -337,6 +337,44 @@ public:
         return RemoveComponent<ComponentType>(Entity);
     }
 
+    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding InputType gets a
+    // RuntimeType with default values, and a RuntimeType whose InputType is gone is removed. The owning module calls
+    // it once per tick before its systems write RuntimeType.
+    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
+        requires OwnedComponent<RuntimeType>
+    void MatchRuntimeComponents(const typename RuntimeType::WriteKey& Key) {
+        const World& ReadWorld = *this;
+        std::vector<EntityId> Missing;
+        ReadWorld.EachDeterministic<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
+            if (!ReadWorld.Has<RuntimeType>(Entity)) {
+                Missing.push_back(Entity);
+            }
+        });
+        std::vector<EntityId> Stale;
+        ReadWorld.EachDeterministic<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
+            if (!ReadWorld.Has<InputType>(Entity)) {
+                Stale.push_back(Entity);
+            }
+        });
+        for (const EntityId Entity : Missing) {
+            (void)AddOrReplace<RuntimeType>(Key, Entity);
+        }
+        for (const EntityId Entity : Stale) {
+            (void)Remove<RuntimeType>(Key, Entity);
+        }
+    }
+
+    // The writable RuntimeType of an entity holding InputType (added when MatchRuntimeComponents has not run yet), or
+    // nullptr without InputType. The pointer is valid until the next add or remove of a RuntimeType.
+    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
+        requires OwnedComponent<RuntimeType>
+    [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& Key, EntityId Entity) {
+        if (!Has<InputType>(Entity)) {
+            return nullptr;
+        }
+        return &GetOrAdd<RuntimeType>(Key, Entity);
+    }
+
     // --- Resources ---
     // One value per C++ type per World for world-wide data that is not per-entity (time/step info,
     // input snapshot, non-owning service views). Resources survive Clear() and scene loads; setting an

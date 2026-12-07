@@ -1403,8 +1403,9 @@ struct DevToolsSession::ImplState {
                 );
 
                 std::as_const(RuntimePtr->GetWorld())
-                    .EachDeterministic<physics::CharacterRuntimeComponent>(
-                        [&](world::EntityId CharacterEntity, const physics::CharacterRuntimeComponent& Character) {
+                    .EachDeterministic<physics::CharacterControllerRuntimeComponent>(
+                        [&](world::EntityId CharacterEntity,
+                            const physics::CharacterControllerRuntimeComponent& Character) {
                             const std::string_view StateName = core::EnumName(Character.State);
                             ImGui::Text(
                                 "Character #%u : State=%.*s | HorizontalSpeed=%.2f m/s | Grounded=%s",

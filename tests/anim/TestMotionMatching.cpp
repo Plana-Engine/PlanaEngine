@@ -12,8 +12,8 @@
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
 #include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
@@ -622,7 +622,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::AnimationRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
@@ -673,7 +673,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         PreviousLeftLower = LeftLower;
         HasPreviousFoot = true;
     }
-    const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Entity);
+    const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
     Result.Active = Run->MotionMatching.Active;
     Result.JumpCount = Run->MotionMatching.JumpCount;
     const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);

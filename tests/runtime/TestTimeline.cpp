@@ -121,6 +121,13 @@ struct Stage {
     return *Timeline;
 }
 
+// What runtime.timeline computed (time, length, load state), after the timeline's first tick.
+[[nodiscard]] const world::TimelineRuntimeComponent& GetTimelineRun(runtime::Runtime& Engine, const Stage& S) {
+    const auto* TimelineRun = Engine.GetWorld().TryGet<world::TimelineRuntimeComponent>(S.Timeline);
+    REQUIRE(TimelineRun != nullptr);
+    return *TimelineRun;
+}
+
 void SeekTimeline(runtime::Runtime& Engine, const Stage& S, f32 TimeSec) {
     world::World& World = Engine.GetWorld();
     World.SendRequest(world::TimelineSeekRequest{.Target = World.MakeRef(S.Timeline), .TimeSec = TimeSec});
@@ -172,7 +179,7 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
 
     // The first tick anchors at time 0; each further tick adds exactly 800 frames (1/60 s at 48 kHz).
     REQUIRE(Engine.StepFrames(61) == 61ULL);
-    world::TimelineComponent& Timeline = GetTimeline(Engine, S);
+    const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine, S);
     CHECK(Timeline.ClipReady);
     CHECK(Timeline.DurationSec == Catch::Approx(4.0f));
     CHECK(Timeline.TimeSec == 1.0f);
@@ -199,28 +206,28 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
     const u32 CutSerialBefore = Camera->CutSerial;
     REQUIRE(Engine.StepFrames(59) == 59ULL);
-    CHECK(GetTimeline(Engine, S).CutCount == 0u);
+    CHECK(GetTimelineRun(Engine, S).CutCount == 0u);
     CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == 2.0f);
-    CHECK(GetTimeline(Engine, S).CutCount == 1u);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 2.0f);
+    CHECK(GetTimelineRun(Engine, S).CutCount == 1u);
     CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore + 1u);
     const core::Vec3 AfterCut = CameraPosition(Engine, S);
     const core::Vec3 ExpectedAfterCut = ExpectedOrbitPosition(1.5f);
     CHECK(AfterCut.x == Catch::Approx(ExpectedAfterCut.x).margin(1e-5f));
     CHECK(AfterCut.z == Catch::Approx(ExpectedAfterCut.z).margin(1e-5f));
     REQUIRE(Engine.StepFrames(10) == 10ULL);
-    CHECK(GetTimeline(Engine, S).CutCount == 1u);
+    CHECK(GetTimelineRun(Engine, S).CutCount == 1u);
 
     // Pause holds the time while the audio clock keeps running.
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    const f32 Held = GetTimeline(Engine, S).TimeSec;
+    const f32 Held = GetTimelineRun(Engine, S).TimeSec;
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == Held);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == Held);
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(6) == 6ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == Catch::Approx(Held + 0.1f).margin(1e-5f));
+    CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(Held + 0.1f).margin(1e-5f));
 
     Engine.Shutdown();
 }
@@ -244,14 +251,14 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         const u32 SerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;
         SeekTimeline(Engine, S, 1.5f);
         REQUIRE(Engine.StepFrames(1) == 1ULL);
-        CHECK(GetTimeline(Engine, S).TimeSec == 1.5f);
+        CHECK(GetTimelineRun(Engine, S).TimeSec == 1.5f);
         REQUIRE(Engine.StepFrames(12) == 12ULL);
         Result Out{};
-        Out.Time = GetTimeline(Engine, S).TimeSec;
+        Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
         Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
         Out.SunColor = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color;
-        Out.Seeks = GetTimeline(Engine, S).SeekCount;
+        Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
         Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
         Engine.Shutdown();
         return Out;
@@ -278,7 +285,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     GetTimeline(Engine, S).AudioPath = "engine://audio/stage_timeline_tone.wav";
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    REQUIRE(GetTimeline(Engine, S).AudioReady);
+    REQUIRE(GetTimelineRun(Engine, S).AudioReady);
     const auto MusicState = [&Engine]() {
         const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
         REQUIRE(Streams.size() == 1u);
@@ -295,7 +302,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(MusicState()["playing"] == false);
     CHECK(MusicState()["cursor_frames"].get<u64>() == HeldCursor);
-    CHECK(GetTimeline(Engine, S).TimeSec == 0.0f);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 0.0f);
 
     // Playing again starts the music from the held time.
     GetTimeline(Engine, S).Playing = true;
@@ -330,7 +337,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         GetTimeline(Engine, S).AudioPath = Cooked.LogicalKey;
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        CHECK(GetTimeline(Engine, S).AudioReady);
+        CHECK(GetTimelineRun(Engine, S).AudioReady);
         const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
         REQUIRE(Streams.size() == 1u);
         CHECK(Streams[0]["source"] == "paudio");
@@ -350,21 +357,22 @@ TEST_CASE("Timeline pauses by itself at its end", "[runtime][timeline]") {
 
     // The first tick anchors at 0; 240 more reach the 4 s end exactly, which still plays.
     REQUIRE(Engine.StepFrames(241) == 241ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == 4.0f);
-    CHECK(GetTimeline(Engine, S).Playing);
-    // The first tick past the end pauses on the end.
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 4.0f);
+    CHECK_FALSE(GetTimelineRun(Engine, S).AtEnd);
+    // The first tick past the end holds on the end (the game's Playing stays as it was).
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(GetTimeline(Engine, S).Playing);
-    CHECK(GetTimeline(Engine, S).TimeSec == 4.0f);
+    CHECK(GetTimelineRun(Engine, S).AtEnd);
+    CHECK(GetTimeline(Engine, S).Playing);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 4.0f);
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == 4.0f);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 4.0f);
 
     // A seek with play starts it again.
     SeekTimeline(Engine, S, 1.0f);
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(31) == 31ULL);
-    CHECK(GetTimeline(Engine, S).Playing);
-    CHECK(GetTimeline(Engine, S).TimeSec == Catch::Approx(1.5f).margin(1e-5f));
+    CHECK_FALSE(GetTimelineRun(Engine, S).AtEnd);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(1.5f).margin(1e-5f));
     Engine.Shutdown();
 }
 
@@ -384,11 +392,11 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
 
     // The first tick anchors timeline time 0 and opens the music; it must wait 0.5 s (30 ticks) of clock.
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    REQUIRE(GetTimeline(Engine, S).AudioReady);
+    REQUIRE(GetTimelineRun(Engine, S).AudioReady);
     // The music ends 0.5 s later on the timeline than in the file: 40.5 s.
-    CHECK(GetTimeline(Engine, S).DurationSec == Catch::Approx(40.5f));
+    CHECK(GetTimelineRun(Engine, S).DurationSec == Catch::Approx(40.5f));
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == 0.5f);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 0.5f);
     CHECK(Cursor() == 0u);
     // Timeline 0.5 s + one tick = music 1/60 s.
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -424,13 +432,13 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
 
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const auto* Animator = World.TryGet<anim::AnimatorComponent>(Dancer);
-    const auto* Run = World.TryGet<anim::AnimationRuntimeComponent>(Dancer);
+    const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Dancer);
     REQUIRE(Animator != nullptr);
     REQUIRE(Run != nullptr);
     // The drive carries the timeline clip and time, and anim.step took it this tick.
     CHECK(Run->ExternalDriveApplied);
     CHECK(Run->ExternalClipPath == ClipPath);
-    CHECK(Run->ExternalTimeSec == GetTimeline(Engine, S).TimeSec);
+    CHECK(Run->ExternalTimeSec == GetTimelineRun(Engine, S).TimeSec);
     CHECK(World.TakeRequests<anim::AnimationExternalDriveRequest>().empty());
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
     CHECK(Animator->Mode == anim::AnimationPlaybackMode::AnimationGraph);
@@ -440,7 +448,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
 
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimationPlaybackMode::AnimationGraph);
 
     Engine.Shutdown();
@@ -496,9 +504,9 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
         return Matrices[1][3].x;
     };
     const f32 TickX = HipsX();
-    CHECK(TickX == Catch::Approx(GetTimeline(Engine, S).TimeSec).margin(0.02f));
+    CHECK(TickX == Catch::Approx(GetTimelineRun(Engine, S).TimeSec).margin(0.02f));
     CHECK(TickX > 0.5f);
-    CHECK(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
 
     // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
     Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
@@ -507,7 +515,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimationRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
     Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
@@ -551,13 +559,13 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
     REQUIRE(Seek.contains("result"));
     CHECK_FALSE(Seek["result"]["playing"].get<bool>());
     REQUIRE(Engine.StepFrames(5) == 5ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == 3.0f);
-    CHECK(GetTimeline(Engine, S).SeekCount == 1u);
+    CHECK(GetTimelineRun(Engine, S).TimeSec == 3.0f);
+    CHECK(GetTimelineRun(Engine, S).SeekCount == 1u);
 
     const nlohmann::json Resume = Call("timeline.play", nlohmann::json::object());
     REQUIRE(Resume.contains("result"));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
-    CHECK(GetTimeline(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
+    CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
     const nlohmann::json Pause = Call("timeline.pause", nlohmann::json::object());
     REQUIRE(Pause.contains("result"));
     CHECK_FALSE(GetTimeline(Engine, S).Playing);

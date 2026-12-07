@@ -11,7 +11,7 @@
 
 #include "TestGpu.h"
 #include "ThirdPersonSampleSession.h"
-#include "plana/anim/AnimationRuntimeComponent.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -68,7 +68,7 @@ constexpr f64 UnevenMinZM = -16.0;
 }
 
 [[nodiscard]] f32 LandingDropM(const ThirdPersonSampleSession& Session) {
-    const auto* Runtime = Session.Engine.GetWorld().TryGet<anim::AnimationRuntimeComponent>(Session.Player);
+    const auto* Runtime = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
     return Runtime != nullptr ? Runtime->Locomotion.LandingDropM : 0.0f;
 }
 

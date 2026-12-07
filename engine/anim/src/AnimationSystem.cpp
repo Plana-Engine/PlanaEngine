@@ -1,5 +1,7 @@
 #include "plana/anim/AnimationSystem.h"
 
+#include <utility>
+
 #include "AnimationEvaluation.h"
 #include "AnimationWriteKey.h"
 #include "plana/core/EnumNames.h"
@@ -273,6 +275,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkeletalMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<FootPlacementComponent>();
+    TargetWorld.RegisterComponent<FootPlacementRuntimeComponent>();
     TargetWorld.RegisterComponent<FootLockComponent>();
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
@@ -283,7 +286,7 @@ void AnimationSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ExpressionComponent>();
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
-    TargetWorld.RegisterComponent<AnimationRuntimeComponent>();
+    TargetWorld.RegisterComponent<AnimatorRuntimeComponent>();
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
@@ -394,19 +397,19 @@ void AnimationSystem::Step(
     std::ranges::sort(Impl->RequiredPoseEntities);
     u32 ThrottledCount = 0;
 
-    // Every SkeletalMesh entity carries its animation state in an AnimationRuntimeComponent. Add the missing ones
+    // Every SkeletalMesh entity carries its animation state in an AnimatorRuntimeComponent. Add the missing ones
     // before any pointer into that pool is taken (the work items below hold them while the jobs run).
     std::vector<world::EntityId> MissingCarried;
     TargetWorld.EachDeterministic<SkeletalMeshComponent>([&](world::EntityId Entity, const SkeletalMeshComponent&) {
-        if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
+        if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
             MissingCarried.push_back(Entity);
         }
     });
     for (const world::EntityId Entity : MissingCarried) {
-        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+        TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
             AnimationWrite,
             Entity,
-            MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
+            MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
     }
 
@@ -452,11 +455,11 @@ void AnimationSystem::Step(
                                                              SkeletalMeshComponent& SkeletonMesh) {
         EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
         auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
-        auto* const CarriedPtr = TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
+        auto* const CarriedPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
         if (CarriedPtr == nullptr) {
             return;
         }
-        AnimationRuntimeComponent& Run = *CarriedPtr;
+        AnimatorRuntimeComponent& Run = *CarriedPtr;
         if (const auto Posture = Postures.find(Entity.Pack64()); Posture != Postures.end()) {
             Run.LocomotionState = Posture->second;
         }
@@ -659,6 +662,7 @@ void AnimationSystem::Step(
         Item.Animator = Animator;
         Item.ExternalDrive = ExternalDrive;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+        Item.FootRun = std::as_const(TargetWorld).TryGet<FootPlacementRuntimeComponent>(Entity);
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
@@ -924,14 +928,14 @@ void AnimationSystem::ApplyRagdollWorldPoses(
 
     Impl->PoseWorld = &TargetWorld;
     EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
-    if (TargetWorld.TryGet<AnimationRuntimeComponent>(Entity) == nullptr) {
-        TargetWorld.AddOrReplace<AnimationRuntimeComponent>(
+    if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
+        TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
             AnimationWrite,
             Entity,
-            MakeAnimationRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
+            MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
     }
-    AnimationRuntimeComponent& Run = *TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
+    AnimatorRuntimeComponent& Run = *TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = Assets.AdoptLease(
@@ -1059,7 +1063,7 @@ std::span<const core::Mat4> AnimationSystem::FindModelSpaceMatrices(world::Entit
             Owner = MasterEntity;
         }
     }
-    const auto* Run = PoseWorld.TryGet<AnimationRuntimeComponent>(Owner);
+    const auto* Run = PoseWorld.TryGet<AnimatorRuntimeComponent>(Owner);
     return (Run != nullptr) ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 
@@ -1114,7 +1118,7 @@ std::span<const ActiveMorphWeightEntry> AnimationSystem::FindPreviousMorphWeight
 }
 
 RootMotionDelta AnimationSystem::ConsumeRootMotionDelta(world::World& TargetWorld, world::EntityId Entity) noexcept {
-    auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(AnimationWrite, Entity);
+    auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
     if (Run == nullptr) {
         return {};
     }
@@ -1194,7 +1198,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         (DirectState != nullptr && DirectState->MasterPoseEntity.IsValid() && EffectiveState != DirectState)
         ? DirectState->MasterPoseEntity
         : Entity;
-    const auto* Run = TargetWorld.TryGet<AnimationRuntimeComponent>(StateEntity);
+    const auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(StateEntity);
 
     const auto ReadEntityName = [&](world::EntityId Id) -> std::string {
         const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Id);
@@ -1215,6 +1219,7 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
 
     const auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
     const auto* FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
+    const auto* FootRun = TargetWorld.TryGet<FootPlacementRuntimeComponent>(Entity);
     const auto* LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
     const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
@@ -1354,11 +1359,11 @@ nlohmann::json AnimationSystem::InspectEntity(const world::World& TargetWorld, w
         };
     }
 
-    const bool FootActive = FootComponent != nullptr && FootComponent->Enabled && FootComponent->Active;
+    const bool FootActive = FootComponent != nullptr && FootComponent->Enabled && FootRun != nullptr && FootRun->Active;
     Out["ik_state"] = {
         {"foot_placement_active", FootActive},
-        {"foot_ik_weight", FootActive ? FootComponent->Weight : 0.0f},
-        {"pelvis_height_offset_m", (FootComponent != nullptr) ? FootComponent->PelvisHeightOffsetM : 0.0f},
+        {"foot_ik_weight", FootActive ? FootRun->Weight : 0.0f},
+        {"pelvis_height_offset_m", (FootRun != nullptr) ? FootRun->PelvisHeightOffsetM : 0.0f},
         {"look_at_enabled", LookAtComponent != nullptr && LookAtComponent->Enabled},
         {"look_at_weight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
         {"hand_ik_enabled", HandComponent != nullptr && HandComponent->Enabled},

@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "GameplayWriteKey.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -155,9 +156,22 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
             .Field("OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
             .Field("OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
-            .Field("CurrentArmLengthM", &ThirdPersonCameraComponent::CurrentArmLengthM, TelemetryFlags)
-            .Field("CurrentProfileBlend", &ThirdPersonCameraComponent::CurrentProfileBlend, TelemetryFlags)
-            .Field("WallOccluded", &ThirdPersonCameraComponent::WallOccluded, TelemetryFlags)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ThirdPersonCameraRuntimeComponent>(
+            "ThirdPersonCameraRuntime",
+            "Spring-arm length and profile blend the camera rig computed (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM, TelemetryFlags)
+            .Field("CurrentProfileBlend", &ThirdPersonCameraRuntimeComponent::CurrentProfileBlend, TelemetryFlags)
+            .Field("ManualLookCooldownSec", &ThirdPersonCameraRuntimeComponent::ManualLookCooldownSec, TelemetryFlags)
+            .Field("WallOccluded", &ThirdPersonCameraRuntimeComponent::WallOccluded, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -200,6 +214,7 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
 
 void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
+    TargetWorld.RegisterComponent<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
 }
 
@@ -214,14 +229,17 @@ bool CameraRigSystem::Step(
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
 
+    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
-        [&](world::EntityId /*CameraEntity*/,
+        [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             world::CameraComponent& Camera,
             ThirdPersonCameraComponent& Rig) {
-            if (!Rig.Enabled) {
+            auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
+            if (!Rig.Enabled || RigRunPtr == nullptr) {
                 return;
             }
+            ThirdPersonCameraRuntimeComponent& RigRun = *RigRunPtr;
             const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
             if (!TargetEntity.IsValid()) {
                 return;
@@ -234,25 +252,26 @@ bool CameraRigSystem::Step(
             ++ActiveCount;
             MouseLockCount += Rig.LockMouse ? 1u : 0u;
             const CameraTuningParams& TargetParams = Tuning.GetProfile(Rig.TuningProfile);
-            if (!Rig.HasInitializedBlend) {
-                Rig.ActiveBlendTargetProfile = Rig.TuningProfile;
-                Rig.BlendStartParams = TargetParams;
-                Rig.CurrentProfileBlend = 1.0f;
-                Rig.CurrentArmLengthM = TargetParams.ArmLengthM;
-                Rig.HasInitializedBlend = true;
-            } else if (Rig.ActiveBlendTargetProfile != Rig.TuningProfile) {
-                const CameraTuningParams& PreviousTarget = Tuning.GetProfile(Rig.ActiveBlendTargetProfile);
-                Rig.BlendStartParams = BlendCameraParams(Rig.BlendStartParams, PreviousTarget, Rig.CurrentProfileBlend);
-                Rig.ActiveBlendTargetProfile = Rig.TuningProfile;
-                Rig.CurrentProfileBlend = 0.0f;
+            if (!RigRun.HasInitializedBlend) {
+                RigRun.ActiveBlendTargetProfile = Rig.TuningProfile;
+                RigRun.BlendStartParams = TargetParams;
+                RigRun.CurrentProfileBlend = 1.0f;
+                RigRun.CurrentArmLengthM = TargetParams.ArmLengthM;
+                RigRun.HasInitializedBlend = true;
+            } else if (RigRun.ActiveBlendTargetProfile != Rig.TuningProfile) {
+                const CameraTuningParams& PreviousTarget = Tuning.GetProfile(RigRun.ActiveBlendTargetProfile);
+                RigRun.BlendStartParams =
+                    BlendCameraParams(RigRun.BlendStartParams, PreviousTarget, RigRun.CurrentProfileBlend);
+                RigRun.ActiveBlendTargetProfile = Rig.TuningProfile;
+                RigRun.CurrentProfileBlend = 0.0f;
             }
 
-            if (Rig.CurrentProfileBlend < 1.0f) {
+            if (RigRun.CurrentProfileBlend < 1.0f) {
                 const f32 BlendRate = 1.0f / TargetParams.ProfileBlendDurationSec;
-                Rig.CurrentProfileBlend = std::min(1.0f, Rig.CurrentProfileBlend + BlendRate * SafeDeltaSec);
+                RigRun.CurrentProfileBlend = std::min(1.0f, RigRun.CurrentProfileBlend + BlendRate * SafeDeltaSec);
             }
             const CameraTuningParams Params =
-                BlendCameraParams(Rig.BlendStartParams, TargetParams, Rig.CurrentProfileBlend);
+                BlendCameraParams(RigRun.BlendStartParams, TargetParams, RigRun.CurrentProfileBlend);
 
             // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
@@ -263,9 +282,9 @@ bool CameraRigSystem::Step(
                     Params.PitchMinDeg,
                     Params.PitchMaxDeg
                 );
-                Rig.ManualLookCooldownSec = Params.ManualLookCooldownSec;
+                RigRun.ManualLookCooldownSec = Params.ManualLookCooldownSec;
             } else {
-                Rig.ManualLookCooldownSec = std::max(0.0f, Rig.ManualLookCooldownSec - SafeDeltaSec);
+                RigRun.ManualLookCooldownSec = std::max(0.0f, RigRun.ManualLookCooldownSec - SafeDeltaSec);
             }
 
             // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
@@ -282,12 +301,13 @@ bool CameraRigSystem::Step(
                 }
             }
 
-            // Read focus entity linear velocity generically from RigidBody or CharacterRuntime.
+            // Read focus entity linear velocity generically from RigidBody or CharacterControllerRuntime.
             core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
             if (const auto* RigidBody = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveFocusEntity)) {
                 FocusVelocity = RigidBody->LinearVelocity;
             } else if (
-                const auto* FocusCharacter = TargetWorld.TryGet<physics::CharacterRuntimeComponent>(ActiveFocusEntity)
+                const auto* FocusCharacter =
+                    TargetWorld.TryGet<physics::CharacterControllerRuntimeComponent>(ActiveFocusEntity)
             ) {
                 FocusVelocity = FocusCharacter->Velocity;
             }
@@ -298,7 +318,7 @@ bool CameraRigSystem::Step(
             const f32 FocusForwardSpeedKmh = glm::dot(FocusVelocity, FocusHeading) * 3.6f;
 
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.
-            if (Params.AutoAlignStrength > 0.0f && Rig.ManualLookCooldownSec <= 0.0f &&
+            if (Params.AutoAlignStrength > 0.0f && RigRun.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
                 const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
                 const core::Degrees DeltaYaw = core::WrapSigned(DesiredYawDeg - Rig.OrbitYawDeg);
@@ -321,7 +341,7 @@ bool CameraRigSystem::Step(
 
             const f32 DesiredArmM = Params.ArmLengthM;
             f32 AllowedArmM = DesiredArmM;
-            Rig.WallOccluded = false;
+            RigRun.WallOccluded = false;
 
             if (Physics.IsInitialized()) {
                 physics::SphereSweepQuery Probe{};
@@ -335,7 +355,7 @@ bool CameraRigSystem::Step(
 
                 const physics::SweepHit Hit = Physics.SweepSphereClosest(Probe);
                 if (Hit.Hit) {
-                    Rig.WallOccluded = true;
+                    RigRun.WallOccluded = true;
                     AllowedArmM = std::max(
                         Params.MinWallClearanceDistanceM,
                         static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f
@@ -343,12 +363,12 @@ bool CameraRigSystem::Step(
                 }
             }
 
-            if (AllowedArmM < Rig.CurrentArmLengthM) {
+            if (AllowedArmM < RigRun.CurrentArmLengthM) {
                 // Clamp immediately on wall impact so camera never clips inside geometry.
-                Rig.CurrentArmLengthM = AllowedArmM;
+                RigRun.CurrentArmLengthM = AllowedArmM;
             } else {
                 const f32 RecoverAlpha = 1.0f - std::exp(-Params.CollisionRecoverRate * SafeDeltaSec);
-                Rig.CurrentArmLengthM = glm::mix(Rig.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
+                RigRun.CurrentArmLengthM = glm::mix(RigRun.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
             const f32 SpeedRatio = (Params.MaxSpeedFovDeg > Params.BaseFovDeg + core::Degrees{0.01f})
@@ -359,7 +379,7 @@ bool CameraRigSystem::Step(
             const f32 FovAlpha = (SafeDeltaSec > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDeltaSec)) : 0.0f;
             Camera.FovYDegrees = core::Lerp(Camera.FovYDegrees, TargetFovDeg, FovAlpha);
 
-            CameraTransform.Position = PivotWorld.Translated(-LookDirection * Rig.CurrentArmLengthM);
+            CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);
             CameraTransform.SetLookAt(PivotWorld);
         }
     );

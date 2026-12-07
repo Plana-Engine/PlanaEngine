@@ -12,8 +12,10 @@
 #include <numbers>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/Log.h"
@@ -74,7 +76,14 @@ void Runtime::StepTimelines() {
         }
     }
 
-    World.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity, world::TimelineComponent& Timeline) {
+    World.MatchRuntimeComponents<world::TimelineRuntimeComponent, world::TimelineComponent>(RuntimeWrite);
+    std::as_const(World).EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity,
+                                                                         const world::TimelineComponent& Timeline) {
+        auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(RuntimeWrite, Entity);
+        if (TimelineRunPtr == nullptr) {
+            return;
+        }
+        world::TimelineRuntimeComponent& TimelineRun = *TimelineRunPtr;
         const u64 Key = Entity.Pack64();
         Alive.insert(Key);
         Runtime::Impl::TimelineCacheEntry& Cache = Self->Timelines[Key];
@@ -99,7 +108,7 @@ void Runtime::StepTimelines() {
         const asset::AnimationAssetPtr Clip = LoadClip(Timeline.ClipPath, Cache.Clip);
         const asset::AnimationAssetPtr CameraClip =
             Timeline.CameraClipPath.empty() ? Clip : LoadClip(Timeline.CameraClipPath, Cache.CameraClip);
-        Timeline.ClipReady = Clip != nullptr;
+        TimelineRun.ClipReady = Clip != nullptr;
 
         // Music stream (opened once; reopened only when the path changes).
         if (!Timeline.AudioPath.empty() && !Cache.Stream.IsValid() && !Cache.AudioFailed &&
@@ -120,9 +129,9 @@ void Runtime::StepTimelines() {
                 Cache.AudioFailed = true;
                 PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
             }
-            Timeline.Anchored = false;  // Re-anchor so the new stream is positioned at the current time.
+            TimelineRun.Anchored = false;  // Re-anchor so the new stream is positioned at the current time.
         }
-        Timeline.AudioReady = Cache.Stream.IsValid();
+        TimelineRun.AudioReady = Cache.Stream.IsValid();
 
         // Time from the audio clock.
         const u64 ClockFrames = (Clock != nullptr) ? Clock->Frames : 0u;
@@ -138,7 +147,7 @@ void Runtime::StepTimelines() {
                     static_cast<f64>(Timeline.AudioOffsetSec)
             );
         }
-        Timeline.DurationSec = std::max({
+        TimelineRun.DurationSec = std::max({
             Clip ? Clip->DurationSec : 0.0f,
             (CameraClip && CameraClip != Clip) ? CameraClip->DurationSec : 0.0f,
             static_cast<f32>(AudioEndSec),
@@ -147,45 +156,51 @@ void Runtime::StepTimelines() {
         const bool LengthKnown = (Timeline.ClipPath.empty() || Clip != nullptr) &&
             (Timeline.CameraClipPath.empty() || CameraClip != nullptr) &&
             (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
-        const f32 PreviousTime = Timeline.TimeSec;
+        const f32 PreviousTime = TimelineRun.TimeSec;
         bool Discontinuity = false;
+        if (Seeks.contains(Key)) {
+            TimelineRun.AtEnd = false;
+        }
+        // The game's Playing, unless playback already reached the end.
+        bool Playing = Timeline.Playing && !TimelineRun.AtEnd;
         if (const auto Seek = Seeks.find(Key); Seek != Seeks.end()) {
-            Timeline.AnchorTimeSec = static_cast<f64>(Seek->second);
-            Timeline.AnchorClockFrames = ClockFrames;
-            Timeline.Anchored = true;
-            ++Timeline.SeekCount;
+            TimelineRun.AnchorTimeSec = static_cast<f64>(Seek->second);
+            TimelineRun.AnchorClockFrames = ClockFrames;
+            TimelineRun.Anchored = true;
+            ++TimelineRun.SeekCount;
             Discontinuity = true;
             // Stop the music so a paused seek is silent; a playing seek restarts it at the new time below.
             if (Cache.Stream.IsValid() && Cache.StreamPlaying) {
                 (void)Self->Audio.Pause(Cache.Stream);
             }
             Cache.StreamPlaying = false;
-        } else if (!Timeline.Anchored || !Timeline.Playing) {
+        } else if (!TimelineRun.Anchored || !Playing) {
             // Paused (or first tick): hold the current time and keep re-anchoring to the clock.
-            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.TimeSec);
-            Timeline.AnchorClockFrames = ClockFrames;
-            Timeline.Anchored = true;
+            TimelineRun.AnchorTimeSec = static_cast<f64>(TimelineRun.TimeSec);
+            TimelineRun.AnchorClockFrames = ClockFrames;
+            TimelineRun.Anchored = true;
         }
-        if (Timeline.Playing && ClockFrames >= Timeline.AnchorClockFrames) {
-            Timeline.TimeSec = static_cast<f32>(
-                Timeline.AnchorTimeSec +
-                (static_cast<f64>(ClockFrames - Timeline.AnchorClockFrames) / static_cast<f64>(SampleRate))
+        if (Playing && ClockFrames >= TimelineRun.AnchorClockFrames) {
+            TimelineRun.TimeSec = static_cast<f32>(
+                TimelineRun.AnchorTimeSec +
+                (static_cast<f64>(ClockFrames - TimelineRun.AnchorClockFrames) / static_cast<f64>(SampleRate))
             );
         } else {
-            Timeline.TimeSec = static_cast<f32>(Timeline.AnchorTimeSec);
+            TimelineRun.TimeSec = static_cast<f32>(TimelineRun.AnchorTimeSec);
         }
         // The first tick past the end pauses at the end (the music, already finished, is paused below).
-        if (Timeline.Playing && LengthKnown && Timeline.DurationSec > 0.0f && Timeline.TimeSec > Timeline.DurationSec) {
-            Timeline.Playing = false;
-            Timeline.TimeSec = Timeline.DurationSec;
-            Timeline.AnchorTimeSec = static_cast<f64>(Timeline.DurationSec);
-            Timeline.AnchorClockFrames = ClockFrames;
+        if (Playing && LengthKnown && TimelineRun.DurationSec > 0.0f && TimelineRun.TimeSec > TimelineRun.DurationSec) {
+            Playing = false;
+            TimelineRun.AtEnd = true;
+            TimelineRun.TimeSec = TimelineRun.DurationSec;
+            TimelineRun.AnchorTimeSec = static_cast<f64>(TimelineRun.DurationSec);
+            TimelineRun.AnchorClockFrames = ClockFrames;
         }
-        const f32 Time = Timeline.TimeSec;
+        const f32 Time = TimelineRun.TimeSec;
 
         // Music follows: playing streams start at the anchor so the next mixed frame is the next timeline instant.
         if (Cache.Stream.IsValid()) {
-            if (Timeline.Playing && !Cache.StreamPlaying) {
+            if (Playing && !Cache.StreamPlaying) {
                 // The engine clock is at the end of this tick, the instant Time names. Music that begins later in
                 // timeline time (negative audio time) waits from its first frame for exactly that long.
                 const f64 AudioTime = static_cast<f64>(Time) + static_cast<f64>(Timeline.AudioOffsetSec);
@@ -194,7 +209,7 @@ void Runtime::StepTimelines() {
                 (void)Self->Audio.SeekToFrame(Cache.Stream, Frame);
                 (void)Self->Audio.Play(Cache.Stream, Delay);
                 Cache.StreamPlaying = true;
-            } else if (!Timeline.Playing && Cache.StreamPlaying) {
+            } else if (!Playing && Cache.StreamPlaying) {
                 (void)Self->Audio.Pause(Cache.Stream);
                 Cache.StreamPlaying = false;
             }
@@ -239,12 +254,12 @@ void Runtime::StepTimelines() {
                     Camera->FovYDegrees =
                         std::clamp(core::Degrees{Values[7]}, world::CameraMinFovYDeg, world::CameraMaxFovYDeg);
                 }
-                const u32 Crossed = (Timeline.Playing && !Discontinuity && Time > PreviousTime)
+                const u32 Crossed = (Playing && !Discontinuity && Time > PreviousTime)
                     ? anim::CountClipCutsCrossed(*CameraClip, PreviousTime, Time)
                     : 0u;
                 if (Discontinuity || Crossed > 0u) {
                     Camera->MarkCut();
-                    Timeline.CutCount += std::max(Crossed, 1u);
+                    TimelineRun.CutCount += std::max(Crossed, 1u);
                 }
             }
         }

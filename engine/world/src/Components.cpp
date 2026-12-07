@@ -543,7 +543,6 @@ const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
 }
 
 const core::TypeDescriptor& TimelineComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TimelineComponent>(
             "Timeline",
@@ -562,18 +561,31 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
             .Field("Camera", &TimelineComponent::Camera)
             .Field("Light", &TimelineComponent::Light)
             .Field("Playing", &TimelineComponent::Playing)
-            .Field("TimeSec", &TimelineComponent::TimeSec, Telemetry)
-            .Field("DurationSec", &TimelineComponent::DurationSec, Telemetry)
-            .Field("AnchorTimeSec", &TimelineComponent::AnchorTimeSec, Telemetry)
-            .Field("AnchorClockFrames", &TimelineComponent::AnchorClockFrames, Telemetry)
-            .Field("Anchored", &TimelineComponent::Anchored, Telemetry)
-            .Field("CutCount", &TimelineComponent::CutCount, Telemetry)
-            .Field("SeekCount", &TimelineComponent::SeekCount, Telemetry)
-            .Field("ClipReady", &TimelineComponent::ClipReady, Telemetry)
-            .Field("AudioReady", &TimelineComponent::AudioReady, Telemetry)
             .Build();
     return Description;
 }
+const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TimelineRuntimeComponent>(
+            "TimelineRuntime",
+            "Time, length and load state runtime.timeline computed (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field("TimeSec", &TimelineRuntimeComponent::TimeSec, Telemetry)
+            .Field("DurationSec", &TimelineRuntimeComponent::DurationSec, Telemetry)
+            .Field("AtEnd", &TimelineRuntimeComponent::AtEnd, Telemetry)
+            .Field("AnchorTimeSec", &TimelineRuntimeComponent::AnchorTimeSec, Telemetry)
+            .Field("AnchorClockFrames", &TimelineRuntimeComponent::AnchorClockFrames, Telemetry)
+            .Field("Anchored", &TimelineRuntimeComponent::Anchored, Telemetry)
+            .Field("CutCount", &TimelineRuntimeComponent::CutCount, Telemetry)
+            .Field("SeekCount", &TimelineRuntimeComponent::SeekCount, Telemetry)
+            .Field("ClipReady", &TimelineRuntimeComponent::ClipReady, Telemetry)
+            .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectComponent>(

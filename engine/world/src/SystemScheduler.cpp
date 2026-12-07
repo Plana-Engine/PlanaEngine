@@ -304,9 +304,15 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
             CheckedWorld->SetAccessRecorder(&Recorder);
         }
         SystemTimer.Reset();
+        if (Observer) {
+            Observer(Entry.Description, false);
+        }
         {
             const core::LogContextScope LogScope(Entry.Description.Name, Context.SimTick);
             Entry.Description.Run(Context);
+        }
+        if (Observer) {
+            Observer(Entry.Description, true);
         }
         const f64 ElapsedMs = SystemTimer.ElapsedMs();
         if (CheckedWorld != nullptr) {
