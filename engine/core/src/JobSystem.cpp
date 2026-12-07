@@ -104,12 +104,14 @@ void JobSystem::Shutdown() {
     Initialized.store(false, std::memory_order_release);
 }
 
-bool JobSystem::TryReserveInFlight(u32 JobCount) {
-    // Count the jobs as in flight before the final AcceptingJobs check. Shutdown clears AcceptingJobs and then waits
+bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
+    // Count the jobs as in flight before the one AcceptingJobs check. Shutdown clears AcceptingJobs and then waits
     // for InFlightJobs to reach zero before it clears Queues, so (both sides sequentially consistent) either this
-    // check sees the shutdown and backs out, or Shutdown sees these jobs and waits for them.
+    // check sees the shutdown and backs out, or Shutdown sees these jobs and waits for them. The same check reports
+    // a refused dispatch, so every refusal is reported.
     InFlightJobs.fetch_add(JobCount, std::memory_order_seq_cst);
-    if (AcceptingJobs.load(std::memory_order_seq_cst)) {
+    const bool Accepting = AcceptingJobs.load(std::memory_order_seq_cst);
+    if (Accepting) {
         return true;
     }
     InFlightJobs.fetch_sub(JobCount, std::memory_order_seq_cst);
@@ -117,18 +119,16 @@ bool JobSystem::TryReserveInFlight(u32 JobCount) {
         std::scoped_lock WakeLock(WakeMutex);
     }
     CompletionCondition.notify_all();
+    PLANA_VERIFY(Accepting, "{} called before Initialize() or during Shutdown()", Caller);
     return false;
 }
 
 JobHandle JobSystem::Dispatch(std::function<void()> Job) {
-    PLANA_VERIFY(
-        AcceptingJobs.load(std::memory_order_acquire),
-        "JobSystem::Dispatch called before Initialize() or during Shutdown()"
-    );
-    const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (!Job || Count == 0 || !TryReserveInFlight(1)) {
+    if (!Job || !TryReserveInFlight(1, "JobSystem::Dispatch")) {
         return JobHandle{};
     }
+    // Initialize sets WorkerCount before AcceptingJobs, and Shutdown clears it only after the reserved job is done.
+    const u32 Count = WorkerCount.load(std::memory_order_acquire);
 
     auto Counter = std::make_shared<JobCounter>();
     Counter->Remaining.store(1, std::memory_order_relaxed);
@@ -159,14 +159,11 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
 }
 
 JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody) {
-    PLANA_VERIFY(
-        AcceptingJobs.load(std::memory_order_acquire),
-        "JobSystem::DispatchBatch called before Initialize() or during Shutdown()"
-    );
-    const u32 Count = WorkerCount.load(std::memory_order_acquire);
-    if (JobCount == 0 || !JobBody || Count == 0 || !TryReserveInFlight(JobCount)) {
+    if (JobCount == 0 || !JobBody || !TryReserveInFlight(JobCount, "JobSystem::DispatchBatch")) {
         return JobHandle{};
     }
+    // Initialize sets WorkerCount before AcceptingJobs, and Shutdown clears it only after the reserved jobs are done.
+    const u32 Count = WorkerCount.load(std::memory_order_acquire);
 
     auto Counter = std::make_shared<JobCounter>();
     Counter->Remaining.store(JobCount, std::memory_order_relaxed);

@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <nlohmann/json_fwd.hpp>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -102,7 +103,7 @@ private:
         std::deque<JobItem> Deque;
     };
 
-    [[nodiscard]] bool TryReserveInFlight(u32 JobCount);
+    [[nodiscard]] bool TryReserveInFlight(u32 JobCount, std::string_view Caller);
     void WorkerLoop(u32 WorkerIndex);
     [[nodiscard]] bool TryExecuteOneJob(u32 CallerWorkerIndex);
     [[nodiscard]] bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);
