@@ -34,6 +34,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
+    RegisterComponent<ChildOfComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
@@ -150,8 +151,8 @@ std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {
 }
 
 void World::AppendDescendants(std::vector<EntityId>& Entities) const {
-    const auto* TransformPool = FindPool<TransformComponent>();
-    if (TransformPool == nullptr || Entities.empty()) {
+    const auto* ChildOfPool = FindPool<ChildOfComponent>();
+    if (ChildOfPool == nullptr || Entities.empty()) {
         return;
     }
     std::unordered_set<core::Uuid, core::UuidHasher> Included;
@@ -159,14 +160,15 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     for (const EntityId Entity : Entities) {
         Included.insert(GetUuid(Entity));
     }
-    const std::span<const EntityId> DenseEntities = TransformPool->GetDenseEntities();
-    const std::span<const TransformComponent> DenseTransforms = TransformPool->GetDenseComponents();
+    // Only entities that have a parent are scanned.
+    const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
+    const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
     // One scan per hierarchy level; a cycle ends because an included entity is never added again.
     std::vector<EntityId> Level;
     while (true) {
         Level.clear();
         for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
-            const core::Uuid& ParentUuid = DenseTransforms[Index].ParentUuid;
+            const core::Uuid& ParentUuid = DenseParents[Index].Parent.Id;
             if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
                 !Included.contains(GetUuid(DenseEntities[Index]))) {
                 Level.push_back(DenseEntities[Index]);
@@ -691,6 +693,7 @@ void World::SyncTransforms() {
         return;
     }
     ComponentPool<GlobalTransformComponent>& GlobalPool = RegisterComponent<GlobalTransformComponent>();
+    const ComponentPool<ChildOfComponent>* ChildOfPool = FindPool<ChildOfComponent>();
 
     // Resolve parent chains up to MaxTransformParentDepth deterministically, each parent before its children. An
     // entity whose parent is missing, too deep or part of a cycle is placed as a root (its Transform is world).
@@ -713,8 +716,9 @@ void World::SyncTransforms() {
             .Rotation = Local->Rotation,
             .Scale = Local->Scale,
         };
-        if (Local->ParentUuid.IsValid() && Depth < MaxTransformParentDepth) {
-            const EntityId ParentEntity = FindEntityByUuid(Local->ParentUuid);
+        const ChildOfComponent* ChildOf = ChildOfPool != nullptr ? ChildOfPool->TryGet(Entity) : nullptr;
+        if (ChildOf != nullptr && ChildOf->Parent.IsSet() && Depth < MaxTransformParentDepth) {
+            const EntityId ParentEntity = Resolve(ChildOf->Parent);
             if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < Slots.size() &&
                 VisitState[ParentEntity.Index] != 1u) {
                 Self(Self, ParentEntity, Depth + 1u);
@@ -748,23 +752,23 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
     core::Uuid Walk = ParentUuid;
     for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
         if (SelfId.IsValid() && Walk == SelfId) {
-            OutError = "parent_uuid would make the entity its own ancestor (cycle)";
+            OutError = "ChildOf.parent would make the entity its own ancestor (cycle)";
             return false;
         }
         if (Depth > MaxTransformParentDepth) {
             OutError = std::format(
-                "parent_uuid chain is deeper than {} levels (World::SyncTransforms stops there)",
+                "ChildOf chain is deeper than {} levels (World::SyncTransforms stops there)",
                 MaxTransformParentDepth
             );
             return false;
         }
         const EntityId WalkEntity = FindEntityByUuid(Walk);
         if (!WalkEntity.IsValid()) {
-            OutError = std::format("parent_uuid '{}' is not an alive entity", Walk.ToString());
+            OutError = std::format("ChildOf.parent '{}' is not an alive entity", Walk.ToString());
             return false;
         }
-        const auto* WalkTransform = TryGet<TransformComponent>(WalkEntity);
-        Walk = WalkTransform != nullptr ? WalkTransform->ParentUuid : core::Uuid{};
+        const auto* WalkChildOf = TryGet<ChildOfComponent>(WalkEntity);
+        Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
     }
     return true;
 }

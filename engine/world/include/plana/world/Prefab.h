@@ -78,10 +78,10 @@ struct PrefabTemplate {
 // leaves OutTemplate unchanged) unless all of these hold:
 //   - the scene format header and entity entries, every entity with its own uuid, no uuid twice;
 //   - every component known, written by name (not engine-owned state) and every field valid;
-//   - exactly one root (an entity without Transform.parent_uuid); every other entity's parent is in the file, chains
+//   - exactly one root (an entity without ChildOf); every other entity's parent is in the file, chains
 //     end within World::MaxTransformParentDepth and have no cycle;
 //   - root-only components (physics bodies, sockets...) only on the root;
-//   - every entity link (Uuid field such as parent_uuid or an EntityRef) names an entity of the same prefab;
+//   - every entity link (an EntityRef such as ChildOf.parent) names an entity of the same prefab;
 //   - no Prefab component inside (prefabs do not nest yet).
 [[nodiscard]] bool ReadPrefabJson(
     const World& ComponentSource,
@@ -109,7 +109,7 @@ struct PrefabTemplate {
 );
 
 // The entity entries (scene file form, same order as Template.Entities) of one instance whose root has
-// InstanceRootUuid: uuids, parent_uuid and every entity link inside the prefab turned into instance Uuids.
+// InstanceRootUuid: uuids, ChildOf parents and every entity link inside the prefab turned into instance Uuids.
 [[nodiscard]] nlohmann::json MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,

@@ -1043,7 +1043,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         "entity.spawn",
         {{"name", "Child"},
          {"uuid", ChildUuid},
-         {"components", {{"Transform", {{"parent_uuid", ParentUuid}, {"position", {0.0, 1.0, 0.0}}}}}}},
+         {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", ParentUuid}}}}}},
         Error
     ));
     INFO(Error);
@@ -1063,27 +1063,21 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     // A parent nobody has, the entity itself, or a cycle are refused.
     CHECK_FALSE(Invoke(
         "entity.patch",
-        {{"uuid", ChildUuid},
-         {"components", {{"Transform", {{"parent_uuid", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
+        {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
         Error
     ));
-    CHECK_FALSE(Invoke(
-        "entity.patch",
-        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"parent_uuid", ChildUuid}}}}}},
-        Error
-    ));
-    CHECK_FALSE(Invoke(
-        "entity.patch",
-        {{"uuid", ParentUuid}, {"components", {{"Transform", {{"parent_uuid", ChildUuid}}}}}},
-        Error
-    ));
+    CHECK_FALSE(
+        Invoke("entity.patch", {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", ChildUuid}}}}}}, Error)
+    );
+    CHECK_FALSE(
+        Invoke("entity.patch", {{"uuid", ParentUuid}, {"components", {{"ChildOf", {{"parent", ChildUuid}}}}}}, Error)
+    );
     CHECK(Error.find("cycle") != std::string::npos);
 
     // Unparenting (zero Uuid) and then moving in world space is fine.
     CHECK(Invoke(
         "entity.patch",
-        {{"uuid", ChildUuid},
-         {"components", {{"Transform", {{"parent_uuid", "00000000-0000-0000-0000-000000000000"}}}}}},
+        {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "00000000-0000-0000-0000-000000000000"}}}}}},
         Error
     ));
     CHECK(Invoke(
@@ -1622,8 +1616,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         // Destroying a parent takes its child along, and undo brings both back with the link intact.
         const plana::world::EntityId PostChild = LiveWorld.Spawn("PostLamp");
-        LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild).ParentUuid =
-            LiveWorld.GetUuid(RestoredPost);
+        (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
+        LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(PostChild).Parent = LiveWorld.MakeRef(RestoredPost);
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
         Journal.BeginTurn(Fixture.Engine);
         const nlohmann::json DestroyResult = Invoke("entity.patch", {{"name", "Post"}, {"destroy", true}});
@@ -1637,7 +1631,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         const plana::world::EntityId RestoredChild = LiveWorld.FindEntityByUuid(PostChildUuid);
         REQUIRE(RestoredChild.IsValid());
         CHECK(
-            LiveWorld.TryGet<plana::world::TransformComponent>(RestoredChild)->ParentUuid ==
+            LiveWorld.TryGet<plana::world::ChildOfComponent>(RestoredChild)->Parent.Id ==
             LiveWorld.GetUuid(Find("Post"))
         );
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
