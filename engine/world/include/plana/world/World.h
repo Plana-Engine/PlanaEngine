@@ -369,7 +369,7 @@ public:
     // Deleted: only the owner module, with its WriteKey (AGENTS.md rule `write-owner`).
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    bool Remove(EntityId Entity) = delete;
+    [[nodiscard]] bool Remove(EntityId Entity) = delete;
 
     // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding InputType gets a
     // RuntimeType with default values, and a RuntimeType whose InputType is gone is removed. The owning module calls
