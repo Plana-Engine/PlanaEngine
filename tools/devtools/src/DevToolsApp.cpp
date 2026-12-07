@@ -1194,16 +1194,16 @@ struct DevToolsSession::ImplState {
                                                        ShortcutLabel(DevToolsCommand::ReleaseViewportFocus)
                                                    )
                                                  : std::string{"Click to give the game input"};
-        const ImVec2 TextPos{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
+        const ImVec2 TextPosition{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
         const ImVec2 TextSize = ImGui::CalcTextSize(Hint.c_str());
         DrawList->AddRectFilled(
-            ImVec2{TextPos.x - 4.0f, TextPos.y - 2.0f},
-            ImVec2{TextPos.x + TextSize.x + 4.0f, TextPos.y + TextSize.y + 2.0f},
+            ImVec2{TextPosition.x - 4.0f, TextPosition.y - 2.0f},
+            ImVec2{TextPosition.x + TextSize.x + 4.0f, TextPosition.y + TextSize.y + 2.0f},
             IM_COL32(0, 0, 0, 140),
             3.0f
         );
         DrawList->AddText(
-            TextPos,
+            TextPosition,
             ViewportFocused ? IM_COL32(255, 255, 255, 230) : IM_COL32(255, 255, 255, 150),
             Hint.c_str()
         );
