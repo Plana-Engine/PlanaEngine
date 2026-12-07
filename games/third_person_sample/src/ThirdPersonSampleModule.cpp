@@ -38,7 +38,7 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
                 continue;
             }
             Runner->Finished = true;
-            Runner->FinishedSimTick = WorldRef.Step().SimTick;
+            Runner->FinishedSimTick = WorldRef.Time().Tick;
             Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
         }
     }

@@ -58,10 +58,10 @@ TEST_CASE(
             return Systems.Add<InputOnlyWorld>(
                 std::move(Description),
                 [this](InputOnlyWorld& World) {
-                    if (World.Step().ResolvedInput->WasActionPressed("inventory")) {
+                    if (World.Input().WasActionPressed("inventory")) {
                         SawInventoryKeyPressed = true;
                     }
-                    if (World.Step().ResolvedInput->IsActionDown("choice_1")) {
+                    if (World.Input().IsActionDown("choice_1")) {
                         SawChoice1KeyDown = true;
                     }
                 },

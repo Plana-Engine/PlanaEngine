@@ -21,8 +21,33 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/Time.h"
 
 namespace plana::runtime {
+
+namespace {
+
+// The tick's time and input and the frame's time: World resources the runtime sets from initialization on and
+// replaces before every tick and frame (plana/world/Time.h).
+const world::FixedTime& TickTime(const world::World& ActiveWorld) {
+    const auto* const Time = ActiveWorld.TryGetResource<world::FixedTime>();
+    PLANA_ASSERT(Time != nullptr, "FixedTime is set at runtime initialization");
+    return *Time;
+}
+
+const platform::ResolvedInputActions& TickInput(const world::World& ActiveWorld) {
+    const auto* const Input = ActiveWorld.TryGetResource<platform::ResolvedInputActions>();
+    PLANA_ASSERT(Input != nullptr, "ResolvedInputActions is set at runtime initialization");
+    return *Input;
+}
+
+const world::FrameTime& RenderedFrameTime(const world::World& ActiveWorld) {
+    const auto* const Time = ActiveWorld.TryGetResource<world::FrameTime>();
+    PLANA_ASSERT(Time != nullptr, "FrameTime is set at runtime initialization");
+    return *Time;
+}
+
+}  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::RegisterEngineSystems() {
@@ -45,7 +70,7 @@ bool Runtime::RegisterEngineSystems() {
 
     // --- Input (per fixed tick) ---
     // Audio first: the tick's frames are mixed and the clock advanced before anything reads the time. A paused
-    // tick (EffectiveSimDeltaSec 0) mixes nothing; a single step while paused mixes exactly one tick.
+    // tick (FixedTime::DeltaSec 0) mixes nothing; a single step while paused mixes exactly one tick.
     Add(world::SystemDescription{
         .Name = "audio.update",
         .Stage = world::SystemStage::Input,
@@ -61,11 +86,11 @@ bool Runtime::RegisterEngineSystems() {
             // silence until real time resumes. The clock and timelines advance the same either way.
             if (Self->Audio.IsDeviceRunning()) {
                 Self->Audio.SetOutputSuspended(
-                    !Self->CurrentTick.RealTime,
+                    !TickTime(Self->ActiveWorld).RealTime,
                     audio::AudioPacerConfig{}.TargetBufferedFrames
                 );
             }
-            u64 Frames = Clock->TakeTickFrames(Self->CurrentTick.EffectiveSimDeltaSec);
+            u64 Frames = Clock->TakeTickFrames(TickTime(Self->ActiveWorld).DeltaSec);
             while (Frames > 0u) {
                 const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
                 (void)Self->Audio.ReadFrames(Chunk, {});
@@ -92,7 +117,7 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Input,
         .Writes = {"CharacterController"},
         .Run = [this](world::SystemContext& /*Context*/) {
-            const platform::ResolvedInputActions& Resolved = Self->CurrentTick.Resolved;
+            const platform::ResolvedInputActions& Resolved = TickInput(Self->ActiveWorld);
             Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
                 [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
                     if (!Character.Enabled || !Character.PlayerControlled) {
@@ -141,7 +166,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = {"KinematicMotion"},
         .Writes = {"Transform"},
         .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.StepKinematicMotion(Self->Config.FixedTimestepSec, Self->CurrentTick.SimSpeed);
+            Self->ActiveWorld.StepKinematicMotion(TickTime(Self->ActiveWorld).DeltaSec);
         },
     });
     Add(world::SystemDescription{
@@ -151,7 +176,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = {"Transform", "RigidBody", "Collider", "CharacterController", "Ragdoll"},
         .Writes = {"CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
-            Self->Physics.SyncFromWorld(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
+            Self->Physics.SyncFromWorld(Self->ActiveWorld, TickTime(Self->ActiveWorld).DeltaSec);
         },
     });
 
@@ -162,8 +187,8 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = {"CharacterController", "Ragdoll"},
         .Writes = {"CharacterControllerRuntime", "RagdollRuntime"},
         .Run = [this](world::SystemContext& /*Context*/) {
-            if (Self->CurrentTick.EffectiveSimDeltaSec > 0.0) {
-                Self->Physics.Step(Self->ActiveWorld, Self->CurrentTick.EffectiveSimDeltaSec);
+            if (const world::FixedTime& Time = TickTime(Self->ActiveWorld); !Time.IsPaused()) {
+                Self->Physics.Step(Self->ActiveWorld, Time.DeltaSec);
             }
         },
     });
@@ -209,8 +234,8 @@ bool Runtime::RegisterEngineSystems() {
                 Self->Physics,
                 Self->Animation,
                 Self->Assets,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
-                Self->CurrentTick.UseDeterministicDelta,
+                static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec),
+                TickTime(Self->ActiveWorld).Deterministic,
                 Self->Tuning.GetEngineParams().DrawHumanoidSkeleton
             );
         },
@@ -231,8 +256,8 @@ bool Runtime::RegisterEngineSystems() {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,
                 Self->Physics,
-                Self->CurrentTick.Resolved.LookDelta,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec)
+                TickInput(Self->ActiveWorld).LookDelta,
+                static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec)
             );
             Self->ActiveWorld.SyncTransforms();
         },
@@ -291,8 +316,8 @@ bool Runtime::RegisterEngineSystems() {
                 Self->ActiveWorld,
                 Self->Assets,
                 Self->Jobs,
-                static_cast<f32>(Self->CurrentTick.EffectiveSimDeltaSec),
-                Self->CurrentTick.UseDeterministicDelta
+                static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec),
+                TickTime(Self->ActiveWorld).Deterministic
             );
         },
     });
@@ -317,8 +342,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::RenderSync,
         .Reads = {"GlobalTransform", "AnimatorRuntime"},
         .Writes = {"Camera"},
-        .Run = [this](world::SystemContext& Context) {
-            UpdateCameraFocus(static_cast<f32>(Context.DeltaSec));
+        .Run = [this](world::SystemContext& /*Context*/) {
+            UpdateCameraFocus(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec));
         },
     });
     // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game
@@ -334,7 +359,7 @@ bool Runtime::RegisterEngineSystems() {
                 }
                 Self->Particles.SetLiveParticleCounts(Counts);
             }
-            Self->Particles.AdvanceFrame(static_cast<f32>(Self->ParticleFrameDeltaSec));
+            Self->Particles.AdvanceFrame(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).GameDeltaSec));
         },
     });
     Add(world::SystemDescription{
@@ -356,7 +381,7 @@ bool Runtime::RegisterEngineSystems() {
              "AnimatorRuntime",
              "FootPlacementRuntime"},
         .Writes = {"GlobalTransform"},
-        .Run = [this](world::SystemContext& Context) {
+        .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
                 render::RenderScene Built = BuildWorldRenderScene({
@@ -364,7 +389,7 @@ bool Runtime::RegisterEngineSystems() {
                     .AgeDebugPrimitives = true,
                     .WaitForAssets = SyncAssets,
                 });
-                Built.DeltaSec = static_cast<f32>(Context.DeltaSec);
+                Built.DeltaSec = static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec);
                 Self->RendererLayer->SetRenderScene(std::move(Built));
             } else {
                 Self->ActiveWorld.SyncTransforms();
@@ -373,8 +398,8 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
-    // Game systems receive the service view and the current tick as World resources (GameSystemRegistrar).
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    // Game systems receive the service view as a World resource, and the tick's time and input like engine systems
+    // (GameSystemRegistrar).
     if (Module != nullptr) {
         Self->ActiveWorld.SetResource(MakeGameContext());
     } else {

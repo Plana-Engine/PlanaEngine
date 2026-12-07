@@ -66,7 +66,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(WorldA.IsAlive(Recycled));
 
     // Step deterministic kinematic motion and verify positions.
-    WorldA.StepKinematicMotion(0.5, 1.0);
+    WorldA.StepKinematicMotion(0.5);
     const auto* Moved0 = WorldA.TryGet<plana::world::TransformComponent>(Handles[0]);
     REQUIRE(Moved0 != nullptr);
     REQUIRE(Moved0->Position.X == Catch::Approx(0.5));

@@ -22,6 +22,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/Time.h"
 
 namespace plana::runtime {
 
@@ -389,6 +390,16 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
         Rollback.AudioUp = true;
         Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
+        // Time and input exist from the start (replaced before every tick and frame), so systems always find them.
+        Self->ActiveWorld.SetResource(
+            world::FixedTime{
+                .StepSec = Self->Config.FixedTimestepSec,
+                .DeltaSec = Self->Config.FixedTimestepSec,
+                .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
+            }
+        );
+        Self->ActiveWorld.SetResource(world::FrameTime{});
+        Self->ActiveWorld.SetResource(platform::ResolvedInputActions{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
             if (!Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill, AudioError)) {
@@ -552,7 +563,9 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     Self->TuningRegistry.Clear();
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
+    (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
+    (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
     if (Rollback.AudioUp) {
@@ -599,7 +612,9 @@ void Runtime::Shutdown() {
     }
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GameStepInfo>();
+    (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
+    (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
+    (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
     Self->Animation.ResetState();
     Self->Particles.Clear();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
@@ -881,34 +896,35 @@ bool Runtime::StepFrame() {
 
         platform::InputFrame ActionInput = Context.Input;
         ActionInput.LookDelta = TickRigLookDelta;
-        Self->CurrentTick.Resolved = Self->InputActions.Evaluate(ActionInput);
-        InputTickLog::ClearNegativeZeros(Self->CurrentTick.Resolved);
+        platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(ActionInput);
+        InputTickLog::ClearNegativeZeros(TickInput);
         const bool ReplayCatchingUp = Replaying && IsReplayCatchingUp();
         if (Replaying) {
-            ReadReplayTick(Self->CurrentTick.Resolved, EffectiveSimDeltaSec);
+            ReadReplayTick(TickInput, EffectiveSimDeltaSec);
             SimSpeed = EffectiveSimDeltaSec / Self->Config.FixedTimestepSec;
         }
-        RecordTickInput(Self->CurrentTick.Resolved, EffectiveSimDeltaSec);
-        gameplay::GameStepInfo GameStep{};
-        GameStep.SimTick = Context.SimTick;
-        GameStep.DeltaSec = EffectiveSimDeltaSec;  // 0 on a paused tick: game systems skip it.
-        GameStep.ResolvedInput = &Self->CurrentTick.Resolved;
-        Self->ActiveWorld.SetResource(GameStep);
-        Self->CurrentTick.EffectiveSimDeltaSec = EffectiveSimDeltaSec;
+        RecordTickInput(TickInput, EffectiveSimDeltaSec);
         TickGameTimeSec += EffectiveSimDeltaSec;
-        Self->CurrentTick.SimSpeed = SimSpeed;
-        Self->CurrentTick.RealTime =
-            std::abs(SimSpeed - 1.0) < 1.0e-6 && std::abs(FastForward - 1.0) < 1.0e-6 && !ReplayCatchingUp;
-        Self->CurrentTick.UseDeterministicDelta = UseDeterministicDelta;
+
+        // The tick's input and time reach every engine and game system as World resources (plana/world/Time.h).
+        Self->ActiveWorld.SetResource(std::move(TickInput));
+        Self->ActiveWorld.SetResource(
+            world::FixedTime{
+                .Tick = Context.SimTick,
+                .StepSec = Self->Config.FixedTimestepSec,
+                .DeltaSec = EffectiveSimDeltaSec,
+                .Speed = SimSpeed,
+                .RealTime =
+                    std::abs(SimSpeed - 1.0) < 1.0e-6 && std::abs(FastForward - 1.0) < 1.0e-6 && !ReplayCatchingUp,
+                .Deterministic = UseDeterministicDelta,
+            }
+        );
 
         // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
         // callbacks keep running after each stage's systems, followed by the deferred command flush.
         world::SystemContext SystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::Input,
-            .FrameIndex = Context.FrameIndex,
-            .SimTick = Context.SimTick,
-            .DeltaSec = EffectiveSimDeltaSec,
         };
         (void)Self->Systems.RunStage(world::SystemStage::Input, SystemContext);
         (void)Self->Systems.RunStage(world::SystemStage::PrePhysics, SystemContext);
@@ -951,10 +967,17 @@ bool Runtime::StepFrame() {
         Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, UseDeterministicDelta);
     }
 
-    // Particles move smoothly with the frame time at the play speed; while paused only single-stepped ticks move them.
-    Self->ParticleFrameDeltaSec = Self->SimulationPaused
-        ? TickGameTimeSec
-        : FrameDeltaSec * FastForward * SlowMotion * Self->Tuning.GetEngineParams().SimulationSpeedScale;
+    // Visual-only motion between ticks (particles) follows the frame time at the play speed; while paused only
+    // single-stepped ticks move it.
+    Self->ActiveWorld.SetResource(
+        world::FrameTime{
+            .Frame = Context.FrameIndex,
+            .DeltaSec = FrameDeltaSec,
+            .GameDeltaSec = Self->SimulationPaused
+                ? TickGameTimeSec
+                : FrameDeltaSec * FastForward * SlowMotion * Self->Tuning.GetEngineParams().SimulationSpeedScale,
+        }
+    );
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;
@@ -965,9 +988,6 @@ bool Runtime::StepFrame() {
         world::SystemContext FrameSystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::RenderSync,
-            .FrameIndex = Context.FrameIndex,
-            .SimTick = Context.SimTick,
-            .DeltaSec = FrameDeltaSec,
         };
         (void)Self->Systems.RunStage(world::SystemStage::RenderSync, FrameSystemContext);
         InvokeStage(FrameStage::RenderSync, Context);
