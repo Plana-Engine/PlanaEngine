@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -56,8 +57,9 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
     };
 }
 
-[[nodiscard]] nlohmann::json MakeScene(nlohmann::json Entities) {
-    return {{"schema_version", 4}, {"scene_name", "Yard"}, {"entities", std::move(Entities)}};
+// Entities is a list: a braced single entry would otherwise turn into that entry itself, not an array of it.
+[[nodiscard]] nlohmann::json MakeScene(std::initializer_list<nlohmann::json> Entities) {
+    return {{"schema_version", 4}, {"scene_name", "Yard"}, {"entities", nlohmann::json::array_t(Entities)}};
 }
 
 struct TurretContent {

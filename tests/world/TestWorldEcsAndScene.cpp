@@ -866,7 +866,11 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         );
     }
 
-    // Full-world SaveToJson -> LoadFromJson round-trip with every registered component attached.
+    // Full-world SaveToJson -> LoadFromJson round-trip with every registered component attached. A prefab
+    // instance root holds only Transform, ChildOf and Prefab, so the probe drops Prefab and keeps the rest.
+    plana::world::IComponentPool* PrefabPool = StagingWorld.FindPoolByName("Prefab");
+    REQUIRE(PrefabPool != nullptr);
+    REQUIRE(PrefabPool->Remove(ProbeEntity));
     const nlohmann::json FullScene = plana::world::SceneSerializer::SaveToJson(StagingWorld);
     plana::world::World ReloadedWorld(0xA0D17ULL);
     RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
