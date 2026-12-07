@@ -71,6 +71,7 @@ bool ApplyTickRequests(
         Run.LocomotionSpeedMps = Movement->second.LocomotionSpeedMps;
         Run.LocalMoveInput = Movement->second.LocalMoveInput;
         Run.LocalMoveLimits = Movement->second.LocalMoveLimits;
+        Run.Crouching = Movement->second.Crouching;
     }
     // External clock drive: an advancing step plays it only when one was sent this tick, so a removed driver
     // releases the Animator on the next tick. Zero-dt refreshes keep the last tick's drive instead of falling back
@@ -631,7 +632,7 @@ struct AnimationSystem::ImplState {
         Item.Crouch = TargetWorld.TryGet<CrouchPoseComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
-        Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
+        Item.Expression = std::as_const(TargetWorld).TryGet<ExpressionComponent>(Entity);
         if (Item.SpringComponent != nullptr) {
             Item.SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
         }
@@ -990,7 +991,7 @@ void AnimationSystem::PrepareStage(
         Item.Crouch = TargetWorld.TryGet<CrouchPoseComponent>(Entity);
         Item.LookAtComponent = TargetWorld.TryGet<LookAtIkComponent>(Entity);
         Item.HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
-        Item.Expression = TargetWorld.TryGet<ExpressionComponent>(Entity);
+        Item.Expression = std::as_const(TargetWorld).TryGet<ExpressionComponent>(Entity);
         if (TransformComponent != nullptr) {
             Item.EntityWorldPosition = TransformComponent->Position;
             Item.EntityWorldRotation = TransformComponent->Rotation;

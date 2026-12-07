@@ -61,6 +61,10 @@ struct AnimatorRuntimeComponent {
     core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
     core::GroundMoveLimits LocalMoveLimits{};
+    // The character's mover crouches (AnimationMovementRequest::Crouching), for CrouchPoseComponent.
+    bool Crouching = false;
+    // Auto-blink phase of the ExpressionComponent (seconds into the blink interval).
+    f32 BlinkTimerSec = 0.0f;
 
     // Timeline drive (AnimationExternalDriveRequest): whether the last advancing tick played one, and its clip
     // and time. Frames without a tick (zero-dt refreshes, offscreen captures) keep playing it while Applied is set, so
