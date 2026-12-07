@@ -63,25 +63,27 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 }
 
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
-    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::GlobalTransformComponent& Transform,
-            world::CameraComponent& Camera) {
-            f32 Desired = Camera.FocusDistanceM;
-            if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
-                (void)ComputeCameraFocusTargetDistance(Transform, Camera, Desired);
-            }
-            const bool Snap = Camera.FocusMode == world::CameraFocusMode::Manual ||
-                Camera.CurrentFocusDistanceM <= 0.0f || Camera.FocusSmoothingSpeed <= 0.0f ||
-                !std::isfinite(Camera.CurrentFocusDistanceM);
-            if (Snap) {
-                Camera.CurrentFocusDistanceM = Desired;
-            } else {
-                const f32 Blend = 1.0f - std::exp(-Camera.FocusSmoothingSpeed * std::clamp(DeltaSec, 0.0f, 0.25f));
-                Camera.CurrentFocusDistanceM += (Desired - Camera.CurrentFocusDistanceM) * Blend;
-            }
+    const world::World& ReadWorld = Self->ActiveWorld;
+    Self->ActiveWorld.EachDeterministic<world::CameraComponent>([&](world::EntityId Entity,
+                                                                    world::CameraComponent& Camera) {
+        // GlobalTransform is World-owned, so it is read here rather than iterated writable.
+        const auto* Transform = ReadWorld.TryGet<world::GlobalTransformComponent>(Entity);
+        if (Transform == nullptr) {
+            return;
         }
-    );
+        f32 Desired = Camera.FocusDistanceM;
+        if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
+            (void)ComputeCameraFocusTargetDistance(*Transform, Camera, Desired);
+        }
+        const bool Snap = Camera.FocusMode == world::CameraFocusMode::Manual || Camera.CurrentFocusDistanceM <= 0.0f ||
+            Camera.FocusSmoothingSpeed <= 0.0f || !std::isfinite(Camera.CurrentFocusDistanceM);
+        if (Snap) {
+            Camera.CurrentFocusDistanceM = Desired;
+        } else {
+            const f32 Blend = 1.0f - std::exp(-Camera.FocusSmoothingSpeed * std::clamp(DeltaSec, 0.0f, 0.25f));
+            Camera.CurrentFocusDistanceM += (Desired - Camera.CurrentFocusDistanceM) * Blend;
+        }
+    });
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
