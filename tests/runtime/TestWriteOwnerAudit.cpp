@@ -12,15 +12,21 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/Reflection.h"
 #include "plana/physics/PhysicsRequests.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
+#include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
 // AGENTS.md rule `write-owner`: what an engine system computes lives in a <Name>RuntimeComponent that only its module
 // can write. This test plays scenes with every engine system watched and fails when one changes a reflected field of
 // any other component, unless the field is listed in AllowedEngineWrites with the reason the engine writes it.
+// Transform is the one component many modules write, each for its own entities: watching every system (game ones too),
+// it fails when anything but physics writes the Transform of an entity physics moves
+// (physics::TransformMovedByPhysics), when physics writes any other, or when two modules write the Transform of the
+// same entity.
 
 namespace {
 
@@ -33,17 +39,6 @@ struct AllowedEngineWrite {
 };
 
 constexpr std::array AllowedEngineWrites{
-    AllowedEngineWrite{
-        .Field = "Transform.*",
-        .Reason =
-            "Shared placement: physics, the camera rig, the timeline and root motion move entities a game also moves"
-    },
-    AllowedEngineWrite{
-        .Field = "RigidBody.LinearVelocity",
-        .Reason =
-            "A body's velocity is one value: physics reads it back, a game sets it (GamePhysics has no velocity call)"
-    },
-    AllowedEngineWrite{.Field = "RigidBody.AngularVelocityRad", .Reason = "Same as RigidBody.LinearVelocity"},
     AllowedEngineWrite{
         .Field = "CharacterController.ReferenceYawRad",
         .Reason = "The camera rig turns the player's move input to where the camera looks"
@@ -78,8 +73,13 @@ constexpr std::array AllowedEngineWrites{
     },
 };
 
+constexpr std::string_view TransformName = "Transform";
+
 [[nodiscard]] bool IsAllowed(std::string_view Field) {
     const std::string_view Component = Field.substr(0, Field.find('.'));
+    if (Component == TransformName) {
+        return true;  // Checked per entity (RequireOneTransformOwnerPerEntity).
+    }
     for (const AllowedEngineWrite& Allowed : AllowedEngineWrites) {
         if (Allowed.Field == Field ||
             (Allowed.Field.ends_with(".*") && Allowed.Field.substr(0, Allowed.Field.size() - 2) == Component)) {
@@ -101,8 +101,24 @@ constexpr std::array AllowedEngineWrites{
     return false;
 }
 
+// A system's module: its name up to the first dot ("physics.step" -> "physics", "my_game.move" -> "my_game").
+[[nodiscard]] std::string ModuleOf(std::string_view SystemName) {
+    return std::string(SystemName.substr(0, SystemName.find('.')));
+}
+
 // Every reflected field of every component no module owns, by (component name, entity).
 using WorldSnapshot = std::map<std::pair<std::string, u64>, nlohmann::json>;
+
+[[nodiscard]] std::set<u64> EntitiesMovedByPhysics(const world::World& WorldRef) {
+    std::set<u64> Moved;
+    WorldRef.EachDeterministic<world::TransformComponent>([&](world::EntityId Entity,
+                                                              const world::TransformComponent& /*Transform*/) {
+        if (physics::TransformMovedByPhysics(WorldRef, Entity)) {
+            Moved.insert(Entity.Pack64());
+        }
+    });
+    return Moved;
+}
 
 [[nodiscard]] WorldSnapshot TakeSnapshot(const world::World& WorldRef) {
     WorldSnapshot Snapshot;
@@ -121,7 +137,8 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, nlohmann::json>;
     return Snapshot;
 }
 
-// Watches every engine system of Engine and collects the fields of components it does not own that each changed.
+// Watches every system of Engine: collects the fields of components no module owns that each engine system changed,
+// and who wrote each entity's Transform.
 class EngineWriteRecorder final {
 public:
     explicit EngineWriteRecorder(runtime::Runtime& InEngine)
@@ -140,21 +157,42 @@ public:
 
     // "<Component>.<Field>" -> the engine systems that changed it.
     std::map<std::string, std::set<std::string>> Written;
+    // Entity -> the modules that wrote its Transform while physics did not move it.
+    std::map<u64, std::set<std::string>> TransformWriters;
+    // Transform writes that broke the physics part of the rule.
+    std::set<std::string> PhysicsOwnerProblems;
+
+    [[nodiscard]] std::string DescribeEntity(u64 Packed) const {
+        const world::World& WorldRef = Engine.GetWorld();
+        const world::EntityId Entity = world::EntityId::Unpack64(Packed);
+        const auto* Name = WorldRef.IsAlive(Entity) ? WorldRef.TryGet<world::NameComponent>(Entity) : nullptr;
+        return Name != nullptr ? "'" + Name->Name + "'" : "entity " + std::to_string(Packed);
+    }
 
 private:
     void Observe(const world::SystemDescription& System, bool Finished) {
-        if (!IsEngineSystem(System.Name)) {
-            return;
-        }
         const world::World& WorldRef = Engine.GetWorld();
         if (!Finished) {
             Before = TakeSnapshot(WorldRef);
+            MovedBefore = EntitiesMovedByPhysics(WorldRef);
             return;
         }
         const WorldSnapshot After = TakeSnapshot(WorldRef);
+        const std::set<u64> MovedAfter = EntitiesMovedByPhysics(WorldRef);
+        const bool EngineSystem = IsEngineSystem(System.Name);
         for (const auto& [Key, Fields] : After) {
             const auto Previous = Before.find(Key);
-            if (Previous == Before.end()) {
+            if (Previous == Before.end() || Fields == Previous->second) {
+                continue;
+            }
+            if (Key.first == TransformName) {
+                ObserveTransformWrite(
+                    System.Name,
+                    Key.second,
+                    MovedBefore.contains(Key.second) || MovedAfter.contains(Key.second)
+                );
+            }
+            if (!EngineSystem) {
                 continue;
             }
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(Key.first);
@@ -167,8 +205,25 @@ private:
         }
     }
 
+    void ObserveTransformWrite(const std::string& SystemName, u64 Entity, bool MovedByPhysics) {
+        const std::string Module = ModuleOf(SystemName);
+        if (MovedByPhysics && Module != "physics") {
+            PhysicsOwnerProblems.insert(
+                SystemName + " wrote the Transform of " + DescribeEntity(Entity) +
+                ", which physics moves (send physics::TeleportRequest)"
+            );
+        } else if (!MovedByPhysics && Module == "physics") {
+            PhysicsOwnerProblems.insert(
+                SystemName + " wrote the Transform of " + DescribeEntity(Entity) + ", which physics does not move"
+            );
+        } else if (!MovedByPhysics) {
+            TransformWriters[Entity].insert(Module);
+        }
+    }
+
     runtime::Runtime& Engine;
     WorldSnapshot Before;
+    std::set<u64> MovedBefore;
 };
 
 void RequireOnlyAllowedEngineWrites(const EngineWriteRecorder& Recorder) {
@@ -192,6 +247,29 @@ void RequireOnlyAllowedEngineWrites(const EngineWriteRecorder& Recorder) {
     CHECK(Unlisted.str().empty());
 }
 
+void RequireOneTransformOwnerPerEntity(const EngineWriteRecorder& Recorder) {
+    std::ostringstream Problems;
+    for (const std::string& Problem : Recorder.PhysicsOwnerProblems) {
+        Problems << Problem << '\n';
+    }
+    for (const auto& [Entity, Modules] : Recorder.TransformWriters) {
+        if (Modules.size() < 2u) {
+            continue;
+        }
+        Problems << "Transform of " << Recorder.DescribeEntity(Entity) << " written by modules";
+        for (const std::string& Module : Modules) {
+            Problems << ' ' << Module;
+        }
+        Problems << '\n';
+    }
+    INFO(
+        "Every entity's Transform has one owner (AGENTS.md rule `write-owner`): physics for what it moves, otherwise "
+        "the one module that moves it; others send that owner a request:\n"
+        << Problems.str()
+    );
+    CHECK(Problems.str().empty());
+}
+
 }  // namespace
 
 TEST_CASE("Engine systems write only their own runtime components (third-person sample)", "[runtime][write-owner]") {
@@ -210,6 +288,7 @@ TEST_CASE("Engine systems write only their own runtime components (third-person 
         REQUIRE(Session.Engine.StepFrame());
     }
     RequireOnlyAllowedEngineWrites(Recorder);
+    RequireOneTransformOwnerPerEntity(Recorder);
 }
 
 TEST_CASE("Engine systems write only their own runtime components (showcase)", "[runtime][write-owner]") {
@@ -240,5 +319,6 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
         REQUIRE(Engine.StepFrame());
     }
     RequireOnlyAllowedEngineWrites(Recorder);
+    RequireOneTransformOwnerPerEntity(Recorder);
     Engine.Shutdown();
 }

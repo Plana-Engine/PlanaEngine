@@ -132,10 +132,10 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
             MaxRotationError = std::max(MaxRotationError, std::abs(TransformA->Rotation.z - TransformB->Rotation.z));
         }
 
-        const auto* RigidBodyA = WorldA.TryGet<physics::RigidBodyComponent>(EntityA);
-        const auto* RigidBodyB = WorldB.TryGet<physics::RigidBodyComponent>(EntityB);
+        const auto* RigidBodyA = WorldA.TryGet<physics::RigidBodyRuntimeComponent>(EntityA);
+        const auto* RigidBodyB = WorldB.TryGet<physics::RigidBodyRuntimeComponent>(EntityB);
         if (RigidBodyA != nullptr && RigidBodyB != nullptr) {
-            const core::Vec3 LinearDifference = glm::abs(RigidBodyA->LinearVelocity - RigidBodyB->LinearVelocity);
+            const core::Vec3 LinearDifference = glm::abs(RigidBodyA->LinearVelocityMps - RigidBodyB->LinearVelocityMps);
             const core::Vec3 AngularDifference =
                 glm::abs(RigidBodyA->AngularVelocityRad - RigidBodyB->AngularVelocityRad);
             MaxVelocityError = std::max(
