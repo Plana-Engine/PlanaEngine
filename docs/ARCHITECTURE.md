@@ -186,7 +186,7 @@ flowchart TD
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
   - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다. 틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
   - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다. 엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다. 파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다. `games/*`는 엔티티를 프리팹으로만 만듭니다(`GameWorld`에 `Spawn` 없음).
-  - **디스폰**: 대상과 모든 자손(`ParentUuid` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
+  - **디스폰**: 대상과 모든 자손(`ChildOf` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
   - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다. `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
   - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다. 컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.
   - **알림**: 게임 코드용 훅·옵저버는 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다. 엔진 모듈만 캐시 정리에 디스폰 훅(`World::AddDespawnHook`)을 씁니다.
@@ -196,7 +196,7 @@ flowchart TD
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다. 코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M18 · 수십 km 정밀도 검증 M21 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라를 포함한 모든 엔티티의 정면은 로컬 `+Z`, 오른쪽은 로컬 `-X`입니다(`TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`). `-Z` 시야 공간으로의 변환은 렌더러 뷰 행렬(`CameraData::ComputeCameraRelativeView`) 안에서만 일어납니다(AGENTS.md 규칙 `axis-convention`).
-- **트랜스폼 계층 (`Transform` / `GlobalTransform`)**: `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있습니다. 위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다. 물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
+- **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다. `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있습니다. 위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다. 물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
 - **광원 물리 단위 (Physical Light Units)** `[완료]`: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다. `RenderSync`가 노출을 광원 값에 미리 곱해 넘기므로 렌더러와 셰이더는 단위를 모릅니다. 장면이 어둡거나 밝으면 광원 값 → 카메라 노출 → 노출 보정 → Toon·후처리 프로필 순서로 고칩니다. 셰이더·조명 변경의 전후 비교: [LOOKDEV.md](LOOKDEV.md).
 - **월드 파티션 & 스트리밍** `[예정 M21]`: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 - **비동기 런타임 에셋 로더 (`plana::asset`) — CPU 전용 경계** `[완료 M3]`:

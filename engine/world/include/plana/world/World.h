@@ -216,7 +216,7 @@ public:
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
-    // Destroys Entity and every descendant (each entity whose TransformComponent::ParentUuid chain leads to it), like
+    // Destroys Entity and every descendant (each entity whose ChildOf chain leads to it), like
     // Bevy's recursive despawn, so no child is left with a missing parent. Returns false when Entity is not alive.
     [[nodiscard]] bool Despawn(EntityId Entity);
     // Entity followed by its descendants (children, then grandchildren, ...; ascending EntityId within each level).
@@ -599,11 +599,11 @@ public:
     void SyncTransforms();
     // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
-    // True when Entity (invalid = a new entity) may take ParentUuid as its parent: the parent is alive, the chain has
-    // no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
+    // True when Entity (invalid = a new entity) may take ParentUuid (a ChildOf parent) as its parent: the parent is
+    // alive, the chain has no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
     [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
-    // have a parent_uuid.
+    // have a ChildOf parent.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
     // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
     // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.

@@ -18,18 +18,23 @@ struct NameComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The entity's own placement, the only transform saved in scenes. With a parent (ParentUuid) Position, Rotation and
-// Scale are relative to the parent; without one they are world values. Systems that move an entity write this.
-// The world pose of every entity is GlobalTransformComponent, computed from this by World::SyncTransforms().
-// Position stays 64-bit (WorldPosition64) so roots keep full precision in multi-kilometer worlds.
+// The entity's own placement, the only transform saved in scenes. With a parent (ChildOfComponent) Position, Rotation
+// and Scale are relative to the parent; without one they are world values. Systems that move an entity write this. The
+// world pose of every entity is GlobalTransformComponent, computed from this by World::SyncTransforms(). Position stays
+// 64-bit (WorldPosition64) so roots keep full precision in multi-kilometer worlds. The entity's parent (Bevy
+// `ChildOf`). With it the entity's Transform is relative to the parent, and despawning the parent despawns it too.
+// Components marked root-only (TypeBuilder::MarkRootOnly: physics bodies, camera rigs...) refuse a parent because their
+// systems write world values into Transform.
+struct ChildOfComponent {
+    EntityRef Parent{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct TransformComponent {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
-
-    // Optional parent entity. Components marked root-only (TypeBuilder::MarkRootOnly: physics bodies, sockets...)
-    // refuse a parent because their systems write world values here.
-    core::Uuid ParentUuid{};
 
     // Engine-wide convention (AGENTS.md): right-handed, +Y up, every entity (cameras included) faces local +Z,
     // local -X is its right, units are meters. Only the renderer's view matrix flips to the -Z view space.

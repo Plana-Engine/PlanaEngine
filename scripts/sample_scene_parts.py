@@ -29,7 +29,7 @@ def entity_uuid(scene_name, entity_name):
 
 
 def assign_entity_uuids(scene):
-    """Gives every entity its entity_uuid and rewrites every reference to its old uuid (parent_uuid, camera targets,
+    """Gives every entity its entity_uuid and rewrites every reference to its old uuid (ChildOf parents, camera targets,
     timeline tracks...). Entity names must be unique within the scene."""
     names = [entity["name"] for entity in scene["entities"]]
     repeated = sorted({name for name in names if names.count(name) > 1})
@@ -91,18 +91,16 @@ def rotation_x(degrees):
 
 def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     return {
-        "parent_uuid": ZERO_UUID,
         "position": [round(c, 4) for c in position],
         "rotation": list(rotation),
         "scale": [round(c, 4) for c in scale],
     }
 
 
-def child_transform(parent_uuid, position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
-    """Transform relative to parent_uuid (parent axes: +Z forward, -X right, +Y up; scale multiplies the parent's)."""
-    value = transform(position, rotation, scale)
-    value["parent_uuid"] = parent_uuid
-    return value
+def child_of(parent_uuid):
+    """ChildOf component: the entity's Transform is then relative to the parent (parent axes: +Z forward, -X right,
+    +Y up; scale multiplies the parent's)."""
+    return {"parent": parent_uuid}
 
 
 def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMaterial", cast_shadows=True):

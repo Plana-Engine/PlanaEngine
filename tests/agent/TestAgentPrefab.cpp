@@ -31,7 +31,8 @@ constexpr const char* LampBulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
              {{"uuid", LampRootUuid}, {"name", "Lamp"}, {"components", {{"Transform", nlohmann::json::object()}}}},
              {{"uuid", LampBulbUuid},
               {"name", "Bulb"},
-              {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}, {"parent_uuid", LampRootUuid}}}}}},
+              {"components",
+               {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", LampRootUuid}}}}}},
          }},
     };
 }
@@ -97,9 +98,9 @@ TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns wi
     REQUIRE(core::Uuid::TryParse(Result["entity_uuids"][1].get<std::string>(), BulbUuid));
     const world::EntityId Bulb = WorldRef.FindEntityByUuid(BulbUuid);
     REQUIRE(Bulb.IsValid());
-    const auto* const BulbTransform = ReadWorld.TryGet<world::TransformComponent>(Bulb);
-    REQUIRE(BulbTransform != nullptr);
-    CHECK(BulbTransform->ParentUuid == RootUuid);
+    const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
+    REQUIRE(BulbParent != nullptr);
+    CHECK(BulbParent->Parent.Id == RootUuid);
     // Both entities are authored edits, so scene.save writes the instance.
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
 
