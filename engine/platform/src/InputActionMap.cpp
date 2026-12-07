@@ -634,7 +634,8 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
         }
     }
 
-    if (const nlohmann::json* Contexts = Reader.Find("contexts"); Contexts != nullptr && !Contexts->is_null()) {
+    if (const nlohmann::json* ContextsValue = Reader.Find("contexts");
+        ContextsValue != nullptr && !ContextsValue->is_null()) {
         Reader.ReadObject("contexts", [&Staged](core::JsonObjectReader& ContextsReader) {
             for (const std::string& ContextName : ContextsReader.Keys()) {
                 if (ContextName.empty()) {
