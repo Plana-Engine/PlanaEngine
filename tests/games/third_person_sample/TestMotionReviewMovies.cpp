@@ -2,15 +2,21 @@
 // quality metrics drive (ThirdPersonMotionScenarios.h, TestMotionQuality.cpp), recorded with the offline movie
 // recorder (cli::MovieRecorder) once per animation graph profile, from a camera that follows the player from the
 // front-left side. Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it for pull requests that touch
-// animation, encodes the folders into side-by-side MP4s (scripts/encode_movie.py) and uploads them.
+// animation, encodes the folders into side-by-side MP4s (scripts/encode_movie.py) and uploads them. With
+// PLANA_MOTION_VARIANTS_DIR set, one more test records each variant file of that folder (tests/support/MotionVariant.h)
+// into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/motion_variants.py.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
+#include <vector>
 
+#include "MotionVariant.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
@@ -163,18 +169,17 @@ void PlayScenarios(ReviewRun& Run) {
     Run.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
 }
 
-void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {
+void RecordVariant(const std::filesystem::path& Directory, const test::MotionVariant& Variant) {
     ThirdPersonSampleSession Session(true, MovieWidth, MovieHeight, true);
     if (!Session.Initialized || !Session.Engine.IsGraphicsActive()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the motion review movies");
     }
     REQUIRE(Session.Player.IsValid());
-    auto* GraphPlayer = Session.Engine.GetWorld().TryGet<anim::AnimationGraphPlayerComponent>(Session.Player);
-    REQUIRE(GraphPlayer != nullptr);
-    GraphPlayer->Profile = std::string(Profile);
+    if (std::string Error; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error)) {
+        FAIL(Error);
+    }
     Session.Step(10);
 
-    const std::filesystem::path Directory = MovieRoot / std::string(Profile);
     std::error_code RemoveError;
     std::filesystem::remove_all(Directory, RemoveError);
     cli::MovieRecorder Recorder;
@@ -188,6 +193,15 @@ void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Prof
     INFO(Result.ErrorMessage);
     REQUIRE(Result.Ok);
     REQUIRE(Result.FramesWritten > 600u);
+}
+
+// The scene with only its animation graph profile changed.
+[[nodiscard]] test::MotionVariant GraphProfileVariant(std::string_view Profile) {
+    return {.Id = std::string(Profile), .Title = std::string(Profile), .AnimationGraphProfile = std::string(Profile)};
+}
+
+void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {
+    RecordVariant(MovieRoot / std::string(Profile), GraphProfileVariant(Profile));
 }
 
 [[nodiscard]] std::filesystem::path ReviewMovieRoot() {
@@ -227,6 +241,34 @@ TEST_CASE(
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
     RecordProfile(MovieRoot / "motion", "hybrid_o3de");
+}
+
+TEST_CASE(
+    "Third Person Sample: review movies of the variants in PLANA_MOTION_VARIANTS_DIR",
+    "[game_project][third_person_sample][anim][review_movie][motion_variants]"
+) {
+    const std::string VariantDirectory = platform::ReadEnvironmentVariable("PLANA_MOTION_VARIANTS_DIR");
+    const std::string ResultDirectory = platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR");
+    if (VariantDirectory.empty() || ResultDirectory.empty()) {
+        SKIP("set PLANA_MOTION_VARIANTS_DIR and PLANA_MOTION_RESULT_DIR to record the variants' review movies");
+    }
+    const std::vector<std::filesystem::path> Paths = test::ListMotionVariantFiles(VariantDirectory);
+    REQUIRE_FALSE(Paths.empty());
+    REQUIRE(Paths.size() <= test::MaxMotionVariantsPerRun);
+    std::vector<test::MotionVariant> Variants;
+    for (const std::filesystem::path& Path : Paths) {
+        std::string Error;
+        std::optional<test::MotionVariant> Variant = test::ReadMotionVariantFile(Path, Error);
+        if (!Variant) {
+            FAIL(Error);
+            return;
+        }
+        Variants.push_back(std::move(*Variant));
+    }
+    for (const test::MotionVariant& Variant : Variants) {
+        INFO(Variant.Id);
+        RecordVariant(std::filesystem::path{ResultDirectory} / (Variant.Id + ".movie"), Variant);
+    }
 }
 
 #endif
