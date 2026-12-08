@@ -1,17 +1,26 @@
 // Agent prefab tools: prefab.spawn places a whole prefab instance in the live world, checked first, all or nothing.
+// prefab.thumbnail renders one prefab framed by the active camera into a PNG.
 
+#include <algorithm>
+#include <cmath>
 #include <format>
+#include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
+#include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -42,6 +51,85 @@ bool ReadOptionalPosition(
     }
     OutPresent = true;
     return true;
+}
+
+// Smallest box around every point added, in world meters.
+struct WorldBox {
+    core::DVec3 Min{std::numeric_limits<f64>::max()};
+    core::DVec3 Max{std::numeric_limits<f64>::lowest()};
+
+    void Add(const core::DVec3& Point) {
+        Min = glm::min(Min, Point);
+        Max = glm::max(Max, Point);
+    }
+    [[nodiscard]] bool IsEmpty() const {
+        return Min.x > Max.x;
+    }
+};
+
+// Local bounds of a static mesh: built-in primitives from their geometry, cooked meshes from their header. A mesh that
+// cannot be read leaves OutMin/OutMax as they are.
+void ReadLocalMeshBounds(
+    asset::AssetManager& Assets,
+    const std::string& MeshPath,
+    core::Vec3& OutMin,
+    core::Vec3& OutMax
+) {
+    if (asset::IsBuiltinPrimitiveMeshPath(MeshPath)) {
+        const asset::BuiltinPrimitiveMesh Mesh = asset::BuildBuiltinPrimitiveMesh(MeshPath);
+        OutMin = core::Vec3{std::numeric_limits<f32>::max()};
+        OutMax = core::Vec3{std::numeric_limits<f32>::lowest()};
+        for (const asset::BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
+            OutMin = glm::min(OutMin, Vertex.Position);
+            OutMax = glm::max(OutMax, Vertex.Position);
+        }
+        return;
+    }
+    const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease);
+    if (Mesh == nullptr) {
+        return;
+    }
+    OutMin = core::Vec3{Mesh->Header.BoundsMin[0], Mesh->Header.BoundsMin[1], Mesh->Header.BoundsMin[2]};
+    OutMax = core::Vec3{Mesh->Header.BoundsMax[0], Mesh->Header.BoundsMax[1], Mesh->Header.BoundsMax[2]};
+}
+
+// World box around the visible static meshes of Entities (their GlobalTransform must be current). With no mesh at all
+// it is a 1 m box around the first entity, so a prefab without a mesh still gets a view.
+WorldBox ComputeVisibleBounds(
+    world::World& WorldRef,
+    asset::AssetManager& Assets,
+    std::span<const world::EntityId> Entities
+) {
+    WorldBox Box;
+    for (const world::EntityId Entity : Entities) {
+        const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entity);
+        const auto* const Mesh = WorldRef.TryGet<world::StaticMeshComponent>(Entity);
+        if (Global == nullptr || Mesh == nullptr || !Mesh->Visible) {
+            continue;
+        }
+        const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
+        // A mesh that cannot be read counts as a 1 m box.
+        core::Vec3 LocalMin{-0.5f};
+        core::Vec3 LocalMax{0.5f};
+        ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath, LocalMin, LocalMax);
+        for (u32 Corner = 0; Corner < 8u; ++Corner) {
+            const core::Vec3 Local{
+                (Corner & 1u) != 0u ? LocalMax.x : LocalMin.x,
+                (Corner & 2u) != 0u ? LocalMax.y : LocalMin.y,
+                (Corner & 4u) != 0u ? LocalMax.z : LocalMin.z,
+            };
+            Box.Add(Origin + core::DVec3(Global->Rotation * (Global->Scale * Local)));
+        }
+    }
+    if (Box.IsEmpty() && !Entities.empty()) {
+        if (const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entities.front())) {
+            const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
+            Box.Add(Origin - core::DVec3{0.5});
+            Box.Add(Origin + core::DVec3{0.5});
+        }
+    }
+    return Box;
 }
 
 }  // namespace
@@ -103,21 +191,15 @@ bool AgentDispatcher::HandlePrefabSpawn(
     }
     WorldRef.SyncTransforms();
 
-    // The spawn above cached the template.
-    const std::shared_ptr<const world::PrefabTemplate> Template =
-        WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, OutError);
-    if (Template == nullptr) {
-        return false;
+    // The scene file gets the instance root only (loading brings in the rest); undoing the root's spawn despawns
+    // the whole instance with it.
+    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
+    if (UndoJournal != nullptr) {
+        UndoJournal->AfterEntitySpawned(WorldRef, Root);
     }
-    nlohmann::json EntityUuids = nlohmann::json::array();
-    for (const world::PrefabEntity& Entry : Template->Entities) {
-        const core::Uuid InstanceUuid = world::MakePrefabInstanceUuid(Spawn.RootUuid, *Template, Entry.LocalUuid);
-        const world::EntityId Created = WorldRef.FindEntityByUuid(InstanceUuid);
-        TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
-        if (UndoJournal != nullptr) {
-            UndoJournal->AfterEntitySpawned(WorldRef, Created);
-        }
-        EntityUuids.push_back(InstanceUuid.ToString());
+    nlohmann::json EntityUuids = nlohmann::json::array({Spawn.RootUuid.ToString()});
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
+        EntityUuids.push_back(Member.ToString());
     }
 
     PLANA_LOG_INFO(
@@ -130,6 +212,85 @@ bool AgentDispatcher::HandlePrefabSpawn(
     OutResult = WorldRef.SerializeEntity(Root, core::FieldFlags::Inspectable);
     OutResult["prefab"] = Spawn.Prefab.GetPath();
     OutResult["entity_uuids"] = std::move(EntityUuids);
+    return true;
+}
+
+bool AgentDispatcher::HandlePrefabThumbnail(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    const std::string PrefabText = core::JsonStringOr(Params, "prefab", "");
+    const std::string OutputPath = core::JsonStringOr(Params, "output_path", "");
+    if (PrefabText.empty() || OutputPath.empty()) {
+        OutError = "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required";
+        return false;
+    }
+    if (!TargetRuntime.IsGraphicsActive()) {
+        OutError = "prefab.thumbnail needs rendering; start the engine with --render";
+        return false;
+    }
+    const world::EntityId Camera = TargetRuntime.FindActiveCamera();
+    const world::CameraComponent* const CameraSettings =
+        Camera.IsValid() ? WorldRef.TryGet<world::CameraComponent>(Camera) : nullptr;
+    if (CameraSettings == nullptr || WorldRef.TryGet<world::TransformComponent>(Camera) == nullptr) {
+        OutError = "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json";
+        return false;
+    }
+    // Like every agent file path: only a logical path inside a writable VFS mount, never an absolute or '..' path.
+    const std::string ResolvedOutput = TargetRuntime.GetVfs().ResolveMountedWritePath(OutputPath);
+    if (ResolvedOutput.empty()) {
+        OutError = std::format("'{}' is not inside a writable VFS mount; use 'captures/<name>.png'", OutputPath);
+        return false;
+    }
+
+    world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
+    if (!world::SpawnPrefabNow(WorldRef, Spawn, OutError)) {
+        return false;
+    }
+    const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
+    WorldRef.SyncTransforms();
+    const std::vector<world::EntityId> Instance = WorldRef.CollectWithDescendants(Root);
+    const WorldBox Box = ComputeVisibleBounds(WorldRef, TargetRuntime.GetAssetManager(), Instance);
+
+    // Seen from the front (+Z side, the way a prefab faces), a little from the right and above, at the distance where
+    // the bounding sphere just fits the vertical field of view.
+    const core::DVec3 Center = (Box.Min + Box.Max) * 0.5;
+    const f64 Radius = std::max(0.05, glm::length(Box.Max - Box.Min) * 0.5);
+    const f64 HalfFov = static_cast<f64>(core::ToRadians(CameraSettings->FovYDegrees).Value) * 0.5;
+    const f64 Distance = (Radius / std::sin(HalfFov)) * 1.05;
+    const core::DVec3 ViewOffset = glm::normalize(core::DVec3{-0.55, 0.45, 1.0}) * Distance;
+    const world::TransformComponent SavedCamera = *WorldRef.TryGet<world::TransformComponent>(Camera);
+    world::TransformComponent& CameraTransform = *WorldRef.TryGet<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64(Center + ViewOffset);
+    CameraTransform.SetLookAt(core::WorldPosition64(Center));
+    WorldRef.SyncTransforms();
+
+    render::ImageRgba8 Image{};
+    const bool Captured = TargetRuntime.RenderAndCaptureOffscreen(Image);
+
+    // The world is left as it was: the instance goes and the camera moves back.
+    *WorldRef.TryGet<world::TransformComponent>(Camera) = SavedCamera;
+    (void)WorldRef.Despawn(Root);
+    WorldRef.SyncTransforms();
+
+    if (!Captured) {
+        OutError = "offscreen capture failed";
+        return false;
+    }
+    if (!render::SavePng(ResolvedOutput, Image, {})) {
+        OutError = std::format("Failed to save PNG to '{}'", OutputPath);
+        return false;
+    }
+    OutResult = nlohmann::json{
+        {"prefab", Spawn.Prefab.GetPath()},
+        {"output_path", ResolvedOutput},
+        {"width", Image.Width},
+        {"height", Image.Height},
+        {"bounds_min", {Box.Min.x, Box.Min.y, Box.Min.z}},
+        {"bounds_max", {Box.Max.x, Box.Max.y, Box.Max.z}},
+    };
     return true;
 }
 

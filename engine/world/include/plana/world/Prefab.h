@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -186,6 +187,11 @@ public:
         const PrefabPath& Path,
         std::string& OutError
     );
+    // The cached template at Path, or null when no spawn or load has read it.
+    [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const PrefabPath& Path) const {
+        const auto Found = Templates.find(Path.GetPath());
+        return Found != Templates.end() ? Found->second : nullptr;
+    }
     // Drops cached templates (prefab files changed).
     void Clear() noexcept {
         Templates.clear();
@@ -221,6 +227,15 @@ private:
 // (the same prefab spawned twice with one root Uuid is refused), and only then are the entities created. On failure
 // no entity is left and OutError says why. World::ApplyCommands calls this for Commands::SpawnPrefab.
 [[nodiscard]] bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string& OutError);
+
+// A scene file holds only the root of each prefab instance (its uuid, name, Transform, ChildOf and Prefab); loading
+// calls this on that root to bring in the rest: the prefab's root components (the root's placement and parent stay)
+// and every other entity, with the same uuids a spawn gives. A failure leaves no new entity and says why.
+[[nodiscard]] bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError);
+// Components a scene entry of an instance root may hold; the rest comes from the prefab (no instance overrides yet).
+inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = {"Transform", "ChildOf", "Prefab"};
+// Uuids of an instance's entities other than its root (empty when its prefab was never read).
+[[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
 }  // namespace plana::world
 
 namespace plana::core {

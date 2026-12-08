@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -247,6 +248,7 @@ struct SolverHarness {
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
     Config.EnableHotReload = false;
+    Config.GameModule = &test::SharedPlayerInputGameModule();
     return Config;
 }
 

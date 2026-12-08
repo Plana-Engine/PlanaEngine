@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "PlayerInputGameModule.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -22,9 +23,10 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     core::Logger::SetConsoleEnabled(false);
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(
-        plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json")
-    ));
+    runtime::RuntimeConfig Config =
+        plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    REQUIRE(Engine.Initialize(Config));
     agent::AgentDispatcher Dispatcher(Engine);
 
     // 1. Inspect the physics, animation, input and camera rig subsystems.

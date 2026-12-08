@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Log.h"
@@ -110,8 +112,62 @@ bool ParseEntityEntry(
         {"uuid", UuidText},
         {"name", Full.value("name", std::string{})},
         {"tag", Full.value("tag", std::string{})},
-        {"components", Full["components"]},
+        {"components", SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"])},
     };
+}
+
+[[nodiscard]] bool IsInstanceRootComponent(std::string_view ComponentName) {
+    return std::ranges::find(PrefabInstanceRootComponents, ComponentName) != PrefabInstanceRootComponents.end();
+}
+
+// An instance root's entry holds only its placement, parent and prefab; the rest comes from the prefab file.
+[[nodiscard]] bool CheckInstanceRootEntry(
+    const core::Uuid& Id,
+    const nlohmann::json& Components,
+    std::string& OutError
+) {
+    if (!Components.contains("Prefab")) {
+        return true;
+    }
+    for (const auto& [ComponentName, Value] : Components.items()) {
+        if (!IsInstanceRootComponent(ComponentName)) {
+            OutError = std::format(
+                "entity {} is a prefab instance root, so it holds only Transform, ChildOf and Prefab, not {} (instance "
+                "overrides are not supported yet; change the prefab file)",
+                Id.ToString(),
+                ComponentName
+            );
+            return false;
+        }
+    }
+    return true;
+}
+
+// Brings in the rest of every prefab instance whose root the scene holds.
+[[nodiscard]] bool ExpandPrefabInstances(World& Target, std::string& OutError) {
+    std::vector<EntityId> Roots;
+    Target.EachDeterministic<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent& /*Marker*/) {
+        Roots.push_back(Entity);
+    });
+    for (const EntityId Root : Roots) {
+        std::string InstanceError;
+        if (!ExpandPrefabInstance(Target, Root, InstanceError)) {
+            OutError = std::format("entity {}: {}", Target.GetUuid(Root).ToString(), InstanceError);
+            return false;
+        }
+    }
+    return true;
+}
+
+// Uuids of the entities prefab instances bring in (not their roots): the scene file does not list them.
+[[nodiscard]] std::unordered_set<core::Uuid, core::UuidHasher> CollectInstanceMembers(const World& Source) {
+    std::unordered_set<core::Uuid, core::UuidHasher> Members;
+    Source.EachDeterministic<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Marker*/) {
+        for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Root)) {
+            Members.insert(Member);
+        }
+    });
+    return Members;
 }
 
 }  // namespace
@@ -123,9 +179,13 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
     };
 
     const std::vector<EntityId> Alive = SourceWorld.GetAliveEntitiesSorted();
+    const std::unordered_set<core::Uuid, core::UuidHasher> InstanceMembers = CollectInstanceMembers(SourceWorld);
     std::vector<SortedEntityRecord> Sorted;
     Sorted.reserve(Alive.size());
     for (const EntityId Entity : Alive) {
+        if (InstanceMembers.contains(SourceWorld.GetUuid(Entity))) {
+            continue;
+        }
         Sorted.push_back(
             SortedEntityRecord{
                 .UuidText = SourceWorld.GetUuid(Entity).ToString(),
@@ -154,6 +214,23 @@ nlohmann::json SceneSerializer::SaveToJson(const World& SourceWorld) {
     return Root;
 }
 
+nlohmann::json SceneSerializer::SceneComponentsOf(
+    const World& SourceWorld,
+    EntityId Entity,
+    const nlohmann::json& SerializedComponents
+) {
+    if (SourceWorld.TryGet<PrefabComponent>(Entity) == nullptr) {
+        return SerializedComponents;
+    }
+    nlohmann::json Kept = nlohmann::json::object();
+    for (const auto& [ComponentName, Value] : SerializedComponents.items()) {
+        if (IsInstanceRootComponent(ComponentName)) {
+            Kept[ComponentName] = Value;
+        }
+    }
+    return Kept;
+}
+
 bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& RootJson, std::string& OutError) {
     SceneHeader Header;
     if (!ValidateSceneHeader(RootJson, Header, OutError)) {
@@ -166,6 +243,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     TargetWorld.CloneRegisteredComponentsTo(Staging);
     Staging.SetSceneName(Header.SceneName);
     Staging.SetRequiredGameModule(Header.RequiredGameModule);
+    Staging.GetPrefabs() = TargetWorld.GetPrefabs();
     std::unordered_set<core::Uuid, core::UuidHasher> ExplicitUuids;
 
     for (const nlohmann::json& Entry : RootJson["entities"]) {
@@ -180,6 +258,9 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
             OutError = std::format("duplicate entity uuid '{}' in scene", Id.ToString());
             return false;
         }
+        if (!CheckInstanceRootEntry(Id, *Components, OutError)) {
+            return false;
+        }
 
         // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
         const EntityId Created = Id.IsValid() ? Staging.SpawnWithUuid(Name, Id) : Staging.Spawn(Name);
@@ -191,6 +272,9 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         if (!Staging.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable)) {
             return false;
         }
+    }
+    if (!ExpandPrefabInstances(Staging, OutError)) {
+        return false;
     }
 
     // Parents: a root-only component (physics body, socket, camera rig...) cannot have one, and a chain must end
@@ -223,6 +307,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     TargetWorld.Clear();
     TargetWorld.SetSceneName(Header.SceneName);
     TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
+    TargetWorld.GetPrefabs() = std::move(Staging.GetPrefabs());
     for (const nlohmann::json& Entry : RootJson["entities"]) {
         core::Uuid Id{};
         std::string Name;
@@ -241,6 +326,8 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable);
     }
+    // The staging world expanded the same instances, so this cannot fail.
+    (void)ExpandPrefabInstances(TargetWorld, OutError);
     // A ChildOf parent nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
     TargetWorld.EachDeterministic<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
         if (ChildOf.Parent.IsSet() && !TargetWorld.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
@@ -271,6 +358,7 @@ bool SceneSerializer::HotReloadFromJson(
     // TargetWorld.
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
+    ValidationWorld.GetPrefabs() = TargetWorld.GetPrefabs();
     if (!LoadFromJson(ValidationWorld, RootJson, OutError)) {
         return false;
     }
@@ -292,6 +380,7 @@ bool SceneSerializer::HotReloadFromJson(
     TargetWorld.SetSceneName(Header.SceneName);
     TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
     std::unordered_set<core::Uuid, core::UuidHasher> SeenUuids;
+    std::vector<EntityId> NewInstanceRoots;
     const auto Registered = TargetWorld.GetRegisteredComponents();
 
     for (const nlohmann::json& Entry : RootJson["entities"]) {
@@ -319,6 +408,10 @@ bool SceneSerializer::HotReloadFromJson(
             Id = TargetWorld.GetUuid(Entity);
         }
         SeenUuids.insert(Id);
+        const bool IsInstanceRoot = Components->contains("Prefab");
+        if (NewlySpawned && IsInstanceRoot) {
+            NewInstanceRoots.push_back(Entity);
+        }
 
         const std::string PreviousName =
             (PreviousEntry != nullptr && PreviousEntry->contains("name") && (*PreviousEntry)["name"].is_string())
@@ -392,7 +485,8 @@ bool SceneSerializer::HotReloadFromJson(
 
         // Remove serialized components that were deleted from this entity's JSON definition.
         for (const core::TypeDescriptor* Description : Registered) {
-            if (Description->Name == "Name" || Description->RuntimeOnly) {
+            if (Description->Name == "Name" || Description->RuntimeOnly ||
+                (IsInstanceRoot && !IsInstanceRootComponent(Description->Name))) {
                 continue;
             }
             if (!Components->contains(Description->Name)) {
@@ -402,12 +496,21 @@ bool SceneSerializer::HotReloadFromJson(
         }
     }
 
+    for (const EntityId Root : NewInstanceRoots) {
+        std::string InstanceError;
+        if (!ExpandPrefabInstance(TargetWorld, Root, InstanceError)) {
+            OutError = std::format("entity {}: {}", TargetWorld.GetUuid(Root).ToString(), InstanceError);
+            return false;
+        }
+    }
+
     // Destroy entities that were removed from the scene file (while preserving dynamically
-    // spawned runtime/IPC entities that were never part of PreviousJson).
+    // spawned runtime/IPC entities that were never part of PreviousJson, and the entities prefab instances bring in).
+    const std::unordered_set<core::Uuid, core::UuidHasher> InstanceMembers = CollectInstanceMembers(TargetWorld);
     const std::vector<EntityId> ExistingAlive = TargetWorld.GetAliveEntitiesSorted();
     for (const EntityId Entity : ExistingAlive) {
         const core::Uuid ExistingUuid = TargetWorld.GetUuid(Entity);
-        if (SeenUuids.contains(ExistingUuid)) {
+        if (SeenUuids.contains(ExistingUuid) || InstanceMembers.contains(ExistingUuid)) {
             continue;
         }
         const bool WasFromSceneFile = (PreviousJson == nullptr) || PreviousEntitiesByUuid.contains(ExistingUuid);

@@ -35,6 +35,9 @@ struct ChildOfComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where an entity is, relative to its ChildOf parent. One owner per entity (AGENTS.md rule `write-owner`): physics
+// writes it for what it moves (physics::TransformMovedByPhysics; send physics::TeleportRequest instead), otherwise the
+// one module or game system that moves the entity.
 struct TransformComponent {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -91,12 +94,17 @@ struct TransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct WorldWriteKey;
+
 // World pose of an entity: TransformComponent combined with every parent's. Runtime only (never saved or replicated)
-// and written only by World::SyncTransforms(), which also adds it to every entity with a TransformComponent. Read this
-// for where an entity is in the world (rendering, audio, particles, cameras looking at targets); write
-// TransformComponent to move it.
+// and owned by World (WorldWriteKey): only World::SyncTransforms() writes it, and it adds it to every entity with a
+// TransformComponent. Read this
+// for where an entity is in the world (rendering, audio, particles, cameras looking at targets); its TransformComponent
+// owner moves it.
 // Scale combines per axis; a child rotated under a non-uniformly scaled parent gets no shear (like Unity lossyScale).
 struct GlobalTransformComponent {
+    using WriteKey = WorldWriteKey;
+
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};

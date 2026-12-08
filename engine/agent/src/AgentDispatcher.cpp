@@ -591,6 +591,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Canonical == "prefab.spawn") {
         return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
     }
+    if (Canonical == "prefab.thumbnail") {
+        return HandlePrefabThumbnail(Params, OutResult, OutErrorMessage);
+    }
     if (Canonical == "entity.patch") {
         return HandleEntityPatch(Params, OutResult, OutErrorMessage);
     }
@@ -1227,6 +1230,11 @@ bool AgentDispatcher::HandleEntityPatch(
         Transform->SetLookAt(TargetPosition);
         const std::array<std::string, 1> LookAtFields = {"rotation"};
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
+    }
+
+    // A body or character physics moves follows the edited Transform instead of keeping its own.
+    if (HasLookAt || (ComponentPatch != nullptr && ComponentPatch->contains("Transform"))) {
+        physics::FollowEditedTransform(WorldRef, Target);
     }
 
     WorldRef.SyncTransforms();
@@ -2455,6 +2463,23 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"look_at", WorldPositionSchema},
                  }},
                 {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .McpName = "prefab_thumbnail",
+            .RpcMethod = "prefab.thumbnail",
+            .Kind = AgentToolKind::Control,
+            .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
+                           "active camera from the front, captures, then removes the instance and puts the camera "
+                           "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+                           "output_path is a logical VFS path such as 'captures/thumbnails/<name>.png'",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
+                {"required", {"prefab", "output_path"}},
             },
         }
     );

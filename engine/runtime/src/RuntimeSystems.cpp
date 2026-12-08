@@ -23,7 +23,6 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
@@ -85,7 +84,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "audio.update",
         .Stage = world::SystemStage::Input,
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::FixedTime>(),
         .Writes = world::Access<world::AudioClock>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -117,41 +115,10 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
-        .Writes = world::Access<
-            world::TimelineRuntimeComponent,
-            world::TransformComponent,
-            world::CameraComponent,
-            world::ProjectionComponent,
-            world::DirectionalLightComponent>(),
+        .Writes = world::Access<world::TimelineRuntimeComponent, world::TransformComponent, world::CameraComponent, world::ProjectionComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "runtime.player_character_input",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<platform::ResolvedInputActions>(),
-        .Writes = world::Access<physics::CharacterControllerComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            const platform::ResolvedInputActions& Resolved = TickInput(Self->ActiveWorld);
-            Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
-                    if (!Character.Enabled || !Character.PlayerControlled) {
-                        return;
-                    }
-                    Character.MoveInput = Resolved.MoveVector;
-                    Character.SprintHeld = Resolved.IsActionDown("sprint");
-                    Character.CrouchHeld = Resolved.IsActionDown("crouch");
-                    Character.JumpHeld = Resolved.IsActionDown("jump");
-                    if (Resolved.WasActionPressed("jump")) {
-                        Self->ActiveWorld.SendRequest(
-                            physics::CharacterJumpRequest{.Target = Self->ActiveWorld.MakeRef(Entity)}
-                        );
-                    }
-                }
-            );
         },
     });
 
@@ -211,7 +178,11 @@ bool Runtime::RegisterEngineSystems() {
             physics::CharacterControllerComponent,
             physics::RagdollComponent,
             world::FixedTime>(),
-        .Writes = world::Access<physics::CharacterControllerRuntimeComponent, physics::RagdollRuntimeComponent>(),
+        .Writes = world::Access<
+            world::TransformComponent,
+            physics::RigidBodyRuntimeComponent,
+            physics::CharacterControllerRuntimeComponent,
+            physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, TickTime(Self->ActiveWorld).DeltaSec);
         },
@@ -240,7 +211,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent>(),
         .Writes = world::Access<
             world::TransformComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -300,7 +271,7 @@ bool Runtime::RegisterEngineSystems() {
             world::NameComponent,
             physics::CharacterControllerComponent,
             physics::CharacterControllerRuntimeComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             world::FixedTime,
             platform::ResolvedInputActions>(),
         .Writes = world::Access<
@@ -495,6 +466,8 @@ bool Runtime::RegisterEngineSystems() {
             world::StaticMeshComponent,
             anim::SkeletalMeshComponent,
             world::DirectionalLightComponent,
+            world::TimelineComponent,
+            world::TimelineRuntimeComponent,
             world::EnvironmentComponent,
             world::PointLightComponent,
             world::SpotLightComponent,

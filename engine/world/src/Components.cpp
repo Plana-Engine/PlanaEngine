@@ -646,6 +646,10 @@ const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
             .Field("SeekCount", &TimelineRuntimeComponent::SeekCount, Telemetry)
             .Field("ClipReady", &TimelineRuntimeComponent::ClipReady, Telemetry)
             .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
+            .Field("SunColorKeyed", &TimelineRuntimeComponent::SunColorKeyed, Telemetry)
+            .Field("SunColor", &TimelineRuntimeComponent::SunColor, Telemetry)
+            .Field("SunDirectionKeyed", &TimelineRuntimeComponent::SunDirectionKeyed, Telemetry)
+            .Field("SunDirection", &TimelineRuntimeComponent::SunDirection, Telemetry)
             .Build();
     return Description;
 }

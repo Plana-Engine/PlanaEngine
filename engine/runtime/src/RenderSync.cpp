@@ -23,6 +23,7 @@
 #include "plana/world/LightUnits.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TimelineComponent.h"
 
 namespace plana::runtime {
 
@@ -143,8 +144,33 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
 };
 
-// Sun (first directional light with a direction), local point / spot lights pre-exposed with Exposure, and enabled
-// reflection probes.
+// The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
+// DirectionalLight's own values. Several timelines on one light: the last in entity order wins.
+void ApplyTimelineSunKeys(
+    const world::World& ActiveWorld,
+    world::EntityId Light,
+    core::Vec3& InOutSunDirection,
+    core::Vec3& InOutColor
+) {
+    ActiveWorld.EachDeterministic<world::TimelineComponent, world::TimelineRuntimeComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::TimelineComponent& Timeline,
+            const world::TimelineRuntimeComponent& TimelineRun) {
+            if (ActiveWorld.Resolve(Timeline.Light) != Light) {
+                return;
+            }
+            if (TimelineRun.SunColorKeyed) {
+                InOutColor = TimelineRun.SunColor;
+            }
+            if (TimelineRun.SunDirectionKeyed) {
+                InOutSunDirection = TimelineRun.SunDirection;
+            }
+        }
+    );
+}
+
+// Sun (first directional light with a direction, with the light keys a timeline sampled for it this tick), local
+// point / spot lights pre-exposed with Exposure, and enabled reflection probes.
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
@@ -152,10 +178,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
 
     bool FoundSun = false;
     Context.ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
-        [&](world::EntityId /*Entity*/, const world::DirectionalLightComponent& Light) {
-            if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
-                Scene.SunDirection = glm::normalize(Light.SunDirection);
-                Scene.Environment.SunColor = Light.Color;
+        [&](world::EntityId Entity, const world::DirectionalLightComponent& Light) {
+            core::Vec3 SunDirection = Light.SunDirection;
+            core::Vec3 SunColor = Light.Color;
+            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
+            if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
+                Scene.SunDirection = glm::normalize(SunDirection);
+                Scene.Environment.SunColor = SunColor;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
                 Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
