@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fast pre-push check for machines that cannot build the engine (cloud sessions: vcpkg source downloads are blocked
 # there, so a full build only runs in CI). Checks the files changed against the base branch:
-#   1. clang-format / canonical JSON / ruff (scripts/format.sh --check on those files)
+#   1. clang-format / canonical JSON / one-sentence-per-line Markdown / ruff (scripts/format.sh --check on those files)
 #   2. clang-tidy with the project config and its custom checks (AGENTS.md naming, `auto`, games/* bans), which
 #      also parses every changed C++ file, so compile errors in plain C++ show up here too
 # Files whose third-party headers are not installed here (Vulkan, SDL3, fastgltf, ...) are reported as SKIP: CI
@@ -127,11 +127,11 @@ for File in "${FILES[@]}"; do
                 engine/* | tools/* | tests/* | games/*) TIDY_FILES+=("${File}") ;;
             esac
             ;;
-        content/*.json | games/*.json | *.py) FORMAT_FILES+=("${File}") ;;
+        content/*.json | games/*.json | *.py | *.md) FORMAT_FILES+=("${File}") ;;
     esac
 done
 if [ ${#FORMAT_FILES[@]} -eq 0 ]; then
-    echo "quick_check: no changed C++, JSON data or Python files"
+    echo "quick_check: no changed C++, JSON data, Markdown or Python files"
     exit 0
 fi
 
