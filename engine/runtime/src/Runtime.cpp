@@ -1197,6 +1197,11 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
 }
 
 nlohmann::json Runtime::Inspect() const {
+    const auto InspectOne = [this](std::string_view Name) {
+        nlohmann::json Result;
+        (void)InspectSubsystem(Name, Result);
+        return Result;
+    };
     nlohmann::json Json{
         {"subsystem", "plana::runtime::Runtime"},
         {"instance_name", Self->Config.InstanceName},
@@ -1233,7 +1238,7 @@ nlohmann::json Runtime::Inspect() const {
         {"input_actions", Self->InputActions.Inspect()},
         {"physics", Self->Physics.Inspect()},
         {"animation", Self->Animation.Inspect()},
-        {"audio", InspectAudio()},
+        {"audio", InspectOne("audio")},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
@@ -1243,37 +1248,11 @@ nlohmann::json Runtime::Inspect() const {
         {"tuning", Self->EngineTuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},
-        {"game_module", InspectGameModule()},
+        {"game_module", InspectOne("game")},
     };
 
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();
-    }
-    return Json;
-}
-
-nlohmann::json Runtime::InspectAudio() const {
-    nlohmann::json Json = Self->Audio.Inspect();
-    if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
-        Json["clock"] = {
-            {"frames", Clock->Frames},
-            {"sample_rate", Clock->SampleRate},
-            {"seconds", Clock->GetSec()},
-        };
-    }
-    return Json;
-}
-
-nlohmann::json Runtime::InspectGameModule() const {
-    gameplay::IGameModule* const Module = Self->Config.GameModule;
-    nlohmann::json Json{
-        {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
-        {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
-        {"scene_mismatch", Self->SceneGameModuleMismatch},
-        {"state", nlohmann::json::object()},
-    };
-    if (Module != nullptr && Self->Initialized) {
-        Json["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
     }
     return Json;
 }

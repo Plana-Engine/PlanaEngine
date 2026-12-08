@@ -7,6 +7,7 @@ add_library(plana_runtime STATIC
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
     src/RuntimeInput.cpp
+    src/RuntimeInspect.cpp
     src/RuntimeMaterials.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp

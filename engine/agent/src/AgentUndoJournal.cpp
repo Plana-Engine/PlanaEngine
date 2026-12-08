@@ -16,7 +16,6 @@
 
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
-#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
@@ -302,7 +301,8 @@ AgentUndoTurnSummary AgentUndoJournal::GetLastTurnSummary() const {
 namespace {
 
 // Puts one entity back as it was before the turn. Adds a problem sentence for anything it cannot put back.
-void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentUndoResult& Result) {
+void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, AgentUndoResult& Result) {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
     world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!Before.Existed) {
         if (TargetWorld.IsAlive(Entity) && TargetWorld.Despawn(Entity)) {
@@ -370,7 +370,7 @@ void RestoreEntity(world::World& TargetWorld, const EntityBefore& Before, AgentU
     }
 
     if (Before.Components.contains("Transform")) {
-        physics::FollowEditedTransform(TargetWorld, Entity);
+        TargetRuntime.FollowEditedTransform(Entity);
     }
 
     if (Before.NameAndTag.has_value()) {
@@ -403,7 +403,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
     // Newest first: each record holds the values from before the turn, so the order only matters for messages.
     for (const EntityBefore& Before : std::views::reverse(Turn.Entities)) {
-        RestoreEntity(TargetWorld, Before, Result);
+        RestoreEntity(TargetRuntime, Before, Result);
     }
     if (!Turn.Entities.empty()) {
         TargetWorld.SyncTransforms();
