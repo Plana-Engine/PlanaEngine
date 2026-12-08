@@ -57,7 +57,7 @@ public:
     Json& operator=(const Json& Other);
     Json& operator=(Json&& Other) noexcept;
     ~Json();
-    // NOLINTBEGIN(google-explicit-constructor,hicpp-explicit-conversions): values convert like nlohmann's.
+    // Implicit on purpose: values convert like nlohmann's.
     Json(std::nullptr_t) noexcept;
     Json(bool Value) noexcept;
     template <typename IntegerType>
@@ -77,7 +77,6 @@ public:
     // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
     // array (nlohmann's rule). Json{} is null; use MakeArray / MakeObject when the shape must not depend on the items.
     Json(std::initializer_list<Json> Items);
-    // NOLINTEND(google-explicit-constructor,hicpp-explicit-conversions)
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
     [[nodiscard]] static Json MakeObject();
@@ -152,7 +151,7 @@ public:
     // array (an assert in debug builds).
     void PushBack(Json Element);
     // Removes the member Key of an object; false when there was none.
-    bool Erase(std::string_view Key);
+    [[nodiscard]] bool Erase(std::string_view Key);
     // RFC 7386 merge patch: Patch's members replace or (when null) remove members here, recursively; a Patch that is
     // not an object replaces this value.
     void MergePatch(const Json& Patch);
@@ -161,7 +160,6 @@ public:
     [[nodiscard]] bool operator==(const Json& Other) const;
 
     // Transitional bridge while modules move off nlohmann (removed once nlohmann is private to core).
-    // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
     Json(const nlohmann::json& Other);
     template <typename NlohmannType>
         requires std::same_as<NlohmannType, nlohmann::json>
