@@ -8,7 +8,11 @@ target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options 
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
 
-add_executable(plana_tests
+# The test sources compile in an object library and plana_tests only links them. plana_tests waits for the helper
+# programs and the cooked assets (add_dependencies below), and a target-level dependency makes Ninja build it before
+# every source of the target: on plana_tests itself, compiling one test file would first build the whole engine, the
+# CLI and the cooker. The CI clang-tidy jobs build one third of the objects each and rely on that not happening.
+add_library(plana_tests_objects OBJECT
     support/TestGpu.cpp
     core/TestAxisConvention.cpp
     core/TestCoreFoundation.cpp
@@ -112,13 +116,16 @@ add_executable(plana_tests
     platform/TestCrashHandler.cpp
     platform/TestInputBindingsFile.cpp
 )
+
+add_executable(plana_tests)
+target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
 
 # Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
 # render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
 # engine/<module>/src for anim, physics, gameplay and runtime: their <Module>WriteKey.h, so tests can set engine runtime
 # state directly (AGENTS.md rule `write-owner`).
-target_include_directories(plana_tests PRIVATE
+target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"
     "${CMAKE_SOURCE_DIR}/engine/render/src"
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
@@ -127,7 +134,7 @@ target_include_directories(plana_tests PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/runtime/src"
 )
 
-target_compile_definitions(plana_tests
+target_compile_definitions(plana_tests_objects
     PRIVATE
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
@@ -140,8 +147,9 @@ target_compile_definitions(plana_tests
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
-target_link_libraries(plana_tests
-    PRIVATE
+# PUBLIC: plana_tests links what its objects use.
+target_link_libraries(plana_tests_objects
+    PUBLIC
         plana::compiler_options
         Catch2::Catch2WithMain
         plana::core
