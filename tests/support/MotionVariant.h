@@ -1,14 +1,17 @@
 #pragma once
 
 // One locomotion variant of the Third Person Sample player for the motion quality test (TestMotionQuality.cpp): which
-// animation graph and character tuning profiles it uses and which tuning fields it patches, read from a
-// <id>.variant.json file. The committed setups live in tests/games/third_person_sample/motion_variants/ next to their
-// <id>.baseline.json; experiments live anywhere else (scratch/variants/<date>/) and run with PLANA_MOTION_VARIANTS_DIR.
+// fields of the player's components it changes (profiles, transition half-life) and which tuning fields it patches,
+// read from a <id>.variant.json file. The committed setups live in tests/games/third_person_sample/motion_variants/
+// next to their <id>.baseline.json; experiments live anywhere else (scratch/variants/<date>/) and run with
+// PLANA_MOTION_VARIANTS_DIR.
 //
 //   {
 //       "title": "Hybrid, softer capsule turn",
-//       "animation_graph_profile": "hybrid_o3de",          // empty or absent: the scene's own
-//       "character_tuning_profile": "",                   // empty or absent: the scene's own
+//       "player_components": {                            // the agent's entity_patch on the player
+//           "Animator": {"animation_graph_profile": "hybrid_o3de", "transition_half_life_sec": 0.1},
+//           "CharacterController": {"tuning_profile": "motion_matching_o3de"}
+//       },
 //       "flat_only": true,                                // skip stairs and slopes
 //       "tuning_patches": [                               // the agent's tuning_patch, applied in order
 //           {"domain": "character", "fields": {"turn_speed_deg_per_sec": 450.0}}   // no profile: the player's
@@ -44,8 +47,8 @@ inline constexpr usize MaxMotionVariantsPerRun = 10;
 
 struct MotionTuningPatch {
     std::string Domain;
-    // Empty: for "character" and "animation_graph", the profile the player uses (after the variant's own profile
-    // choice); for other domains, their default profile.
+    // Empty: for "character" and "animation_graph", the profile the player uses (after player_components); for
+    // other domains, their default profile.
     std::string Profile;
     nlohmann::json Fields = nlohmann::json::object();
 };
@@ -54,9 +57,8 @@ struct MotionVariant {
     // The file name without MotionVariantFileSuffix: names the result and baseline files.
     std::string Id;
     std::string Title;
-    // Empty: the scene's own.
-    std::string AnimationGraphProfile;
-    std::string CharacterTuningProfile;
+    // Component name -> fields, applied to the player first (empty: the scene's own).
+    core::Json PlayerComponents = core::Json::MakeObject();
     // Stairs and slopes are measured only when false.
     bool FlatOnly = false;
     std::vector<MotionTuningPatch> TuningPatches;
@@ -74,8 +76,7 @@ struct MotionVariant {
     Parsed.Id = std::move(Id);
     core::JsonObjectReader Reader(Root, Parsed.Id);
     Reader.ReadRequired("title", Parsed.Title);
-    Reader.Read("animation_graph_profile", Parsed.AnimationGraphProfile);
-    Reader.Read("character_tuning_profile", Parsed.CharacterTuningProfile);
+    Reader.ReadRaw("player_components", Parsed.PlayerComponents);
     Reader.Read("flat_only", Parsed.FlatOnly);
     Reader.ReadArray("tuning_patches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
         Item.ReadRequired("domain", Out.Domain);
@@ -83,6 +84,10 @@ struct MotionVariant {
         Item.ReadRaw("fields", Out.Fields);
     });
     if (!Reader.Finish(OutError)) {
+        return false;
+    }
+    if (!Parsed.PlayerComponents.IsObject()) {
+        OutError = std::format("{}: \"player_components\" must be an object of components", Parsed.Id);
         return false;
     }
     for (const MotionTuningPatch& Patch : Parsed.TuningPatches) {
@@ -140,8 +145,8 @@ struct MotionVariant {
     return Paths;
 }
 
-// Sets the player's profiles and applies the patches through the tuning registry, the path of the agent's
-// tuning_patch. The first failure stops and names the patch.
+// Patches the player's components like the agent's entity_patch, then applies the tuning patches through the tuning
+// registry like its tuning_patch. The first failure stops and names the patch.
 [[nodiscard]] inline bool ApplyMotionVariant(
     runtime::Runtime& Engine,
     world::EntityId Player,
@@ -149,17 +154,16 @@ struct MotionVariant {
     std::string& OutError
 ) {
     world::World& World = Engine.GetWorld();
-    auto* Animator = World.TryGet<anim::AnimatorComponent>(Player);
-    auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
+    if (std::string PatchError;
+        !World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, PatchError, core::FieldFlags::LiveTunable)) {
+        OutError = std::format("{}: player_components: {}", Variant.Id, PatchError);
+        return false;
+    }
+    const auto* Animator = World.TryGet<anim::AnimatorComponent>(Player);
+    const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
     if (Animator == nullptr || Character == nullptr) {
         OutError = "the player needs an Animator and a CharacterController";
         return false;
-    }
-    if (!Variant.AnimationGraphProfile.empty()) {
-        Animator->AnimationGraphProfile = Variant.AnimationGraphProfile;
-    }
-    if (!Variant.CharacterTuningProfile.empty()) {
-        Character->TuningProfile = Variant.CharacterTuningProfile;
     }
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
         std::string Profile = Patch.Profile;
