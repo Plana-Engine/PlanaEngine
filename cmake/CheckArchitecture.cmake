@@ -599,7 +599,8 @@ endif()
 
 # AGENTS.md rule `no-milestone-labels`: code, tests, scripts and their file names describe what the code does now,
 # never which ROADMAP milestone or work item (M7, "M8 R2", "Legacy M1/M2", m8_stage_timeline, TestStageM8) added
-# it. Milestones get renumbered, so those labels go stale and send an agent to history instead of the code.
+# it. Research notes name the feature, never a milestone number. Milestones get renumbered, so those labels go stale
+# and send an agent to history instead of the code.
 file(GLOB_RECURSE MILESTONE_SCAN_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/engine/*.h"
@@ -623,12 +624,15 @@ file(GLOB_RECURSE MILESTONE_SCAN_FILES
     "${SOURCE_ROOT}/scripts/*.sh"
     "${SOURCE_ROOT}/scripts/*.bat"
     "${SOURCE_ROOT}/cmake/*.cmake"
+    "${SOURCE_ROOT}/docs/research/*.md"
 )
 # 1. A milestone label after a comment start, a string quote or a Markdown heading. Shader locals such as
 #    `float3 M1` and unit suffixes such as `VolumeM3` are code, not labels, so plain code is not scanned for this one.
 set(MILESTONE_LABEL_REGEX "(//|#|\")[^\n]*(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
 # 2. A label inside a name anywhere: m8_stage, plana-m5-ik, _plana_m8_vmd, MakeM5SceneConfig, a Catch2 tag [m8].
 set(MILESTONE_NAME_REGEX "(^|[^A-Za-z0-9])m[0-9][0-9]?[_-][A-Za-z]|[a-z]M[0-9][0-9]?[A-Z_]|\\[m[0-9][0-9]?\\]")
+# 3. Research notes are prose, so any milestone number in them is a label.
+set(MILESTONE_PROSE_REGEX "(^|[^A-Za-z0-9_])M[0-9][0-9]?([^A-Za-z0-9_]|$)")
 set(MILESTONE_LABEL_ERRORS "")
 foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
     # The scene migrator and its test hold the old names they rewrite.
@@ -639,7 +643,11 @@ foreach(FILE_PATH IN LISTS MILESTONE_SCAN_FILES)
     if(RELATIVE_FILE MATCHES "(^|[/_-])[mM][0-9][0-9]?[_.-]|[a-z]M[0-9][0-9]?[._]")
         list(APPEND MILESTONE_LABEL_ERRORS "  - file name ${RELATIVE_FILE}")
     endif()
-    file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}|${MILESTONE_NAME_REGEX}")
+    if(RELATIVE_FILE MATCHES "^docs/research/")
+        file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_PROSE_REGEX}")
+    else()
+        file(STRINGS "${FILE_PATH}" MILESTONE_LINES REGEX "${MILESTONE_LABEL_REGEX}|${MILESTONE_NAME_REGEX}")
+    endif()
     foreach(BAD_LINE IN LISTS MILESTONE_LINES)
         string(STRIP "${BAD_LINE}" BAD_LINE)
         list(APPEND MILESTONE_LABEL_ERRORS "  - ${RELATIVE_FILE}: ${BAD_LINE}")
