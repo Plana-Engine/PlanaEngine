@@ -41,6 +41,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
         {"predict_from_intent", Description.PredictFromIntent},
         {"gait_mismatch_cost", Description.GaitMismatchCost},
         {"phase_mismatch_cost", Description.PhaseMismatchCost},
+        {"hold_standing_frames", Description.HoldStandingFrames},
         {"steady_gait_blend", Description.SteadyGaitBlend},
         {"steady_gait_hold_sec", Description.SteadyGaitHoldSec},
         {"steady_gait_turn_deg", Description.SteadyGaitTurnDeg},
@@ -83,6 +84,7 @@ bool ParseMotionMatching(
         }
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
+    Reader.Read("hold_standing_frames", Parsed.HoldStandingFrames);
     Reader.Read("steady_gait_blend", Parsed.SteadyGaitBlend);
     MotionFeatureWeights& Weights = Parsed.Weights;
     const std::array<std::pair<std::string_view, f32*>, 27> NonNegativeValues{{

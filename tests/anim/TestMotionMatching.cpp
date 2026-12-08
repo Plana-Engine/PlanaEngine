@@ -511,13 +511,14 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
     REQUIRE(Store.PatchFromJson(
         nlohmann::json::parse(
-            R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
+            R"({"motion_matching": {"hold_standing_frames": true, "steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
                 "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
         ),
         Error,
         "matched"
     ));
     const anim::MotionMatchingDescription& Hybrid = Store.FindProfile("matched")->MotionMatching;
+    CHECK(Hybrid.HoldStandingFrames);
     CHECK(Hybrid.SteadyGaitBlend);
     CHECK(Hybrid.SteadyGaitHoldSec == Approx(0.5f));
     CHECK(Hybrid.SteadyGaitTurnDeg == Approx(15.0f));
