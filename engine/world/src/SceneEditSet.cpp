@@ -111,6 +111,16 @@ void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid) {
     Edits.Destroyed = true;
 }
 
+void SceneEditSet::SetEntityEdits(const core::Uuid& EntityUuid, EntityEdits Edits) {
+    const bool Empty = !Edits.Spawned && !Edits.Destroyed && Edits.Header.empty() && Edits.ChangedFields.empty() &&
+        Edits.RemovedComponents.empty();
+    if (Empty) {
+        Entities.erase(EntityUuid);
+    } else {
+        Entities[EntityUuid] = std::move(Edits);
+    }
+}
+
 void SceneEditSet::ApplyTo(nlohmann::json& SceneRoot, std::vector<core::Uuid>& OutSkipped) const {
     if (!SceneRoot.contains("entities") || !SceneRoot["entities"].is_array()) {
         SceneRoot["entities"] = nlohmann::json::array();

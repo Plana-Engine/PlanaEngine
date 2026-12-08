@@ -50,6 +50,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/Components.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -648,7 +649,7 @@ struct DevToolsSession::ImplState {
 
     // Writes the loaded scene file with the recorded changes (a copy of it for Save As to another path). Nothing is
     // written when the loaded file has no changes.
-    bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutError) {
+    bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText, std::string& OutError) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
         const bool SameFile =
@@ -656,8 +657,17 @@ struct DevToolsSession::ImplState {
         if (SameFile && RuntimePtr->GetSceneEdits().IsEmpty()) {
             return true;
         }
-        if (!RuntimePtr->SaveScene(Path, OutError)) {
+        std::vector<world::PrefabPatchBack> Prefabs;
+        if (!RuntimePtr->SaveScene(Path, OutError, nullptr, &Prefabs)) {
             return false;
+        }
+        for (const world::PrefabPatchBack& Patch : Prefabs) {
+            OutPrefabText += std::format(
+                " + prefab '{}' ({} live instance{})",
+                Patch.Prefab.GetPath(),
+                Patch.InstanceCount,
+                Patch.InstanceCount == 1u ? "" : "s"
+            );
         }
         OutSceneWritten = true;
         return true;
@@ -699,7 +709,8 @@ struct DevToolsSession::ImplState {
         }
         std::string Error;
         bool SceneWritten = false;
-        if (!SaveSceneOrEdits(SceneWritten, Error)) {
+        std::string PrefabText;
+        if (!SaveSceneOrEdits(SceneWritten, PrefabText, Error)) {
             StatusBanner = std::format("Save failed: {}", Error);
             return false;
         }
@@ -725,7 +736,7 @@ struct DevToolsSession::ImplState {
         }
 
         ++SavedOperationsCount;
-        const std::string SceneText = SceneWritten ? std::format("Saved '{}'", ScenePathBuffer.data())
+        const std::string SceneText = SceneWritten ? std::format("Saved '{}'{}", ScenePathBuffer.data(), PrefabText)
                                                    : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
         if (!Error.empty()) {
             StatusBanner = std::format("{} (tuning warning: {})", SceneText, Error);
@@ -1262,6 +1273,16 @@ struct DevToolsSession::ImplState {
             const core::Uuid EntityUuid = WorldRef.GetUuid(SelectedEntity);
             ImGui::Text("Entity #%u (gen %u)", SelectedEntity.Index, SelectedEntity.Generation);
             ImGui::TextDisabled("UUID: %s", EntityUuid.ToString().c_str());
+            if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+                // Before Save: edits here go into the prefab file, and so into every live instance.
+                ImGui::TextWrapped(
+                    "Prefab instance of '%s'. Save writes edits made here into the prefab, so all %zu live "
+                    "instance%s take them (the root's placement and name stay in the scene).",
+                    Instance.Prefab.GetPath().c_str(),
+                    Instance.LiveInstanceCount,
+                    Instance.LiveInstanceCount == 1u ? "" : "s"
+                );
+            }
             ImGui::Separator();
 
             const std::vector<const core::TypeDescriptor*> Registered = WorldRef.GetRegisteredComponents();

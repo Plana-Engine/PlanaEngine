@@ -32,6 +32,7 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/EngineTuningStore.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -1242,6 +1243,14 @@ bool AgentDispatcher::HandleEntityPatch(
 
     WorldRef.SyncTransforms();
     OutResult = WorldRef.SerializeEntity(Target, core::FieldFlags::Inspectable);
+    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
+        // Shown before saving: scene.save writes this edit into the prefab, which every live instance then takes.
+        OutResult["prefab_instance"] = nlohmann::json{
+            {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
+            {"prefab", Instance.Prefab.GetPath()},
+            {"live_instances", Instance.LiveInstanceCount},
+        };
+    }
     return true;
 }
 
@@ -1832,9 +1841,35 @@ bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::js
         return false;
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
+    if (UndoJournal != nullptr) {
+        // Prefab files the save will write (edits inside instances) can be put back by undo; the scene file cannot.
+        world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
+        std::vector<world::PrefabPatchBack> Planned;
+        std::string PreviewError;
+        if (world::TakePrefabPatchBacks(
+                TargetRuntime.GetWorld(),
+                TargetRuntime.GetVfs(),
+                Preview,
+                Planned,
+                PreviewError
+            )) {
+            for (const world::PrefabPatchBack& Patch : Planned) {
+                UndoJournal->BeforePrefabFileWrite(
+                    TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath())
+                );
+            }
+        }
+    }
     std::vector<core::Uuid> Skipped;
-    if (!TargetRuntime.SaveScene(Path, OutError, &Skipped)) {
+    std::vector<world::PrefabPatchBack> Prefabs;
+    if (!TargetRuntime.SaveScene(Path, OutError, &Skipped, &Prefabs)) {
         return false;
+    }
+    nlohmann::json PrefabsJson = nlohmann::json::array();
+    for (const world::PrefabPatchBack& Patch : Prefabs) {
+        PrefabsJson.push_back(
+            nlohmann::json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}}
+        );
     }
     nlohmann::json SkippedJson = nlohmann::json::array();
     for (const core::Uuid& Id : Skipped) {
@@ -1845,6 +1880,7 @@ bool AgentDispatcher::HandleSceneSave(const nlohmann::json& Params, nlohmann::js
         {"path", PhysicalPath},
         {"edited_entities", EditedEntities},
         {"skipped_uuids", std::move(SkippedJson)},
+        {"prefabs", std::move(PrefabsJson)},
     };
     return true;
 }
@@ -2784,8 +2820,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
                            "was loaded (values as they were set; positions the simulation moved are never saved). "
                            "'path' is a logical VFS path inside a writable mount such as "
-                           "'game://scenes/<name>.scene.json'; another path saves a copy. Save only when the user "
-                           "asks or at the end of a headless batch job",
+                           "'game://scenes/<name>.scene.json'; another path saves a copy. Edits inside a prefab "
+                           "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
+                           "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
+                           "Save only when the user asks or at the end of a headless batch job",
             .InputSchema = {
                 {"type", "object"},
                 {"required", {"path"}},

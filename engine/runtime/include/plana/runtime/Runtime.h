@@ -36,6 +36,7 @@ class AssetManager;
 namespace plana::world {
 class World;
 class SceneEditSet;
+struct PrefabPatchBack;
 class EngineTuningStore;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
@@ -253,10 +254,15 @@ public:
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
     // rule `devtools-view-agents-edit`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
     // receives edited entities that are neither in the file nor spawned through the change set.
+    // Edits made inside prefab instances are not written to the scene: they are saved into their prefab files first
+    // and every live instance of those prefabs takes them (world::TakePrefabPatchBacks, PrefabLibrary::Reload);
+    // OutPrefabs (optional) receives the prefab files written, with their live instance counts. When a prefab file
+    // cannot take the edits nothing is written.
     [[nodiscard]] bool SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::string& OutError,
-        std::vector<core::Uuid>* OutSkipped = nullptr
+        std::vector<core::Uuid>* OutSkipped = nullptr,
+        std::vector<world::PrefabPatchBack>* OutPrefabs = nullptr
     );
     // Authored changes since the scene was loaded or cleared. Every world edit that should be saveable
     // (agent entity.spawn / entity.patch, DevTools Inspector) records itself here right after it is applied.
