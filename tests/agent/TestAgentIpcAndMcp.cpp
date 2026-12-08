@@ -630,7 +630,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         INFO("MCP tool " << Specification.Name);
         CHECK(Specification.Name.find('.') == std::string::npos);
         CHECK(std::ranges::find(SeenNames, Specification.Name) == SeenNames.end());
-        SeenNames.push_back(Specification.Name);
+        SeenNames.emplace_back(Specification.Name);
         nlohmann::json ProbeResult;
         plana::i32 ProbeCode = 0;
         std::string ProbeError;
@@ -1383,7 +1383,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             INFO(Specification.Name);
             CHECK(Specification.Description.find(Tag) != std::string::npos);
             if (Specification.Kind == plana::agent::AgentToolKind::Edit) {
-                EditTools.push_back(Specification.Name);
+                EditTools.emplace_back(Specification.Name);
             }
         }
         CHECK(

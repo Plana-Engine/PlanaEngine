@@ -233,7 +233,7 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
     nlohmann::json ToolsArray = nlohmann::json::array();
     for (const AgentToolSpecification& Specification : ToolCatalog) {
         ToolsArray.push_back({
-            {"name", Specification.Name},
+            {"name", std::string(Specification.Name)},
             {"description", Specification.Description},
             {"inputSchema", Specification.InputSchema},
             {"annotations",
