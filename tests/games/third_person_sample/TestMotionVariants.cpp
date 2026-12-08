@@ -3,7 +3,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -108,9 +107,9 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->AnimationGraphProfile == "hybrid_o3de");
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de");
-    nlohmann::json Character;
+    core::Json Character;
     REQUIRE(Session.Engine.GetTuningDomainRegistry().InspectDomain("character", Character, Error));
-    CHECK(Character["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].get<f64>() == 123.0);
+    CHECK(Character["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);
 
     Variant.TuningPatches[0].Domain = "no_such_domain";
     CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));
