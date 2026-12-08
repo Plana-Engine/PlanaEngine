@@ -58,7 +58,7 @@ bool TuningDomainRegistry::HasDomain(std::string_view Name) const {
 
 bool TuningDomainRegistry::InspectDomain(
     std::string_view Name,
-    nlohmann::json& OutResult,
+    core::Json& OutResult,
     std::string& OutError
 ) const {
     if (Name == "all") {
@@ -74,8 +74,8 @@ bool TuningDomainRegistry::InspectDomain(
     return true;
 }
 
-nlohmann::json TuningDomainRegistry::InspectAll() const {
-    nlohmann::json Result = nlohmann::json::object();
+core::Json TuningDomainRegistry::InspectAll() const {
+    core::Json Result = core::Json::MakeObject();
     for (const TuningDomainEntry& Entry : Entries) {
         if (Entry.InspectFunction) {
             Result[Entry.Name] = Entry.InspectFunction();
@@ -86,9 +86,9 @@ nlohmann::json TuningDomainRegistry::InspectAll() const {
 
 bool TuningDomainRegistry::PatchDomain(
     std::string_view Name,
-    const nlohmann::json& FieldPatch,
+    const core::Json& FieldPatch,
     std::string_view ProfileName,
-    nlohmann::json& OutResult,
+    core::Json& OutResult,
     std::string& OutError
 ) const {
     const TuningDomainEntry* Entry = Find(Name);
@@ -106,7 +106,7 @@ bool TuningDomainRegistry::PatchDomain(
     if (Entry->InspectFunction) {
         OutResult = Entry->InspectFunction();
     } else {
-        OutResult = nlohmann::json::object();
+        OutResult = core::Json::MakeObject();
     }
     return true;
 }

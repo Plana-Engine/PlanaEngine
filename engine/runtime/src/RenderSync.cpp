@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <format>
 #include <iterator>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <optional>
 #include <thread>
 #include <vector>

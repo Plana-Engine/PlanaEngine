@@ -7,7 +7,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -1610,11 +1610,11 @@ usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {
     return Impl ? Impl->LastFrameUploadedBytes : 0u;
 }
 
-nlohmann::json GpuAssetCache::Inspect() const {
+core::Json GpuAssetCache::Inspect() const {
     if (!Impl) {
-        return nlohmann::json{{"subsystem", "plana::render::GpuAssetCache"}, {"initialized", false}};
+        return core::Json{{"subsystem", "plana::render::GpuAssetCache"}, {"initialized", false}};
     }
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::render::GpuAssetCache"},
         {"initialized", Impl->Initialized},
         {"cached_meshes", Impl->MeshesByPath.size()},

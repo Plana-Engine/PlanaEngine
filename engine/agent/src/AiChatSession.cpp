@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -64,16 +64,16 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return std::string(Title);
 }
 
-[[nodiscard]] std::string StringField(const nlohmann::json& Object, const char* Key) {
-    if (!Object.is_object()) {
+[[nodiscard]] std::string StringField(const core::Json& Object, const char* Key) {
+    if (!Object.IsObject()) {
         return {};
     }
-    const auto Found = Object.find(Key);
-    return (Found != Object.end() && Found->is_string()) ? Found->get<std::string>() : std::string{};
+    const auto Found = Object.Find(Key);
+    return (Found != nullptr && Found->IsString()) ? *Found->AsString() : std::string{};
 }
 
 // Text of one ACP content block; non-text blocks become a short marker.
-[[nodiscard]] std::string ContentBlockText(const nlohmann::json& Block) {
+[[nodiscard]] std::string ContentBlockText(const core::Json& Block) {
     const std::string Type = StringField(Block, "type");
     if (Type == "text") {
         return StringField(Block, "text");
@@ -85,14 +85,14 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
 }
 
 // What a finished tool call returned: its content list (text, diffs, terminals), else its raw output.
-[[nodiscard]] std::string ToolOutputText(const nlohmann::json& Update) {
+[[nodiscard]] std::string ToolOutputText(const core::Json& Update) {
     std::string Text;
-    const auto Content = Update.find("content");
-    if (Content != Update.end() && Content->is_array()) {
-        for (const nlohmann::json& Item : *Content) {
+    const auto Content = Update.Find("content");
+    if (Content != nullptr && Content->IsArray()) {
+        for (const core::Json& Item : Content->Elements()) {
             const std::string Type = StringField(Item, "type");
             std::string Part;
-            if (Type == "content" && Item.contains("content")) {
+            if (Type == "content" && Item.Contains("content")) {
                 Part = ContentBlockText(Item["content"]);
             } else if (Type == "diff") {
                 Part = std::format("edited {}", StringField(Item, "path"));
@@ -104,17 +104,17 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
             }
         }
     }
-    const auto RawOutput = Update.find("rawOutput");
-    if (Text.empty() && RawOutput != Update.end() && !RawOutput->is_null()) {
-        Text = RawOutput->is_string() ? RawOutput->get<std::string>() : core::ToCompactJsonText(*RawOutput);
+    const auto RawOutput = Update.Find("rawOutput");
+    if (Text.empty() && RawOutput != nullptr && !RawOutput->IsNull()) {
+        Text = RawOutput->IsString() ? *RawOutput->AsString() : core::ToCompactJsonText(*RawOutput);
     }
     return Text;
 }
 
 // A tool call's input shown to the person: the command or file it touches when it names one.
-[[nodiscard]] std::string ToolInputText(const nlohmann::json& ToolCall) {
-    const auto RawInput = ToolCall.find("rawInput");
-    if (RawInput == ToolCall.end() || RawInput->is_null()) {
+[[nodiscard]] std::string ToolInputText(const core::Json& ToolCall) {
+    const auto RawInput = ToolCall.Find("rawInput");
+    if (RawInput == nullptr || RawInput->IsNull()) {
         return {};
     }
     for (const char* Key : {"command", "file_path", "path"}) {
@@ -155,32 +155,32 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return std::nullopt;
 }
 
-[[nodiscard]] std::vector<std::string> StringList(const nlohmann::json& Value) {
+[[nodiscard]] std::vector<std::string> StringList(const core::Json& Value) {
     std::vector<std::string> Out;
-    if (Value.is_array()) {
-        for (const nlohmann::json& Item : Value) {
-            if (Item.is_string()) {
-                Out.push_back(Item.get<std::string>());
+    if (Value.IsArray()) {
+        for (const core::Json& Item : Value.Elements()) {
+            if (Item.IsString()) {
+                Out.push_back(*Item.AsString());
             }
         }
     }
     return Out;
 }
 
-[[nodiscard]] std::optional<AiChatAgentConfig> ParseAgentEntry(const nlohmann::json& Entry, std::string& OutError) {
+[[nodiscard]] std::optional<AiChatAgentConfig> ParseAgentEntry(const core::Json& Entry, std::string& OutError) {
     AiChatAgentConfig Agent;
     Agent.Id = StringField(Entry, "id");
     Agent.DisplayName = StringField(Entry, "display_name");
     Agent.SetupHint = StringField(Entry, "setup_hint");
-    if (Entry.is_object() && Entry.contains("commands") && Entry["commands"].is_array()) {
-        for (const nlohmann::json& Command : Entry["commands"]) {
+    if (Entry.IsObject() && Entry.Contains("commands") && Entry["commands"].IsArray()) {
+        for (const core::Json& Command : Entry["commands"].Elements()) {
             std::vector<std::string> Parts = StringList(Command);
             if (!Parts.empty()) {
                 Agent.Commands.push_back(std::move(Parts));
             }
         }
     }
-    if (Entry.is_object() && Entry.contains("preferred_mode_ids")) {
+    if (Entry.IsObject() && Entry.Contains("preferred_mode_ids")) {
         Agent.PreferredModeIds = StringList(Entry["preferred_mode_ids"]);
     }
     if (Agent.Id.empty() || Agent.Commands.empty()) {
@@ -236,13 +236,13 @@ std::vector<AiChatAgentConfig> LoadAiChatAgents(std::string_view AgentsFilePath,
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
-    if (!Root.is_object() || !Root.contains("agents") || !Root["agents"].is_array()) {
+    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
         OutError = std::format("'{}' needs an \"agents\" array", AgentsFilePath);
         return Agents;
     }
     std::vector<AiChatAgentConfig> Parsed;
-    for (const nlohmann::json& Entry : Root["agents"]) {
+    for (const core::Json& Entry : Root["agents"].Elements()) {
         std::optional<AiChatAgentConfig> Agent = ParseAgentEntry(Entry, OutError);
         if (!Agent.has_value()) {
             OutError = std::format("'{}': {}", AgentsFilePath, OutError);
@@ -310,7 +310,7 @@ struct AiChatSession::ImplState {
     // A new conversation (not continued): the first prompt carries Config.Instructions.
     bool InstructionsPending = false;
     // Prompts waiting for the agent: ACP runs one turn at a time.
-    std::deque<nlohmann::json> PromptQueue;
+    std::deque<core::Json> PromptQueue;
     bool PromptInFlight = false;
     bool InterruptRequested = false;
     // Assistant entry receiving streamed text; reset when a tool call or another message starts.
@@ -320,7 +320,7 @@ struct AiChatSession::ImplState {
     std::unordered_map<std::string, std::string> ToolTitles;
     std::unordered_set<std::string> FinishedTools;
     // Unanswered permission requests: entry index -> JSON-RPC id of the agent's request.
-    std::unordered_map<std::size_t, nlohmann::json> PermissionRequestIds;
+    std::unordered_map<std::size_t, core::Json> PermissionRequestIds;
     std::deque<std::string> StderrTail;
     bool Running = false;
 
@@ -342,37 +342,37 @@ struct AiChatSession::ImplState {
         return Config.Agent.DisplayName;
     }
 
-    void Write(const nlohmann::json& Message) {
+    void Write(const core::Json& Message) {
         (void)Process.WriteLine(core::ToCompactJsonText(Message));
     }
 
-    void SendRequest(const char* Method, nlohmann::json Params, PendingRequest Request) {
+    void SendRequest(const char* Method, core::Json Params, PendingRequest Request) {
         const i64 Id = NextRequestId++;
         Pending[Id] = std::move(Request);
         Write({{"jsonrpc", "2.0"}, {"id", Id}, {"method", Method}, {"params", std::move(Params)}});
     }
 
-    [[nodiscard]] nlohmann::json McpServersJson() const {
-        nlohmann::json Servers = nlohmann::json::array();
+    [[nodiscard]] core::Json McpServersJson() const {
+        core::Json Servers = core::Json::MakeArray();
         for (const AiChatMcpServer& Server : Config.McpServers) {
-            Servers.push_back(
+            Servers.PushBack(
                 {{"name", Server.Name},
                  {"command", Server.Command},
                  {"args", Server.Arguments},
-                 {"env", nlohmann::json::array()}}
+                 {"env", core::Json::MakeArray()}}
             );
         }
         return Servers;
     }
 
-    [[nodiscard]] nlohmann::json SessionParams() const {
+    [[nodiscard]] core::Json SessionParams() const {
         return {{"cwd", Config.WorkingDirectory}, {"mcpServers", McpServersJson()}};
     }
 
     void OpenSession() {
         const std::string& Resume = Config.ResumeSessionId;
         if (!Resume.empty() && (CanLoadSession || CanResumeSession)) {
-            nlohmann::json Params = SessionParams();
+            core::Json Params = SessionParams();
             Params["sessionId"] = Resume;
             SessionId = Resume;
             if (CanLoadSession) {
@@ -397,14 +397,14 @@ struct AiChatSession::ImplState {
         SendRequest("session/new", SessionParams(), {.Kind = PendingKind::NewSession, .ModeId = {}});
     }
 
-    void ApplyModes(const nlohmann::json& Result) {
-        const auto ModeState = Result.find("modes");
-        if (ModeState == Result.end() || !ModeState->is_object()) {
+    void ApplyModes(const core::Json& Result) {
+        const auto ModeState = Result.Find("modes");
+        if (ModeState == nullptr || !ModeState->IsObject()) {
             return;
         }
         Modes.clear();
-        if (ModeState->contains("availableModes") && (*ModeState)["availableModes"].is_array()) {
-            for (const nlohmann::json& Mode : (*ModeState)["availableModes"]) {
+        if (ModeState->Contains("availableModes") && (*ModeState)["availableModes"].IsArray()) {
+            for (const core::Json& Mode : ((*ModeState)["availableModes"]).Elements()) {
                 Modes.push_back(AiChatMode{.Id = StringField(Mode, "id"), .Name = StringField(Mode, "name")});
             }
         }
@@ -442,11 +442,11 @@ struct AiChatSession::ImplState {
         if (!Ready || PromptInFlight || PromptQueue.empty()) {
             return;
         }
-        nlohmann::json Prompt = std::move(PromptQueue.front());
+        core::Json Prompt = std::move(PromptQueue.front());
         PromptQueue.pop_front();
         if (std::exchange(InstructionsPending, false)) {
             const std::string Text = std::format("{} instructions] {}\n\n", ContextLinePrefix, Config.Instructions);
-            Prompt[0]["text"] = Text + Prompt[0]["text"].get<std::string>();
+            Prompt[0]["text"] = Text + *Prompt[0]["text"].AsString();
         }
         PromptInFlight = true;
         SendRequest(
@@ -480,22 +480,22 @@ struct AiChatSession::ImplState {
         StreamingEntry.reset();
     }
 
-    void ApplyInitializeResult(const nlohmann::json& Result) {
-        const nlohmann::json Info = Result.value("agentInfo", nlohmann::json::object());
+    void ApplyInitializeResult(const core::Json& Result) {
+        const core::Json& Info = Result["agentInfo"];
         const std::string Name =
             !StringField(Info, "title").empty() ? StringField(Info, "title") : StringField(Info, "name");
         AgentTitle = Name.empty() ? AgentName() : Name;
         if (!StringField(Info, "version").empty()) {
             AgentTitle += " " + StringField(Info, "version");
         }
-        const nlohmann::json Capabilities = Result.value("agentCapabilities", nlohmann::json::object());
-        CanLoadSession = Capabilities.value("loadSession", false);
-        const nlohmann::json SessionCapabilities = Capabilities.value("sessionCapabilities", nlohmann::json::object());
-        CanResumeSession = SessionCapabilities.is_object() && SessionCapabilities.contains("resume") &&
-            !SessionCapabilities["resume"].is_null();
+        const core::Json& Capabilities = Result["agentCapabilities"];
+        CanLoadSession = Capabilities["loadSession"].AsBool().value_or(false);
+        const core::Json& SessionCapabilities = Capabilities["sessionCapabilities"];
+        CanResumeSession = SessionCapabilities.IsObject() && SessionCapabilities.Contains("resume") &&
+            !SessionCapabilities["resume"].IsNull();
         LoginMethodIds.clear();
-        if (Result.contains("authMethods") && Result["authMethods"].is_array()) {
-            for (const nlohmann::json& Method : Result["authMethods"]) {
+        if (Result.Contains("authMethods") && Result["authMethods"].IsArray()) {
+            for (const core::Json& Method : Result["authMethods"].Elements()) {
                 // Terminal logins run as their own interactive process; the setup hint covers them.
                 if (StringField(Method, "type").empty() || StringField(Method, "type") == "agent") {
                     LoginMethodIds.push_back(StringField(Method, "id"));
@@ -506,19 +506,19 @@ struct AiChatSession::ImplState {
         OpenSession();
     }
 
-    void ApplyResponse(const nlohmann::json& Message) {
-        const i64 Id = Message["id"].is_number_integer() ? Message["id"].get<i64>() : -1;
+    void ApplyResponse(const core::Json& Message) {
+        const i64 Id = Message["id"].IsInteger() ? Message["id"].AsI64().value_or(0) : -1;
         const auto Found = Pending.find(Id);
         if (Found == Pending.end()) {
             return;
         }
         const PendingRequest Request = Found->second;
         Pending.erase(Found);
-        const bool Failed = Message.contains("error");
-        const nlohmann::json Error = Message.value("error", nlohmann::json::object());
+        const bool Failed = Message.Contains("error");
+        const core::Json& Error = Message["error"];
         const std::string ErrorText = StringField(Error, "message");
-        const i32 ErrorCode = Error.value("code", 0);
-        const nlohmann::json Result = Message.value("result", nlohmann::json::object());
+        const i32 ErrorCode = Error["code"].AsI32().value_or(0);
+        const core::Json& Result = Message["result"];
         switch (Request.Kind) {
             case PendingKind::Initialize:
                 if (Failed) {
@@ -568,7 +568,7 @@ struct AiChatSession::ImplState {
         bool Failed,
         i32 ErrorCode,
         const std::string& ErrorText,
-        const nlohmann::json& Result
+        const core::Json& Result
     ) {
         if (Failed && ErrorCode == AuthRequiredErrorCode && !LoginTried && !LoginMethodIds.empty()) {
             LoginTried = true;
@@ -588,7 +588,7 @@ struct AiChatSession::ImplState {
         BecomeReady(true);
     }
 
-    void ApplyPromptResponse(bool Failed, const std::string& ErrorText, const nlohmann::json& Result) {
+    void ApplyPromptResponse(bool Failed, const std::string& ErrorText, const core::Json& Result) {
         PromptInFlight = false;
         StreamingEntry.reset();
         CancelUnansweredPermissions(false);
@@ -618,8 +618,8 @@ struct AiChatSession::ImplState {
         PermissionRequestIds.clear();
     }
 
-    void ApplyMessageChunk(const nlohmann::json& Update, bool FromUser) {
-        const std::string Text = Update.contains("content") ? ContentBlockText(Update["content"]) : std::string{};
+    void ApplyMessageChunk(const core::Json& Update, bool FromUser) {
+        const std::string Text = Update.Contains("content") ? ContentBlockText(Update["content"]) : std::string{};
         if (FromUser) {
             // Only a continued conversation sends the person's own messages back (session/load replay).
             StreamingEntry.reset();
@@ -640,7 +640,7 @@ struct AiChatSession::ImplState {
         Entries[*StreamingEntry].Text += Text;
     }
 
-    void ApplyToolCall(const nlohmann::json& Update) {
+    void ApplyToolCall(const core::Json& Update) {
         StreamingEntry.reset();
         ReplayUserEntry.reset();
         const std::string Id = StringField(Update, "toolCallId");
@@ -650,7 +650,7 @@ struct AiChatSession::ImplState {
         ApplyToolStatus(Id, Update);
     }
 
-    void ApplyToolCallUpdate(const nlohmann::json& Update) {
+    void ApplyToolCallUpdate(const core::Json& Update) {
         const std::string Id = StringField(Update, "toolCallId");
         if (const std::string Title = StringField(Update, "title"); !Title.empty()) {
             ToolTitles[Id] = DisplayToolTitle(Title);
@@ -658,7 +658,7 @@ struct AiChatSession::ImplState {
         ApplyToolStatus(Id, Update);
     }
 
-    void ApplyToolStatus(const std::string& Id, const nlohmann::json& Update) {
+    void ApplyToolStatus(const std::string& Id, const core::Json& Update) {
         const std::string Status = StringField(Update, "status");
         if ((Status != "completed" && Status != "failed") || FinishedTools.contains(Id)) {
             return;
@@ -674,8 +674,8 @@ struct AiChatSession::ImplState {
         );
     }
 
-    void ApplySessionUpdate(const nlohmann::json& Params) {
-        const nlohmann::json Update = Params.value("update", nlohmann::json::object());
+    void ApplySessionUpdate(const core::Json& Params) {
+        const core::Json& Update = Params["update"];
         const std::string Kind = StringField(Update, "sessionUpdate");
         if (Kind == "agent_message_chunk") {
             ApplyMessageChunk(Update, false);
@@ -690,9 +690,9 @@ struct AiChatSession::ImplState {
         }
     }
 
-    void ApplyPermissionRequest(const nlohmann::json& RequestId, const nlohmann::json& Params) {
+    void ApplyPermissionRequest(const core::Json& RequestId, const core::Json& Params) {
         StreamingEntry.reset();
-        const nlohmann::json ToolCall = Params.value("toolCall", nlohmann::json::object());
+        const core::Json& ToolCall = Params["toolCall"];
         const std::string Id = StringField(ToolCall, "toolCallId");
         std::string Title = DisplayToolTitle(StringField(ToolCall, "title"));
         if (Title.empty()) {
@@ -701,8 +701,8 @@ struct AiChatSession::ImplState {
         }
         Push(AiChatEntryKind::PermissionRequest, Title, Shorten(ToolInputText(ToolCall)));
         AiChatEntry& Entry = Entries.back();
-        if (Params.contains("options") && Params["options"].is_array()) {
-            for (const nlohmann::json& Option : Params["options"]) {
+        if (Params.Contains("options") && Params["options"].IsArray()) {
+            for (const core::Json& Option : Params["options"].Elements()) {
                 Entry.Choices.push_back(
                     AiChatPermissionChoice{
                         .Id = StringField(Option, "optionId"),
@@ -715,9 +715,9 @@ struct AiChatSession::ImplState {
         PermissionRequestIds[Entries.size() - 1u] = RequestId;
     }
 
-    void ApplyAgentRequest(const nlohmann::json& Message) {
+    void ApplyAgentRequest(const core::Json& Message) {
         const std::string Method = StringField(Message, "method");
-        const nlohmann::json Params = Message.value("params", nlohmann::json::object());
+        const core::Json& Params = Message["params"];
         if (Method == "session/request_permission") {
             ApplyPermissionRequest(Message["id"], Params);
             return;
@@ -799,7 +799,7 @@ bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
         return false;
     }
     std::string Text = ContextHeader.empty() ? std::string(UserText) : std::format("{}\n\n{}", ContextHeader, UserText);
-    Impl->PromptQueue.push_back(nlohmann::json::array({{{"type", "text"}, {"text", std::move(Text)}}}));
+    Impl->PromptQueue.push_back(core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}));
     Impl->Push(AiChatEntryKind::User, std::string(UserText));
     Impl->ReplayUserEntry.reset();
     Impl->SendNextPrompt();
@@ -812,7 +812,7 @@ bool AiChatSession::SendEngineNotice(std::string_view NoticeText, std::string_vi
     }
     std::string Text =
         ContextHeader.empty() ? std::string(NoticeText) : std::format("{}\n\n{}", ContextHeader, NoticeText);
-    Impl->PromptQueue.push_back(nlohmann::json::array({{{"type", "text"}, {"text", std::move(Text)}}}));
+    Impl->PromptQueue.push_back(core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}));
     const std::size_t LineEnd = NoticeText.find('\n');
     Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
     Impl->SendNextPrompt();
@@ -850,7 +850,7 @@ void AiChatSession::AnswerPermission(std::size_t EntryIndex, std::string_view Op
     }
     Entry.Answered = true;
     Entry.AnswerName = Option->Name;
-    const nlohmann::json RequestId = Found->second;
+    const core::Json RequestId = Found->second;
     Impl->PermissionRequestIds.erase(Found);
     if (Impl->Running) {
         Impl->Write(
@@ -919,20 +919,20 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
     if (Line.empty()) {
         return;
     }
-    const nlohmann::json Message = nlohmann::json::parse(Line, nullptr, false);
-    if (!Message.is_object()) {
+    const core::Json Message = core::Json::Parse(Line).value_or(core::Json());
+    if (!Message.IsObject()) {
         Impl->StderrTail.emplace_back(Line);
         if (Impl->StderrTail.size() > MaxStderrLines) {
             Impl->StderrTail.pop_front();
         }
         return;
     }
-    const bool HasId = Message.contains("id") && !Message["id"].is_null();
-    if (Message.contains("method")) {
+    const bool HasId = Message.Contains("id") && !Message["id"].IsNull();
+    if (Message.Contains("method")) {
         if (HasId) {
             Impl->ApplyAgentRequest(Message);
         } else if (StringField(Message, "method") == "session/update") {
-            Impl->ApplySessionUpdate(Message.value("params", nlohmann::json::object()));
+            Impl->ApplySessionUpdate(Message["params"]);
         }
     } else if (HasId) {
         Impl->ApplyResponse(Message);

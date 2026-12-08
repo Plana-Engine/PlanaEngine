@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <functional>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,11 +27,11 @@ struct TuningDomainEntry {
     // patch is an error.
     bool HasProfiles = false;
 
-    std::function<nlohmann::json()> InspectFunction;
-    std::function<bool(const nlohmann::json&, std::string&)> LoadFromJsonFunction;
+    std::function<core::Json()> InspectFunction;
+    std::function<bool(const core::Json&, std::string&)> LoadFromJsonFunction;
     // Patches fields of the domain's parameters: a JSON object of fields, never the file format. The profile name is
     // empty for the default profile (and always empty for a domain without profiles).
-    std::function<bool(const nlohmann::json&, std::string_view, std::string&)> PatchFromJsonFunction;
+    std::function<bool(const core::Json&, std::string_view, std::string&)> PatchFromJsonFunction;
     std::function<bool(const platform::VirtualFileSystem&, std::string_view, std::string&)> LoadFromFileFunction;
     std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFunction;
     std::function<u64()> GetRevisionFunction;
@@ -41,7 +41,7 @@ struct TuningDomainEntry {
     std::function<void()> ResetToDefaultsFunction;
     // Whole domain state in its file format; LoadFromJsonFunction takes it back (undo of an AI chat turn). Optional:
     // a domain without it cannot be undone.
-    std::function<nlohmann::json()> SnapshotFunction;
+    std::function<core::Json()> SnapshotFunction;
 
     // Optional reflection editing hook for generic DevTools tuning UI (zero domain hardcoding).
     const core::TypeDescriptor* ProfileTypeDescriptor = nullptr;
@@ -65,14 +65,14 @@ public:
         return Entries;
     }
 
-    [[nodiscard]] bool InspectDomain(std::string_view Name, nlohmann::json& OutResult, std::string& OutError) const;
-    [[nodiscard]] nlohmann::json InspectAll() const;
+    [[nodiscard]] bool InspectDomain(std::string_view Name, core::Json& OutResult, std::string& OutError) const;
+    [[nodiscard]] core::Json InspectAll() const;
     // ProfileName empty = the default profile.
     [[nodiscard]] bool PatchDomain(
         std::string_view Name,
-        const nlohmann::json& FieldPatch,
+        const core::Json& FieldPatch,
         std::string_view ProfileName,
-        nlohmann::json& OutResult,
+        core::Json& OutResult,
         std::string& OutError
     ) const;
 
@@ -90,12 +90,12 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.LoadFromJsonFunction = [&Store](const nlohmann::json& Root, std::string& OutError) {
+    Entry.LoadFromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
         return Store.LoadFromJson(Root, OutError);
     };
     Entry.HasProfiles = true;
     Entry.PatchFromJsonFunction =
-        [&Store](const nlohmann::json& FieldPatch, std::string_view ProfileName, std::string& OutError) {
+        [&Store](const core::Json& FieldPatch, std::string_view ProfileName, std::string& OutError) {
             return Store.PatchFromJson(FieldPatch, OutError, ProfileName);
         };
     Entry.LoadFromFileFunction =
@@ -118,10 +118,10 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     Entry.ProfileTypeDescriptor = &ParamsType::DescribeType();
     Entry.ListProfileNamesFunction = [&Store]() {
         std::vector<std::string> Names;
-        const nlohmann::json Snapshot = Store.ToJson();
-        if (Snapshot.contains("profiles") && Snapshot["profiles"].is_object()) {
-            Names.reserve(Snapshot["profiles"].size());
-            for (const auto& [Key, Value] : Snapshot["profiles"].items()) {
+        const core::Json Snapshot = Store.ToJson();
+        if (Snapshot.Contains("profiles") && Snapshot["profiles"].IsObject()) {
+            Names.reserve(Snapshot["profiles"].Size());
+            for (const auto& [Key, Value] : Snapshot["profiles"].Members()) {
                 (void)Value;
                 Names.push_back(Key);
             }
@@ -151,11 +151,11 @@ void RegisterTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.LoadFromJsonFunction = [&Store](const nlohmann::json& Root, std::string& OutError) {
+    Entry.LoadFromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
         return Store.LoadFromJson(Root, OutError);
     };
     Entry.PatchFromJsonFunction =
-        [&Store](const nlohmann::json& FieldPatch, std::string_view /*ProfileName*/, std::string& OutError) {
+        [&Store](const core::Json& FieldPatch, std::string_view /*ProfileName*/, std::string& OutError) {
             return Store.PatchFromJson(FieldPatch, OutError);
         };
     Entry.LoadFromFileFunction =

@@ -8,7 +8,7 @@
 #include <format>
 #include <limits>
 #include <memory>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <utility>
@@ -19,7 +19,6 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
@@ -39,15 +38,15 @@ namespace {
 
 // Reads an optional WorldPosition64 param; false (with OutError) only when it is present and malformed.
 bool ReadOptionalPosition(
-    const nlohmann::json& Params,
+    const core::Json& Params,
     std::string_view Key,
     core::WorldPosition64& OutPosition,
     bool& OutPresent,
     std::string& OutError
 ) {
     OutPresent = false;
-    const nlohmann::json* const Value = core::JsonFind(Params, Key);
-    if (Value == nullptr || Value->is_null()) {
+    const core::Json* const Value = Params.Find(Key);
+    if (Value == nullptr || Value->IsNull()) {
         return true;
     }
     std::string CoordinateError;
@@ -141,23 +140,23 @@ WorldBox ComputeVisibleBounds(
 }  // namespace
 
 bool AgentDispatcher::HandlePrefabSpawn(
-    const nlohmann::json& Params,
-    nlohmann::json& OutResult,
+    const core::Json& Params,
+    core::Json& OutResult,
     std::string& OutError
 ) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
-    const nlohmann::json* const PrefabParam = core::JsonFind(Params, "prefab");
-    const std::string* const PrefabText = (PrefabParam != nullptr) ? core::JsonAsString(*PrefabParam) : nullptr;
+    const core::Json* const PrefabParam = Params.Find("prefab");
+    const std::string* const PrefabText = (PrefabParam != nullptr) ? PrefabParam->AsString() : nullptr;
     if (PrefabText == nullptr) {
         OutError = "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json";
         return false;
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(*PrefabText)};
-    const nlohmann::json* const UuidParam = core::JsonFind(Params, "uuid");
-    if (UuidParam != nullptr && !UuidParam->is_null()) {
-        const std::string* const UuidText = core::JsonAsString(*UuidParam);
+    const core::Json* const UuidParam = Params.Find("uuid");
+    if (UuidParam != nullptr && !UuidParam->IsNull()) {
+        const std::string* const UuidText = UuidParam->AsString();
         if (UuidText == nullptr || !core::Uuid::TryParse(*UuidText, Spawn.RootUuid) || !Spawn.RootUuid.IsValid()) {
             OutError = "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)";
             return false;
@@ -166,8 +165,8 @@ bool AgentDispatcher::HandlePrefabSpawn(
         // An instance placed by editing gets a random root Uuid (not the game's seeded sequence), like entity_spawn.
         Spawn.RootUuid = core::Uuid::NewRandom();
     }
-    Spawn.Options.Name = core::JsonStringOr(Params, "name", "");
-    const std::string ParentText = core::JsonStringOr(Params, "parent", "");
+    Spawn.Options.Name = Params.StringOr("name", "");
+    const std::string ParentText = Params.StringOr("parent", "");
     if (!ParentText.empty() &&
         (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
         OutError = "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)";
@@ -203,9 +202,9 @@ bool AgentDispatcher::HandlePrefabSpawn(
     if (UndoJournal != nullptr) {
         UndoJournal->AfterEntitySpawned(WorldRef, Root);
     }
-    nlohmann::json EntityUuids = nlohmann::json::array({Spawn.RootUuid.ToString()});
+    core::Json EntityUuids = core::Json::MakeArray({Spawn.RootUuid.ToString()});
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
-        EntityUuids.push_back(Member.ToString());
+        EntityUuids.PushBack(Member.ToString());
     }
 
     PLANA_LOG_INFO(
@@ -213,7 +212,7 @@ bool AgentDispatcher::HandlePrefabSpawn(
         "Spawned prefab '{}' (root uuid={}, {} entities)",
         Spawn.Prefab.GetPath(),
         Spawn.RootUuid.ToString(),
-        EntityUuids.size()
+        EntityUuids.Size()
     );
     OutResult = WorldRef.SerializeEntity(Root, core::FieldFlags::Inspectable);
     OutResult["prefab"] = Spawn.Prefab.GetPath();
@@ -222,13 +221,13 @@ bool AgentDispatcher::HandlePrefabSpawn(
 }
 
 bool AgentDispatcher::HandlePrefabThumbnail(
-    const nlohmann::json& Params,
-    nlohmann::json& OutResult,
+    const core::Json& Params,
+    core::Json& OutResult,
     std::string& OutError
 ) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const std::string PrefabText = core::JsonStringOr(Params, "prefab", "");
-    const std::string OutputPath = core::JsonStringOr(Params, "output_path", "");
+    const std::string PrefabText = Params.StringOr("prefab", "");
+    const std::string OutputPath = Params.StringOr("output_path", "");
     if (PrefabText.empty() || OutputPath.empty()) {
         OutError = "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required";
         return false;
@@ -289,7 +288,7 @@ bool AgentDispatcher::HandlePrefabThumbnail(
         OutError = std::format("Failed to save PNG to '{}'", OutputPath);
         return false;
     }
-    OutResult = nlohmann::json{
+    OutResult = core::Json{
         {"prefab", Spawn.Prefab.GetPath()},
         {"output_path", ResolvedOutput},
         {"width", Image.Width},
@@ -301,14 +300,14 @@ bool AgentDispatcher::HandlePrefabThumbnail(
 }
 
 bool AgentDispatcher::HandlePrefabCreate(
-    const nlohmann::json& Params,
-    nlohmann::json& OutResult,
+    const core::Json& Params,
+    core::Json& OutResult,
     std::string& OutError
 ) {
     world::World& WorldRef = TargetRuntime.GetWorld();
-    const std::string PathText = core::JsonStringOr(Params, "path", "");
+    const std::string PathText = Params.StringOr("path", "");
     core::Uuid RootUuid{};
-    if (!core::Uuid::TryParse(core::JsonStringOr(Params, "uuid", ""), RootUuid) || !RootUuid.IsValid()) {
+    if (!core::Uuid::TryParse(Params.StringOr("uuid", ""), RootUuid) || !RootUuid.IsValid()) {
         OutError = "'uuid' must be the uuid of the entity to save as a prefab (with its children)";
         return false;
     }
@@ -392,12 +391,12 @@ bool AgentDispatcher::HandlePrefabCreate(
         UndoJournal->AfterEntitySpawned(WorldRef, Instance);
     }
 
-    nlohmann::json EntityUuids = nlohmann::json::array({RootUuid.ToString()});
+    core::Json EntityUuids = core::Json::MakeArray({RootUuid.ToString()});
     for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {
-        EntityUuids.push_back(Member.ToString());
+        EntityUuids.PushBack(Member.ToString());
     }
     PLANA_LOG_INFO(Agent, "Saved {} entities as prefab '{}'", Selection.size(), PathText);
-    OutResult = nlohmann::json{
+    OutResult = core::Json{
         {"prefab", PathText},
         {"uuid", RootUuid.ToString()},
         {"entity_uuids", std::move(EntityUuids)},

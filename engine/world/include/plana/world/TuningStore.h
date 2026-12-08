@@ -1,6 +1,6 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
+#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,12 +45,12 @@ public:
 
     void ResetDefaults();
 
-    [[nodiscard]] nlohmann::json ToJson() const;
+    [[nodiscard]] core::Json ToJson() const;
     // Replaces every value from the file format. On failure the store is left untouched.
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
+    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
     // Patches fields: a JSON object of ParamsType fields, never the file format. On failure the store is left
     // untouched.
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError);
+    [[nodiscard]] bool PatchFromJson(const core::Json& FieldPatch, std::string& OutError);
 
     [[nodiscard]] bool LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
@@ -63,7 +63,7 @@ public:
         std::string& OutError
     ) const;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     ParamsType Values{};

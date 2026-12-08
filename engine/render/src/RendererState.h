@@ -14,7 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <optional>
 #include <utility>
 #include <vector>

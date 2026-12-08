@@ -1,7 +1,7 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 
@@ -42,8 +42,8 @@ public:
 
     [[nodiscard]] bool Call(
         std::string_view Method,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResponse,
+        const core::Json& Params,
+        core::Json& OutResponse,
         std::string& OutError
     );
 

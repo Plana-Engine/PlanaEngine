@@ -2,7 +2,7 @@
 
 #include <array>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <string_view>
@@ -139,7 +139,7 @@ public:
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
 
     [[nodiscard]] usize GetLastFrameUploadedBytes() const noexcept;
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

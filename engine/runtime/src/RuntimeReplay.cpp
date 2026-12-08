@@ -6,7 +6,7 @@
 #include <bit>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <utility>
@@ -14,7 +14,6 @@
 
 #include "RuntimeImpl.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -50,22 +49,22 @@ constexpr usize MaxUnrepeatedChanges = 64;
 
 // Warns for each prefab the recording names whose file can no longer be read or has other content now: the replay
 // spawns what the file says today, so it may end differently. Recordings without "prefabs" are not checked.
-void CheckRecordedPrefabs(world::World& Target, const nlohmann::json& Recording, nlohmann::json& OutWarnings) {
-    const nlohmann::json* const Prefabs = core::JsonFind(Recording, "prefabs");
-    if (Prefabs == nullptr || !Prefabs->is_object()) {
+void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, core::Json& OutWarnings) {
+    const core::Json* const Prefabs = Recording.Find("prefabs");
+    if (Prefabs == nullptr || !Prefabs->IsObject()) {
         return;
     }
-    for (const auto& [Path, RecordedHash] : Prefabs->items()) {
-        const std::string* const Recorded = core::JsonAsString(RecordedHash);
+    for (const auto& [Path, RecordedHash] : Prefabs->Members()) {
+        const std::string* const Recorded = RecordedHash.AsString();
         std::string Error;
         const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path), Error);
         if (Template == nullptr) {
-            OutWarnings.push_back(std::format("prefab '{}' cannot be read now: {}", Path, Error));
+            OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Error));
             continue;
         }
         const std::string Current = std::format("{:016x}", Template->ContentHash);
         if (Recorded == nullptr || *Recorded != Current) {
-            OutWarnings.push_back(
+            OutWarnings.PushBack(
                 std::format(
                     "prefab '{}' changed since the recording; the replay spawns the current file and may end "
                     "differently",
@@ -87,11 +86,11 @@ std::string Runtime::ComputeSimulationStateHash() const {
             continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
                        // it.
         }
-        nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
         for (const std::string& Component : PerFrameComponents) {
-            EntityJson["components"].erase(Component);
+            (void)EntityJson["components"].Erase(Component);
         }
-        const std::string Text = EntityJson.dump();
+        const std::string Text = core::ToCompactJsonText(EntityJson);
         Hash = HashBytes(Hash, Text.data(), Text.size());
         const std::span<const core::Mat4> Pose = anim::FindModelSpaceMatrices(SimWorld, Entity);
         if (!Pose.empty()) {
@@ -106,12 +105,12 @@ void Runtime::BeginInputRecording() {
     Recording.StartPending = false;
     Recording.StartTick = Self->Stats.SimTicksExecuted;
     Recording.ScenePath = Self->WatchedSceneLogicalPath;
-    Recording.StartScene = nlohmann::json::parse(Self->LastLoadedSceneText, nullptr, false);
-    if (Recording.StartScene.is_discarded() || !Recording.StartScene.is_object()) {
-        Recording.StartScene = nlohmann::json{
+    Recording.StartScene = core::Json::Parse(Self->LastLoadedSceneText).value_or(core::Json());
+    if (!Recording.StartScene.IsObject()) {
+        Recording.StartScene = core::Json{
             {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
             {"scene_name", Self->ActiveWorld.GetSceneName()},
-            {"entities", nlohmann::json::array()},
+            {"entities", core::Json::MakeArray()},
         };
         if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
             Recording.StartScene["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
@@ -121,7 +120,7 @@ void Runtime::BeginInputRecording() {
     core::Json StartScene = Recording.StartScene;
     Self->SceneEdits.ApplyTo(StartScene, Skipped);
     Recording.StartScene = StartScene;
-    Recording.Tuning = nlohmann::json::object();
+    Recording.Tuning = core::Json::MakeObject();
     Recording.TuningRevisions.clear();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
         if (Entry.SnapshotFunction) {
@@ -132,7 +131,7 @@ void Runtime::BeginInputRecording() {
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
     Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
     Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
-    Recording.UnrepeatedChanges = nlohmann::json::array();
+    Recording.UnrepeatedChanges = core::Json::MakeArray();
     const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / Self->Config.FixedTimestepSec));
     Recording.Ticks.Reset(MaxTicks);
 }
@@ -163,23 +162,23 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         }
     }
     for (std::string& Change : Changes) {
-        if (Recording.UnrepeatedChanges.size() < MaxUnrepeatedChanges) {
-            Recording.UnrepeatedChanges.push_back(
-                nlohmann::json{{"tick", Self->Stats.SimTicksExecuted}, {"change", std::move(Change)}}
+        if (Recording.UnrepeatedChanges.Size() < MaxUnrepeatedChanges) {
+            Recording.UnrepeatedChanges.PushBack(
+                core::Json{{"tick", Self->Stats.SimTicksExecuted}, {"change", std::move(Change)}}
             );
         }
     }
     (void)Recording.Ticks.Append(Actions, SimDeltaSec);
 }
 
-bool Runtime::BuildInputRecording(nlohmann::json& OutRecording, std::string& OutError) {
+bool Runtime::BuildInputRecording(core::Json& OutRecording, std::string& OutError) {
     const Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending || Recording.Ticks.GetTickCount() == 0) {
         OutError = "nothing recorded yet: no tick has run since the scene started";
         return false;
     }
     const gameplay::IGameModule* Module = Self->Config.GameModule;
-    OutRecording = nlohmann::json{
+    OutRecording = core::Json{
         {"schema_version", ReplaySchemaVersion},
         {"scene_path", Recording.ScenePath},
         {"start_scene", Recording.StartScene},
@@ -194,7 +193,7 @@ bool Runtime::BuildInputRecording(nlohmann::json& OutRecording, std::string& Out
         {"ticks", Recording.Ticks.ToJson(Self->Config.FixedTimestepSec)},
     };
     // The prefab files the recording used, by content hash: a replay warns when one changed since.
-    nlohmann::json Prefabs = nlohmann::json::object();
+    core::Json Prefabs = core::Json::MakeObject();
     for (const auto& [Path, Hash] : Self->ActiveWorld.GetPrefabs().ListContentHashes()) {
         Prefabs[Path] = std::format("{:016x}", Hash);
     }
@@ -208,31 +207,31 @@ bool Runtime::BuildInputRecording(nlohmann::json& OutRecording, std::string& Out
 }
 
 bool Runtime::StartReplay(
-    const nlohmann::json& Recording,
+    const core::Json& Recording,
     f64 WatchLastSec,
-    nlohmann::json& OutResult,
+    core::Json& OutResult,
     std::string& OutError
 ) {
-    if (!Recording.is_object()) {
+    if (!Recording.IsObject()) {
         OutError = "replay file: must be a JSON object";
         return false;
     }
     const auto Require = [&](const char* Key, auto HasType, const char* What) {
-        if (!Recording.contains(Key) || !HasType(Recording[Key])) {
+        if (!Recording.Contains(Key) || !HasType(Recording[Key])) {
             OutError = std::format("replay file: '{}' must be {}", Key, What);
             return false;
         }
         return true;
     };
-    const auto IsWholeNumber = [](const nlohmann::json& Value) {
+    const auto IsWholeNumber = [](const core::Json& Value) {
         // nlohmann stores a parsed non-negative integer as unsigned, but one built in code may be signed.
-        return Value.is_number_unsigned() || (Value.is_number_integer() && Value.get<i64>() >= 0);
+        return Value.IsInteger() || (Value.IsInteger() && Value.AsI64().value_or(0) >= 0);
     };
-    const auto IsObject = [](const nlohmann::json& Value) {
-        return Value.is_object();
+    const auto IsObject = [](const core::Json& Value) {
+        return Value.IsObject();
     };
-    const auto IsString = [](const nlohmann::json& Value) {
-        return Value.is_string();
+    const auto IsString = [](const core::Json& Value) {
+        return Value.IsString();
     };
     if (!Require("schema_version", IsWholeNumber, "a whole number") ||
         !Require("scene_path", IsString, "a string (empty when the scene had no file)") ||
@@ -240,37 +239,37 @@ bool Runtime::StartReplay(
         !Require("world_seed", IsWholeNumber, "a whole number") ||
         !Require(
             "fixed_timestep_sec",
-            [](const nlohmann::json& Value) {
-                return Value.is_number();
+            [](const core::Json& Value) {
+                return Value.IsNumber();
             },
             "a number"
         ) ||
         !Require("start_tick", IsWholeNumber, "a whole number") ||
         !Require(
             "ticks",
-            [](const nlohmann::json& Value) {
-                return Value.is_array();
+            [](const core::Json& Value) {
+                return Value.IsArray();
             },
             "an array"
         )) {
         return false;
     }
-    const std::string ScenePath = Recording["scene_path"].get<std::string>();
-    const std::string RecordedModule = (Recording.contains("game_module") && Recording["game_module"].is_string())
-        ? Recording["game_module"].get<std::string>()
+    const std::string ScenePath = *Recording["scene_path"].AsString();
+    const std::string RecordedModule = (Recording.Contains("game_module") && Recording["game_module"].IsString())
+        ? *Recording["game_module"].AsString()
         : std::string();
-    const std::string ExpectedHash = (Recording.contains("end_state_hash") && Recording["end_state_hash"].is_string())
-        ? Recording["end_state_hash"].get<std::string>()
+    const std::string ExpectedHash = (Recording.Contains("end_state_hash") && Recording["end_state_hash"].IsString())
+        ? *Recording["end_state_hash"].AsString()
         : std::string();
-    if (Recording["schema_version"].get<u64>() != ReplaySchemaVersion) {
+    if (Recording["schema_version"].AsU64().value_or(0) != ReplaySchemaVersion) {
         OutError = std::format(
             "replay file: schema_version {} is not supported (this build reads {})",
-            Recording["schema_version"].get<u64>(),
+            Recording["schema_version"].AsU64().value_or(0),
             ReplaySchemaVersion
         );
         return false;
     }
-    const f64 RecordedTimestepSec = Recording["fixed_timestep_sec"].get<f64>();
+    const f64 RecordedTimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
     if (!SameBits(RecordedTimestepSec, Self->Config.FixedTimestepSec)) {
         OutError = std::format(
             "replay file: recorded with a {} s fixed tick, this engine runs {} s; start the engine with the same tick",
@@ -289,43 +288,43 @@ bool Runtime::StartReplay(
         return false;
     }
 
-    nlohmann::json Warnings = nlohmann::json::array();
+    core::Json Warnings = core::Json::MakeArray();
     const gameplay::IGameModule* Module = Self->Config.GameModule;
     const std::string ModuleName = Module != nullptr ? std::string(Module->GetName()) : std::string();
     if (RecordedModule != ModuleName) {
-        Warnings.push_back(
+        Warnings.PushBack(
             std::format("recorded with game module '{}', this engine runs '{}'", RecordedModule, ModuleName)
         );
     }
-    for (const auto& [Domain, Snapshot] : Recording["tuning"].items()) {
+    for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         const world::TuningDomainEntry* Entry = Self->TuningRegistry.Find(Domain);
         std::string Error;
         if (Entry == nullptr || !Entry->LoadFromJsonFunction) {
-            Warnings.push_back(std::format("tuning '{}' does not exist here and was not restored", Domain));
+            Warnings.PushBack(std::format("tuning '{}' does not exist here and was not restored", Domain));
         } else if (!Entry->LoadFromJsonFunction(Snapshot, Error)) {
-            Warnings.push_back(std::format("tuning '{}' was not restored: {}", Domain, Error));
+            Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Error));
         }
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
-    const nlohmann::json& StartScene = Recording["start_scene"];
+    const core::Json& StartScene = Recording["start_scene"];
     if (!LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene), OutError)) {
         OutError = "replay file: start_scene: " + OutError;
         return false;
     }
-    if (Recording.contains("unrepeated_changes") && Recording["unrepeated_changes"].is_array() &&
-        !Recording["unrepeated_changes"].empty()) {
-        Warnings.push_back(
+    if (Recording.Contains("unrepeated_changes") && Recording["unrepeated_changes"].IsArray() &&
+        !Recording["unrepeated_changes"].IsEmpty()) {
+        Warnings.PushBack(
             std::format(
                 "{} change(s) were made while recording (see unrepeated_changes); the replay does not repeat them and "
                 "may "
                 "end differently",
-                Recording["unrepeated_changes"].size()
+                Recording["unrepeated_changes"].Size()
             )
         );
     }
 
-    Self->ActiveWorld.SetDeterministicSeed(Recording["world_seed"].get<u64>());
-    Self->Stats.SimTicksExecuted = Recording["start_tick"].get<u64>();
+    Self->ActiveWorld.SetDeterministicSeed(Recording["world_seed"].AsU64().value_or(0));
+    Self->Stats.SimTicksExecuted = Recording["start_tick"].AsU64().value_or(0);
     Self->SimulationPaused = false;
     Self->PendingSimulationSteps = 0;
 
@@ -336,13 +335,13 @@ bool Runtime::StartReplay(
     Replay.NextTick = 0;
     Replay.Source = ScenePath;
     Replay.ExpectedStateHash = ExpectedHash;
-    Replay.Result = nlohmann::json::object();
+    Replay.Result = core::Json::MakeObject();
     const u64 TickCount = Replay.Ticks.GetTickCount();
     const u64 WatchTicks =
         (WatchLastSec < 0.0) ? TickCount : static_cast<u64>(std::llround(WatchLastSec / Self->Config.FixedTimestepSec));
     Replay.FastUntilTick = (WatchTicks >= TickCount) ? 0u : TickCount - WatchTicks;
 
-    OutResult = nlohmann::json{
+    OutResult = core::Json{
         {"tick_count", TickCount},
         {"duration_sec", static_cast<f64>(TickCount) * Self->Config.FixedTimestepSec},
         {"start_tick", Self->Stats.SimTicksExecuted},
@@ -364,11 +363,11 @@ bool Runtime::IsReplayActive() const noexcept {
     return Self->Replay.Active;
 }
 
-nlohmann::json Runtime::InspectReplay() const {
+core::Json Runtime::InspectReplay() const {
     const Impl::ReplayState& Replay = Self->Replay;
     const Impl::InputRecordingState& Recording = Self->Recording;
     const u64 RecordedTicks = Recording.StartPending ? 0u : Recording.Ticks.GetTickCount();
-    return nlohmann::json{
+    return core::Json{
         {"phase", Replay.Phase},
         {"tick", Replay.NextTick},
         {"tick_count", Replay.Ticks.GetTickCount()},
@@ -379,7 +378,7 @@ nlohmann::json Runtime::InspectReplay() const {
              {"tick_count", RecordedTicks},
              {"duration_sec", static_cast<f64>(RecordedTicks) * Self->Config.FixedTimestepSec},
              {"full", !Recording.StartPending && Recording.Ticks.IsFull()},
-             {"unrepeated_changes", Recording.StartPending ? nlohmann::json::array() : Recording.UnrepeatedChanges},
+             {"unrepeated_changes", Recording.StartPending ? core::Json::MakeArray() : Recording.UnrepeatedChanges},
          }},
     };
 }
@@ -412,7 +411,7 @@ void Runtime::FinishReplayIfDone() {
     Replay.Active = false;
     Replay.Phase = "finished";
     const std::string ActualHash = ComputeSimulationStateHash();
-    Replay.Result = nlohmann::json{
+    Replay.Result = core::Json{
         {"end_tick", Self->Stats.SimTicksExecuted},
         {"expected_state_hash", Replay.ExpectedStateHash},
         {"actual_state_hash", ActualHash},

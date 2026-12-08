@@ -1,7 +1,7 @@
 #pragma once
 
 #include <iosfwd>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
@@ -20,15 +20,15 @@ public:
     explicit McpServerBridge(AgentIpcClient& InRemoteClient);
 
     // Processes a single MCP JSON-RPC 2.0 message; returns null json for notifications.
-    [[nodiscard]] nlohmann::json HandleMessage(const nlohmann::json& Message);
+    [[nodiscard]] core::Json HandleMessage(const core::Json& Message);
 
     // Runs synchronous stdio / stream loop until EOF or shutdown.
     i32 RunStreamLoop(std::istream& Input, std::ostream& Output);
 
 private:
-    [[nodiscard]] nlohmann::json HandleInitialize(const nlohmann::json& Id, const nlohmann::json& Params);
-    [[nodiscard]] nlohmann::json HandleToolsList(const nlohmann::json& Id) const;
-    [[nodiscard]] nlohmann::json HandleToolsCall(const nlohmann::json& Id, const nlohmann::json& Params);
+    [[nodiscard]] core::Json HandleInitialize(const core::Json& Id, const core::Json& Params);
+    [[nodiscard]] core::Json HandleToolsList(const core::Json& Id) const;
+    [[nodiscard]] core::Json HandleToolsCall(const core::Json& Id, const core::Json& Params);
 
     AgentDispatcher* LocalDispatcher = nullptr;
     AgentIpcClient* RemoteClient = nullptr;

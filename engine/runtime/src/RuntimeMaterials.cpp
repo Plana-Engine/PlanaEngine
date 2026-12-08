@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <memory>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -56,14 +56,14 @@ namespace {
 }
 
 // The `.cook.json` rule that turns the cooked values into the current ones: only the fields that differ.
-[[nodiscard]] nlohmann::json MakeCookJsonRule(
+[[nodiscard]] core::Json MakeCookJsonRule(
     std::string_view SourceName,
-    const nlohmann::json& Cooked,
-    const nlohmann::json& Current
+    const core::Json& Cooked,
+    const core::Json& Current
 ) {
-    nlohmann::json Rule{{"name", std::string(SourceName)}};
-    for (const auto& [Key, Value] : Current.items()) {
-        if (!Cooked.contains(Key) || Cooked[Key] != Value) {
+    core::Json Rule{{"name", std::string(SourceName)}};
+    for (const auto& [Key, Value] : Current.Members()) {
+        if (!Cooked.Contains(Key) || Cooked[Key] != Value) {
             Rule[Key] = Value;
         }
     }
@@ -72,12 +72,12 @@ namespace {
 
 }  // namespace
 
-bool Runtime::InspectMaterials(std::string_view Target, nlohmann::json& OutResult, std::string& OutError) {
+bool Runtime::InspectMaterials(std::string_view Target, core::Json& OutResult, std::string& OutError) {
     if (Target.empty()) {
         OutError = "material target must be a material path (<model>/mat_<n>) or a cooked model name";
         return false;
     }
-    nlohmann::json Materials = nlohmann::json::array();
+    core::Json Materials = core::Json::MakeArray();
     for (const std::string& Path : ResolveMaterialTargets(Self->Assets, Target)) {
         asset::MaterialBinaryDescription Cooked{};
         std::string SourceName;
@@ -91,7 +91,7 @@ bool Runtime::InspectMaterials(std::string_view Target, nlohmann::json& OutResul
             Override = (Found != Self->MaterialOverrides->end()) ? &Found->second : nullptr;
         }
         const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
-        nlohmann::json Entry{
+        core::Json Entry{
             {"path", Path},
             {"source_name", SourceName},
             {"overridden", Override != nullptr},
@@ -101,23 +101,23 @@ bool Runtime::InspectMaterials(std::string_view Target, nlohmann::json& OutResul
             Entry["cooked"] = CookedFields;
             Entry["cook_json_rule"] = MakeCookJsonRule(SourceName, CookedFields, Entry["values"]);
         }
-        Materials.push_back(std::move(Entry));
+        Materials.PushBack(std::move(Entry));
     }
-    OutResult = nlohmann::json{{"materials", std::move(Materials)}};
+    OutResult = core::Json{{"materials", std::move(Materials)}};
     return true;
 }
 
 bool Runtime::PatchMaterial(
     std::string_view MaterialPath,
-    const nlohmann::json& Fields,
-    nlohmann::json& OutResult,
+    const core::Json& Fields,
+    core::Json& OutResult,
     std::string& OutError
 ) {
-    if (!Fields.is_object() || Fields.empty()) {
+    if (!Fields.IsObject() || Fields.IsEmpty()) {
         OutError = "material_patch fields must be a non-empty JSON object";
         return false;
     }
-    for (const auto& [Key, Value] : Fields.items()) {
+    for (const auto& [Key, Value] : Fields.Members()) {
         if (!asset::IsMaterialRuleField(Key)) {
             OutError = "unknown material field '" + Key +
                 "' (fields: shading_model, role, outline, see_through, eye_parallax, custom_params, toon_params, "
@@ -143,9 +143,9 @@ bool Runtime::PatchMaterial(
     (*Next)[std::string(MaterialPath)] = Patched;
     Self->MaterialOverrides = std::move(Next);
 
-    const nlohmann::json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
-    const nlohmann::json Values = asset::DescribeMaterialRuleFields(Patched);
-    OutResult = nlohmann::json{
+    const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
+    const core::Json Values = asset::DescribeMaterialRuleFields(Patched);
+    OutResult = core::Json{
         {"path", std::string(MaterialPath)},
         {"source_name", SourceName},
         {"values", Values},
@@ -172,8 +172,8 @@ u32 Runtime::ResetMaterialOverrides(std::string_view MaterialPath) {
     return 1u;
 }
 
-nlohmann::json Runtime::CaptureMaterialOverrides() const {
-    nlohmann::json Overrides = nlohmann::json::object();
+core::Json Runtime::CaptureMaterialOverrides() const {
+    core::Json Overrides = core::Json::MakeObject();
     if (Self->MaterialOverrides) {
         for (const auto& [Path, Description] : *Self->MaterialOverrides) {
             Overrides[Path] = asset::DescribeMaterialRuleFields(Description);
@@ -182,15 +182,15 @@ nlohmann::json Runtime::CaptureMaterialOverrides() const {
     return Overrides;
 }
 
-bool Runtime::RestoreMaterialOverrides(const nlohmann::json& Overrides, std::string& OutError) {
+bool Runtime::RestoreMaterialOverrides(const core::Json& Overrides, std::string& OutError) {
     (void)ResetMaterialOverrides({});
-    if (!Overrides.is_object()) {
+    if (!Overrides.IsObject()) {
         OutError = "material overrides must be a JSON object";
         return false;
     }
     bool AllRestored = true;
-    for (const auto& [Path, Values] : Overrides.items()) {
-        nlohmann::json Ignored;
+    for (const auto& [Path, Values] : Overrides.Members()) {
+        core::Json Ignored;
         std::string Error;
         if (!PatchMaterial(Path, Values, Ignored, Error)) {
             OutError += (OutError.empty() ? "" : "; ") + Error;

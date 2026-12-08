@@ -1,5 +1,5 @@
 #include <array>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string_view>
 #include <utility>
@@ -37,13 +37,13 @@ std::span<const std::string_view> Runtime::GetSubsystemNames() noexcept {
     return SubsystemNames;
 }
 
-bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult) const {
+bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) const {
     if (Name == "world") {
         OutResult = Self->ActiveWorld.Inspect();
     } else if (Name == "render") {
         OutResult = Self->RendererLayer != nullptr
             ? Self->RendererLayer->Inspect()
-            : nlohmann::json{{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
+            : core::Json{{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
     } else if (Name == "rhi") {
         OutResult = Self->RendererLayer != nullptr
             ? Self->RendererLayer->GetDevice().Inspect()
@@ -70,11 +70,11 @@ bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult)
         OutResult = Self->CameraRig.Inspect();
     } else if (Name == "game") {
         gameplay::IGameModule* const Module = Self->Config.GameModule;
-        OutResult = nlohmann::json{
+        OutResult = core::Json{
             {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
-            {"state", nlohmann::json::object()},
+            {"state", core::Json::MakeObject()},
         };
         if (Module != nullptr && Self->Initialized) {
             OutResult["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
@@ -94,8 +94,8 @@ bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult)
     return true;
 }
 
-nlohmann::json Runtime::InspectEntityEngineState(world::EntityId Entity) const {
-    return nlohmann::json{
+core::Json Runtime::InspectEntityEngineState(world::EntityId Entity) const {
+    return core::Json{
         {"physics", Self->Physics.InspectEntity(Self->ActiveWorld, Entity)},
         {"anim", Self->Animation.InspectEntity(Self->ActiveWorld, Entity)},
     };

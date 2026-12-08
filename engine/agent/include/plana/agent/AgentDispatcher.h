@@ -1,6 +1,6 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,7 +32,7 @@ struct AgentToolSpecification {
     // Always a string literal, so a view.
     std::string_view Name;
     std::string Description;
-    nlohmann::json InputSchema;
+    core::Json InputSchema;
 };
 
 // Transport-agnostic JSON-RPC 2.0 command processor bound to a specific Runtime instance.
@@ -48,7 +48,7 @@ public:
 
     // Executes a parsed JSON-RPC 2.0 request object. Returns an empty json (is_null()) for
     // JSON-RPC notifications that omit "id".
-    [[nodiscard]] nlohmann::json ExecuteRequest(const nlohmann::json& Request);
+    [[nodiscard]] core::Json ExecuteRequest(const core::Json& Request);
 
     // Parses raw UTF-8 JSON text (single request or batch array) and returns serialized response.
     [[nodiscard]] std::string ExecuteRequestText(std::string_view RawJsonText);
@@ -56,8 +56,8 @@ public:
     // Dispatches a single method + params object directly, returning Ok/Result or ErrorMessage.
     [[nodiscard]] bool InvokeMethod(
         std::string_view Method,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         i32& OutErrorCode,
         std::string& OutErrorMessage
     );
@@ -71,137 +71,137 @@ public:
     [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
     [[nodiscard]] static std::vector<AgentToolSpecification> BuildDefaultToolCatalog();
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     // The catalog entry for an RPC method (its InputSchema checks the params), or null for an unknown method.
     [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view Name);
 
-    [[nodiscard]] bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleWorldQuery(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSubsystemInspect(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleEntityInspect(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleEntitySpawn(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleEntityDespawn(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     // AgentPrefabTools.cpp
     [[nodiscard]] bool HandlePrefabSpawn(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandlePrefabCreate(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandlePrefabThumbnail(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleEntityPatch(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
-    [[nodiscard]] bool HandleSimStep(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSimStep(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleRenderCapture(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleCaptureRead(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleCaptureRestore(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     // Reads the capture metadata JSON of the PNG named by Params["path"] (logical VFS path).
     [[nodiscard]] bool ReadCaptureMetadataParam(
-        const nlohmann::json& Params,
-        nlohmann::json& OutMetadata,
+        const core::Json& Params,
+        core::Json& OutMetadata,
         std::string& OutError
     );
     [[nodiscard]] bool HandlePerformanceSnapshot(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
-    [[nodiscard]] bool HandleSceneLoad(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSceneSave(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSceneLoad(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSceneSave(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSceneReload(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
-    [[nodiscard]] bool HandleSceneClear(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSceneClear(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleTuningGet(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleTuningPatch(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
-    [[nodiscard]] bool HandleLogRead(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleLogRead(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleWorldSendRequest(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleLogSetLevel(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     [[nodiscard]] bool HandleSimSetSpeed(
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
-    [[nodiscard]] bool HandleDebugDraw(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleDebugDraw(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleMaterial(
         std::string_view Action,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
     // timeline_play / pause / seek / inspect; Action is the part after "timeline_".
     [[nodiscard]] bool HandleTimeline(
         std::string_view Action,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
 
     // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
     [[nodiscard]] bool HandleReplay(
         std::string_view Action,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResult,
+        const core::Json& Params,
+        core::Json& OutResult,
         std::string& OutError
     );
 
     // sim_step "observe": validated before stepping, built after the frames ran.
-    [[nodiscard]] static bool ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError);
-    [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);
+    [[nodiscard]] static bool ValidateObserveSpecification(const core::Json& Specification, std::string& OutError);
+    [[nodiscard]] core::Json BuildObservation(const core::Json& Specification);
 
     runtime::Runtime& TargetRuntime;
     AgentUndoJournal* UndoJournal = nullptr;
