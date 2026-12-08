@@ -531,7 +531,7 @@ SurfaceType JoltSimulationState::ResolveSubShapeSurface(
     if (FromShape != SurfaceType::Default) {
         return FromShape;
     }
-    const auto Found = BodiesByEntity.find(Body.GetUserData());
+    const auto Found = BodiesByEntity.find(world::EntityId::Unpack64(Body.GetUserData()));
     if (Found != BodiesByEntity.end()) {
         return Found->second.Surface;
     }
@@ -542,29 +542,11 @@ JPH::BodyID JoltSimulationState::FindBodyId(world::EntityId Entity) const noexce
     if (!Entity.IsValid()) {
         return JPH::BodyID{};
     }
-    const auto Found = BodiesByEntity.find(Entity.Pack64());
+    const auto Found = BodiesByEntity.find(Entity);
     if (Found == BodiesByEntity.end()) {
         return JPH::BodyID{};
     }
     return Found->second.BodyId;
-}
-
-void JoltSimulationState::DestroyTrackedEntity(world::EntityId Entity) {
-    if (!Entity.IsValid()) {
-        return;
-    }
-    DestroyTrackedRagdoll(*this, Entity);
-    DestroyTrackedCharacter(*this, Entity);
-    const u64 Key = Entity.Pack64();
-    const auto Found = BodiesByEntity.find(Key);
-    if (Found != BodiesByEntity.end()) {
-        if (Found->second.Owner == BodyOwnerKind::StandaloneCollider && !Found->second.BodyId.IsInvalid()) {
-            JPH::BodyInterface& BodyInterface = JoltSystem.GetBodyInterface();
-            BodyInterface.RemoveBody(Found->second.BodyId);
-            BodyInterface.DestroyBody(Found->second.BodyId);
-        }
-        BodiesByEntity.erase(Found);
-    }
 }
 
 PhysicsWorld::PhysicsWorld()
@@ -572,9 +554,6 @@ PhysicsWorld::PhysicsWorld()
 
 PhysicsWorld::~PhysicsWorld() {
     try {
-        if (Impl) {
-            Impl->WorldDestroyedSub.Reset();
-        }
         Shutdown();
     } catch (...) {
         std::fputs("[ERROR][PhysicsWorld] Exception during destructor Shutdown\n", stderr);
@@ -701,37 +680,15 @@ void PhysicsWorld::DestroyAllBodies() {
     DestroyAllTrackedCharacters(Sim);
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.BodiesByEntity.size());
-    for (const auto& [Key, Record] : Sim.BodiesByEntity) {
-        if (Record.Owner == BodyOwnerKind::StandaloneCollider) {
-            SortedKeys.push_back(Key);
-        }
-    }
-    std::ranges::sort(SortedKeys);
-    for (const u64 Key : SortedKeys) {
-        const auto Found = Sim.BodiesByEntity.find(Key);
-        if (Found != Sim.BodiesByEntity.end() && !Found->second.BodyId.IsInvalid()) {
-            BodyInterface.RemoveBody(Found->second.BodyId);
-            BodyInterface.DestroyBody(Found->second.BodyId);
+    for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
+        if (Record.Owner == BodyOwnerKind::StandaloneCollider && !Record.BodyId.IsInvalid()) {
+            BodyInterface.RemoveBody(Record.BodyId);
+            BodyInterface.DestroyBody(Record.BodyId);
         }
     }
     Sim.BodiesByEntity.clear();
     Sim.ContactCollector.ClearPending();
     Sim.LastContacts.clear();
-}
-
-void PhysicsWorld::BindWorldLifecycle(world::World& TargetWorld) {
-    if (!Impl) {
-        return;
-    }
-    Impl->WorldDestroyedSub = TargetWorld.AddDespawnHook(
-        [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
-            if (Impl && Impl->Sim) {
-                Impl->Sim->DestroyTrackedEntity(DestroyedEntity);
-            }
-        }
-    );
 }
 
 void PhysicsWorld::SetGravity(const core::Vec3& Gravity) {
@@ -802,9 +759,9 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
             continue;
         }
         const core::Quat Rotation = SafeNormalizeQuat(Request.Rotation);
-        if (Sim.CharactersByEntity.contains(Entity.Pack64())) {
+        if (Sim.CharactersByEntity.contains(Entity)) {
             TeleportTrackedCharacter(Sim, Entity, Request.Position, Rotation);
-        } else if (const auto Body = Sim.BodiesByEntity.find(Entity.Pack64()); Body != Sim.BodiesByEntity.end()) {
+        } else if (const auto Body = Sim.BodiesByEntity.find(Entity); Body != Sim.BodiesByEntity.end()) {
             BodyInterface.SetPositionAndRotation(
                 Body->second.BodyId,
                 ToJoltRVec3(Request.Position),
@@ -825,7 +782,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
     }
     for (const auto& [Entity, Request] : Velocities) {
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
-        const auto Body = Sim.BodiesByEntity.find(Entity.Pack64());
+        const auto Body = Sim.BodiesByEntity.find(Entity);
         if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
             Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
             PLANA_LOG_WARN(
@@ -900,24 +857,22 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
     const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->Surfaces.GetRevision());
 
     // Remove standalone bodies whose ColliderComponent was disabled/removed or entity died.
-    std::vector<u64> StaleKeys;
-    for (const auto& [Key, Record] : Sim.BodiesByEntity) {
+    std::vector<world::EntityId> Stale;
+    for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
         if (Record.Owner != BodyOwnerKind::StandaloneCollider) {
             continue;
         }
-        const world::EntityId Entity = world::EntityId::Unpack64(Key);
         const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
         const auto* Column = TargetWorld.TryGet<ColliderComponent>(Entity);
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
         const bool RigidBodyActive = (RigidBody == nullptr) || RigidBody->Enabled;
         if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Column == nullptr || !Column->Enabled ||
             !RigidBodyActive) {
-            StaleKeys.push_back(Key);
+            Stale.push_back(Entity);
         }
     }
-    std::ranges::sort(StaleKeys);
-    for (const u64 Key : StaleKeys) {
-        const auto Found = Sim.BodiesByEntity.find(Key);
+    for (const world::EntityId Entity : Stale) {
+        const auto Found = Sim.BodiesByEntity.find(Entity);
         if (Found != Sim.BodiesByEntity.end()) {
             if (Found->second.Owner == BodyOwnerKind::StandaloneCollider && !Found->second.BodyId.IsInvalid()) {
                 BodyInterface.RemoveBody(Found->second.BodyId);
@@ -942,8 +897,9 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
             return;
         }
 
+        // Jolt finds the entity of a body through its user data (contacts, ray hits).
         const u64 EntityKey = Entity.Pack64();
-        auto ExistingIt = Sim.BodiesByEntity.find(EntityKey);
+        auto ExistingIt = Sim.BodiesByEntity.find(Entity);
         if (ExistingIt != Sim.BodiesByEntity.end() && ExistingIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
             return;
         }
@@ -1012,7 +968,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
             const JPH::BodyID CreatedId = BodyInterface.CreateAndAddBody(Settings, Activation);
             if (!CreatedId.IsInvalid()) {
                 Sim.BodiesByEntity.emplace(
-                    EntityKey,
+                    Entity,
                     TrackedBodyRecord{
                         .Entity = Entity,
                         .BodyId = CreatedId,
@@ -1081,7 +1037,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
             );
             if (!RebuiltId.IsInvalid()) {
                 Sim.BodiesByEntity.emplace(
-                    EntityKey,
+                    Entity,
                     TrackedBodyRecord{
                         .Entity = Entity,
                         .BodyId = RebuiltId,
@@ -1220,16 +1176,15 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
 
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
-    std::vector<u64> SortedKeys;
+    std::vector<world::EntityId> SortedKeys;
     SortedKeys.reserve(Sim.BodiesByEntity.size());
     for (const auto& [Key, Record] : Sim.BodiesByEntity) {
         if (Record.Owner == BodyOwnerKind::StandaloneCollider && Record.MotionKind != BodyMotionKind::Static) {
             SortedKeys.push_back(Key);
         }
     }
-    std::ranges::sort(SortedKeys);
 
-    for (const u64 Key : SortedKeys) {
+    for (const world::EntityId Key : SortedKeys) {
         auto Found = Sim.BodiesByEntity.find(Key);
         if (Found == Sim.BodiesByEntity.end()) {
             continue;
@@ -1512,7 +1467,7 @@ void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseN
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity.Pack64());
+    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
         RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second->RagdollInstance != nullptr) {
         JPH::Ragdoll& JoltRagdoll = *RagdollIt->second->RagdollInstance;
         const usize LimbCount = std::max<usize>(1u, JoltRagdoll.GetBodyCount());
@@ -1534,7 +1489,7 @@ void PhysicsWorld::AddImpulseAtPosition(
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity.Pack64());
+    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
         RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second->RagdollInstance != nullptr) {
         JPH::Ragdoll& JoltRagdoll = *RagdollIt->second->RagdollInstance;
         JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
@@ -1661,7 +1616,7 @@ void PhysicsWorld::TeleportCharacter(
     if (ZeroVelocity) {
         TeleportTrackedCharacter(Sim, Entity, Position, Rotation);
     } else {
-        const auto Found = Sim.CharactersByEntity.find(Entity.Pack64());
+        const auto Found = Sim.CharactersByEntity.find(Entity);
         if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
             const core::Quat SafeRotation = SafeNormalizeQuat(Rotation);
             Found->second->LastPosition = Position;
@@ -1696,7 +1651,7 @@ void PhysicsWorld::EmitDebugDraw(
     if (Settings.DrawColliders || Settings.DrawVelocities) {
         const std::vector<world::EntityId> Entities = TargetWorld.GetAliveEntitiesSorted();
         for (const world::EntityId Entity : Entities) {
-            if (const auto BodyIt = Sim.BodiesByEntity.find(Entity.Pack64());
+            if (const auto BodyIt = Sim.BodiesByEntity.find(Entity);
                 BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
                 continue;
             }
@@ -1864,8 +1819,6 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
     }
 
     const JoltSimulationState& Sim = *Impl->Sim;
-    const u64 Key = Entity.Pack64();
-
     const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Entity);
     nlohmann::json Out{
         {"subsystem", "plana::physics::PhysicsWorld"},
@@ -1873,7 +1826,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
         {"name", (EntityName != nullptr) ? EntityName->Name : std::string{}},
     };
 
-    if (const auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
+    if (const auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
         const TrackedBodyRecord& Record = BodyIt->second;
         const bool Active = !Record.BodyId.IsInvalid() && Sim.JoltSystem.GetBodyInterface().IsActive(Record.BodyId);
         Out["rigid_body"] = {
@@ -1887,7 +1840,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
         };
     }
 
-    if (const auto CharacterIt = Sim.CharactersByEntity.find(Key);
+    if (const auto CharacterIt = Sim.CharactersByEntity.find(Entity);
         CharacterIt != Sim.CharactersByEntity.end() && CharacterIt->second != nullptr) {
         const TrackedCharacterRecord& CharacterRecord = *CharacterIt->second;
         Out["character"] = {
@@ -1898,7 +1851,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
         };
     }
 
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Key);
+    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
         RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second != nullptr) {
         const TrackedRagdollRecord& RagdollRecord = *RagdollIt->second;
         nlohmann::json LimbsArray = nlohmann::json::array();

@@ -423,10 +423,17 @@ public:
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
-    // AudioEngine::Inspect() plus the world::AudioClock resource (agent "audio" target).
-    [[nodiscard]] nlohmann::json InspectAudio() const;
-    // Attached IGameModule name, scene requirement and its Inspect() game-rule state (agent "game" target).
-    [[nodiscard]] nlohmann::json InspectGameModule() const;
+    // Names InspectSubsystem accepts, in the order the agent `subsystem_inspect` tool lists them.
+    [[nodiscard]] static std::span<const std::string_view> GetSubsystemNames() noexcept;
+    // One subsystem's Inspect() JSON by name (see GetSubsystemNames): "audio" adds the world::AudioClock resource,
+    // "game" is the attached IGameModule name, scene requirement and its Inspect() game-rule state. False for an
+    // unknown name. Tools inspect subsystems through this instead of linking the subsystem modules.
+    [[nodiscard]] bool InspectSubsystem(std::string_view Name, nlohmann::json& OutResult) const;
+    // One entity's engine-owned state: {"physics": ..., "anim": ...} (agent `entity_inspect`).
+    [[nodiscard]] nlohmann::json InspectEntityEngineState(world::EntityId Entity) const;
+    // For editing tools that set an entity's Transform as scene data (agent entity_patch, undo): when physics moves
+    // Entity, the body follows the edit (physics::FollowEditedTransform).
+    void FollowEditedTransform(world::EntityId Entity);
 
 private:
     // Which Initialize() stages came up, so a failure tears down exactly those (see RollBackInitialize).

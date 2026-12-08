@@ -14,7 +14,6 @@
 #include "JsonRpcErrorCodes.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
-#include "plana/anim/AnimationEngine.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
@@ -23,11 +22,9 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/CameraRigEngine.h"
-#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileWatcher.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/rhi/Device.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
@@ -851,76 +848,11 @@ bool AgentDispatcher::HandleSubsystemInspect(
         OutResult["agent_dispatcher"] = Inspect();
         return true;
     }
-    if (Target == "world") {
-        OutResult = TargetRuntime.GetWorld().Inspect();
-        return true;
-    }
-    if (Target == "render") {
-        if (TargetRuntime.GetRenderer() == nullptr) {
-            OutResult = {{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
-        } else {
-            OutResult = TargetRuntime.GetRenderer()->Inspect();
-        }
-        return true;
-    }
-    if (Target == "rhi") {
-        if (TargetRuntime.GetRenderer() == nullptr) {
-            OutResult = {{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
-        } else {
-            OutResult = TargetRuntime.GetRenderer()->GetDevice().Inspect();
-        }
-        return true;
-    }
-    if (Target == "platform") {
-        OutResult = TargetRuntime.GetPlatform().Inspect();
-        return true;
-    }
-    if (Target == "jobs") {
-        OutResult = TargetRuntime.GetJobSystem().Inspect();
-        return true;
-    }
-    if (Target == "vfs") {
-        OutResult = TargetRuntime.GetVfs().Inspect();
-        return true;
-    }
-    if (Target == "watcher") {
-        OutResult = TargetRuntime.GetFileWatcher().Inspect();
-        return true;
-    }
-    if (Target == "tuning") {
-        OutResult = TargetRuntime.GetTuningDomainRegistry().InspectAll();
-        return true;
-    }
-    if (Target == "asset") {
-        OutResult = TargetRuntime.GetAssetManager().Inspect();
-        return true;
-    }
-    if (Target == "physics") {
-        OutResult = TargetRuntime.GetPhysicsWorld().Inspect();
-        return true;
-    }
-    if (Target == "anim") {
-        OutResult = TargetRuntime.GetAnimationEngine().Inspect();
-        return true;
-    }
-    if (Target == "audio") {
-        OutResult = TargetRuntime.InspectAudio();
-        return true;
-    }
-    if (Target == "input") {
-        OutResult = TargetRuntime.GetInputActionMap().Inspect();
-        return true;
-    }
-    if (Target == "game") {
-        OutResult = TargetRuntime.InspectGameModule();
-        return true;
-    }
-    if (Target == "camera_rig") {
-        OutResult = TargetRuntime.GetCameraRigEngine().Inspect();
-        return true;
-    }
     if (Target == "agent") {
         OutResult = Inspect();
+        return true;
+    }
+    if (TargetRuntime.InspectSubsystem(Target, OutResult)) {
         return true;
     }
 
@@ -943,9 +875,8 @@ bool AgentDispatcher::HandleEntityInspect(
         {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
         {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
         {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
-        {"physics", TargetRuntime.GetPhysicsWorld().InspectEntity(WorldRef, TargetEntity)},
-        {"anim", TargetRuntime.GetAnimationEngine().InspectEntity(WorldRef, TargetEntity)},
     };
+    OutResult.update(TargetRuntime.InspectEntityEngineState(TargetEntity));
     return true;
 }
 
@@ -1217,7 +1148,7 @@ bool AgentDispatcher::HandleEntityPatch(
 
     // A body or character physics moves follows the edited Transform instead of keeping its own.
     if (HasLookAt || (ComponentPatch != nullptr && ComponentPatch->contains("Transform"))) {
-        physics::FollowEditedTransform(WorldRef, Target);
+        TargetRuntime.FollowEditedTransform(Target);
     }
 
     WorldRef.SyncTransforms();
@@ -1505,7 +1436,7 @@ nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Specifica
         Out["subsystems"] = std::move(Subsystems);
     }
     if (Specification.value("game", false)) {
-        Out["game"] = TargetRuntime.InspectGameModule();
+        (void)TargetRuntime.InspectSubsystem("game", Out["game"]);
     }
     if (Specification.value("input", false)) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();
@@ -2382,6 +2313,10 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
 
     std::vector<AgentToolSpecification> Tools;
+    nlohmann::json SubsystemTargets = nlohmann::json::array({"all", "agent"});
+    for (const std::string_view Name : runtime::Runtime::GetSubsystemNames()) {
+        SubsystemTargets.push_back(Name);
+    }
     nlohmann::json LogCategoryNames = nlohmann::json::array();
     for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
         LogCategoryNames.push_back(std::string(core::Logger::CategoryToString(Category)));
@@ -2421,26 +2356,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 {"type", "object"},
                 {"properties",
                  {
-                     {"subsystem",
-                      {{"type", "string"},
-                       {"enum",
-                        {"all",
-                         "world",
-                         "render",
-                         "rhi",
-                         "platform",
-                         "jobs",
-                         "vfs",
-                         "watcher",
-                         "tuning",
-                         "asset",
-                         "physics",
-                         "anim",
-                         "input",
-                         "camera_rig",
-                         "game",
-                         "agent",
-                         "audio"}}}},
+                     {"subsystem", {{"type", "string"}, {"enum", SubsystemTargets}}},
                  }},
             },
         }

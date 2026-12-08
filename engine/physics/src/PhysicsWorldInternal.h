@@ -2,11 +2,11 @@
 
 #include <array>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "JoltHeaders.h"
@@ -352,9 +352,13 @@ struct JoltSimulationState {
     JoltJobSystemAdapter JobAdapter;
     JPH::PhysicsSystem JoltSystem;
 
-    std::unordered_map<u64, TrackedBodyRecord> BodiesByEntity;
-    std::unordered_map<u64, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
-    std::unordered_map<u64, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
+    // The Jolt objects made for entities (bodies, characters, ragdolls): backend handles that cannot live in a
+    // component, so they stay here, keyed by the entity they were made for. The world is the source: each sync builds
+    // them from the entity's components and destroys the ones whose entity or component is gone (no despawn hook), so
+    // dropping these tables only rebuilds the objects. Jolt's body user data is the EntityId (Pack64) the other way.
+    std::map<world::EntityId, TrackedBodyRecord> BodiesByEntity;
+    std::map<world::EntityId, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
+    std::map<world::EntityId, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
     std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
@@ -363,7 +367,6 @@ struct JoltSimulationState {
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
     [[nodiscard]] JPH::BodyID FindBodyId(world::EntityId Entity) const noexcept;
-    void DestroyTrackedEntity(world::EntityId Entity);
 };
 
 struct PhysicsWorld::ImplState {
@@ -371,7 +374,6 @@ struct PhysicsWorld::ImplState {
     SurfaceMaterialTable Surfaces;
     CharacterTuningStore CharacterTuning;
     RagdollTuningStore RagdollTuning;
-    world::WorldLifecycleSubscription WorldDestroyedSub;
     std::unique_ptr<JoltSimulationState> Sim;
 };
 

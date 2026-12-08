@@ -141,7 +141,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
-| `plana::agent` | `engine/agent` | `core`, `platform`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host, offline movie output |
@@ -328,13 +328,13 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
 .\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
+.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --rpc '{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}}' --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
 .\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
 .\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
 .\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/default_sandbox.scene.json
 ```
 `plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
-Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they fail and save the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines, so a golden can also be taken from a Lavapipe run (the sample game goldens, `tests/games/TestSampleGoldens.cpp`). All flags: `plana.exe --help`.
+Goldens are Lavapipe frames drawn with anti-aliasing off (`tests/support/TestGpu.h` `TurnOffAntiAliasingForGolden`, `CheckGoldenImage`), except the two FXAA / TAA goldens that guard anti-aliasing itself; Lavapipe is held to tight thresholds, a hardware GPU to relaxed ones. Regenerate a golden only when the visual change is intended, and say why in the commit: delete the PNG, and the test fails and saves the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines; commit that frame (or run the test with `PLANA_CAPTURE_GOLDENS=1` on a Lavapipe device). All flags: `plana.exe --help`.
 
 선택 사항: `git config core.hooksPath scripts/githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 

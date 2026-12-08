@@ -187,7 +187,6 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     plana::physics::PhysicsWorld::RegisterComponents(SimWorld);
     plana::physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
 
     const auto AddStatic = [&SimWorld](
                                const char* Name,

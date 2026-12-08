@@ -24,7 +24,7 @@ set(_plana_module_dependencies
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world physics anim ai"
     "plana::runtime|core platform asset rhi render world physics anim audio gameplay ui ai net"
-    "plana::agent|core platform rhi render world physics anim gameplay runtime"
+    "plana::agent|core platform render world gameplay runtime"
     "plana::cooker_lib|core platform asset"
     "plana::devtools|core platform asset rhi render world physics anim gameplay runtime agent"
     "plana::cli_lib|core platform rhi render audio gameplay runtime agent devtools"

@@ -21,7 +21,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("full", "face", "feet", "kit")
-# engine TuningVisualizationMode names (engine/world/include/plana/world/EngineTuningStore.h).
+# render::VisualizationMode names (engine/render/include/plana/render/RenderSettings.h).
 VIEWS = (
     "Lit",
     "WorldNormal",

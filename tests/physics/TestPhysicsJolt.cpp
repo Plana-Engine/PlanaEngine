@@ -29,7 +29,6 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     plana::physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
     REQUIRE(plana::physics::PhysicsWorld::IsDoublePrecision());
-    Physics.BindWorldLifecycle(SimWorld);
 
     // Anchor test arena at 50 km open-world coordinates where float32 loses sub-centimeter
     // precision.
@@ -208,7 +207,6 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
@@ -298,7 +296,6 @@ TEST_CASE(
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
         REQUIRE(Physics.Initialize(Jobs));
-        Physics.BindWorldLifecycle(SimWorld);
         physics::CharacterTuningParams Tuning{};
         Tuning.GroundAccelerationMps2 = 4.0f;
         Tuning.GroundDecelerationMps2 = 4.0f;
@@ -364,7 +361,6 @@ TEST_CASE(
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
@@ -433,7 +429,6 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
         REQUIRE(Physics.Initialize(Jobs));
-        Physics.BindWorldLifecycle(SimWorld);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
@@ -506,7 +501,6 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
         REQUIRE(Physics.Initialize(Jobs));
-        Physics.BindWorldLifecycle(SimWorld);
         physics::CharacterTuningParams Tuning{};
         Tuning.TurnSpeedDegPerSec = 540.0f;
         Tuning.TurnFollowsAnimationBlend = Blend;
@@ -581,7 +575,6 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
     Physics.SetGravity(core::Vec3{0.0f, 0.0f, 0.0f});
 
     const auto SpawnBody = [&](const char* Name, physics::BodyMotionKind Motion, f64 X) {
@@ -711,7 +704,6 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.BindWorldLifecycle(SimWorld);
     Physics.SetGravity(core::Vec3{0.0f, -9.81f, 0.0f});
 
     const auto SpawnBall = [&](const char* Name, f64 X) {
