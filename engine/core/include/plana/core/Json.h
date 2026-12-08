@@ -10,6 +10,9 @@
 //
 //   if (const Json* Scale = Entry.Find("scale")) { if (const std::optional<f32> Value = Scale->AsF32()) { ... } }
 //   for (const auto& [Key, Value] : Entry.Members()) { ... }      // sorted by key (byte order)
+//
+// References and pointers to members and elements stay valid while other members are added or removed (objects
+// are a std::map, like nlohmann's); adding or removing array elements moves the elements after it.
 //   for (const Json& Element : Entry.Elements()) { ... }
 //
 // Files in the engine's own formats are read with core::JsonObjectReader, which reports unknown keys and wrong types
@@ -18,7 +21,9 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
+#include <functional>
 #include <initializer_list>
+#include <map>
 // Transitional: the full nlohmann header stays visible through this one until every module uses core::Json.
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -33,10 +38,11 @@
 
 namespace plana::core {
 
-struct JsonMember;
-
 class Json final {
 public:
+    // An object's members, sorted by key (byte order).
+    using MemberMap = std::map<std::string, Json, std::less<>>;
+
     enum class Kind : u8 {
         Null,
         Bool,
@@ -50,7 +56,7 @@ public:
         Object,
     };
 
-    // Constructors and special members are defined below JsonMember: the storage needs it complete.
+    // Constructors and special members are defined below the class: the storage needs Json complete.
     Json() noexcept;
     Json(const Json& Other);
     Json(Json&& Other) noexcept;
@@ -138,8 +144,7 @@ public:
     [[nodiscard]] std::span<const Json> Elements() const noexcept;
     [[nodiscard]] std::span<Json> Elements() noexcept;
     // The members of an object, sorted by key; empty for any other value.
-    [[nodiscard]] std::span<const JsonMember> Members() const noexcept;
-    [[nodiscard]] std::span<JsonMember> Members() noexcept;
+    [[nodiscard]] const MemberMap& Members() const noexcept;
     // Elements of an array or members of an object; 0 for any other value.
     [[nodiscard]] usize Size() const noexcept;
     // True for null, an empty array or an empty object, and also for an empty string.
@@ -182,8 +187,7 @@ public:
 
 private:
     using ArrayStorage = std::vector<Json>;
-    // Sorted by key.
-    using ObjectStorage = std::vector<JsonMember>;
+    using ObjectStorage = MemberMap;
 
     friend void to_json(nlohmann::json& Out, const Json& Value);  // NOLINT(readability-identifier-naming)
 
@@ -195,10 +199,8 @@ private:
     std::variant<std::monostate, bool, i64, u64, f64, std::string, ArrayStorage, ObjectStorage> Storage;
 };
 
-struct JsonMember {
-    std::string Key;
-    Json Value;
-};
+// One member of an object: [Key, Value] in a structured binding.
+using JsonMember = Json::MemberMap::value_type;
 
 inline Json::Json() noexcept = default;
 inline Json::Json(const Json& Other) = default;

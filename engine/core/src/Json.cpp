@@ -29,15 +29,6 @@ template <typename IntegerType>
     return std::nullopt;
 }
 
-// Lower bound of Key in members sorted by key.
-[[nodiscard]] auto FindMemberSlot(std::span<JsonMember> Members, std::string_view Key) {
-    return std::ranges::lower_bound(Members, Key, std::less<>{}, &JsonMember::Key);
-}
-
-[[nodiscard]] auto FindMemberSlot(std::span<const JsonMember> Members, std::string_view Key) {
-    return std::ranges::lower_bound(Members, Key, std::less<>{}, &JsonMember::Key);
-}
-
 // Builds a Json from nlohmann's SAX events, so parsing needs no exceptions and keeps the error message.
 class JsonBuilder final {
 public:
@@ -247,15 +238,21 @@ const std::string* Json::AsString() const noexcept {
 }
 
 const Json* Json::Find(std::string_view Key) const noexcept {
-    const std::span<const JsonMember> Sorted = Members();
-    const auto Slot = FindMemberSlot(Sorted, Key);
-    return Slot != Sorted.end() && Slot->Key == Key ? &Slot->Value : nullptr;
+    const auto* Object = std::get_if<ObjectStorage>(&Storage);
+    if (Object == nullptr) {
+        return nullptr;
+    }
+    const auto Found = Object->find(Key);
+    return Found != Object->end() ? &Found->second : nullptr;
 }
 
 Json* Json::Find(std::string_view Key) noexcept {
-    const std::span<JsonMember> Sorted = Members();
-    const auto Slot = FindMemberSlot(Sorted, Key);
-    return Slot != Sorted.end() && Slot->Key == Key ? &Slot->Value : nullptr;
+    auto* Object = std::get_if<ObjectStorage>(&Storage);
+    if (Object == nullptr) {
+        return nullptr;
+    }
+    const auto Found = Object->find(Key);
+    return Found != Object->end() ? &Found->second : nullptr;
 }
 
 const Json* Json::Element(usize Index) const noexcept {
@@ -291,18 +288,10 @@ std::span<Json> Json::Elements() noexcept {
     return {};
 }
 
-std::span<const JsonMember> Json::Members() const noexcept {
-    if (const ObjectStorage* Object = std::get_if<ObjectStorage>(&Storage)) {
-        return *Object;
-    }
-    return {};
-}
-
-std::span<JsonMember> Json::Members() noexcept {
-    if (auto* Object = std::get_if<ObjectStorage>(&Storage)) {
-        return *Object;
-    }
-    return {};
+const Json::MemberMap& Json::Members() const noexcept {
+    static const MemberMap NoMembers;
+    const auto* Object = std::get_if<ObjectStorage>(&Storage);
+    return Object != nullptr ? *Object : NoMembers;
 }
 
 usize Json::Size() const noexcept {
@@ -363,12 +352,11 @@ Json::ArrayStorage& Json::EnsureArray() {
 
 Json& Json::operator[](std::string_view Key) {
     ObjectStorage& Object = EnsureObject();
-    const auto Slot = std::ranges::lower_bound(Object, Key, std::less<>{}, &JsonMember::Key);
-    if (Slot != Object.end() && Slot->Key == Key) {
-        return Slot->Value;
+    const auto Found = Object.find(Key);
+    if (Found != Object.end()) {
+        return Found->second;
     }
-    const auto Inserted = Object.insert(Slot, JsonMember{.Key = std::string(Key), .Value = Json{}});
-    return Inserted->Value;
+    return Object.emplace(std::string(Key), Json{}).first->second;
 }
 
 void Json::PushBack(Json Element) {
@@ -380,11 +368,11 @@ bool Json::Erase(std::string_view Key) {
     if (Object == nullptr) {
         return false;
     }
-    const auto Slot = std::ranges::lower_bound(*Object, Key, std::less<>{}, &JsonMember::Key);
-    if (Slot == Object->end() || Slot->Key != Key) {
+    const auto Found = Object->find(Key);
+    if (Found == Object->end()) {
         return false;
     }
-    Object->erase(Slot);
+    Object->erase(Found);
     return true;
 }
 
@@ -426,9 +414,7 @@ bool Json::operator==(const Json& Other) const {
         case Kind::Array:
             return std::ranges::equal(Elements(), Other.Elements());
         case Kind::Object:
-            return std::ranges::equal(Members(), Other.Members(), [](const JsonMember& Lhs, const JsonMember& Rhs) {
-                return Lhs.Key == Rhs.Key && Lhs.Value == Rhs.Value;
-            });
+            return std::ranges::equal(Members(), Other.Members());
     }
     return false;
 }
@@ -463,11 +449,9 @@ Json::Json(const nlohmann::json& Other) {
             break;
         }
         case nlohmann::json::value_t::object: {
-            // nlohmann's object is a std::map, already sorted by key.
             ObjectStorage Object;
-            Object.reserve(Other.size());
             for (const auto& [Key, Member] : Other.items()) {
-                Object.push_back(JsonMember{.Key = Key, .Value = Json(Member)});
+                Object.emplace(Key, Json(Member));
             }
             Storage = std::move(Object);
             break;
