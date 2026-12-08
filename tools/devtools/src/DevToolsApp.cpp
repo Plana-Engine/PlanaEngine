@@ -1501,6 +1501,14 @@ struct DevToolsSession::ImplState {
             Io.DeltaTime = static_cast<f32>(std::max(1.0 / 240.0, FrameContext.FrameDeltaSec));
         }
 
+        // A locked mouse belongs to the game: SDL keeps moving a hidden virtual cursor, which ImGui would otherwise
+        // follow and let hover and click the panels behind the viewport.
+        constexpr ImGuiConfigFlags GameMouseFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
+        if (RuntimePtr->GetPlatform().IsMouseLocked()) {
+            Io.ConfigFlags |= GameMouseFlags;
+        } else {
+            Io.ConfigFlags &= ~GameMouseFlags;
+        }
         ImGui::NewFrame();
 
         for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
@@ -1912,6 +1920,14 @@ void DevToolsSession::FocusViewport() noexcept {
 
 bool DevToolsSession::IsViewportFocused() const noexcept {
     return Impl && Impl->ViewportFocused;
+}
+
+bool DevToolsSession::IsUiMouseEnabled() const noexcept {
+    if (!Impl || !Impl->Initialized) {
+        return false;
+    }
+    ImGui::SetCurrentContext(Impl->ContextPtr());
+    return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouse) == 0;
 }
 
 void DevToolsSession::InjectReleaseViewportFocusKey() noexcept {
