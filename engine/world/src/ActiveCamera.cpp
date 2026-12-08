@@ -8,7 +8,7 @@ namespace plana::world {
 ActiveCameraChoice SelectActiveCamera(const World& TargetWorld) {
     ActiveCameraChoice Choice{};
     i32 BestOrder = 0;
-    TargetWorld.EachDeterministic<TransformComponent, CameraComponent>(
+    TargetWorld.Each<TransformComponent, CameraComponent>(
         [&](EntityId Entity, const TransformComponent& /*Transform*/, const CameraComponent& Camera) {
             if (!Camera.IsActive) {
                 return;

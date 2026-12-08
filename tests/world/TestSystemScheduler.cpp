@@ -228,11 +228,10 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     Move.Writes = plana::world::Access<plana::world::TransformComponent>();
     Move.Run = [](SystemContext& Context) {
         const auto* ClockState = Context.TargetWorld->TryGetResource<StepClock>();
-        Context.TargetWorld->EachDeterministic<plana::world::TransformComponent>(
-            [&](plana::world::EntityId /*Entity*/, plana::world::TransformComponent& Transform) {
-                Transform.Position.X = static_cast<plana::f64>(ClockState->Ticks);
-            }
-        );
+        Context.TargetWorld->Each<plana::world::TransformComponent>([&](plana::world::EntityId /*Entity*/,
+                                                                        plana::world::TransformComponent& Transform) {
+            Transform.Position.X = static_cast<plana::f64>(ClockState->Ticks);
+        });
     };
     // Registered in reverse dependency order on purpose.
     const bool MoveAdded = Scheduler.AddSystem(std::move(Move), Error);
@@ -354,7 +353,7 @@ TEST_CASE(
     Sloppy.Stage = SystemStage::PrePhysics;
     Sloppy.Writes = plana::world::Access<plana::world::TransformComponent>();
     Sloppy.Run = [](SystemContext& Context) {
-        Context.TargetWorld->EachDeterministic<TransformComponent, PointLightComponent>(
+        Context.TargetWorld->Each<TransformComponent, PointLightComponent>(
             [](plana::world::EntityId, TransformComponent& Transform, PointLightComponent&) {
                 Transform.Position.X += 1.0;
             }

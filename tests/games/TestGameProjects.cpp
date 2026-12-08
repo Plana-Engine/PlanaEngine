@@ -529,11 +529,11 @@ TEST_CASE(
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Config));
         // On regardless of build type (Runtime turns it on by default only in builds with asserts).
-        Engine.GetSystems().SetAccessCheckEnabled(true);
+        Engine.GetSystemScheduler().SetAccessCheckEnabled(true);
         REQUIRE(Engine.StepFrames(30) == 30);
 
         std::string Report;
-        for (const auto& Violation : Engine.GetSystems().GetAccessViolations()) {
+        for (const auto& Violation : Engine.GetSystemScheduler().GetAccessViolations()) {
             Report += Violation.System + ":";
             for (const std::string& Component : Violation.Components) {
                 Report += " " + Component;

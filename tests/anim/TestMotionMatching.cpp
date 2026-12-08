@@ -11,8 +11,8 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationSystem.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -608,18 +608,20 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     {
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
+        REQUIRE(
+            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+        );
     }
     if (ProfilePatch != nullptr) {
         std::string Error;
-        REQUIRE(Animation.GetGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, Profile));
+        REQUIRE(Animation.GetAnimationGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, Profile));
     }
 
     world::World World;
-    anim::AnimationSystem::RegisterComponents(World);
+    anim::AnimationEngine::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);

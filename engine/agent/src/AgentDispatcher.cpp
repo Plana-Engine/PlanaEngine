@@ -14,7 +14,7 @@
 #include "JsonRpcErrorCodes.h"
 #include "JsonSchemaCheck.h"
 #include "plana/agent/AgentUndoJournal.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
@@ -22,7 +22,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileWatcher.h"
 #include "plana/platform/InputActionMap.h"
@@ -358,8 +358,7 @@ bool ResolveTargetEntity(
         }
         // Names are not unique: refuse to guess between several entities with the same name.
         std::vector<std::string> SameName;
-        TargetWorld.EachDeterministic<world::NameComponent>([&](world::EntityId Entity,
-                                                                const world::NameComponent& Name) {
+        TargetWorld.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent& Name) {
             if (Name.Name == TargetName) {
                 SameName.push_back(TargetWorld.GetUuid(Entity).ToString());
             }
@@ -897,11 +896,11 @@ bool AgentDispatcher::HandleSubsystemInspect(
         return true;
     }
     if (Target == "physics") {
-        OutResult = TargetRuntime.GetPhysics().Inspect();
+        OutResult = TargetRuntime.GetPhysicsWorld().Inspect();
         return true;
     }
     if (Target == "anim") {
-        OutResult = TargetRuntime.GetAnimation().Inspect();
+        OutResult = TargetRuntime.GetAnimationEngine().Inspect();
         return true;
     }
     if (Target == "audio") {
@@ -909,7 +908,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         return true;
     }
     if (Target == "input") {
-        OutResult = TargetRuntime.GetInputActions().Inspect();
+        OutResult = TargetRuntime.GetInputActionMap().Inspect();
         return true;
     }
     if (Target == "game") {
@@ -917,7 +916,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
         return true;
     }
     if (Target == "camera_rig") {
-        OutResult = TargetRuntime.GetCameraRig().Inspect();
+        OutResult = TargetRuntime.GetCameraRigEngine().Inspect();
         return true;
     }
     if (Target == "agent") {
@@ -944,8 +943,8 @@ bool AgentDispatcher::HandleEntityInspect(
         {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
         {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
         {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
-        {"physics", TargetRuntime.GetPhysics().InspectEntity(WorldRef, TargetEntity)},
-        {"anim", TargetRuntime.GetAnimation().InspectEntity(WorldRef, TargetEntity)},
+        {"physics", TargetRuntime.GetPhysicsWorld().InspectEntity(WorldRef, TargetEntity)},
+        {"anim", TargetRuntime.GetAnimationEngine().InspectEntity(WorldRef, TargetEntity)},
     };
     return true;
 }
@@ -1254,7 +1253,7 @@ bool AgentDispatcher::HandleSimStep(const nlohmann::json& Params, nlohmann::json
         Observe = &Params["observe"];
     }
 
-    const platform::InputActionMap& Actions = TargetRuntime.GetInputActions();
+    const platform::InputActionMap& Actions = TargetRuntime.GetInputActionMap();
     nlohmann::json ActionContexts = nlohmann::json::object();
     nlohmann::json AxisContexts = nlohmann::json::object();
 
@@ -1509,7 +1508,7 @@ nlohmann::json AgentDispatcher::BuildObservation(const nlohmann::json& Specifica
         Out["game"] = TargetRuntime.InspectGameModule();
     }
     if (Specification.value("input", false)) {
-        Out["input"] = TargetRuntime.GetInputActions().InspectLastResolved();
+        Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();
     }
     if (Specification.contains("capture") &&
         !(Specification["capture"].is_boolean() && !Specification["capture"].get<bool>())) {
@@ -1920,7 +1919,7 @@ bool AgentDispatcher::HandleTimeline(
             return false;
         }
     } else {
-        WorldRef.EachDeterministic<world::TimelineComponent>([&](world::EntityId Candidate, world::TimelineComponent&) {
+        WorldRef.Each<world::TimelineComponent>([&](world::EntityId Candidate, world::TimelineComponent&) {
             if (!Entity.IsValid()) {
                 Entity = Candidate;
             }
@@ -2010,7 +2009,7 @@ bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::js
     if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
         return false;
     }
-    return TargetRuntime.GetTuningRegistry().InspectDomain(Domain, OutResult, OutError);
+    return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, OutResult, OutError);
 }
 
 bool AgentDispatcher::HandleTuningPatch(
@@ -2024,7 +2023,8 @@ bool AgentDispatcher::HandleTuningPatch(
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    return TargetRuntime.GetTuningRegistry().PatchDomain(Domain, Params["patch"], ProfileName, OutResult, OutError);
+    return TargetRuntime.GetTuningDomainRegistry()
+        .PatchDomain(Domain, Params["patch"], ProfileName, OutResult, OutError);
 }
 
 bool AgentDispatcher::HandleMaterial(

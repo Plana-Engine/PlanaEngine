@@ -64,7 +64,7 @@ void Runtime::StepTimelines() {
         if (Self->Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
             return nullptr;
         }
-        return Self->Assets.GetAnimation(Lease);
+        return Self->Assets.GetAnimationEngine(Lease);
     };
 
     std::unordered_map<u64, f32> Seeks;
@@ -75,8 +75,8 @@ void Runtime::StepTimelines() {
     }
 
     World.MatchRuntimeComponents<world::TimelineRuntimeComponent, world::TimelineComponent>(RuntimeWrite);
-    std::as_const(World).EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity,
-                                                                         const world::TimelineComponent& Timeline) {
+    std::as_const(World).Each<world::TimelineComponent>([&](world::EntityId Entity,
+                                                            const world::TimelineComponent& Timeline) {
         auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(RuntimeWrite, Entity);
         if (TimelineRunPtr == nullptr) {
             return;

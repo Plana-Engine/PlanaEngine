@@ -11,7 +11,7 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
@@ -68,21 +68,20 @@ struct SimFingerprint {
 [[nodiscard]] SimFingerprint Capture(plana::runtime::Runtime& Engine) {
     plana::world::World& TargetWorld = Engine.GetWorld();
     SimFingerprint Out;
-    TargetWorld.EachDeterministic<plana::world::TransformComponent>(
-        [&](plana::world::EntityId Entity, const plana::world::TransformComponent& Transform) {
-            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".Transform.";
-            Out.Add(Prefix + "Position.X", Transform.Position.X);
-            Out.Add(Prefix + "Position.Y", Transform.Position.Y);
-            Out.Add(Prefix + "Position.Z", Transform.Position.Z);
-            Out.Add(Prefix + "Rotation.W", Transform.Rotation.w);
-            Out.Add(Prefix + "Rotation.X", Transform.Rotation.x);
-            Out.Add(Prefix + "Rotation.Y", Transform.Rotation.y);
-            Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
-        }
-    );
-    TargetWorld.EachDeterministic<plana::anim::AnimatorRuntimeComponent>(
+    TargetWorld.Each<plana::world::TransformComponent>([&](plana::world::EntityId Entity,
+                                                           const plana::world::TransformComponent& Transform) {
+        const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".Transform.";
+        Out.Add(Prefix + "Position.X", Transform.Position.X);
+        Out.Add(Prefix + "Position.Y", Transform.Position.Y);
+        Out.Add(Prefix + "Position.Z", Transform.Position.Z);
+        Out.Add(Prefix + "Rotation.W", Transform.Rotation.w);
+        Out.Add(Prefix + "Rotation.X", Transform.Rotation.x);
+        Out.Add(Prefix + "Rotation.Y", Transform.Rotation.y);
+        Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
+    });
+    TargetWorld.Each<plana::anim::AnimatorRuntimeComponent>(
         [&](plana::world::EntityId Entity, const plana::anim::AnimatorRuntimeComponent& AnimationState) {
-            const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
+            const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Entity);
             const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimatorRuntime.";
             for (plana::usize Joint = 0; Joint < AnimationState.LocalPoses.size(); ++Joint) {
                 const plana::core::Quat& Rotation = AnimationState.LocalPoses[Joint].Rotation;
@@ -214,7 +213,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         Engine.Shutdown();
     }
 
-    // AnimationSystem::ResetCaches() promises that everything the next evaluation reads back lives in
+    // AnimationEngine::ResetCaches() promises that everything the next evaluation reads back lives in
     // components. If a cache ever carried state, a run whose caches are dropped (hot reload, Fast Restart)
     // would drift from an uninterrupted one; this keeps the promise checked instead of written down only.
     SECTION("dropping animation caches mid-run changes nothing") {
@@ -222,7 +221,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
-            Engine.GetAnimation().ResetCaches();
+            Engine.GetAnimationEngine().ResetCaches();
             REQUIRE(Engine.StepFrame());
         }
         CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");

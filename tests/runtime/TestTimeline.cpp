@@ -12,7 +12,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -289,7 +289,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     REQUIRE(GetTimelineRun(Engine, S).AudioReady);
     const auto MusicState = [&Engine]() {
-        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.size() == 1u);
         return Streams[0];
     };
@@ -340,7 +340,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         CHECK(GetTimelineRun(Engine, S).AudioReady);
-        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.size() == 1u);
         CHECK(Streams[0]["source"] == "paudio");
         CHECK(Streams[0]["playing"] == true);
@@ -387,7 +387,7 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
     GetTimeline(Engine, S).AudioOffsetSec = -0.5f;
     GetTimeline(Engine, S).Playing = true;
     const auto Cursor = [&Engine]() {
-        const nlohmann::json Streams = Engine.GetAudio().Inspect()["streams"];
+        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.size() == 1u);
         return Streams[0]["cursor_frames"].get<u64>();
     };
@@ -501,7 +501,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
 
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const auto HipsX = [&Engine, Dancer]() {
-        const auto Matrices = Engine.GetAnimation().FindModelSpaceMatrices(Dancer);
+        const auto Matrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Dancer);
         REQUIRE(Matrices.size() == 2u);
         return Matrices[1][3].x;
     };
@@ -511,7 +511,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
 
     // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
-    Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    Engine.GetAnimationEngine().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
     // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
@@ -519,7 +519,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
-    Engine.GetAnimation().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    Engine.GetAnimationEngine().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
 
     Engine.Shutdown();

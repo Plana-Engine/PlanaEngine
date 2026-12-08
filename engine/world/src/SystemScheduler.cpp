@@ -409,16 +409,16 @@ void SystemScheduler::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAcce
         }
     }
     // Adding or removing a component is a write: Reads alone does not cover it.
-    const bool FrameStage = !IsFixedTickStage(Entry.Description.Stage);
+    const bool IsPerFrameStage = !IsFixedTickStage(Entry.Description.Stage);
     for (const std::string& Name : Recorder.GetWrittenNames()) {
-        if (FrameStage) {
+        if (IsPerFrameStage) {
             Report(std::format("{} (write)", Name), "was added or removed in a per-frame stage");
         } else if (!Entry.Description.Writes.Contains(Name)) {
             Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
         }
     }
     // Entities are simulation state: only fixed-tick stages create or destroy them.
-    if (FrameStage && Recorder.HasStructuralChange()) {
+    if (IsPerFrameStage && Recorder.HasStructuralChange()) {
         Report("entities (create/destroy)", "were created or destroyed in a per-frame stage");
     }
 }

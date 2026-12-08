@@ -880,7 +880,7 @@ void SyncRagdollsFromWorld(
     }
 
     const u64 StoreRevision = State.RagdollTuning.GetRevision();
-    TargetWorld.EachDeterministic<RagdollComponent, RagdollRuntimeComponent>(
+    TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>(
         PhysicsWrite,
         [&](world::EntityId Entity, const RagdollComponent& Ragdoll, RagdollRuntimeComponent& RagdollRun) {
             if (!Ragdoll.Enabled) {

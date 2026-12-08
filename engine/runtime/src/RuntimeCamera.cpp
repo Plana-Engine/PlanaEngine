@@ -89,8 +89,8 @@ void Runtime::UpdateCameraFocus(f32 DeltaSec) {
     world::World& World = Self->ActiveWorld;
     const world::World& ReadWorld = World;
     std::vector<world::EntityId> Lenses;
-    ReadWorld.EachDeterministic<world::DepthOfFieldComponent>([&](world::EntityId Entity,
-                                                                  const world::DepthOfFieldComponent& /*Lens*/) {
+    ReadWorld.Each<world::DepthOfFieldComponent>([&](world::EntityId Entity,
+                                                     const world::DepthOfFieldComponent& /*Lens*/) {
         Lenses.push_back(Entity);
     });
     for (const world::EntityId Entity : Lenses) {

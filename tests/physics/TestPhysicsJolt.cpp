@@ -126,10 +126,12 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 
     // Live patch SurfaceMaterialTable and Inspect JSON telemetry.
     std::string SurfError;
-    REQUIRE(
-        Physics.GetSurfaces().PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfError)
+    REQUIRE(Physics.GetSurfaceMaterialTable()
+                .PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfError));
+    CHECK(
+        Physics.GetSurfaceMaterialTable().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier ==
+        Catch::Approx(1.25f)
     );
-    CHECK(Physics.GetSurfaces().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier == Catch::Approx(1.25f));
 
     const nlohmann::json Inspected = Physics.Inspect();
     CHECK(Inspected["initialized"] == true);

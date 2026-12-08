@@ -59,12 +59,12 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
-    REQUIRE(Engine.GetAudio().IsInitialized());
+    REQUIRE(Engine.GetAudioEngine().IsInitialized());
     CHECK(ClockFrames(Engine) == 0u);
 
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     CHECK(ClockFrames(Engine) == 8000u);
-    CHECK(Engine.GetAudio().GetClockFrames() == 8000u);
+    CHECK(Engine.GetAudioEngine().GetClockFrames() == 8000u);
 
     // Paused ticks mix nothing; a single step mixes exactly one tick.
     Engine.SetSimulationPaused(true);
@@ -88,11 +88,11 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     // A playing stream advances with the clock.
     std::string Error;
     const audio::AudioStreamHandle Music =
-        Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone", Error);
+        Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone", Error);
     REQUIRE(Music.IsValid());
-    REQUIRE(Engine.GetAudio().Play(Music));
+    REQUIRE(Engine.GetAudioEngine().Play(Music));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
-    CHECK(Engine.GetAudio().GetStreamCursorFrames(Music) == 4800u);
+    CHECK(Engine.GetAudioEngine().GetStreamCursorFrames(Music) == 4800u);
 
     const nlohmann::json Json = Engine.Inspect();
     const nlohmann::json& Audio = Json["audio"];
@@ -109,7 +109,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(InputStage[0]["run_count"].get<u64>() > 0u);
 
     Engine.Shutdown();
-    CHECK_FALSE(Engine.GetAudio().IsInitialized());
+    CHECK_FALSE(Engine.GetAudioEngine().IsInitialized());
     CHECK(Engine.GetWorld().TryGetResource<world::AudioClock>() == nullptr);
 }
 
@@ -121,15 +121,15 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
         REQUIRE(Engine.Initialize(MakeConfig()));
         std::string Error;
         const audio::AudioStreamHandle Music =
-            Engine.GetAudio().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone", Error);
+            Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone", Error);
         REQUIRE(Music.IsValid());
         REQUIRE(Engine.StepFrames(7) == 7ULL);
-        REQUIRE(Engine.GetAudio().Play(Music));
+        REQUIRE(Engine.GetAudioEngine().Play(Music));
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        REQUIRE(Engine.GetAudio().SeekToFrame(Music, 12345u));
+        REQUIRE(Engine.GetAudioEngine().SeekToFrame(Music, 12345u));
         REQUIRE(Engine.StepFrames(11) == 11ULL);
         OutClock = ClockFrames(Engine);
-        OutCursor = Engine.GetAudio().GetStreamCursorFrames(Music);
+        OutCursor = Engine.GetAudioEngine().GetStreamCursorFrames(Music);
         Engine.Shutdown();
     };
     u64 ClockA = 0;

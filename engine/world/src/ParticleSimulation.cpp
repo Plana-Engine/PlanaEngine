@@ -227,7 +227,7 @@ void ParticleSimulation::Step(World& TargetWorld) {
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     // Components are only read: nothing particles do changes the simulation state.
     const World& ReadWorld = TargetWorld;
-    ReadWorld.EachDeterministic<GlobalTransformComponent, ParticleEffectComponent>(
+    ReadWorld.Each<GlobalTransformComponent, ParticleEffectComponent>(
         [&](EntityId Entity, const GlobalTransformComponent& Transform, const ParticleEffectComponent& Component) {
             const core::Uuid Id = ReadWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = EntityInstances[Id];

@@ -9,7 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/runtime/Runtime.h"
@@ -62,7 +62,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(HeroHand != nullptr);
     WorldRef.TryGet<anim::AnimatorComponent>(Hero)->UpperBodyWeight = 0.0f;
 
-    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimation().FindEntityAvatar(Hero);
+    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimationEngine().FindEntityAvatar(Hero);
     REQUIRE(HeroAvatar != nullptr);
     const i32 HeadIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::Head);
     REQUIRE(HeadIndex >= 0);
@@ -70,7 +70,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         glm::inverse(HeroAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].TPoseModelRotation);
     const auto EvaluateHeadGazeDirection = [&]() -> core::Vec3 {
         const core::Mat4& HeadMatrix =
-            Engine.GetAnimation().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIndex)];
+            Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIndex)];
         const core::Quat HeadRotation = glm::normalize(glm::quat_cast(core::Mat3{HeadMatrix}));
         return glm::normalize((HeadRotation * InverseHeadTPose) * core::Vec3{0.0f, 0.0f, 1.0f});
     };
@@ -158,7 +158,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(LeftHandIndex >= 0);
     REQUIRE(RightHandIndex >= 0);
     const auto EvaluateHandHeights = [&]() -> core::Vec2 {
-        const std::span<const core::Mat4> Matrices = Engine.GetAnimation().FindModelSpaceMatrices(Hero);
+        const std::span<const core::Mat4> Matrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero);
         return core::Vec2{
             Matrices[static_cast<usize>(LeftHandIndex)][3].y,
             Matrices[static_cast<usize>(RightHandIndex)][3].y,

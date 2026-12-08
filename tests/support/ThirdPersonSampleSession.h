@@ -13,10 +13,10 @@
 #include "GameplayWriteKey.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -77,7 +77,7 @@ public:
         REQUIRE(Transform != nullptr);
         Transform->Position = Position;
         Transform->Rotation = Facing;
-        Engine.GetPhysics().TeleportCharacter(Player, Position, Facing);
+        Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Facing);
     }
 
     // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).
@@ -139,8 +139,8 @@ public:
 
     // World position of a humanoid bone after animation and IK, or nothing when the avatar does not map it.
     [[nodiscard]] std::optional<core::WorldPosition64> BoneWorldPosition(asset::HumanoidBoneId Bone) const {
-        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Player);
-        const auto ModelMatrices = Engine.GetAnimation().FindModelSpaceMatrices(Player);
+        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Player);
+        const auto ModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Player);
         const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
         if (Avatar == nullptr || Transform == nullptr) {
             return std::nullopt;
@@ -161,7 +161,7 @@ public:
         Ray.MaxDistance = 2.0;
         Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
         Ray.IgnoreEntity1 = Player;
-        const physics::RaycastHit Hit = Engine.GetPhysics().RaycastClosest(Ray);
+        const physics::RaycastHit Hit = Engine.GetPhysicsWorld().RaycastClosest(Ray);
         if (!Hit.Hit) {
             return std::nullopt;
         }

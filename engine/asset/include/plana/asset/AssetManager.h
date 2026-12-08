@@ -153,7 +153,7 @@ public:
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view LogicalOrHashKey);
     [[nodiscard]] AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     [[nodiscard]] AssetLoadState GetAnimationState(AnimationAssetHandle Handle) const;
-    [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+    [[nodiscard]] AnimationAssetPtr GetAnimationEngine(AnimationAssetHandle Handle) const;
     [[nodiscard]] u32 GetAnimationRefCount(AnimationAssetHandle Handle) const;
 
     // Waits for all in-flight async asset read/parse jobs to finish (used in deterministic tests).

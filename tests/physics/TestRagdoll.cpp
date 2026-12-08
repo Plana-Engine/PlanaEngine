@@ -12,7 +12,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -101,7 +101,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
     world::World& W = Engine.GetWorld();
-    physics::PhysicsWorld& Physics = Engine.GetPhysics();
+    physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
 
     physics::RagdollTuningParams QuickRecover = Physics.GetRagdollTuning().GetProfile("default");
     QuickRecover.MinActiveDurationSec = 0.30f;
@@ -115,7 +115,7 @@ TEST_CASE(
     REQUIRE(Bravo.IsValid());
 
     const auto VerifyElbowLimitsAndProneSupine = [&](world::EntityId Entity, f64 BaseX) {
-        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimation().FindEntityAvatar(Entity);
+        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Entity);
         REQUIRE(Avatar != nullptr);
         const f32 MaxElbowRad = core::ToRadians(QuickRecover.ElbowMaxBendDeg).Value;
         const core::Quat InverseLUpperT =
@@ -270,7 +270,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(Engine.StepFrames(6) == 6ULL);
 
     world::World& WorldRef = Engine.GetWorld();
-    physics::PhysicsWorld& Physics = Engine.GetPhysics();
+    physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
 
     // 1. Verify PhysicsLayer::Hitbox responds to explicit Hitbox raycasts while never blocking
     // rigid-body simulation or StaticWorld/Character queries!
@@ -446,7 +446,7 @@ TEST_CASE(
 
         REQUIRE(OutEngine.Initialize(Config));
 
-        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysics().GetRagdollTuning();
+        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysicsWorld().GetRagdollTuning();
         physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default");
         DeterministicHeroProfile.MinActiveDurationSec = 0.45f;
         DeterministicHeroProfile.SettleRequiredDurationSec = 0.35f;
@@ -560,8 +560,8 @@ TEST_CASE(
             CHECK(FootA->PelvisHeightOffsetM == FootB->PelvisHeightOffsetM);
         }
 
-        const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntityA);
-        const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntityB);
+        const auto SkinA = EngineA.GetAnimationEngine().FindSkinningPalette(EntityA);
+        const auto SkinB = EngineB.GetAnimationEngine().FindSkinningPalette(EntityB);
         REQUIRE(SkinA.size() == SkinB.size());
         for (usize JIndex = 0; JIndex < SkinA.size(); ++JIndex) {
             for (plana::i32 Column = 0; Column < 4; ++Column) {

@@ -565,7 +565,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
 
     // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.
     const asset::AnimationLease IdleLease = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
-    const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease);
+    const asset::AnimationAssetPtr IdleClip = Assets.GetAnimationEngine(IdleLease);
     REQUIRE(IdleClip != nullptr);
     CHECK_FALSE(IdleClip->ChannelTargetNames.empty());
     CHECK(IdleClip->SourceHipsHeightM > 0.80f);
@@ -636,7 +636,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     // morph target, keeping its keys.
     const asset::AnimationLease MorphClipLease =
         TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse");
-    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease);
+    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimationEngine(MorphClipLease);
     REQUIRE(MorphClip != nullptr);
     bool SawMorphChannel = false;
     for (const asset::AnimationChannelBinaryDescription& Ch : MorphClip->Channels) {

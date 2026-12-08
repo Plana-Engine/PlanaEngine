@@ -6,7 +6,7 @@
 
 #include "TestRuntimeConfig.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -81,7 +81,7 @@ TEST_CASE(
         REQUIRE(Engine.StepFrame());
     }
     const f32 DesiredArm =
-        Engine.GetCameraRig().GetCameraTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
+        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
     REQUIRE_FALSE(CameraRigRun->WallOccluded);
     REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 

@@ -128,7 +128,7 @@ struct MotionDatabase {
 };
 
 // Fills OutLocalPoses with source clip ClipIndex's pose at TimeSec (not looping). Supplied by the caller
-// (AnimationSystem samples through its retargeting path).
+// (AnimationEngine samples through its retargeting path).
 using MotionClipSampler =
     std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
 

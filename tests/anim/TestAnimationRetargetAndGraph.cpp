@@ -14,8 +14,8 @@
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationSystem.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -41,10 +41,12 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    anim::AnimationSystem AnimationSystem;
+    anim::AnimationEngine AnimationEngine;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
-    const anim::AnimationGraphProfile* DefaultProfile = AnimationSystem.GetGraphStore().FindProfile("default");
+    REQUIRE(
+        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+    );
+    const anim::AnimationGraphProfile* DefaultProfile = AnimationEngine.GetAnimationGraphStore().FindProfile("default");
     REQUIRE(DefaultProfile != nullptr);
     REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);
 
@@ -77,8 +79,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     // 2. Cross-skeleton retargeting: VRoid heroine vroid_sample_a (T-pose) retargeting MPFB2
     // 53-bone A-pose clips!
     world::World World;
-    anim::AnimationSystem::RegisterComponents(World);
-    AnimationSystem.BindWorldLifecycle(World);
+    anim::AnimationEngine::RegisterComponents(World);
+    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId MpfbEntity = World.Spawn("MpfbRef");
     {
@@ -106,12 +108,12 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(VroidEntity);
     REQUIRE(VroidAnimation != nullptr);
 
-    AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
 
-    const auto MpfbPalette = AnimationSystem.FindSkinningPalette(MpfbEntity);
-    const auto VroidPalette = AnimationSystem.FindSkinningPalette(VroidEntity);
-    const auto MpfbModel = AnimationSystem.FindModelSpaceMatrices(MpfbEntity);
-    const auto VroidModel = AnimationSystem.FindModelSpaceMatrices(VroidEntity);
+    const auto MpfbPalette = AnimationEngine.FindSkinningPalette(MpfbEntity);
+    const auto VroidPalette = AnimationEngine.FindSkinningPalette(VroidEntity);
+    const auto MpfbModel = AnimationEngine.FindModelSpaceMatrices(MpfbEntity);
+    const auto VroidModel = AnimationEngine.FindModelSpaceMatrices(VroidEntity);
     REQUIRE_FALSE(MpfbPalette.empty());
     REQUIRE_FALSE(VroidPalette.empty());
     REQUIRE_FALSE(MpfbModel.empty());
@@ -125,8 +127,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         }
     }
 
-    const asset::HumanoidAvatarData* MpfbAvatar = AnimationSystem.FindEntityAvatar(MpfbEntity);
-    const asset::HumanoidAvatarData* VroidAvatar = AnimationSystem.FindEntityAvatar(VroidEntity);
+    const asset::HumanoidAvatarData* MpfbAvatar = AnimationEngine.FindEntityAvatar(MpfbEntity);
+    const asset::HumanoidAvatarData* VroidAvatar = AnimationEngine.FindEntityAvatar(VroidEntity);
     REQUIRE(MpfbAvatar != nullptr);
     REQUIRE(VroidAvatar != nullptr);
 
@@ -212,7 +214,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
     VroidAnimation->UpperBodyWeight = 0.0f;
-    AnimationSystem.Step(World, Assets, Jobs, 0.10f, true);
+    AnimationEngine.Step(World, Assets, Jobs, 0.10f, true);
 
     const i32 RightFootIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
     const i32 RightHandIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
@@ -222,24 +224,24 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(ChestIndex >= 0);
 
     const core::Vec3 BaseFootPosition{
-        AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 BaseHandPosition{
-        AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
     };
     const core::Quat BaseChestRotation =
-        glm::quat_cast(AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
 
     VroidAnimation->UpperBodyAction = "Wave";
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.25f;
-    AnimationSystem.Step(World, Assets, Jobs, 0.0f, true);
+    AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 MaskedFootPosition{
-        AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 MaskedHandPosition{
-        AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
     };
     CHECK(glm::distance(BaseFootPosition, MaskedFootPosition) < 1e-4f);
     CHECK(glm::distance(BaseHandPosition, MaskedHandPosition) > 0.15f);
@@ -247,13 +249,13 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     VroidAnimation->UpperBodyAction = "HitRecoil";
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.12f;
-    AnimationSystem.Step(World, Assets, Jobs, 0.0f, true);
+    AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 AdditiveFootPosition{
-        AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Quat AdditiveChestRotation =
-        glm::quat_cast(AnimationSystem.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
     CHECK(glm::distance(BaseFootPosition, AdditiveFootPosition) < 1e-4f);
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
@@ -269,7 +271,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         World.ClearMessages();
-        AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             if (Ev.Entity == VroidEntity && Ev.EventName == "FootstepLeft") {
                 SawLeftFootstep = true;
@@ -326,11 +328,11 @@ TEST_CASE(
     const f64 EndZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
     CHECK(EndZ > StartZ + 1.2);
 
-    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimation().FindEntityAvatar(Hero);
+    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimationEngine().FindEntityAvatar(Hero);
     REQUIRE(HeroAvatar != nullptr);
     const i32 HipsIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::Hips);
     REQUIRE(HipsIndex >= 0);
-    const auto HeroModelMatrices = Engine.GetAnimation().FindModelSpaceMatrices(Hero);
+    const auto HeroModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero);
     REQUIRE(std::cmp_less(HipsIndex, HeroModelMatrices.size()));
     CHECK(std::abs(HeroModelMatrices[static_cast<usize>(HipsIndex)][3].z) < 0.12f);
 
@@ -419,9 +421,9 @@ TEST_CASE(
     );
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     REQUIRE(WorldRef.TryGet<physics::RagdollRuntimeComponent>(Hero)->IsPhysicsActive());
-    const auto RagdollMorphs = Engine.GetAnimation().FindActiveMorphWeights(Hero);
+    const auto RagdollMorphs = Engine.GetAnimationEngine().FindActiveMorphWeights(Hero);
     CHECK_FALSE(RagdollMorphs.empty());
-    CHECK_FALSE(Engine.GetAnimation().FindPreviousMorphWeights(Hero).empty());
+    CHECK_FALSE(Engine.GetAnimationEngine().FindPreviousMorphWeights(Hero).empty());
 
     // 4. Verify Root-Motion YawDeltaRad extraction and parent scale/rotation Hips compensation!
     {
@@ -506,7 +508,7 @@ TEST_CASE(
         // Animation.
         WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
         const u64 PinPelvisHook = Engine.RegisterStageCallback(
-            runtime::FrameStage::PostPhysics,
+            world::SystemStage::PostPhysics,
             [&](const runtime::FrameContext&, core::JobSystem&) {
                 if (auto* TurnFoot =
                         WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(runtime::RuntimeWrite, TurnEntity)) {
@@ -516,14 +518,14 @@ TEST_CASE(
         );
 
         REQUIRE(Engine.StepFrames(62) == 62ULL);
-        Engine.UnregisterStageCallback(runtime::FrameStage::PostPhysics, PinPelvisHook);
+        Engine.UnregisterStageCallback(world::SystemStage::PostPhysics, PinPelvisHook);
         const core::Vec3 TurnForward =
             WorldRef.TryGet<world::TransformComponent>(TurnEntity)->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
         // +90 deg around +Y rotates +Z -> +X!
         CHECK(TurnForward.x == Catch::Approx(1.0f).margin(0.05f));
         CHECK(std::abs(TurnForward.z) < 0.08f);
         // PelvisHeightOffsetM (-0.20m) under 0.01-scaled -90X root must place Pelvis at 0.94 - 0.20 = 0.74m!
-        const auto TurnModelMatrices = Engine.GetAnimation().FindModelSpaceMatrices(TurnEntity);
+        const auto TurnModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(TurnEntity);
         REQUIRE(TurnModelMatrices.size() == 2u);
         CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
         REQUIRE(WorldRef.Despawn(TurnEntity));
@@ -687,7 +689,7 @@ TEST_CASE(
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
     REQUIRE(GoodRagdollPatch.contains("result"));
-    CHECK(Engine.GetPhysics().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
+    CHECK(Engine.GetPhysicsWorld().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
 
     const nlohmann::json GoodAnimationPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -698,8 +700,11 @@ TEST_CASE(
     });
     REQUIRE(GoodAnimationPatch.contains("result"));
     CHECK(
-        Engine.GetAnimation().GetGraphStore().FindProfile("default")->UpperBodyLayers.at("Wave").ChestFeatherWeight ==
-        Catch::Approx(0.95f)
+        Engine.GetAnimationEngine()
+            .GetAnimationGraphStore()
+            .FindProfile("default")
+            ->UpperBodyLayers.at("Wave")
+            .ChestFeatherWeight == Catch::Approx(0.95f)
     );
 
     Engine.Shutdown();
@@ -762,14 +767,14 @@ TEST_CASE(
         "AnimatorRuntime"
     ));
 
-    Rebuilt.GetAnimation().ResetCaches();
+    Rebuilt.GetAnimationEngine().ResetCaches();
 
     REQUIRE(Reference.StepFrames(20) == 20ULL);
     REQUIRE(Rebuilt.StepFrames(20) == 20ULL);
 
     const world::EntityId ReferenceHero = Reference.GetWorld().FindEntityByName("VrmHeroine");
-    const auto ReferenceMatrices = Reference.GetAnimation().FindModelSpaceMatrices(ReferenceHero);
-    const auto RebuiltMatrices = Rebuilt.GetAnimation().FindModelSpaceMatrices(RebuiltHero);
+    const auto ReferenceMatrices = Reference.GetAnimationEngine().FindModelSpaceMatrices(ReferenceHero);
+    const auto RebuiltMatrices = Rebuilt.GetAnimationEngine().FindModelSpaceMatrices(RebuiltHero);
     REQUIRE_FALSE(ReferenceMatrices.empty());
     REQUIRE(ReferenceMatrices.size() == RebuiltMatrices.size());
     f32 MaxDiff = 0.0f;

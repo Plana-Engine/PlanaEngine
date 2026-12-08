@@ -8,7 +8,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/Inertialization.h"
@@ -1180,14 +1180,16 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     {
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
+        REQUIRE(
+            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+        );
     }
 
     world::World World;
-    anim::AnimationSystem::RegisterComponents(World);
+    anim::AnimationEngine::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
@@ -1272,14 +1274,16 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     {
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
+        REQUIRE(
+            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+        );
     }
 
     world::World World;
-    anim::AnimationSystem::RegisterComponents(World);
+    anim::AnimationEngine::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
@@ -1353,16 +1357,18 @@ TEST_CASE(
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     {
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
+        REQUIRE(
+            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+        );
     }
-    const f32 HalfLifeSec = Animation.GetGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
+    const f32 HalfLifeSec = Animation.GetAnimationGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);
 
     world::World World;
-    anim::AnimationSystem::RegisterComponents(World);
+    anim::AnimationEngine::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);

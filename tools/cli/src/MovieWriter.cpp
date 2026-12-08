@@ -115,7 +115,7 @@ bool MovieRecorder::Fail(std::string Message) {
 
 void MovieRecorder::StopAudio() {
     if (Engine != nullptr) {
-        Engine->GetAudio().DisableOutputRing();
+        Engine->GetAudioEngine().DisableOutputRing();
         Engine = nullptr;
     }
 }
@@ -135,7 +135,7 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     Engine = &EngineRuntime;
     Directory = TargetDirectory;
     LastFrameSeen = EngineRuntime.GetStats().FramesExecuted;
-    audio::AudioEngine& Audio = EngineRuntime.GetAudio();
+    audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     SampleRate = Audio.GetSampleRate();
     Channels = audio::DefaultChannels;
     Audio.EnableOutputRing(SampleRate * MovieAudioRingSec);
@@ -181,7 +181,7 @@ bool MovieRecorder::CaptureNewFrames() {
         AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate)
     );
     FrameAudio.assign(static_cast<usize>(AudioFrames) * Channels, 0.0f);
-    (void)Engine->GetAudio().PullOutputFrames(AudioFrames, FrameAudio);
+    (void)Engine->GetAudioEngine().PullOutputFrames(AudioFrames, FrameAudio);
     if (Paused) {
         ++FramesDropped;
         return true;

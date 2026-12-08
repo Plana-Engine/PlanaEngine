@@ -101,7 +101,7 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
 [[nodiscard]] CharacterMotions SendCharacterMotion(world::World& ActiveWorld, const physics::PhysicsWorld& Physics) {
     CharacterMotions Sent;
     std::as_const(ActiveWorld)
-        .EachDeterministic<
+        .Each<
             world::TransformComponent,
             physics::CharacterControllerComponent,
             physics::CharacterControllerRuntimeComponent,
@@ -159,8 +159,8 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
 
     // Ragdoll posture of NPCs without a CharacterController.
     std::as_const(ActiveWorld)
-        .EachDeterministic<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
-                                                                 const physics::RagdollRuntimeComponent& RagdollRun) {
+        .Each<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
+                                                    const physics::RagdollRuntimeComponent& RagdollRun) {
             if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
                 return;
             }
@@ -181,12 +181,12 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
 void SyncRagdollPoses(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    anim::AnimationSystem& Animation,
+    anim::AnimationEngine& Animation,
     asset::AssetManager& Assets,
     bool WaitForAssets
 ) {
     std::as_const(ActiveWorld)
-        .EachDeterministic<physics::RagdollComponent, physics::RagdollRuntimeComponent>(
+        .Each<physics::RagdollComponent, physics::RagdollRuntimeComponent>(
             [&](world::EntityId Entity,
                 const physics::RagdollComponent& Ragdoll,
                 const physics::RagdollRuntimeComponent& RagdollRun) {
@@ -232,7 +232,7 @@ void SyncRagdollPoses(
 void SolveFootPlacement(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    const anim::AnimationSystem& Animation,
+    const anim::AnimationEngine& Animation,
     const CharacterMotions& Motions,
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
@@ -243,184 +243,180 @@ void SolveFootPlacement(
 
     ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent, anim::FootPlacementComponent>(RuntimeWrite);
     std::as_const(ActiveWorld)
-        .EachDeterministic<world::TransformComponent, anim::FootPlacementComponent>(
-            [&](world::EntityId Entity,
-                const world::TransformComponent& Transform,
-                const anim::FootPlacementComponent& Foot) {
-                auto* const FootRunPtr = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(RuntimeWrite, Entity);
-                if (FootRunPtr == nullptr) {
-                    return;
-                }
-                anim::FootPlacementRuntimeComponent& FootRun = *FootRunPtr;
-                const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Entity);
-                const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
-                if (Animator == nullptr || Run == nullptr) {
-                    return;
-                }
-                // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
-                // would move the targets and the legs on every paused frame.
-                if (!(StepDeltaSec > 0.0f)) {
-                    return;
-                }
-                const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
-                const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
-                const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
-                const bool InRagdoll =
-                    (RagdollRun != nullptr && (RagdollRun->IsPhysicsActive() || RagdollRun->IsRecovering())) ||
-                    (CharacterRun != nullptr &&
-                     (CharacterRun->State == physics::CharacterMovementState::Ragdoll ||
-                      CharacterRun->State == physics::CharacterMovementState::RecoveringFromRagdoll));
+        .Each<world::TransformComponent, anim::FootPlacementComponent>([&](world::EntityId Entity,
+                                                                           const world::TransformComponent& Transform,
+                                                                           const anim::FootPlacementComponent& Foot) {
+            auto* const FootRunPtr = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(RuntimeWrite, Entity);
+            if (FootRunPtr == nullptr) {
+                return;
+            }
+            anim::FootPlacementRuntimeComponent& FootRun = *FootRunPtr;
+            const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Entity);
+            const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+            if (Animator == nullptr || Run == nullptr) {
+                return;
+            }
+            // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
+            // would move the targets and the legs on every paused frame.
+            if (!(StepDeltaSec > 0.0f)) {
+                return;
+            }
+            const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
+            const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
+            const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
+            const bool InRagdoll =
+                (RagdollRun != nullptr && (RagdollRun->IsPhysicsActive() || RagdollRun->IsRecovering())) ||
+                (CharacterRun != nullptr &&
+                 (CharacterRun->State == physics::CharacterMovementState::Ragdoll ||
+                  CharacterRun->State == physics::CharacterMovementState::RecoveringFromRagdoll));
 
-                const bool ExternallyControlled = (Character != nullptr && Character->ExternalControlActive) ||
-                    (CharacterRun != nullptr &&
-                     CharacterRun->State == physics::CharacterMovementState::ExternalControl);
-                // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
-                const auto Motion = Motions.find(Entity.Pack64());
-                const anim::LocomotionAnimationState Posture =
-                    Motion != Motions.end() ? Motion->second.Posture : Run->LocomotionState;
-                const f32 LocomotionSpeedMps =
-                    Motion != Motions.end() ? Motion->second.LocomotionSpeedMps : Run->LocomotionSpeedMps;
-                const f32 MaxIkSpeed = Foot.MaxSpeedMps;
-                const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
-                    ((CharacterRun != nullptr)
-                         ? (LooksGrounded(Physics, Entity, Transform, *CharacterRun) && !ExternallyControlled)
-                         : (Posture == anim::LocomotionAnimationState::Grounded)) &&
-                    LocomotionSpeedMps < MaxIkSpeed;
+            const bool ExternallyControlled = (Character != nullptr && Character->ExternalControlActive) ||
+                (CharacterRun != nullptr && CharacterRun->State == physics::CharacterMovementState::ExternalControl);
+            // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
+            const auto Motion = Motions.find(Entity.Pack64());
+            const anim::LocomotionAnimationState Posture =
+                Motion != Motions.end() ? Motion->second.Posture : Run->LocomotionState;
+            const f32 LocomotionSpeedMps =
+                Motion != Motions.end() ? Motion->second.LocomotionSpeedMps : Run->LocomotionSpeedMps;
+            const f32 MaxIkSpeed = Foot.MaxSpeedMps;
+            const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
+                ((CharacterRun != nullptr)
+                     ? (LooksGrounded(Physics, Entity, Transform, *CharacterRun) && !ExternallyControlled)
+                     : (Posture == anim::LocomotionAnimationState::Grounded)) &&
+                LocomotionSpeedMps < MaxIkSpeed;
 
-                if (GroundedEligible) {
-                    const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
-                    const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
-                    core::Vec3 LeftFootXz{0.10f, 0.0f, 0.0f};
-                    core::Vec3 RightFootXz{-0.10f, 0.0f, 0.0f};
-                    if (Avatar != nullptr && !ModelMatrices.empty()) {
-                        const i32 LIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
-                        const i32 RIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
-                        if (LIndex >= 0 && std::cmp_less(LIndex, ModelMatrices.size())) {
-                            const core::Mat4& Lm = ModelMatrices[static_cast<usize>(LIndex)];
-                            LeftFootXz = core::Vec3{Lm[3].x, 0.0f, Lm[3].z};
-                        }
-                        if (RIndex >= 0 && std::cmp_less(RIndex, ModelMatrices.size())) {
-                            const core::Mat4& Rm = ModelMatrices[static_cast<usize>(RIndex)];
-                            RightFootXz = core::Vec3{Rm[3].x, 0.0f, Rm[3].z};
+            if (GroundedEligible) {
+                const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+                const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
+                core::Vec3 LeftFootXz{0.10f, 0.0f, 0.0f};
+                core::Vec3 RightFootXz{-0.10f, 0.0f, 0.0f};
+                if (Avatar != nullptr && !ModelMatrices.empty()) {
+                    const i32 LIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
+                    const i32 RIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
+                    if (LIndex >= 0 && std::cmp_less(LIndex, ModelMatrices.size())) {
+                        const core::Mat4& Lm = ModelMatrices[static_cast<usize>(LIndex)];
+                        LeftFootXz = core::Vec3{Lm[3].x, 0.0f, Lm[3].z};
+                    }
+                    if (RIndex >= 0 && std::cmp_less(RIndex, ModelMatrices.size())) {
+                        const core::Mat4& Rm = ModelMatrices[static_cast<usize>(RIndex)];
+                        RightFootXz = core::Vec3{Rm[3].x, 0.0f, Rm[3].z};
+                    }
+                }
+
+                const f32 ScaleY = std::max(0.01f, std::abs(Transform.Scale.y));
+                const f32 UpMargin = Foot.RayUpMarginM;
+                const f32 DownMargin = Foot.RayDownMarginM;
+
+                const auto ProbeFoot =
+                    [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
+                    const core::WorldPosition64 BaseWorld =
+                        Transform.Position.Translated(Transform.Rotation * (FootModelXz * Transform.Scale));
+                    physics::RaycastQuery Ray{};
+                    Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
+                    Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+                    Ray.MaxDistance = static_cast<f64>(UpMargin + DownMargin);
+                    Ray.LayerMask = IkGroundMask;
+                    Ray.IgnoreEntity1 = Entity;
+                    const physics::RaycastHit Hit = Physics.RaycastClosest(Ray);
+                    if (DrawHumanoidDebug) {
+                        const core::WorldPosition64 RayEnd = Hit.Hit
+                            ? Hit.Position
+                            : Ray.Origin.Translated(core::Vec3{0.0f, -(UpMargin + DownMargin), 0.0f});
+                        const core::Vec4 RayColor =
+                            Hit.Hit ? core::Vec4{0.25f, 1.0f, 0.45f, 1.0f} : core::Vec4{1.0f, 0.30f, 0.25f, 1.0f};
+                        Debug.AddLine(Ray.Origin, RayEnd, RayColor, false, 1);
+                    }
+                    if (!Hit.Hit) {
+                        OutDeltaY = 0.0f;
+                        OutModelNormal = core::Vec3{0.0f, 1.0f, 0.0f};
+                        return false;
+                    }
+                    OutDeltaY = static_cast<f32>(Hit.Position.Y - Transform.Position.Y);
+                    const core::Vec3 LocalNormal = glm::inverse(Transform.Rotation) * Hit.Normal;
+                    const f32 NLength = glm::length(LocalNormal);
+                    OutModelNormal = (NLength > 1e-4f) ? (LocalNormal / NLength) : core::Vec3{0.0f, 1.0f, 0.0f};
+                    return true;
+                };
+
+                f32 LeftDeltaY = 0.0f;
+                f32 RightDeltaY = 0.0f;
+                core::Vec3 LeftNormal{0.0f, 1.0f, 0.0f};
+                core::Vec3 RightNormal{0.0f, 1.0f, 0.0f};
+                const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNormal);
+                const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
+                // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
+                // reaches the edge of the next tread.
+                const core::Vec3 TravelMps = (CharacterRun != nullptr)
+                    ? glm::inverse(Transform.Rotation) * (CharacterRun->Velocity - CharacterRun->BlockedVelocityMps)
+                    : core::Vec3{0.0f};
+                const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
+                                             const core::Vec3& PreviousFootModel,
+                                             const core::Vec3& Normal,
+                                             f32& InOutDeltaY) {
+                    constexpr f32 ToeAheadM = 0.15f;
+                    constexpr f32 SwingLookaheadSec = 0.12f;
+                    constexpr f32 MaxSwingAheadM = 0.45f;
+                    constexpr f32 FlatNormal = 0.98f;
+                    if (Normal.y <= FlatNormal) {
+                        return;
+                    }
+                    core::Vec3 SwingAheadM{0.0f};
+                    if (FootRun.Active) {
+                        const core::Vec3 FootMps = TravelMps + ((FootModelXz - PreviousFootModel) / StepDeltaSec);
+                        SwingAheadM = core::Vec3{FootMps.x, 0.0f, FootMps.z} * SwingLookaheadSec;
+                        SwingAheadM *= std::min(1.0f, MaxSwingAheadM / std::max(glm::length(SwingAheadM), 1e-4f));
+                    }
+                    const core::Vec3 ToeModelXz = FootModelXz + core::Vec3{0.0f, 0.0f, ToeAheadM};
+                    for (const core::Vec3& ProbeXz : {ToeModelXz, ToeModelXz + SwingAheadM}) {
+                        f32 ToeDeltaY = 0.0f;
+                        core::Vec3 ToeNormal{0.0f, 1.0f, 0.0f};
+                        // A probe that starts inside a wall or a crate reports its own start height.
+                        if (ProbeFoot(ProbeXz, ToeDeltaY, ToeNormal) && ToeNormal.y > FlatNormal &&
+                            ToeDeltaY < UpMargin - 0.01f) {
+                            InOutDeltaY = std::max(InOutDeltaY, ToeDeltaY);
                         }
                     }
+                };
+                RaiseToToes(LeftFootXz, FootRun.LeftFootTargetModel, LeftNormal, LeftDeltaY);
+                RaiseToToes(RightFootXz, FootRun.RightFootTargetModel, RightNormal, RightDeltaY);
 
-                    const f32 ScaleY = std::max(0.01f, std::abs(Transform.Scale.y));
-                    const f32 UpMargin = Foot.RayUpMarginM;
-                    const f32 DownMargin = Foot.RayDownMarginM;
+                if (HitL || HitR) {
+                    const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
+                    const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
+                    const f32 InterpAlpha = (StepDeltaSec > 0.0f)
+                        ? (1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec))
+                        : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
+                    FootRun.PelvisHeightOffsetM =
+                        glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
-                    const auto ProbeFoot =
-                        [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
-                        const core::WorldPosition64 BaseWorld =
-                            Transform.Position.Translated(Transform.Rotation * (FootModelXz * Transform.Scale));
-                        physics::RaycastQuery Ray{};
-                        Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
-                        Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
-                        Ray.MaxDistance = static_cast<f64>(UpMargin + DownMargin);
-                        Ray.LayerMask = IkGroundMask;
-                        Ray.IgnoreEntity1 = Entity;
-                        const physics::RaycastHit Hit = Physics.RaycastClosest(Ray);
-                        if (DrawHumanoidDebug) {
-                            const core::WorldPosition64 RayEnd = Hit.Hit
-                                ? Hit.Position
-                                : Ray.Origin.Translated(core::Vec3{0.0f, -(UpMargin + DownMargin), 0.0f});
-                            const core::Vec4 RayColor =
-                                Hit.Hit ? core::Vec4{0.25f, 1.0f, 0.45f, 1.0f} : core::Vec4{1.0f, 0.30f, 0.25f, 1.0f};
-                            Debug.AddLine(Ray.Origin, RayEnd, RayColor, false, 1);
-                        }
-                        if (!Hit.Hit) {
-                            OutDeltaY = 0.0f;
-                            OutModelNormal = core::Vec3{0.0f, 1.0f, 0.0f};
-                            return false;
-                        }
-                        OutDeltaY = static_cast<f32>(Hit.Position.Y - Transform.Position.Y);
-                        const core::Vec3 LocalNormal = glm::inverse(Transform.Rotation) * Hit.Normal;
-                        const f32 NLength = glm::length(LocalNormal);
-                        OutModelNormal = (NLength > 1e-4f) ? (LocalNormal / NLength) : core::Vec3{0.0f, 1.0f, 0.0f};
-                        return true;
+                    FootRun.LeftFootTargetModel = core::Vec3{
+                        LeftFootXz.x,
+                        ((HitL ? LeftDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
+                        LeftFootXz.z,
                     };
-
-                    f32 LeftDeltaY = 0.0f;
-                    f32 RightDeltaY = 0.0f;
-                    core::Vec3 LeftNormal{0.0f, 1.0f, 0.0f};
-                    core::Vec3 RightNormal{0.0f, 1.0f, 0.0f};
-                    const bool HitL = ProbeFoot(LeftFootXz, LeftDeltaY, LeftNormal);
-                    const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
-                    // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
-                    // reaches the edge of the next tread.
-                    const core::Vec3 TravelMps = (CharacterRun != nullptr)
-                        ? glm::inverse(Transform.Rotation) * (CharacterRun->Velocity - CharacterRun->BlockedVelocityMps)
-                        : core::Vec3{0.0f};
-                    const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
-                                                 const core::Vec3& PreviousFootModel,
-                                                 const core::Vec3& Normal,
-                                                 f32& InOutDeltaY) {
-                        constexpr f32 ToeAheadM = 0.15f;
-                        constexpr f32 SwingLookaheadSec = 0.12f;
-                        constexpr f32 MaxSwingAheadM = 0.45f;
-                        constexpr f32 FlatNormal = 0.98f;
-                        if (Normal.y <= FlatNormal) {
-                            return;
-                        }
-                        core::Vec3 SwingAheadM{0.0f};
-                        if (FootRun.Active) {
-                            const core::Vec3 FootMps = TravelMps + ((FootModelXz - PreviousFootModel) / StepDeltaSec);
-                            SwingAheadM = core::Vec3{FootMps.x, 0.0f, FootMps.z} * SwingLookaheadSec;
-                            SwingAheadM *= std::min(1.0f, MaxSwingAheadM / std::max(glm::length(SwingAheadM), 1e-4f));
-                        }
-                        const core::Vec3 ToeModelXz = FootModelXz + core::Vec3{0.0f, 0.0f, ToeAheadM};
-                        for (const core::Vec3& ProbeXz : {ToeModelXz, ToeModelXz + SwingAheadM}) {
-                            f32 ToeDeltaY = 0.0f;
-                            core::Vec3 ToeNormal{0.0f, 1.0f, 0.0f};
-                            // A probe that starts inside a wall or a crate reports its own start height.
-                            if (ProbeFoot(ProbeXz, ToeDeltaY, ToeNormal) && ToeNormal.y > FlatNormal &&
-                                ToeDeltaY < UpMargin - 0.01f) {
-                                InOutDeltaY = std::max(InOutDeltaY, ToeDeltaY);
-                            }
-                        }
+                    FootRun.RightFootTargetModel = core::Vec3{
+                        RightFootXz.x,
+                        ((HitR ? RightDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
+                        RightFootXz.z,
                     };
-                    RaiseToToes(LeftFootXz, FootRun.LeftFootTargetModel, LeftNormal, LeftDeltaY);
-                    RaiseToToes(RightFootXz, FootRun.RightFootTargetModel, RightNormal, RightDeltaY);
-
-                    if (HitL || HitR) {
-                        const f32 LowestFootDelta =
-                            std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
-                        const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
-                        const f32 InterpAlpha = (StepDeltaSec > 0.0f)
-                            ? (1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec))
-                            : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
-                        FootRun.PelvisHeightOffsetM =
-                            glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
-
-                        FootRun.LeftFootTargetModel = core::Vec3{
-                            LeftFootXz.x,
-                            ((HitL ? LeftDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
-                            LeftFootXz.z,
-                        };
-                        FootRun.RightFootTargetModel = core::Vec3{
-                            RightFootXz.x,
-                            ((HitR ? RightDeltaY : 0.0f) / ScaleY) + Foot.SoleHeightM,
-                            RightFootXz.z,
-                        };
-                        FootRun.LeftFootNormalModel = LeftNormal;
-                        FootRun.RightFootNormalModel = RightNormal;
-                        FootRun.Active = true;
-                        FootRun.Weight = glm::mix(FootRun.Weight, 1.0f, InterpAlpha);
-                    } else {
-                        FootRun.Weight = 0.0f;
-                        FootRun.PelvisHeightOffsetM = 0.0f;
-                    }
+                    FootRun.LeftFootNormalModel = LeftNormal;
+                    FootRun.RightFootNormalModel = RightNormal;
+                    FootRun.Active = true;
+                    FootRun.Weight = glm::mix(FootRun.Weight, 1.0f, InterpAlpha);
                 } else {
-                    const f32 BlendOutRate = Foot.BlendOutSpeed;
-                    const f32 DecayAlpha = (StepDeltaSec > 0.0f) ? std::min(1.0f, StepDeltaSec * BlendOutRate) : 0.0f;
-                    FootRun.Weight = glm::mix(FootRun.Weight, 0.0f, DecayAlpha);
-                    FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, 0.0f, DecayAlpha);
-                    if (FootRun.Weight < 1e-3f) {
-                        FootRun.Active = false;
-                    }
+                    FootRun.Weight = 0.0f;
+                    FootRun.PelvisHeightOffsetM = 0.0f;
+                }
+            } else {
+                const f32 BlendOutRate = Foot.BlendOutSpeed;
+                const f32 DecayAlpha = (StepDeltaSec > 0.0f) ? std::min(1.0f, StepDeltaSec * BlendOutRate) : 0.0f;
+                FootRun.Weight = glm::mix(FootRun.Weight, 0.0f, DecayAlpha);
+                FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, 0.0f, DecayAlpha);
+                if (FootRun.Weight < 1e-3f) {
+                    FootRun.Active = false;
                 }
             }
-        );
+        });
 }
 
 }  // namespace
@@ -446,9 +442,9 @@ bool IsPartMeshCompatibleWithSkeleton(
 }
 
 void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
-    ActiveWorld.EachDeterministic<world::TransformComponent, anim::AnimatorComponent>(
+    ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
-            const anim::RootMotionDelta RootDelta = anim::AnimationSystem::ConsumeRootMotionDelta(ActiveWorld, Entity);
+            const anim::RootMotionDelta RootDelta = anim::AnimationEngine::ConsumeRootMotionDelta(ActiveWorld, Entity);
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
             if (RootDelta.TurnActive && Character != nullptr) {
                 ActiveWorld.SendRequest(
@@ -485,7 +481,7 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
 void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    const anim::AnimationSystem& Animation
+    const anim::AnimationEngine& Animation
 ) {
     // In entity order (like every other physics pass), impulses of one entity summed.
     std::map<world::EntityId, core::Vec3> Impulses;
@@ -517,7 +513,7 @@ void ActivateRequestedRagdolls(
 void SyncPostPhysicsHumanoidState(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    anim::AnimationSystem& Animation,
+    anim::AnimationEngine& Animation,
     asset::AssetManager& Assets,
     f32 StepDeltaSec,
     bool WaitForAssets,
@@ -531,11 +527,11 @@ void SyncPostPhysicsHumanoidState(
 
 void EmitHumanoidSkeletonDebugDraw(
     world::World& ActiveWorld,
-    const anim::AnimationSystem& Animation,
+    const anim::AnimationEngine& Animation,
     asset::AssetManager& Assets
 ) {
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
-    ActiveWorld.EachDeterministic<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
+    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const anim::SkeletalMeshComponent& SkeletonComponent) {

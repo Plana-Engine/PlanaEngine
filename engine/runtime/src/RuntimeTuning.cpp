@@ -78,28 +78,28 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry AnimationGraphEntry{};
         AnimationGraphEntry.Name = "animation_graph";
         AnimationGraphEntry.InspectFunction = [this]() {
-            return Self->Animation.GetGraphStore().Inspect();
+            return Self->Animation.GetAnimationGraphStore().Inspect();
         };
         AnimationGraphEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
-            return Self->Animation.GetGraphStore().LoadFromJsonString(Root.dump(), OutError);
+            return Self->Animation.GetAnimationGraphStore().LoadFromJsonString(Root.dump(), OutError);
         };
         AnimationGraphEntry.HasProfiles = true;
         AnimationGraphEntry.PatchFromJsonFunction =
             [this](const nlohmann::json& Patch, std::string_view ProfileName, std::string& OutError) {
-                return Self->Animation.GetGraphStore().PatchFromJson(Patch, OutError, ProfileName);
+                return Self->Animation.GetAnimationGraphStore().PatchFromJson(Patch, OutError, ProfileName);
             };
         AnimationGraphEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                if (!Self->Animation.GetGraphStore().LoadFromFile(VfsRef, Path, OutError)) {
+                if (!Self->Animation.GetAnimationGraphStore().LoadFromFile(VfsRef, Path, OutError)) {
                     return false;
                 }
                 return true;
             };
         AnimationGraphEntry.ResetToDefaultsFunction = [this]() {
-            Self->Animation.GetGraphStore() = anim::AnimationGraphStore{};
+            Self->Animation.GetAnimationGraphStore() = anim::AnimationGraphStore{};
         };
         AnimationGraphEntry.GetRevisionFunction = [this]() {
-            return Self->Animation.GetGraphStore().GetRevision();
+            return Self->Animation.GetAnimationGraphStore().GetRevision();
         };
         Self->TuningRegistry.RegisterDomain(std::move(AnimationGraphEntry));
     }
@@ -146,31 +146,31 @@ void Runtime::RegisterCoreTuningDomains() {
         world::TuningDomainEntry SurfacesEntry{};
         SurfacesEntry.Name = "surface_materials";
         SurfacesEntry.InspectFunction = [this]() {
-            return Self->Physics.GetSurfaces().Inspect();
+            return Self->Physics.GetSurfaceMaterialTable().Inspect();
         };
         SurfacesEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
-            return Self->Physics.GetSurfaces().LoadFromJson(Root, OutError);
+            return Self->Physics.GetSurfaceMaterialTable().LoadFromJson(Root, OutError);
         };
         SurfacesEntry.PatchFromJsonFunction =
             [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
-                return Self->Physics.GetSurfaces().PatchFromJson(Patch, OutError);
+                return Self->Physics.GetSurfaceMaterialTable().PatchFromJson(Patch, OutError);
             };
         SurfacesEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->Physics.GetSurfaces().LoadFromFile(VfsRef, Path, OutError);
+                return Self->Physics.GetSurfaceMaterialTable().LoadFromFile(VfsRef, Path, OutError);
             };
         SurfacesEntry.SaveToFileFunction =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->Physics.GetSurfaces().SaveToFile(VfsRef, Path, OutError);
+                return Self->Physics.GetSurfaceMaterialTable().SaveToFile(VfsRef, Path, OutError);
             };
         SurfacesEntry.ResetToDefaultsFunction = [this]() {
-            Self->Physics.GetSurfaces().ResetDefaults();
+            Self->Physics.GetSurfaceMaterialTable().ResetDefaults();
         };
         SurfacesEntry.GetRevisionFunction = [this]() {
-            return Self->Physics.GetSurfaces().GetRevision();
+            return Self->Physics.GetSurfaceMaterialTable().GetRevision();
         };
         SurfacesEntry.SnapshotFunction = [this]() {
-            return Self->Physics.GetSurfaces().ToJson();
+            return Self->Physics.GetSurfaceMaterialTable().ToJson();
         };
         Self->TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
     }

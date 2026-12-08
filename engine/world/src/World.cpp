@@ -129,7 +129,7 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
 bool World::Despawn(EntityId Entity) {
     PLANA_ASSERT(
         IterationLockDepth == 0,
-        "Despawn cannot be called during World::EachDeterministic; call "
+        "Despawn cannot be called during World::Each; call "
         "GetCommands().Despawn() instead"
     );
     if (!IsAlive(Entity)) {
@@ -222,7 +222,7 @@ void World::DespawnSingle(EntityId Entity) {
 }
 
 void World::Clear() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::Clear() cannot be called during World::EachDeterministic");
+    PLANA_ASSERT(IterationLockDepth == 0, "World::Clear() cannot be called during World::Each");
     if (!OnDestroyedCallbacks.empty()) {
         const std::vector<EntityId> AllAlive = GetAliveEntitiesSorted();
         const std::vector<LifecycleHookEntry> HooksSnapshot = OnDestroyedCallbacks;
@@ -386,7 +386,7 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
 }
 
 void World::ApplyCommands() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::EachDeterministic");
+    PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
     if (PendingCommands.PendingDespawns.empty() && PendingCommands.PendingPrefabSpawns.empty()) {
         return;
     }
@@ -671,11 +671,11 @@ void World::StepKinematicMotion(f64 DeltaSec) {
         return;
     }
 
-    EachDeterministic<TransformComponent, KinematicMotionComponent>([EffectiveDeltaSec](
-                                                                        EntityId /*Entity*/,
-                                                                        TransformComponent& Transform,
-                                                                        const KinematicMotionComponent& Motion
-                                                                    ) {
+    Each<TransformComponent, KinematicMotionComponent>([EffectiveDeltaSec](
+                                                           EntityId /*Entity*/,
+                                                           TransformComponent& Transform,
+                                                           const KinematicMotionComponent& Motion
+                                                       ) {
         if (!Motion.Enabled) {
             return;
         }

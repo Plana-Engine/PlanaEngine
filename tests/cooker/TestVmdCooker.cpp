@@ -211,7 +211,7 @@ public:
 }
 
 // Sampling with the runtime's segment rule (upper bound on the time): rotations slerp along the shortest path like
-// AnimationSystem, everything else is linear component by component.
+// AnimationEngine, everything else is linear component by component.
 [[nodiscard]] std::vector<f32> Sample(
     const asset::AnimationAssetData& Clip,
     const asset::AnimationChannelBinaryDescription& Channel,
@@ -391,7 +391,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
         asset::AssetManager Assets;
         REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
         const asset::AnimationLease Handle = Assets.LoadAnimationSync("engine://motions/dance");
-        const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle);
+        const asset::AnimationAssetPtr Clip = Assets.GetAnimationEngine(Handle);
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
         CHECK(Clip->DurationSec == 2.0f);

@@ -1,4 +1,4 @@
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,7 +66,7 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
     u32 ActiveCount = 0;
     TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent, FirstPersonCameraComponent>(GameplayWrite);
     const world::World& ReadWorld = TargetWorld;
-    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
+    TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
@@ -266,7 +266,7 @@ const core::TypeDescriptor& CameraAimRequest::DescribeType() {
     return Descriptor;
 }
 
-void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
+void CameraRigEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
     TargetWorld.RegisterComponent<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
@@ -274,13 +274,13 @@ void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<CameraAimRequest>();
 }
 
-bool CameraRigSystem::Step(
+bool CameraRigEngine::Step(
     world::World& TargetWorld,
     const physics::PhysicsWorld& Physics,
     const core::Vec2& LookDelta,
     f32 DeltaSec
 ) {
-    PLANA_PROFILE_SCOPE("CameraRigSystem::Step");
+    PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
     const f32 SafeDeltaSec = std::max(0.0f, DeltaSec);
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
@@ -290,7 +290,7 @@ bool CameraRigSystem::Step(
         Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
     }
     TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
-    TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
+    TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
@@ -456,9 +456,9 @@ bool CameraRigSystem::Step(
     return ActiveCount > 0u;
 }
 
-nlohmann::json CameraRigSystem::Inspect() const {
+nlohmann::json CameraRigEngine::Inspect() const {
     return nlohmann::json{
-        {"subsystem", "plana::gameplay::CameraRigSystem"},
+        {"subsystem", "plana::gameplay::CameraRigEngine"},
         {"active_rigs", LastActiveRigCount},
         {"wants_mouse_lock", WantsMouseLock()},
         {"tuning", Tuning.Inspect()},

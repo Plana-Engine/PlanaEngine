@@ -54,7 +54,7 @@ void RemapEntityLinks(
 // Uuids of every entity that belongs to a prefab instance: the roots and their members.
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
     std::set<core::Uuid> Out;
-    Source.EachDeterministic<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Prefab*/) {
+    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Prefab*/) {
         Out.insert(Source.GetUuid(Root));
         for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Root)) {
             Out.insert(Member);
@@ -162,7 +162,7 @@ void IndexInstances(
     std::map<core::Uuid, InstanceEntity>& OutEntities,
     std::map<std::string, usize, std::less<>>& OutInstanceCounts
 ) {
-    Source.EachDeterministic<PrefabComponent>([&](EntityId Root, const PrefabComponent& Prefab) {
+    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& Prefab) {
         std::shared_ptr<const PrefabTemplate> Template = Source.GetPrefabs().Find(Prefab.Path);
         if (Template == nullptr) {
             auto Read = std::make_shared<PrefabTemplate>();
@@ -265,7 +265,7 @@ bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceIn
                     return Member == EntityUuid;
                 })) {
                 OutInfo = PrefabInstanceInfo{.Root = Candidate, .Prefab = Prefab->Path};
-                Source.EachDeterministic<PrefabComponent>([&](EntityId /*Root*/, const PrefabComponent& Other) {
+                Source.Each<PrefabComponent>([&](EntityId /*Root*/, const PrefabComponent& Other) {
                     OutInfo.LiveInstanceCount += Other.Path == Prefab->Path ? 1u : 0u;
                 });
                 return true;

@@ -23,7 +23,7 @@
 | 엔티티 핸들 | `Entity`(Index + Version). 6.x에서 `UnityEngine.Object`용 `EntityId`(8바이트)로 GameObject와 통합 진행 중 [문서] | `EntityId`(Index + Generation) + 영구 `Uuid` |
 | 저장 | Archetype별 16 KiB Chunk, Chunk 안 컴포넌트별 배열(SoA) + 엔티티 배열, Chunk당 최대 128 엔티티 [문서] | 타입별 Paged Sparse-Set(`ComponentPool`, 페이지 1024칸 + 촘촘한 배열) |
 | 컴포넌트 종류 | 일반, 태그, 버퍼(`DynamicBuffer`), 공유(Shared), Chunk, Enableable, Cleanup, 관리형(6.6에서 폐기 예고) [문서/요약] | 리플렉션 값 타입 하나(`ReflectableComponent` 콘셉트로 복사·이동·기본 생성 강제), 필드 플래그로 저장/검사/튜닝 구분 |
-| 순회 순서 | Chunk 순서. 구조 변경에 따라 바뀜 [추론] | `EachDeterministic`: 항상 EntityId 오름차순 |
+| 순회 순서 | Chunk 순서. 구조 변경에 따라 바뀜 [추론] | `Each`: 항상 EntityId 오름차순 |
 | 구조 변경 | 메인 스레드 동기화 지점, 또는 `EntityCommandBuffer`로 지연 [문서/요약] | 순회 중이 아니면 즉시. 지연 명령은 `QueueDestroyEntity` 하나뿐, 단계 끝 `FlushCommands`에서 EntityId 순서로 반영 |
 | 시스템 순서 | `ComponentSystemGroup` 계층 + 형제 사이 `UpdateBefore/After`, `OrderFirst/Last` [문서] | 고정 8단계 + 단계 안 `After/Before`, 동률은 등록 순서, 순환은 빌드 오류 |
 | 병렬 실행 | 시스템은 메인 스레드에서 순서대로 돌며 잡을 예약하고, 잡 의존성은 접근 컴포넌트 타입으로 자동 연결 [문서] | 시스템 순차 실행. 시스템 내부만 `JobSystem::ParallelFor`(애니메이션 등) |
@@ -50,7 +50,7 @@
 
 **판단**
 - [추론] Unity 문서가 스스로 단편화(태그 순열, 공유 컴포넌트, 프리팹마다 Chunk 하나)를 관리 대상으로 경고한다는 점이 Sparse-Set 유지 결정을 뒷받침합니다. Plana는 런타임 전용 컴포넌트(`AnimatorRuntimeComponent` 등)를 자주 붙이고, 빈 컴포넌트를 태그로 쓰므로 Archetype 방식이면 Unity가 경고하는 패턴을 그대로 밟습니다.
-- [추론] 순회 순서 차이가 더 중요합니다. Unity는 순회 순서가 Chunk 배치를 따르고, 구조 변경(뒤에서 채우기, Archetype 이동)으로 바뀝니다. Plana는 `EachDeterministic`이 매번 EntityId로 정렬해 순서를 고정합니다. 이 정렬이 지금 조합 순회의 고정 비용이지만, Plana의 결정성 원칙의 핵심이기도 합니다. M19 항목 2(가장 작은 풀 기준, 정렬 상태 캐시)가 이 비용을 줄이는 계획이므로 추가로 제안할 것은 없습니다.
+- [추론] 순회 순서 차이가 더 중요합니다. Unity는 순회 순서가 Chunk 배치를 따르고, 구조 변경(뒤에서 채우기, Archetype 이동)으로 바뀝니다. Plana는 `Each`이 매번 EntityId로 정렬해 순서를 고정합니다. 이 정렬이 지금 조합 순회의 고정 비용이지만, Plana의 결정성 원칙의 핵심이기도 합니다. M19 항목 2(가장 작은 풀 기준, 정렬 상태 캐시)가 이 비용을 줄이는 계획이므로 추가로 제안할 것은 없습니다.
 
 ### 2.2 구조 변경과 커맨드 버퍼
 
@@ -78,7 +78,7 @@
 **구조의 핵심 [추론]**: Unity는 **시스템 순서(메인 스레드, 결정적)**와 **잡 실행(워커, 병렬)**을 분리합니다. 두 시스템이 같은 컴포넌트를 쓰면, 나중 시스템의 잡이 앞 시스템의 잡 핸들에 의존하게 연결됩니다. 즉 충돌하는 작업은 **이미 정해진 시스템 순서대로 직렬화**되고, 충돌하지 않는 작업만 겹칩니다. 그래서 Unity에는 Bevy식 "모호성"이 결과 비결정성으로 이어지지 않으며, 모호성 검사 기능이 없는 것도 이 구조 때문으로 보입니다.
 
 **Plana**
-- 단계 안 순서는 이미 결정적입니다(After/Before, 동률은 등록 순서). #64 접근 검사는 "실제로 건드린 컴포넌트 ⊆ Reads ∪ Writes"만 확인하고 읽기/쓰기를 구분하지 않습니다(`EachDeterministic`이 수정 가능한 참조만 넘기기 때문).
+- 단계 안 순서는 이미 결정적입니다(After/Before, 동률은 등록 순서). #64 접근 검사는 "실제로 건드린 컴포넌트 ⊆ Reads ∪ Writes"만 확인하고 읽기/쓰기를 구분하지 않습니다(`Each`이 수정 가능한 참조만 넘기기 때문).
 - `World::SetResource`/`TryGetResource`는 `WorldAccessRecorder`에 기록되지 않습니다. `SystemDescription` 주석은 Reads/Writes에 리소스 이름도 적는다고 하지만, 검사는 컴포넌트만 봅니다. Unity의 "NativeContainer는 추적 안 됨"과 같은 구멍입니다.
 
 **판단 (M12 모호성 검사 제안을 다듬음)**

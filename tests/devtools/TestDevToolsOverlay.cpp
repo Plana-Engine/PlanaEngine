@@ -62,13 +62,12 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     // Select a StaticMesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
     plana::world::EntityId MeshEntity{};
-    Engine.GetWorld().EachDeterministic<plana::world::StaticMeshComponent>(
-        [&](plana::world::EntityId Entity, const plana::world::StaticMeshComponent&) {
-            if (!MeshEntity.IsValid()) {
-                MeshEntity = Entity;
-            }
+    Engine.GetWorld().Each<plana::world::StaticMeshComponent>([&](plana::world::EntityId Entity,
+                                                                  const plana::world::StaticMeshComponent&) {
+        if (!MeshEntity.IsValid()) {
+            MeshEntity = Entity;
         }
-    );
+    });
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 
@@ -355,11 +354,10 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
     plana::usize MeshCount = 0;
-    Engine.GetWorld().EachDeterministic<plana::world::StaticMeshComponent>(
-        [&](plana::world::EntityId, const plana::world::StaticMeshComponent&) {
-            ++MeshCount;
-        }
-    );
+    Engine.GetWorld().Each<plana::world::StaticMeshComponent>([&](plana::world::EntityId,
+                                                                  const plana::world::StaticMeshComponent&) {
+        ++MeshCount;
+    });
     REQUIRE(MeshCount > 0u);
 
     // A failed load keeps the current scene and save path

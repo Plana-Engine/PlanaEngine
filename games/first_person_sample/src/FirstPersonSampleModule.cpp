@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/games/first_person_sample/Prefabs.h"
@@ -116,9 +116,9 @@ void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
 
 // Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.
 void FireProjectiles(FireWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.Time().DeltaSec);
+    const auto DeltaSec = static_cast<f32>(WorldRef.GetFixedTime().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
-    const bool FirePressed = WorldRef.Input().WasActionPressed(FireAction);
+    const bool FirePressed = WorldRef.GetResolvedInputActions().WasActionPressed(FireAction);
 
     std::vector<PendingShot> Shots;
     WorldRef.Each<ProjectileLauncherComponent, gameplay::FirstPersonCameraComponent, world::TransformComponent>(
@@ -279,8 +279,8 @@ nlohmann::json FirstPersonSampleModule::Inspect(const world::World& WorldRef) co
     nlohmann::json Json = nlohmann::json::object();
 
     nlohmann::json Launchers = nlohmann::json::array();
-    WorldRef.EachDeterministic<ProjectileLauncherComponent>([&](world::EntityId Entity,
-                                                                const ProjectileLauncherComponent& Launcher) {
+    WorldRef.Each<ProjectileLauncherComponent>([&](world::EntityId Entity,
+                                                   const ProjectileLauncherComponent& Launcher) {
         Launchers.push_back({
             {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
             {"enabled", Launcher.Enabled},
@@ -290,7 +290,7 @@ nlohmann::json FirstPersonSampleModule::Inspect(const world::World& WorldRef) co
     });
 
     nlohmann::json Projectiles = nlohmann::json::array();
-    WorldRef.EachDeterministic<ProjectileComponent, world::TransformComponent>(
+    WorldRef.Each<ProjectileComponent, world::TransformComponent>(
         [&](world::EntityId Entity, const ProjectileComponent& Projectile, const world::TransformComponent& Transform) {
             if (Projectile.RemainingLifetimeSec <= 0.0f) {
                 return;

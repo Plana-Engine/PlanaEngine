@@ -10,14 +10,14 @@
 #include <unordered_set>
 #include <vector>
 
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Timer.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
@@ -56,9 +56,9 @@ struct Runtime::Impl {
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     audio::AudioEngine Audio;
-    gameplay::CameraRigSystem CameraRig;
+    gameplay::CameraRigEngine CameraRig;
     // Visual-only particles of every ParticleEffect and played effect (world.particles and world.particle_frame
     // systems; the renderer simulates and draws them on the GPU).
     world::ParticleSimulation Particles;
@@ -126,7 +126,7 @@ struct Runtime::Impl {
 
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
     render::MotionHistoryCache MotionHistory;
-    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(FrameStage::Count)> StageCallbacks{};
+    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(world::SystemStage::Count)> StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;

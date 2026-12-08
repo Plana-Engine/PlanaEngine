@@ -81,13 +81,13 @@ inline constexpr std::array<AnimationStageSystem, 7> AnimationStageOrder{{
 
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
 // Server modes (zero RHI/Vulkan/Physics dependency).
-class AnimationSystem {
+class AnimationEngine {
 public:
-    AnimationSystem();
-    ~AnimationSystem();
+    AnimationEngine();
+    ~AnimationEngine();
 
-    AnimationSystem(const AnimationSystem&) = delete;
-    AnimationSystem& operator=(const AnimationSystem&) = delete;
+    AnimationEngine(const AnimationEngine&) = delete;
+    AnimationEngine& operator=(const AnimationEngine&) = delete;
 
     static void RegisterComponents(world::World& TargetWorld);
 
@@ -98,8 +98,8 @@ public:
     // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
 
-    [[nodiscard]] AnimationGraphStore& GetGraphStore() noexcept;
-    [[nodiscard]] const AnimationGraphStore& GetGraphStore() const noexcept;
+    [[nodiscard]] AnimationGraphStore& GetAnimationGraphStore() noexcept;
+    [[nodiscard]] const AnimationGraphStore& GetAnimationGraphStore() const noexcept;
 
     // Global SpringBone secondary physics tuning (tuning domain "spring_bone").
     [[nodiscard]] SpringBoneTuningStore& GetSpringBoneTuning() noexcept;

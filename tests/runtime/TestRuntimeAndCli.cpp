@@ -129,7 +129,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     std::string PatchError;
-    REQUIRE(EngineRuntime.GetInputActions().PatchFromJson(
+    REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
         nlohmann::json::parse(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
         PatchError
     ));
@@ -144,7 +144,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
 TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headless mode", "[runtime]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    using plana::runtime::FrameStage;
+    using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -155,21 +155,21 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    std::vector<FrameStage> RecordedStages;
+    std::vector<SystemStage> RecordedStages;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
-    const std::array<FrameStage, 8> AllStages = {
-        FrameStage::Input,
-        FrameStage::PrePhysics,
-        FrameStage::Physics,
-        FrameStage::TransformSync,
-        FrameStage::PostPhysics,
-        FrameStage::Animation,
-        FrameStage::RenderSync,
-        FrameStage::Render,
+    const std::array<SystemStage, 8> AllStages = {
+        SystemStage::Input,
+        SystemStage::PrePhysics,
+        SystemStage::Physics,
+        SystemStage::TransformSync,
+        SystemStage::PostPhysics,
+        SystemStage::Animation,
+        SystemStage::RenderSync,
+        SystemStage::Render,
     };
 
-    for (FrameStage Stage : AllStages) {
+    for (SystemStage Stage : AllStages) {
         EngineRuntime.RegisterStageCallback(
             Stage,
             [Stage,
@@ -178,7 +178,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                 (void)Context;
                 RecordedStages.push_back(Stage);
 
-                if (Stage == FrameStage::Physics) {
+                if (Stage == SystemStage::Physics) {
                     auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
                         ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
                     });
@@ -209,7 +209,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     const nlohmann::json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
     REQUIRE(StageMs.is_object());
     REQUIRE(StageMs.size() == AllStages.size());
-    for (FrameStage Stage : AllStages) {
+    for (SystemStage Stage : AllStages) {
         const std::string StageName(plana::core::EnumName(Stage));
         REQUIRE(StageMs.contains(StageName));
         const nlohmann::json& Entry = StageMs[StageName];
@@ -268,15 +268,15 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         Config.GameModule = &Rejecting;
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
-        CHECK_FALSE(EngineRuntime.GetPhysics().IsInitialized());
-        CHECK(EngineRuntime.GetTuningRegistry().GetEntries().empty());
+        CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
+        CHECK(EngineRuntime.GetTuningDomainRegistry().GetEntries().empty());
         CHECK(Rejecting.InitializeCalls == 1);
         CHECK(Rejecting.ShutdownCalls == 0);
 
         LifecycleProbeModule Accepting(true);
         Config.GameModule = &Accepting;
         REQUIRE(EngineRuntime.Initialize(Config));
-        CHECK(EngineRuntime.GetPhysics().IsInitialized());
+        CHECK(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(EngineRuntime.StepFrame());
         EngineRuntime.Shutdown();
         CHECK(Accepting.ShutdownCalls == 1);
@@ -291,7 +291,7 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         Config.GameModule = &Accepting;
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
-        CHECK_FALSE(EngineRuntime.GetPhysics().IsInitialized());
+        CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Accepting.InitializeCalls == 1);
         CHECK(Accepting.ShutdownCalls == 1);
     }
@@ -315,7 +315,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
     const auto InspectAllWithoutRevisions = [&EngineRuntime]() {
         nlohmann::json Values = nlohmann::json::object();
-        for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningRegistry().GetEntries()) {
+        for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningDomainRegistry().GetEntries()) {
             nlohmann::json Domain = Entry.InspectFunction();
             Domain.erase("revision");
             Values[Entry.Name] = std::move(Domain);
@@ -325,8 +325,10 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     const nlohmann::json Defaults = InspectAllWithoutRevisions();
 
     std::string Error;
-    REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
-    REQUIRE(EngineRuntime.GetPhysics().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error));
+    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
+    REQUIRE(
+        EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error)
+    );
     REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
@@ -373,10 +375,10 @@ public:
             return Systems.Add<ProbeWorld>(
                 std::move(Description),
                 [this, Name](ProbeWorld& World) {
-                    const plana::world::FixedTime& Time = World.Time();
+                    const plana::world::FixedTime& Time = World.GetFixedTime();
                     Ran.push_back(Name);
                     LastSimTick = Time.Tick;
-                    SawResolvedInput = SawResolvedInput || !World.Input().ActiveContext.empty();
+                    SawResolvedInput = SawResolvedInput || !World.GetResolvedInputActions().ActiveContext.empty();
                     AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
@@ -497,7 +499,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     Config.GameModule = &Probe;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystems();
+    const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystemScheduler();
     CHECK(Systems.IsBuilt());
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
@@ -575,7 +577,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Probe.AllDeltasPositive);
 
     EngineRuntime.Shutdown();
-    CHECK(EngineRuntime.GetSystems().GetSystemCount() == 0);
+    CHECK(EngineRuntime.GetSystemScheduler().GetSystemCount() == 0);
 
     CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
 
@@ -583,11 +585,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
-        EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) ==
+        EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
         Names{"audio.update", "runtime.timeline", "runtime.camera_lens"}
     );
     CHECK(
-        EngineRuntime.GetSystems().GetStageOrder(SystemStage::PostPhysics) ==
+        EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
         Names{"runtime.humanoid_post_physics", "runtime.camera_rig"}
     );
     CHECK(EngineRuntime.StepFrame());
@@ -774,7 +776,7 @@ namespace {
 // Runs a headless runtime for six frames whose first frame stalls in PrePhysics, mimicking startup
 // costs (shader compilation, first uploads) that benchmarks must not fold into steady-state timings.
 plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, nlohmann::json& OutSnapshot) {
-    using plana::runtime::FrameStage;
+    using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -785,7 +787,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, n
     REQUIRE(EngineRuntime.Initialize(Config));
 
     EngineRuntime.RegisterStageCallback(
-        FrameStage::PrePhysics,
+        SystemStage::PrePhysics,
         [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
             if (Context.FrameIndex == 0) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
@@ -805,7 +807,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     constexpr double StallMs = 40.0;
-    constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::runtime::FrameStage::PrePhysics);
+    constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::world::SystemStage::PrePhysics);
 
     SECTION("Without warm-up the stalled first frame dominates the aggregates") {
         nlohmann::json Snapshot;
@@ -865,7 +867,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
 
     // Frames 1 and 3 stall past the threshold; the others run in well under a millisecond headless.
     EngineRuntime.RegisterStageCallback(
-        plana::runtime::FrameStage::PrePhysics,
+        plana::world::SystemStage::PrePhysics,
         [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
             if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));

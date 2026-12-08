@@ -4,7 +4,7 @@
 #include <cmath>
 #include <span>
 
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 
 namespace plana::anim {

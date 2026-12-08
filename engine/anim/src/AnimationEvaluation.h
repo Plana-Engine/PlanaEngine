@@ -1,7 +1,7 @@
 #pragma once
 
-// Internal to plana_anim: the per-entity evaluation state and work item AnimationSystem hands to its workers, and the
-// pose steps the evaluation files share. A tick runs the AnimationStage systems in order (AnimationSystem.h); the
+// Internal to plana_anim: the per-entity evaluation state and work item AnimationEngine hands to its workers, and the
+// pose steps the evaluation files share. A tick runs the AnimationStage systems in order (AnimationEngine.h); the
 // per-character steps of each stage are the Run*Stage functions (PoseEvaluation.cpp):
 //   PoseSampling.cpp    clip sampling, bind pose, joint-space helpers
 //   LocomotionPose.cpp  AnimationGraph base pose: blend space, motion matching, turn-around, state clips
@@ -19,7 +19,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MmdRigSolver.h"
@@ -95,7 +95,7 @@ struct CachedHumanoidJoints {
     i32 RightHand = -1;
 };
 
-// Per-entity rebuildable caches of AnimationSystem (asset leases, joint indices, skinning matrices, SpringBone rig,
+// Per-entity rebuildable caches of AnimationEngine (asset leases, joint indices, skinning matrices, SpringBone rig,
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
 // AnimatorRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
 struct EntityAnimationRuntimeState {

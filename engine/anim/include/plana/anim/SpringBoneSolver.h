@@ -143,12 +143,12 @@ struct SpringBoneModelCollider {
 };
 
 // Per-entity SpringBone rig: a cache rebuilt from the cooked avatar description (immutable until the avatar /
-// skeleton / joint budget changes). Lives in the AnimationSystem private per-entity table.
+// skeleton / joint budget changes). Lives in the AnimationEngine private per-entity table.
 struct SpringBoneRig {
     bool RigBuilt = false;
     u32 ChainCount = 0;
     // Swinging joints left out because the per-entity joint budget ran out. Non-zero means the model needs a larger
-    // solver.max_joints_per_entity; AnimationSystem warns and reports it in Inspect().
+    // solver.max_joints_per_entity; AnimationEngine warns and reports it in Inspect().
     u32 JointsOverBudget = 0;
     std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
     std::vector<SpringBoneSimJoint> SimJoints;

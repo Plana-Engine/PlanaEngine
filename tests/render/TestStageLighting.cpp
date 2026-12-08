@@ -46,10 +46,10 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
         Params.AutoExposureEnabled = false;
     });
     // Render extraction only runs with graphics, so the headless access-check test cannot cover it.
-    Engine.GetSystems().SetAccessCheckEnabled(true);
+    Engine.GetSystemScheduler().SetAccessCheckEnabled(true);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     std::string UndeclaredAccess;
-    for (const auto& Violation : Engine.GetSystems().GetAccessViolations()) {
+    for (const auto& Violation : Engine.GetSystemScheduler().GetAccessViolations()) {
         UndeclaredAccess += Violation.System + ":";
         for (const std::string& Component : Violation.Components) {
             UndeclaredAccess += " " + Component;
@@ -77,8 +77,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     render::ImageRgba8 Hazy{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
-    Engine.GetWorld().EachDeterministic<world::EnvironmentComponent>([](world::EntityId,
-                                                                        world::EnvironmentComponent& Environment) {
+    Engine.GetWorld().Each<world::EnvironmentComponent>([](world::EntityId, world::EnvironmentComponent& Environment) {
         Environment.FogProfile.clear();
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);

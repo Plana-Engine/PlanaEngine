@@ -317,7 +317,7 @@ public:
         return static_cast<const ComponentPool<ComponentType>*>(Pools[Found->second].get());
     }
 
-    // Writable access (AddOrReplace, GetOrAdd, non-const TryGet, Remove, non-const EachDeterministic) to an
+    // Writable access (AddOrReplace, GetOrAdd, non-const TryGet, Remove, non-const Each) to an
     // OwnedComponent takes its owner's WriteKey first; without it a non-const TryGet falls back to the const one.
     template <ReflectableComponent ComponentType, typename... Args>
         requires(!OwnedComponent<ComponentType>)
@@ -399,13 +399,13 @@ public:
     void MatchRuntimeComponents(const typename RuntimeType::WriteKey& Key) {
         const World& ReadWorld = *this;
         std::vector<EntityId> Missing;
-        ReadWorld.EachDeterministic<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
+        ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
             if (!ReadWorld.Has<RuntimeType>(Entity)) {
                 Missing.push_back(Entity);
             }
         });
         std::vector<EntityId> Stale;
-        ReadWorld.EachDeterministic<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
+        ReadWorld.Each<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
             if (!ReadWorld.Has<InputType>(Entity)) {
                 Stale.push_back(Entity);
             }
@@ -542,8 +542,8 @@ public:
     // Iterates entities possessing all ComponentTypes in deterministic ascending EntityId order.
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
         requires(!OwnedComponent<FirstType> && (!OwnedComponent<RestTypes> && ...))
-    void EachDeterministic(FunctionType&& Function) {
-        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
+    void Each(FunctionType&& Function) {
+        EachIn<FirstType, RestTypes...>(*this, Function);
     }
     // Writable form for the owner of the OwnedComponents among the types (they all take KeyType).
     template <
@@ -555,14 +555,14 @@ public:
             (OwnedComponent<FirstType> || (OwnedComponent<RestTypes> || ...)) && WritableWithKey<FirstType, KeyType> &&
             (WritableWithKey<RestTypes, KeyType> && ...)
         )
-    void EachDeterministic(const KeyType& /*Key*/, FunctionType&& Function) {
-        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
+    void Each(const KeyType& /*Key*/, FunctionType&& Function) {
+        EachIn<FirstType, RestTypes...>(*this, Function);
     }
 
     // Read-only form for readers holding a const World& (render extraction): components arrive as const references.
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
-    void EachDeterministic(FunctionType&& Function) const {
-        EachDeterministicIn<FirstType, RestTypes...>(*this, Function);
+    void Each(FunctionType&& Function) const {
+        EachIn<FirstType, RestTypes...>(*this, Function);
     }
 
     // --- Reflection / Dynamic Agent & Serialization Interface ---
@@ -630,14 +630,14 @@ private:
     // Destroys one alive entity only (hooks, components, slot); Despawn and ApplyCommands add the descendants.
     void DespawnSingle(EntityId Entity);
 
-    // Shared body of both EachDeterministic forms; WorldType is World or const World. Only the typed lookups and the
+    // Shared body of both Each forms; WorldType is World or const World. Only the typed lookups and the
     // callback are templates; collecting and locking live in World.cpp.
     template <
         ReflectableComponent FirstType,
         ReflectableComponent... RestTypes,
         typename WorldType,
         typename FunctionType>
-    static void EachDeterministicIn(WorldType& Owner, FunctionType& Function) {
+    static void EachIn(WorldType& Owner, FunctionType& Function) {
         auto* LeadPool = Owner.template FindPool<FirstType>();
         const auto RestPools = std::make_tuple(Owner.template FindPool<RestTypes>()...);
         const auto AllPools = std::apply(
@@ -674,7 +674,7 @@ private:
         std::span<const IComponentPool* const> IteratedPools
     ) const;
 
-    // Locks the world and InPools against structural changes for one EachDeterministic call.
+    // Locks the world and InPools against structural changes for one Each call.
     class IterationGuard final {
     public:
         IterationGuard(const World& InLockedWorld, std::span<const IComponentPool* const> InPools) noexcept;

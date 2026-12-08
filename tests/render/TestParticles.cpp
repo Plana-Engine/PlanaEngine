@@ -861,14 +861,14 @@ public:
     // Turns every effect on entities on or off; off also stops the first-person launcher playing its impact effect.
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
-        SimWorld.EachDeterministic<world::ParticleEffectComponent>(
+        SimWorld.Each<world::ParticleEffectComponent>(
             [Enabled](world::EntityId, world::ParticleEffectComponent& Effect) {
                 Effect.Enabled = Enabled;
             }
         );
         if constexpr (std::is_same_v<ModuleType, games::first_person_sample::FirstPersonSampleModule>) {
             if (!Enabled) {
-                SimWorld.EachDeterministic<games::first_person_sample::ProjectileLauncherComponent>(
+                SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
                     [](world::EntityId, games::first_person_sample::ProjectileLauncherComponent& Launcher) {
                         Launcher.ImpactEffectPath.clear();
                     }

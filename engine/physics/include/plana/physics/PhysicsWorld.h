@@ -71,8 +71,8 @@ public:
 
     void SetGravity(const core::Vec3& Gravity);
 
-    [[nodiscard]] SurfaceMaterialTable& GetSurfaces() noexcept;
-    [[nodiscard]] const SurfaceMaterialTable& GetSurfaces() const noexcept;
+    [[nodiscard]] SurfaceMaterialTable& GetSurfaceMaterialTable() noexcept;
+    [[nodiscard]] const SurfaceMaterialTable& GetSurfaceMaterialTable() const noexcept;
 
     [[nodiscard]] CharacterTuningStore& GetCharacterTuning() noexcept;
     [[nodiscard]] const CharacterTuningStore& GetCharacterTuning() const noexcept;
@@ -92,14 +92,14 @@ public:
     [[nodiscard]] bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
-    // FrameStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Ragdoll mutations into
+    // SystemStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Ragdoll mutations into
     // Jolt in deterministic ascending EntityId order.
     void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec);
 
-    // FrameStage::Physics: Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
+    // SystemStage::Physics: Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
     void Step(world::World& TargetWorld, f64 FixedDeltaSec);
 
-    // FrameStage::TransformSync: Copies 64-bit RVec3/Quat transforms and velocities back to ECS.
+    // SystemStage::TransformSync: Copies 64-bit RVec3/Quat transforms and velocities back to ECS.
     void SyncToWorld(world::World& TargetWorld);
 
     // Queries
