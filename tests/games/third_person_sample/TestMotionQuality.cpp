@@ -2,14 +2,16 @@
 // stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
 // bones are read after animation and IK. Every scenario starts its animation over; the flat ones run once per start
 // time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
-// response times, knee/foot/palm directions and left/right symmetry) are compared with
-// tests/games/third_person_sample/motion_quality_baseline.json: a number worse than its baseline by more than the
-// tolerance fails the test. Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull
-// request shows the numbers before and after its change. An intended change records new baselines: run the test with
-// PLANA_UPDATE_MOTION_BASELINE=1 and commit the file. Every largest-value number also names its worst moment: the
+// response times, knee/foot/palm directions and left/right symmetry) of each committed locomotion variant
+// (tests/games/third_person_sample/motion_variants/<id>.variant.json: graph and tuning profiles, tuning patches) are
+// compared with its <id>.baseline.json: a number worse than its baseline by more than the tolerance fails the test.
+// Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull request shows the numbers
+// before and after its change. An intended change records new baselines: run the test with
+// PLANA_UPDATE_MOTION_BASELINE=1 and commit the files. Every largest-value number also names its worst moment: the
 // scenario time, the start time it happened in and the animation playing then (the clip motion matching chose, or the
-// heaviest blend space clip). With PLANA_MOTION_RESULT_DIR set, each setup also writes its numbers and worst moments
-// to <dir>/<setup id>.metrics.json for scripts to compare runs.
+// heaviest blend space clip). With PLANA_MOTION_RESULT_DIR set, each variant also writes its numbers and worst moments
+// to <dir>/<variant id>.metrics.json for scripts to compare runs; PLANA_MOTION_VARIANTS_DIR measures experimental
+// variants from another folder the same way.
 
 #include <algorithm>
 #include <array>
@@ -31,6 +33,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "MotionVariant.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
@@ -40,7 +43,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/platform/Process.h"
 
-#if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
+#if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_VARIANT_DIR)
 
 namespace {
 
@@ -746,70 +749,31 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Results);
 }
 
-// One measured setup: the character's animation graph and tuning profiles (empty = the scene's own) and the baseline
-// file next to tests/games/third_person_sample/motion_quality_baseline.json.
-struct MotionQualitySetup {
-    // Names the setup's result file (PLANA_MOTION_RESULT_DIR).
-    std::string_view Id;
-    std::string_view Title;
-    std::string_view GraphProfile;
-    std::string_view TuningProfile;
-    std::string_view BaselineFileName;
-    // Stairs and slopes are measured only for the scene's own setup.
-    bool FlatOnly = false;
-};
+// The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json next to <id>.baseline.json.
+[[nodiscard]] std::filesystem::path CommittedVariantDirectory() {
+    return std::filesystem::path{PLANA_TEST_MOTION_VARIANT_DIR};
+}
 
-constexpr MotionQualitySetup SceneSetup{
-    .Id = "scene",
-    .Title = "Third Person Sample",
-    .BaselineFileName = "motion_quality_baseline.json",
-};
-// Motion matching on the O3DE takes, the capsule turning itself (turn_follows_animation_blend 0) or following the
-// animation's own turn (1).
-constexpr MotionQualitySetup MotionMatchingSetup{
-    .Id = "motion_matching_o3de",
-    .Title = "O3DE motion matching, capsule turns itself",
-    .GraphProfile = "motion_matching_o3de",
-    .TuningProfile = "motion_matching_o3de",
-    .BaselineFileName = "motion_quality_baseline_o3de.json",
-    .FlatOnly = true,
-};
-constexpr MotionQualitySetup MotionMatchingFollowSetup{
-    .Id = "motion_matching_o3de_follow",
-    .Title = "O3DE motion matching, capsule follows the animation's turn",
-    .GraphProfile = "motion_matching_o3de",
-    .TuningProfile = "motion_matching_o3de_follow",
-    .BaselineFileName = "motion_quality_baseline_o3de_follow.json",
-    .FlatOnly = true,
-};
+[[nodiscard]] test::MotionVariant ReadCommittedVariant(std::string_view Id) {
+    std::string Error;
+    const std::optional<test::MotionVariant> Variant = test::ReadMotionVariantFile(
+        CommittedVariantDirectory() / std::format("{}{}", Id, test::MotionVariantFileSuffix),
+        Error
+    );
+    INFO(Error);
+    REQUIRE(Variant.has_value());
+    return Variant.value_or(test::MotionVariant{});
+}
 
-// Hybrid: the scene's blend space for the steady gait, O3DE motion matching for starts, stops and turns, with the
-// scene's own capsule tuning.
-constexpr MotionQualitySetup HybridSetup{
-    .Id = "hybrid_o3de",
-    .Title = "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns",
-    .GraphProfile = "hybrid_o3de",
-    .BaselineFileName = "motion_quality_baseline_hybrid.json",
-    .FlatOnly = true,
-};
-
-[[nodiscard]] MotionResults MeasureAll(const MotionQualitySetup& Setup) {
+[[nodiscard]] MotionResults MeasureAll(const test::MotionVariant& Variant) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
     // Rest heights come from the scene's own setup, so every setup is measured against the same flat stance.
     const RestHeights Rest = MeasureRestHeights(Session);
-    world::World& World = Session.Engine.GetWorld();
-    if (!Setup.GraphProfile.empty()) {
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Session.Player);
-        REQUIRE(Animator != nullptr);
-        Animator->AnimationGraphProfile = std::string(Setup.GraphProfile);
-    }
-    if (!Setup.TuningProfile.empty()) {
-        auto* Character = World.TryGet<physics::CharacterControllerComponent>(Session.Player);
-        REQUIRE(Character != nullptr);
-        Character->TuningProfile = std::string(Setup.TuningProfile);
+    if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
+        FAIL(VariantError);
     }
     // Flat scenarios: the mean of one run per start time; a worst moment is the one of the run with the largest value.
     MotionResults Results;
@@ -831,7 +795,7 @@ constexpr MotionQualitySetup HybridSetup{
             }
         }
     }
-    if (!Setup.FlatOnly) {
+    if (!Variant.FlatOnly) {
         MeasureStairs(Session, Rest, Results);
         MeasureSlope(Session, Rest, Results);
     }
@@ -899,8 +863,8 @@ void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string
     );
 }
 
-// With PLANA_MOTION_RESULT_DIR set: <dir>/<setup id>.metrics.json with every number and the worst moments.
-void WriteResultFile(const MotionQualitySetup& Setup, const MotionResults& Results) {
+// With PLANA_MOTION_RESULT_DIR set: <dir>/<variant id>.metrics.json with every number and the worst moments.
+void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Results) {
     const std::string Directory = platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR");
     if (Directory.empty()) {
         return;
@@ -921,11 +885,11 @@ void WriteResultFile(const MotionQualitySetup& Setup, const MotionResults& Resul
     }
     std::error_code Error;
     std::filesystem::create_directories(Directory, Error);
-    const std::filesystem::path Path = std::filesystem::path{Directory} / std::format("{}.metrics.json", Setup.Id);
+    const std::filesystem::path Path = std::filesystem::path{Directory} / std::format("{}.metrics.json", Variant.Id);
     std::ofstream File(Path, std::ios::binary | std::ios::trunc);
     REQUIRE(File);
     File << core::ToCanonicalJsonText(
-        {{"setup", Setup.Id}, {"title", Setup.Title}, {"metrics", Values}, {"worst_moments", Moments}}
+        {{"variant", Variant.Id}, {"title", Variant.Title}, {"metrics", Values}, {"worst_moments", Moments}}
     );
 }
 
@@ -948,13 +912,14 @@ void SkipUnlessMotionMatchingQualityAsked() {
     }
 }
 
-// Measures Setup and compares every number with its baseline file.
-void CheckMotionQuality(const MotionQualitySetup& Setup) {
-    const MotionResults Results = MeasureAll(Setup);
+// Measures a committed variant and compares every number with its <id>.baseline.json.
+void CheckMotionQuality(std::string_view VariantId) {
+    const test::MotionVariant Variant = ReadCommittedVariant(VariantId);
+    const MotionResults Results = MeasureAll(Variant);
     const std::map<std::string, f64>& Metrics = Results.Values;
-    WriteResultFile(Setup, Results);
+    WriteResultFile(Variant, Results);
     const std::filesystem::path BaselinePath =
-        std::filesystem::path{PLANA_TEST_MOTION_BASELINE_PATH}.parent_path() / Setup.BaselineFileName;
+        CommittedVariantDirectory() / std::format("{}.baseline.json", Variant.Id);
     const std::string UpdateValue = platform::ReadEnvironmentVariable("PLANA_UPDATE_MOTION_BASELINE");
     if (!UpdateValue.empty() && UpdateValue != "0") {
         WriteBaseline(BaselinePath, Metrics);
@@ -1000,9 +965,9 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
             Failures.push_back(std::format("baseline {} is no longer measured", Name));
         }
     }
-    Table
-        << "\nA number marked better can become the new baseline: run the test with "
-           "PLANA_UPDATE_MOTION_BASELINE=1 and commit tests/games/third_person_sample/motion_quality_baseline.json.\n";
+    Table << "\nA number marked better can become the new baseline: run the test with "
+             "PLANA_UPDATE_MOTION_BASELINE=1 and commit "
+             "tests/games/third_person_sample/motion_variants/*.baseline.json.\n";
     PublishTable(Table.str());
 
     for (const std::string& Failure : Failures) {
@@ -1017,7 +982,7 @@ TEST_CASE(
     "Third Person Sample: motion quality stays within its baselines",
     "[game_project][third_person_sample][anim][motion_quality]"
 ) {
-    CheckMotionQuality(SceneSetup);
+    CheckMotionQuality("scene");
 }
 
 TEST_CASE(
@@ -1025,7 +990,7 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(MotionMatchingSetup);
+    CheckMotionQuality("motion_matching_o3de");
 }
 
 TEST_CASE(
@@ -1033,7 +998,7 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(MotionMatchingFollowSetup);
+    CheckMotionQuality("motion_matching_o3de_follow");
 }
 
 TEST_CASE(
@@ -1041,7 +1006,39 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(HybridSetup);
+    CheckMotionQuality("hybrid_o3de");
+}
+
+// Experiments: every <id>.variant.json in PLANA_MOTION_VARIANTS_DIR (MaxMotionVariantsPerRun at most), each in a
+// fresh session, measured and written to PLANA_MOTION_RESULT_DIR; nothing is compared here (the comparison page reads
+// the result files).
+TEST_CASE(
+    "Third Person Sample: motion variants in PLANA_MOTION_VARIANTS_DIR are measured",
+    "[game_project][third_person_sample][anim][motion_quality][motion_variants]"
+) {
+    const std::string Directory = platform::ReadEnvironmentVariable("PLANA_MOTION_VARIANTS_DIR");
+    if (Directory.empty()) {
+        SKIP("set PLANA_MOTION_VARIANTS_DIR (and PLANA_MOTION_RESULT_DIR) to measure locomotion variants");
+    }
+    REQUIRE_FALSE(platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR").empty());
+    const std::vector<std::filesystem::path> Paths = test::ListMotionVariantFiles(Directory);
+    INFO(Directory);
+    REQUIRE_FALSE(Paths.empty());
+    REQUIRE(Paths.size() <= test::MaxMotionVariantsPerRun);
+    std::vector<test::MotionVariant> Variants;
+    for (const std::filesystem::path& Path : Paths) {
+        std::string Error;
+        std::optional<test::MotionVariant> Variant = test::ReadMotionVariantFile(Path, Error);
+        if (!Variant) {
+            FAIL(Error);
+            return;
+        }
+        Variants.push_back(std::move(*Variant));
+    }
+    for (const test::MotionVariant& Variant : Variants) {
+        INFO(Variant.Id);
+        WriteResultFile(Variant, MeasureAll(Variant));
+    }
 }
 
 #endif
