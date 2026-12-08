@@ -42,23 +42,23 @@ MOON_UUID = "00000000-0000-4000-8000-000000700002"
 TIMELINE_UUID = "00000000-0000-4000-8000-000000800001"
 
 # Engine-space camera keys: (time s, target m, (pitch, yaw, roll) rad, distance m, fov deg). The engine places the
-# camera at target + Ry(yaw) Rx(pitch) Rz(roll) (0, 0, distance), looking at the target. A shot ends one VMD frame
+# camera at target + Ry(yaw) Rx(pitch) Rz(roll) (0, 0, -distance), looking at the target. A shot ends one VMD frame
 # before the next one starts, which the cooker treats as a cut.
 SHOTS = [
     # Wide, slow orbit across the stage.
-    [(0.0, (0.0, 1.3, 0.0), (-0.1, -0.25, 0.0), 7.5, 38), (10.0, (0.0, 1.3, 0.0), (-0.1, 0.25, 0.0), 7.0, 34)],
+    [(0.0, (0.0, 1.3, 0.0), (0.1, -0.25, 0.0), 7.5, 38), (10.0, (0.0, 1.3, 0.0), (0.1, 0.25, 0.0), 7.0, 34)],
     # Close upper body, drifting in.
-    [(10.0, (0.0, 1.45, 0.0), (-0.03, 0.35, 0.0), 2.8, 30), (20.0, (0.0, 1.45, 0.0), (-0.03, 0.15, 0.0), 2.4, 30)],
+    [(10.0, (0.0, 1.45, 0.0), (0.03, 0.35, 0.0), 2.8, 30), (20.0, (0.0, 1.45, 0.0), (0.03, 0.15, 0.0), 2.4, 30)],
     # Low side angle with a slight roll.
-    [(20.0, (0.0, 1.2, 0.0), (0.12, -0.9, 0.04), 5.0, 40), (30.0, (0.0, 1.2, 0.0), (0.12, -0.6, 0.0), 4.6, 40)],
+    [(20.0, (0.0, 1.2, 0.0), (-0.12, -0.9, -0.04), 5.0, 40), (30.0, (0.0, 1.2, 0.0), (-0.12, -0.6, 0.0), 4.6, 40)],
     # High crane pulling back over the truss light.
-    [(30.0, (0.0, 1.0, -0.5), (-0.35, 0.0, 0.0), 8.0, 42), (40.0, (0.0, 1.0, -0.5), (-0.2, 0.0, 0.0), 10.0, 42)],
+    [(30.0, (0.0, 1.0, 0.5), (0.35, 0.0, 0.0), 8.0, 42), (40.0, (0.0, 1.0, 0.5), (0.2, 0.0, 0.0), 10.0, 42)],
 ]
 # Moon (DirectionalLight) keys: (time s, color, direction toward the sun).
 LIGHT_KEYS = [
-    (0.0, (0.5, 0.58, 0.85), (0.304, 0.862, 0.406)),
-    (20.0, (0.85, 0.5, 0.75), (-0.35, 0.8, 0.45)),
-    (40.0, (0.5, 0.58, 0.85), (0.304, 0.862, 0.406)),
+    (0.0, (0.5, 0.58, 0.85), (-0.304, 0.862, -0.406)),
+    (20.0, (0.85, 0.5, 0.75), (0.35, 0.8, -0.45)),
+    (40.0, (0.5, 0.58, 0.85), (-0.304, 0.862, -0.406)),
 ]
 # One chord per shot (Hz), so the cuts are audible.
 CHORDS = [(220.0, 277.18, 329.63), (196.0, 246.94, 293.66), (174.61, 220.0, 261.63), (164.81, 207.65, 246.94)]
@@ -153,7 +153,7 @@ def build_stage_entities():
     """The night stage: heroine, deck, LED wall, truss and 100+ local lights."""
     scene = SceneBuilder()
     heroine_uuid = uuid(4)
-    camera_eye = [1.6, 1.75, 6.8]
+    camera_eye = [-1.6, 1.75, -6.8]
     camera_target = [0.0, 1.45, 0.0]
     scene.add(
         "StageCamera",
@@ -186,7 +186,7 @@ def build_stage_entities():
                 "shadow_map_resolution": 1024,
                 "shadow_max_distance": 30.0,
                 "shadow_normal_bias": 0.02,
-                "sun_direction": normalize([0.3, 0.85, 0.4]),
+                "sun_direction": normalize([-0.3, 0.85, -0.4]),
             },
             "Environment": {
                 "fog_profile": "stage_show",
@@ -248,20 +248,20 @@ def build_stage_entities():
     )
 
     # Stage deck, back wall with LED-style panels, side towers and the overhead truss.
-    scene.box("StageDeck", [0.0, 0.25, -0.5], [12.0, 0.5, 6.0], [0.12, 0.12, 0.14, 1.0])
-    scene.box("BackWall", [0.0, 3.0, -3.6], [12.0, 6.0, 0.2], [0.05, 0.05, 0.07, 1.0])
+    scene.box("StageDeck", [0.0, 0.25, 0.5], [12.0, 0.5, 6.0], [0.12, 0.12, 0.14, 1.0])
+    scene.box("BackWall", [0.0, 3.0, 3.6], [12.0, 6.0, 0.2], [0.05, 0.05, 0.07, 1.0])
     for index in range(5):
-        x = -4.8 + index * 2.4
-        scene.box(f"LedPanel{index}", [x, 3.2, -3.45], [2.0, 2.4, 0.06], GELS[index % len(GELS)] + [1.0])
-    for side in (-1.0, 1.0):
-        scene.box(f"Tower{'L' if side < 0 else 'R'}", [side * 6.3, 3.0, 0.0], [0.4, 6.0, 0.4], [0.2, 0.2, 0.22, 1.0])
-    scene.box("TrussFront", [0.0, 5.8, 1.4], [12.6, 0.3, 0.3], [0.2, 0.2, 0.22, 1.0])
-    scene.box("TrussBack", [0.0, 5.8, -2.2], [12.6, 0.3, 0.3], [0.2, 0.2, 0.22, 1.0])
+        x = 4.8 - index * 2.4
+        scene.box(f"LedPanel{index}", [x, 3.2, 3.45], [2.0, 2.4, 0.06], GELS[index % len(GELS)] + [1.0])
+    for side in (1.0, -1.0):
+        scene.box(f"Tower{'L' if side > 0 else 'R'}", [side * 6.3, 3.0, 0.0], [0.4, 6.0, 0.4], [0.2, 0.2, 0.22, 1.0])
+    scene.box("TrussFront", [0.0, 5.8, -1.4], [12.6, 0.3, 0.3], [0.2, 0.2, 0.22, 1.0])
+    scene.box("TrussBack", [0.0, 5.8, 2.2], [12.6, 0.3, 0.3], [0.2, 0.2, 0.22, 1.0])
 
     # Key light for the Toon face shadow: a warm front spot aimed at the heroine.
     scene.spot(
         "KeySpot",
-        [1.2, 5.6, 4.0],
+        [-1.2, 5.6, -4.0],
         [0.0, 1.5, 0.0],
         [1.0, 0.92, 0.85],
         77200.0,
@@ -275,11 +275,11 @@ def build_stage_entities():
 
     # Front truss: 15 spots sweeping the stage floor (the outer ones cast shadows).
     for index in range(15):
-        x = -5.6 + index * 0.8
-        target = [x * 0.35 + 0.6 * math.sin(index * 1.7), 0.5, -0.5 + 0.8 * math.cos(index * 1.3)]
+        x = 5.6 - index * 0.8
+        target = [x * 0.35 - 0.6 * math.sin(index * 1.7), 0.5, 0.5 - 0.8 * math.cos(index * 1.3)]
         scene.spot(
             f"FrontSpot{index:02d}",
-            [x, 5.6, 1.4],
+            [x, 5.6, -1.4],
             target,
             GELS[index % len(GELS)],
             33800.0,
@@ -291,11 +291,11 @@ def build_stage_entities():
         )
     # Back truss: 15 spots fanned toward the audience (back-light beams through the haze).
     for index in range(15):
-        x = -5.6 + index * 0.8
-        target = [x * 1.4, 0.0, 6.0 + 1.5 * math.sin(index * 0.9)]
+        x = 5.6 - index * 0.8
+        target = [x * 1.4, 0.0, -6.0 - 1.5 * math.sin(index * 0.9)]
         scene.spot(
             f"BackSpot{index:02d}",
-            [x, 5.6, -2.2],
+            [x, 5.6, 2.2],
             target,
             GELS[(index + 2) % len(GELS)],
             29000.0,
@@ -306,12 +306,12 @@ def build_stage_entities():
         )
     # Floor wash spots on the side towers.
     for index in range(10):
-        side = -1.0 if index < 5 else 1.0
+        side = 1.0 if index < 5 else -1.0
         y = 1.2 + (index % 5) * 1.0
-        target = [-side * 2.0, 0.5, -0.5 + (index % 5) * 0.4 - 0.8]
+        target = [-side * 2.0, 0.5, 0.5 - (index % 5) * 0.4 + 0.8]
         scene.spot(
             f"TowerSpot{index:02d}",
-            [side * 6.0, y, 0.4],
+            [side * 6.0, y, -0.4],
             target,
             GELS[(index + 4) % len(GELS)],
             19300.0,
@@ -322,13 +322,13 @@ def build_stage_entities():
         )
     # Footlights along the stage lip.
     for index in range(24):
-        x = -5.75 + index * 0.5
-        scene.point(f"Footlight{index:02d}", [x, 0.6, 2.35], GELS[index % len(GELS)], 1210.0, 2.0)
+        x = 5.75 - index * 0.5
+        scene.point(f"Footlight{index:02d}", [x, 0.6, -2.35], GELS[index % len(GELS)], 1210.0, 2.0)
     # Two rows of bulb lights on the back wall frame.
     for row in range(2):
         for index in range(20):
-            x = -5.7 + index * 0.6
-            scene.point(f"Bulb{row}_{index:02d}", [x, 1.0 + row * 4.6, -3.35], [1.0, 0.85, 0.6], 724.0, 1.6)
+            x = 5.7 - index * 0.6
+            scene.point(f"Bulb{row}_{index:02d}", [x, 1.0 + row * 4.6, 3.35], [1.0, 0.85, 0.6], 724.0, 1.6)
     return scene.entities
 
 
@@ -338,11 +338,12 @@ def vmd_frame(time_sec, end_of_shot):
 
 
 def camera_key_bytes(frame, target, rotation, distance, fov):
-    # Inverse of the cooker's mapping (tools/cooker/src/VmdCooker.cpp CameraValues): MMD units, mirrored Z,
-    # pitch / yaw as they are and roll negated (VMD camera angles are the view's rotation), and distance negative in
-    # front of the target.
-    position = (target[0] / MMD_UNIT_TO_METERS, target[1] / MMD_UNIT_TO_METERS, -target[2] / MMD_UNIT_TO_METERS)
-    rotation = (rotation[0], rotation[1], -rotation[2])
+    # Inverse of the cooker's mapping (tools/cooker/include/plana/cooker/SourceConventions.h MmdCameraToEngine): MMD
+    # units, mirrored X, yaw / roll as they are and pitch negated (VMD camera angles are the view's rotation), and
+    # distance negative in front of the target.
+    position = (-target[0] / MMD_UNIT_TO_METERS, target[1] / MMD_UNIT_TO_METERS, target[2] / MMD_UNIT_TO_METERS)
+    rotation = (-rotation[0], rotation[1], rotation[2])
+    position, rotation = (tuple(value + 0.0 for value in vector) for vector in (position, rotation))  # No -0.0.
     # Equal bezier control bytes (x1 == y1, x2 == y2) are the linear curve in any byte order.
     interp = bytes([64] * 24)
     return (
@@ -353,8 +354,8 @@ def camera_key_bytes(frame, target, rotation, distance, fov):
 
 
 def light_key_bytes(frame, color, to_sun):
-    # The cooker turns MMD's travel direction d into sun_direction (-dx, -dy, dz).
-    travel = (-to_sun[0], -to_sun[1], to_sun[2])
+    # The cooker turns MMD's travel direction d into sun_direction (dx, -dy, -dz).
+    travel = tuple(value + 0.0 for value in (to_sun[0], -to_sun[1], -to_sun[2]))  # No -0.0.
     return struct.pack("<I3f3f", frame, *color, *travel)
 
 
@@ -398,7 +399,7 @@ def build_tone():
 
 
 def build_scene():
-    scene = {"schema_version": 4, "scene_name": "stage_timeline", "entities": build_stage_entities()}
+    scene = {"schema_version": 5, "scene_name": "stage_timeline", "entities": build_stage_entities()}
     camera = next(entity for entity in scene["entities"] if entity["uuid"] == CAMERA_UUID)
     # The timeline owns this camera; the free-fly camera (tag FreeCamera) would fight it.
     camera["name"] = "TimelineCamera"

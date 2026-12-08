@@ -115,6 +115,9 @@ void RotateJointInModelSpace(
     Local.Rotation = core::SafeNormalizeQuat(glm::inverse(Parent) * ModelDelta * Parent * Local.Rotation);
 }
 
+// The character's left (model space): a positive turn about it tips up toward forward.
+constexpr core::Vec3 LeftAxis{-core::Axis::Right.x, -core::Axis::Right.y, -core::Axis::Right.z};
+
 core::Vec3 JointModelPosition(const std::vector<core::Mat4>& ModelMatrices, i32 JointIndex) noexcept {
     const core::Mat4& Matrix = ModelMatrices[static_cast<usize>(JointIndex)];
     return core::Vec3{Matrix[3].x, Matrix[3].y, Matrix[3].z};
@@ -151,7 +154,7 @@ struct LegJoints {
     i32 Toes = -1;
 };
 
-// Moves the foot to TargetModel with the model-space orientation FootModelRotation; the knee points forward (+Z).
+// Moves the foot to TargetModel with the model-space orientation FootModelRotation; the knee points forward.
 void SolveLegTo(
     const asset::SkeletonAssetData& Skeleton,
     const LegJoints& Leg,
@@ -174,7 +177,7 @@ void SolveLegTo(
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetModel,
-            .PoleVectorModelDirection = core::Vec3{0.0f, 0.0f, 1.0f},
+            .PoleVectorModelDirection = core::Axis::Forward,
             .Weight = 1.0f,
             .OverrideEndModelRotation = true,
             .TargetEndModelRotation = FootModelRotation,
@@ -508,13 +511,8 @@ void MoveHipsOverFeet(
         LocalDrop = glm::inverse(core::Mat3{InOutModelMatrices[static_cast<usize>(Parent)]}) * LocalDrop;
     }
     InOutLocalPoses[HipsIndex].Translation += LocalDrop;
-    RotateJointInModelSpace(
-        Skeleton,
-        Joints.Spine,
-        glm::angleAxis(SpineBendRad, core::Vec3{1.0f, 0.0f, 0.0f}),
-        InOutLocalPoses
-    );
-    const core::Vec3 SideAxis{1.0f, 0.0f, 0.0f};
+    RotateJointInModelSpace(Skeleton, Joints.Spine, glm::angleAxis(SpineBendRad, LeftAxis), InOutLocalPoses);
+    const core::Vec3 SideAxis = LeftAxis;
     if (HeadUpRad != 0.0f) {
         // The arms hang a little ahead of the bent back instead of following it.
         constexpr f32 ArmHang = 1.3f;
@@ -605,7 +603,7 @@ core::Vec2 UphillLeanRad(
     }
     const f32 SlopeRad = std::min(std::atan2(Local.y, SpeedMps), MaxSlopeRad);
     const f32 LeanRad = SlopeRad * Settings.UphillFraction * std::min(1.0f, SpeedMps / FullSpeedMps);
-    return core::Vec2{-Local.x, Local.z} * (LeanRad / SpeedMps);
+    return core::Vec2{glm::dot(Local, core::Axis::Right), glm::dot(Local, core::Axis::Forward)} * (LeanRad / SpeedMps);
 }
 
 // Turns the hips (and with them the whole body) by ModelTilt about the point on the model floor under them.
@@ -650,15 +648,17 @@ void ApplyLocomotionLean(
         return;
     }
     if (Frame.DeltaSec > 0.0f) {
-        // Character frame: +Z forward, -X right (AGENTS.md rule `axis-convention`).
+        // Character frame: core::Axis (AGENTS.md rule `axis-convention`).
         const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * AccelerationMps2;
         const f32 MaxLeanRad = std::abs(core::ToRadians(Settings.MaxLeanDeg).Value);
         const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
         // A captured turn already leans into its own steps.
         const bool Leans = Frame.Grounded && !Frame.UsesClipContacts;
         const core::Vec2 UphillRad = UphillLeanRad(Settings, Frame, Leans ? VelocityMps : core::Vec3{0.0f}, State);
-        const f32 TargetRightRad = Leans ? std::clamp(-Local.x * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
-        const f32 TargetForwardRad = Leans ? std::clamp(Local.z * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        const f32 RightMps2 = glm::dot(Local, core::Axis::Right);
+        const f32 ForwardMps2 = glm::dot(Local, core::Axis::Forward);
+        const f32 TargetRightRad = Leans ? std::clamp(RightMps2 * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
+        const f32 TargetForwardRad = Leans ? std::clamp(ForwardMps2 * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
         core::Vec3 Velocity{State.LeanVelocityPerSec.x, State.LeanVelocityPerSec.y, 0.0f};
         DampSpring(
@@ -674,18 +674,19 @@ void ApplyLocomotionLean(
     if (std::abs(State.LeanRad.x) < 1e-5f && std::abs(State.LeanRad.y) < 1e-5f) {
         return;
     }
-    // Rotating about +Z by a positive angle tips +Y toward -X (the character's right); about +X toward +Z.
+    // Rotating about the forward axis by a positive angle tips up toward the right; about the left axis, toward
+    // forward.
     const f32 BodyShare = IsValidJointIndex(Joints.Hips, Count) ? std::clamp(Settings.BodyFraction, 0.0f, 1.0f) : 0.0f;
     if (BodyShare > 0.0f) {
         TiltBodyAboutFloor(
             Skeleton,
             Joints.Hips,
-            glm::angleAxis(State.LeanRad.x * BodyShare, core::Vec3{0.0f, 0.0f, 1.0f}),
+            glm::angleAxis(State.LeanRad.x * BodyShare, core::Axis::Forward),
             InOutLocalPoses
         );
     }
-    const core::Quat Lean = glm::angleAxis(State.LeanRad.x * (1.0f - BodyShare), core::Vec3{0.0f, 0.0f, 1.0f}) *
-        glm::angleAxis(State.LeanRad.y, core::Vec3{1.0f, 0.0f, 0.0f});
+    const core::Quat Lean = glm::angleAxis(State.LeanRad.x * (1.0f - BodyShare), core::Axis::Forward) *
+        glm::angleAxis(State.LeanRad.y, LeftAxis);
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
     const bool HasChest = IsValidJointIndex(Joints.Chest, Count) && Joints.Chest != Joints.Spine;
     const f32 SpineShare = HasChest ? Settings.SpineFraction : 1.0f;
@@ -781,7 +782,8 @@ void ApplyCrouchPose(
     MoveHipsOverFeet(
         Skeleton,
         Joints,
-        core::Vec3{0.0f, -HipsDropM, -Settings.HipsBackM} * State.Crouch * SafeInverseScale(Frame.EntityWorldScale),
+        (core::Axis::Up * -HipsDropM - core::Axis::Forward * Settings.HipsBackM) * State.Crouch *
+            SafeInverseScale(Frame.EntityWorldScale),
         BendRad,
         BendRad * Settings.HeadUpFraction,
         InOutLocalPoses,

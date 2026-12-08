@@ -16,7 +16,8 @@ How the source is read:
   line leans as the source's does (rigs whose spine joints sit where the mannequin's do not: O3DE).
 - Arm smoothing: an entry with "smooth_arms_hz" low-passes the arm and head rotations at that cutoff (takes whose arms
   flick between swings: O3DE); pelvis, spine and legs are untouched.
-- The character is turned to face +Z with its left side on +X (the engine's convention).
+- The character is turned to face +Z with its left side on +X (glTF's convention; the cooker turns every model to the
+  engine's -Z forward).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
 - Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching

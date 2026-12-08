@@ -284,7 +284,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
     if (ClipDirection == core::Vec2{0.0f, 0.0f}) {
         const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
         const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
-        ClipDirection = SpeedMps > 1e-4f ? core::Vec2{Travel.x, Travel.z} / SpeedMps : core::Vec2{0.0f, 1.0f};
+        ClipDirection = SpeedMps > 1e-4f ? core::Vec2{Travel.x, Travel.z} / SpeedMps : core::YawForwardXz(0.0f);
     }
     ApplyStrideWarping(
         *Item.Skeleton,
@@ -341,6 +341,7 @@ struct FootPlacementLeg {
     i32 Foot = -1;
     core::Vec3 TargetModel{0.0f};
     core::Vec3 NormalModel{0.0f, 1.0f, 0.0f};
+    // +1 when the leg's outside is the character's left (-core::Axis::Right).
     f32 OutwardSign = 1.0f;
 };
 
@@ -511,7 +512,8 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetPosition,
-            .PoleVectorModelDirection = core::Vec3{std::sin(SwivelRad) * Leg.OutwardSign, 0.0f, std::cos(SwivelRad)},
+            .PoleVectorModelDirection = (core::Axis::Forward * std::cos(SwivelRad)) -
+                (core::Axis::Right * (std::sin(SwivelRad) * Leg.OutwardSign)),
             .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
@@ -639,10 +641,10 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
         const f32 LPoleLength = glm::length(Hand->LeftPoleModel);
         const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModel / LPoleLength)
-                                                           : glm::normalize(core::Vec3{0.45f, -0.80f, -0.38f});
+                                                           : glm::normalize(HandIkComponent{}.LeftPoleModel);
         const f32 RPoleLength = glm::length(Hand->RightPoleModel);
         const core::Vec3 RPoleUnit = (RPoleLength > 1e-4f) ? (Hand->RightPoleModel / RPoleLength)
-                                                           : glm::normalize(core::Vec3{-0.45f, -0.80f, -0.38f});
+                                                           : glm::normalize(HandIkComponent{}.RightPoleModel);
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
             (void)SolveTwoBoneIk(

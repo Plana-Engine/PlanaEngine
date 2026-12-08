@@ -142,8 +142,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     REQUIRE(CameraEntity.IsValid());
     const core::WorldPosition64 HeroPosition = WorldRef.TryGet<world::TransformComponent>(HeroEntity)->Position;
     WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position =
-        core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z + 0.55};
-    // Look down world -Z at the face: cameras face local +Z, so turn 180 deg about +Y.
+        core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z - 0.55};
+    // Look down world +Z at the face: cameras face local -Z, so turn 180 deg about +Y.
     WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
     WorldRef.TryGet<anim::LookAtIkComponent>(HeroEntity)->Enabled = false;
     WorldRef.TryGet<anim::AnimatorComponent>(HeroEntity)->Playing = false;
@@ -209,13 +209,13 @@ TEST_CASE(
 
     world::World& WorldRef = Engine.GetWorld();
 
-    // Camera looking toward world -Z (camera turned 180 deg about +Y, since entities face local +Z) and pitched
+    // Camera looking toward world +Z (camera turned 180 deg about +Y, since entities face local -Z) and pitched
     // 8 deg down, across a 56-character (8 cols x 7 rows) formation spanning 5m..65m.
     const world::EntityId CameraEntity = WorldRef.Spawn("CrowdCamera");
     auto& CameraTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
-    CameraTransform.Position = core::WorldPosition64{0.0, 3.2, 6.0};
-    CameraTransform.Rotation = glm::angleAxis(glm::pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}) *
-        glm::angleAxis(glm::radians(8.0f), core::Vec3{1.0f, 0.0f, 0.0f});
+    CameraTransform.Position = core::WorldPosition64{0.0, 3.2, -6.0};
+    CameraTransform.Rotation =
+        glm::angleAxis(glm::pi<f32>(), core::Axis::Up) * glm::angleAxis(glm::radians(8.0f), -core::Axis::Right);
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
 
     const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");
@@ -230,9 +230,9 @@ TEST_CASE(
             const world::EntityId Entity = WorldRef.Spawn("CrowdHumanoid_" + std::to_string(Index));
             auto& Transform = WorldRef.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{
-                (static_cast<f64>(C) - 3.5) * 1.65,
+                (3.5 - static_cast<f64>(C)) * 1.65,
                 0.0,
-                -static_cast<f64>(R) * 9.5,
+                static_cast<f64>(R) * 9.5,
             };
 
             auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
@@ -255,7 +255,7 @@ TEST_CASE(
                 Entity,
                 anim::MakeAnimatorRuntime(&Animation)
             );
-            Run.LocalMoveVelocityMps = core::Vec2{0.0f, 2.5f};
+            Run.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
             Run.LocomotionSpeedMps = 2.5f;
 
             auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);

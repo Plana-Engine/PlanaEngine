@@ -249,30 +249,37 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     std::filesystem::remove_all(TemporaryContent, Ec);
 }
 
-TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y", "[world][convention]") {
+TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y", "[world][convention]") {
     using plana::core::Vec3;
     const auto Near = [](const Vec3& A, const Vec3& B) {
         return glm::length(A - B) < 1e-4f;
     };
 
-    // Identity rotation: forward +Z, right -X, up +Y (right-handed, Y-up, meters). Cameras follow the same rule.
+    // Identity rotation: forward -Z, right +X, up +Y (right-handed, Y-up, meters). Cameras follow the same rule.
     plana::world::TransformComponent Transform{};
-    CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
-    CHECK(Near(Transform.GetRight(), Vec3{-1.0f, 0.0f, 0.0f}));
+    CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
+    CHECK(Near(Transform.GetRight(), Vec3{1.0f, 0.0f, 0.0f}));
     CHECK(Near(Transform.GetUp(), Vec3{0.0f, 1.0f, 0.0f}));
+    CHECK(Near(Transform.GetForward(), plana::core::Axis::Forward));
+    CHECK(Near(Transform.GetRight(), plana::core::Axis::Right));
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
 
-    // A +90 deg yaw about +Y (the character controller's heading convention) turns forward to +X.
+    // A +90 deg yaw about +Y (the character controller's heading convention) turns left: forward to -X.
     Transform.Rotation = glm::angleAxis(glm::half_pi<float>(), Vec3{0.0f, 1.0f, 0.0f});
-    CHECK(Near(Transform.GetForward(), Vec3{1.0f, 0.0f, 0.0f}));
-    CHECK(Near(Transform.GetRight(), Vec3{0.0f, 0.0f, 1.0f}));
+    CHECK(Near(Transform.GetForward(), Vec3{-1.0f, 0.0f, 0.0f}));
+    CHECK(Near(Transform.GetRight(), Vec3{0.0f, 0.0f, -1.0f}));
+    CHECK(Near(Transform.GetForward(), plana::core::YawForward(glm::half_pi<float>())));
 
-    // SetLookAt points local +Z at the target and keeps the basis right-handed with +Y up.
+    // SetLookAt points local -Z at the target and keeps the basis right-handed with +Y up.
     Transform.Position = plana::core::WorldPosition64{1.0, 2.0, 3.0};
     Transform.SetLookAt(plana::core::WorldPosition64{1.0, 2.0, -7.0});
     CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
     CHECK(Near(Transform.GetRight(), Vec3{1.0f, 0.0f, 0.0f}));
     CHECK(Near(Transform.GetUp(), Vec3{0.0f, 1.0f, 0.0f}));
+    CHECK(std::abs(Transform.Rotation.w) == Catch::Approx(1.0f).margin(1e-5f));
+    Transform.SetLookAt(plana::core::WorldPosition64{1.0, 2.0, 13.0});
+    CHECK(Near(Transform.GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
+    CHECK(Near(Transform.GetRight(), Vec3{-1.0f, 0.0f, 0.0f}));
     Transform.SetLookAt(plana::core::WorldPosition64{4.0, 6.0, 3.0});
     CHECK(Near(Transform.GetForward(), glm::normalize(Vec3{3.0f, 4.0f, 0.0f})));
     CHECK(Near(glm::cross(Transform.GetForward(), Transform.GetUp()), Transform.GetRight()));
@@ -281,7 +288,8 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
     // Only the current scene format loads; older files (and files without a version) point at the migration script.
     plana::world::World SceneWorld;
     std::string Error;
-    for (const char* OldHeader : {R"("schema_version": 1, )", R"("schema_version": 2, )", ""}) {
+    for (const char* OldHeader :
+         {R"("schema_version": 1, )", R"("schema_version": 2, )", R"("schema_version": 4, )", ""}) {
         const nlohmann::json OldScene = nlohmann::json::parse(
             std::string("{") + OldHeader +
             R"("entities": [{"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {}}]})"
@@ -290,15 +298,15 @@ TEST_CASE("Engine axis convention: every entity faces +Z, right is -X, up is +Y"
         CHECK(Error.find("migrate_scenes.py") != std::string::npos);
     }
 
-    // Cameras face +Z: a camera rotated half a turn about +Y looks down world -Z.
-    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 4, "entities": [
+    // Cameras face -Z: a camera rotated half a turn about +Y looks down world +Z.
+    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, CurrentCamera, Error));
     const auto* CameraTransform =
         SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));
     REQUIRE(CameraTransform != nullptr);
-    CHECK(Near(CameraTransform->GetForward(), Vec3{0.0f, 0.0f, -1.0f}));
+    CHECK(Near(CameraTransform->GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
     CHECK(
         plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") ==
         plana::world::SceneSerializer::CurrentSchemaVersion
@@ -328,14 +336,14 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     ChildTransform.Scale = core::Vec3{0.5f, 1.0f, 3.0f};
     TestWorld.SyncTransforms();
 
-    // Offset +Z scaled by 2 and turned 90 degrees about +Y lands on +X.
+    // Offset +Z scaled by 2 and turned 90 degrees about +Y lands on +X; the parent's forward (-Z) turned left faces -X.
     const auto* ChildGlobal = TestWorld.TryGet<world::GlobalTransformComponent>(Child);
     REQUIRE(ChildGlobal != nullptr);
     CHECK(ChildGlobal->Position.X == Catch::Approx(12.0).margin(1e-5));
     CHECK(ChildGlobal->Position.Z == Catch::Approx(0.0).margin(1e-5));
     CHECK(ChildGlobal->Scale.x == Catch::Approx(1.0f));
     CHECK(ChildGlobal->Scale.z == Catch::Approx(6.0f));
-    CHECK(glm::dot(ChildGlobal->GetForward(), core::Vec3{1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
+    CHECK(glm::dot(ChildGlobal->GetForward(), core::Vec3{-1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
 
     // Scenes save only Transform; GlobalTransform is runtime state.
     const nlohmann::json Saved = world::SceneSerializer::SaveToJson(TestWorld);
@@ -353,7 +361,7 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
 
     world::World TestWorld;
     physics::PhysicsWorld::RegisterComponents(TestWorld);
-    const nlohmann::json Scene = nlohmann::json::parse(R"({"schema_version": 4, "entities": [
+    const nlohmann::json Scene = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
         {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Crate", "components": {
             "Transform": {},

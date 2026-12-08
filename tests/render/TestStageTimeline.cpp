@@ -66,10 +66,11 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 }
 
 [[nodiscard]] core::Vec3 OrbitPosition(core::Vec3 Target, core::Vec3 PitchYawRoll, f32 Distance) {
+    // The orbit angles turn about +Y, then +X, then +Z, as the cooked VMD channel stores them.
     const core::Quat Rotation = glm::angleAxis(PitchYawRoll.y, core::Vec3{0.0f, 1.0f, 0.0f}) *
         glm::angleAxis(PitchYawRoll.x, core::Vec3{1.0f, 0.0f, 0.0f}) *
         glm::angleAxis(PitchYawRoll.z, core::Vec3{0.0f, 0.0f, 1.0f});
-    return Target + (Rotation * core::Vec3{0.0f, 0.0f, Distance});
+    return Target + (Rotation * (core::Axis::Forward * Distance));
 }
 
 [[nodiscard]] core::Vec3 CameraPosition(runtime::Runtime& Engine) {
@@ -145,7 +146,7 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
 
     // First shot: wide orbit at yaw -0.25, 7.5 m.
     const core::Vec3 Start = CameraPosition(Engine);
-    const core::Vec3 ExpectedStart = OrbitPosition({0.0f, 1.3f, 0.0f}, {-0.1f, -0.25f, 0.0f}, 7.5f);
+    const core::Vec3 ExpectedStart = OrbitPosition({0.0f, 1.3f, 0.0f}, {0.1f, -0.25f, 0.0f}, 7.5f);
     CHECK(glm::distance(Start, ExpectedStart) < 2e-3f);
 
     // The tick that reaches 10 s crosses the first cut and lands on the close shot.
@@ -155,7 +156,7 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     CHECK(GetTimelineRun(Engine).TimeSec == 10.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 1u);
     const core::Vec3 Close = CameraPosition(Engine);
-    const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {-0.03f, 0.35f, 0.0f}, 2.8f);
+    const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {0.03f, 0.35f, 0.0f}, 2.8f);
     INFO("close shot camera " << Close.x << ", " << Close.y << ", " << Close.z);
     CHECK(glm::distance(Close, ExpectedClose) < 2e-3f);
     const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(FindNamed(Engine, "TimelineCamera"));

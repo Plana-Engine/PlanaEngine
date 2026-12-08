@@ -13,7 +13,7 @@
 namespace plana::asset {
 
 // Standard 55-bone Humanoid specification aligned 1:1 with VRM 1.0 (VRMC_vrm).
-// Coordinate convention: Right-handed, +Y Up, +Z Forward, feet at Y=0, T-Pose reference.
+// Coordinate convention: the engine axes (core::Axis: forward -Z, right +X, up +Y), feet at Y=0, T-Pose reference.
 enum class HumanoidBoneId : u8 {
     Hips = 0,
     Spine = 1,
@@ -170,7 +170,7 @@ struct SpringBoneJointDescription {
     f32 HitRadius = 0.0f;
     f32 Stiffness = 1.0f;
     f32 GravityPower = 0.0f;
-    // World-space gravity direction (already normalized into the cooked +Z-forward character frame).
+    // Model-space gravity direction (already turned into the cooked model frame, core::Axis).
     core::Vec3 GravityDirection{0.0f, -1.0f, 0.0f};
     f32 DragForce = 0.5f;
     // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
@@ -217,7 +217,7 @@ struct HumanoidAvatarData {
     std::string SkeletonLogicalPath;
     f32 ReferenceHipsHeightM = 0.94f;
     f32 TotalHeightM = 1.72f;
-    bool NormalizedFromNegativeZ = false;
+    bool TurnedToEngineForward = false;
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
     std::vector<BoneSocketDescription> Sockets;
     std::vector<ExpressionBindingDescription> Expressions;

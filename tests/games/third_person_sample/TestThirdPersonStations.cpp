@@ -24,33 +24,33 @@ using test::ThirdPersonSampleSession;
 
 // Must match the station constants in scripts/generate_third_person_sample_scene.py.
 constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.45, 0.6};
-constexpr f64 LedgeFirstXM = 23.0;
+constexpr f64 LedgeFirstXM = -23.0;
 constexpr f64 LedgeSpacingM = 2.0;
-constexpr f64 LedgeStartZM = 6.0;
+constexpr f64 LedgeStartZM = -6.0;
 // Highest ledge walked onto: max_step_height_m (0.42 in content/config/character.json) plus the edge the
 // capsule's round bottom rides up after the step.
 constexpr f64 WalkableLedgeM = 0.5;
 
 constexpr std::array<f64, 3> DropHeightsM = {1.0, 2.0, 3.0};
-constexpr f64 DropFirstXM = 31.0;
+constexpr f64 DropFirstXM = -31.0;
 constexpr f64 DropSpacingM = 3.0;
-constexpr f64 DropPlatformStartZM = 8.0;
+constexpr f64 DropPlatformStartZM = -8.0;
 
 constexpr f64 SteepSlopeAngleDeg = 50.0;
-constexpr f64 SteepSlopeXM = 25.0;
+constexpr f64 SteepSlopeXM = -25.0;
 constexpr f64 SteepSlopeHeightM = 2.0;
-constexpr f64 SteepSlopeStartZM = 12.0;
+constexpr f64 SteepSlopeStartZM = -12.0;
 
 [[nodiscard]] f64 LedgeXM(usize Index) {
-    return LedgeFirstXM + LedgeSpacingM * static_cast<f64>(Index);
+    return LedgeFirstXM - LedgeSpacingM * static_cast<f64>(Index);
 }
 
 [[nodiscard]] f64 DropXM(usize Index) {
-    return DropFirstXM + DropSpacingM * static_cast<f64>(Index);
+    return DropFirstXM - DropSpacingM * static_cast<f64>(Index);
 }
 
 [[nodiscard]] f64 SteepSlopeSurfaceM(f64 Z) {
-    return std::clamp((Z - SteepSlopeStartZM) * std::tan(glm::radians(SteepSlopeAngleDeg)), 0.0, SteepSlopeHeightM);
+    return std::clamp((SteepSlopeStartZM - Z) * std::tan(glm::radians(SteepSlopeAngleDeg)), 0.0, SteepSlopeHeightM);
 }
 
 // Steps one tick at a time until the player is grounded (at most MaxFrames), holding forward if asked.
@@ -111,17 +111,17 @@ TEST_CASE(
     for (usize Index = 0; Index < LedgeHeightsM.size(); ++Index) {
         const f64 HeightM = LedgeHeightsM[Index];
         INFO("ledge " << HeightM << " m");
-        Session.PlacePlayer(core::WorldPosition64{LedgeXM(Index), 0.05, LedgeStartZM - 2.5}, 0.0f);
+        Session.PlacePlayer(core::WorldPosition64{LedgeXM(Index), 0.05, LedgeStartZM + 2.5}, 0.0f);
         Session.Step(20);
         Session.Step(135, true);  // about 3.5 m at the walk speed: onto the ledge, not past it
         const world::TransformComponent& Transform = Session.PlayerTransform();
         INFO("player at " << Transform.Position.X << ", " << Transform.Position.Y << ", " << Transform.Position.Z);
         if (HeightM < WalkableLedgeM) {
             CHECK(Transform.Position.Y > HeightM - 0.05);
-            CHECK(Transform.Position.Z > LedgeStartZM);
+            CHECK(Transform.Position.Z < LedgeStartZM);
         } else {
             CHECK(Transform.Position.Y < 0.1);
-            CHECK(Transform.Position.Z < LedgeStartZM);
+            CHECK(Transform.Position.Z > LedgeStartZM);
         }
     }
 }
@@ -137,14 +137,14 @@ TEST_CASE(
     const f64 LedgeTopM = LedgeHeightsM[1];
 
     // Axis just past the edge (within perch_radius_m, 0.1 m): the character stays on the ledge.
-    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM - 0.05}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM + 0.05}, 0.0f);
     Session.Step(60);
     CHECK(Session.PlayerTransform().Position.Y > LedgeTopM - 0.05);
 
     // Axis further out, the round capsule bottom still resting on the edge: it slides down to the ground.
     for (const f64 OutM : {0.15, 0.2, 0.3}) {
         INFO("axis " << OutM << " m past the edge");
-        Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM - OutM}, 0.0f);
+        Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM + OutM}, 0.0f);
         Session.Step(60);
         INFO("player at y " << Session.PlayerTransform().Position.Y << ", z " << Session.PlayerTransform().Position.Z);
         CHECK(Session.PlayerTransform().Position.Y < 0.05);
@@ -154,10 +154,10 @@ TEST_CASE(
     }
 
     // Walking backward off the ledge and stopping right past the edge ends on the ground too.
-    Session.SetCamera(180.0f, 15.0f);  // forward is -Z, off the ledge's near side
-    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM + 0.4}, 180.0f);
+    Session.SetCamera(180.0f, 15.0f);  // forward is +Z, off the ledge's near side
+    Session.PlacePlayer(core::WorldPosition64{LedgeX, LedgeTopM + 0.05, LedgeStartZM - 0.4}, 180.0f);
     Session.Step(20);
-    for (i32 Frame = 0; Frame < 120 && Session.PlayerTransform().Position.Z > LedgeStartZM - 0.15; ++Frame) {
+    for (i32 Frame = 0; Frame < 120 && Session.PlayerTransform().Position.Z < LedgeStartZM + 0.15; ++Frame) {
         Session.Step(1, true);
     }
     Session.Step(60);
@@ -178,11 +178,11 @@ TEST_CASE(
     for (usize Index = 0; Index < DropHeightsM.size(); ++Index) {
         const f64 HeightM = DropHeightsM[Index];
         INFO("drop platform " << HeightM << " m");
-        Session.PlacePlayer(core::WorldPosition64{DropXM(Index), HeightM + 0.05, DropPlatformStartZM + 0.8}, 0.0f);
+        Session.PlacePlayer(core::WorldPosition64{DropXM(Index), HeightM + 0.05, DropPlatformStartZM - 0.8}, 0.0f);
         Session.Step(30);
         REQUIRE(Session.PlayerCharacter().IsGrounded);
 
-        // Walk off the +Z edge (1.2 m ahead), fall, and land on the ground.
+        // Walk off the -Z edge (1.2 m ahead), fall, and land on the ground.
         bool LeftThePlatform = false;
         for (i32 Frame = 0; Frame < 120 && !LeftThePlatform; ++Frame) {
             Session.Step(1, true);
@@ -214,7 +214,7 @@ TEST_CASE(
     Session.Step(10);
 
     // Walking into it for 4 s gets nowhere near its 2 m top.
-    Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM - 1.5}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM + 1.5}, 0.0f);
     Session.Step(20);
     f64 HighestM = 0.0;
     for (i32 Chunk = 0; Chunk < 16; ++Chunk) {
@@ -225,7 +225,7 @@ TEST_CASE(
     CHECK(HighestM < 0.8);
 
     // Put halfway up and left alone, the character slides down.
-    const f64 MiddleZ = SteepSlopeStartZM + SteepSlopeHeightM * 0.5 / std::tan(glm::radians(SteepSlopeAngleDeg));
+    const f64 MiddleZ = SteepSlopeStartZM - SteepSlopeHeightM * 0.5 / std::tan(glm::radians(SteepSlopeAngleDeg));
     const f64 StartHeightM = SteepSlopeSurfaceM(MiddleZ);
     Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, StartHeightM + 0.05, MiddleZ}, 0.0f);
     Session.Step(90);
@@ -257,19 +257,19 @@ TEST_CASE(
     };
 
     // Ledges: the player on the 0.45 m ledge, the 0.6 m one beside it.
-    Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM + 1.0}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM - 1.0}, 0.0f);
     Session.SetCamera(30.0f, 18.0f);
     Session.Step(45);
     Capture("ledges");
 
     // Ledge edge: the player placed with its capsule axis 0.2 m past the 0.45 m ledge's edge, seen from the side.
-    Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM - 0.2}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM + 0.2}, 0.0f);
     Session.SetCamera(-90.0f, 8.0f);
     Session.Step(60);
     Capture("ledge_edge");
 
     // Drop: from the side, just after landing from the 3 m platform.
-    Session.PlacePlayer(core::WorldPosition64{DropXM(2), DropHeightsM[2] + 0.05, DropPlatformStartZM + 0.8}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{DropXM(2), DropHeightsM[2] + 0.05, DropPlatformStartZM - 0.8}, 0.0f);
     Session.SetCamera(-90.0f, 8.0f);
     Session.Step(30);
     for (i32 Frame = 0; Frame < 120 && Session.PlayerCharacter().IsGrounded; ++Frame) {
@@ -280,7 +280,7 @@ TEST_CASE(
     Capture("drop_3m_landing");
 
     // Steep slope: the player at its foot, walking into it.
-    Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM - 1.5}, 0.0f);
+    Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM + 1.5}, 0.0f);
     Session.SetCamera(-60.0f, 10.0f);
     Session.Step(20);
     Session.Step(60, true);

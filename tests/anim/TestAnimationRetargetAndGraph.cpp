@@ -210,7 +210,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
     auto& VroidMotion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity);
-    VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, 2.5f};
+    VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
     VroidAnimation->UpperBodyWeight = 0.0f;
@@ -315,7 +315,7 @@ TEST_CASE(
     const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
 
-    // 1. Trigger Root-Motion CustomState ("Rolling") -> verify capsule advances +Z while visual Hips XZ stays
+    // 1. Trigger Root-Motion CustomState ("Rolling") -> verify capsule advances -Z (forward) while visual Hips XZ stays
     // locked near character origin!
     const f64 StartZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
@@ -326,7 +326,7 @@ TEST_CASE(
 
     REQUIRE(Engine.StepFrames(48) == 48ULL);
     const f64 EndZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
-    CHECK(EndZ > StartZ + 1.2);
+    CHECK(EndZ < StartZ - 1.2);
 
     const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimationEngine().FindEntityAvatar(Hero);
     REQUIRE(HeroAvatar != nullptr);
@@ -520,9 +520,9 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(62) == 62ULL);
         Engine.UnregisterStageCallback(world::SystemStage::PostPhysics, PinPelvisHook);
         const core::Vec3 TurnForward =
-            WorldRef.TryGet<world::TransformComponent>(TurnEntity)->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        // +90 deg around +Y rotates +Z -> +X!
-        CHECK(TurnForward.x == Catch::Approx(1.0f).margin(0.05f));
+            WorldRef.TryGet<world::TransformComponent>(TurnEntity)->Rotation * core::Axis::Forward;
+        // +90 deg around +Y turns left: forward -Z -> -X!
+        CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
         CHECK(std::abs(TurnForward.z) < 0.08f);
         // PelvisHeightOffsetM (-0.20m) under 0.01-scaled -90X root must place Pelvis at 0.94 - 0.20 = 0.74m!
         const auto TurnModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(TurnEntity);
@@ -532,8 +532,8 @@ TEST_CASE(
     }
 
     // 5. Turning Root Motion must re-base clip-frame translation into the already-turned character frame:
-    // the clip turns +90 deg (facing +Z -> +X), THEN walks 1m along its new facing (clip-frame +X).
-    // The character must end ~1m along world +X (not world -Z, which the un-rebased delta produces).
+    // the clip turns +90 deg (facing -Z -> -X), THEN walks 1m along its new facing (clip-frame -X).
+    // The character must end ~1m along world -X (not world +Z, which the un-rebased delta produces).
     {
         asset::SkeletonAssetData TurnWalkSkeleton{};
         TurnWalkSkeleton.RootJointIndex = 0u;
@@ -579,14 +579,14 @@ TEST_CASE(
             Yaw90.y,
             Yaw90.z,
             Yaw90.w,
-            // Translation: hold during [0, 0.5], then +1m along clip-frame +X (the turned facing).
+            // Translation: hold during [0, 0.5], then 1m along clip-frame -X (the turned facing: +90 deg turns left).
             0.0f,
             0.94f,
             0.0f,
             0.0f,
             0.94f,
             0.0f,
-            1.0f,
+            -1.0f,
             0.94f,
             0.0f,
         };
@@ -629,15 +629,15 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(75) == 75ULL);
         const auto* WalkTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
         REQUIRE(WalkTransform != nullptr);
-        const core::Vec3 WalkForward = WalkTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        CHECK(WalkForward.x == Catch::Approx(1.0f).margin(0.05f));
+        const core::Vec3 WalkForward = WalkTransform->Rotation * core::Axis::Forward;
+        CHECK(WalkForward.x == Catch::Approx(-1.0f).margin(0.05f));
         const core::DVec3 Moved = WalkTransform->Position.OffsetFrom(StartPosition);
-        CHECK(Moved.x == Catch::Approx(1.0).margin(0.06));
+        CHECK(Moved.x == Catch::Approx(-1.0).margin(0.06));
         CHECK(std::abs(Moved.z) < 0.06);
 
         // 5b. Swapping the avatar re-resolves the Hips T-pose, so the cached clip-start yaw must be
-        // re-measured: with a T-pose yawed +90 deg the same clip still turns +90 deg (+X -> -Z) and then
-        // walks 1m along the new facing. A stale yaw base moves the character along world -X instead.
+        // re-measured: with a T-pose yawed +90 deg the same clip still turns +90 deg (-X -> +Z) and then
+        // walks 1m along the new facing. A stale yaw base moves the character along world +X instead.
         asset::HumanoidAvatarData TurnedAvatar = TurnWalkAvatar;
         {
             auto& HipsMap = TurnedAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
@@ -657,10 +657,10 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(75) == 75ULL);
         const auto* SwapTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
         REQUIRE(SwapTransform != nullptr);
-        const core::Vec3 SwapForward = SwapTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        CHECK(SwapForward.z == Catch::Approx(-1.0f).margin(0.05f));
+        const core::Vec3 SwapForward = SwapTransform->Rotation * core::Axis::Forward;
+        CHECK(SwapForward.z == Catch::Approx(1.0f).margin(0.05f));
         const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPosition);
-        CHECK(SwapMoved.z == Catch::Approx(-1.0).margin(0.06));
+        CHECK(SwapMoved.z == Catch::Approx(1.0).margin(0.06));
         CHECK(std::abs(SwapMoved.x) < 0.06);
         REQUIRE(WorldRef.Despawn(WalkEntity));
     }

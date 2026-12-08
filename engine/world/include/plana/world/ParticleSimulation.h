@@ -47,9 +47,9 @@ struct ParticleEffectInstance {
     // Emitters with the parameters applied, one state each.
     std::vector<ParticleEmitterDescription> Emitters;
     std::vector<ParticleEmitterState> States;
-    // Where emission happens and the effect's +Z (an entity instance follows its entity every tick).
+    // Where emission happens and the effect's forward (an entity instance follows its entity every tick).
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
-    core::Vec3 Axis{0.0f, 0.0f, 1.0f};
+    core::Vec3 Axis = core::Axis::Forward;
     // Game time since the instance started, and since it was detached.
     f32 AgeSec = 0.0f;
     f32 DetachedAgeSec = 0.0f;
@@ -72,7 +72,7 @@ struct ParticleEffectInstance {
 struct ParticlePlayRequest {
     std::string EffectPath;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    // Zero = world +Z.
+    // Zero = world forward (core::Axis::Forward).
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     std::vector<ParticleParameterOverride> Parameters;
 
@@ -80,7 +80,7 @@ struct ParticlePlayRequest {
 };
 
 // Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
-// local +Z (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
+// forward (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
 struct ParticleBurstRequest {
     EntityRef Effect{};
 

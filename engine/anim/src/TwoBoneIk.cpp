@@ -200,7 +200,7 @@ bool SolveTwoBoneIk(
     if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
         BendAxisModel = glm::cross(Target.PoleVectorModelDirection, ToTarget);
         if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
-            BendAxisModel = core::Vec3{1.0f, 0.0f, 0.0f};
+            BendAxisModel = -core::Axis::Right;
         }
     }
     BendAxisModel = glm::normalize(BendAxisModel);
@@ -344,7 +344,9 @@ bool SolveLookAtIk(
         return false;
     }
 
-    // Character faces +Z in model space; decompose desired look direction into clamped yaw/pitch.
+    // Character faces core::Axis::Forward in model space; decompose desired look direction into clamped yaw/pitch
+    // (positive pitch looks down: a turn about the character's left axis).
+    const core::Vec3 LeftAxis = -core::Axis::Right;
     const core::Vec3 Direction = ToTarget / Distance;
     const f32 RawYaw = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
@@ -374,10 +376,8 @@ bool SolveLookAtIk(
         ? glm::normalize(Target.HeadTPoseModelRotation)
         : ComputeBindModelRotation(Skeleton, HeadIndex);
     const core::Quat InitialHeadModel = core::ExtractRotation(InOutModelMatrices[HeadIndex]);
-    const core::Quat DesiredHeadSwing = glm::normalize(
-        glm::angleAxis(ClampedYaw, core::Vec3{0.0f, 1.0f, 0.0f}) *
-        glm::angleAxis(ClampedPitch, core::Vec3{1.0f, 0.0f, 0.0f})
-    );
+    const core::Quat DesiredHeadSwing =
+        glm::normalize(glm::angleAxis(ClampedYaw, core::Axis::Up) * glm::angleAxis(ClampedPitch, LeftAxis));
     const core::Quat TargetHeadModel = glm::normalize(DesiredHeadSwing * RefHeadModelRotation);
     core::Quat TotalAimDelta = glm::normalize(TargetHeadModel * glm::inverse(InitialHeadModel));
     if (TotalAimDelta.w < 0.0f) {
@@ -428,8 +428,8 @@ bool SolveLookAtIk(
             if (IsValidJointIndex(EyeIndex, JointCount)) {
                 const auto UEye = static_cast<usize>(EyeIndex);
                 const core::Quat EyeDelta = glm::normalize(
-                    glm::angleAxis(EyeYaw * EffectiveWeight, core::Vec3{0.0f, 1.0f, 0.0f}) *
-                    glm::angleAxis(EyePitch * EffectiveWeight, core::Vec3{1.0f, 0.0f, 0.0f})
+                    glm::angleAxis(EyeYaw * EffectiveWeight, core::Axis::Up) *
+                    glm::angleAxis(EyePitch * EffectiveWeight, LeftAxis)
                 );
                 const core::Quat CurrentEyeModel = core::ExtractRotation(InOutModelMatrices[UEye]);
                 const i32 EPIndex = Skeleton.Joints[UEye].ParentIndex;

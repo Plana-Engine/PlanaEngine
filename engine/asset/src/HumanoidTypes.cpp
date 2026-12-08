@@ -574,8 +574,8 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     };
 
     const core::Quat IdentityQ{1.0f, 0.0f, 0.0f, 0.0f};
-    const core::Vec3 LeftAxis{1.0f, 0.0f, 0.0f};
-    const core::Vec3 RightAxis{-1.0f, 0.0f, 0.0f};
+    const core::Vec3 LeftAxis = -core::Axis::Right;
+    const core::Vec3 RightAxis = core::Axis::Right;
     const core::Vec3 DownAxis{0.0f, -1.0f, 0.0f};
 
     const core::Quat LUpperSwing =
@@ -642,15 +642,15 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {
         "RightHandSocket",
         HumanoidBoneId::RightHand,
         HumanoidBoneId::RightLowerArm,
-        core::Vec3{-0.06f, 0.0f, 0.02f}
+        core::Vec3{0.06f, 0.0f, -0.02f}
     );
     EnsureSocket(
         "LeftHandSocket",
         HumanoidBoneId::LeftHand,
         HumanoidBoneId::LeftLowerArm,
-        core::Vec3{0.06f, 0.0f, 0.02f}
+        core::Vec3{-0.06f, 0.0f, -0.02f}
     );
-    EnsureSocket("BackSocket", HumanoidBoneId::Chest, HumanoidBoneId::Spine, core::Vec3{0.0f, 0.12f, -0.14f});
+    EnsureSocket("BackSocket", HumanoidBoneId::Chest, HumanoidBoneId::Spine, core::Vec3{0.0f, 0.12f, 0.14f});
     EnsureSocket("HeadSocket", HumanoidBoneId::Head, HumanoidBoneId::Neck, core::Vec3{0.0f, 0.12f, 0.0f});
     EnsureSocket("PelvisSocket", HumanoidBoneId::Hips, HumanoidBoneId::Invalid, core::Vec3{0.0f, 0.0f, 0.0f});
 }
@@ -1191,7 +1191,7 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         {"skeleton_path", Avatar.SkeletonLogicalPath},
         {"reference_hips_height_m", Avatar.ReferenceHipsHeightM},
         {"total_height_m", Avatar.TotalHeightM},
-        {"normalized_from_negative_z", Avatar.NormalizedFromNegativeZ},
+        {"turned_to_engine_forward", Avatar.TurnedToEngineForward},
         {"bones", std::move(BonesObject)},
         {"sockets", std::move(SocketsArray)},
         {"expressions", std::move(ExpressionsArray)},
@@ -1220,7 +1220,7 @@ bool ParseHumanoidAvatarFromJson(
     Reader.Read("skeleton_path", Parsed.SkeletonLogicalPath);
     Reader.Read("reference_hips_height_m", Parsed.ReferenceHipsHeightM);
     Reader.Read("total_height_m", Parsed.TotalHeightM);
-    Reader.Read("normalized_from_negative_z", Parsed.NormalizedFromNegativeZ);
+    Reader.Read("turned_to_engine_forward", Parsed.TurnedToEngineForward);
     Parsed.ReferenceHipsHeightM = std::max(0.10f, Parsed.ReferenceHipsHeightM);
     Parsed.TotalHeightM = std::max(0.20f, Parsed.TotalHeightM);
 

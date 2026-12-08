@@ -1,6 +1,6 @@
 {
   "scene_name": "character_closeup",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -30,8 +30,8 @@
           "near_plane_m": 0.05
         },
         "Transform": {
-          "position": [-0.2, 1.38, 0.72],
-          "rotation": [-0.1254382, -0.0043336, 0.9915004, -0.0342541],
+          "position": [0.2, 1.38, -0.72],
+          "rotation": [-0.1254382, 0.0043336, 0.9915004, 0.0342541],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -48,7 +48,7 @@
           "shadow_map_resolution": 2048,
           "shadow_max_distance": 40.0,
           "shadow_normal_bias": 0.012,
-          "sun_direction": [0.5503027497914861, 0.600330272499803, 0.5803192634164761]
+          "sun_direction": [-0.5503027497914861, 0.600330272499803, -0.5803192634164761]
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
@@ -98,7 +98,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 1.5, -1.6],
+          "position": [0.0, 1.5, 1.6],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [6.0, 3.0, 0.12]
         }
@@ -120,7 +120,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.42, 0.48, 0.0],
+          "position": [-0.42, 0.48, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.3, 0.96, 0.3]
         }
@@ -141,7 +141,7 @@
           "visible": true
         },
         "Transform": {
-          "position": [0.42, 1.43, 0.0],
+          "position": [-0.42, 1.43, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -187,7 +187,7 @@
           "wind_scale": 1.0
         },
         "Transform": {
-          "position": [-0.38, 0.0, 0.0],
+          "position": [0.38, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

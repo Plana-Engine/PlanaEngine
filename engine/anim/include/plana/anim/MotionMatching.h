@@ -27,7 +27,7 @@ inline constexpr std::array<f32, 3> MotionTrajectoryTimesSec{0.333333f, 0.666667
 // MotionMatching Gem, Apache-2.0 OR MIT: 4 past samples over 0.7 s, the first being now).
 inline constexpr std::array<f32, 3> MotionTrajectoryPastTimesSec{0.233333f, 0.466667f, 0.7f};
 
-// Feature row layout (character frame: origin = hips on the ground, +Z = facing, +X = left):
+// Feature row layout (character frame: origin = hips on the ground, core::Axis: forward -Z, right +X):
 // [0..5] left/right foot position, [6..11] left/right foot velocity, [12..14] hips velocity,
 // [15..20] trajectory positions (x, z per point), [21..26] trajectory facing directions (x, z per point),
 // [27..32] past trajectory positions, [33..38] past trajectory facing directions.
@@ -295,7 +295,7 @@ struct MotionCostBreakdown {
 [[nodiscard]] i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) noexcept;
 
 // The path the character is heading along (AnimatorRuntimeComponent::Trajectory), predicted every tick by
-// anim.trajectory from the capsule's movement, in the character frame (+Z facing, +X left).
+// anim.trajectory from the capsule's movement, in the character frame (core::Axis: forward -Z, right +X).
 struct LocomotionTrajectoryState {
     // Whether Path is this tick's prediction (false while the character does not use motion matching or is not on the
     // ground).
@@ -366,7 +366,7 @@ struct MotionMatchingState {
     const core::Quat& HipsBindModelRotation
 ) noexcept;
 
-// Moves a sampled clip pose so its root sits at the model origin facing +Z (the capsule carries the travel).
+// Moves a sampled clip pose so its root sits at the model origin facing forward (the capsule carries the travel).
 // Assumes the joints above the hips are not animated (true for cooked humanoid clips).
 void RemoveMotionRoot(
     const asset::SkeletonAssetData& Skeleton,

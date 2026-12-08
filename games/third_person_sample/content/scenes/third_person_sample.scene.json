@@ -1,7 +1,7 @@
 {
   "required_game_module": "third_person_sample",
   "scene_name": "third_person_sample",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "PlayerCamera",
@@ -28,7 +28,7 @@
           "tuning_profile": "default"
         },
         "Transform": {
-          "position": [0.0, 2.6, -3.6],
+          "position": [0.0, 2.6, 3.6],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -46,7 +46,7 @@
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 80.0,
           "shadow_normal_bias": 0.025,
-          "sun_direction": [0.45, 0.78, -0.43]
+          "sun_direction": [-0.45, 0.78, 0.43]
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
@@ -87,7 +87,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 0.0, 10.0],
+          "position": [0.0, 0.0, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [80.0, 1.0, 80.0]
         }
@@ -217,7 +217,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 0.3, 5.0],
+          "position": [0.0, 0.3, -5.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 0.6, 2.0]
         }
@@ -253,7 +253,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 0.6, 7.0],
+          "position": [0.0, 0.6, -7.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.2, 2.0]
         }
@@ -289,7 +289,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 0.9, 9.0],
+          "position": [0.0, 0.9, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.8, 2.0]
         }
@@ -325,7 +325,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 1.2, 12.0],
+          "position": [0.0, 1.2, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 2.4, 4.0]
         }
@@ -354,7 +354,7 @@
           "enabled": true
         },
         "Transform": {
-          "position": [0.0, 3.4, 12.0],
+          "position": [0.0, 3.4, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -376,7 +376,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 2.42, 12.0],
+          "position": [0.0, 2.42, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.6, 0.04, 1.6]
         }
@@ -412,7 +412,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.1, 3.225],
+          "position": [-7.0, 0.1, -3.225],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 0.2, 0.45]
         }
@@ -448,7 +448,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.2, 3.675],
+          "position": [-7.0, 0.2, -3.675],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 0.4, 0.45]
         }
@@ -484,7 +484,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.3, 4.125],
+          "position": [-7.0, 0.3, -4.125],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 0.6, 0.45]
         }
@@ -520,7 +520,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.4, 4.575],
+          "position": [-7.0, 0.4, -4.575],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 0.8, 0.45]
         }
@@ -556,7 +556,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.5, 5.025],
+          "position": [-7.0, 0.5, -5.025],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.0, 0.45]
         }
@@ -592,7 +592,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.6, 5.475],
+          "position": [-7.0, 0.6, -5.475],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.2, 0.45]
         }
@@ -628,7 +628,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.6, 7.2],
+          "position": [-7.0, 0.6, -7.2],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.2, 3.0]
         }
@@ -664,7 +664,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [7.0, 0.6, 10.3485],
+          "position": [-7.0, 0.6, -10.3485],
           "rotation": [0.0, 0.0, 1.0, 0.0],
           "scale": [3.0, 1.2, 3.297]
         }
@@ -713,7 +713,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-6.0, 0.4, 3.0],
+          "position": [6.0, 0.4, -3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 0.8, 0.8]
         }
@@ -762,7 +762,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-4.9, 0.4, 3.0],
+          "position": [4.9, 0.4, -3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 0.8, 0.8]
         }
@@ -811,7 +811,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-5.45, 1.2, 3.0],
+          "position": [5.45, 1.2, -3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.8, 0.8, 0.8]
         }
@@ -847,7 +847,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-4.4, 1.1, 9.0],
+          "position": [4.4, 1.1, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 2.2, 0.5]
         }
@@ -883,7 +883,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-7.6, 1.1, 9.0],
+          "position": [7.6, 1.1, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 2.2, 0.5]
         }
@@ -919,7 +919,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-6.0, 2.45, 9.0],
+          "position": [6.0, 2.45, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.7, 0.5, 2.0]
         }
@@ -955,7 +955,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-10.0, 1.5, 12.0],
+          "position": [10.0, 1.5, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.5, 3.0, 12.0]
         }
@@ -991,7 +991,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [12.0, 0.75, 7.7465],
+          "position": [-12.0, 0.75, -7.7465],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.5, 8.5069]
         }
@@ -1027,7 +1027,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [15.0, 0.75, 9.9394],
+          "position": [-15.0, 0.75, -9.9394],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.5, 4.1212]
         }
@@ -1063,7 +1063,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [18.0, 0.75, 10.701],
+          "position": [-18.0, 0.75, -10.701],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [3.0, 1.5, 2.5981]
         }
@@ -1099,7 +1099,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [15.0, 0.75, 13.5],
+          "position": [-15.0, 0.75, -13.5],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [9.0, 1.5, 3.0]
         }
@@ -1135,7 +1135,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [23.0, 0.15, 7.0],
+          "position": [-23.0, 0.15, -7.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.6, 0.3, 2.0]
         }
@@ -1171,7 +1171,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [25.0, 0.225, 7.0],
+          "position": [-25.0, 0.225, -7.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.6, 0.45, 2.0]
         }
@@ -1207,7 +1207,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [27.0, 0.3, 7.0],
+          "position": [-27.0, 0.3, -7.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.6, 0.6, 2.0]
         }
@@ -1243,7 +1243,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [31.0, 0.5, 6.9277],
+          "position": [-31.0, 0.5, -6.9277],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 1.0, 2.1445]
         }
@@ -1279,7 +1279,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [31.0, 0.5, 9.0],
+          "position": [-31.0, 0.5, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 1.0, 2.0]
         }
@@ -1315,7 +1315,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [34.0, 1.0, 5.8555],
+          "position": [-34.0, 1.0, -5.8555],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 2.0, 4.289]
         }
@@ -1351,7 +1351,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [34.0, 1.0, 9.0],
+          "position": [-34.0, 1.0, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 2.0, 2.0]
         }
@@ -1387,7 +1387,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [37.0, 1.5, 4.7832],
+          "position": [-37.0, 1.5, -4.7832],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 3.0, 6.4335]
         }
@@ -1423,7 +1423,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [37.0, 1.5, 9.0],
+          "position": [-37.0, 1.5, -9.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [2.4, 3.0, 2.0]
         }
@@ -1459,7 +1459,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [25.0, 1.0, 12.8391],
+          "position": [-25.0, 1.0, -12.8391],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [4.0, 2.0, 1.6782]
         }
@@ -1495,7 +1495,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [25.0, 1.0, 14.6782],
+          "position": [-25.0, 1.0, -14.6782],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [4.0, 2.0, 2.0]
         }

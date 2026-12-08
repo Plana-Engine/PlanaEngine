@@ -481,7 +481,7 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     const auto WritePrefab = [&](f64 Height) {
         const nlohmann::json Prefab = {
-            {"schema_version", 4},
+            {"schema_version", 5},
             {"entities",
              nlohmann::json::array({{
                  {"uuid", "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},

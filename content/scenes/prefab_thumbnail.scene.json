@@ -1,6 +1,6 @@
 {
   "scene_name": "prefab_thumbnail",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "ThumbnailCamera",
@@ -19,7 +19,7 @@
           "near_plane_m": 0.02
         },
         "Transform": {
-          "position": [0.0, 1.0, 4.0],
+          "position": [0.0, 1.0, -4.0],
           "rotation": [0.0, 0.0, 1.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -33,7 +33,7 @@
         "DirectionalLight": {
           "color": [1.0, 0.96, 0.9],
           "illuminance_lux": 94500.0,
-          "sun_direction": [-0.45, 0.7, 0.55]
+          "sun_direction": [0.45, 0.7, -0.55]
         },
         "Environment": {
           "ground_color": [0.2, 0.2, 0.2],

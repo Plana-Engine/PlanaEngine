@@ -23,7 +23,7 @@
     "substeps": 2
   },
   "wind": {
-    "direction": [1.0, 0.0, 0.35],
+    "direction": [-1.0, 0.0, -0.35],
     "gust_amplitude": 0.18,
     "gust_frequency_hz": 0.45,
     "spatial_phase_per_m": 1.3,

@@ -281,10 +281,10 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.ActiveMorphCount = SubActiveMorphCount;
         if (IsToon) {
             // Head frame: explicit (humanoid head bone) or derived from the object transform
-            // (+Z = face forward, +X = face right, origin = head center).
+            // (core::Axis forward and right of the model, origin = head center).
             core::Vec3 FaceCenter = ObjectRootCameraRelative;
-            core::Vec3 FaceForward = core::Vec3{CameraRelativeModel[2]};
-            core::Vec3 FaceRight = core::Vec3{CameraRelativeModel[0]};
+            core::Vec3 FaceForward = core::Mat3{CameraRelativeModel} * core::Axis::Forward;
+            core::Vec3 FaceRight = core::Mat3{CameraRelativeModel} * core::Axis::Right;
             f32 FaceRadius = std::max(RestWorldRadius, 0.05f);
             if (Object.HasFaceFrame) {
                 FaceCenter = Object.FaceCenterWorld.ToCameraRelative(ActiveScene.Camera.WorldOrigin);
@@ -298,8 +298,8 @@ void Renderer::ImplState::AppendObjectInstances(
                                                                                 : Fallback;
             };
             Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
-            Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Vec3{0.0f, 0.0f, 1.0f}), 0.0f};
-            Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Vec3{1.0f, 0.0f, 0.0f}), 0.0f};
+            Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), 0.0f};
+            Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
         }
         CpuInstances.push_back(Instance);
         TotalPbrTriangles += LodIndexCount / 3u;
@@ -812,7 +812,7 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         const f32 Range = std::max(Light.RangeM, 0.01f);
         const f32 LengthSquared = glm::dot(Light.Direction, Light.Direction);
         const core::Vec3 Direction =
-            (LengthSquared > 1e-8f) ? (Light.Direction / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 0.0f, 1.0f};
+            (LengthSquared > 1e-8f) ? (Light.Direction / std::sqrt(LengthSquared)) : core::Axis::Forward;
         const bool IsSpot = Light.Type == RenderLocalLightType::Spot;
         const f32 CosOuter = IsSpot ? std::cos(Light.OuterConeRadians) : -1.0f;
         const f32 CosInner = IsSpot ? std::cos(Light.InnerConeRadians) : 1.0f;

@@ -13,37 +13,37 @@
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.9]
+          "velocity": [0.0, -0.9]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkBack",
           "playback_scale": 1.3,
-          "velocity": [0.0, -0.82]
+          "velocity": [0.0, 0.82]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeLeft",
           "playback_scale": 1.3,
-          "velocity": [0.73, 0.0]
+          "velocity": [-0.73, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeRight",
           "playback_scale": 1.3,
-          "velocity": [-0.65, 0.0]
+          "velocity": [0.65, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 4.0]
+          "velocity": [0.0, -4.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 1.6]
+          "velocity": [0.0, -1.6]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.7]
+          "velocity": [0.0, -2.7]
         }
       ],
       "locomotion_notifies": [
@@ -128,37 +128,37 @@
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.9]
+          "velocity": [0.0, -0.9]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkBack",
           "playback_scale": 1.3,
-          "velocity": [0.0, -0.82]
+          "velocity": [0.0, 0.82]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeLeft",
           "playback_scale": 1.3,
-          "velocity": [0.73, 0.0]
+          "velocity": [-0.73, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeRight",
           "playback_scale": 1.3,
-          "velocity": [-0.65, 0.0]
+          "velocity": [0.65, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 4.0]
+          "velocity": [0.0, -4.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 1.6]
+          "velocity": [0.0, -1.6]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.7]
+          "velocity": [0.0, -2.7]
         }
       ],
       "locomotion_notifies": [
@@ -268,37 +268,37 @@
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.9]
+          "velocity": [0.0, -0.9]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkBack",
           "playback_scale": 1.3,
-          "velocity": [0.0, -0.82]
+          "velocity": [0.0, 0.82]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeLeft",
           "playback_scale": 1.3,
-          "velocity": [0.73, 0.0]
+          "velocity": [-0.73, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeRight",
           "playback_scale": 1.3,
-          "velocity": [-0.65, 0.0]
+          "velocity": [0.65, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 4.0]
+          "velocity": [0.0, -4.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 1.6]
+          "velocity": [0.0, -1.6]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.7]
+          "velocity": [0.0, -2.7]
         }
       ],
       "locomotion_notifies": [
@@ -406,37 +406,37 @@
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 0.9]
+          "velocity": [0.0, -0.9]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkBack",
           "playback_scale": 1.3,
-          "velocity": [0.0, -0.82]
+          "velocity": [0.0, 0.82]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeLeft",
           "playback_scale": 1.3,
-          "velocity": [0.73, 0.0]
+          "velocity": [-0.73, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_StrafeRight",
           "playback_scale": 1.3,
-          "velocity": [-0.65, 0.0]
+          "velocity": [0.65, 0.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 4.0]
+          "velocity": [0.0, -4.0]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_WalkFast",
           "playback_scale": 1.0,
-          "velocity": [0.0, 1.6]
+          "velocity": [0.0, -1.6]
         },
         {
           "clip": "engine://models/mpfb2_human/anim_RunFwd",
           "playback_scale": 1.0,
-          "velocity": [0.0, 2.7]
+          "velocity": [0.0, -2.7]
         }
       ],
       "locomotion_notifies": [

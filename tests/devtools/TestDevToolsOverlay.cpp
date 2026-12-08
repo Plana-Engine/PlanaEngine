@@ -479,7 +479,7 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
     const plana::test::ScopedTemporaryDirectory GameRoot("plana_devtools_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     const nlohmann::json Prefab = {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"entities",
          nlohmann::json::array({{
              {"uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},

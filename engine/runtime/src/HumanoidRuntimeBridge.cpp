@@ -366,7 +366,7 @@ void SolveFootPlacement(
                         SwingAheadM = core::Vec3{FootMps.x, 0.0f, FootMps.z} * SwingLookaheadSec;
                         SwingAheadM *= std::min(1.0f, MaxSwingAheadM / std::max(glm::length(SwingAheadM), 1e-4f));
                     }
-                    const core::Vec3 ToeModelXz = FootModelXz + core::Vec3{0.0f, 0.0f, ToeAheadM};
+                    const core::Vec3 ToeModelXz = FootModelXz + core::Axis::Forward * ToeAheadM;
                     for (const core::Vec3& ProbeXz : {ToeModelXz, ToeModelXz + SwingAheadM}) {
                         f32 ToeDeltaY = 0.0f;
                         core::Vec3 ToeNormal{0.0f, 1.0f, 0.0f};

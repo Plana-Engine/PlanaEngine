@@ -195,7 +195,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     JobsB.Shutdown();
 }
 
-TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward convention)", "[physics][convention]") {
+TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward convention)", "[physics][convention]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -230,10 +230,11 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     };
     StepTicks(30);
 
-    // Reference yaw 0 is +Z; +60 deg turns toward +X. Forward input must walk along that heading, the body must turn
-    // to face it, and GetForward() must report the same direction (no -Z camera convention leaking into entities).
+    // Reference yaw 0 is -Z (core::Axis::Forward); +60 deg turns left, toward -X. Forward input must walk along that
+    // heading, the body must turn to face it, and GetForward() must report the same direction.
     const f32 Yaw = glm::radians(60.0f);
-    const core::Vec3 ExpectedForward{std::sin(Yaw), 0.0f, std::cos(Yaw)};
+    const core::Vec3 ExpectedForward{-std::sin(Yaw), 0.0f, -std::cos(Yaw)};
+    CHECK(glm::dot(core::YawForward(Yaw), ExpectedForward) > 0.9999f);
     auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
     REQUIRE(Character != nullptr);
     Character->ReferenceYawRad = core::Radians{Yaw};
@@ -249,8 +250,9 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (+Z forward c
     REQUIRE(Transform != nullptr);
     CHECK(glm::dot(Transform->GetForward(), ExpectedForward) > 0.99f);
 
-    // MoveInput.x = +1 walks to the character's right (-X at yaw 0), which is TransformComponent::GetRight().
-    const core::Vec3 ExpectedRight{-std::cos(Yaw), 0.0f, std::sin(Yaw)};
+    // MoveInput.x = +1 walks to the character's right (+X at yaw 0), which is TransformComponent::GetRight().
+    const core::Vec3 ExpectedRight{std::cos(Yaw), 0.0f, -std::sin(Yaw)};
+    CHECK(glm::dot(core::YawRight(Yaw), ExpectedRight) > 0.9999f);
     CHECK(glm::dot(Transform->GetRight(), ExpectedRight) > 0.99f);
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 0.0f};
     StepTicks(90);

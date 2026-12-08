@@ -32,8 +32,12 @@ from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  #
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("Full", "Face", "Feet", "Kit")
-KIT_POSITION = (0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
-SUN_DIRECTION = [0.5503027497914861, 0.600330272499803, 0.5803192634164761]  # same sun as the character close-up scene
+KIT_POSITION = (-0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
+SUN_DIRECTION = [
+    -0.5503027497914861,
+    0.600330272499803,
+    -0.5803192634164761,
+]  # same sun as the character close-up scene
 
 
 def uuid(preset_index, n):
@@ -46,13 +50,13 @@ def spot_lumens_from_fixture(fixture_lm, outer_deg):
 
 
 def shot_cameras(preset_index, eye_height, exposure_ev100):
-    """(name, eye, target, fov) per shot; the character stands at the origin facing +Z."""
+    """(name, eye, target, fov) per shot; the character stands at the origin facing -Z."""
     kx = KIT_POSITION[0]
     shots = {
-        "Full": ([0.95, 1.05, 3.7], [0.32, 0.82, 0.0], 30.0),
-        "Face": ([0.24, eye_height + 0.01, 0.72], [0.0, eye_height - 0.04, 0.0], 30.0),
-        "Feet": ([0.75, 0.42, 1.55], [0.3, 0.14, 0.0], 36.0),
-        "Kit": ([kx + 0.12, 1.0, 1.25], [kx, 0.82, 0.0], 30.0),
+        "Full": ([-0.95, 1.05, -3.7], [-0.32, 0.82, 0.0], 30.0),
+        "Face": ([-0.24, eye_height + 0.01, -0.72], [0.0, eye_height - 0.04, 0.0], 30.0),
+        "Feet": ([-0.75, 0.42, -1.55], [-0.3, 0.14, 0.0], 36.0),
+        "Kit": ([kx - 0.12, 1.0, -1.25], [kx, 0.82, 0.0], 30.0),
     }
     entities = []
     for index, name in enumerate(SHOTS):
@@ -195,7 +199,7 @@ def preset_entities(preset, preset_index):
                 preset_index,
                 8.0,
                 [0.62, 0.72, 1.0],
-                [-0.45, 0.6, -0.65],
+                [0.45, 0.6, 0.65],
                 0.5,
                 [0.02, 0.04, 0.12],
                 [0.08, 0.1, 0.2],
@@ -205,7 +209,7 @@ def preset_entities(preset, preset_index):
                 preset_index,
                 9,
                 "StreetLamp",
-                [-1.3, 3.4, 1.9],
+                [1.3, 3.4, -1.9],
                 [0.0, 1.1, 0.0],
                 3000.0,
                 35.0,
@@ -231,7 +235,7 @@ def preset_entities(preset, preset_index):
                 preset_index,
                 9,
                 "CeilingSpot",
-                [0.9, 2.8, 1.6],
+                [-0.9, 2.8, -1.6],
                 [0.0, 1.2, 0.0],
                 3000.0,
                 25.0,
@@ -239,9 +243,9 @@ def preset_entities(preset, preset_index):
                 [1.0, 0.95, 0.88],
                 True,
             ),
-            point(preset_index, 10, "TableLamp", [-1.4, 1.5, 0.8], 800.0, 6.0, [1.0, 0.75, 0.5]),
-            box(preset_index, 11, "BackWall", [0.0, 1.6, -2.2], [7.0, 3.2, 0.1], [0.42, 0.4, 0.37]),
-            box(preset_index, 12, "SideWall", [-2.6, 1.6, 0.6], [0.1, 3.2, 5.6], [0.42, 0.4, 0.37]),
+            point(preset_index, 10, "TableLamp", [1.4, 1.5, -0.8], 800.0, 6.0, [1.0, 0.75, 0.5]),
+            box(preset_index, 11, "BackWall", [0.0, 1.6, 2.2], [7.0, 3.2, 0.1], [0.42, 0.4, 0.37]),
+            box(preset_index, 12, "SideWall", [2.6, 1.6, -0.6], [0.1, 3.2, 5.6], [0.42, 0.4, 0.37]),
         ]
     raise ValueError(preset)
 
@@ -334,7 +338,7 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
     )
     name = f"lookdev_{preset}"
     path = os.path.join(output_directory, f"{name}.scene.json")
-    write_scene(path, {"schema_version": 4, "scene_name": name, "entities": entities})
+    write_scene(path, {"schema_version": 5, "scene_name": name, "entities": entities})
     print(f"[generate_lookdev_scenes] wrote {path}")
 
 

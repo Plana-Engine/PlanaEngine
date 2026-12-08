@@ -33,7 +33,7 @@ constexpr u32 MovieWidth = 480;
 constexpr u32 MovieHeight = 270;
 // Review camera: offset from the player (front-left, above), the point it looks at above the feet, and how fast it
 // catches up with the player (share of the gap closed per frame) so steps do not shake the view.
-constexpr glm::dvec3 CameraOffsetM{-2.6, 1.3, 2.4};
+constexpr glm::dvec3 CameraOffsetM{2.6, 1.3, -2.4};
 constexpr f64 LookAtHeightM = 0.9;
 constexpr f64 CameraFollowShare = 0.12;
 
@@ -70,16 +70,15 @@ public:
         const glm::dvec3 Target = PlayerPosition + CameraOffsetM;
         Position = Snap ? Target : Position + (Target - Position) * CameraFollowShare;
         const glm::dvec3 Look = glm::normalize(PlayerPosition + glm::dvec3{0.0, LookAtHeightM, 0.0} - Position);
-        // Cameras face local +Z (AGENTS.md rule `axis-convention`): yaw about +Y from +Z, then pitch about +X, which
-        // tips +Z toward -Y for a positive angle.
-        const auto YawRad = static_cast<f32>(std::atan2(Look.x, Look.z));
+        // Cameras face local -Z (AGENTS.md rule `axis-convention`): yaw about +Y, then pitch about -X
+        // (core::Axis::Right negated), which tips the forward axis toward -Y for a positive angle.
+        const f32 YawRad = core::YawOf(core::Vec3{static_cast<f32>(Look.x), 0.0f, static_cast<f32>(Look.z)});
         const auto PitchRad = static_cast<f32>(-std::asin(Look.y));
         world::World& WorldRef = Session.Engine.GetWorld();
         auto* Transform = WorldRef.TryGet<world::TransformComponent>(Camera);
         REQUIRE(Transform != nullptr);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
-        Transform->Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f}) *
-            glm::angleAxis(PitchRad, core::Vec3{1.0f, 0.0f, 0.0f});
+        Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right);
         if (Snap) {
             WorldRef.TryGet<world::CameraComponent>(Camera)->MarkCut();
         }
@@ -149,19 +148,19 @@ void PlayScenarios(ReviewRun& Run) {
     Run.Hold({.Ticks = 180, .MoveAxis = StickForward});
     Run.Hold({.Ticks = 120});
 
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM + 10.0}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward});
     Run.Hold({.Ticks = 120, .MoveAxis = StickRight});
 
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM + 10.0}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
     Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
 
-    Run.Start(glm::dvec3{StairsXM, 0.05, 1.0}, 0.0f);
-    Run.HoldUntilZ({.MoveAxis = StickForward}, 7.0, true, 600);
+    Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f);
+    Run.HoldUntilZ({.MoveAxis = StickForward}, -7.0, false, 600);
 
-    Run.Start(glm::dvec3{SlopeXM, 0.05, 6.0}, 0.0f);
-    Run.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM + 0.5, true, 600);
+    Run.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
+    Run.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
 }
 
 void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {

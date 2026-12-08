@@ -51,7 +51,7 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 // Version 1: a lamp with a sphere mesh and a shade above it.
 [[nodiscard]] nlohmann::json MakeLampV1() {
     return {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"entities",
          {MakeEntity(
               LampUuid,

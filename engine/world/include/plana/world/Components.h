@@ -43,24 +43,18 @@ struct TransformComponent {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
-    // Engine-wide convention (AGENTS.md): right-handed, +Y up, every entity (cameras included) faces local +Z,
-    // local -X is its right, units are meters. Only the renderer's view matrix flips to the -Z view space.
+    // Engine-wide convention (AGENTS.md rule `axis-convention`): every entity (cameras included) faces
+    // core::Axis::Forward (local -Z), its right is core::Axis::Right (local +X), its up core::Axis::Up (local +Y).
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
-        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 0.0f, 1.0f};
+        return core::SafeNormalize(Rotation * core::Axis::Forward, core::Axis::Forward);
     }
 
     [[nodiscard]] core::Vec3 GetUp() const noexcept {
-        const core::Vec3 Raw = Rotation * core::Vec3{0.0f, 1.0f, 0.0f};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        return core::SafeNormalize(Rotation * core::Axis::Up, core::Axis::Up);
     }
 
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
-        const core::Vec3 Raw = Rotation * core::Vec3{-1.0f, 0.0f, 0.0f};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Vec3{-1.0f, 0.0f, 0.0f};
+        return core::SafeNormalize(Rotation * core::Axis::Right, core::Axis::Right);
     }
 
     // Target is in the same space as Position (world for a root entity, the parent's space for a child).
@@ -79,16 +73,15 @@ struct TransformComponent {
             static_cast<f32>(NormalizedDelta.y),
             static_cast<f32>(NormalizedDelta.z),
         };
-        const f32 UpLengthSquared = glm::dot(WorldUp, WorldUp);
-        core::Vec3 SafeUp =
-            (UpLengthSquared > 1e-8f) ? (WorldUp / std::sqrt(UpLengthSquared)) : core::Vec3{0.0f, 1.0f, 0.0f};
+        core::Vec3 SafeUp = core::SafeNormalize(WorldUp, core::Axis::Up);
         if (std::abs(glm::dot(Forward, SafeUp)) > 0.9995f) {
-            SafeUp = (std::abs(Forward.z) < 0.99f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+            // Looking straight along the up direction: the top of the view points toward world forward instead.
+            SafeUp = (std::abs(Forward.z) < 0.99f) ? core::Axis::Forward : core::Axis::Right;
         }
-        // Columns: local +X = left = cross(up, forward), local +Y = up, local +Z = forward.
-        const core::Vec3 Left = glm::normalize(glm::cross(SafeUp, Forward));
-        const core::Vec3 Up = glm::cross(Forward, Left);
-        Rotation = glm::normalize(glm::quat_cast(core::Mat3{Left, Up, Forward}));
+        // Columns: local +X = right = cross(forward, up), local +Y = up, local +Z = back (-forward).
+        const core::Vec3 Right = glm::normalize(glm::cross(Forward, SafeUp));
+        const core::Vec3 Up = glm::cross(Right, Forward);
+        Rotation = glm::normalize(glm::quat_cast(core::Mat3{Right, Up, -Forward}));
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -109,15 +102,15 @@ struct GlobalTransformComponent {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
-    // Same axes as TransformComponent: +Z forward, +Y up, -X right.
+    // Same axes as TransformComponent (core::Axis).
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{0.0f, 0.0f, 1.0f});
+        return glm::normalize(Rotation * core::Axis::Forward);
     }
     [[nodiscard]] core::Vec3 GetUp() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{0.0f, 1.0f, 0.0f});
+        return glm::normalize(Rotation * core::Axis::Up);
     }
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
-        return glm::normalize(Rotation * core::Vec3{-1.0f, 0.0f, 0.0f});
+        return glm::normalize(Rotation * core::Axis::Right);
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -247,7 +240,7 @@ struct FreeFlyCameraComponent {
 };
 
 struct DirectionalLightComponent {
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
+    core::Vec3 SunDirection = glm::normalize(core::Vec3{-0.55f, 0.80f, -0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     // Illuminance in lux on a surface facing the light (ARCHITECTURE 3.3).
     f32 IlluminanceLux = 100000.0f;
@@ -264,9 +257,9 @@ struct DirectionalLightComponent {
 };
 
 // Local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
-// local +Z (AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens (ARCHITECTURE 3.3): the luminous
-// intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square falloff, windowed to zero
-// at RangeM), so changing a spot's cone never changes its brightness.
+// local forward (core::Axis::Forward, AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens
+// (ARCHITECTURE 3.3): the luminous intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square
+// falloff, windowed to zero at RangeM), so changing a spot's cone never changes its brightness.
 struct PointLightComponent {
     bool Enabled = true;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
@@ -321,10 +314,10 @@ struct KinematicMotionComponent {
 };
 
 // A particle effect file (`.particle.json`, world::ParticleEffectDescription) played on the entity: it emits along
-// the entity's local +Z, continuously while enabled and in bursts that game code requests (ParticleBurstRequest).
-// Particles are not entities: the GPU simulates them (world::ParticleSimulation only decides when they start), they
-// are visual only (never read by gameplay, physics or the network) and keep flying in world space after they leave the
-// entity, also when it is destroyed.
+// the entity's forward (core::Axis::Forward), continuously while enabled and in bursts that game code requests
+// (ParticleBurstRequest). Particles are not entities: the GPU simulates them (world::ParticleSimulation only decides
+// when they start), they are visual only (never read by gameplay, physics or the network) and keep flying in world
+// space after they leave the entity, also when it is destroyed.
 struct ParticleEffectComponent {
     bool Enabled = true;
     // Content path of the effect file (`game://particles/muzzle_flash.particle.json`).

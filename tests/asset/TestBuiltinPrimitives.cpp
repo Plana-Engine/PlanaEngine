@@ -136,16 +136,16 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
     CHECK(plana::asset::BuildBuiltinPrimitiveMesh("engine://models/pbr_test_kit/mesh_0").Vertices.empty());
 }
 
-TEST_CASE("Ramp rises toward local +Z, the forward axis", "[asset][primitives][convention]") {
+TEST_CASE("Ramp rises toward local -Z, the forward axis", "[asset][primitives][convention]") {
     const plana::asset::BuiltinPrimitiveMesh Ramp =
         plana::asset::BuildBuiltinPrimitiveMesh(plana::asset::BuiltinRampMeshPath);
     bool HasSlope = false;
     for (const plana::asset::BuiltinPrimitiveVertex& Vertex : Ramp.Vertices) {
         if (Vertex.Normal.y > 0.5f) {
             HasSlope = true;
-            // The walkable face looks up and back (-Z): its top edge is at +Z.
-            CHECK(Vertex.Normal.z < -0.5f);
-            CHECK(Vertex.Position.y == Catch::Approx(Vertex.Position.z).margin(1e-5f));
+            // The walkable face looks up and back (+Z): its top edge is at -Z.
+            CHECK(Vertex.Normal.z > 0.5f);
+            CHECK(Vertex.Position.y == Catch::Approx(-Vertex.Position.z).margin(1e-5f));
         }
     }
     CHECK(HasSlope);
@@ -206,7 +206,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         return Entity;
     };
 
-    // A 2 m wide, 1 m tall, 4 m long ramp: slope height at local z is (z / 4 m + 0.5) m above its bottom.
+    // A 2 m wide, 1 m tall, 4 m long ramp: slope height at local z is (0.5 - z / 4 m) m above its bottom.
     const plana::core::WorldPosition64 RampCenter{0.0, 0.5, 0.0};
     const plana::world::EntityId Ramp = AddStatic(
         "Ramp",
@@ -245,13 +245,13 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         return Physics.RaycastClosest(Query);
     };
 
-    // Ramp: low near -Z, high near +Z, slope normal tilted toward -Z.
+    // Ramp: low near +Z, high near -Z, slope normal tilted toward +Z.
     for (const f64 LocalZ : {-1.0, 0.0, 1.0}) {
         const plana::physics::RaycastHit Hit = CastDown(RampCenter.X, RampCenter.Z + LocalZ);
         REQUIRE(Hit.Hit);
         CHECK(Hit.Entity == Ramp);
-        CHECK(Hit.Position.Y == Catch::Approx(LocalZ / 4.0 + 0.5).margin(0.03));
-        CHECK(Hit.Normal.z < -0.1f);
+        CHECK(Hit.Position.Y == Catch::Approx(0.5 - LocalZ / 4.0).margin(0.03));
+        CHECK(Hit.Normal.z > 0.1f);
     }
 
     // Cone: tip near the top center, lower toward the rim.
