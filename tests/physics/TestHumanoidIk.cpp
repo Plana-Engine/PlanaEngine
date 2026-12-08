@@ -62,7 +62,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(HeroHand != nullptr);
     WorldRef.TryGet<anim::AnimatorComponent>(Hero)->UpperBodyWeight = 0.0f;
 
-    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimationEngine().FindEntityAvatar(Hero);
+    const asset::HumanoidAvatarData* HeroAvatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Hero);
     REQUIRE(HeroAvatar != nullptr);
     const i32 HeadIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::Head);
     REQUIRE(HeadIndex >= 0);
@@ -70,7 +70,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         glm::inverse(HeroAvatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].TPoseModelRotation);
     const auto EvaluateHeadGazeDirection = [&]() -> core::Vec3 {
         const core::Mat4& HeadMatrix =
-            Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIndex)];
+            plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Hero)[static_cast<usize>(HeadIndex)];
         const core::Quat HeadRotation = glm::normalize(glm::quat_cast(core::Mat3{HeadMatrix}));
         return glm::normalize((HeadRotation * InverseHeadTPose) * core::Axis::Forward);
     };
@@ -158,7 +158,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     REQUIRE(LeftHandIndex >= 0);
     REQUIRE(RightHandIndex >= 0);
     const auto EvaluateHandHeights = [&]() -> core::Vec2 {
-        const std::span<const core::Mat4> Matrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero);
+        const std::span<const core::Mat4> Matrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Hero);
         return core::Vec2{
             Matrices[static_cast<usize>(LeftHandIndex)][3].y,
             Matrices[static_cast<usize>(RightHandIndex)][3].y,

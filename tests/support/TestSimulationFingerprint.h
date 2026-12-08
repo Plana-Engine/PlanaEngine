@@ -27,7 +27,7 @@ namespace plana::test {
     nlohmann::json Entities = nlohmann::json::array();
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
         nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
-        const std::span<const core::Mat4> Pose = Engine.GetAnimationEngine().FindModelSpaceMatrices(Entity);
+        const std::span<const core::Mat4> Pose = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Entity);
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);
             std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));

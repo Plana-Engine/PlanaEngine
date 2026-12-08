@@ -67,6 +67,7 @@ add_executable(plana_tests
     anim/TestLocomotionQuality.cpp
     anim/TestMotionMatching.cpp
     anim/TestSpringBone.cpp
+    anim/TestSkeletalMeshRuntime.cpp
     anim/TestTurnAround.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp
