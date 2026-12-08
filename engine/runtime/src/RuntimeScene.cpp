@@ -21,6 +21,8 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
@@ -100,7 +102,8 @@ void Runtime::CheckSceneGameModuleRequirement() {
 bool Runtime::SaveScene(
     std::string_view LogicalOrPhysicalPath,
     std::string& OutError,
-    std::vector<core::Uuid>* OutSkipped
+    std::vector<core::Uuid>* OutSkipped,
+    std::vector<world::PrefabPatchBack>* OutPrefabs
 ) {
     // Start from the loaded scene file as it is on disk now (other edits to it are kept), or from an empty
     // scene with the world's header when nothing was loaded. Never from the live world: its values may have
@@ -126,6 +129,23 @@ bool Runtime::SaveScene(
         }
     }
 
+    // Edits made inside prefab instances go to their prefab files (and from there to every live instance) first.
+    world::SceneEditSet SceneOnlyEdits = Self->SceneEdits;
+    std::vector<world::PrefabPatchBack> Prefabs;
+    if (!world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits, Prefabs, OutError)) {
+        return false;
+    }
+    for (const world::PrefabPatchBack& Patch : Prefabs) {
+        if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
+            OutError = std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath());
+            return false;
+        }
+        if (!Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile, OutError)) {
+            return false;
+        }
+    }
+    Self->SceneEdits = std::move(SceneOnlyEdits);
+
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
     if (!Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
@@ -140,6 +160,9 @@ bool Runtime::SaveScene(
     }
     if (OutSkipped != nullptr) {
         *OutSkipped = std::move(Skipped);
+    }
+    if (OutPrefabs != nullptr) {
+        *OutPrefabs = std::move(Prefabs);
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
     return true;

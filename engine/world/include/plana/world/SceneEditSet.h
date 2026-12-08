@@ -22,6 +22,17 @@ class World;
 // after the change, before any tick runs. Only Serializable fields are kept.
 class SceneEditSet {
 public:
+    // What was recorded for one entity.
+    struct EntityEdits {
+        bool Spawned = false;
+        bool Destroyed = false;
+        // Spawned: the whole scene entry. Otherwise: "name"/"tag" when changed.
+        nlohmann::json Header = nlohmann::json::object();
+        // Component -> changed fields (entities that are not spawned; a spawned one keeps them in Header).
+        std::map<std::string, nlohmann::json> ChangedFields;
+        std::set<std::string> RemovedComponents;
+    };
+
     // A new entity: its whole scene entry. Later edits to it update that entry.
     void RecordSpawn(const World& SourceWorld, EntityId Entity);
     // Changed fields (scene JSON keys) of one component. Only those fields are kept, never the rest of the
@@ -52,6 +63,14 @@ public:
         return RecordCount;
     }
 
+    // Every entity's edits by uuid. Prefab save-back (PrefabAuthoring.h) moves the edits of instance entities out of
+    // the scene's set into one per prefab file with these and SetEntityEdits.
+    [[nodiscard]] const std::map<core::Uuid, EntityEdits>& GetEntityEdits() const noexcept {
+        return Entities;
+    }
+    // Replaces the edits of one entity; empty edits (nothing recorded) drop it.
+    void SetEntityEdits(const core::Uuid& EntityUuid, EntityEdits Edits);
+
     // Applies every change to a parsed .scene.json (entities matched by "uuid"). An edited entity that is
     // neither in the file nor spawned through this set (e.g. spawned by a game system) is left out and
     // listed in OutSkipped.
@@ -61,16 +80,6 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
-    struct EntityEdits {
-        bool Spawned = false;
-        bool Destroyed = false;
-        // Spawned: the whole scene entry. Otherwise: "name"/"tag" when changed.
-        nlohmann::json Header = nlohmann::json::object();
-        // Component -> changed fields (entities that are not spawned; a spawned one keeps them in Header).
-        std::map<std::string, nlohmann::json> ChangedFields;
-        std::set<std::string> RemovedComponents;
-    };
-
     std::map<core::Uuid, EntityEdits> Entities;
     u64 RecordCount = 0;
 };

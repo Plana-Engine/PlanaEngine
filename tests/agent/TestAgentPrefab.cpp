@@ -5,6 +5,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <utility>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -19,6 +20,7 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -381,6 +383,158 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         REQUIRE(FlagBack.IsValid());
         CHECK(WorldRef.TryGet<world::ChildOfComponent>(FlagBack)->Parent.Id == TowerUuid);
         CHECK(WorldRef.GetAliveEntityCount() == 2u);
+    }
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab, for every instance", "[agent]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_patch_back");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    const std::filesystem::path LampFile = GameRoot.Path / "prefabs" / "lamp.prefab.json";
+    std::ofstream(LampFile) << MakeLampPrefab().dump(2);
+    const auto ReadJson = [](const std::filesystem::path& Path) {
+        return nlohmann::json::parse(std::ifstream(Path), nullptr, false);
+    };
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-patch-back");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("patch_back");
+    agent::AgentDispatcher Dispatcher(Engine);
+    agent::AgentUndoJournal Journal;
+    Dispatcher.SetUndoJournal(&Journal);
+    world::World& WorldRef = Engine.GetWorld();
+    const auto Request = [&](const char* Method, const nlohmann::json& Params) {
+        return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});
+    };
+
+    // Two lamps; the first one is edited.
+    const nlohmann::json First = Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}});
+    const nlohmann::json Second =
+        Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"position", {6.0, 0.0, 0.0}}});
+    REQUIRE(First.contains("result"));
+    REQUIRE(Second.contains("result"));
+    const std::string FirstRoot = First["result"]["entity_uuids"][0].get<std::string>();
+    const std::string FirstBulb = First["result"]["entity_uuids"][1].get<std::string>();
+    core::Uuid SecondBulbUuid;
+    REQUIRE(core::Uuid::TryParse(Second["result"]["entity_uuids"][1].get<std::string>(), SecondBulbUuid));
+    const auto SecondBulbHeight = [&] {
+        const world::EntityId Bulb = WorldRef.FindEntityByUuid(SecondBulbUuid);
+        const auto* const Placement = std::as_const(WorldRef).TryGet<world::TransformComponent>(Bulb);
+        return Placement != nullptr ? Placement->Position.Y : -1.0;
+    };
+
+    Journal.BeginTurn(Engine);
+    // The bulb moves up.
+    const nlohmann::json Patched = Request(
+        "entity_patch",
+        {{"uuid", FirstBulb}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}}
+    );
+    REQUIRE(Patched.contains("result"));
+    CHECK(Patched["result"]["prefab_instance"]["prefab"] == "game://prefabs/lamp.prefab.json");
+    CHECK(Patched["result"]["prefab_instance"]["live_instances"] == 2);
+    CHECK(Patched["result"]["prefab_instance"]["root_uuid"] == FirstRoot);
+    CHECK(SecondBulbHeight() == 1.0);
+
+    SECTION("the prefab takes the edits, every instance follows, the scene keeps only the root's placement") {
+        // The root (an instance) gets a new component that links to its bulb, and moves itself.
+        REQUIRE(
+            Request(
+                "entity_patch",
+                {{"uuid", FirstRoot},
+                 {"components",
+                  {{"DepthOfField", {{"focus_target", FirstBulb}}}, {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
+            ).contains("result")
+        );
+        const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+        REQUIRE(Journal.EndTurn());
+        REQUIRE(Saved.contains("result"));
+        REQUIRE(Saved["result"]["prefabs"].size() == 1u);
+        CHECK(Saved["result"]["prefabs"][0]["path"] == "game://prefabs/lamp.prefab.json");
+        CHECK(Saved["result"]["prefabs"][0]["live_instances"] == 2);
+
+        const nlohmann::json Lamp = ReadJson(LampFile);
+        REQUIRE(Lamp["entities"].size() == 2u);
+        CHECK(Lamp["entities"][1]["components"]["Transform"]["position"][1] == 2.0);
+        // The link to the instance's bulb became the prefab's own bulb uuid.
+        CHECK(Lamp["entities"][0]["components"]["DepthOfField"]["focus_target"] == LampBulbUuid);
+        CHECK(Lamp["entities"][0]["components"]["Transform"].empty());
+        CHECK(SecondBulbHeight() == 2.0);
+
+        const nlohmann::json Scene = ReadJson(GameRoot.Path / "scenes" / "lamps.scene.json");
+        REQUIRE(Scene["entities"].size() == 2u);
+        for (const nlohmann::json& Entry : Scene["entities"]) {
+            CHECK_FALSE(Entry["components"].contains("DepthOfField"));
+            if (Entry["uuid"] == FirstRoot) {
+                CHECK(Entry["components"]["Transform"]["position"][0] == 1.0);
+            }
+        }
+        CHECK(Engine.GetSceneEdits().IsEmpty() == false);  // saved to a new file: the scene edits stay
+
+        // Undo puts the prefab file back (the scene file is not an undo target).
+        const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+        CHECK(Undone.PrefabFilesRestored == 1u);
+        CHECK(ReadJson(LampFile)["entities"][1]["components"]["Transform"]["position"][1] == 1.0);
+    }
+    SECTION("deleting a part removes it from the prefab and from every instance") {
+        REQUIRE(Request("entity_despawn", {{"uuid", FirstBulb}}).contains("result"));
+        REQUIRE(Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}}).contains("result"));
+        REQUIRE(Journal.EndTurn());
+        CHECK(ReadJson(LampFile)["entities"].size() == 1u);
+        CHECK_FALSE(WorldRef.FindEntityByUuid(SecondBulbUuid).IsValid());
+    }
+    SECTION("the instance an entity belongs to") {
+        world::PrefabInstanceInfo Info;
+        core::Uuid RootUuid;
+        REQUIRE(core::Uuid::TryParse(FirstRoot, RootUuid));
+        const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
+        REQUIRE(world::FindPrefabInstanceOf(WorldRef, Root, Info));
+        CHECK(Info.Root == Root);
+        CHECK(Info.LiveInstanceCount == 2u);
+        // A scene entity attached under an instance is not part of it.
+        const world::EntityId Sign = WorldRef.Spawn("Sign");
+        WorldRef.AddOrReplace<world::ChildOfComponent>(Sign).Parent = WorldRef.MakeRef(Root);
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign, Info));
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, WorldRef.Spawn("Loose"), Info));
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, world::EntityId{}, Info));
+        REQUIRE(Journal.EndTurn());
+    }
+    SECTION("a prefab file that cannot take the edits refuses the save") {
+        // The bulb is gone from the file, the file is broken, the file is gone.
+        nlohmann::json NoBulb = MakeLampPrefab();
+        NoBulb["entities"].erase(1);
+        for (const std::string& Text : {NoBulb.dump(), std::string("{"), std::string()}) {
+            if (Text.empty()) {
+                std::filesystem::remove(LampFile);
+            } else {
+                std::ofstream(LampFile) << Text;
+            }
+            const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+            REQUIRE(Saved.contains("error"));
+            CHECK(Saved["error"]["message"].get<std::string>().find("lamp.prefab.json") != std::string::npos);
+        }
+        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "scenes" / "lamps.scene.json"));
+        REQUIRE(Journal.EndTurn());
+    }
+    SECTION("a link out of the instance is refused and nothing is written") {
+        const world::EntityId Outside = WorldRef.Spawn("Beacon");
+        REQUIRE(Request(
+                    "entity_patch",
+                    {{"uuid", FirstBulb},
+                     {"components", {{"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
+        ).contains("result"));
+        const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+        REQUIRE(Journal.EndTurn());
+        REQUIRE(Saved.contains("error"));
+        CHECK(Saved["error"]["message"].get<std::string>().find("lamp.prefab.json") != std::string::npos);
+        CHECK(ReadJson(LampFile) == MakeLampPrefab());
+        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "scenes" / "lamps.scene.json"));
+        CHECK(SecondBulbHeight() == 1.0);
     }
 
     Engine.Shutdown();
