@@ -317,6 +317,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
         .Name = "Gun7",
     };
     Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
+        .SetRootComponent(plana::world::CameraComponent{})  // Projection needs a camera
         .SetRootComponent(plana::world::KinematicMotionComponent{});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());

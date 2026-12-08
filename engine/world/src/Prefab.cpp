@@ -200,11 +200,6 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
         LocalUuids.insert(Entity.LocalUuid);
     }
     for (const PrefabEntity& Entity : Entities) {
-        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, &Entity.Components);
-            !Missing.empty()) {
-            OutError = std::format("{}: {}", DescribeEntity(Entity), Missing);
-            return false;
-        }
         for (const auto& [ComponentName, Payload] : Entity.Components.items()) {
             (void)Payload;
             const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
@@ -216,6 +211,11 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
                 );
                 return false;
             }
+        }
+        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, &Entity.Components);
+            !Missing.empty()) {
+            OutError = std::format("{}: {}", DescribeEntity(Entity), Missing);
+            return false;
         }
         ForEachEntityLink(
             ComponentSource,
