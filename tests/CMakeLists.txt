@@ -76,6 +76,7 @@ add_executable(plana_tests
     runtime/TestCaptureDeterminism.cpp
     runtime/TestCaptureMetadata.cpp
     runtime/TestInputReplay.cpp
+    runtime/TestRenderInterpolation.cpp
     runtime/TestRuntimeAndCli.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp

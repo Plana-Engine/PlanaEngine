@@ -21,6 +21,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
+    RegisterComponent<TransformInterpolationComponent>();
+    RegisterComponent<TransformInterpolationRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
@@ -605,6 +607,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
                 .Position = Transform->Position,
                 .Rotation = Transform->Rotation,
                 .Scale = Transform->Scale,
+                .TeleportSerial = Transform->TeleportSerial,
             }
         );
     } else if (Transform == nullptr && HasGlobal) {
@@ -674,6 +677,7 @@ void World::SyncTransforms() {
             .Position = Local->Position,
             .Rotation = Local->Rotation,
             .Scale = Local->Scale,
+            .TeleportSerial = Local->TeleportSerial,
         };
         const ChildOfComponent* ChildOf = ChildOfPool != nullptr ? ChildOfPool->TryGet(Entity) : nullptr;
         if (ChildOf != nullptr && ChildOf->Parent.IsSet() && Depth < MaxTransformParentDepth) {
@@ -687,6 +691,7 @@ void World::SyncTransforms() {
                     Result.Position = Parent->Position.Translated(Parent->Rotation * (Parent->Scale * LocalOffset));
                     Result.Rotation = glm::normalize(Parent->Rotation * Local->Rotation);
                     Result.Scale = Parent->Scale * Local->Scale;
+                    Result.TeleportSerial = Parent->TeleportSerial + Local->TeleportSerial;
                 }
             }
         }

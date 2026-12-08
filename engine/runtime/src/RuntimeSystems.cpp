@@ -471,7 +471,10 @@ bool Runtime::RegisterEngineSystems() {
             world::TransformComponent,
             world::ChildOfComponent,
             world::GlobalTransformComponent,
+            world::TransformInterpolationComponent,
+            world::TransformInterpolationRuntimeComponent,
             world::CameraComponent,
+            world::FreeFlyCameraComponent,
             world::ProjectionComponent,
             world::ExposureComponent,
             world::DepthOfFieldComponent,
@@ -498,6 +501,7 @@ bool Runtime::RegisterEngineSystems() {
                     .CommitMotionHistory = true,
                     .AgeDebugPrimitives = true,
                     .WaitForAssets = SyncAssets,
+                    .InterpolateBetweenTicks = true,
                 });
                 Built.DeltaSec = static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec);
                 Self->RendererLayer->SetRenderScene(std::move(Built));

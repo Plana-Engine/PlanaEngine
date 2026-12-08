@@ -109,6 +109,10 @@ struct RuntimeConfig {
     // costs such as shader compilation, pipeline creation, and first asset uploads.
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
+    // Seconds each frame advances on the deterministic clock; 0 = FixedTimestepSec (one tick per frame, drawn as is).
+    // Another value is a virtual display rate (1/144: a 144 Hz screen over 60 Hz ticks), so headless tests see frames
+    // between ticks and the render interpolation that blends them.
+    f64 DeterministicFrameDeltaSec = 0.0;
     // Every rendered frame waits for the GPU and copies its image to the readback buffer, so a caller can save each
     // presented frame (offline movie output) without rendering it a second time. Off: only captures read back.
     bool EnableFrameReadback = false;
@@ -159,6 +163,9 @@ struct RenderExtractOptions {
     bool AgeDebugPrimitives = false;
     // Block until pending asset loads used by the scene finish.
     bool WaitForAssets = false;
+    // Draw transforms and the camera blended between the previous and the latest tick by FrameTime::
+    // InterpolationAlpha (the per-frame extraction). Off: the latest tick as is (captures, thumbnails).
+    bool InterpolateBetweenTicks = false;
 };
 
 struct StageTimingStats {
@@ -462,6 +469,11 @@ private:
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene, so every
     // reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
+    // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
+    // TransformInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
+    void RecordTransformInterpolation();
+    // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
+    [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     // Moves the active camera when it has a FreeFlyCameraComponent and the free camera is enabled.
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     // Window mode: locks the mouse on a click in the view while an active camera rig asks for it (LockMouse) and

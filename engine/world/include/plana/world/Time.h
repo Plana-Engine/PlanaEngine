@@ -25,7 +25,8 @@ struct FixedTime {
     // The tick plays at wall-clock speed (not paused, slow, fast forward or replay catch-up): only such ticks are
     // heard.
     bool RealTime = true;
-    // Headless deterministic clock: one tick per frame and assets load synchronously, so runs repeat exactly.
+    // Headless deterministic clock: every frame advances a fixed time (one tick, or RuntimeConfig::
+    // DeterministicFrameDeltaSec) and assets load synchronously, so runs repeat exactly.
     bool Deterministic = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
@@ -44,6 +45,10 @@ struct FrameTime {
     // Game seconds this frame shows: DeltaSec at the play speed, 0 while paused (the stepped ticks' time when single
     // stepping). Visual-only motion between ticks (particles) advances by this.
     f64 GameDeltaSec = 0.0;
+    // Where this frame falls between the previous fixed tick (0) and the latest one (1): render extraction draws
+    // GlobalTransforms and the camera blended from TransformInterpolationRuntimeComponent by it. 1 (the latest tick
+    // as is) while paused, during a replay, and on the deterministic clock with one tick per frame.
+    f64 InterpolationAlpha = 1.0;
 };
 
 }  // namespace plana::world
