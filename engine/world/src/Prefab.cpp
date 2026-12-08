@@ -59,8 +59,8 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
     Entry.ReadRequired("uuid", UuidText);
     Entry.Read("name", Out.Name);
     Entry.Read("tag", Out.Tag);
-    if (const nlohmann::json* Components = Entry.Find("components")) {
-        if (!Components->is_object()) {
+    if (const core::Json* Components = Entry.Find("components")) {
+        if (!Components->IsObject()) {
             Entry.Fail("components", "must be an object");
             return false;
         }

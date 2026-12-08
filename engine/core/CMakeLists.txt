@@ -4,6 +4,7 @@ add_library(plana_core STATIC
     src/CanonicalJson.cpp
     src/FramePacer.cpp
     src/GroundMotion.cpp
+    src/Json.cpp
     src/JsonObjectReader.cpp
     src/JobSystem.cpp
     src/JsonRead.cpp

@@ -1,0 +1,227 @@
+#pragma once
+// The engine's JSON value: null, bool, integer, number, string, array or object. Building reads like nlohmann:
+//
+//   core::Json Entry{{"name", "Chisa"}, {"scale", 1.5}, {"tags", core::Json::MakeArray({"hero", "npc"})}};
+//   Entry["hidden"] = true;                 // writing a key of a null value makes it an object
+//   Entry["path"].PushBack(Vec3Json);        // pushing onto a null value makes it an array
+//
+// Reading never throws, never asserts and never inserts. Every reader checks the type and gives nullptr or
+// std::nullopt otherwise:
+//
+//   if (const Json* Scale = Entry.Find("scale")) { if (const std::optional<f32> Value = Scale->AsF32()) { ... } }
+//   for (const auto& [Key, Value] : Entry.Members()) { ... }      // sorted by key (byte order)
+//   for (const Json& Element : Entry.Elements()) { ... }
+//
+// Files in the engine's own formats are read with core::JsonObjectReader, which reports unknown keys and wrong types
+// with a path; the readers here are for code that walks values whose shape it does not know (schema checks, edit
+// histories, inspectors). Text: Json::Parse, core::ToCanonicalJsonText / ToCompactJsonText (CanonicalJson.h).
+#include <array>
+#include <concepts>
+#include <cstddef>
+#include <initializer_list>
+// Transitional: the full nlohmann header stays visible through this one until every module uses core::Json.
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <variant>
+#include <vector>
+
+#include "plana/core/Types.h"
+
+namespace plana::core {
+
+struct JsonMember;
+
+class Json final {
+public:
+    enum class Kind : u8 {
+        Null,
+        Bool,
+        // Integer holds an i64 and Unsigned a u64; parsed text gives Unsigned for every integer >= 0. Read either with
+        // AsI64 / AsU64 / AsI32 / AsU32, which check the range.
+        Integer,
+        Unsigned,
+        Number,
+        String,
+        Array,
+        Object,
+    };
+
+    // Constructors and special members are defined below JsonMember: the storage needs it complete.
+    Json() noexcept;
+    Json(const Json& Other);
+    Json(Json&& Other) noexcept;
+    Json& operator=(const Json& Other);
+    Json& operator=(Json&& Other) noexcept;
+    ~Json();
+    // NOLINTBEGIN(google-explicit-constructor,hicpp-explicit-conversions): values convert like nlohmann's.
+    Json(std::nullptr_t) noexcept;
+    Json(bool Value) noexcept;
+    template <typename IntegerType>
+        requires(std::is_integral_v<IntegerType> && !std::is_same_v<IntegerType, bool>)
+    Json(IntegerType Number) noexcept;
+    template <std::floating_point FloatType>
+    Json(FloatType Number) noexcept;
+    Json(const char* Text);
+    Json(std::string Text) noexcept;
+    Json(std::string_view Text);
+    template <typename ElementType>
+        requires std::is_constructible_v<Json, const ElementType&>
+    Json(const std::vector<ElementType>& Elements);
+    template <typename ElementType, usize Count>
+        requires std::is_constructible_v<Json, const ElementType&>
+    Json(const std::array<ElementType, Count>& Elements);
+    // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
+    // array (nlohmann's rule). Json{} is null; use MakeArray / MakeObject when the shape must not depend on the items.
+    Json(std::initializer_list<Json> Items);
+    // NOLINTEND(google-explicit-constructor,hicpp-explicit-conversions)
+
+    [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
+    [[nodiscard]] static Json MakeObject();
+
+    // Text to a value; std::nullopt (and OutError when given) for text that is not one complete JSON value.
+    [[nodiscard]] static std::optional<Json> Parse(std::string_view Text, std::string* OutError = nullptr);
+
+    [[nodiscard]] Kind GetKind() const noexcept {
+        return static_cast<Kind>(Storage.index());
+    }
+    [[nodiscard]] bool IsNull() const noexcept {
+        return GetKind() == Kind::Null;
+    }
+    [[nodiscard]] bool IsBool() const noexcept {
+        return GetKind() == Kind::Bool;
+    }
+    [[nodiscard]] bool IsInteger() const noexcept {
+        return GetKind() == Kind::Integer || GetKind() == Kind::Unsigned;
+    }
+    // Any integer or floating-point number.
+    [[nodiscard]] bool IsNumber() const noexcept {
+        return IsInteger() || GetKind() == Kind::Number;
+    }
+    [[nodiscard]] bool IsString() const noexcept {
+        return GetKind() == Kind::String;
+    }
+    [[nodiscard]] bool IsArray() const noexcept {
+        return GetKind() == Kind::Array;
+    }
+    [[nodiscard]] bool IsObject() const noexcept {
+        return GetKind() == Kind::Object;
+    }
+
+    // Value readers: the value when this holds that type, otherwise std::nullopt.
+    [[nodiscard]] std::optional<bool> AsBool() const noexcept;
+    // Any finite number.
+    [[nodiscard]] std::optional<f64> AsF64() const noexcept;
+    // Any number that stays finite as f32.
+    [[nodiscard]] std::optional<f32> AsF32() const noexcept;
+    // Integers only (1.0 is not an integer); values outside the target range give std::nullopt.
+    [[nodiscard]] std::optional<i64> AsI64() const noexcept;
+    [[nodiscard]] std::optional<i32> AsI32() const noexcept;
+    [[nodiscard]] std::optional<u64> AsU64() const noexcept;
+    [[nodiscard]] std::optional<u32> AsU32() const noexcept;
+    // The string inside, or nullptr. Points into this value: keep it alive and unchanged while using the pointer.
+    [[nodiscard]] const std::string* AsString() const noexcept;
+
+    // The member Key of an object, or nullptr (also for non-objects).
+    [[nodiscard]] const Json* Find(std::string_view Key) const noexcept;
+    [[nodiscard]] Json* Find(std::string_view Key) noexcept;
+    [[nodiscard]] bool Contains(std::string_view Key) const noexcept {
+        return Find(Key) != nullptr;
+    }
+    // The element Index of an array, or nullptr (also for non-arrays).
+    [[nodiscard]] const Json* Element(usize Index) const noexcept;
+    // The elements of an array; empty for any other value.
+    [[nodiscard]] std::span<const Json> Elements() const noexcept;
+    [[nodiscard]] std::span<Json> Elements() noexcept;
+    // The members of an object, sorted by key; empty for any other value.
+    [[nodiscard]] std::span<const JsonMember> Members() const noexcept;
+    [[nodiscard]] std::span<JsonMember> Members() noexcept;
+    // Elements of an array or members of an object; 0 for any other value.
+    [[nodiscard]] usize Size() const noexcept;
+    // True for null, an empty array or an empty object, and also for an empty string.
+    [[nodiscard]] bool IsEmpty() const noexcept;
+
+    // The member Key, inserted as null when missing. A null value becomes an empty object first; any other
+    // non-object value is replaced by an empty object (an assert in debug builds: writing a key into a number or
+    // array is a bug).
+    Json& operator[](std::string_view Key);
+    // Appends Element. A null value becomes an empty array first; any other non-array value is replaced by an empty
+    // array (an assert in debug builds).
+    void PushBack(Json Element);
+    // Removes the member Key of an object; false when there was none.
+    bool Erase(std::string_view Key);
+    // RFC 7386 merge patch: Patch's members replace or (when null) remove members here, recursively; a Patch that is
+    // not an object replaces this value.
+    void MergePatch(const Json& Patch);
+
+    // Numbers compare by value across integer and floating kinds (1 == 1.0), like nlohmann.
+    [[nodiscard]] bool operator==(const Json& Other) const;
+
+    // Transitional bridge while modules move off nlohmann (removed once nlohmann is private to core).
+    // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+    Json(const nlohmann::json& Other);
+    template <typename NlohmannType>
+        requires std::same_as<NlohmannType, nlohmann::json>
+    [[nodiscard]] bool operator==(const NlohmannType& Other) const {
+        return EqualsNlohmann(Other);
+    }
+
+private:
+    using ArrayStorage = std::vector<Json>;
+    // Sorted by key.
+    using ObjectStorage = std::vector<JsonMember>;
+
+    friend void to_json(nlohmann::json& Out, const Json& Value);  // NOLINT(readability-identifier-naming)
+
+    [[nodiscard]] bool EqualsNlohmann(const nlohmann::json& Other) const;
+    [[nodiscard]] ObjectStorage& EnsureObject();
+    [[nodiscard]] ArrayStorage& EnsureArray();
+
+    // The index of each alternative is its Kind.
+    std::variant<std::monostate, bool, i64, u64, f64, std::string, ArrayStorage, ObjectStorage> Storage;
+};
+
+struct JsonMember {
+    std::string Key;
+    Json Value;
+};
+
+inline Json::Json() noexcept = default;
+inline Json::Json(const Json& Other) = default;
+inline Json::Json(Json&& Other) noexcept = default;
+inline Json& Json::operator=(const Json& Other) = default;
+inline Json& Json::operator=(Json&& Other) noexcept = default;
+inline Json::~Json() = default;
+inline Json::Json(std::nullptr_t) noexcept {}
+inline Json::Json(bool Value) noexcept
+    : Storage(Value) {}
+inline Json::Json(const char* Text)
+    : Storage(std::string(Text)) {}
+inline Json::Json(std::string Text) noexcept
+    : Storage(std::move(Text)) {}
+inline Json::Json(std::string_view Text)
+    : Storage(std::string(Text)) {}
+template <typename IntegerType>
+    requires(std::is_integral_v<IntegerType> && !std::is_same_v<IntegerType, bool>)
+Json::Json(IntegerType Number) noexcept
+    : Storage(static_cast<std::conditional_t<std::is_signed_v<IntegerType>, i64, u64>>(Number)) {}
+template <std::floating_point FloatType>
+Json::Json(FloatType Number) noexcept
+    : Storage(static_cast<f64>(Number)) {}
+template <typename ElementType>
+    requires std::is_constructible_v<Json, const ElementType&>
+Json::Json(const std::vector<ElementType>& Elements)
+    : Storage(ArrayStorage(Elements.begin(), Elements.end())) {}
+template <typename ElementType, usize Count>
+    requires std::is_constructible_v<Json, const ElementType&>
+Json::Json(const std::array<ElementType, Count>& Elements)
+    : Storage(ArrayStorage(Elements.begin(), Elements.end())) {}
+
+// Transitional bridge: lets nlohmann::json be built from a core::Json (nlohmann finds this by argument-dependent
+// lookup). Removed with the constructor above.
+void to_json(nlohmann::json& Out, const Json& Value);  // NOLINT(readability-identifier-naming): nlohmann's name
+
+}  // namespace plana::core

@@ -157,7 +157,7 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
 // patch are replaced whole, the others stay.
 void PatchContextBindings(core::JsonObjectReader& Reader, InputContextBindings& InOutBindings) {
     Reader.Read("camera_look", InOutBindings.CameraLook);
-    if (const nlohmann::json* Move = Reader.Find("move"); Move != nullptr && Move->is_null()) {
+    if (const core::Json* Move = Reader.Find("move"); Move != nullptr && Move->IsNull()) {
         InOutBindings.Move.reset();
     } else {
         Reader.ReadObject("move", [&InOutBindings](core::JsonObjectReader& MoveReader) {
@@ -617,7 +617,7 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
     }
 
     InputActionMap Staged = *this;
-    if (Reader.Has("default_context") && !Reader.Find("default_context")->is_null()) {
+    if (Reader.Has("default_context") && !Reader.Find("default_context")->IsNull()) {
         std::string DefaultContext;
         Reader.Read("default_context", DefaultContext);
         if (DefaultContext.empty()) {
@@ -627,15 +627,15 @@ bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string&
         }
     }
 
-    if (const nlohmann::json* Gamepad = Reader.Find("gamepad"); Gamepad != nullptr && !Gamepad->is_null()) {
+    if (const core::Json* Gamepad = Reader.Find("gamepad"); Gamepad != nullptr && !Gamepad->IsNull()) {
         std::string GamepadError;
         if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad, GamepadError)) {
             Reader.Fail("gamepad", GamepadError);
         }
     }
 
-    if (const nlohmann::json* ContextsValue = Reader.Find("contexts");
-        ContextsValue != nullptr && !ContextsValue->is_null()) {
+    if (const core::Json* ContextsValue = Reader.Find("contexts");
+        ContextsValue != nullptr && !ContextsValue->IsNull()) {
         Reader.ReadObject("contexts", [&Staged](core::JsonObjectReader& ContextsReader) {
             for (const std::string& ContextName : ContextsReader.Keys()) {
                 if (ContextName.empty()) {

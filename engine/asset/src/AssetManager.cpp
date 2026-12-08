@@ -810,7 +810,7 @@ bool ParseAnimationContainerFromVfs(
 void ReadManifestAssets(core::JsonObjectReader& Assets, std::unordered_map<std::string, std::string>& OutRoutes) {
     for (const std::string& Key : Assets.Keys()) {
         std::string CookedPath;
-        if (const nlohmann::json* Value = Assets.Find(Key); Value != nullptr && Value->is_object()) {
+        if (const core::Json* Value = Assets.Find(Key); Value != nullptr && Value->IsObject()) {
             Assets.ReadObject(Key, [&CookedPath](core::JsonObjectReader& Entry) {
                 std::string ContentHash;
                 std::string Kind;

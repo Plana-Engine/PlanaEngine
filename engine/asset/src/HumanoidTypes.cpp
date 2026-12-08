@@ -1233,8 +1233,8 @@ bool ParseHumanoidAvatarFromJson(
                 return;
             }
             HumanoidBoneMapping& Entry = Parsed.Bones[static_cast<usize>(BoneId)];
-            const nlohmann::json* Value = Bones.Find(Key);
-            if (Value != nullptr && Value->is_string()) {
+            const core::Json* Value = Bones.Find(Key);
+            if (Value != nullptr && Value->IsString()) {
                 Bones.Read(Key, Entry.JointName);
                 continue;
             }

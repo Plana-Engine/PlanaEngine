@@ -131,9 +131,8 @@ void ReadGltfMeshMorphs(core::JsonObjectReader& Reader, GltfMeshMorphs& Out) {
     };
     std::vector<Primitive> Primitives;
     Reader.ReadArray("primitives", Primitives, [](core::JsonObjectReader& PrimitiveReader, Primitive& Parsed) {
-        if (const nlohmann::json* Targets = PrimitiveReader.Find("targets");
-            Targets != nullptr && Targets->is_array()) {
-            Parsed.TargetCount = Targets->size();
+        if (const core::Json* Targets = PrimitiveReader.Find("targets"); Targets != nullptr && Targets->IsArray()) {
+            Parsed.TargetCount = Targets->Size();
         }
         ReadExtrasTargetNames(PrimitiveReader, Parsed.TargetNames);
     });

@@ -1,7 +1,8 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
 #include <string>
+
+#include "plana/core/Json.h"
 
 namespace plana::core {
 
@@ -20,10 +21,10 @@ namespace plana::core {
 //   of 0.1f is written as 0.1, not 0.10000000149011612), otherwise the shortest that reads back to the
 //   same double. Floats always carry a '.' or an exponent (1.0, 2.5e-7). Non-finite values become null.
 // - Strings keep UTF-8 as is and escape only quotes, backslashes, and control characters.
-[[nodiscard]] std::string ToCanonicalJsonText(const nlohmann::json& Value);
+[[nodiscard]] std::string ToCanonicalJsonText(const Json& Value);
 
 // One-line JSON with no added whitespace, for wire messages (JSON-RPC, MCP, ACP). Invalid UTF-8 inside strings
 // becomes U+FFFD instead of throwing, so text from outside the engine can never abort a reply.
-[[nodiscard]] std::string ToCompactJsonText(const nlohmann::json& Value);
+[[nodiscard]] std::string ToCompactJsonText(const Json& Value);
 
 }  // namespace plana::core

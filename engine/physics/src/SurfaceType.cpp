@@ -212,7 +212,7 @@ bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::str
         Reader.Fail("schema_version", "must be 1");
     }
     SurfaceMaterialTable Staged;
-    if (const nlohmann::json* Surfaces = Reader.Find("surfaces"); Surfaces != nullptr && !Reader.HasError()) {
+    if (const core::Json* Surfaces = Reader.Find("surfaces"); Surfaces != nullptr && !Reader.HasError()) {
         std::string SurfacesError;
         if (!Staged.PatchFromJson(*Surfaces, SurfacesError)) {
             Reader.Fail("surfaces", SurfacesError);
