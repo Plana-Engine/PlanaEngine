@@ -39,7 +39,7 @@ bool TuningStore<Params>::LoadFromJson(const nlohmann::json& RootJson, std::stri
         Reader.Fail("schema_version", "must be 1");
     }
     ParamsType Next{};
-    if (const nlohmann::json* Section = Reader.Find(DomainKey); Section != nullptr && !Reader.HasError()) {
+    if (const core::Json* Section = Reader.Find(DomainKey); Section != nullptr && !Reader.HasError()) {
         std::string SectionError;
         if (!ParamsType::DescribeType().PatchFromJson(&Next, *Section, SectionError, core::FieldFlags::LiveTunable)) {
             Reader.Fail(DomainKey, SectionError);

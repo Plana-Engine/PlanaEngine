@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <nlohmann/json.hpp>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -190,15 +191,17 @@ void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
 
 }  // namespace
 
-std::string ToCanonicalJsonText(const nlohmann::json& Value) {
+std::string ToCanonicalJsonText(const Json& Value) {
+    const nlohmann::json Text = Value;
     std::string Out;
-    WriteValue(Value, 0, Out);
+    WriteValue(Text, 0, Out);
     Out += '\n';
     return Out;
 }
 
-std::string ToCompactJsonText(const nlohmann::json& Value) {
-    return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+std::string ToCompactJsonText(const Json& Value) {
+    const nlohmann::json Text = Value;
+    return Text.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 }  // namespace plana::core

@@ -1,0 +1,189 @@
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
+#include "plana/core/Types.h"
+
+using plana::core::Json;
+
+TEST_CASE("Json builds objects and arrays like nlohmann and keeps members sorted", "[core]") {
+    using namespace plana;
+
+    Json Entry{{"name", "Chisa"}, {"scale", 1.5}, {"tags", Json::MakeArray({"hero", "npc"})}};
+    REQUIRE(Entry.IsObject());
+    Entry["hidden"] = true;
+    Entry["count"] = 3;
+    REQUIRE(Entry.Size() == 5u);
+    CHECK(Entry.Members()[0].Key == "count");
+    CHECK(Entry.Members()[1].Key == "hidden");
+    CHECK(Entry.Members()[4].Key == "tags");
+
+    // Braces holding [string, value] pairs make an object; anything else an array.
+    CHECK(Json{1, 2, 3}.IsArray());
+    CHECK(Json{{"a", 1}, {2, 3}}.IsArray());
+    CHECK(Json{}.IsNull());
+    CHECK(Json(nullptr).IsNull());
+    CHECK(Json::MakeObject().IsObject());
+    CHECK(Json::MakeObject().IsEmpty());
+    CHECK(Json::MakeArray().IsEmpty());
+    CHECK(Json("").IsEmpty());
+    CHECK_FALSE(Json(0).IsEmpty());
+
+    // Containers of values become arrays.
+    CHECK(Json(std::vector<std::string>{"a", "b"}) == Json::MakeArray({"a", "b"}));
+    CHECK(Json(std::array<f32, 2>{1.0f, 2.0f}) == Json::MakeArray({1.0, 2.0}));
+
+    // Writing into null makes the container; Erase removes a member.
+    Json Built;
+    Built["a"]["b"] = 1;
+    CHECK(Built == Json{{"a", Json{{"b", 1}}}});
+    Json List;
+    List.PushBack(1);
+    List.PushBack("two");
+    CHECK(List == Json{1, "two"});
+    CHECK(Built.Erase("a"));
+    CHECK_FALSE(Built.Erase("a"));
+    CHECK_FALSE(List.Erase("a"));
+    CHECK(Built.IsEmpty());
+}
+
+TEST_CASE("Json readers check the type and never insert", "[core]") {
+    using namespace plana;
+
+    const Json Value{
+        {"flag", true},
+        {"small", 7},
+        {"negative", -3},
+        {"big", std::numeric_limits<u64>::max()},
+        {"float", 2.5},
+        {"huge", 1e300},
+        {"text", "hi"},
+        {"list", Json::MakeArray({1, 2})},
+    };
+    CHECK(Value.Find("flag")->AsBool() == true);
+    CHECK_FALSE(Value.Find("small")->AsBool().has_value());
+    CHECK(Value.Find("small")->AsI32() == 7);
+    CHECK(Value.Find("small")->AsU32() == 7u);
+    CHECK(Value.Find("small")->AsF32() == 7.0f);
+    CHECK(Value.Find("negative")->AsI64() == -3);
+    CHECK_FALSE(Value.Find("negative")->AsU64().has_value());
+    CHECK_FALSE(Value.Find("negative")->AsU32().has_value());
+    CHECK(Value.Find("big")->AsU64() == std::numeric_limits<u64>::max());
+    CHECK_FALSE(Value.Find("big")->AsI64().has_value());
+    CHECK_FALSE(Value.Find("big")->AsI32().has_value());
+    CHECK(Value.Find("big")->AsF64().has_value());
+    CHECK(Value.Find("float")->AsF64() == 2.5);
+    CHECK_FALSE(Value.Find("float")->AsI64().has_value());
+    CHECK(Value.Find("huge")->AsF64().has_value());
+    CHECK_FALSE(Value.Find("huge")->AsF32().has_value());
+    CHECK(*Value.Find("text")->AsString() == "hi");
+    CHECK(Value.Find("flag")->AsString() == nullptr);
+    CHECK_FALSE(Value.Find("text")->AsF64().has_value());
+    CHECK(Value.Find("missing") == nullptr);
+    CHECK_FALSE(Value.Contains("missing"));
+    CHECK(Value.Find("list")->Element(1)->AsI32() == 2);
+    CHECK(Value.Find("list")->Element(2) == nullptr);
+    CHECK(Value.Find("list")->Find("x") == nullptr);
+    CHECK(Value.Element(0) == nullptr);
+    CHECK(Value.Find("text")->Elements().empty());
+    CHECK(Value.Find("text")->Members().empty());
+    CHECK(Value.Find("text")->Size() == 0u);
+    CHECK(Json(std::nan("")).IsNumber());
+    CHECK_FALSE(Json(std::nan("")).AsF64().has_value());
+    CHECK(Value.Size() == 8u);
+
+    Json Mutable = Value;
+    REQUIRE(Mutable.Find("small") != nullptr);
+    *Mutable.Find("small") = 8;
+    Mutable.Find("list")->Elements()[0] = "first";
+    Mutable.Members()[0].Value = false;
+    CHECK(Mutable.Find("small")->AsI32() == 8);
+    CHECK(*Mutable.Find("list")->Element(0)->AsString() == "first");
+    CHECK(Mutable.Find("big")->AsBool() == false);
+    CHECK(Mutable.Find("nothing") == nullptr);
+}
+
+TEST_CASE("Json compares numbers by value and parses text without exceptions", "[core]") {
+    using namespace plana;
+
+    CHECK(Json(1) == Json(1.0));
+    CHECK(Json(1) == Json(u64{1}));
+    CHECK(Json(-1) != Json(u64{1}));
+    CHECK(Json(u64{5}) == Json(5));
+    CHECK(Json(true) != Json(1));
+    CHECK(Json("a") == "a");
+    CHECK(Json("a") != Json("b"));
+    CHECK(Json() == Json(nullptr));
+    CHECK(Json(true) == Json(true));
+    CHECK(Json{1, 2} != Json{1, 3});
+    CHECK(Json{{"a", 1}} != Json{{"b", 1}});
+    CHECK(Json{{"a", 1}} != Json::MakeArray({1}));
+
+    const std::optional<Json> ParsedText =
+        Json::Parse(R"({"b": [1, -2, 3.5, null, true, "s"], "a": {"c": 18446744073709551615}})");
+    REQUIRE(ParsedText.has_value());
+    const Json Document = ParsedText.value_or(Json());
+    const Json* Parsed = &Document;
+    CHECK(Parsed->Members()[0].Key == "a");
+    CHECK(Parsed->Find("b")->Element(0)->GetKind() == Json::Kind::Unsigned);
+    CHECK(Parsed->Find("b")->Element(1)->GetKind() == Json::Kind::Integer);
+    CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Number);
+    CHECK(Parsed->Find("b")->Element(3)->IsNull());
+    CHECK(Parsed->Find("b")->Element(4)->IsBool());
+    CHECK(Parsed->Find("b")->Element(5)->IsString());
+    CHECK(Parsed->Find("a")->Find("c")->AsU64() == std::numeric_limits<u64>::max());
+    CHECK(Json::Parse("[1, [2, [3]]]") == Json{1, Json{2, Json::MakeArray({3})}});
+    const Json Duplicates = Json::Parse(R"({"k": 1, "k": 2})").value_or(Json());
+    CHECK(Duplicates.Find("k")->AsI32() == 2);
+
+    std::string Error;
+    CHECK_FALSE(Json::Parse("{\"a\": }", &Error).has_value());
+    CHECK(Error.find("parse error") != std::string::npos);
+    CHECK_FALSE(Json::Parse("[1] trailing").has_value());
+    CHECK_FALSE(Json::Parse("").has_value());
+
+    // Text writers keep their output.
+    CHECK(
+        core::ToCompactJsonText(Json{{"b", 1}, {"a", Json{1.5, "x", nullptr, false}}}) ==
+        R"({"a":[1.5,"x",null,false],"b":1})"
+    );
+    CHECK(core::ToCanonicalJsonText(Json{{"a", 1}}) == "{\n  \"a\": 1\n}\n");
+}
+
+TEST_CASE("Json merge patch follows RFC 7386", "[core]") {
+    Json Target{{"a", "b"}, {"c", Json{{"d", "e"}, {"f", "g"}}}};
+    Target.MergePatch(Json{{"a", "z"}, {"c", Json{{"f", nullptr}}}});
+    CHECK(Target == Json{{"a", "z"}, {"c", Json{{"d", "e"}}}});
+
+    Json Scalar = 5;
+    Scalar.MergePatch(Json{{"x", 1}});
+    CHECK(Scalar == Json{{"x", 1}});
+    Scalar.MergePatch(Json::MakeArray({1}));
+    CHECK(Scalar == Json::MakeArray({1}));
+}
+
+TEST_CASE("Json converts to and from nlohmann while modules move over", "[core]") {
+    using namespace plana;
+
+    const nlohmann::json Source =
+        nlohmann::json::parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
+    const Json Converted = Source;
+    CHECK(Converted.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
+    CHECK(Converted.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
+    CHECK(Converted == Source);
+    CHECK(Source == Converted);
+    const nlohmann::json Back = Converted;
+    CHECK(Back == Source);
+    CHECK(Back.dump() == Source.dump());
+    const nlohmann::json Nan = Json(std::nan(""));
+    CHECK(Nan.is_number_float());
+    const Json Discarded = nlohmann::json::parse("{", nullptr, false);
+    CHECK(Discarded.IsNull());
+}

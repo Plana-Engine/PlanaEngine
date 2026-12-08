@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -43,6 +44,12 @@ namespace plana::core {
 [[nodiscard]] const nlohmann::json* JsonFind(const nlohmann::json& Object, std::string_view Key);
 // Array[Index] when Array is an array that long, otherwise nullptr.
 [[nodiscard]] const nlohmann::json* JsonElement(const nlohmann::json& Array, usize Index);
+
+// A core::Json would convert to a temporary nlohmann::json here and the returned pointer would dangle: use
+// core::Json's own AsString / Find / Element.
+const std::string* JsonAsString(const Json& Value) = delete;
+const nlohmann::json* JsonFind(const Json& Object, std::string_view Key) = delete;
+const nlohmann::json* JsonElement(const Json& Array, usize Index) = delete;
 
 // Key-level readers for tolerant formats (glTF / VRM extensions, cooked sidecar JSON): the value of Object[Key] when
 // it has the right type, otherwise DefaultValue.
