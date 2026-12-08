@@ -646,7 +646,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         plana::i32 DottedCode = 0;
         std::string DottedError;
         CHECK_FALSE(
-            Dispatcher.InvokeMethod("sim_step", nlohmann::json::object(), DottedResult, DottedCode, DottedError)
+            Dispatcher.InvokeMethod("sim.advance", nlohmann::json::object(), DottedResult, DottedCode, DottedError)
         );
         CHECK(DottedCode == -32601);
         CHECK(DottedError.find("'_'") != std::string::npos);
