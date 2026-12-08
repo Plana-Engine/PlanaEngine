@@ -62,9 +62,9 @@ def build_environment(new_uuid, player_uuid):
                 # Yaw 0 puts the camera behind the player, so "forward" walks toward +Z (the riser course).
                 "ThirdPersonCamera": {
                     "enabled": True,
-                    "orbit_pitch_deg": 15.0,
                     "lock_mouse": True,
-                    "orbit_yaw_deg": 0.0,
+                    "start_pitch_deg": 15.0,
+                    "start_yaw_deg": 0.0,
                     "target": player_uuid,
                     "tuning_profile": "default",
                 },

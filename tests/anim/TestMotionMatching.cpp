@@ -141,6 +141,25 @@ TEST_CASE("Motion trajectory prediction follows the velocity spring and the turn
     CHECK(LastTurn - FirstTurn < FirstTurn * 2.0f);
 }
 
+TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][motionmatching]") {
+    const f32 MaxTurnRad = glm::radians(20.0f);
+    const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
+        return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
+    };
+    // Walking or strafing straight on, and standing still.
+    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({1.0f, 0.0f}, {1.0f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    // Setting off, stopping, turning the facing, and swinging the travel around.
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 3.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {1.6f, 0.0f}, 0.0f), MaxTurnRad));
+    // A slight drift stays steady; a wider limit lets a gentle curve through.
+    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.2f, 1.6f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.3f), glm::radians(60.0f)));
+}
+
 TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{
@@ -490,6 +509,20 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
+    REQUIRE(Store.PatchFromJson(
+        nlohmann::json::parse(
+            R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
+                "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
+        ),
+        Error,
+        "matched"
+    ));
+    const anim::MotionMatchingDescription& Hybrid = Store.FindProfile("matched")->MotionMatching;
+    CHECK(Hybrid.SteadyGaitBlend);
+    CHECK(Hybrid.SteadyGaitHoldSec == Approx(0.5f));
+    CHECK(Hybrid.SteadyGaitTurnDeg == Approx(15.0f));
+    CHECK(Hybrid.SteadyGaitRootOffsetM == Approx(0.08f));
+    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.SteadyGaitBlend);
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
@@ -556,6 +589,12 @@ struct MatchedWalk {
     u32 RightFootsteps = 0;
     // Largest turn of the upper chest's facing against the hips' (model space, about +Y), in radians.
     f32 MaxTorsoTwistRad = 0.0f;
+    // Hybrid profiles: ticks the blend space played while setting off (first quarter second, shorter than the steady
+    // hold), walking straight before the turn (2 to 3 s) and stopping (6.6 s on), and how often the source switched.
+    i32 StartBlendTicks = 0;
+    i32 StraightBlendTicks = 0;
+    i32 StopBlendTicks = 0;
+    u32 SourceSwitchCount = 0;
     std::vector<core::Mat4> FinalModel;
 };
 
@@ -630,6 +669,11 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
             Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
         }
+        if (World.TryGet<anim::AnimatorRuntimeComponent>(Entity)->MotionMatching.SteadyGaitBlend) {
+            Result.StartBlendTicks += TimeSec < 0.25f ? 1 : 0;
+            Result.StraightBlendTicks += (TimeSec > 2.0f && TimeSec < 3.0f) ? 1 : 0;
+            Result.StopBlendTicks += (TimeSec > 6.6f && TimeSec < 7.3f) ? 1 : 0;
+        }
 
         const auto Model = Animation.FindModelSpaceMatrices(Entity);
         const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
@@ -673,6 +717,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
     Result.Active = Run->MotionMatching.Active;
     Result.JumpCount = Run->MotionMatching.JumpCount;
+    Result.SourceSwitchCount = Run->MotionMatching.SourceSwitchCount;
     const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);
     Result.DatabaseFrames = Inspect.value("motion_matching", nlohmann::json::object()).value("database_frames", 0u);
     // The last search reports the cost parts of the best other frame.
@@ -690,7 +735,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     CHECK(Matching.value("last_query", nlohmann::json::object())["directions"].size() == 3u);
     // anim.pose handed the adjustments its contract, without them reading which source played.
     CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
-    CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount);
+    CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
     CHECK(Inspect.value("pose_output", nlohmann::json::object()).contains("captured_turn_lean"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = Animation.FindModelSpaceMatrices(Entity);
@@ -777,6 +822,30 @@ TEST_CASE(
     // Only the spine turns: the search and the legs are the same.
     CHECK(Lead.JumpCount == Plain.JumpCount);
     CHECK(Lead.SteadyFootSkateMps == Approx(Plain.SteadyFootSkateMps).margin(1e-5));
+}
+
+TEST_CASE(
+    "Hybrid locomotion: the blend space plays the steady walk, motion matching the start and the stop",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const MatchedWalk First = RunMatchedWalk(nullptr, "hybrid_o3de");
+    const MatchedWalk Second = RunMatchedWalk(nullptr, "hybrid_o3de");
+    INFO(
+        "blend ticks: start " << First.StartBlendTicks << ", straight " << First.StraightBlendTicks << ", stop "
+                              << First.StopBlendTicks << "; switches " << First.SourceSwitchCount << ", foot skate "
+                              << First.SteadyFootSkateMps << " m/s"
+    );
+    CHECK(First.StartBlendTicks == 0);
+    CHECK(First.StraightBlendTicks > 30);
+    CHECK(First.StopBlendTicks < 20);
+    CHECK(First.SourceSwitchCount >= 2u);
+    CHECK(First.SteadyFootSkateMps < 0.5f);
+    CHECK(First.SourceSwitchCount == Second.SourceSwitchCount);
+    REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
+    for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
+        CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
+    }
 }
 
 TEST_CASE(

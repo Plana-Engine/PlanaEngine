@@ -235,7 +235,7 @@ void EvaluateAnimatedPose(
         SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
-    Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount;
+    Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount + Run.MotionMatching.SourceSwitchCount;
     Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
 }
 
@@ -311,6 +311,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.Trajectory = LocomotionTrajectoryState{};
         Run.MotionMatching = MotionMatchingState{};
     }
+    UpdateGroundedSource(Item, SafeDeltaSec);
     UpdateTurnAround(Item, SafeDeltaSec);
     // History for the source velocity of the next transition (kept as is on the transition tick itself, where
     // BlendStateTransition still needs the pose before FrozenTransitionPose).

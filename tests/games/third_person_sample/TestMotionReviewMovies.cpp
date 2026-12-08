@@ -219,4 +219,15 @@ TEST_CASE(
     RecordProfile(MovieRoot / "motion", "motion_matching");
 }
 
+TEST_CASE(
+    "Third Person Sample: motion review movie, hybrid",
+    "[game_project][third_person_sample][anim][review_movie]"
+) {
+    const std::filesystem::path MovieRoot = ReviewMovieRoot();
+    if (MovieRoot.empty()) {
+        SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
+    }
+    RecordProfile(MovieRoot / "motion", "hybrid_o3de");
+}
+
 #endif

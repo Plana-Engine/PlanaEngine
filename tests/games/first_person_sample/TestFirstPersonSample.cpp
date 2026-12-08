@@ -221,11 +221,12 @@ TEST_CASE(
                 )
                 .contains("result"));
     const auto* Rig = World.TryGet<gameplay::FirstPersonCameraComponent>(Camera);
+    const auto* Look = World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
     const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
     REQUIRE(Rig != nullptr);
+    REQUIRE(Look != nullptr);
     REQUIRE(Character != nullptr);
-    CHECK(std::abs(Rig->YawDeg.Value + 22.0f) < 0.01f);
-    CHECK(std::abs(core::ToRadians(Rig->YawDeg).Value - Character->ReferenceYawRad.Value) < 1e-5f);
+    CHECK(std::abs(Look->YawDeg.Value + 22.0f) < 0.01f);
     CHECK(Rig->LockMouse);
     CHECK(Session.Engine.GetCameraRig().WantsMouseLock());
 
@@ -236,7 +237,11 @@ TEST_CASE(
     REQUIRE(PlayerTransform != nullptr);
     CHECK(std::abs(CameraTransform->Position.Y - (PlayerTransform->Position.Y + 1.6)) < 1e-3);
     const core::Vec3 Forward = CameraTransform->GetForward();
-    const f32 YawRad = core::ToRadians(Rig->YawDeg).Value;
+    const f32 YawRad = core::ToRadians(Look->YawDeg).Value;
     CHECK(std::abs(Forward.x - std::sin(YawRad)) < 1e-3f);
     CHECK(std::abs(Forward.z - std::cos(YawRad)) < 1e-3f);
+
+    // The game's input system (gameplay::ApplyPlayerCharacterInput) turns "forward" to the camera yaw on the next tick.
+    REQUIRE(Session.Call("sim.step", {{"frames", 1}}).contains("result"));
+    CHECK(std::abs(core::ToRadians(Look->YawDeg).Value - Character->ReferenceYawRad.Value) < 1e-5f);
 }

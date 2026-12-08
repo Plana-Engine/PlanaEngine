@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <utility>
 #include <vector>
 
 #include "GameplayWriteKey.h"
@@ -39,28 +40,51 @@ namespace {
     return Out;
 }
 
+// This tick's CameraAimRequests with their camera entity resolved.
+using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
+
+// The last CameraAimRequest for Camera this tick, or nullptr.
+[[nodiscard]] const CameraAimRequest* FindAim(const ResolvedAims& Aims, world::EntityId Camera) noexcept {
+    const CameraAimRequest* Found = nullptr;
+    for (const auto& [Entity, Aim] : Aims) {
+        if (Entity == Camera) {
+            Found = &Aim;
+        }
+    }
+    return Found;
+}
+
 // Places every enabled first-person camera at its target's eyes and turns it by the look input. Returns how many
 // cameras were updated; OutMouseLockCount counts those with LockMouse.
 [[nodiscard]] u32 StepFirstPersonCameras(
     world::World& TargetWorld,
     const CameraTuningStore& Tuning,
     const core::Vec2& LookDelta,
+    const ResolvedAims& Aims,
     u32& OutMouseLockCount
 ) {
     u32 ActiveCount = 0;
+    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent, FirstPersonCameraComponent>(GameplayWrite);
+    const world::World& ReadWorld = TargetWorld;
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
-            FirstPersonCameraComponent& Rig) {
-            if (!Rig.Enabled) {
+            const FirstPersonCameraComponent& Rig) {
+            auto* const Look = TargetWorld.TryGet<FirstPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
+            if (!Rig.Enabled || Look == nullptr) {
                 return;
+            }
+            if (!Look->HasStarted) {
+                Look->YawDeg = Rig.StartYawDeg;
+                Look->PitchDeg = Rig.StartPitchDeg;
+                Look->HasStarted = true;
             }
             const world::EntityId TargetEntity = TargetWorld.Resolve(Rig.Target);
             if (!TargetEntity.IsValid()) {
                 return;
             }
-            const auto* TargetTransform = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
+            const auto* TargetTransform = ReadWorld.TryGet<world::TransformComponent>(TargetEntity);
             if (TargetTransform == nullptr) {
                 return;
             }
@@ -69,21 +93,22 @@ namespace {
             const CameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
             // Same look convention as the spring arm: +Z forward at yaw 0, screen-right = -X, positive pitch looks
             // down.
+            if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
+                Look->YawDeg = core::WrapSigned(Aim->YawDeg);
+                Look->PitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
+            }
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
-                Rig.YawDeg =
-                    core::WrapSigned(Rig.YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
-                Rig.PitchDeg = std::clamp(
-                    Rig.PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
+                Look->YawDeg =
+                    core::WrapSigned(Look->YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+                Look->PitchDeg = std::clamp(
+                    Look->PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
                     Params.PitchMinDeg,
                     Params.PitchMaxDeg
                 );
             }
-            if (auto* CharacterController = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
-                CharacterController->ReferenceYawRad = core::ToRadians(Rig.YawDeg);
-            }
 
-            const f32 YawRad = core::ToRadians(Rig.YawDeg).Value;
-            const f32 PitchRad = core::ToRadians(Rig.PitchDeg).Value;
+            const f32 YawRad = core::ToRadians(Look->YawDeg).Value;
+            const f32 PitchRad = core::ToRadians(Look->PitchDeg).Value;
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
                 Projection->FovYDeg = Params.BaseFovDeg;
@@ -157,8 +182,8 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             )
             .Field("TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
             .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
-            .Field("OrbitYawDeg", &ThirdPersonCameraComponent::OrbitYawDeg)
-            .Field("OrbitPitchDeg", &ThirdPersonCameraComponent::OrbitPitchDeg)
+            .Field("StartYawDeg", &ThirdPersonCameraComponent::StartYawDeg)
+            .Field("StartPitchDeg", &ThirdPersonCameraComponent::StartPitchDeg)
             .Build();
     return Descriptor;
 }
@@ -171,6 +196,8 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
             "Spring-arm length and profile blend the camera rig computed (runtime only)"
         )
             .MarkRuntimeOnly()
+            .Field("OrbitYawDeg", &ThirdPersonCameraRuntimeComponent::OrbitYawDeg, TelemetryFlags)
+            .Field("OrbitPitchDeg", &ThirdPersonCameraRuntimeComponent::OrbitPitchDeg, TelemetryFlags)
             .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM, TelemetryFlags)
             .Field("CurrentProfileBlend", &ThirdPersonCameraRuntimeComponent::CurrentProfileBlend, TelemetryFlags)
             .Field("ManualLookCooldownSec", &ThirdPersonCameraRuntimeComponent::ManualLookCooldownSec, TelemetryFlags)
@@ -209,8 +236,32 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             .Field("TuningProfile", &FirstPersonCameraComponent::TuningProfile)
             .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
-            .Field("YawDeg", &FirstPersonCameraComponent::YawDeg)
-            .Field("PitchDeg", &FirstPersonCameraComponent::PitchDeg)
+            .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
+            .Field("StartPitchDeg", &FirstPersonCameraComponent::StartPitchDeg)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FirstPersonCameraRuntimeComponent>(
+            "FirstPersonCameraRuntime",
+            "Look direction the first-person rig computed (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field("YawDeg", &FirstPersonCameraRuntimeComponent::YawDeg, TelemetryFlags)
+            .Field("PitchDeg", &FirstPersonCameraRuntimeComponent::PitchDeg, TelemetryFlags)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CameraAimRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CameraAimRequest>("CameraAimRequest", "Turns a camera rig to look along a yaw and pitch")
+            .Field("Camera", &CameraAimRequest::Camera, core::FieldFlags::Default, "Uuid of the camera rig entity")
+            .Field("YawDeg", &CameraAimRequest::YawDeg)
+            .Field("PitchDeg", &CameraAimRequest::PitchDeg)
             .Build();
     return Descriptor;
 }
@@ -219,6 +270,8 @@ void CameraRigSystem::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ThirdPersonCameraComponent>();
     TargetWorld.RegisterComponent<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.RegisterComponent<FirstPersonCameraComponent>();
+    TargetWorld.RegisterComponent<FirstPersonCameraRuntimeComponent>();
+    TargetWorld.RegisterRequest<CameraAimRequest>();
 }
 
 bool CameraRigSystem::Step(
@@ -232,12 +285,16 @@ bool CameraRigSystem::Step(
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
 
+    ResolvedAims Aims;
+    for (const CameraAimRequest& Aim : TargetWorld.TakeRequests<CameraAimRequest>()) {
+        Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
+    }
     TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
-            ThirdPersonCameraComponent& Rig) {
+            const ThirdPersonCameraComponent& Rig) {
             auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
             if (!Rig.Enabled || RigRunPtr == nullptr) {
                 return;
@@ -260,6 +317,8 @@ bool CameraRigSystem::Step(
                 RigRun.BlendStartParams = TargetParams;
                 RigRun.CurrentProfileBlend = 1.0f;
                 RigRun.CurrentArmLengthM = TargetParams.ArmLengthM;
+                RigRun.OrbitYawDeg = Rig.StartYawDeg;
+                RigRun.OrbitPitchDeg = Rig.StartPitchDeg;
                 RigRun.HasInitializedBlend = true;
             } else if (RigRun.ActiveBlendTargetProfile != Rig.TuningProfile) {
                 const CameraTuningParams& PreviousTarget = Tuning.GetProfile(RigRun.ActiveBlendTargetProfile);
@@ -276,12 +335,18 @@ bool CameraRigSystem::Step(
             const CameraTuningParams Params =
                 BlendCameraParams(RigRun.BlendStartParams, TargetParams, RigRun.CurrentProfileBlend);
 
+            if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
+                RigRun.OrbitYawDeg = core::WrapSigned(Aim->YawDeg);
+                RigRun.OrbitPitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
+                RigRun.ManualLookCooldownSec = Params.ManualLookCooldownSec;
+            }
             // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
-                Rig.OrbitYawDeg =
-                    core::WrapSigned(Rig.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
-                Rig.OrbitPitchDeg = std::clamp(
-                    Rig.OrbitPitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
+                RigRun.OrbitYawDeg = core::WrapSigned(
+                    RigRun.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit}
+                );
+                RigRun.OrbitPitchDeg = std::clamp(
+                    RigRun.OrbitPitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
                     Params.PitchMinDeg,
                     Params.PitchMaxDeg
                 );
@@ -324,16 +389,13 @@ bool CameraRigSystem::Step(
             if (Params.AutoAlignStrength > 0.0f && RigRun.ManualLookCooldownSec <= 0.0f &&
                 FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
                 const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
-                const core::Degrees DeltaYaw = core::WrapSigned(DesiredYawDeg - Rig.OrbitYawDeg);
+                const core::Degrees DeltaYaw = core::WrapSigned(DesiredYawDeg - RigRun.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
-                Rig.OrbitYawDeg = core::WrapSigned(Rig.OrbitYawDeg + DeltaYaw * AlignAlpha);
+                RigRun.OrbitYawDeg = core::WrapSigned(RigRun.OrbitYawDeg + DeltaYaw * AlignAlpha);
             }
 
-            const f32 YawRad = core::ToRadians(Rig.OrbitYawDeg).Value;
-            const f32 PitchRad = core::ToRadians(Rig.OrbitPitchDeg).Value;
-            if (auto* CharacterController = TargetWorld.TryGet<physics::CharacterControllerComponent>(TargetEntity)) {
-                CharacterController->ReferenceYawRad = core::ToRadians(Rig.OrbitYawDeg);
-            }
+            const f32 YawRad = core::ToRadians(RigRun.OrbitYawDeg).Value;
+            const f32 PitchRad = core::ToRadians(RigRun.OrbitPitchDeg).Value;
 
             const core::Vec3 RightHorizontal = core::YawRight(YawRad);
             const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
@@ -388,7 +450,7 @@ bool CameraRigSystem::Step(
         }
     );
 
-    ActiveCount += StepFirstPersonCameras(TargetWorld, Tuning, LookDelta, MouseLockCount);
+    ActiveCount += StepFirstPersonCameras(TargetWorld, Tuning, LookDelta, Aims, MouseLockCount);
     LastActiveRigCount = ActiveCount;
     LastMouseLockRigCount = MouseLockCount;
     return ActiveCount > 0u;
