@@ -18,14 +18,24 @@ struct RigidBodyComponent {
     f32 GravityFactor = 1.0f;
     bool AllowSleeping = true;
     bool ContinuousCollisionDetection = false;
-    bool LockRotationX = false;
-    bool LockRotationY = false;
-    bool LockRotationZ = false;
     // Dynamic: the velocity the body starts with when physics creates it. Its velocity after that is
     // RigidBodyRuntimeComponent; change it with a SetVelocityRequest (plana/physics/PhysicsRequests.h).
     core::Vec3 InitialLinearVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 InitialAngularVelocityRad{0.0f, 0.0f, 0.0f};
     bool Enabled = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Axes a RigidBody's body may not move or turn along (Bevy/Avian `LockedAxes`). Without it every axis is free. World
+// axes; physics reads it when it builds the body.
+struct LockedAxesComponent {
+    bool LockTranslationX = false;
+    bool LockTranslationY = false;
+    bool LockTranslationZ = false;
+    bool LockRotationX = false;
+    bool LockRotationY = false;
+    bool LockRotationZ = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

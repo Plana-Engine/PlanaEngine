@@ -301,6 +301,22 @@ def split_camera_lens(scene: dict) -> None:
         camera.pop("current_focus_distance_m", None)
 
 
+LOCKED_ROTATION_FIELDS = ("lock_rotation_x", "lock_rotation_y", "lock_rotation_z")
+
+
+def locked_axes_component(scene: dict) -> None:
+    """Axis locks left RigidBody for the LockedAxes component (Bevy/Avian), which also locks translation. A body with
+    no axis locked gets no LockedAxes."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        rigid_body = components.get("RigidBody")
+        if not isinstance(rigid_body, dict):
+            continue
+        locked = {key: rigid_body.pop(key) for key in LOCKED_ROTATION_FIELDS if key in rigid_body}
+        if any(locked.values()):
+            components.setdefault("LockedAxes", {}).update({key: True for key, value in locked.items() if value})
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -314,6 +330,7 @@ STEPS = [
     drop_vehicle_components,
     parent_in_child_of,
     split_camera_lens,
+    locked_axes_component,
 ]
 
 
