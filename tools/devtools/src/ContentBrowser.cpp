@@ -58,17 +58,6 @@ constexpr f32 TileLabelHeight = 18.0f;
     return std::format("{}-{:08x}-", TileLabel(Prefab), core::HashString64(Prefab.GetPath()) & 0xFFFFFFFFULL);
 }
 
-// The value after --content-root in this program's own arguments, so the render process sees the same content.
-[[nodiscard]] std::string ForwardedContentRoot() {
-    const std::vector<std::string> Arguments = platform::GetCurrentProcessArguments();
-    for (usize Index = 0; Index + 1u < Arguments.size(); ++Index) {
-        if (Arguments[Index] == "--content-root") {
-            return Arguments[Index + 1u];
-        }
-    }
-    return {};
-}
-
 // Deletes older thumbnails of the same prefab file (other content hashes) next to KeepPath.
 void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_view Prefix) {
     std::error_code Error;
@@ -83,9 +72,14 @@ void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_vi
 
 }  // namespace
 
-ContentBrowserPanel::ContentBrowserPanel(runtime::Runtime& InRuntime, rhi::SamplerHandle InThumbnailSampler)
+ContentBrowserPanel::ContentBrowserPanel(
+    runtime::Runtime& InRuntime,
+    rhi::SamplerHandle InThumbnailSampler,
+    std::string RendererPath
+)
     : RuntimePtr(&InRuntime)
     , ThumbnailSampler(InThumbnailSampler)
+    , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath))
     , Dispatcher(std::make_unique<agent::AgentDispatcher>(InRuntime)) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
@@ -182,7 +176,7 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
         {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "captures/" + ImagePath.filename().string()}}},
     };
     platform::ProcessLaunchRequest Launch{
-        .ExecutablePath = platform::GetCurrentExecutablePath(),
+        .ExecutablePath = ThumbnailRendererPath,
         .Arguments = {
             "--headless",
             "--render",
@@ -200,9 +194,15 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
             core::ToCompactJsonText(Request),
         },
     };
-    if (const std::string ContentRoot = ForwardedContentRoot(); !ContentRoot.empty()) {
+    // The render process sees the same content as this one.
+    const runtime::RuntimeConfig& Config = RuntimePtr->GetConfig();
+    if (!Config.ContentRootDirectory.empty()) {
         Launch.Arguments.emplace_back("--content-root");
-        Launch.Arguments.push_back(ContentRoot);
+        Launch.Arguments.push_back(Config.ContentRootDirectory);
+    }
+    if (!Config.GameContentRootDirectory.empty()) {
+        Launch.Arguments.emplace_back("--game-content-root");
+        Launch.Arguments.push_back(Config.GameContentRootDirectory);
     }
     RenderProcess = std::make_unique<platform::ChildProcess>();
     std::string Error;
@@ -268,11 +268,11 @@ void ContentBrowserPanel::Draw(bool* Open) {
     if (!*Open) {
         return;
     }
+    if (!Listed) {
+        Refresh();
+    }
+    UpdateThumbnails();
     if (ImGui::Begin("Content Browser", Open)) {
-        if (!Listed) {
-            Refresh();
-        }
-        UpdateThumbnails();
         if (ImGui::Button("Refresh")) {
             Refresh();
         }
@@ -322,6 +322,12 @@ void ContentBrowserPanel::Draw(bool* Open) {
         }
     }
     ImGui::End();
+}
+
+usize ContentBrowserPanel::CountShownThumbnails() const noexcept {
+    return static_cast<usize>(std::ranges::count_if(Thumbnails, [](const auto& Item) {
+        return Item.second.State == ThumbnailState::Ready;
+    }));
 }
 
 void ContentBrowserPanel::AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight) {

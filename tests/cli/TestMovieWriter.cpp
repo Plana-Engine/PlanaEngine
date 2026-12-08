@@ -294,3 +294,12 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
     REQUIRE(Result.FramesWritten == 240u);
     EngineRuntime.Shutdown();
 }
+
+TEST_CASE("CLI --game-content-root names the folder behind game://", "[cli]") {
+    const std::array<std::string_view, 2> Args = {"--game-content-root", "scratch/game_content"};
+    const cli::ParseResult Parsed = cli::ParseArgs(Args);
+    REQUIRE(Parsed.Ok);
+    CHECK(Parsed.Options.GameContentRootDirectory == "scratch/game_content");
+    const std::array<std::string_view, 1> MissingValue = {"--game-content-root"};
+    CHECK_FALSE(cli::ParseArgs(MissingValue).Ok);
+}

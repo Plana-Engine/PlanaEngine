@@ -1706,7 +1706,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
             .DebugName = "ImGuiLinearClampSampler",
         }
     );
-    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(TargetRuntime, Impl->UiLinearSampler);
+    Impl->ContentBrowser =
+        std::make_unique<ContentBrowserPanel>(TargetRuntime, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
 
     void* NativeWindow = TargetRuntime.GetPlatform().GetNativeWindowHandle();
     if (NativeWindow != nullptr) {
@@ -1911,6 +1912,10 @@ std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
+}
+
+usize DevToolsSession::CountShownPrefabThumbnails() const noexcept {
+    return (Impl && Impl->ContentBrowser != nullptr) ? Impl->ContentBrowser->CountShownThumbnails() : 0u;
 }
 
 bool DevToolsSession::IsAiChatConnected() const noexcept {

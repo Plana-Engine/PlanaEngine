@@ -126,6 +126,7 @@ target_compile_definitions(plana_tests
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
+        PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
         $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
 )
 
@@ -152,7 +153,7 @@ target_link_libraries(plana_tests
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
 
-add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe)
+add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)

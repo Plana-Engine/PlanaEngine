@@ -28,6 +28,7 @@ struct CliOptions {
     bool LaunchDevTools = false;
     std::string SceneFilePath;
     std::string ContentRootDirectory;
+    std::string GameContentRootDirectory;
     std::string CaptureDirectory;
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
