@@ -3095,7 +3095,7 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
     // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
     if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
-        if (ManifestJson["assets"].contains(PrimaryMeshKey)) {
+        if (ManifestJson["assets"].Contains(PrimaryMeshKey)) {
             ManifestJson["assets"][Prefix] = ManifestJson["assets"][PrimaryMeshKey];
         }
     }
@@ -3105,7 +3105,7 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
         core::Json MaterialJsonArray = core::Json::MakeArray();
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
-                MaterialJsonArray.push_back(Node.LocalToModel[Column][Row]);
+                MaterialJsonArray.PushBack(Node.LocalToModel[Column][Row]);
             }
         }
         core::Json NodeObject{
@@ -3116,7 +3116,7 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
         if (!Node.SkeletonLogicalPath.empty()) {
             NodeObject["skeleton"] = Node.SkeletonLogicalPath;
         }
-        NodesJson.push_back(std::move(NodeObject));
+        NodesJson.PushBack(std::move(NodeObject));
     }
     core::Json ModelEntryJson{
         {"nodes", std::move(NodesJson)},
