@@ -6,8 +6,9 @@
 #include <array>
 #include <bit>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <string_view>
+
+#include "plana/core/Json.h"
 
 namespace plana::runtime {
 
@@ -30,23 +31,23 @@ namespace {
     return SameBits(Value, core::Vec2{0.0f, 0.0f});
 }
 
-[[nodiscard]] bool ReadVec2(const nlohmann::json& Value, core::Vec2& Out) {
-    if (!Value.is_array() || Value.size() != 2u || !Value[0].is_number() || !Value[1].is_number()) {
+[[nodiscard]] bool ReadVec2(const core::Json& Value, core::Vec2& Out) {
+    if (!Value.IsArray() || Value.Size() != 2u || !Value[0].IsNumber() || !Value[1].IsNumber()) {
         return false;
     }
-    Out = core::Vec2{Value[0].get<f32>(), Value[1].get<f32>()};
+    Out = core::Vec2{Value[0].AsF32().value_or(0.0f), Value[1].AsF32().value_or(0.0f)};
     return true;
 }
 
-[[nodiscard]] bool ReadNameArray(const nlohmann::json& Value, std::vector<std::string>& Out) {
-    if (!Value.is_array()) {
+[[nodiscard]] bool ReadNameArray(const core::Json& Value, std::vector<std::string>& Out) {
+    if (!Value.IsArray()) {
         return false;
     }
-    for (const nlohmann::json& Name : Value) {
-        if (!Name.is_string()) {
+    for (const core::Json& Name : Value.Elements()) {
+        if (!Name.IsString()) {
             return false;
         }
-        Out.push_back(Name.get<std::string>());
+        Out.push_back(*Name.AsString());
     }
     return true;
 }
@@ -208,10 +209,10 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
     OutSimDeltaSec = Source.SimDeltaSec;
 }
 
-nlohmann::json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
-    nlohmann::json Out = nlohmann::json::array();
+core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
+    core::Json Out = core::Json::MakeArray();
     for (const Run& Source : Runs) {
-        nlohmann::json Entry = nlohmann::json{{"count", Source.Count}};
+        core::Json Entry = core::Json{{"count", Source.Count}};
         if (!SameBits(Source.SimDeltaSec, DefaultSimDeltaSec)) {
             Entry["sim_delta_sec"] = Source.SimDeltaSec;
         }
@@ -222,53 +223,53 @@ nlohmann::json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
             Entry["ui_overlay"] = true;
         }
         if (!IsPositiveZero(Source.MoveVector)) {
-            Entry["move"] = nlohmann::json::array({Source.MoveVector.x, Source.MoveVector.y});
+            Entry["move"] = core::Json::MakeArray({Source.MoveVector.x, Source.MoveVector.y});
         }
         if (!IsPositiveZero(Source.LookDelta)) {
-            Entry["look"] = nlohmann::json::array({Source.LookDelta.x, Source.LookDelta.y});
+            Entry["look"] = core::Json::MakeArray({Source.LookDelta.x, Source.LookDelta.y});
         }
         const auto WriteNames = [&](const char* Key, u32 First, u32 Count) {
             if (Count == 0) {
                 return;
             }
-            nlohmann::json List = nlohmann::json::array();
+            core::Json List = core::Json::MakeArray();
             for (u32 Offset = 0; Offset < Count; ++Offset) {
-                List.push_back(Names[NameList[First + Offset]]);
+                List.PushBack(Names[NameList[First + Offset]]);
             }
             Entry[Key] = std::move(List);
         };
         WriteNames("down", Source.FirstDown, Source.DownCount);
         WriteNames("pressed", Source.FirstPressed, Source.PressedCount);
         if (Source.AxisCount != 0) {
-            nlohmann::json Axes = nlohmann::json::object();
+            core::Json Axes = core::Json::MakeObject();
             for (u32 Offset = 0; Offset < Source.AxisCount; ++Offset) {
                 const std::pair<u32, f32>& Axis = AxisList[Source.FirstAxis + Offset];
                 Axes[Names[Axis.first]] = Axis.second;
             }
             Entry["axes"] = std::move(Axes);
         }
-        Out.push_back(std::move(Entry));
+        Out.PushBack(std::move(Entry));
     }
     return Out;
 }
 
-bool InputTickLog::FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError) {
-    if (!Ticks.is_array()) {
+bool InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError) {
+    if (!Ticks.IsArray()) {
         OutError = "ticks: must be an array";
         return false;
     }
     Reset(0);
     platform::ResolvedInputActions Actions{};
-    for (usize Index = 0; Index < Ticks.size(); ++Index) {
-        const nlohmann::json& Entry = Ticks[Index];
+    for (usize Index = 0; Index < Ticks.Size(); ++Index) {
+        const core::Json& Entry = Ticks[Index];
         const auto Fail = [&](std::string_view Key, std::string_view Problem) {
             OutError = std::format("ticks[{}].{}: {}", Index, Key, Problem);
             return false;
         };
-        if (!Entry.is_object()) {
+        if (!Entry.IsObject()) {
             return Fail("", "must be an object");
         }
-        for (const auto& [Key, Value] : Entry.items()) {
+        for (const auto& [Key, Value] : Entry.Members()) {
             (void)Value;
             static constexpr std::array<std::string_view, 9> KnownKeys =
                 {"count", "sim_delta_sec", "context", "ui_overlay", "move", "look", "down", "pressed", "axes"};
@@ -280,34 +281,33 @@ bool InputTickLog::FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec,
                 );
             }
         }
-        const bool CountIsPositive = Entry.contains("count") && Entry["count"].is_number_integer() &&
-            (Entry["count"].is_number_unsigned() ? Entry["count"].get<u64>() > 0u : Entry["count"].get<i64>() > 0);
+        const bool CountIsPositive = Entry["count"].AsU64().value_or(0) > 0u;
         if (!CountIsPositive) {
             return Fail("count", "must be a whole number of ticks, at least 1");
         }
         Actions = platform::ResolvedInputActions{};
-        Actions.ActiveContext = Entry.value("context", std::string(DefaultContextName));
+        Actions.ActiveContext = Entry.StringOr("context", DefaultContextName);
         f64 SimDeltaSec = DefaultSimDeltaSec;
-        if (Entry.contains("sim_delta_sec")) {
-            if (!Entry["sim_delta_sec"].is_number() || Entry["sim_delta_sec"].get<f64>() < 0.0) {
+        if (Entry.Contains("sim_delta_sec")) {
+            if (!Entry["sim_delta_sec"].IsNumber() || Entry["sim_delta_sec"].AsF64().value_or(0.0) < 0.0) {
                 return Fail("sim_delta_sec", "must be a number >= 0");
             }
-            SimDeltaSec = Entry["sim_delta_sec"].get<f64>();
+            SimDeltaSec = Entry["sim_delta_sec"].AsF64().value_or(0.0);
         }
-        if (Entry.contains("ui_overlay")) {
-            if (!Entry["ui_overlay"].is_boolean()) {
+        if (Entry.Contains("ui_overlay")) {
+            if (!Entry["ui_overlay"].IsBool()) {
                 return Fail("ui_overlay", "must be true or false");
             }
-            Actions.UiOverlayActive = Entry["ui_overlay"].get<bool>();
+            Actions.UiOverlayActive = Entry["ui_overlay"].AsBool().value_or(false);
         }
-        if (Entry.contains("move") && !ReadVec2(Entry["move"], Actions.MoveVector)) {
+        if (Entry.Contains("move") && !ReadVec2(Entry["move"], Actions.MoveVector)) {
             return Fail("move", "must be [x, y]");
         }
-        if (Entry.contains("look") && !ReadVec2(Entry["look"], Actions.LookDelta)) {
+        if (Entry.Contains("look") && !ReadVec2(Entry["look"], Actions.LookDelta)) {
             return Fail("look", "must be [x, y]");
         }
         std::vector<std::string> NameScratch;
-        if (Entry.contains("down")) {
+        if (Entry.Contains("down")) {
             if (!ReadNameArray(Entry["down"], NameScratch)) {
                 return Fail("down", "must be an array of action names");
             }
@@ -316,7 +316,7 @@ bool InputTickLog::FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec,
             }
         }
         NameScratch.clear();
-        if (Entry.contains("pressed")) {
+        if (Entry.Contains("pressed")) {
             if (!ReadNameArray(Entry["pressed"], NameScratch)) {
                 return Fail("pressed", "must be an array of action names");
             }
@@ -324,19 +324,19 @@ bool InputTickLog::FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec,
                 Actions.ActionPressed[Name] = true;
             }
         }
-        if (Entry.contains("axes")) {
-            if (!Entry["axes"].is_object()) {
+        if (Entry.Contains("axes")) {
+            if (!Entry["axes"].IsObject()) {
                 return Fail("axes", "must be an object of axis name -> value");
             }
-            for (const auto& [Name, Value] : Entry["axes"].items()) {
-                if (!Value.is_number()) {
+            for (const auto& [Name, Value] : Entry["axes"].Members()) {
+                if (!Value.IsNumber()) {
                     return Fail("axes", std::format("'{}' must be a number", Name));
                 }
-                Actions.Axes[Name] = Value.get<f32>();
+                Actions.Axes[Name] = Value.AsF32().value_or(0.0f);
             }
         }
         StagePending(Actions, SimDeltaSec);
-        PushPendingRun(Entry["count"].get<u64>());
+        PushPendingRun(Entry["count"].AsU64().value_or(0));
     }
     return true;
 }

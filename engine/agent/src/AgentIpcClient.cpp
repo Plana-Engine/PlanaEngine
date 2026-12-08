@@ -94,15 +94,15 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
         );
         return false;
     }
-    nlohmann::json Response;
+    core::Json Response;
     std::string Error;
-    const bool Sent = Call(AgentAuthMethod, nlohmann::json{{"token", Token}}, Response, Error);
-    const bool Accepted = Sent && Response.is_object() && Response.contains("result") &&
-        Response["result"].is_object() && Response["result"].value("authenticated", false);
+    const bool Sent = Call(AgentAuthMethod, core::Json{{"token", Token}}, Response, Error);
+    const bool Accepted = Sent && Response.IsObject() && Response.Contains("result") && Response["result"].IsObject() &&
+        Response["result"]["authenticated"].AsBool().value_or(false);
     if (!Accepted) {
         Disconnect();
-        Impl->LastError = Sent && Response.contains("error")
-            ? std::format("agent authentication rejected: {}", Response["error"].dump())
+        Impl->LastError = Sent && Response.Contains("error")
+            ? std::format("agent authentication rejected: {}", core::ToCompactJsonText(Response["error"]))
             : std::format("agent authentication failed: {}", Error);
         return false;
     }
@@ -200,16 +200,17 @@ bool AgentIpcClient::SendRawRequest(
     // notifications) produce no response line from the server.
     bool ExpectResponse = true;
     {
-        const nlohmann::json OutParsed = nlohmann::json::parse(RequestJsonLine, nullptr, false);
-        if (!OutParsed.is_discarded()) {
-            if (OutParsed.is_object() && OutParsed.contains("method") && OutParsed["method"].is_string() &&
-                !OutParsed.contains("id")) {
+        const std::optional<core::Json> MaybeParsed = core::Json::Parse(RequestJsonLine);
+        if (MaybeParsed) {
+            const core::Json& OutParsed = *MaybeParsed;
+            if (OutParsed.IsObject() && OutParsed.Contains("method") && OutParsed["method"].IsString() &&
+                !OutParsed.Contains("id")) {
                 ExpectResponse = false;
-            } else if (OutParsed.is_array() && !OutParsed.empty()) {
+            } else if (OutParsed.IsArray() && !OutParsed.IsEmpty()) {
                 bool AllNotifications = true;
-                for (const nlohmann::json& Element : OutParsed) {
-                    if (!Element.is_object() || !Element.contains("method") || !Element["method"].is_string() ||
-                        Element.contains("id")) {
+                for (const core::Json& Element : OutParsed.Elements()) {
+                    if (!Element.IsObject() || !Element.Contains("method") || !Element["method"].IsString() ||
+                        Element.Contains("id")) {
                         AllNotifications = false;
                         break;
                     }
@@ -269,12 +270,12 @@ bool AgentIpcClient::SendRawRequest(
 
 bool AgentIpcClient::Call(
     std::string_view Method,
-    const nlohmann::json& Params,
-    nlohmann::json& OutResponse,
+    const core::Json& Params,
+    core::Json& OutResponse,
     std::string& OutError
 ) {
     const u64 Id = Impl->NextRequestId++;
-    const nlohmann::json Request{
+    const core::Json Request{
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"method", std::string(Method)},
@@ -286,11 +287,12 @@ bool AgentIpcClient::Call(
         return false;
     }
 
-    OutResponse = nlohmann::json::parse(RawResponse, nullptr, false);
-    if (OutResponse.is_discarded()) {
+    std::optional<core::Json> ParsedResponse = core::Json::Parse(RawResponse);
+    if (!ParsedResponse) {
         OutError = std::format("received malformed JSON from IPC server: {}", RawResponse);
         return false;
     }
+    OutResponse = std::move(*ParsedResponse);
     return true;
 }
 

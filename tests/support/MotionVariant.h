@@ -23,7 +23,6 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,7 +49,7 @@ struct MotionTuningPatch {
     // Empty: for "character" and "animation_graph", the profile the player uses (after player_components); for
     // other domains, their default profile.
     std::string Profile;
-    nlohmann::json Fields = nlohmann::json::object();
+    core::Json Fields = core::Json::MakeObject();
 };
 
 struct MotionVariant {
@@ -91,7 +90,7 @@ struct MotionVariant {
         return false;
     }
     for (const MotionTuningPatch& Patch : Parsed.TuningPatches) {
-        if (!Patch.Fields.is_object() || Patch.Fields.empty()) {
+        if (!Patch.Fields.IsObject() || Patch.Fields.IsEmpty()) {
             OutError = std::format("{}: the {} patch needs a non-empty \"fields\" object", Parsed.Id, Patch.Domain);
             return false;
         }
@@ -172,7 +171,7 @@ struct MotionVariant {
         } else if (Profile.empty() && Patch.Domain == "animation_graph") {
             Profile = Animator->AnimationGraphProfile;
         }
-        nlohmann::json Result;
+        core::Json Result;
         std::string PatchError;
         if (!Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile, Result, PatchError)) {
             OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, PatchError);

@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -14,6 +13,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -248,10 +248,10 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     Engine.SetSimulationPaused(true);
     agent::AgentDispatcher Dispatcher(Engine);
 
-    nlohmann::json Result;
+    core::Json Result;
     plana::i32 ErrorCode = 0;
     std::string Error;
-    REQUIRE(Dispatcher.InvokeMethod("sim_step", nlohmann::json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
+    REQUIRE(Dispatcher.InvokeMethod("sim_step", core::Json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
     CHECK(Error.empty());
     CHECK(Result["simulation_paused"] == true);
     CHECK(Result["paused_ticks_stepped"] == SteppedTicks);
