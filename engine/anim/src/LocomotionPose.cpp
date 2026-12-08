@@ -200,6 +200,32 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
+// Hybrid blend space after motion matching: the shown root's offset from the capsule fades out with the root follow
+// half-lives instead of snapping onto the capsule (the blend space's clips carry no root motion of their own).
+void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    // Offset (m, rad) below which the shown root is on the capsule.
+    constexpr f32 OnCapsule = 1e-3f;
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    if (!Motion.HasRootFollow || Item.MotionSettings == nullptr) {
+        return;
+    }
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    Motion.RootOffsetM *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
+    Motion.RootYawOffsetRad *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    Motion.PreviousEntityPositionM =
+        core::Vec2{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
+    Motion.PreviousEntityYawRad = core::YawOf(Forward);
+    if (glm::length(Motion.RootOffsetM) < OnCapsule && std::abs(Motion.RootYawOffsetRad) < OnCapsule) {
+        Motion.HasRootFollow = false;
+        return;
+    }
+    Item.HasRootOffset = true;
+    Item.RootOffsetModelM =
+        glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y};
+    Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
+}
+
 // Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
 void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
@@ -256,11 +282,20 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 }  // namespace
 
+namespace {
+
+// An AnimationGraph Animator standing on the ground whose profile's motion matching database is ready (known from the
+// state stage on, before the pose is marked animated).
+bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
+    return Item.Animator != nullptr && Item.Animator->Mode == AnimationPlaybackMode::AnimationGraph &&
+        Item.GraphProfile != nullptr && Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
+        Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
+}
+
+}  // namespace
+
 bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept {
-    return Item.AnimatedPose && Item.Animator != nullptr &&
-        Item.Animator->Mode == AnimationPlaybackMode::AnimationGraph && Item.GraphProfile != nullptr &&
-        Item.Carried->ActiveState == LocomotionAnimationState::Grounded && Item.MotionDatabasePtr &&
-        !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
+    return Item.AnimatedPose && HasGroundedMotionDatabase(Item);
 }
 
 void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
@@ -272,7 +307,7 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
 }
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
-    if (!UsesMotionMatching(Item)) {
+    if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
         return;
     }
     const f32 SafeDeltaSec = Item.SafeDeltaSec;
@@ -711,6 +746,49 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
 
 }  // namespace
 
+// Hybrid source choice (MotionMatchingDescription::SteadyGaitBlend); see AnimationEvaluation.h.
+void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    MotionMatchingState& Motion = Run.MotionMatching;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    const bool Hybrid = HasGroundedMotionDatabase(Item) && Item.MotionSettings->SteadyGaitBlend &&
+        !Item.GraphSamples2D.empty() && Run.LocalPoses.size() == JointCount &&
+        Run.PreviousLocalPoses.size() == JointCount;
+    if (!Hybrid) {
+        Motion.SteadyGaitBlend = false;
+        Motion.SteadyGaitSec = 0.0f;
+        return;
+    }
+    if (SafeDeltaSec <= 0.0f || !Run.Trajectory.Predicted || Run.PendingInertialization) {
+        return;
+    }
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const bool RootOnCapsule = !Motion.HasRootFollow ||
+        (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
+         std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
+    const bool Steady = IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg)) && RootOnCapsule;
+    Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + SafeDeltaSec : 0.0f;
+    const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
+    if (WantBlend == Motion.SteadyGaitBlend) {
+        return;
+    }
+    // Fade over from the pose last shown.
+    Run.FrozenTransitionPose = Run.TransitionSourcePose();
+    Run.PendingInertialization = true;
+    ++Motion.SourceSwitchCount;
+    Motion.SteadyGaitBlend = WantBlend;
+    Motion.SteadyGaitSec = 0.0f;
+    // Either way the source starts fresh: motion matching searches anew, the blend space picks the cycle phase whose
+    // feet continue the pose shown. The shown root keeps its offset from the capsule: the blend space fades it out,
+    // motion matching carries it on.
+    Motion.Active = false;
+    Motion.History = MotionRootHistory{};
+    if (WantBlend) {
+        Run.BlendWeights.clear();
+        MatchPhaseToShownPose(Item, SafeDeltaSec);
+    }
+}
+
 // Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
 // pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -862,11 +940,17 @@ void SampleAnimationGraphPose(
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
-    } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
+    } else if (
+        Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr &&
+        !Run.MotionMatching.SteadyGaitBlend
+    ) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);
         return;
     }
     if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
+        if (Run.MotionMatching.SteadyGaitBlend) {
+            FadeMotionRootOffset(Item, SafeDeltaSec);
+        }
         const core::Vec2 QueryVelocity = BlendSpaceVelocity(Run);
         MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
         EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);

@@ -93,6 +93,11 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    [[nodiscard]] bool HandlePrefabCreate(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandlePrefabThumbnail(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,

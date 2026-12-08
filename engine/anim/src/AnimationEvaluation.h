@@ -318,8 +318,13 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
 // pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
-// The pose of this tick comes from motion matching: an AnimationGraph Animator standing on the ground whose profile's
-// motion matching database is ready.
+// Hybrid profiles (MotionMatchingDescription::SteadyGaitBlend): picks the Grounded source of this tick from the path
+// predicted last tick, the blend space for a steady gait and motion matching otherwise; a switch snapshots the pose
+// last shown for the inertialized transition. Runs before the pose is sampled.
+void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+
+// An AnimationGraph Animator standing on the ground whose profile's motion matching database is ready: its path is
+// predicted, and motion matching plays unless a hybrid profile's blend space plays a steady gait.
 [[nodiscard]] bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept;
 
 // Trajectory stage: predicts the path of a character that uses motion matching (AnimatorRuntimeComponent::Trajectory).
