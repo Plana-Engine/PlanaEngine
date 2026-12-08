@@ -37,8 +37,11 @@ struct PendingShot {
 };
 
 using FireWorld = gameplay::GameWorld<
-    gameplay::
-        Reads<gameplay::FirstPersonCameraComponent, physics::CharacterControllerComponent, world::TransformComponent>,
+    gameplay::Reads<
+        gameplay::FirstPersonCameraComponent,
+        gameplay::PlayerCharacterControlComponent,
+        physics::CharacterControllerComponent,
+        world::TransformComponent>,
     gameplay::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
 using HitsWorld = gameplay::GameWorld<
     gameplay::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
@@ -86,7 +89,8 @@ struct LauncherBalls {
         return false;
     }
     const auto* Controller = WorldRef.TryGet<physics::CharacterControllerComponent>(Character);
-    return Controller != nullptr && Controller->Enabled && Controller->PlayerControlled;
+    return Controller != nullptr && Controller->Enabled &&
+        WorldRef.TryGet<gameplay::PlayerCharacterControlComponent>(Character) != nullptr;
 }
 
 // Queues the ball prefab with this shot's placement, size, mass, velocity and lifetime; it enters at the

@@ -296,7 +296,6 @@ TEST_CASE(
         REQUIRE(Physics.Initialize(Jobs));
         Physics.BindWorldLifecycle(SimWorld);
         physics::CharacterTuningParams Tuning{};
-        Tuning.WalkSpeedMps = 1.5f;
         Tuning.GroundAccelerationMps2 = 4.0f;
         Tuning.GroundDecelerationMps2 = 4.0f;
         Tuning.GroundTurnFrictionPerSec = TurnFrictionPerSec;
@@ -309,7 +308,9 @@ TEST_CASE(
         FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
-        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning";
+        auto& TurningCharacter = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        TurningCharacter.TuningProfile = "turning";
+        TurningCharacter.MoveSpeedMps = 1.5f;
 
         const auto StepTicks = [&](plana::i32 Ticks) {
             constexpr f64 TickSec = 1.0 / 60.0;
@@ -390,7 +391,7 @@ TEST_CASE(
     REQUIRE(CharacterRunOf().IsGrounded);
 
     // Crouching blocks a jump, so the jump press stays buffered (JumpBufferTimerSec).
-    CharacterOf().CrouchHeld = true;
+    CharacterOf().Crouch = true;
     StepTicks(3);
     REQUIRE(CharacterRunOf().UsingCrouchShape);
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
@@ -403,7 +404,7 @@ TEST_CASE(
     // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
     CHECK(Physics.Inspect()["tracked_characters"].get<u64>() == 0u);
-    CharacterOf().CrouchHeld = false;
+    CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
     CHECK(CharacterRunOf().Velocity.y > 2.0f);

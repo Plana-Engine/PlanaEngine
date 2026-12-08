@@ -37,9 +37,6 @@ struct CharacterTuningParams {
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
 
-    f32 WalkSpeedMps = 1.6f;
-    f32 SprintSpeedMps = 4.0f;
-    f32 CrouchSpeedMps = 1.6f;
     f32 GroundAccelerationMps2 = 34.0f;
     f32 GroundDecelerationMps2 = 28.0f;
     f32 AirControlAccelerationMps2 = 10.0f;
@@ -95,19 +92,21 @@ struct PhysicsWriteKey;
 
 // What a game, AI or input system asks of a character (AGENTS.md rule `write-owner`: the physics module reads it,
 // others write it). A jump is a CharacterJumpRequest; the movement physics produces is
-// CharacterControllerRuntimeComponent.
+// CharacterControllerRuntimeComponent. Who steers the character, and which button means which speed, is game code
+// (gameplay::ApplyPlayerCharacterInput is the usual on-foot player version).
 struct CharacterControllerComponent {
     bool Enabled = true;
-    bool PlayerControlled = true;
     std::string TuningProfile = "default";
 
-    // On-foot locomotion inputs (MoveInput.x = right, MoveInput.y = forward relative to
-    // ReferenceYawRad)
+    // Where to move, relative to ReferenceYawRad (x = right, y = forward). Its length, up to 1, is the share of
+    // MoveSpeedMps to reach.
     core::Vec2 MoveInput{0.0f, 0.0f};
     core::Radians ReferenceYawRad{0.0f};
-    bool SprintHeld = false;
-    bool CrouchHeld = false;
-    bool JumpHeld = false;
+    // Ground speed a full-length MoveInput asks for (a walking person's by default).
+    f32 MoveSpeedMps = 1.6f;
+    // Use the crouching capsule while on the ground. Letting go stands back up once there is room overhead
+    // (CharacterControllerRuntimeComponent.UsingCrouchShape says which capsule is in use).
+    bool Crouch = false;
 
     // When true, CharacterVirtual collision/stepping is suspended so external gameplay logic
     // (mounting, cutscenes, ladders, etc.) owns the entity Transform directly.

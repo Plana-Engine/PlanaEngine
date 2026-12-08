@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "PlayerInputGameModule.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
@@ -118,9 +119,79 @@ TEST_CASE(
     REQUIRE(Character != nullptr);
     CHECK(Character->MoveInput.x == 0.0f);
     CHECK(Character->MoveInput.y == 0.0f);
-    CHECK_FALSE(Character->SprintHeld);
+    CHECK(Character->MoveSpeedMps == physics::CharacterControllerComponent{}.MoveSpeedMps);
     CHECK(Module.SawInventoryKeyPressed);
     CHECK(Module.SawChoice1KeyDown);
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "The usual player controls steer only PlayerCharacterControl characters, at its walk, sprint or crouch speed",
+    "[gameplay][input]"
+) {
+    using namespace plana;
+
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
+        "plana-player-character-control",
+        PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"
+    );
+    Config.GameModule = &test::SharedPlayerInputGameModule();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+
+    const world::EntityId Player = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Player.IsValid());
+    auto* Control = World.TryGet<gameplay::PlayerCharacterControlComponent>(Player);
+    REQUIRE(Control != nullptr);
+    Control->WalkSpeedMps = 1.0f;
+    Control->SprintSpeedMps = 3.0f;
+    Control->CrouchSpeedMps = 0.5f;
+
+    // A character without PlayerCharacterControl is steered by other game code: the player's input leaves it alone.
+    const world::EntityId Other = World.Spawn("OtherCharacter");
+    World.AddOrReplace<world::TransformComponent>(Other).Position = core::WorldPosition64{6.0, 1.0, 6.0};
+    World.AddOrReplace<physics::CharacterControllerComponent>(Other).MoveSpeedMps = 2.2f;
+
+    u64 Tick = 0;
+    const auto Play = [&](i32 Ticks, core::Vec2 Move, const std::vector<platform::KeyCode>& Keys) {
+        for (i32 Index = 0; Index < Ticks; ++Index) {
+            platform::InputFrame Frame{};
+            Frame.Tick = Tick++;
+            Frame.DeltaSec = 1.0f / 60.0f;
+            Frame.MoveAxis = Move;
+            for (const platform::KeyCode Key : Keys) {
+                Frame.SetKeyDown(Key, true);
+            }
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrame());
+        }
+    };
+    const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterControllerComponent& {
+        return *World.TryGet<physics::CharacterControllerComponent>(Entity);
+    };
+
+    Play(40, core::Vec2{0.0f, 1.0f}, {});
+    CHECK(CharacterOf(Player).MoveInput.y == 1.0f);
+    CHECK(CharacterOf(Player).MoveSpeedMps == 1.0f);
+
+    Play(2, core::Vec2{0.0f, 1.0f}, {platform::KeyCode::LeftShift});
+    CHECK(CharacterOf(Player).MoveSpeedMps == 3.0f);
+
+    // Crouch: physics switches to the crouching capsule, and from then on the controls ask for the crouch speed.
+    Play(10, core::Vec2{0.0f, 0.0f}, {platform::KeyCode::LeftControl});
+    CHECK(CharacterOf(Player).Crouch);
+    REQUIRE(World.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->UsingCrouchShape);
+    CHECK(CharacterOf(Player).MoveSpeedMps == 0.5f);
+
+    CHECK(CharacterOf(Other).MoveInput.y == 0.0f);
+    CHECK(CharacterOf(Other).MoveSpeedMps == 2.2f);
+    CHECK_FALSE(CharacterOf(Other).Crouch);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
