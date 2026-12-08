@@ -161,11 +161,10 @@ def build_stage_entities():
         {
             "Camera": {"is_active": True},
             "Projection": {"far_plane_m": 300.0, "fov_y_deg": 38.0, "near_plane_m": 0.05},
-            "FreeFlyCamera": {"enabled": True},
+            "FreeFlyCamera": {},
             # Night stage exposure (physical light units, ARCHITECTURE 3.3).
             "Exposure": {"ev100": 5.0},
             "DepthOfField": {
-                "focus_mode": "TrackTarget",
                 "focus_target": heroine_uuid,
                 "focus_distance_m": 6.8,
                 "aperture_f_stop": 2.8,
@@ -184,7 +183,7 @@ def build_stage_entities():
                 "illuminance_lux": 1.54,
                 "shadow_cascade_count": 2,
                 "shadow_map_resolution": 1024,
-                "shadow_max_distance": 30.0,
+                "shadow_max_distance_m": 30.0,
                 "shadow_normal_bias": 0.02,
                 "sun_direction": normalize([-0.3, 0.85, -0.4]),
             },

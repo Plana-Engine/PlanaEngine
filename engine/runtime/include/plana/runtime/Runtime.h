@@ -516,7 +516,7 @@ private:
     // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
     // Input so it does not also act.
     void UpdateMouseLock(platform::InputFrame& Input);
-    // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
+    // Resolves the view-axis distance to a camera's DepthOfField.FocusTarget entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
         const world::GlobalTransformComponent& CameraTransform,
         const world::DepthOfFieldComponent& Lens,

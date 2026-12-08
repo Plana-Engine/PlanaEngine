@@ -146,7 +146,7 @@ TEST_CASE(
         if (auto* CharacterRun =
                 W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
-            CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+            CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
@@ -219,7 +219,7 @@ TEST_CASE(
         if (auto* CharacterRun =
                 W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
-            CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+            CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
         }
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 

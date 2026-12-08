@@ -389,7 +389,6 @@ const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
         )
             .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
             .Range(-8.0, 8.0)
-            .Field("DofEnabled", &Self::DofEnabled)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Range(1.0, 32.0)
             .Field("MotionBlurEnabled", &Self::MotionBlurEnabled)
@@ -457,7 +456,6 @@ bool PostProcessTuningParams::Validate(const PostProcessTuningParams& Params, st
 void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ExposureCompensationEv = ExposureCompensationEv;
 
-    Settings.DepthOfField.Enabled = DofEnabled;
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
 
     Settings.MotionBlur.Enabled = MotionBlurEnabled;

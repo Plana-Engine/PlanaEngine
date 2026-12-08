@@ -55,15 +55,15 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
     return Found;
 }
 
-// The entity a spring arm orbits: ThirdPersonCamera.Focus when set (and placed), else the target.
-[[nodiscard]] world::EntityId ResolveOrbitFocus(
+// The entity a spring arm orbits: ThirdPersonCamera.PivotOverride when set (and placed), else the target.
+[[nodiscard]] world::EntityId ResolveOrbitPivot(
     const world::World& SourceWorld,
     const ThirdPersonCameraComponent& Rig,
     world::EntityId TargetEntity
 ) {
-    const world::EntityId FocusEntity = SourceWorld.Resolve(Rig.Focus);
-    return FocusEntity.IsValid() && SourceWorld.TryGet<world::TransformComponent>(FocusEntity) != nullptr
-        ? FocusEntity
+    const world::EntityId PivotEntity = SourceWorld.Resolve(Rig.PivotOverride);
+    return PivotEntity.IsValid() && SourceWorld.TryGet<world::TransformComponent>(PivotEntity) != nullptr
+        ? PivotEntity
         : TargetEntity;
 }
 
@@ -249,8 +249,8 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "Uuid of the entity the camera follows"
             )
             .Field(
-                "Focus",
-                &ThirdPersonCameraComponent::Focus,
+                "PivotOverride",
+                &ThirdPersonCameraComponent::PivotOverride,
                 TelemetryFlags,
                 "Entity game logic points the camera at instead of the target (e.g. a moving platform the player "
                 "rides); "
@@ -433,33 +433,33 @@ bool CameraRigEngine::Step(
                 RigRun.ManualLookCooldownSec = std::max(0.0f, RigRun.ManualLookCooldownSec - SafeDeltaSec);
             }
 
-            // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
-            const world::EntityId ActiveFocusEntity = ResolveOrbitFocus(TargetWorld, Rig, TargetEntity);
-            const world::TransformComponent* FocusTransform =
-                TargetWorld.TryGet<world::TransformComponent>(ActiveFocusEntity);
+            // Resolve the active pivot entity (defaults to the target unless game logic set PivotOverride this tick).
+            const world::EntityId ActivePivotEntity = ResolveOrbitPivot(TargetWorld, Rig, TargetEntity);
+            const world::TransformComponent* PivotTransform =
+                TargetWorld.TryGet<world::TransformComponent>(ActivePivotEntity);
             const world::EntityId SecondaryIgnoreEntity =
-                ActiveFocusEntity != TargetEntity ? ActiveFocusEntity : world::EntityId{};
+                ActivePivotEntity != TargetEntity ? ActivePivotEntity : world::EntityId{};
 
-            // Read focus entity linear velocity generically from RigidBodyRuntime or CharacterControllerRuntime.
-            core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
-            if (const auto* BodyRun = TargetWorld.TryGet<physics::RigidBodyRuntimeComponent>(ActiveFocusEntity)) {
-                FocusVelocity = BodyRun->LinearVelocityMps;
+            // Read the pivot entity linear velocity generically from RigidBodyRuntime or CharacterControllerRuntime.
+            core::Vec3 PivotVelocity{0.0f, 0.0f, 0.0f};
+            if (const auto* BodyRun = TargetWorld.TryGet<physics::RigidBodyRuntimeComponent>(ActivePivotEntity)) {
+                PivotVelocity = BodyRun->LinearVelocityMps;
             } else if (
-                const auto* FocusCharacter =
-                    TargetWorld.TryGet<physics::CharacterControllerRuntimeComponent>(ActiveFocusEntity)
+                const auto* PivotCharacter =
+                    TargetWorld.TryGet<physics::CharacterControllerRuntimeComponent>(ActivePivotEntity)
             ) {
-                FocusVelocity = FocusCharacter->Velocity;
+                PivotVelocity = PivotCharacter->VelocityMps;
             }
 
-            const f32 FocusSpeedMps = glm::length(FocusVelocity);
-            const f32 FocusSpeedKmh = FocusSpeedMps * 3.6f;
-            const core::Vec3 FocusHeading = FocusTransform->Rotation * core::Axis::Forward;
-            const f32 FocusForwardSpeedKmh = glm::dot(FocusVelocity, FocusHeading) * 3.6f;
+            const f32 PivotSpeedMps = glm::length(PivotVelocity);
+            const f32 PivotSpeedKmh = PivotSpeedMps * 3.6f;
+            const core::Vec3 PivotHeading = PivotTransform->Rotation * core::Axis::Forward;
+            const f32 PivotForwardSpeedKmh = glm::dot(PivotVelocity, PivotHeading) * 3.6f;
 
-            // Optional chase auto-align behind moving focus entity after manual-look cooldown.
+            // Optional chase auto-align behind a moving pivot entity after manual-look cooldown.
             if (Params.AutoAlignStrength > 0.0f && RigRun.ManualLookCooldownSec <= 0.0f &&
-                FocusForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
-                const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(FocusHeading)});
+                PivotForwardSpeedKmh >= Params.AutoAlignMinSpeedKmh) {
+                const core::Degrees DesiredYawDeg = core::ToDegrees(core::Radians{core::YawOf(PivotHeading)});
                 const core::Degrees DeltaYaw = core::WrapSigned(DesiredYawDeg - RigRun.OrbitYawDeg);
                 const f32 AlignAlpha = 1.0f - std::exp(-Params.AutoAlignStrength * SafeDeltaSec);
                 RigRun.OrbitYawDeg = core::WrapSigned(RigRun.OrbitYawDeg + DeltaYaw * AlignAlpha);
@@ -470,8 +470,8 @@ bool CameraRigEngine::Step(
 
             const core::Vec3 RightHorizontal = core::YawRight(YawRad);
             const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
-                core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + FocusVelocity * Params.LookAheadPerMps;
-            const core::WorldPosition64 PivotWorld = FocusTransform->Position.Translated(PivotOffsetWorld);
+                core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f} + PivotVelocity * Params.LookAheadPerMps;
+            const core::WorldPosition64 PivotWorld = PivotTransform->Position.Translated(PivotOffsetWorld);
 
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
 
@@ -494,7 +494,7 @@ bool CameraRigEngine::Step(
             }
 
             const f32 SpeedRatio = (Params.MaxSpeedFovDeg > Params.BaseFovDeg + core::Degrees{0.01f})
-                ? std::clamp(FocusSpeedKmh / Params.FovReferenceSpeedKmh, 0.0f, 1.0f)
+                ? std::clamp(PivotSpeedKmh / Params.FovReferenceSpeedKmh, 0.0f, 1.0f)
                 : 0.0f;
             const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
             // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
@@ -540,7 +540,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const physics::PhysicsWorld& Physics,
     world::EntityId CameraEntity,
     const core::Vec2& PendingLookDelta,
-    const core::DVec3& FocusDrawOffset
+    const core::DVec3& PivotDrawOffset
 ) const {
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
     const auto* RigRun = SourceWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
@@ -554,14 +554,14 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     if (!TargetEntity.IsValid()) {
         return std::nullopt;
     }
-    const world::EntityId FocusEntity = ResolveOrbitFocus(SourceWorld, *Rig, TargetEntity);
+    const world::EntityId PivotEntity = ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity);
     const CameraTuningParams Params = BlendCameraParams(
         RigRun->BlendStartParams,
         Tuning.GetProfile(RigRun->ActiveBlendTargetProfile),
         RigRun->CurrentProfileBlend
     );
 
-    // The pivot the tick's camera looks at, carried along with the focus as drawn this frame.
+    // The pivot the tick's camera looks at, carried along with the pivot as drawn this frame.
     const f32 TickYawRad = core::ToRadians(RigRun->OrbitYawDeg).Value;
     const core::Vec3 TickDirection = core::YawPitchForward(TickYawRad, core::ToRadians(RigRun->OrbitPitchDeg).Value);
     core::Degrees YawDeg = RigRun->OrbitYawDeg;
@@ -574,7 +574,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const core::Vec3 ShoulderShift = (core::YawRight(YawRad) - core::YawRight(TickYawRad)) * Params.ShoulderOffset.x;
     const core::WorldPosition64 PivotWorld =
         CameraTransform->Position.Translated(TickDirection * RigRun->CurrentArmLengthM)
-            .Translated(FocusDrawOffset)
+            .Translated(PivotDrawOffset)
             .Translated(ShoulderShift);
 
     // The arm never reaches past a wall in the turned direction, and otherwise keeps the tick's length (it grows back
@@ -586,7 +586,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
         LookDirection,
         Params,
         TargetEntity,
-        FocusEntity != TargetEntity ? FocusEntity : world::EntityId{},
+        PivotEntity != TargetEntity ? PivotEntity : world::EntityId{},
         Occluded
     );
     world::TransformComponent View = *CameraTransform;
@@ -595,7 +595,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     return CameraRigView{.Position = View.Position, .Rotation = View.Rotation};
 }
 
-world::EntityId CameraRigEngine::FindThirdPersonFocus(
+world::EntityId CameraRigEngine::FindThirdPersonPivot(
     const world::World& SourceWorld,
     world::EntityId CameraEntity
 ) const {
@@ -604,7 +604,7 @@ world::EntityId CameraRigEngine::FindThirdPersonFocus(
         return world::EntityId{};
     }
     const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
-    return TargetEntity.IsValid() ? ResolveOrbitFocus(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
+    return TargetEntity.IsValid() ? ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
 }
 
 core::Json CameraRigEngine::Inspect() const {

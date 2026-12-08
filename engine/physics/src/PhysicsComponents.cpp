@@ -66,8 +66,8 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "RigidBodyRuntime; change it with SetVelocityRequest)"
             )
             .Field(
-                "InitialAngularVelocityRad",
-                &RigidBodyComponent::InitialAngularVelocityRad,
+                "InitialAngularVelocityRadPerSec",
+                &RigidBodyComponent::InitialAngularVelocityRadPerSec,
                 core::FieldFlags::Default,
                 "World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with"
             )
@@ -143,8 +143,8 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
                 "World-space linear velocity [vx, vy, vz] in m/s"
             )
             .Field(
-                "AngularVelocityRad",
-                &RigidBodyRuntimeComponent::AngularVelocityRad,
+                "AngularVelocityRadPerSec",
+                &RigidBodyRuntimeComponent::AngularVelocityRadPerSec,
                 TelemetryFlags,
                 "World-space angular velocity [wx, wy, wz] in rad/s"
             )

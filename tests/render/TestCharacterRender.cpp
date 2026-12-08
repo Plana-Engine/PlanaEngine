@@ -238,9 +238,13 @@ TEST_CASE(
         {"shading_rim_strength", 0.0},
     };
     REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
-    const nlohmann::json PostPatch{{"dof_enabled", false}, {"bloom_enabled", false}};
+    const nlohmann::json PostPatch{{"bloom_enabled", false}};
     REQUIRE(Engine.GetTuningDomainRegistry()
                 .PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError));
+    // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
+    const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
+    REQUIRE(ShowcaseCamera.IsValid());
+    Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -265,7 +269,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Camera lens: TrackTarget focus follows the humanoid face with a smoothed focus pull",
+    "Camera lens: a focus target is followed at the humanoid face with a smoothed focus pull",
     "[render][runtime][camera][focus]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -287,7 +291,7 @@ TEST_CASE(
     REQUIRE(CameraTransform != nullptr);
 
     // 1. The shipped close-up scene tracks the heroine: focus sits on her face, not at a fixed value.
-    REQUIRE(Lens->FocusMode == world::CameraFocusMode::TrackTarget);
+    REQUIRE(Lens->FocusTarget.IsSet());
     const f32 Focus0 = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(Focus0 > 0.55f);
     CHECK(Focus0 < 0.95f);
@@ -342,7 +346,7 @@ TEST_CASE(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(3.0f)
     );
-    Lens->FocusMode = world::CameraFocusMode::Manual;
+    Lens->FocusTarget.Reset();
     Lens->FocusDistanceM = 1.25f;
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
@@ -636,7 +640,6 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
              {{"default", nlohmann::json::object()},
               {"cine",
                {{"exposure_compensation_ev", 0.75},
-                {"dof_enabled", true},
                 {"dof_max_coc_radius_pixels", 10.0},
                 {"bloom_mip_count", 4},
                 {"ao_enabled", true},
@@ -644,8 +647,8 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
         },
         Error
     ));
-    CHECK(Post.GetProfile("cine").DofEnabled);
-    CHECK_FALSE(Post.GetProfile("default").DofEnabled);
+    // Depth of field is switched by the camera's DepthOfField component, not by a look profile.
+    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"dof_enabled", true}}, Error));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_mip_count", 9}}, Error));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Error));
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Error));
@@ -656,7 +659,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
     Post.GetProfile("cine").ApplyTo(Applied);
     CHECK(Applied.ExposureCompensationEv == Catch::Approx(0.75f));
-    CHECK(Applied.DepthOfField.Enabled);
+    CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Error));

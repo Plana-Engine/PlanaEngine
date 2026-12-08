@@ -61,7 +61,6 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
     entities = []
     for index, name in enumerate(SHOTS):
         eye, target, fov = shots[name]
-        focus = math.sqrt(sum((target[i] - eye[i]) ** 2 for i in range(3)))
         entities.append(
             {
                 "name": f"Shot_{name}",
@@ -69,19 +68,11 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                 "uuid": uuid(preset_index, index),
                 "components": {
                     "Camera": {"is_active": name == "Full"},
-                    "DepthOfField": {
-                        "aperture_f_stop": 8.0,
-                        "focus_distance_m": round(focus, 3),
-                        "focus_mode": "Manual",
-                        "focus_smoothing_per_sec": 0.0,
-                        "focus_target": ZERO_UUID,
-                        "sensor_height_mm": 24.0,
-                    },
                     "Exposure": {"ev100": exposure_ev100},
                     "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
                     "Transform": transform(eye, look_at_quat(eye, target)),
                 }
-                | ({"FreeFlyCamera": {"enabled": True}} if name == "Full" else {}),
+                | ({"FreeFlyCamera": {}} if name == "Full" else {}),
             }
         )
     return entities
@@ -99,7 +90,7 @@ def environment(preset_index, sun_lux, sun_color, sun_direction, sky_nits, zenit
                 "illuminance_lux": sun_lux,
                 "shadow_cascade_count": 4,
                 "shadow_map_resolution": 2048,
-                "shadow_max_distance": 40.0,
+                "shadow_max_distance_m": 40.0,
                 "shadow_normal_bias": 0.012,
                 "sun_direction": normalize(sun_direction),
             },

@@ -90,8 +90,8 @@ const core::TypeDescriptor& SetVelocityRequest::DescribeType() {
                 "World-space linear velocity"
             )
             .Field(
-                "AngularVelocityRad",
-                &SetVelocityRequest::AngularVelocityRad,
+                "AngularVelocityRadPerSec",
+                &SetVelocityRequest::AngularVelocityRadPerSec,
                 core::FieldFlags::Default,
                 "World-space angular velocity"
             )

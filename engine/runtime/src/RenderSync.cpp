@@ -155,14 +155,14 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
         Mode != nullptr && !Mode->Enabled) {
         return std::nullopt;
     }
-    const world::EntityId Focus = CameraRig.FindThirdPersonFocus(Context.ActiveWorld, CameraEntity);
-    const auto* FocusTick = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Focus);
-    if (FocusTick == nullptr) {
+    const world::EntityId Pivot = CameraRig.FindThirdPersonPivot(Context.ActiveWorld, CameraEntity);
+    const auto* PivotTick = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Pivot);
+    if (PivotTick == nullptr) {
         return std::nullopt;
     }
-    const core::DVec3 FocusDrawOffset =
-        ResolveDrawTransform(Context, Focus, *FocusTick).Position.OffsetFrom(FocusTick->Position);
-    return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, FocusDrawOffset);
+    const core::DVec3 PivotDrawOffset =
+        ResolveDrawTransform(Context, Pivot, *PivotTick).Position.OffsetFrom(PivotTick->Position);
+    return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, PivotDrawOffset);
 }
 
 // The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
@@ -190,16 +190,21 @@ void ApplyTimelineSunKeys(
     );
 }
 
-// Sun (first directional light with a direction, with the light keys a timeline sampled for it this tick), local
-// point / spot lights pre-exposed with Exposure, and enabled reflection probes.
-// Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
+// Sun (first enabled directional light with a direction, with the light keys a timeline sampled for it this tick; dark
+// when every directional light is disabled), local point / spot lights pre-exposed with Exposure, and enabled
+// reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
 
     bool FoundSun = false;
+    bool FoundDisabledSun = false;
     Context.ActiveWorld.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
                                                                    const world::DirectionalLightComponent& Light) {
+        if (!Light.Enabled) {
+            FoundDisabledSun = true;
+            return;
+        }
         core::Vec3 SunDirection = Light.SunDirection;
         core::Vec3 SunColor = Light.Color;
         ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
@@ -207,7 +212,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             Scene.SunDirection = glm::normalize(SunDirection);
             Scene.Environment.SunColor = SunColor;
             Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
+            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
             Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
             Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
             Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
@@ -215,6 +220,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             FoundSun = true;
         }
     });
+    if (!FoundSun && FoundDisabledSun) {
+        Scene.Environment.SunIntensity = 0.0f;
+        Scene.Environment.ContactShadowLengthM = 0.0f;
+    }
 
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(RenderParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
@@ -289,7 +298,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .HalfExtentsM = HalfExtents,
                     .BlendDistanceM = std::max(Probe.BlendDistanceM, 0.0f),
                     .IntensityScale = std::max(Probe.IntensityScale, 0.0f),
-                    .RecaptureCounter = Probe.RecaptureCounter,
+                    .RecaptureSerial = Probe.RecaptureSerial,
                 }
             );
         }
@@ -1011,10 +1020,9 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     if (CameraTickTransform != nullptr && Camera != nullptr) {
         // The free-fly camera moves every frame on the wall clock (not in ticks) outside the deterministic clock, so it
         // is drawn where it is.
-        const auto* FreeFly = Context.ActiveWorld.TryGet<world::FreeFlyCameraComponent>(CameraEntity);
         const bool DeterministicClock = Self->Config.DeterministicClock && Self->Config.Mode == RuntimeMode::Headless;
-        const bool CameraMovesPerFrame =
-            !DeterministicClock && Self->FreeCameraEnabled && FreeFly != nullptr && FreeFly->Enabled;
+        const bool CameraMovesPerFrame = !DeterministicClock && Self->FreeCameraEnabled &&
+            Context.ActiveWorld.Has<world::FreeFlyCameraComponent>(CameraEntity);
         world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
             ? *CameraTickTransform
             : ResolveDrawTransform(Context, CameraEntity, *CameraTickTransform);
@@ -1049,12 +1057,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         Scene.Camera.NearPlane = Projection.NearPlaneM;
         Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 
-        // Lens / focus: the smoothed runtime.camera_focus distance when evaluated, else the raw target or manual
-        // distance (first frame, direct captures).
+        // Lens / focus: Bokeh is on while the camera has DepthOfField, focused at the smoothed runtime.camera_focus
+        // distance when evaluated, else the raw target or manual distance (first frame, direct captures).
         if (const auto* Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(CameraEntity);
             Lens != nullptr) {
+            Scene.PostProcess.DepthOfField.Enabled = true;
             f32 FocusDistance = Lens->FocusDistanceM;
-            if (Lens->FocusMode == world::CameraFocusMode::TrackTarget) {
+            if (Lens->FocusTarget.IsSet()) {
                 const auto* Focus = Context.ActiveWorld.TryGet<world::DepthOfFieldRuntimeComponent>(CameraEntity);
                 if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
                     FocusDistance = Focus->FocusDistanceM;

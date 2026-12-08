@@ -1,4 +1,4 @@
-// Camera focus pulls (DoF TrackTarget) and the free fly camera.
+// Camera focus pulls (DepthOfField.FocusTarget) and the free fly camera.
 
 #include <algorithm>
 #include <chrono>
@@ -104,12 +104,12 @@ void Runtime::UpdateCameraFocus(f32 DeltaSec) {
         const auto* Camera = ReadWorld.TryGet<world::CameraComponent>(Entity);
         const u32 CutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
         f32 Desired = Lens->FocusDistanceM;
-        if (Lens->FocusMode == world::CameraFocusMode::TrackTarget) {
+        const bool TracksTarget = Lens->FocusTarget.IsSet();
+        if (TracksTarget) {
             (void)ComputeCameraFocusTargetDistance(*Transform, *Lens, Desired);
         }
-        const bool Snap = Lens->FocusMode == world::CameraFocusMode::Manual || Focus->FocusDistanceM <= 0.0f ||
-            Lens->FocusSmoothingPerSec <= 0.0f || !std::isfinite(Focus->FocusDistanceM) ||
-            Focus->CutSerial != CutSerial;
+        const bool Snap = !TracksTarget || Focus->FocusDistanceM <= 0.0f || Lens->FocusSmoothingPerSec <= 0.0f ||
+            !std::isfinite(Focus->FocusDistanceM) || Focus->CutSerial != CutSerial;
         if (Snap) {
             Focus->FocusDistanceM = Desired;
         } else {
@@ -141,8 +141,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
 
     world::World& World = Self->ActiveWorld;
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    const auto* FreeFly = std::as_const(World).TryGet<world::FreeFlyCameraComponent>(CameraEntity);
-    if (FreeFly == nullptr || !FreeFly->Enabled) {
+    if (!std::as_const(World).Has<world::FreeFlyCameraComponent>(CameraEntity)) {
         return;
     }
     auto* TransformPtr = World.TryGet<world::TransformComponent>(CameraEntity);

@@ -7,14 +7,12 @@
       "tag": "",
       "uuid": "70de775f-043a-5d08-9aeb-6ea4244b8195",
       "components": {
+        "FreeFlyCamera": {},
         "Camera": {
           "is_active": true
         },
         "Exposure": {
           "ev100": 14.5
-        },
-        "FreeFlyCamera": {
-          "enabled": true
         },
         "Projection": {
           "far_plane_m": 2000.0,

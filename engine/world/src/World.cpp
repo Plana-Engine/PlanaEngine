@@ -642,9 +642,9 @@ void World::StepKinematicMotion(f64 DeltaSec) {
         // Velocities are in the space Transform lives in: the parent's for a child, the world's for a root.
         Transform.Position = Transform.Position.Translated(WorldDelta);
 
-        const f32 AngularSpeed = glm::length(Motion.AngularVelocityRad);
+        const f32 AngularSpeed = glm::length(Motion.AngularVelocityRadPerSec);
         if (AngularSpeed > 1e-7f) {
-            const core::Vec3 Axis = Motion.AngularVelocityRad / AngularSpeed;
+            const core::Vec3 Axis = Motion.AngularVelocityRadPerSec / AngularSpeed;
             const f32 Angle = AngularSpeed * static_cast<f32>(EffectiveDeltaSec);
             const core::Quat DeltaRotation = glm::angleAxis(Angle, Axis);
             Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);

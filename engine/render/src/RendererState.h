@@ -164,7 +164,7 @@ inline void ComputeCascadedShadowMatrices(
 ) noexcept {
     OutCascadeCount = std::clamp(Environment.ShadowCascadeCount, 1u, 4u);
     const f32 NearDistance = std::max(0.05f, Camera.NearPlane);
-    const f32 MaxDistance = std::min(Camera.FarPlane, std::max(Environment.ShadowMaxDistance, NearDistance + 4.0f));
+    const f32 MaxDistance = std::min(Camera.FarPlane, std::max(Environment.ShadowMaxDistanceM, NearDistance + 4.0f));
     constexpr f32 Lambda = 0.65f;
 
     std::array<f32, 4> Splits{MaxDistance, MaxDistance, MaxDistance, MaxDistance};
@@ -989,7 +989,7 @@ struct Renderer::ImplState {
 
     // Bumps Probes.ContentRevision when something a capture sees changes in a way the renderer can tell: asset
     // uploads, the sky, the sun, the IBL scale, or the number of objects and local lights. Moving static objects or
-    // lights does not count (owners bump ReflectionProbeComponent::RecaptureCounter for that).
+    // lights does not count (owners call ReflectionProbeComponent::MarkRecapture for that).
     void UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun);
 
     // Fills Globals' probe block with the probes that have cubemaps (smallest boxes first) and plans this frame's

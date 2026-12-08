@@ -21,7 +21,7 @@ struct RigidBodyComponent {
     // Dynamic: the velocity the body starts with when physics creates it. Its velocity after that is
     // RigidBodyRuntimeComponent; change it with a SetVelocityRequest (plana/physics/PhysicsRequests.h).
     core::Vec3 InitialLinearVelocityMps{0.0f, 0.0f, 0.0f};
-    core::Vec3 InitialAngularVelocityRad{0.0f, 0.0f, 0.0f};
+    core::Vec3 InitialAngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
     bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -51,7 +51,7 @@ struct RigidBodyRuntimeComponent {
 
     // World space.
     core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
+    core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -25,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_json import to_canonical_text  # noqa: E402
-from sample_scene_parts import entity_uuid, player  # noqa: E402
+from sample_scene_parts import ZERO_UUID, entity_uuid, player  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
@@ -51,10 +51,26 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Camera": {
         "focus_target_uuid": "focus_target",
     },
+    # Distances and angular velocities name their unit.
+    "DirectionalLight": {
+        "shadow_max_distance": "shadow_max_distance_m",
+    },
+    "KinematicMotion": {
+        "angular_velocity_rad": "angular_velocity_rad_per_sec",
+    },
+    # Bumped by MarkRecapture() like Camera.cut_serial.
+    "ReflectionProbe": {
+        "recapture_counter": "recapture_serial",
+    },
     # A body's velocity moved to the runtime-only RigidBodyRuntime component: the authored value is where it starts.
     "RigidBody": {
         "angular_velocity_rad": "initial_angular_velocity_rad",
         "linear_velocity": "initial_linear_velocity_mps",
+        "initial_angular_velocity_rad": "initial_angular_velocity_rad_per_sec",
+    },
+    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField).
+    "ThirdPersonCamera": {
+        "focus": "pivot_override",
     },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
@@ -338,7 +354,7 @@ def split_camera_lens(scene: dict) -> None:
         if "primary" in camera:
             camera["is_active"] = camera.pop("primary")
         if camera.pop("free_fly", False):
-            components.setdefault("FreeFlyCamera", {"enabled": True})
+            components.setdefault("FreeFlyCamera", {})
         camera.pop("current_focus_distance_m", None)
 
 
@@ -438,6 +454,47 @@ def rename_components(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+def free_fly_camera_presence(scene: dict) -> None:
+    """FreeFlyCamera lost its enabled field: the component being there turns the controls on, so a camera with
+    enabled false loses the component."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        free_fly = components.get("FreeFlyCamera")
+        if not isinstance(free_fly, dict):
+            continue
+        if free_fly.pop("enabled", True) is False:
+            del components["FreeFlyCamera"]
+
+
+# The post_process profiles whose dof_enabled was true when that switch left content/config/post_process.json.
+DEPTH_OF_FIELD_PROFILES = ("character_closeup", "stage_show")
+
+
+def depth_of_field_presence(scene: dict) -> None:
+    """Bokeh depth of field is on wherever the active camera has a DepthOfField component; it used to also need
+    dof_enabled in the scene's post_process profile. A file whose profile (that of its first Environment, else the
+    default) had it off loses its DepthOfField components, so it looks as before. focus_mode left too: a set
+    focus_target is tracked, so a Manual lens drops its target."""
+    profile = next(
+        (
+            entity["components"]["Environment"].get("post_process_profile", "")
+            for entity in scene.get("entities", [])
+            if "Environment" in entity.get("components", {})
+        ),
+        "",
+    )
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        lens = components.get("DepthOfField")
+        if not isinstance(lens, dict):
+            continue
+        if profile not in DEPTH_OF_FIELD_PROFILES:
+            del components["DepthOfField"]
+            continue
+        if "focus_mode" in lens and lens.pop("focus_mode") != "TrackTarget" and "focus_target" in lens:
+            lens["focus_target"] = ZERO_UUID
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -456,6 +513,8 @@ STEPS = [
     player_character_control,
     player_entities,
     rename_components,
+    free_fly_camera_presence,
+    depth_of_field_presence,
 ]
 
 
