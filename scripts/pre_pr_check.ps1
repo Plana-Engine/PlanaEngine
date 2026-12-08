@@ -28,6 +28,7 @@ $BuildDirectory = Join-Path $RepoRoot "build\$Preset"
 Enter-VsDevShellIfNeeded
 
 $Script:Results = [System.Collections.Generic.List[object]]::new()
+$Script:SkippedTests = @()
 
 function Add-StepResult([string]$Step, [string]$Status, [TimeSpan]$Time, [string]$Detail = "") {
     $Script:Results.Add([pscustomobject]@{ Step = $Step; Status = $Status; Time = $Time; Detail = $Detail })
@@ -51,6 +52,9 @@ function Write-Summary {
     Write-Host "pre_pr_check summary"
     foreach ($Result in $Script:Results) {
         Write-Host ("  {0,-4} {1,-8} {2:mm\:ss}  {3}" -f $Result.Status, $Result.Step, $Result.Time, $Result.Detail)
+    }
+    foreach ($Name in $Script:SkippedTests) {
+        Write-Host "    skipped test: $Name"
     }
     $Failed = @($Script:Results | Where-Object { $_.Status -eq "FAIL" })
     if ($Failed.Count -gt 0) {
@@ -94,7 +98,8 @@ try {
         $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
         $Skipped = @(Select-String -Path $TestLog -Pattern '^\s*\d+ - (.+) \(Skipped\)\s*$' |
             ForEach-Object { $_.Matches[0].Groups[1].Value })
-        $Detail = if ($Skipped.Count -gt 0) { "$($Skipped.Count) skipped: $($Skipped -join ', ')" } else { "" }
+        $Script:SkippedTests = $Skipped
+        $Detail = if ($Skipped.Count -gt 0) { "$($Skipped.Count) skipped (listed below)" } else { "" }
         Add-StepResult "tests" $Status $Timer.Elapsed $Detail
     } else {
         Add-StepResult "tests" "SKIP" ([TimeSpan]::Zero) "build failed"

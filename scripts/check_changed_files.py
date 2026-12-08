@@ -35,7 +35,7 @@ PINNED_TOOLS = {"clang-format": "22.1.3", "clang-tidy": "22.1.8", "ruff": "0.16.
 CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy for an MSVC compile command (C++ exceptions; cl-only flags).
-MSVC_TIDY_ARGS = ["--extra-arg=/EHsc", "--extra-arg=/clang:-Wno-unused-command-line-argument"]
+MSVC_TIDY_ARGS = ["--extra-arg=/EHsc", "--extra-arg=-Wno-unused-command-line-argument"]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
 MISSING_HEADER = re.compile(r"'([^']+)' file not found")
 
