@@ -160,19 +160,6 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.3f), glm::radians(60.0f)));
 }
 
-TEST_CASE("Standing still is a path that neither travels nor turns", "[anim][motionmatching]") {
-    const f32 MaxTurnRad = glm::radians(10.0f);
-    const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
-        return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
-    };
-    CHECK(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
-    // Turning on the spot, setting off, stopping and walking are not.
-    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 3.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
-}
-
 TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{
@@ -524,14 +511,13 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
     REQUIRE(Store.PatchFromJson(
         nlohmann::json::parse(
-            R"({"motion_matching": {"hold_standing_frames": true, "steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
+            R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
                 "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
         ),
         Error,
         "matched"
     ));
     const anim::MotionMatchingDescription& Hybrid = Store.FindProfile("matched")->MotionMatching;
-    CHECK(Hybrid.HoldStandingFrames);
     CHECK(Hybrid.SteadyGaitBlend);
     CHECK(Hybrid.SteadyGaitHoldSec == Approx(0.5f));
     CHECK(Hybrid.SteadyGaitTurnDeg == Approx(15.0f));

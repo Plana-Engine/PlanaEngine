@@ -335,18 +335,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     const bool OutOfFrames = CurrentFrame < 0 ||
         Motion.ClipTimeSec >
             Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
-    // Standing: once the character has stood still a while (no travel, no turn), a standing frame plays on to the
-    // end of its stretch instead of being searched away every interval (each search finds another stance a little
-    // cheaper, and the jumps make the standing body twitch). Stops settle and turns or starts from standing search as
-    // usual.
-    constexpr f32 HoldAfterStandingSec = 0.5f;
-    constexpr f32 HoldMaxTurnRad = 0.17453292f;  // 10 degrees
-    Motion.StandingStillSec =
-        IsStandingStill(Trajectory, HoldMaxTurnRad) ? Motion.StandingStillSec + SafeDeltaSec : 0.0f;
-    const bool HoldStance = Settings.HoldStandingFrames && ClipValid && !OutOfFrames &&
-        Motion.StandingStillSec >= HoldAfterStandingSec && std::cmp_less(CurrentFrame, Database.FramePhases.size()) &&
-        Database.FramePhases[static_cast<usize>(CurrentFrame)] == MotionPhase::Idle;
-    if (!ClipValid || OutOfFrames || (!HoldStance && Motion.SinceSearchSec >= Settings.SearchIntervalSec)) {
+    if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
         std::array<f32, MotionFeatureCount> Query{};
         BuildMotionQuery(
             Database,
