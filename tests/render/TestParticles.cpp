@@ -480,7 +480,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     Simulation.Step(SimWorld);
     CHECK(SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable) == EntityBefore);
     CHECK(Simulation.GetLiveParticleCount() == 17u);
-    CHECK(Simulation.Inspect()["instances"][0]["live_particles"].get<u64>() == 17u);
+    CHECK(Simulation.Inspect().Find("instances")->Element(0)->Find("live_particles")->AsU64() == 17u);
 }
 
 TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {
@@ -556,7 +556,7 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
     SimWorld.SendRequest(world::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Simulation.GetPlayedInstances().size() == 1u);
-    CHECK(Simulation.GetEffects().Inspect().size() == 2u);
+    CHECK(Simulation.GetEffects().Inspect().Size() == 2u);
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Simulation.GetPlayedInstances().empty());
 }

@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <unordered_map>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
 #include "plana/world/Components.h"
@@ -135,16 +135,16 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     }
 }
 
-[[nodiscard]] nlohmann::json InspectInstance(const ParticleEffectInstance& Instance) {
-    nlohmann::json Emitters = nlohmann::json::array();
+[[nodiscard]] core::Json InspectInstance(const ParticleEffectInstance& Instance) {
+    core::Json Emitters = core::Json::MakeArray();
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
-        Emitters.push_back({
+        Emitters.PushBack({
             {"name", Instance.Emitters[Index].Name},
             {"live_particles", Instance.States[Index].LiveParticles},
             {"spawned_total", Instance.States[Index].SpawnedTotal},
         });
     }
-    nlohmann::json Result = {
+    core::Json Result = {
         {"effect_path", Instance.EffectPath},
         {"live_particles", Instance.GetLiveParticleCount()},
         {"spawned_total", Instance.GetSpawnedTotal()},
@@ -329,15 +329,15 @@ usize ParticleSimulation::GetLiveParticleCount() const noexcept {
     return Count;
 }
 
-nlohmann::json ParticleSimulation::Inspect() const {
-    nlohmann::json Instances = nlohmann::json::array();
+core::Json ParticleSimulation::Inspect() const {
+    core::Json Instances = core::Json::MakeArray();
     for (const auto& [Id, Instance] : EntityInstances) {
-        Instances.push_back(InspectInstance(Instance));
+        Instances.PushBack(InspectInstance(Instance));
     }
     for (const ParticleEffectInstance& Instance : PlayedInstances) {
-        Instances.push_back(InspectInstance(Instance));
+        Instances.PushBack(InspectInstance(Instance));
     }
-    return nlohmann::json{
+    return core::Json{
         {"live_particles", GetLiveParticleCount()},
         {"frame_delta_sec", FrameDeltaSec},
         {"instances", std::move(Instances)},

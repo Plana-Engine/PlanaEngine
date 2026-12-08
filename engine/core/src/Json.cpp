@@ -263,6 +263,20 @@ const Json* Json::Element(usize Index) const noexcept {
     return Index < All.size() ? &All[Index] : nullptr;
 }
 
+Json* Json::Element(usize Index) noexcept {
+    auto* Array = std::get_if<ArrayStorage>(&Storage);
+    return (Array != nullptr && Index < Array->size()) ? &(*Array)[Index] : nullptr;
+}
+
+bool Json::EraseElement(usize Index) {
+    auto* Array = std::get_if<ArrayStorage>(&Storage);
+    if (Array == nullptr || Index >= Array->size()) {
+        return false;
+    }
+    Array->erase(Array->begin() + static_cast<std::ptrdiff_t>(Index));
+    return true;
+}
+
 std::span<const Json> Json::Elements() const noexcept {
     if (const ArrayStorage* Array = std::get_if<ArrayStorage>(&Storage)) {
         return *Array;
@@ -293,6 +307,35 @@ std::span<JsonMember> Json::Members() noexcept {
 
 usize Json::Size() const noexcept {
     return Elements().size() + Members().size();
+}
+
+const Json& Json::operator[](std::string_view Key) const noexcept {
+    static const Json Missing;
+    const Json* Value = Find(Key);
+    return Value != nullptr ? *Value : Missing;
+}
+
+const Json& Json::operator[](usize Index) const noexcept {
+    static const Json Missing;
+    const Json* Value = Element(Index);
+    return Value != nullptr ? *Value : Missing;
+}
+
+Json& Json::operator[](usize Index) {
+    ArrayStorage& Array = EnsureArray();
+    if (Index >= Array.size()) {
+        Array.resize(Index + 1);
+    }
+    return Array[Index];
+}
+
+std::string Json::StringOr(std::string_view Key, std::string_view DefaultValue) const {
+    if (const Json* Value = Find(Key)) {
+        if (const std::string* Text = Value->AsString()) {
+            return *Text;
+        }
+    }
+    return std::string(DefaultValue);
 }
 
 bool Json::IsEmpty() const noexcept {

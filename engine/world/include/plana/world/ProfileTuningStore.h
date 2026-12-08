@@ -1,12 +1,12 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -39,13 +39,13 @@ struct ProfileTuningPolicy {
 // profile's field object, in file order.
 struct ProfileTuningFile {
     std::string DefaultProfile;
-    std::vector<std::pair<std::string, const nlohmann::json*>> Profiles;
+    std::vector<std::pair<std::string, const core::Json*>> Profiles;
 };
 
 // Reads the file format (`schema_version` / `default_profile` / `profiles`) of one profiled domain; any other key, a
 // foreign schema version or a non-object profile fails with OutError. The field objects point into RootJson.
 [[nodiscard]] bool ReadProfileTuningFile(
-    const nlohmann::json& RootJson,
+    const core::Json& RootJson,
     const ProfileTuningPolicy& Policy,
     std::string_view Label,
     ProfileTuningFile& OutFile,
@@ -71,7 +71,7 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 //
 // Member definitions live in ProfileTuningStoreImpl.h; the .cpp that defines the Traits functions
 // includes it and explicitly instantiates the store (`template class ProfileTuningStore<Traits>;`),
-// so headers that only name the store keep depending on <nlohmann/json_fwd.hpp>.
+// so headers that only name the store need only plana/core/Json.h.
 template <typename Traits>
 class ProfileTuningStore {
 public:
@@ -96,14 +96,14 @@ public:
         return Revision;
     }
 
-    [[nodiscard]] nlohmann::json ToJson() const;
+    [[nodiscard]] core::Json ToJson() const;
     // Replaces every profile from the file format (`schema_version` / `default_profile` / `profiles`). On failure
     // the store is left untouched.
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
+    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
     // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
     // only fields of the profile struct. On failure the store is left untouched.
     [[nodiscard]] bool PatchFromJson(
-        const nlohmann::json& FieldPatch,
+        const core::Json& FieldPatch,
         std::string& OutError,
         std::string_view ProfileName = {}
     );
@@ -119,7 +119,7 @@ public:
         std::string& OutError
     ) const;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     std::string DefaultProfileName;

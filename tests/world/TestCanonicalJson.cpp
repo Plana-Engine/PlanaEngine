@@ -166,7 +166,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     CrateTransform->Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
 
     // Saving applies the recorded change to the file as it is on disk now (Runtime::SaveScene does the same).
-    nlohmann::json ToSave = OnDisk;
+    plana::core::Json ToSave = OnDisk;
     std::vector<plana::core::Uuid> Skipped;
     Edits.ApplyTo(ToSave, Skipped);
     CHECK(Skipped.empty());

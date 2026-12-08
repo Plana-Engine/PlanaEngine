@@ -70,7 +70,7 @@ struct TurnRecord {
     std::string_view Component
 ) {
     const world::IComponentPool* Pool = SourceWorld.FindPoolByName(Component);
-    nlohmann::json Value;
+    core::Json Value;
     if (Pool == nullptr || !Pool->Contains(Entity) ||
         !Pool->SerializeEntityJson(Entity, Value, core::FieldFlags::LiveTunable)) {
         return nlohmann::json{};
