@@ -87,9 +87,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         auto& MpfbMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(MpfbEntity);
         MpfbMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
         MpfbMesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
-        auto& InitialMpfbAnimator = World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
-        InitialMpfbAnimator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-        InitialMpfbAnimator.AnimationGraphProfile = "default";
+        World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(MpfbEntity).Profile = "default";
     }
 
     const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
@@ -99,9 +98,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         VroidMesh.MeshAssetPath = "engine://models/vroid_sample_a";
         VroidMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
         VroidMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
-        auto& InitialVroidAnimator = World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
-        InitialVroidAnimator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-        InitialVroidAnimator.AnimationGraphProfile = "default";
+        World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(VroidEntity).Profile = "default";
     }
 
     auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(VroidEntity);
@@ -342,7 +340,8 @@ TEST_CASE(
     REQUIRE(HeroRun != nullptr);
     CHECK(HeroRun->ActiveState == anim::LocomotionAnimationState::Grounded);
     CHECK(HeroRun->ActionStateName.empty());
-    CHECK(HeroAnimation->CustomStateName.empty());
+    REQUIRE(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero) != nullptr);
+    CHECK(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero)->CustomStateName.empty());
 
     // 1c. A one-shot upper-body layer ("HitRecoil") finishes by itself, resets its time, leaves the Animator
     // untouched and can be sent again at once.
@@ -498,11 +497,14 @@ TEST_CASE(
         auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(TurnEntity);
         TurnSkeleton.SkeletonAssetPath = "engine://test_scaled_rig/skeleton";
         TurnSkeleton.AvatarAssetPath = "engine://test_scaled_rig/avatar";
-        auto& TurnAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity);
-        TurnAnimation.Mode = anim::AnimationPlaybackMode::SingleClip;
-        TurnAnimation.ClipAssetPath = "engine://test_scaled_rig/anim_Turn90";
-        TurnAnimation.Looping = false;
-        TurnAnimation.EnableRootMotion = true;
+        WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
+        WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
+            TurnEntity,
+            anim::AnimationClipPlayerComponent{
+                .ClipAssetPath = "engine://test_scaled_rig/anim_Turn90",
+                .Looping = false
+            }
+        );
         // Pelvis offset is FootPlacement telemetry: pin it after the runtime ground probe (PostPhysics), before
         // Animation.
         WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
@@ -619,11 +621,14 @@ TEST_CASE(
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
         WalkSkeleton.SkeletonAssetPath = "engine://test_turn_walk_rig/skeleton";
         WalkSkeleton.AvatarAssetPath = "engine://test_turn_walk_rig/avatar";
-        auto& WalkAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity);
-        WalkAnimation.Mode = anim::AnimationPlaybackMode::SingleClip;
-        WalkAnimation.ClipAssetPath = "engine://test_turn_walk_rig/anim_TurnThenWalk";
-        WalkAnimation.Looping = false;
-        WalkAnimation.EnableRootMotion = true;
+        WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
+        WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
+            WalkEntity,
+            anim::AnimationClipPlayerComponent{
+                .ClipAssetPath = "engine://test_turn_walk_rig/anim_TurnThenWalk",
+                .Looping = false
+            }
+        );
 
         REQUIRE(Engine.StepFrames(75) == 75ULL);
         const auto* WalkTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
@@ -756,7 +761,9 @@ TEST_CASE(
     const auto* Carried = RebuiltWorld.TryGet<anim::AnimatorRuntimeComponent>(RebuiltHero);
     REQUIRE(Carried != nullptr);
     CHECK(Carried->StateInitialized);
-    CHECK_FALSE(Carried->LocalPoses.empty());
+    const auto* Shown = RebuiltWorld.TryGet<anim::SkeletalMeshRuntimeComponent>(RebuiltHero);
+    REQUIRE(Shown != nullptr);
+    CHECK_FALSE(Shown->LocalPoses.empty());
 
     // The runtime component is visible to inspection but never written to a scene file.
     CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Inspectable)["components"].Contains(

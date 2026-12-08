@@ -750,7 +750,7 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     return {};
 }
 
-std::string World::FindMissingRequiredComponents(
+std::string World::FindComponentRuleErrors(
     EntityId Entity,
     const core::Json& AddedComponents,
     std::span<const std::string> RemovedComponents
@@ -773,6 +773,8 @@ std::string World::FindMissingRequiredComponents(
         Held.erase(Removed);
     }
     std::string Missing;
+    // Each conflicting pair once, in name order, whichever of the two declares it.
+    std::set<std::pair<std::string, std::string>> Conflicts;
     for (const std::string& ComponentName : Held) {
         const IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
@@ -787,17 +789,31 @@ std::string World::FindMissingRequiredComponents(
         if (!Lacking.empty()) {
             Missing += std::format("{}{} needs {}", Missing.empty() ? "" : "; ", ComponentName, Lacking);
         }
+        for (const std::string& Conflicting : Pool->GetTypeDescriptor().ConflictingComponents) {
+            if (Held.contains(Conflicting)) {
+                Conflicts.insert(std::minmax(ComponentName, Conflicting));
+            }
+        }
     }
-    if (Missing.empty()) {
-        return {};
+    std::string Errors;
+    if (!Missing.empty()) {
+        Errors = Missing + " (add the missing components in the same edit, or remove the components that need them)";
     }
-    return Missing + " (add the missing components in the same edit, or remove the components that need them)";
+    for (const auto& [First, Second] : Conflicts) {
+        Errors += std::format(
+            "{}{} conflicts with {} (an entity holds only one of them: remove one)",
+            Errors.empty() ? "" : "; ",
+            First,
+            Second
+        );
+    }
+    return Errors;
 }
 
-std::string World::FindAllMissingRequiredComponents() const {
+std::string World::FindAllComponentRuleErrors() const {
     std::string Report;
     for (const EntityId Entity : GetAliveEntitiesSorted()) {
-        const std::string Missing = FindMissingRequiredComponents(Entity);
+        const std::string Missing = FindComponentRuleErrors(Entity);
         if (Missing.empty()) {
             continue;
         }
@@ -813,16 +829,16 @@ std::string World::FindAllMissingRequiredComponents() const {
     return Report;
 }
 
-std::string World::RecheckRequiredComponents() const {
+std::string World::RecheckComponentRules() const {
     u64 Signature = AliveCount;
     for (const auto& Pool : Pools) {
         Signature = Signature * 1099511628211ULL + Pool->Size();
     }
-    if (Signature == LastRequiredCheckSignature) {
+    if (Signature == LastComponentRuleCheckSignature) {
         return {};
     }
-    LastRequiredCheckSignature = Signature;
-    return FindAllMissingRequiredComponents();
+    LastComponentRuleCheckSignature = Signature;
+    return FindAllComponentRuleErrors();
 }
 
 core::Json World::Inspect() const {

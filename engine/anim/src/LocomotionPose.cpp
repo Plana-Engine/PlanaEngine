@@ -287,9 +287,9 @@ namespace {
 // An AnimationGraph Animator standing on the ground whose profile's motion matching database is ready (known from the
 // state stage on, before the pose is marked animated).
 bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
-    return Item.Animator != nullptr && Item.Animator->Mode == AnimationPlaybackMode::AnimationGraph &&
-        Item.GraphProfile != nullptr && Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
-        Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
+    return Item.GraphPlayer != nullptr && Item.GraphProfile != nullptr &&
+        Item.Carried->ActiveState == LocomotionAnimationState::Grounded && Item.MotionDatabasePtr &&
+        !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
 }
 
 }  // namespace
@@ -397,7 +397,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
-    if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Run.LocalPoses.empty() &&
+    if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Item.MeshRun->LocalPoses.empty() &&
         SafeDeltaSec > 0.0f) {
         // Clip seconds per second of the clip left, and the frame jumped to.
         const f32 FromTimeScale = Database.Clips[static_cast<usize>(Motion.JumpFromClipIndex)].Variant.TimeScale;
@@ -420,7 +420,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch.PoseB,
             Scratch
         );
-        const std::vector<JointLocalTransform>& Shown = Run.TransitionSourcePose();
+        const std::vector<JointLocalTransform>& Shown = TransitionSourcePose(Run, *Item.MeshRun);
         Scratch.PoseC = Shown;
         for (usize Joint = 0; Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
              ++Joint) {
@@ -445,11 +445,17 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     }
     Motion.JumpPending = false;
     if (!Motion.Active || Motion.ClipIndex < 0) {
-        InitializeBindPose(*Item.Skeleton, Run.LocalPoses);
+        InitializeBindPose(*Item.Skeleton, Item.MeshRun->LocalPoses);
         return;
     }
     const i64 CurrentFrame = Motion.CurrentFrame;
-    SampleMotionMatchingClip(Item, static_cast<usize>(Motion.ClipIndex), Motion.ClipTimeSec, Run.LocalPoses, Scratch);
+    SampleMotionMatchingClip(
+        Item,
+        static_cast<usize>(Motion.ClipIndex),
+        Motion.ClipTimeSec,
+        Item.MeshRun->LocalPoses,
+        Scratch
+    );
     ReportMotionTurn(Item, SafeDeltaSec);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     UpdateMotionRootFollow(Item, SafeDeltaSec);
@@ -557,7 +563,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
     const FootPoseFeature Shown =
-        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
     // Walk clips come first, run clips after them.
@@ -614,13 +620,13 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
     if (Item.Carried->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
-        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Joints.RightFoot < 0 || TransitionSourcePose(Run, *Item.MeshRun).size() != JointCount ||
         Run.PreviousLocalPoses.size() != JointCount) {
         return -1;
     }
     AnimationWorkerScratch& Scratch = WorkerScratch();
     const FootPoseFeature Shown =
-        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
     i32 Best = -1;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (usize Index = 0; Index < Item.MovingStateClips.size(); ++Index) {
@@ -685,7 +691,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         return;
     }
     const FootPoseFeature Shown =
-        MeasureFootPose(Item, Run.TransitionSourcePose(), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
     const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (i32 Step = 0; Step < PhaseSteps; ++Step) {
@@ -733,7 +739,7 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
     const usize JointCount = Item.Skeleton->Joints.size();
     if (SafeDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
         Run.BlendWeights.size() != Item.GraphSamples2D.size() || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
-        Joints.RightFoot < 0 || Run.TransitionSourcePose().size() != JointCount ||
+        Joints.RightFoot < 0 || TransitionSourcePose(Run, *Item.MeshRun).size() != JointCount ||
         Run.PreviousLocalPoses.size() != JointCount) {
         return;
     }
@@ -754,7 +760,7 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Run.MotionMatching;
     const usize JointCount = Item.Skeleton->Joints.size();
     const bool Hybrid = HasGroundedMotionDatabase(Item) && Item.MotionSettings->SteadyGaitBlend &&
-        !Item.GraphSamples2D.empty() && Run.LocalPoses.size() == JointCount &&
+        !Item.GraphSamples2D.empty() && Item.MeshRun->LocalPoses.size() == JointCount &&
         Run.PreviousLocalPoses.size() == JointCount;
     if (!Hybrid) {
         Motion.SteadyGaitBlend = false;
@@ -775,7 +781,7 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         return;
     }
     // Fade over from the pose last shown.
-    Run.FrozenTransitionPose = Run.TransitionSourcePose();
+    Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
     Run.PendingInertialization = true;
     ++Motion.SourceSwitchCount;
     Motion.SteadyGaitBlend = WantBlend;
@@ -796,11 +802,10 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
-    const AnimatorComponent& Animation = *Item.Animator;
     const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
-        Animation.Mode == AnimationPlaybackMode::AnimationGraph && !Run.PendingInertialization && Joints.Hips >= 0 &&
-        Joints.LeftFoot >= 0 && Joints.RightFoot >= 0 && Run.LocalPoses.size() == Item.Skeleton->Joints.size() &&
-        Run.PreviousLocalPoses.size() == Run.LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
+        Item.GraphPlayer != nullptr && !Run.PendingInertialization && Joints.Hips >= 0 && Joints.LeftFoot >= 0 &&
+        Joints.RightFoot >= 0 && Item.MeshRun->LocalPoses.size() == Item.Skeleton->Joints.size() &&
+        Run.PreviousLocalPoses.size() == Item.MeshRun->LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
         // A hot reload may have taken clips away.
         std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
     if (!Usable) {
@@ -837,7 +842,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
     }
     if (WasActive != Run.TurnAround.Active) {
-        Run.FrozenTransitionPose = Run.TransitionSourcePose();
+        Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
         Run.PendingInertialization = true;
         Run.TurnAround.OwnsTransition = true;
         Run.MotionMatching.OwnsTransition = false;
@@ -913,7 +918,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
-    SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
+    SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.MeshRun->LocalPoses, Scratch);
     Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
     Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
 }
@@ -1029,7 +1034,7 @@ void SampleAnimationGraphPose(
                     SIn.Ref,
                     SampleTime,
                     true,
-                    Run.LocalPoses,
+                    Item.MeshRun->LocalPoses,
                     Scratch,
                     &Item.State->ClipMorphs
                 );
@@ -1039,13 +1044,13 @@ void SampleAnimationGraphPose(
                 SampleResolvedClip(Skeleton, SIn.Ref, SampleTime, true, Scratch.PoseA, Scratch, nullptr);
                 const f32 NewAccumulated = AccumulatedWeight + W;
                 const f32 Alpha = W / std::max(1e-6f, NewAccumulated);
-                BlendLocalPoses(Run.LocalPoses, Scratch.PoseA, Alpha, Scratch.PoseB);
-                Run.LocalPoses.swap(Scratch.PoseB);
+                BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, Alpha, Scratch.PoseB);
+                Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
                 AccumulatedWeight = NewAccumulated;
             }
         }
         if (!InitializedAccumulated) {
-            InitializeBindPose(Skeleton, Run.LocalPoses);
+            InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
         }
         ApplyTurnAroundPose(Item);
     } else {
@@ -1055,7 +1060,7 @@ void SampleAnimationGraphPose(
             Item.ActiveStateClip,
             Run.StateLocalTimeSec,
             Item.ActiveStateLooping,
-            Run.LocalPoses,
+            Item.MeshRun->LocalPoses,
             Scratch,
             &Item.State->ClipMorphs
         );

@@ -699,9 +699,9 @@ constexpr MotionQualitySetup HybridSetup{
     const RestHeights Rest = MeasureRestHeights(Session);
     world::World& World = Session.Engine.GetWorld();
     if (!Setup.GraphProfile.empty()) {
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Session.Player);
-        REQUIRE(Animator != nullptr);
-        Animator->AnimationGraphProfile = std::string(Setup.GraphProfile);
+        auto* GraphPlayer = World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player);
+        REQUIRE(GraphPlayer != nullptr);
+        GraphPlayer->Profile = std::string(Setup.GraphProfile);
     }
     if (!Setup.TuningProfile.empty()) {
         auto* Character = World.TryGet<physics::CharacterControllerComponent>(Session.Player);

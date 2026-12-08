@@ -1197,9 +1197,8 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
-    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Animator.TransitionHalfLifeSec = TransitionHalfLifeSec;
+    World.AddOrReplace<anim::AnimatorComponent>(Entity).TransitionHalfLifeSec = TransitionHalfLifeSec;
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
     World.AddOrReplace<anim::FootLockComponent>(Entity);
     World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     World.AddOrReplace<anim::StrideWarpingComponent>(Entity);
@@ -1290,7 +1289,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
-    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
     if (GroundFoot) {
         World.AddOrReplace<anim::FootPlacementComponent>(Entity);
     }
@@ -1374,7 +1374,8 @@ TEST_CASE(
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
-    World.AddOrReplace<anim::AnimatorComponent>(Entity).Mode = anim::AnimationPlaybackMode::AnimationGraph;
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {

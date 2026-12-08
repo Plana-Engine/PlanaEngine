@@ -540,6 +540,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.motion_matching",
             "anim.pose",
             "anim.adjust",
+            "anim.spring_bone",
             "anim.finish",
             "world.particles"
         }

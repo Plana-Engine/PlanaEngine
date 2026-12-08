@@ -169,9 +169,9 @@ void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Prof
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the motion review movies");
     }
     REQUIRE(Session.Player.IsValid());
-    auto* Animator = Session.Engine.GetWorld().TryGet<anim::AnimatorComponent>(Session.Player);
-    REQUIRE(Animator != nullptr);
-    Animator->AnimationGraphProfile = std::string(Profile);
+    auto* GraphPlayer = Session.Engine.GetWorld().TryGet<anim::AnimationGraphPlayerComponent>(Session.Player);
+    REQUIRE(GraphPlayer != nullptr);
+    GraphPlayer->Profile = std::string(Profile);
     Session.Step(10);
 
     const std::filesystem::path Directory = MovieRoot / std::string(Profile);

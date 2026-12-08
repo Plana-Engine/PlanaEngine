@@ -422,11 +422,8 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
-    auto& Authored = World.AddOrReplace<anim::AnimatorComponent>(Dancer);
-    Authored.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Authored.ClipAssetPath = "engine://test_timeline/idle";
-    Authored.Looping = true;
-    Authored.StartTimeSec = 0.25f;
+    World.AddOrReplace<anim::AnimatorComponent>(Dancer).StartTimeSec = 0.25f;
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Dancer);
     World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
     GetTimeline(Engine, S).Performer = World.MakeRef(Dancer);
     GetTimeline(Engine, S).Playing = true;
@@ -442,15 +439,17 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     CHECK(Run->ExternalTimeSec == GetTimelineRun(Engine, S).TimeSec);
     CHECK(World.TakeRequests<anim::AnimationExternalDriveRequest>().empty());
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
-    CHECK(Animator->Mode == anim::AnimationPlaybackMode::AnimationGraph);
-    CHECK(Animator->ClipAssetPath == "engine://test_timeline/idle");
-    CHECK(Animator->Looping);
+    CHECK(Animator->Playing);
+    CHECK(Animator->StartTimeSec == 0.25f);
+    CHECK_FALSE(World.Has<anim::AnimationClipPlayerComponent>(Dancer));
+    REQUIRE(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer) != nullptr);
+    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer)->Profile == "default");
     CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
 
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Dancer)->Mode == anim::AnimationPlaybackMode::AnimationGraph);
+    CHECK(World.Has<anim::AnimationGraphPlayerComponent>(Dancer));
 
     Engine.Shutdown();
 }
@@ -492,7 +491,8 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
-    World.AddOrReplace<anim::AnimatorComponent>(Dancer).Mode = anim::AnimationPlaybackMode::SingleClip;
+    World.AddOrReplace<anim::AnimatorComponent>(Dancer);
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Dancer);
     world::TimelineComponent& Timeline = GetTimeline(Engine, S);
     Timeline.ClipPath = "engine://test_timeline/dance";
     Timeline.Performer = World.MakeRef(Dancer);

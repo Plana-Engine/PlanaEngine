@@ -61,8 +61,10 @@ bool ApplyTickRequests(
     TickRequests& Requests,
     world::EntityId Entity,
     const AnimatorComponent* Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
     bool Advancing,
-    AnimatorRuntimeComponent& Run
+    AnimatorRuntimeComponent& Run,
+    SpringBoneRuntimeComponent* SpringRun
 ) {
     if (const auto Posture = Requests.Postures.find(Entity); Posture != Requests.Postures.end()) {
         Run.LocomotionState = Posture->second;
@@ -83,8 +85,8 @@ bool ApplyTickRequests(
         if (Sent != Requests.Drives.end()) {
             Run.ExternalClipPath = std::move(Sent->second.ClipPath);
             Run.ExternalTimeSec = Sent->second.TimeSec;
-            if (Sent->second.Cut) {
-                ResetSpringBoneSimulation(Run.SpringSim);
+            if (Sent->second.Cut && SpringRun != nullptr) {
+                ResetSpringBoneSimulation(SpringRun->Simulation);
             }
         }
         const bool DriveSent = Sent != Requests.Drives.end();
@@ -103,7 +105,7 @@ bool ApplyTickRequests(
             Run.UpperBodyTimeSec = 0.0f;
             Run.ActiveUpperBodyAction.clear();
         }
-        ResolveTargetState(*Animator, Run);
+        ResolveTargetState(*Animator, GraphPlayer, Run);
     }
     return ExternalDrive;
 }
@@ -383,9 +385,9 @@ struct AnimationEngine::ImplState {
         const SpringBoneComponent* SpringComponent,
         const asset::SkeletonAssetPtr& SkeletonPtr,
         EntityAnimationCache& State,
-        AnimatorRuntimeComponent& Run
+        SpringBoneRuntimeComponent* SpringRun
     ) {
-        const bool SpringActive = SpringComponent != nullptr && SpringComponent->Enabled &&
+        const bool SpringActive = SpringComponent != nullptr && SpringRun != nullptr && SpringComponent->Enabled &&
             SpringTuningSnapshot.Enabled && State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
         if (SpringActive) {
             if (!State.SpringRig.RigBuilt || State.SpringRigAvatar != State.Avatar ||
@@ -412,12 +414,12 @@ struct AnimationEngine::ImplState {
             }
             ++SpringEntities;
             // Sized on the main thread; a rebuilt rig with the same layout keeps the carried swing.
-            PrepareSpringBoneSimulation(State.SpringRig, Run.SpringSim);
+            PrepareSpringBoneSimulation(State.SpringRig, SpringRun->Simulation);
             SpringJoints += static_cast<u32>(State.SpringRig.SimJoints.size());
             SpringJointsOverBudget += State.SpringRig.JointsOverBudget;
-        } else if (Run.SpringSim.SimInitialized) {
+        } else if (SpringRun != nullptr && SpringRun->Simulation.SimInitialized) {
             // Disabled at runtime: forget the swing so re-enabling restarts from the animated pose.
-            ResetSpringBoneSimulation(Run.SpringSim);
+            ResetSpringBoneSimulation(SpringRun->Simulation);
         }
         return SpringActive;
     }
@@ -427,14 +429,16 @@ struct AnimationEngine::ImplState {
     bool SkipThrottled(
         world::EntityId Entity,
         AnimatorRuntimeComponent& Run,
+        const SkeletalMeshRuntimeComponent& MeshRun,
         const AnimatorComponent* Animator,
+        const AnimationGraphPlayerComponent* GraphPlayer,
         const world::TransformComponent* TransformComponent,
         f32 DeltaSec,
         f32& OutEffectiveDeltaSec
     ) {
         bool GraphExtractsRootMotion = false;
-        if (Animator != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
-            if (const AnimationGraphProfile* Profile = Graphs.FindProfile(Animator->AnimationGraphProfile)) {
+        if (GraphPlayer != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
+            if (const AnimationGraphProfile* Profile = Graphs.FindProfile(GraphPlayer->Profile)) {
                 const char* StateKey =
                     (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
                     ? Run.TargetCustomStateName.c_str()
@@ -445,7 +449,7 @@ struct AnimationEngine::ImplState {
             }
         }
         const bool CanThrottle = ThrottleConfig.Enabled && TransformComponent != nullptr &&
-            !Run.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
+            !MeshRun.ModelSpaceMatrices.empty() && !Run.RagdollDriven &&
             (Animator == nullptr ||
              (!Animator->EnableRootMotion && !GraphExtractsRootMotion &&
               Run.TargetState != LocomotionAnimationState::CustomState &&
@@ -479,16 +483,15 @@ struct AnimationEngine::ImplState {
         EvaluationWorkItem& Item,
         const asset::SkeletonAssetPtr& SkeletonPtr,
         const AnimatorRuntimeComponent& Run,
-        const AnimatorComponent* Animator,
         bool WaitForAssets
     ) {
-        Item.GraphProfile = Graphs.FindProfile(Animator->AnimationGraphProfile);
+        Item.GraphProfile = Item.GraphPlayer != nullptr ? Graphs.FindProfile(Item.GraphPlayer->Profile) : nullptr;
 
-        if (Animator->Mode == AnimationPlaybackMode::SingleClip) {
-            Item.SingleClip = ResolveClipWithRetarget(
+        if (Item.ClipPlayer != nullptr) {
+            Item.PlayerClip = ResolveClipWithRetarget(
                 Assets,
-                State.SingleClipLease,
-                Animator->ClipAssetPath,
+                State.PlayerClipLease,
+                Item.ClipPlayer->ClipAssetPath,
                 *SkeletonPtr,
                 State.Avatar.get(),
                 WaitForAssets
@@ -546,12 +549,13 @@ struct AnimationEngine::ImplState {
                         ));
                     }
                 } else if (
-                    Run.TargetState == LocomotionAnimationState::CustomState && !Animator->OverrideClipPath.empty()
+                    Run.TargetState == LocomotionAnimationState::CustomState &&
+                    !Item.GraphPlayer->OverrideClipPath.empty()
                 ) {
                     Item.ActiveStateClip = ResolveClipWithRetarget(
                         Assets,
                         State.OverrideClipLease,
-                        Animator->OverrideClipPath,
+                        Item.GraphPlayer->OverrideClipPath,
                         *SkeletonPtr,
                         State.Avatar.get(),
                         WaitForAssets
@@ -561,7 +565,7 @@ struct AnimationEngine::ImplState {
                 }
             }
         }
-        ReportMissingGraphProfile(Graphs, *Animator, Item.Entity, State);
+        ReportMissingGraphProfile(Graphs, Item.GraphPlayer, Item.Entity, State);
 
         // Resolve optional Upper-Body layer clip (from GraphProfile or direct clip path).
         if (!Run.TargetUpperBodyAction.empty() && Run.TargetUpperBodyWeight > 1e-3f) {
@@ -593,6 +597,32 @@ struct AnimationEngine::ImplState {
         }
     }
 
+    // Adds the runtime components anim owns where their game components are and removes them where those are gone;
+    // drops the caches of entities without a SkeletalMesh.
+    void MatchRuntimeComponents(world::World& TargetWorld) {
+        // Every SkeletalMesh entity carries its animation state in an AnimatorRuntimeComponent. Add the missing ones
+        // before any pointer into that pool is taken (the work items below hold them while the jobs run).
+        std::vector<world::EntityId> MissingCarried;
+        TargetWorld.Each<SkeletalMeshComponent>([&](world::EntityId Entity, const SkeletalMeshComponent&) {
+            if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
+                MissingCarried.push_back(Entity);
+            }
+        });
+        for (const world::EntityId Entity : MissingCarried) {
+            TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
+                AnimationWrite,
+                Entity,
+                MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
+            );
+        }
+        TargetWorld.MatchRuntimeComponents<SkeletalMeshRuntimeComponent>(AnimationWrite);
+        TargetWorld.MatchRuntimeComponents<SpringBoneRuntimeComponent>(AnimationWrite);
+        // Caches of entities that are gone or lost their SkeletalMesh.
+        std::erase_if(CachesByEntity, [&](const auto& Entry) {
+            return !TargetWorld.Has<SkeletalMeshComponent>(Entry.first);
+        });
+    }
+
     // Points the work item at its entity's components again (a system between two stages may have added or removed
     // components, moving them); marks it Gone when the entity or its animation components are no longer there.
     void BindWorkItem(world::World& TargetWorld, EvaluationWorkItem& Item) {
@@ -607,12 +637,23 @@ struct AnimationEngine::ImplState {
         auto* const MeshRun =
             Mesh != nullptr ? TargetWorld.TryGet<SkeletalMeshRuntimeComponent>(AnimationWrite, Entity) : nullptr;
         AnimatorComponent* Animator = nullptr;
+        const AnimationClipPlayerComponent* ClipPlayer = nullptr;
+        const AnimationGraphPlayerComponent* GraphPlayer = nullptr;
         if (Carried != nullptr && StateIt != CachesByEntity.end() && Item.Animator != nullptr) {
-            Animator =
-                Item.ExternalDrive ? &StateIt->second.DrivenAnimator : TargetWorld.TryGet<AnimatorComponent>(Entity);
+            if (Item.ExternalDrive) {
+                Animator = &StateIt->second.DrivenAnimator;
+                ClipPlayer = &StateIt->second.DrivenClipPlayer;
+            } else {
+                Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+                ClipPlayer = std::as_const(TargetWorld).TryGet<AnimationClipPlayerComponent>(Entity);
+                GraphPlayer = std::as_const(TargetWorld).TryGet<AnimationGraphPlayerComponent>(Entity);
+            }
         }
+        // A player taken off between two stages: the clips this tick resolved for it are no longer what it plays.
+        const bool PlayerGone = (Item.ClipPlayer != nullptr && ClipPlayer == nullptr) ||
+            (Item.GraphPlayer != nullptr && GraphPlayer == nullptr);
         if (Carried == nullptr || MeshRun == nullptr || StateIt == CachesByEntity.end() ||
-            (Item.Animator != nullptr && Animator == nullptr)) {
+            (Item.Animator != nullptr && Animator == nullptr) || PlayerGone) {
             Item.Gone = true;
             Item.State = nullptr;
             Item.Carried = nullptr;
@@ -624,6 +665,8 @@ struct AnimationEngine::ImplState {
         Item.MeshRun = MeshRun;
         Item.SkeletonMesh = Mesh;
         Item.Animator = Animator;
+        Item.ClipPlayer = ClipPlayer;
+        Item.GraphPlayer = GraphPlayer;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
         Item.FootRun = std::as_const(TargetWorld).TryGet<FootPlacementRuntimeComponent>(Entity);
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
@@ -636,6 +679,10 @@ struct AnimationEngine::ImplState {
         Item.Expression = std::as_const(TargetWorld).TryGet<ExpressionComponent>(Entity);
         if (Item.SpringComponent != nullptr) {
             Item.SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+            Item.SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(AnimationWrite, Entity);
+            if (Item.SpringRun == nullptr) {
+                Item.SpringComponent = nullptr;
+            }
         }
     }
 
@@ -669,6 +716,8 @@ AnimationEngine::~AnimationEngine() {
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkeletalMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
+    TargetWorld.RegisterComponent<AnimationClipPlayerComponent>();
+    TargetWorld.RegisterComponent<AnimationGraphPlayerComponent>();
     TargetWorld.RegisterComponent<FootPlacementComponent>();
     TargetWorld.RegisterComponent<FootPlacementRuntimeComponent>();
     TargetWorld.RegisterComponent<FootLockComponent>();
@@ -683,6 +732,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SpringBoneComponent>();
     TargetWorld.RegisterComponent<AnimatorRuntimeComponent>();
     TargetWorld.RegisterComponent<SkeletalMeshRuntimeComponent>();
+    TargetWorld.RegisterComponent<SpringBoneRuntimeComponent>();
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
@@ -768,8 +818,10 @@ void AnimationEngine::RunStage(
         return;
     }
     // Each stage continues the work of the one before it this tick; a disabled stage stops the ones after it, except
-    // the adjust stage: without it the base pose is shown as sampled (the finish stage still builds its matrices).
-    const AnimationStage Needed = Stage == AnimationStage::Finish ? AnimationStage::Pose : PreviousStage(Stage);
+    // the adjust and spring_bone stages: without them the pose is shown as sampled (the stages after them still build
+    // its matrices).
+    const bool AfterPose = Stage == AnimationStage::SpringBone || Stage == AnimationStage::Finish;
+    const AnimationStage Needed = AfterPose ? AnimationStage::Pose : PreviousStage(Stage);
     const bool Ready = (Impl->StagesRun & StageBit(Needed)) != 0u && &TargetWorld == Impl->PoseWorld;
     core::Timer StageTimer;
     if (Ready) {
@@ -795,6 +847,9 @@ void AnimationEngine::RunStage(
                 break;
             case AnimationStage::Adjust:
                 PerItem = &RunAdjustStage;
+                break;
+            case AnimationStage::SpringBone:
+                PerItem = &RunSpringBoneStage;
                 break;
             case AnimationStage::Finish:
                 PerItem = &RunFinishStage;
@@ -835,26 +890,7 @@ void AnimationEngine::PrepareStage(
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;
 
-    // Every SkeletalMesh entity carries its animation state in an AnimatorRuntimeComponent. Add the missing ones
-    // before any pointer into that pool is taken (the work items below hold them while the jobs run).
-    std::vector<world::EntityId> MissingCarried;
-    TargetWorld.Each<SkeletalMeshComponent>([&](world::EntityId Entity, const SkeletalMeshComponent&) {
-        if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
-            MissingCarried.push_back(Entity);
-        }
-    });
-    for (const world::EntityId Entity : MissingCarried) {
-        TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
-            AnimationWrite,
-            Entity,
-            MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
-        );
-    }
-    TargetWorld.MatchRuntimeComponents<SkeletalMeshRuntimeComponent>(AnimationWrite);
-    // Caches of entities that are gone or lost their SkeletalMesh.
-    std::erase_if(Impl->CachesByEntity, [&](const auto& Entry) {
-        return !TargetWorld.Has<SkeletalMeshComponent>(Entry.first);
-    });
+    Impl->MatchRuntimeComponents(TargetWorld);
 
     // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
     if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
@@ -871,12 +907,18 @@ void AnimationEngine::PrepareStage(
     TargetWorld.Each<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkeletonMesh) {
         EntityAnimationCache& State = Impl->CachesByEntity[Entity];
         auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+        const AnimationClipPlayerComponent* ClipPlayer =
+            Animator != nullptr ? std::as_const(TargetWorld).TryGet<AnimationClipPlayerComponent>(Entity) : nullptr;
+        const AnimationGraphPlayerComponent* GraphPlayer =
+            Animator != nullptr ? std::as_const(TargetWorld).TryGet<AnimationGraphPlayerComponent>(Entity) : nullptr;
         auto* const CarriedPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
         if (CarriedPtr == nullptr) {
             return;
         }
         AnimatorRuntimeComponent& Run = *CarriedPtr;
-        const bool ExternalDrive = ApplyTickRequests(Requests, Entity, Animator, Advancing, Run);
+        auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(AnimationWrite, Entity);
+        const bool ExternalDrive =
+            ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Advancing, Run, SpringRun);
         SkeletalMeshRuntimeComponent& MeshRun =
             *TargetWorld.TryGet<SkeletalMeshRuntimeComponent>(AnimationWrite, Entity);
 
@@ -946,24 +988,34 @@ void AnimationEngine::PrepareStage(
         }
 
         auto* TransformComponent = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        // An external drive evaluates on a copy, so the authored Animator fields stay as they are.
+        // An external drive evaluates on copies played as a clip player, so the authored components stay as they are.
         if (ExternalDrive) {
             State.DrivenAnimator = *Animator;
-            State.DrivenAnimator.Mode = AnimationPlaybackMode::SingleClip;
-            State.DrivenAnimator.ClipAssetPath = Run.ExternalClipPath;
-            State.DrivenAnimator.Looping = false;
             State.DrivenAnimator.Playing = false;
+            State.DrivenClipPlayer =
+                AnimationClipPlayerComponent{.ClipAssetPath = Run.ExternalClipPath, .Looping = false};
             Run.CurrentTimeSec = Run.ExternalTimeSec;
             Animator = &State.DrivenAnimator;
+            ClipPlayer = &State.DrivenClipPlayer;
+            GraphPlayer = nullptr;
         }
 
         // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked
         // avatar spring data. Rig (re)builds allocate here on the main thread, never inside the jobs.
         const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
-        const bool SpringActive = Impl->PrepareSpringRig(SpringComponent, SkeletonPtr, State, Run);
+        const bool SpringActive = Impl->PrepareSpringRig(SpringComponent, SkeletonPtr, State, SpringRun);
 
         f32 EffectiveDeltaSec = DeltaSec;
-        if (Impl->SkipThrottled(Entity, Run, Animator, TransformComponent, DeltaSec, EffectiveDeltaSec)) {
+        if (Impl->SkipThrottled(
+                Entity,
+                Run,
+                MeshRun,
+                Animator,
+                GraphPlayer,
+                TransformComponent,
+                DeltaSec,
+                EffectiveDeltaSec
+            )) {
             ++ThrottledCount;
             return;
         }
@@ -973,6 +1025,8 @@ void AnimationEngine::PrepareStage(
         Item.EffectiveDeltaSec = EffectiveDeltaSec;
         Item.SkeletonMesh = &SkeletonMesh;
         Item.Animator = Animator;
+        Item.ClipPlayer = ClipPlayer;
+        Item.GraphPlayer = GraphPlayer;
         Item.ExternalDrive = ExternalDrive;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
         Item.FootRun = std::as_const(TargetWorld).TryGet<FootPlacementRuntimeComponent>(Entity);
@@ -995,13 +1049,14 @@ void AnimationEngine::PrepareStage(
         Item.Skeleton = SkeletonPtr;
         if (SpringActive && !State.SpringRig.SimJoints.empty()) {
             Item.SpringComponent = SpringComponent;
+            Item.SpringRun = SpringRun;
             Item.SpringTuning = &Impl->SpringTuningSnapshot;
             Item.TickDeltaSec = DeltaSec;
             Item.SpringSimTimeSec = Impl->SpringSimTimeSec;
         }
 
         if (Animator != nullptr) {
-            Impl->ResolveAnimatorClips(Assets, State, Item, SkeletonPtr, Run, Animator, WaitForAssets);
+            Impl->ResolveAnimatorClips(Assets, State, Item, SkeletonPtr, Run, WaitForAssets);
         }
 
         Impl->WorkItems.push_back(std::move(Item));
@@ -1144,10 +1199,10 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
 
     const usize JointCount = SkeletonPtr->Joints.size();
-    if (Run.LocalPoses.size() != JointCount) {
-        InitializeBindPose(*SkeletonPtr, Run.LocalPoses);
+    if (MeshRun.LocalPoses.size() != JointCount) {
+        InitializeBindPose(*SkeletonPtr, MeshRun.LocalPoses);
     }
-    Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
+    MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
     MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
     // Map WorldPosition64 ragdoll limb poses into character model space relative to Transform.
@@ -1196,18 +1251,18 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         core::Mat4 ParentModel{1.0f};
         if (IsValidJointIndex(PIndex, JointCount)) {
             Self(Self, static_cast<usize>(PIndex));
-            ParentModel = Run.ModelSpaceMatrices[static_cast<usize>(PIndex)];
+            ParentModel = MeshRun.ModelSpaceMatrices[static_cast<usize>(PIndex)];
         }
         if (HasRagdollOverride[JIndex] != 0u) {
-            Run.ModelSpaceMatrices[JIndex] = OverrideModelMatrices[JIndex];
+            MeshRun.ModelSpaceMatrices[JIndex] = OverrideModelMatrices[JIndex];
             const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * OverrideModelMatrices[JIndex];
-            Run.LocalPoses[JIndex].Translation = core::Vec3{LocalMatrix[3]};
-            Run.LocalPoses[JIndex].Rotation = core::ExtractRotation(LocalMatrix);
+            MeshRun.LocalPoses[JIndex].Translation = core::Vec3{LocalMatrix[3]};
+            MeshRun.LocalPoses[JIndex].Rotation = core::ExtractRotation(LocalMatrix);
         } else {
-            Run.ModelSpaceMatrices[JIndex] = ParentModel * Run.LocalPoses[JIndex].ToMatrix();
+            MeshRun.ModelSpaceMatrices[JIndex] = ParentModel * MeshRun.LocalPoses[JIndex].ToMatrix();
         }
         MeshRun.SkinningMatrices[JIndex] =
-            Run.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
+            MeshRun.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
         Visited[JIndex] = 2u;
     };
 
@@ -1466,7 +1521,9 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
 
         const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
         const SpringBoneRig& SpringRig = EffectiveState->SpringRig;
-        const SpringBoneSimState& SpringSim = Run->SpringSim;
+        const auto* SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(StateEntity);
+        const SpringBoneSimState NoSimulation{};
+        const SpringBoneSimState& SpringSim = SpringRun != nullptr ? SpringRun->Simulation : NoSimulation;
         const bool AvatarHasSprings =
             EffectiveState->Avatar != nullptr && !EffectiveState->Avatar->SpringBones.IsEmpty();
         Out["spring_bones"] = {

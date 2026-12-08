@@ -17,11 +17,11 @@ struct AnimationWriteKey;
 struct SkeletalMeshComponent;
 
 // What the animation of one SkeletalMesh entity shows this tick, for the modules that draw or follow it (render
-// extraction, ragdoll activation, foot IK, camera targets): skinning matrices, morph weights and the humanoid avatar
-// the pose was made for. Runtime only: never saved to scenes, kept across scene hot reloads. anim.prepare adds it to
-// every SkeletalMesh entity (and removes it with the SkeletalMesh); the anim systems write it. The carried state the
-// next tick reads back is in AnimatorRuntimeComponent. Read it through the Find*() functions below, which follow a
-// MasterPose follower to the entity whose pose it shows.
+// extraction, ragdoll activation, foot IK, camera targets): the pose, its joint and skinning matrices, morph weights
+// and the humanoid avatar the pose was made for. Runtime only: never saved to scenes, kept across scene hot reloads.
+// anim.prepare adds it to every SkeletalMesh entity (and removes it with the SkeletalMesh); the anim systems write it.
+// The carried state the next tick reads back is in AnimatorRuntimeComponent. Read it through the Find*() functions
+// below, which follow a MasterPose follower to the entity whose pose it shows.
 struct SkeletalMeshRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`).
     using WriteKey = AnimationWriteKey;
@@ -31,6 +31,11 @@ struct SkeletalMeshRuntimeComponent {
     bool UsesMasterPose = false;
     // Humanoid avatar of the skeleton (bone names, sockets); null until the skeleton has loaded.
     asset::HumanoidAvatarPtr Avatar;
+    // Local joint pose of the last evaluation (while ragdoll-driven, the held pose) and its model-space joint matrices
+    // (after IK and SpringBone). The model matrices are read back on the next tick by runtime systems (foot IK probes,
+    // ragdoll activation, camera targets) before the animation systems run again.
+    std::vector<JointLocalTransform> LocalPoses;
+    std::vector<core::Mat4> ModelSpaceMatrices;
     // Model-space joint matrix times inverse bind matrix, per joint: the palette GPU skinning uses.
     std::vector<core::Mat4> SkinningMatrices;
     // Morph channel weights of this tick (clips and Expression presets), and of the tick before (motion vectors).

@@ -310,6 +310,8 @@ bool Runtime::RegisterEngineSystems() {
     const world::SystemAccess AnimationItemReads = world::Access<
         anim::SkeletalMeshComponent,
         anim::AnimatorComponent,
+        anim::AnimationClipPlayerComponent,
+        anim::AnimationGraphPlayerComponent,
         anim::FootPlacementComponent,
         anim::FootPlacementRuntimeComponent,
         anim::FootLockComponent,
@@ -337,7 +339,10 @@ bool Runtime::RegisterEngineSystems() {
             .Name = std::string(Stage.SystemName),
             .Stage = world::SystemStage::Animation,
             .Reads = AnimationItemReads,
-            .Writes = world::Access<anim::AnimatorRuntimeComponent, anim::SkeletalMeshRuntimeComponent>(),
+            .Writes = world::Access<
+                anim::AnimatorRuntimeComponent,
+                anim::SkeletalMeshRuntimeComponent,
+                anim::SpringBoneRuntimeComponent>(),
         };
         if (Stage.Stage != anim::AnimationStage::Prepare) {
             Description.After = {
@@ -377,7 +382,7 @@ bool Runtime::RegisterEngineSystems() {
                 };
                 break;
             case anim::AnimationStage::Finish:
-                // SpringBone and morphs, the tick's notifies, then bone sockets move their attached entities.
+                // Morphs, the tick's notifies, then bone sockets move their attached entities.
                 Description.Reads =
                     Description.Reads.With(world::Access<anim::SocketAttachmentComponent, world::ChildOfComponent>());
                 Description.Writes = Description.Writes.With(
@@ -395,6 +400,7 @@ bool Runtime::RegisterEngineSystems() {
             case anim::AnimationStage::MotionMatching:
             case anim::AnimationStage::Pose:
             case anim::AnimationStage::Adjust:
+            case anim::AnimationStage::SpringBone:
                 Description.Run = [RunAnimationStage, Which = Stage.Stage](world::SystemContext& /*Context*/) {
                     RunAnimationStage(Which);
                 };

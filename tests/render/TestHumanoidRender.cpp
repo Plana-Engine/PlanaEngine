@@ -74,8 +74,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         BodySkeleton.MeshAssetPath.clear();
         BodySkeleton.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
         BodySkeleton.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
-        auto& BodyAnimation = WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
-        BodyAnimation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
+        WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
+        WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(ModularBody);
     }
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
@@ -248,8 +248,7 @@ TEST_CASE(
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);
-            Animation.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-            Animation.AnimationGraphProfile = "default";
+            WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
             Animation.StartTimeSec = static_cast<f32>(Index % 10) * 0.08f;
             auto& Run = WorldRef.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,

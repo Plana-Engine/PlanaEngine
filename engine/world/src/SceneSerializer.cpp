@@ -300,9 +300,10 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const core::Json& RootJso
         OutError = HierarchyError;
         return false;
     }
-    // Every component's required components (TypeBuilder::Requires) are on its entity, prefab instances included.
-    if (const std::string Missing = Staging.FindAllMissingRequiredComponents(); !Missing.empty()) {
-        OutError = std::format("scene entities lack required components:\n{}", Missing);
+    // Every component's required components (TypeBuilder::Requires) are on its entity and none it conflicts with
+    // (TypeBuilder::ConflictsWith), prefab instances included.
+    if (const std::string RuleErrors = Staging.FindAllComponentRuleErrors(); !RuleErrors.empty()) {
+        OutError = std::format("scene entities break component rules:\n{}", RuleErrors);
         return false;
     }
 
