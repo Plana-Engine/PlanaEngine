@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -175,9 +175,9 @@ public:
         return Revision;
     }
 
-    [[nodiscard]] nlohmann::json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError);
+    [[nodiscard]] core::Json ToJson() const;
+    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] bool PatchFromJson(const core::Json& PatchJson, std::string& OutError);
 
     [[nodiscard]] bool LoadFromFile(
         const VirtualFileSystem& Vfs,
@@ -210,9 +210,9 @@ public:
     ) const;
 
     // Result of the last Evaluate(): active context, held/pressed actions and axis values.
-    [[nodiscard]] nlohmann::json InspectLastResolved() const;
+    [[nodiscard]] core::Json InspectLastResolved() const;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     [[nodiscard]] std::vector<const InputContextBindings*> ContextsInLookupOrder(

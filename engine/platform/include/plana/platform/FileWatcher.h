@@ -1,11 +1,11 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -38,7 +38,7 @@ public:
     // reload. Set ForceContentRead=true in unit tests on coarse-timestamp filesystems.
     [[nodiscard]] std::vector<WatchedFileEvent> PollChanges(bool ForceContentRead = false);
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

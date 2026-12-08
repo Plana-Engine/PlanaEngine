@@ -8,13 +8,13 @@
 #include <format>
 #include <map>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <utility>
 
 #include "OutputRing.h"
 #include "PaudioSource.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/Json.h"
 
 // AudioEngine reads and writes miniaudio's private ma_sound fields processingCacheFramesRemaining and seekTarget
 // (SeekToFrame, GetStreamCursorFrames, the mix loop): no public API exposes them. A miniaudio update can rename them
@@ -534,11 +534,11 @@ u64 AudioEngine::GetClockFrames() const noexcept {
     return Self->Initialized ? ma_engine_get_time_in_pcm_frames(&Self->Engine) : 0u;
 }
 
-nlohmann::json AudioEngine::Inspect() const {
-    nlohmann::json Streams = nlohmann::json::array();
+core::Json AudioEngine::Inspect() const {
+    core::Json Streams = core::Json::MakeArray();
     for (const auto& [Id, Entry] : Self->Streams) {
         const AudioStreamHandle Handle{.Value = Id};
-        Streams.push_back({
+        Streams.PushBack({
             {"handle", Id},
             {"name", Entry->Name},
             {"source",
@@ -549,7 +549,7 @@ nlohmann::json AudioEngine::Inspect() const {
             {"length_frames", GetStreamLengthFrames(Handle)},
         });
     }
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::audio::AudioEngine"},
         {"initialized", Self->Initialized},
         {"backend", std::format("miniaudio {}", MA_VERSION_STRING)},

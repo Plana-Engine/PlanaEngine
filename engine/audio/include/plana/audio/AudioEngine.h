@@ -12,12 +12,12 @@
 // device backend compiled in at all; tests drain the ring with PullOutputFrames as a fake device.
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::audio {
@@ -120,7 +120,7 @@ public:
     void StopDevice();
     [[nodiscard]] bool IsDeviceRunning() const noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct Impl;

@@ -1,12 +1,12 @@
 #include "plana/asset/MmdRig.h"
 
 #include <algorithm>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
@@ -16,8 +16,8 @@ namespace {
 constexpr u32 MmdRigVersion = 1;
 constexpr u32 MaxIkLoops = 1024;
 
-[[nodiscard]] nlohmann::json Vec3ToJson(const core::Vec3& Value) {
-    return nlohmann::json::array({Value.x, Value.y, Value.z});
+[[nodiscard]] core::Json Vec3ToJson(const core::Vec3& Value) {
+    return core::Json::MakeArray({Value.x, Value.y, Value.z});
 }
 
 // Reads Key as a joint index below JointCount; records an error on the reader otherwise.
@@ -76,21 +76,21 @@ void ReadAppend(core::JsonObjectReader& Reader, u32 JointCount, MmdAppendDescrip
 }  // namespace
 
 std::string SerializeMmdRigJson(const MmdRigData& Rig) {
-    nlohmann::json Root = nlohmann::json::object();
+    core::Json Root = core::Json::MakeObject();
     Root["version"] = MmdRigVersion;
     Root["order"] = Rig.EvaluationOrder;
-    nlohmann::json Chains = nlohmann::json::array();
+    core::Json Chains = core::Json::MakeArray();
     for (const MmdIkChainDescription& Chain : Rig.IkChains) {
-        nlohmann::json Links = nlohmann::json::array();
+        core::Json Links = core::Json::MakeArray();
         for (const MmdIkLinkDescription& Link : Chain.Links) {
-            nlohmann::json Entry = {{"joint", Link.Joint}};
+            core::Json Entry = {{"joint", Link.Joint}};
             if (Link.HasLimit) {
                 Entry["min"] = Vec3ToJson(Link.LimitMin);
                 Entry["max"] = Vec3ToJson(Link.LimitMax);
             }
-            Links.push_back(std::move(Entry));
+            Links.PushBack(std::move(Entry));
         }
-        Chains.push_back({
+        Chains.PushBack({
             {"joint", Chain.IkJoint},
             {"effector", Chain.EffectorJoint},
             {"loops", Chain.LoopCount},
@@ -99,9 +99,9 @@ std::string SerializeMmdRigJson(const MmdRigData& Rig) {
         });
     }
     Root["ik"] = std::move(Chains);
-    nlohmann::json Appends = nlohmann::json::array();
+    core::Json Appends = core::Json::MakeArray();
     for (const MmdAppendDescription& Append : Rig.Appends) {
-        Appends.push_back({
+        Appends.PushBack({
             {"joint", Append.Joint},
             {"source", Append.Source},
             {"ratio", Append.Ratio},
@@ -116,7 +116,7 @@ std::string SerializeMmdRigJson(const MmdRigData& Rig) {
 
 bool ParseMmdRigJson(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError) {
     Out = MmdRigData{};
-    const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false);
+    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "MMD rig");
     u32 Version = 0;
     Reader.ReadRequired("version", Version);

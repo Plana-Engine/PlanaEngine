@@ -7,10 +7,10 @@
 #include <fstream>
 #include <limits>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <shared_mutex>
 #include <unordered_set>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
 
@@ -775,11 +775,11 @@ bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath,
     return true;
 }
 
-nlohmann::json VirtualFileSystem::Inspect() const {
+core::Json VirtualFileSystem::Inspect() const {
     std::shared_lock Lock(Impl->MountMutex);
-    nlohmann::json MountsJson = nlohmann::json::array();
+    core::Json MountsJson = core::Json::MakeArray();
     for (const MountEntry& Entry : Impl->Mounts) {
-        MountsJson.push_back({
+        MountsJson.PushBack({
             {"alias", Entry.Alias},
             {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
             {"priority", Entry.Priority},
@@ -787,7 +787,7 @@ nlohmann::json VirtualFileSystem::Inspect() const {
         });
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::platform::VirtualFileSystem"},
         {"initialized", Impl->Initialized},
         {"executable_dir", PathToUtf8(Impl->ExecutableDirectory)},

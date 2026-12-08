@@ -90,7 +90,7 @@ bool Runtime::InspectMaterials(std::string_view Target, nlohmann::json& OutResul
             const auto Found = Self->MaterialOverrides->find(Path);
             Override = (Found != Self->MaterialOverrides->end()) ? &Found->second : nullptr;
         }
-        const nlohmann::json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
+        const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
         nlohmann::json Entry{
             {"path", Path},
             {"source_name", SourceName},

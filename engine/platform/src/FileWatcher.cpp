@@ -2,8 +2,8 @@
 
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 
+#include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 
@@ -168,10 +168,10 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     return Events;
 }
 
-nlohmann::json FileWatcher::Inspect() const {
-    nlohmann::json Files = nlohmann::json::array();
+core::Json FileWatcher::Inspect() const {
+    core::Json Files = core::Json::MakeArray();
     for (const WatchedSlot& Slot : Impl->Slots) {
-        Files.push_back({
+        Files.PushBack({
             {"logical_path", Slot.LogicalPath},
             {"physical_path", PathToUtf8(Slot.PhysicalPath)},
             {"size_bytes", Slot.LastFileSize},
@@ -180,7 +180,7 @@ nlohmann::json FileWatcher::Inspect() const {
         });
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::platform::FileWatcher"},
         {"watched_count", Impl->Slots.size()},
         {"total_events_emitted", Impl->TotalEventsEmitted},

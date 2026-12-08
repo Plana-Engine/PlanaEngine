@@ -1,12 +1,12 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -93,7 +93,7 @@ public:
     [[nodiscard]] bool WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);
     [[nodiscard]] bool WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes);
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     [[nodiscard]] std::string ResolveReadPathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
