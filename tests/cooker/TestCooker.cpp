@@ -55,7 +55,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     for (plana::u32 J = 0; J < JointCount; ++J) {
         plana::core::Json Node{{"name", "Joint" + std::to_string(J)}, {"translation", {0.0, 0.01, 0.0}}};
         if (Chained && J + 1u < JointCount) {
-            Node["children"] = {J + 1u};
+            Node["children"] = plana::core::Json::MakeArray({J + 1u});
         } else if (!Chained && J == 0u) {
             plana::core::Json Children = plana::core::Json::MakeArray();
             for (plana::u32 Child = 1u; Child < JointCount; ++Child) {
@@ -71,12 +71,18 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     const plana::core::Json Gltf{
         {"asset", {{"version", "2.0"}}},
         {"scene", 0},
-        {"scenes", {Scene}},
+        {"scenes", plana::core::Json::MakeArray({Scene})},
         {"nodes", Nodes},
-        {"skins", {{{"joints", SkinJoints}}}},
+        {"skins", plana::core::Json::MakeArray({plana::core::Json{{"joints", SkinJoints}}})},
         {"meshes",
-         {{{"primitives", {{{"attributes", {{"POSITION", 0}, {"JOINTS_0", 1}, {"WEIGHTS_0", 2}}}, {"indices", 3}}}}}}},
-        {"buffers", {{{"uri", "big.bin"}, {"byteLength", Bin.size()}}}},
+         plana::core::Json::MakeArray({plana::core::Json{
+             {"primitives",
+              plana::core::Json::MakeArray({plana::core::Json{
+                  {"attributes", {{"POSITION", 0}, {"JOINTS_0", 1}, {"WEIGHTS_0", 2}}},
+                  {"indices", 3},
+              }})},
+         }})},
+        {"buffers", plana::core::Json::MakeArray({plana::core::Json{{"uri", "big.bin"}, {"byteLength", Bin.size()}}})},
         {"bufferViews",
          {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", 36}},
           {{"buffer", 0}, {"byteOffset", 36}, {"byteLength", 24}},
