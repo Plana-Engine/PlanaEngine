@@ -35,6 +35,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -86,6 +87,48 @@ struct DragLimits {
         Limits.Max = Field.Maximum.has_value() ? static_cast<f32>(*Field.Maximum) : FLT_MAX;
     }
     return Limits;
+}
+
+// A list field is edited as its JSON text; Enter applies it (WriteJson checks every element). True when it changed.
+[[nodiscard]] bool DrawListFieldAsJsonText(
+    const core::FieldDescriptor& Field,
+    void* RawInstance,
+    const core::Json& CurrentValue,
+    std::string& OutWriteError
+) {
+    const std::string Text = core::ToCompactJsonText(CurrentValue);
+    std::array<char, 1024> Buffer{};
+    const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
+    std::memcpy(Buffer.data(), Text.data(), CopyLength);
+    if (!ImGui::InputText(Field.CppName.c_str(), Buffer.data(), Buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue)) {
+        return false;
+    }
+    const std::optional<core::Json> Parsed = core::Json::Parse(Buffer.data());
+    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed, OutWriteError);
+}
+
+// An enum field as a combo of its enumerator names. True when it changed.
+[[nodiscard]] bool DrawEnumFieldCombo(
+    const core::FieldDescriptor& Field,
+    void* RawInstance,
+    const nlohmann::json& CurrentValue,
+    std::string& OutWriteError
+) {
+    const std::string CurrentName = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
+    bool Edited = false;
+    if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
+        for (const core::EnumEntry& Option : Field.EnumOptions) {
+            const bool Selected = (Option.Name == CurrentName);
+            if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
+                Edited |= Field.WriteJson(RawInstance, Option.Name, OutWriteError);
+            }
+            if (Selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return Edited;
 }
 
 bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void* RawInstance) {
@@ -261,22 +304,12 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 break;
             }
-            case core::FieldKind::Enum: {
-                std::string CurrentName = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
-                if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
-                    for (const core::EnumEntry& Option : Field.EnumOptions) {
-                        const bool Selected = (Option.Name == CurrentName);
-                        if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
-                            AnyEdited |= Field.WriteJson(RawInstance, Option.Name, WriteError);
-                        }
-                        if (Selected) {
-                            ImGui::SetItemDefaultFocus();
-                        }
-                    }
-                    ImGui::EndCombo();
-                }
+            case core::FieldKind::Array:
+                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue, WriteError);
                 break;
-            }
+            case core::FieldKind::Enum:
+                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue, WriteError);
+                break;
         }
 
         ImGui::EndDisabled();
