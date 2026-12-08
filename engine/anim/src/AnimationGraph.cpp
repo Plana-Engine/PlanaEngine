@@ -4,10 +4,10 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include "plana/core/Json.h"
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::anim {

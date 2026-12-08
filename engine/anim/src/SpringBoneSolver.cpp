@@ -2,11 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include "plana/core/Json.h"
 #include <numbers>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 
 namespace plana::anim {
 
@@ -101,12 +101,7 @@ bool ReadUintField(
     return true;
 }
 
-bool FindSection(
-    const core::Json& Root,
-    const char* Key,
-    const core::Json*& OutSection,
-    std::string& OutError
-) {
+bool FindSection(const core::Json& Root, const char* Key, const core::Json*& OutSection, std::string& OutError) {
     OutSection = nullptr;
     const auto It = Root.Find(Key);
     if (It == nullptr) {

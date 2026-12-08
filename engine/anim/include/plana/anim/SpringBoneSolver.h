@@ -1,6 +1,5 @@
 #pragma once
 
-#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <string_view>
@@ -9,6 +8,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
