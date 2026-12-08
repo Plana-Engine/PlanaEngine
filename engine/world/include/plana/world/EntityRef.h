@@ -1,8 +1,8 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
@@ -35,11 +35,11 @@ template <>
 struct FieldCodec<world::EntityRef> {
     static constexpr FieldKind Kind = FieldKind::Uuid;
 
-    [[nodiscard]] static nlohmann::json ToJson(const world::EntityRef& Value) {
+    [[nodiscard]] static core::Json ToJson(const world::EntityRef& Value) {
         return FieldCodec<Uuid>::ToJson(Value.Id);
     }
 
-    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, world::EntityRef& OutValue, std::string& OutError) {
+    [[nodiscard]] static bool FromJson(const core::Json& Json, world::EntityRef& OutValue, std::string& OutError) {
         Uuid Parsed{};
         if (!FieldCodec<Uuid>::FromJson(Json, Parsed, OutError)) {
             return false;

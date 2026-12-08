@@ -16,6 +16,7 @@
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
@@ -33,11 +34,12 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
         OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false);
-    if (Root.is_discarded()) {
+    std::optional<core::Json> ParsedRoot = core::Json::Parse(Text);
+    if (!ParsedRoot.has_value()) {
         OutError = std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath);
         return false;
     }
+    const core::Json& Root = *ParsedRoot;
     return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text), OutError);
 }
 
@@ -108,21 +110,21 @@ bool Runtime::SaveScene(
     // Start from the loaded scene file as it is on disk now (other edits to it are kept), or from an empty
     // scene with the world's header when nothing was loaded. Never from the live world: its values may have
     // been moved by the simulation.
-    nlohmann::json Root;
+    core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     std::string BaseText;
     if (!LoadedPath.empty() && Self->Vfs.ReadText(LoadedPath, BaseText)) {
-        Root = nlohmann::json::parse(BaseText, nullptr, false);
-        if (Root.is_discarded() || !Root.is_object()) {
+        Root = core::Json::Parse(BaseText).value_or(core::Json());
+        if (!Root.IsObject()) {
             OutError =
                 std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath);
             return false;
         }
     } else {
-        Root = nlohmann::json{
+        Root = core::Json{
             {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
             {"scene_name", Self->ActiveWorld.GetSceneName()},
-            {"entities", nlohmann::json::array()},
+            {"entities", core::Json::MakeArray()},
         };
         if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
             Root["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
@@ -318,19 +320,20 @@ u32 Runtime::PollHotReload() {
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
     for (const platform::WatchedFileEvent& Event : Events) {
-        const nlohmann::json Parsed = nlohmann::json::parse(Event.Content, nullptr, false, true);
-        if (Parsed.is_discarded()) {
+        std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
+        if (!ParsedText.has_value()) {
             PLANA_LOG_WARN(Runtime, "Ignored malformed JSON in '{}'", Event.LogicalPath);
             continue;
         }
+        const core::Json& Parsed = *ParsedText;
 
         std::string Error;
         if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
-            nlohmann::json PreviousSceneJson;
-            const nlohmann::json* PreviousPtr = nullptr;
+            core::Json PreviousSceneJson;
+            const core::Json* PreviousPtr = nullptr;
             if (!Self->LastLoadedSceneText.empty()) {
-                PreviousSceneJson = nlohmann::json::parse(Self->LastLoadedSceneText, nullptr, false, true);
-                if (!PreviousSceneJson.is_discarded()) {
+                if (std::optional<core::Json> Previous = core::Json::Parse(Self->LastLoadedSceneText)) {
+                    PreviousSceneJson = std::move(*Previous);
                     PreviousPtr = &PreviousSceneJson;
                 }
             }

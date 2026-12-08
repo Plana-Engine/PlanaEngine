@@ -122,7 +122,9 @@ void Runtime::BeginInputRecording() {
         }
     }
     std::vector<core::Uuid> Skipped;
-    Self->SceneEdits.ApplyTo(Recording.StartScene, Skipped);
+    core::Json StartScene = Recording.StartScene;
+    Self->SceneEdits.ApplyTo(StartScene, Skipped);
+    Recording.StartScene = StartScene;
     Recording.Tuning = nlohmann::json::object();
     Recording.TuningRevisions.clear();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {

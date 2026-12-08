@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -506,7 +506,7 @@ public:
 
     // Sends a registered request type from its reflected JSON fields (agents, DevTools); false with OutError for an
     // unknown type name or a field the type rejects.
-    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const nlohmann::json& Fields, std::string& OutError);
+    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const core::Json& Fields, std::string& OutError);
 
     // Descriptors of every registered request type, sorted by name.
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
@@ -578,19 +578,19 @@ public:
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
-    [[nodiscard]] nlohmann::json SerializeEntity(
+    [[nodiscard]] core::Json SerializeEntity(
         EntityId Entity,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const;
     [[nodiscard]] bool ValidateEntityComponentsJson(
         EntityId Entity,
-        const nlohmann::json& ComponentsJson,
+        const core::Json& ComponentsJson,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const;
     [[nodiscard]] bool ApplyEntityComponentsJson(
         EntityId Entity,
-        const nlohmann::json& ComponentsJson,
+        const core::Json& ComponentsJson,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     );
@@ -626,7 +626,7 @@ public:
         return DebugDraws;
     }
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     friend class Commands;
@@ -786,7 +786,7 @@ private:
         virtual void Clear() noexcept = 0;
         // Removes the oldest Count requests.
         virtual void DropOldest(usize Count) noexcept = 0;
-        [[nodiscard]] virtual bool PushJson(const nlohmann::json& Fields, std::string& OutError) = 0;
+        [[nodiscard]] virtual bool PushJson(const core::Json& Fields, std::string& OutError) = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         // Requests (at the front) that were already pending at the last tick end.
         usize CarriedCount = 0;
@@ -809,7 +809,7 @@ private:
                 Pending.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Pending.size()))
             );
         }
-        [[nodiscard]] bool PushJson(const nlohmann::json& Fields, std::string& OutError) override {
+        [[nodiscard]] bool PushJson(const core::Json& Fields, std::string& OutError) override {
             RequestType Request{};
             if (!Descriptor->PatchFromJson(&Request, Fields, OutError)) {
                 return false;
