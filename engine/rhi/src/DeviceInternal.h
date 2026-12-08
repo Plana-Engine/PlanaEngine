@@ -383,8 +383,8 @@ struct Device::ImplState : DeviceImplState {};
 [[nodiscard]] VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept;
 [[nodiscard]] VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept;
 
-bool DestroySwapchainResources(DeviceImplState& State);
-bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
+void DestroySwapchainResources(DeviceImplState& State);
+[[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
 
 void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry);
 u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll);

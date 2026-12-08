@@ -8,9 +8,9 @@
 
 namespace plana::rhi {
 
-bool DestroySwapchainResources(DeviceImplState& State) {
+void DestroySwapchainResources(DeviceImplState& State) {
     if (State.LogicalDevice == VK_NULL_HANDLE) {
-        return true;
+        return;
     }
     for (VkSemaphore Semaphore : State.SwapchainRenderFinishedSemaphores) {
         if (Semaphore != VK_NULL_HANDLE) {
@@ -32,7 +32,6 @@ bool DestroySwapchainResources(DeviceImplState& State) {
         vkDestroySwapchainKHR(State.LogicalDevice, State.Swapchain, nullptr);
         State.Swapchain = VK_NULL_HANDLE;
     }
-    return true;
 }
 
 bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight) {
