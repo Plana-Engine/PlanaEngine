@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -8,6 +7,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
@@ -105,13 +105,13 @@ TEST_CASE(
     // Inject W + Left Shift (Default move / sprint) + KeyI + Digit1 via AgentDispatcher sim_step.
     // The active "Dialogue" context has no move binding or sprint action, so VrmHeroine gets no move/sprint input.
     agent::AgentDispatcher Dispatcher(Engine);
-    const nlohmann::json Response = Dispatcher.ExecuteRequest({
+    const core::Json Response = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
         {"params", {{"frames", 2}, {"inputs", {{{"keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"repeat", 2}}}}}},
     });
-    REQUIRE(Response.contains("result"));
+    REQUIRE(Response.Contains("result"));
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Player.IsValid());

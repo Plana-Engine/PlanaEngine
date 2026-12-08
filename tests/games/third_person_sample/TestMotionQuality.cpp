@@ -17,7 +17,6 @@
 #include <fstream>
 #include <iostream>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -26,10 +25,12 @@
 
 #include "AnimationWriteKey.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/platform/Process.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
@@ -757,16 +758,15 @@ struct Tolerance {
     return std::round(Value * 1000.0) / 1000.0;
 }
 
-[[nodiscard]] nlohmann::json ReadBaseline(const std::filesystem::path& Path) {
-    std::ifstream File(Path);
-    if (!File) {
-        return nlohmann::json::object();
+[[nodiscard]] core::Json ReadBaseline(const std::filesystem::path& Path) {
+    if (!std::filesystem::is_regular_file(Path)) {
+        return core::Json::MakeObject();
     }
-    return nlohmann::json::parse(File, nullptr, false);
+    return test::ReadJsonFile(Path);
 }
 
 void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string, f64>& Metrics) {
-    nlohmann::json Values = nlohmann::json::object();
+    core::Json Values = core::Json::MakeObject();
     for (const auto& [Name, Value] : Metrics) {
         Values[Name] = Rounded(Value);
     }
@@ -804,19 +804,20 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
         WriteBaseline(BaselinePath, Metrics);
         WARN("recorded motion quality baselines in " << BaselinePath.string());
     }
-    const nlohmann::json Baseline = ReadBaseline(BaselinePath).value("metrics", nlohmann::json::object());
+    const core::Json BaselineFile = ReadBaseline(BaselinePath);
+    const core::Json& Baseline = BaselineFile["metrics"];
 
     std::ostringstream Table;
     Table << "### Motion quality (Third Person Sample)\n\n"
           << "| metric | baseline | now | limit | |\n|---|---:|---:|---:|---|\n";
     std::vector<std::string> Failures;
     for (const auto& [Name, Value] : Metrics) {
-        if (!Baseline.contains(Name)) {
+        if (!Baseline.Contains(Name)) {
             Table << std::format("| {} | none | {:.3f} | | NEW |\n", Name, Value);
             Failures.push_back(std::format("{} = {:.3f} has no baseline", Name, Value));
             continue;
         }
-        const f64 BaselineValue = Baseline[Name].get<f64>();
+        const f64 BaselineValue = Baseline[Name].AsF64().value_or(0.0);
         const Tolerance Allowed = ToleranceFor(Name);
         const f64 Limit = BaselineValue + std::abs(BaselineValue) * Allowed.Share + Allowed.Fixed;
         const f64 Better = BaselineValue - std::abs(BaselineValue) * Allowed.Share - Allowed.Fixed;
@@ -831,7 +832,7 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
         }
         Table << std::format("| {} | {:.3f} | {:.3f} | {:.3f} | {} |\n", Name, BaselineValue, Value, Limit, Status);
     }
-    for (const auto& [Name, Value] : Baseline.items()) {
+    for (const auto& [Name, Value] : Baseline.Members()) {
         if (!Metrics.contains(Name)) {
             Failures.push_back(std::format("baseline {} is no longer measured", Name));
         }

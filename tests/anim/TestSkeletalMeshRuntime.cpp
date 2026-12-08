@@ -1,11 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"

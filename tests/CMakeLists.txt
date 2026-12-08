@@ -2,7 +2,7 @@ include(Catch)
 
 # Stand-in for the Claude Code CLI used by agent/TestAiChat.cpp (no Claude login on CI).
 add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
-target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options nlohmann_json::nlohmann_json)
+target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options plana::core)
 
 # Crashes on purpose for platform/TestCrashHandler.cpp.
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)

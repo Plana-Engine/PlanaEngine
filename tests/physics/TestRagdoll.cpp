@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -14,6 +13,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -395,7 +395,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     std::string TuningError;
     REQUIRE(Physics.GetRagdollTuning()
-                .PatchFromJson(nlohmann::json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuningError));
+                .PatchFromJson(core::Json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuningError));
     REQUIRE(Engine.StepFrame());
     CHECK(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
 

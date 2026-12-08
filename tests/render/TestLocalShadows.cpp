@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 #include <utility>
@@ -10,6 +9,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/LocalShadowAtlas.h"
@@ -189,10 +189,10 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
-    const nlohmann::json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["shadow_atlas_tiles"].get<u32>() == 1u);
-    CHECK(LightJson["shadow_atlas_resolution"].get<u32>() == 2048u);
-    REQUIRE(LightJson["shadow_tile_sizes"].size() == 1u);
+    const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
+    CHECK(LightJson["shadow_atlas_tiles"].AsU32().value_or(0) == 1u);
+    CHECK(LightJson["shadow_atlas_resolution"].AsU32().value_or(0) == 2048u);
+    REQUIRE(LightJson["shadow_tile_sizes"].Size() == 1u);
 
     render::ImageRgba8 Shadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));

@@ -2,7 +2,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
 #include <string>
@@ -11,6 +10,7 @@
 
 #include "TestRuntimeConfig.h"
 #include "ThirdPersonSampleSession.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -60,7 +60,7 @@ constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Project
 }
 
 // Every reflected field of every component no module owns, by (component name, entity).
-using WorldSnapshot = std::map<std::pair<std::string, u64>, nlohmann::json>;
+using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
 
 [[nodiscard]] std::set<u64> EntitiesMovedByPhysics(const world::World& WorldRef) {
     std::set<u64> Moved;
@@ -153,8 +153,7 @@ private:
             }
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(Key.first);
             for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
-                if (Fields.value(Field.JsonKey, nlohmann::json{}) !=
-                    Previous->second.value(Field.JsonKey, nlohmann::json{})) {
+                if (Fields[Field.JsonKey] != std::as_const(Previous->second)[Field.JsonKey]) {
                     Written[Key.first + "." + Field.CppName].insert(System.Name);
                 }
             }

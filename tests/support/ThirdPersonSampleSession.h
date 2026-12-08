@@ -6,7 +6,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <utility>
 
@@ -15,6 +14,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
@@ -108,13 +108,13 @@ public:
     // Steps Frames ticks holding the move stick at MoveAxis (x = right, y = forward, relative to the camera yaw) and,
     // when Sprint is set, the sprint action.
     void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint) {
-        nlohmann::json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
+        core::Json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
         if (Sprint) {
             Input["actions"] = {"sprint"};
         }
-        nlohmann::json Inputs = nlohmann::json::array();
+        core::Json Inputs = core::Json::MakeArray();
         for (i32 Frame = 0; Frame < Frames; ++Frame) {
-            Inputs.push_back(Input);
+            Inputs.PushBack(Input);
         }
         ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});
     }
@@ -187,18 +187,18 @@ public:
     bool Initialized = false;
 
 private:
-    void ExecuteStep(const nlohmann::json& Params) {
+    void ExecuteStep(const core::Json& Params) {
         if (!Dispatcher.has_value()) {
             FAIL("the sample did not start");
             return;
         }
-        const nlohmann::json Response = Dispatcher->ExecuteRequest({
+        const core::Json Response = Dispatcher->ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "sim_step"},
             {"params", Params},
         });
-        REQUIRE(Response.contains("result"));
+        REQUIRE(Response.Contains("result"));
     }
 
     bool PreviousConsole = false;

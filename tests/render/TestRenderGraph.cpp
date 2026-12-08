@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 
+#include "plana/core/Json.h"
 #include "plana/render/RenderGraph.h"
 #include "plana/rhi/CommandList.h"
 #include "plana/rhi/Device.h"
@@ -80,7 +80,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE(Graph.GetPassName(Order[2]) == "FinalReadbackPass");
     REQUIRE(Graph.GetTotalBarrierCount() == 7);
 
-    const nlohmann::json GraphJson = Graph.Inspect();
+    const plana::core::Json GraphJson = Graph.Inspect();
     REQUIRE(GraphJson["compiled"] == true);
     REQUIRE(GraphJson["culled_pass_count"] == 1);
     REQUIRE(GraphJson["culled_passes"][0] == "DeadUnusedPass");
@@ -164,17 +164,17 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     REQUIRE(Graph.GetCulledPassCount() == 0u);
     REQUIRE(Graph.GetFinalTextureState(RenderGraphArray) == plana::rhi::ResourceState::ShaderRead);
 
-    const nlohmann::json Inspected = Graph.Inspect();
+    const plana::core::Json Inspected = Graph.Inspect();
     const auto& Scheduled = Inspected["scheduled_passes"];
-    REQUIRE(Scheduled.size() == 3u);
+    REQUIRE(Scheduled.Size() == 3u);
     // WriteLayer0 and WriteLayer1 each emit 1 subresource barrier (Undefined ->
     // DepthAttachmentWrite)
-    REQUIRE(Scheduled[0]["barriers"].size() == 1u);
-    REQUIRE(Scheduled[1]["barriers"].size() == 1u);
+    REQUIRE(Scheduled[0]["barriers"].Size() == 1u);
+    REQUIRE(Scheduled[1]["barriers"].Size() == 1u);
     REQUIRE(Scheduled[1]["barriers"][0]["before"] == "Undefined");
     // ReadWholeArray reconciles layers 0..1 (DepthAttachmentWrite -> ShaderRead), layers 2..3
     // (Undefined -> ShaderRead), plus 1 coalesced buffer barrier (preserving StorageReadWrite!)
-    REQUIRE(Scheduled[2]["barriers"].size() == 3u);
+    REQUIRE(Scheduled[2]["barriers"].Size() == 3u);
 
     // Verify WriteBuffer followed by ReadBuffer in same pass preserves StorageReadWrite state for
     // downstream passes!
@@ -198,7 +198,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
         [](plana::rhi::CommandList&) {}
     );
     REQUIRE(OrderGraph.Compile());
-    const nlohmann::json OrderJson = OrderGraph.Inspect();
+    const plana::core::Json OrderJson = OrderGraph.Inspect();
     REQUIRE(OrderJson["scheduled_passes"][0]["barriers"][0]["after"] == "StorageReadWrite");
     REQUIRE(OrderJson["scheduled_passes"][1]["barriers"][0]["before"] == "StorageReadWrite");
     REQUIRE(OrderJson["scheduled_passes"][1]["barriers"][0]["after"] == "IndirectArgument");
