@@ -251,7 +251,7 @@ public:
     [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
-    // rule `devtools-view-agents-edit`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
+    // rule `shared-edit-commands`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
     // receives edited entities that are neither in the file nor spawned through the change set.
     // Edits made inside prefab instances are not written to the scene: they are saved into their prefab files first
     // and every live instance of those prefabs takes them (world::TakePrefabPatchBacks, PrefabLibrary::Reload);
