@@ -162,6 +162,21 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     CHECK_FALSE(Parse({"--window", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--mcp", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frames", "0"}).Ok);
+    CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).DeterministicFrameDeltaSec == 0.0);
+
+    // --frame-rate: a virtual display rate on the deterministic clock, so frames between ticks blend.
+    const plana::launch::ParseResult HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
+    REQUIRE(HighRate.Ok);
+    CHECK(HighRate.Options.FrameRateHz == 144u);
+    const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options, nullptr);
+    CHECK(HighRateConfig.DeterministicFrameDeltaSec == 1.0 / 144.0);
+    CHECK(HighRateConfig.GetDeterministicFrameSec() == 1.0 / 144.0);
+    CHECK(
+        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).GetDeterministicFrameSec() ==
+        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).FixedTimestepSec
+    );
+    CHECK_FALSE(Parse({"--window", "--frame-rate", "144"}).Ok);
+    CHECK_FALSE(Parse({"--write-movie", "clip", "--frame-rate", "0"}).Ok);
 }
 
 TEST_CASE("Bad options fail with a message", "[launch]") {

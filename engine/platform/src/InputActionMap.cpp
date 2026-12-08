@@ -432,6 +432,42 @@ void ResolvedInputActions::CheckKnownName(std::string_view Name, bool IsAxis) co
     );
 }
 
+core::Vec2 InputActionMap::CombineLook(
+    const InputContextBindings& Bindings,
+    const InputFrame& Frame,
+    core::Vec2 ShapedRightStick
+) const noexcept {
+    if (!Bindings.CameraLook) {
+        return core::Vec2{0.0f, 0.0f};
+    }
+    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * 60.0f) : 1.0f;
+    core::Vec2 CombinedLook =
+        Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DeltaScale);
+    if (GamepadCurve.InvertLookY) {
+        CombinedLook.y = -CombinedLook.y;
+    }
+    return CombinedLook;
+}
+
+core::Vec2 InputActionMap::ResolveLookDelta(const InputFrame& Frame) const {
+    const bool IsUiActive = UiOverlayActive || (ActiveContext == "Ui");
+    const InputContextBindings* Bindings = FindContext(IsUiActive ? std::string_view("Ui") : ActiveContext);
+    if (Bindings == nullptr) {
+        Bindings = FindContext("Default");
+    }
+    if (Bindings == nullptr) {
+        return core::Vec2{0.0f, 0.0f};
+    }
+    const core::Vec2 ShapedRightStick = Frame.HasGamepadAnalog ? ApplyStickDeadzoneAndCurve(
+                                                                     Frame.RawRightStick,
+                                                                     GamepadCurve.RadialDeadzone,
+                                                                     GamepadCurve.AxialDeadzone,
+                                                                     GamepadCurve.StickResponseExponent
+                                                                 )
+                                                               : core::Vec2{0.0f, 0.0f};
+    return CombineLook(*Bindings, Frame, ShapedRightStick);
+}
+
 ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     if (NameCatalog == nullptr || NameCatalogRevision != Revision) {
         auto Catalog = std::make_shared<InputNameCatalog>();
@@ -487,15 +523,7 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
         ShapedRightTrigger = ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadCurve.TriggerDeadzone);
     }
 
-    if (ActiveBindings->CameraLook) {
-        const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * 60.0f) : 1.0f;
-        core::Vec2 CombinedLook =
-            Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DeltaScale);
-        if (GamepadCurve.InvertLookY) {
-            CombinedLook.y = -CombinedLook.y;
-        }
-        Out.LookDelta = CombinedLook;
-    }
+    Out.LookDelta = CombineLook(*ActiveBindings, Frame, ShapedRightStick);
 
     if (ActiveBindings->Move.has_value()) {
         Out.MoveVector = CombineMoveVector(*ActiveBindings->Move, Frame, ShapedLeftStick);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -54,6 +55,75 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
     return Found;
 }
 
+// The entity a spring arm orbits: ThirdPersonCamera.Focus when set (and placed), else the target.
+[[nodiscard]] world::EntityId ResolveOrbitFocus(
+    const world::World& SourceWorld,
+    const ThirdPersonCameraComponent& Rig,
+    world::EntityId TargetEntity
+) {
+    const world::EntityId FocusEntity = SourceWorld.Resolve(Rig.Focus);
+    return FocusEntity.IsValid() && SourceWorld.TryGet<world::TransformComponent>(FocusEntity) != nullptr
+        ? FocusEntity
+        : TargetEntity;
+}
+
+// Where a spring arm along -LookDirection from PivotWorld may reach before StaticWorld geometry: DesiredArmM, or the
+// sweep hit minus a small gap (at least MinWallClearanceDistanceM).
+[[nodiscard]] f32 SweepAllowedArm(
+    const physics::PhysicsWorld& Physics,
+    const core::WorldPosition64& PivotWorld,
+    const core::Vec3& LookDirection,
+    const CameraTuningParams& Params,
+    world::EntityId TargetEntity,
+    world::EntityId SecondaryIgnoreEntity,
+    bool& OutOccluded
+) {
+    const f32 DesiredArmM = Params.ArmLengthM;
+    OutOccluded = false;
+    if (!Physics.IsInitialized()) {
+        return DesiredArmM;
+    }
+    physics::SphereSweepQuery Probe{};
+    Probe.Start = PivotWorld;
+    Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
+    Probe.Radius = Params.ProbeSphereRadiusM;
+    Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
+    Probe.IgnoreEntity1 = TargetEntity;
+    Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
+    const physics::SweepHit Hit = Physics.SweepSphereClosest(Probe);
+    if (!Hit.Hit) {
+        return DesiredArmM;
+    }
+    OutOccluded = true;
+    return std::max(Params.MinWallClearanceDistanceM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
+}
+
+// Turns a rig's look by LookDelta input units (a positive x turns right, a positive y looks down).
+void TurnLook(
+    core::Degrees& YawDeg,
+    core::Degrees& PitchDeg,
+    const core::Vec2& LookDelta,
+    const CameraTuningParams& Params
+) noexcept {
+    if (glm::dot(LookDelta, LookDelta) <= 1e-6f) {
+        return;
+    }
+    YawDeg = core::WrapSigned(YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+    PitchDeg = std::clamp(
+        PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
+        Params.PitchMinDeg,
+        Params.PitchMaxDeg
+    );
+}
+
+// Same look convention as the spring arm (core::YawPitchForward): yaw 0 faces core::Axis::Forward, a positive yaw
+// turns left, positive pitch looks down.
+void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degrees YawDeg, core::Degrees PitchDeg) {
+    const core::Vec3 LookDirection =
+        core::YawPitchForward(core::ToRadians(YawDeg).Value, core::ToRadians(PitchDeg).Value);
+    CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
+}
+
 // Places every enabled first-person camera at its target's eyes and turns it by the look input. Returns how many
 // cameras were updated; OutMouseLockCount counts those with LockMouse.
 [[nodiscard]] u32 StepFirstPersonCameras(
@@ -91,30 +161,16 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
             ++ActiveCount;
             OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
             const CameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
-            // Same look convention as the spring arm (core::YawPitchForward): yaw 0 faces core::Axis::Forward, a
-            // positive yaw turns left, positive pitch looks down.
             if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
                 Look->YawDeg = core::WrapSigned(Aim->YawDeg);
                 Look->PitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
             }
-            if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
-                Look->YawDeg =
-                    core::WrapSigned(Look->YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
-                Look->PitchDeg = std::clamp(
-                    Look->PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
-                    Params.PitchMinDeg,
-                    Params.PitchMaxDeg
-                );
-            }
-
-            const f32 YawRad = core::ToRadians(Look->YawDeg).Value;
-            const f32 PitchRad = core::ToRadians(Look->PitchDeg).Value;
-            const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
+            TurnLook(Look->YawDeg, Look->PitchDeg, LookDelta, Params);
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
                 Projection->FovYDeg = Params.BaseFovDeg;
             }
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
-            CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
+            AimFirstPersonCamera(CameraTransform, Look->YawDeg, Look->PitchDeg);
         }
     );
     return ActiveCount;
@@ -356,18 +412,11 @@ bool CameraRigEngine::Step(
             }
 
             // Resolve active focus entity (defaults to the target unless game logic set Focus this tick).
-            world::EntityId ActiveFocusEntity = TargetEntity;
-            const world::TransformComponent* FocusTransform = TargetTransform;
-            world::EntityId SecondaryIgnoreEntity{};
-            if (const world::EntityId FocusEntity = TargetWorld.Resolve(Rig.Focus); FocusEntity.IsValid()) {
-                if (const auto* OverrideTransform = TargetWorld.TryGet<world::TransformComponent>(FocusEntity)) {
-                    ActiveFocusEntity = FocusEntity;
-                    FocusTransform = OverrideTransform;
-                    if (ActiveFocusEntity != TargetEntity) {
-                        SecondaryIgnoreEntity = ActiveFocusEntity;
-                    }
-                }
-            }
+            const world::EntityId ActiveFocusEntity = ResolveOrbitFocus(TargetWorld, Rig, TargetEntity);
+            const world::TransformComponent* FocusTransform =
+                TargetWorld.TryGet<world::TransformComponent>(ActiveFocusEntity);
+            const world::EntityId SecondaryIgnoreEntity =
+                ActiveFocusEntity != TargetEntity ? ActiveFocusEntity : world::EntityId{};
 
             // Read focus entity linear velocity generically from RigidBodyRuntime or CharacterControllerRuntime.
             core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
@@ -404,28 +453,15 @@ bool CameraRigEngine::Step(
 
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
 
-            const f32 DesiredArmM = Params.ArmLengthM;
-            f32 AllowedArmM = DesiredArmM;
-            RigRun.WallOccluded = false;
-
-            if (Physics.IsInitialized()) {
-                physics::SphereSweepQuery Probe{};
-                Probe.Start = PivotWorld;
-                Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
-                Probe.Radius = Params.ProbeSphereRadiusM;
-                Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
-                Probe.IgnoreEntity1 = TargetEntity;
-                Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
-
-                const physics::SweepHit Hit = Physics.SweepSphereClosest(Probe);
-                if (Hit.Hit) {
-                    RigRun.WallOccluded = true;
-                    AllowedArmM = std::max(
-                        Params.MinWallClearanceDistanceM,
-                        static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f
-                    );
-                }
-            }
+            const f32 AllowedArmM = SweepAllowedArm(
+                Physics,
+                PivotWorld,
+                LookDirection,
+                Params,
+                TargetEntity,
+                SecondaryIgnoreEntity,
+                RigRun.WallOccluded
+            );
 
             if (AllowedArmM < RigRun.CurrentArmLengthM) {
                 // Clamp immediately on wall impact so camera never clips inside geometry.
@@ -454,6 +490,95 @@ bool CameraRigEngine::Step(
     LastActiveRigCount = ActiveCount;
     LastMouseLockRigCount = MouseLockCount;
     return ActiveCount > 0u;
+}
+
+std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
+    const world::World& SourceWorld,
+    world::EntityId CameraEntity,
+    const core::Vec2& PendingLookDelta
+) const {
+    const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(CameraEntity);
+    const auto* Look = SourceWorld.TryGet<FirstPersonCameraRuntimeComponent>(CameraEntity);
+    const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
+    if (Rig == nullptr || !Rig->Enabled || Look == nullptr || !Look->HasStarted || CameraTransform == nullptr) {
+        return std::nullopt;
+    }
+    core::Degrees YawDeg = Look->YawDeg;
+    core::Degrees PitchDeg = Look->PitchDeg;
+    TurnLook(YawDeg, PitchDeg, PendingLookDelta, Tuning.GetProfile(Rig->TuningProfile));
+    world::TransformComponent Turned = *CameraTransform;
+    AimFirstPersonCamera(Turned, YawDeg, PitchDeg);
+    return Turned.Rotation;
+}
+
+std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
+    const world::World& SourceWorld,
+    const physics::PhysicsWorld& Physics,
+    world::EntityId CameraEntity,
+    const core::Vec2& PendingLookDelta,
+    const core::DVec3& FocusDrawOffset
+) const {
+    const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
+    const auto* RigRun = SourceWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
+    const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
+    // The rig places a camera in world space, so a camera under a parent (ChildOf) is left as the tick drew it.
+    if (Rig == nullptr || !Rig->Enabled || RigRun == nullptr || !RigRun->HasInitializedBlend ||
+        CameraTransform == nullptr || SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
+        return std::nullopt;
+    }
+    const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
+    if (!TargetEntity.IsValid()) {
+        return std::nullopt;
+    }
+    const world::EntityId FocusEntity = ResolveOrbitFocus(SourceWorld, *Rig, TargetEntity);
+    const CameraTuningParams Params = BlendCameraParams(
+        RigRun->BlendStartParams,
+        Tuning.GetProfile(RigRun->ActiveBlendTargetProfile),
+        RigRun->CurrentProfileBlend
+    );
+
+    // The pivot the tick's camera looks at, carried along with the focus as drawn this frame.
+    const f32 TickYawRad = core::ToRadians(RigRun->OrbitYawDeg).Value;
+    const core::Vec3 TickDirection = core::YawPitchForward(TickYawRad, core::ToRadians(RigRun->OrbitPitchDeg).Value);
+    core::Degrees YawDeg = RigRun->OrbitYawDeg;
+    core::Degrees PitchDeg = RigRun->OrbitPitchDeg;
+    TurnLook(YawDeg, PitchDeg, PendingLookDelta, Params);
+    const f32 YawRad = core::ToRadians(YawDeg).Value;
+    const core::Vec3 LookDirection = core::YawPitchForward(YawRad, core::ToRadians(PitchDeg).Value);
+    const core::Vec3 ShoulderShift = (core::YawRight(YawRad) - core::YawRight(TickYawRad)) * Params.ShoulderOffset.x;
+    const core::WorldPosition64 PivotWorld =
+        CameraTransform->Position.Translated(TickDirection * RigRun->CurrentArmLengthM)
+            .Translated(FocusDrawOffset)
+            .Translated(ShoulderShift);
+
+    // The arm never reaches past a wall in the turned direction, and otherwise keeps the tick's length (it grows back
+    // after a wall only in ticks).
+    bool Occluded = false;
+    const f32 AllowedArmM = SweepAllowedArm(
+        Physics,
+        PivotWorld,
+        LookDirection,
+        Params,
+        TargetEntity,
+        FocusEntity != TargetEntity ? FocusEntity : world::EntityId{},
+        Occluded
+    );
+    world::TransformComponent View = *CameraTransform;
+    View.Position = PivotWorld.Translated(-LookDirection * std::min(RigRun->CurrentArmLengthM, AllowedArmM));
+    View.SetLookAt(PivotWorld);
+    return CameraRigView{.Position = View.Position, .Rotation = View.Rotation};
+}
+
+world::EntityId CameraRigEngine::FindThirdPersonFocus(
+    const world::World& SourceWorld,
+    world::EntityId CameraEntity
+) const {
+    const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
+    if (Rig == nullptr) {
+        return world::EntityId{};
+    }
+    const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
+    return TargetEntity.IsValid() ? ResolveOrbitFocus(SourceWorld, *Rig, TargetEntity) : world::EntityId{};
 }
 
 core::Json CameraRigEngine::Inspect() const {

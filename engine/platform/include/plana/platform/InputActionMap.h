@@ -167,6 +167,9 @@ public:
     [[nodiscard]] static f32 ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept;
 
     [[nodiscard]] ResolvedInputActions Evaluate(const InputFrame& Frame);
+    // The LookDelta Evaluate would resolve for Frame in the active context, without changing LastResolved (the
+    // runtime turns the drawn first-person camera by look input no tick has taken yet).
+    [[nodiscard]] core::Vec2 ResolveLookDelta(const InputFrame& Frame) const;
     [[nodiscard]] const ResolvedInputActions& GetLastResolved() const noexcept {
         return LastResolved;
     }
@@ -219,6 +222,13 @@ private:
         std::vector<std::string>& OutNames
     ) const;
     [[nodiscard]] std::string ListNamesForError(bool Axes) const;
+    // Mouse look plus the shaped right stick scaled to Frame.DeltaSec, Y flipped by InvertLookY; zero when Bindings
+    // does not turn the camera.
+    [[nodiscard]] core::Vec2 CombineLook(
+        const InputContextBindings& Bindings,
+        const InputFrame& Frame,
+        core::Vec2 ShapedRightStick
+    ) const noexcept;
 
     std::string ActiveContext = "Default";
     bool UiOverlayActive = false;
