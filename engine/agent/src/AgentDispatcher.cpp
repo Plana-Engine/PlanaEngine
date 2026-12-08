@@ -1212,6 +1212,11 @@ bool AgentDispatcher::HandleEntityPatch(
         SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
     }
 
+    // A body or character physics moves follows the edited Transform instead of keeping its own.
+    if (HasLookAt || (ComponentPatch != nullptr && ComponentPatch->contains("Transform"))) {
+        physics::FollowEditedTransform(WorldRef, Target);
+    }
+
     WorldRef.SyncTransforms();
     OutResult = WorldRef.SerializeEntity(Target, core::FieldFlags::Inspectable);
     return true;

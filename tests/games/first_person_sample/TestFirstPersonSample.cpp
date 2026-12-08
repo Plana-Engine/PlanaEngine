@@ -145,7 +145,7 @@ TEST_CASE(
     const auto* BallBody = World.TryGet<physics::RigidBodyComponent>(Ball);
     REQUIRE(BallBody != nullptr);
     CHECK(BallBody->ContinuousCollisionDetection);
-    CHECK(BallBody->LinearVelocity.z > 1.0f);
+    CHECK(BallBody->InitialLinearVelocityMps.z > 1.0f);
 
     const nlohmann::json Flight = Session.Call("sim_step", {{"frames", 45}, {"observe", {{"game", true}}}});
     REQUIRE(Flight.contains("result"));

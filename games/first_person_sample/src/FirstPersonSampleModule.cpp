@@ -99,7 +99,7 @@ void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
         .Name = std::format("Projectile{}", Shot.ShotNumber),
     };
     Options.SetRootField(&physics::RigidBodyComponent::MassKg, Shot.MassKg)
-        .SetRootField(&physics::RigidBodyComponent::LinearVelocity, Shot.VelocityMps)
+        .SetRootField(&physics::RigidBodyComponent::InitialLinearVelocityMps, Shot.VelocityMps)
         .SetRootComponent(
             ProjectileComponent{
                 .Launcher = Shot.Launcher,

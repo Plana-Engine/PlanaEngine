@@ -10,6 +10,7 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -40,7 +41,13 @@ TEST_CASE(
     // 1. Settle on foot, then walk up the 0.2 m stairs (x 7, first step at z 3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
     CHECK(WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->IsGrounded);
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{7.0, 0.02, 1.8};
+    WorldRef.SendRequest(
+        physics::TeleportRequest{
+            .Target = WorldRef.MakeRef(Player),
+            .Position = core::WorldPosition64{7.0, 0.02, 1.8},
+            .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
+        }
+    );
     WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
@@ -54,7 +61,13 @@ TEST_CASE(
 
     // 2. Spring-arm sphere-sweep wall avoidance when a wall stands between the pivot and the camera. Stand on open
     // ground behind the start first, so nothing but the test panel can touch the arm.
-    WorldRef.TryGet<world::TransformComponent>(Player)->Position = core::WorldPosition64{0.0, 0.02, -8.0};
+    WorldRef.SendRequest(
+        physics::TeleportRequest{
+            .Target = WorldRef.MakeRef(Player),
+            .Position = core::WorldPosition64{0.0, 0.02, -8.0},
+            .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
+        }
+    );
     REQUIRE(Engine.StepFrames(10) == 10);
     auto* CameraRigComponent = WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity);
     REQUIRE(CameraRigComponent != nullptr);

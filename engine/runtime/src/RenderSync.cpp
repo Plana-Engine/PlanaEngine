@@ -182,7 +182,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             core::Vec3 SunDirection = Light.SunDirection;
             core::Vec3 SunColor = Light.Color;
             ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
-            if (!FoundSun && glm::dot(SunDirection, SunDirection) > 1e-8f) {
+            if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
                 Scene.SunDirection = glm::normalize(SunDirection);
                 Scene.Environment.SunColor = SunColor;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;

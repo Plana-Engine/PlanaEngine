@@ -128,7 +128,7 @@ TEST_CASE(
             glm::inverse(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::RightLowerArm)].TPoseModelRotation);
 
         auto* Ragdoll = W.TryGet<physics::RagdollComponent>(Entity);
-        auto* Transform = W.TryGet<world::TransformComponent>(Entity);
+        const auto* Transform = W.TryGet<world::TransformComponent>(Entity);
         REQUIRE(Ragdoll != nullptr);
         REQUIRE(Transform != nullptr);
         Ragdoll->TuningProfile = "quick_recover";
@@ -136,8 +136,13 @@ TEST_CASE(
 
         // Case A: Forward push (+Z) from upright facing +Z -> must land prone (RecoveringFront)
         // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
-        Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
-        Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        W.SendRequest(
+            physics::TeleportRequest{
+                .Target = W.MakeRef(Entity),
+                .Position = core::WorldPosition64{BaseX, 0.05, 8.0},
+                .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            }
+        );
         if (auto* CharacterRun =
                 W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
@@ -204,8 +209,13 @@ TEST_CASE(
         // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (-Z) ->
         // must land supine (RecoveringBack) while STILL facing +Z!
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        Transform->Position = core::WorldPosition64{BaseX, 0.05, 8.0};
-        Transform->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        W.SendRequest(
+            physics::TeleportRequest{
+                .Target = W.MakeRef(Entity),
+                .Position = core::WorldPosition64{BaseX, 0.05, 8.0},
+                .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            }
+        );
         if (auto* CharacterRun =
                 W.TryGet<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Entity)) {
             CharacterRun->State = physics::CharacterMovementState::Grounded;
@@ -319,7 +329,13 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         HeroRagdoll->TuningProfile = "fast_test";
     }
 
-    WorldRef.TryGet<world::TransformComponent>(Hero)->Position = core::WorldPosition64{0.0, 0.02, 12.0};
+    WorldRef.SendRequest(
+        physics::TeleportRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .Position = core::WorldPosition64{0.0, 0.02, 12.0},
+            .Rotation = WorldRef.TryGet<world::TransformComponent>(Hero)->Rotation,
+        }
+    );
     REQUIRE(Engine.StepFrame());
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{

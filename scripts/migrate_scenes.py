@@ -50,6 +50,11 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Camera": {
         "focus_target_uuid": "focus_target",
     },
+    # A body's velocity moved to the runtime-only RigidBodyRuntime component: the authored value is where it starts.
+    "RigidBody": {
+        "angular_velocity_rad": "initial_angular_velocity_rad",
+        "linear_velocity": "initial_linear_velocity_mps",
+    },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },

@@ -302,10 +302,10 @@ bool CameraRigSystem::Step(
                 }
             }
 
-            // Read focus entity linear velocity generically from RigidBody or CharacterControllerRuntime.
+            // Read focus entity linear velocity generically from RigidBodyRuntime or CharacterControllerRuntime.
             core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
-            if (const auto* RigidBody = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveFocusEntity)) {
-                FocusVelocity = RigidBody->LinearVelocity;
+            if (const auto* BodyRun = TargetWorld.TryGet<physics::RigidBodyRuntimeComponent>(ActiveFocusEntity)) {
+                FocusVelocity = BodyRun->LinearVelocityMps;
             } else if (
                 const auto* FocusCharacter =
                     TargetWorld.TryGet<physics::CharacterControllerRuntimeComponent>(ActiveFocusEntity)
