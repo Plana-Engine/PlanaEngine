@@ -394,6 +394,23 @@ def player_character_control(scene: dict) -> None:
         character.pop("jump_held", None)
 
 
+RENAMED_COMPONENTS = {"TransformInterpolation": "RenderInterpolation"}
+
+
+def rename_components(scene: dict) -> None:
+    """The render interpolation opt-out also covers the skeletal pose: TransformInterpolation became
+    RenderInterpolation."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        renamed = False
+        for old, new in RENAMED_COMPONENTS.items():
+            if old in components and new not in components:
+                components[new] = components.pop(old)
+                renamed = True
+        if renamed:
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -410,6 +427,7 @@ STEPS = [
     camera_rig_start_look,
     locked_axes_component,
     player_character_control,
+    rename_components,
 ]
 
 
