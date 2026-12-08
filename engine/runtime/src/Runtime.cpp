@@ -266,6 +266,14 @@ gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
     return Self->CameraRig;
 }
 
+RenderTuningStore& Runtime::GetRenderTuning() noexcept {
+    return Self->RenderTuning;
+}
+
+const RenderTuningStore& Runtime::GetRenderTuning() const noexcept {
+    return Self->RenderTuning;
+}
+
 ToonTuningStore& Runtime::GetToonTuning() noexcept {
     return Self->ToonTuning;
 }
@@ -876,7 +884,7 @@ bool Runtime::StepFrame() {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        f64 SimSpeed = TickPaused ? 0.0 : Self->EngineTuning.GetEngineParams().SimulationSpeedScale * SlowMotion;
+        f64 SimSpeed = TickPaused ? 0.0 : Self->EngineTuning.GetParams().SimulationSpeedScale * SlowMotion;
         f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
@@ -989,7 +997,7 @@ bool Runtime::StepFrame() {
             .DeltaSec = FrameDeltaSec,
             .GameDeltaSec = Self->SimulationPaused
                 ? TickGameTimeSec
-                : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetEngineParams().SimulationSpeedScale,
+                : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetParams().SimulationSpeedScale,
         }
     );
 
@@ -1236,11 +1244,12 @@ nlohmann::json Runtime::Inspect() const {
         {"audio", InspectAudio()},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
+        {"render_tuning", Self->RenderTuning.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},
         {"color_lut", Self->LookLutCache.Inspect()},
-        {"tuning", Self->EngineTuning.Inspect()},
+        {"engine_tuning", Self->EngineTuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},
         {"game_module", InspectGameModule()},

@@ -418,7 +418,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     runtime::Runtime& Engine = Session.Engine;
 
     PlayScript(Engine, 10);
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams&) {});
+    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams&) {});
     Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
     PlayScript(Engine, 10);
 

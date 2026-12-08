@@ -82,9 +82,14 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
         {"camera", std::move(CameraJson)},
         {"timelines", std::move(Timelines)},
         {"tuning",
-         {{"engine",
-           world::EngineTuningParams::DescribeType()
-               .SerializeToJson(&Self->EngineTuning.GetEngineParams(), core::FieldFlags::LiveTunable)}}},
+         {
+             {std::string{world::EngineTuningParams::DomainKey()},
+              world::EngineTuningParams::DescribeType()
+                  .SerializeToJson(&Self->EngineTuning.GetParams(), core::FieldFlags::LiveTunable)},
+             {std::string{RenderTuningParams::DomainKey()},
+              RenderTuningParams::DescribeType()
+                  .SerializeToJson(&Self->RenderTuning.GetParams(), core::FieldFlags::LiveTunable)},
+         }},
     };
 }
 
@@ -104,13 +109,21 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     world::World& WorldRef = Self->ActiveWorld;
     std::vector<std::string> Warnings;
 
-    // 1. Engine Tuning (tone mapper, visualization mode, exposure, anti-aliasing, ...).
-    if (Metadata.contains("tuning") && Metadata["tuning"].is_object() && Metadata["tuning"].contains("engine")) {
-        // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
-        std::string TuningError;
-        if (!Self->EngineTuning.PatchFromJson(Metadata["tuning"]["engine"], TuningError)) {
-            Warnings.push_back("tuning not restored: " + TuningError);
-        }
+    // 1. Engine-wide Tuning: "engine" (simulation speed, free camera) and "render" (tone mapper, visualization mode,
+    // auto exposure, anti-aliasing, ...).
+    if (Metadata.contains("tuning") && Metadata["tuning"].is_object()) {
+        const auto RestoreDomain = [&](const std::string& Domain, auto& Store) {
+            if (!Metadata["tuning"].contains(Domain)) {
+                return;
+            }
+            // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
+            std::string TuningError;
+            if (!Store.PatchFromJson(Metadata["tuning"][Domain], TuningError)) {
+                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, TuningError));
+            }
+        };
+        RestoreDomain(std::string{world::EngineTuningParams::DomainKey()}, Self->EngineTuning);
+        RestoreDomain(std::string{RenderTuningParams::DomainKey()}, Self->RenderTuning);
     }
 
     // 2. Timelines: seek to the captured time and hold there (paused), so the pose matches the picture.

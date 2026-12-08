@@ -370,11 +370,18 @@ TEST_CASE(
                       100,
                       "tuning_patch",
                       {
-                          {"patch",
-                           {
-                               {"simulation_speed_scale", 1.0},
-                               {"draw_world_origin_axes", false},
-                           }},
+                          {"domain", "engine"},
+                          {"patch", {{"simulation_speed_scale", 1.0}}},
+                      }
+    )
+                      .value("isError", true));
+    REQUIRE_FALSE(CallMcpTool(
+                      Mcp,
+                      101,
+                      "tuning_patch",
+                      {
+                          {"domain", "render"},
+                          {"patch", {{"draw_world_origin_axes", false}}},
                       }
     )
                       .value("isError", true));
@@ -1402,7 +1409,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("subsystem_inspect", {{"subsystem", "world"}});
         (void)Invoke("perf_inspect", nlohmann::json::object());
         (void)Invoke("tuning_inspect", nlohmann::json::object());
-        (void)Invoke("tuning_patch", {{"patch", {{"simulation_speed_scale", 1.0}}}});
+        (void)Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"simulation_speed_scale", 1.0}}}});
         (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -1571,7 +1578,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::world::EntityId Post = Find("Post");
         const plana::world::EntityId Mover = Find("Mover");
-        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetEngineTuning().GetEngineParams().CameraMoveSpeed;
+        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetEngineTuning().GetParams().CameraMoveSpeed;
 
         // A turn that patches, renames, spawns and tunes, while the simulation runs.
         Journal.BeginTurn(Fixture.Engine);
@@ -1581,7 +1588,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         (void)Invoke("entity_patch", {{"name", "Post"}, {"set_tag", "edited"}});
         (void)Invoke("entity_spawn", {{"name", "Extra"}});
-        (void)Invoke("tuning_patch", {{"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
+        (void)
+            Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
         (void)Invoke("sim_step", {{"frames", 30}});
         CHECK(Journal.EndTurn());
         const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();
@@ -1600,7 +1608,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(PositionOf(Post).Z == 5.0);
         CHECK(LiveWorld.TryGet<plana::world::NameComponent>(Post)->Tag.empty());
         CHECK_FALSE(Find("Extra").IsValid());
-        CHECK(Fixture.Engine.GetEngineTuning().GetEngineParams().CameraMoveSpeed == CameraSpeedBefore);
+        CHECK(Fixture.Engine.GetEngineTuning().GetParams().CameraMoveSpeed == CameraSpeedBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
         CHECK(Journal.GetTurnCount() == 0u);

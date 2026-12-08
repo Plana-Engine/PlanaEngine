@@ -16,9 +16,9 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -170,7 +170,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         (void)Invoke(
             Dispatcher,
             "tuning_patch",
-            {{"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
+            {{"domain", "render"}, {"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
         );
         (void)Fixture.Engine.StepFrames(3);
 
@@ -186,8 +186,9 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["camera"]["name"] == "ShotCamera");
         CHECK(Metadata["camera"]["components"]["Transform"]["position"] == nlohmann::json{3.0, 2.0, 1.0});
         CHECK(Metadata["camera"]["components"]["Projection"]["fov_y_deg"] == 40.0);
-        CHECK(Metadata["tuning"]["engine"]["tone_mapper"] == "Aces");
-        CHECK(Metadata["tuning"]["engine"]["visualization_mode"] == "WorldNormal");
+        CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
+        CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
+        CHECK(Metadata["tuning"]["engine"].contains("simulation_speed_scale"));
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
@@ -202,7 +203,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         (void)Invoke(
             Dispatcher,
             "tuning_patch",
-            {{"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
+            {{"domain", "render"}, {"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
         const nlohmann::json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "captures/restore_test.png"}});
@@ -217,9 +218,9 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Position.X == 3.0);
         CHECK(Position.Y == 2.0);
         CHECK(Position.Z == 1.0);
-        const world::EngineTuningParams& Tuning = Fixture.Engine.GetEngineTuning().GetEngineParams();
-        CHECK(Tuning.ToneMapper == world::TuningToneMapOperator::Aces);
-        CHECK(Tuning.VisualizationMode == world::TuningVisualizationMode::WorldNormal);
+        const runtime::RenderTuningParams& Tuning = Fixture.Engine.GetRenderTuning().GetParams();
+        CHECK(Tuning.ToneMapper == render::ToneMapOperator::Aces);
+        CHECK(Tuning.VisualizationMode == render::VisualizationMode::WorldNormal);
         // A restored view is live state: scene_save must not pick it up.
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 

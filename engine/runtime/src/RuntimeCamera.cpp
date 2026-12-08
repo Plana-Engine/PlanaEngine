@@ -132,7 +132,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    const world::EngineTuningParams& Params = Self->EngineTuning.GetEngineParams();
+    const world::EngineTuningParams& Params = Self->EngineTuning.GetParams();
     f32 Speed = Params.CameraMoveSpeed;
     if (Self->InputActions.IsContextActionDown("FreeCamera", "sprint", Input)) {
         Speed *= Params.CameraSprintMultiplier;

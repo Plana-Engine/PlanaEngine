@@ -21,7 +21,6 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Volumetric fog (froxels + height fog) and ray-marched spot beams on the volumetric_beams scene.
@@ -153,7 +152,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"));
@@ -215,7 +214,7 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"));
@@ -287,7 +286,7 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+            Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
                 Params.AutoExposureEnabled = false;
             });
             SetFogProfile(Engine, Case.Profile);
@@ -360,8 +359,8 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
             if (!Engine.Initialize(MakeConfig())) {
                 return false;
             }
-            Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
-                Params.AntiAliasing = world::TuningAntiAliasingMode::Taa;
+            Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+                Params.AntiAliasing = render::AntiAliasingMode::Taa;
                 Params.AutoExposureEnabled = true;
             });
             SetFogProfile(Engine, "stage_haze");
@@ -412,7 +411,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -482,7 +481,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -525,7 +524,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     render::Renderer* TargetRenderer = Engine.GetRenderer();

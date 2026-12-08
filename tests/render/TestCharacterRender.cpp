@@ -21,7 +21,6 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
@@ -124,7 +123,7 @@ TEST_CASE(
     std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -176,7 +175,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -654,9 +653,9 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"exposure_compensation_ev", 9.0}}, Error));
 
     render::RenderPostProcessSettings Applied{};
-    Applied.ExposureCompensationEv = 0.5f;  // The engine-wide value; the profile adds to it.
+    Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
     Post.GetProfile("cine").ApplyTo(Applied);
-    CHECK(Applied.ExposureCompensationEv == Catch::Approx(1.25f));
+    CHECK(Applied.ExposureCompensationEv == Catch::Approx(0.75f));
     CHECK(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.

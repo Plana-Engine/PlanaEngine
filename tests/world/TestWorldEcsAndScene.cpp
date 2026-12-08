@@ -219,7 +219,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
-    REQUIRE(EngineRuntime.GetEngineTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
+    REQUIRE(EngineRuntime.GetEngineTuning().GetParams().SimulationSpeedScale == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -1045,6 +1045,13 @@ TEST_CASE(
                 CheckSameTuningValues(
                     plana::world::EngineTuningStore{}.ToJson().at("engine"),
                     Store.ToJson().at("engine")
+                );
+            } else if (FileName == "render.json") {
+                plana::runtime::RenderTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CheckSameTuningValues(
+                    plana::runtime::RenderTuningStore{}.ToJson().at("render"),
+                    Store.ToJson().at("render")
                 );
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);

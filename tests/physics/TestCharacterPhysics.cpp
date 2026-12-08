@@ -17,9 +17,9 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Engine character and camera-rig physics, run without any game rules.
@@ -188,7 +188,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
 
     // Enable physics debug draw live and verify debug lines submit cleanly without validation errors.
     std::string PatchError;
-    REQUIRE(Engine.GetEngineTuning().PatchFromJson(
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(
         nlohmann::json{
             {"draw_physics_colliders", true},
             {"draw_physics_constraints", true},

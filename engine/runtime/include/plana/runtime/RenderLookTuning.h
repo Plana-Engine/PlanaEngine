@@ -13,12 +13,59 @@
 #include "plana/render/RenderSettings.h"
 #include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/ProfileTuningStore.h"
+#include "plana/world/TuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
 }
 
 namespace plana::runtime {
+
+// Engine-wide render settings every scene shares ("render" tuning domain, `content/config/render.json`): tone
+// mapping, anti-aliasing, auto exposure, culling, mesh LOD, the local shadow budget and the viewport debug views. The
+// scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
+// "environment"); the camera's own exposure and lens are components on the camera entity. RenderSync copies all of
+// them into render::RenderScene each frame.
+struct RenderTuningParams {
+    render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
+    render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Fxaa;
+
+    // Auto exposure meters the frame and moves it toward mid gray, within [Min, Max] stops around the camera's EV100
+    // plus the post_process profile's ExposureCompensationEv.
+    bool AutoExposureEnabled = true;
+    f32 AutoExposureMinCompensationEv = -2.737f;
+    f32 AutoExposureMaxCompensationEv = 2.0f;
+    f32 ExposureAdaptationSpeed = 3.0f;
+
+    bool GpuCullingEnabled = true;
+    bool OcclusionCullingEnabled = true;
+
+    f32 MeshLodBias = 1.0f;
+    i32 ForceMeshLod = -1;
+
+    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
+    // atlas (a point light takes six tiles).
+    i32 LocalShadowMaxLights = 8;
+    i32 LocalShadowAtlasResolution = 2048;
+
+    // Viewport debug views (DevTools View menu, agent render_capture).
+    render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
+    bool DrawWorldOriginAxes = false;
+    bool DrawPhysicsColliders = false;
+    bool DrawPhysicsContacts = false;
+    bool DrawPhysicsVelocities = false;
+    bool DrawPhysicsConstraints = false;
+    bool DrawHumanoidSkeleton = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "render";
+    }
+
+    // Fills the engine-wide fields of the frame's post-process settings (not the profile ones: ApplyTo of
+    // PostProcessTuningParams).
+    void ApplyTo(render::RenderPostProcessSettings& Settings) const;
+};
 
 // Declarative subculture (NPR / PBR hybrid) character shading look profile ("toon" tuning domain,
 // `content/config/toon.json`). Scenes pick a profile through
@@ -63,8 +110,9 @@ struct ToonTuningParams {
 // `content/config/post_process.json`): Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space
 // AO. Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
 struct PostProcessTuningParams {
-    // Added to the engine-wide exposure compensation. Auto exposure pulls every scene's average to mid gray; a bright
-    // outdoor scene raises this to look like daylight.
+    // The one exposure compensation, in stops on top of the camera's EV100 (positive = brighter). Auto exposure
+    // (RenderTuningParams) pulls every scene's average to mid gray; a bright outdoor scene raises this to look like
+    // daylight.
     f32 ExposureCompensationEv = 0.0f;
 
     // Lens state (focus distance / target, aperture, sensor) lives on world::DepthOfFieldComponent.
@@ -167,7 +215,8 @@ struct ProfiledLookTraits {
     }
 };
 
-// ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in RenderLookTuningForward.h.
+// RenderTuningStore, ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in
+// RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
 // unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).

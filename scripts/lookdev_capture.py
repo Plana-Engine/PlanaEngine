@@ -128,13 +128,13 @@ def build_commands(args, content_root):
             for other, uuid in cameras.items():
                 rpc("entity_patch", {"uuid": uuid, "components": {"Camera": {"is_active": other == shot}}})
             for view in args.views:
-                rpc("tuning_patch", {"domain": "engine", "patch": {"visualization_mode": view}})
+                rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": view}})
                 for _ in range(args.settle - 1):
                     rpc("render_capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
                 rpc("render_capture", {"output_path": f"captures/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
-    rpc("tuning_patch", {"domain": "engine", "patch": {"visualization_mode": "Lit"}})
+    rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": "Lit"}})
     return commands, images
 
 
