@@ -530,6 +530,19 @@ bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexc
     return glm::dot(FirstM, LastM) >= MinCos * glm::length(FirstM) * glm::length(LastM);
 }
 
+bool IsStandingStill(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept {
+    if (WantedMotionPhase(Trajectory) != MotionPhase::Idle) {
+        return false;
+    }
+    const f32 MinCos = std::cos(MaxTurnRad);
+    for (const core::Vec2& Direction : Trajectory.Directions) {
+        if (Direction.y < MinCos * glm::length(Direction)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 MotionTrajectoryQuery PredictMotionTrajectory(
     const core::Vec2& CurrentVelocityMps,
     const core::Vec2& DesiredVelocityMps,

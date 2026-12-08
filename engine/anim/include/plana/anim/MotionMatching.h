@@ -234,6 +234,9 @@ struct MotionGaitQuery {
 // travel direction turn less than MaxTurnRad over the whole path.
 [[nodiscard]] bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept;
 
+// Standing still: the predicted path neither travels nor turns the facing more than MaxTurnRad.
+[[nodiscard]] bool IsStandingStill(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept;
+
 // Labels every sample of a root path (SampleRateHz) with its MotionPhase.
 [[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz);
 
@@ -354,6 +357,8 @@ struct MotionMatchingState {
     bool SteadyGaitBlend = false;
     f32 SteadyGaitSec = 0.0f;
     u32 SourceSwitchCount = 0;
+    // How long the predicted path has stood still (MotionMatchingDescription::HoldStandingFrames).
+    f32 StandingStillSec = 0.0f;
     MotionCostBreakdown CurrentBreakdown{};
     MotionCostBreakdown BestBreakdown{};
 };

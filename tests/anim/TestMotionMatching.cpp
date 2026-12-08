@@ -160,6 +160,19 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.3f), glm::radians(60.0f)));
 }
 
+TEST_CASE("Standing still is a path that neither travels nor turns", "[anim][motionmatching]") {
+    const f32 MaxTurnRad = glm::radians(10.0f);
+    const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
+        return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
+    };
+    CHECK(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    // Turning on the spot, setting off, stopping and walking are not.
+    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 3.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 0.0f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsStandingStill(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
+}
+
 TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{
