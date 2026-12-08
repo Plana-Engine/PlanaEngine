@@ -532,7 +532,11 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
         CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
         (void)plana::test::SaveTestImage("devtools_prefab_thumbnail", Image);
 
+        // The Content Browser is docked as a tab behind Diagnostics: bring it to the front so the capture shows the
+        // tiles, not Diagnostics.
+        Session.BringContentBrowserToFront();
         REQUIRE(Engine.StepFrames(2) == 2);
+        REQUIRE(Session.IsContentBrowserShown());
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
         (void)plana::test::SaveTestImage("devtools_content_browser", Capture);
