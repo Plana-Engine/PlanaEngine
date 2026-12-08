@@ -1,6 +1,6 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <string_view>
@@ -151,12 +151,12 @@ public:
     [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText, std::string& OutError);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
     // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
-    [[nodiscard]] nlohmann::json ToJson() const;
+    [[nodiscard]] core::Json ToJson() const;
 
     // Merges FieldPatch (fields of one profile, never the file format) into the profile ProfileName, or the default
     // profile when it is empty. The profile must exist. On failure the store is left untouched.
     [[nodiscard]] bool PatchFromJson(
-        const nlohmann::json& FieldPatch,
+        const core::Json& FieldPatch,
         std::string& OutError,
         std::string_view ProfileName = {}
     );
@@ -167,7 +167,7 @@ public:
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
     }
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     std::string DefaultProfileName = "default";

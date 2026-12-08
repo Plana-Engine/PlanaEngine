@@ -1875,7 +1875,7 @@ TEST_CASE(
             OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
             OutMaxSimulatedJoints = std::max(
                 OutMaxSimulatedJoints,
-                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].get<u32>()
+                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].AsU32().value_or(0u)
             );
         }
     };

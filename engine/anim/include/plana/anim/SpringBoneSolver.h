@@ -1,6 +1,6 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <string_view>
@@ -64,11 +64,11 @@ public:
 
     [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
     [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
-    [[nodiscard]] bool LoadFromJson(const nlohmann::json& Root, std::string& OutError);
+    [[nodiscard]] bool LoadFromJson(const core::Json& Root, std::string& OutError);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
     // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
-    [[nodiscard]] bool PatchFromJson(const nlohmann::json& Patch, std::string& OutError);
+    [[nodiscard]] bool PatchFromJson(const core::Json& Patch, std::string& OutError);
 
     void ResetDefaults();
     [[nodiscard]] const SpringBoneTuningParams& GetParams() const noexcept {
@@ -77,7 +77,7 @@ public:
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
     }
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     SpringBoneTuningParams Params{};
