@@ -178,7 +178,6 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = ThumbnailRendererPath,
         .Arguments = {
-            "--headless",
             "--render",
             "--no-validation",
             "--no-hot-reload",
@@ -265,6 +264,10 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
 }
 
 void ContentBrowserPanel::Draw(bool* Open) {
+    ShowingContents = false;
+    if (FrontRequested) {
+        *Open = true;
+    }
     if (!*Open) {
         return;
     }
@@ -272,7 +275,12 @@ void ContentBrowserPanel::Draw(bool* Open) {
         Refresh();
     }
     UpdateThumbnails();
-    if (ImGui::Begin("Content Browser", Open)) {
+    if (FrontRequested) {
+        FrontRequested = false;
+        ImGui::SetNextWindowFocus();
+    }
+    ShowingContents = ImGui::Begin("Content Browser", Open);
+    if (ShowingContents) {
         if (ImGui::Button("Refresh")) {
             Refresh();
         }
@@ -322,6 +330,14 @@ void ContentBrowserPanel::Draw(bool* Open) {
         }
     }
     ImGui::End();
+}
+
+void ContentBrowserPanel::BringToFront() noexcept {
+    FrontRequested = true;
+}
+
+bool ContentBrowserPanel::IsShowingContents() const noexcept {
+    return ShowingContents;
 }
 
 usize ContentBrowserPanel::CountShownThumbnails() const noexcept {

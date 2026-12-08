@@ -2,12 +2,12 @@
 
 #include <algorithm>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 
@@ -191,20 +191,20 @@ const SurfaceMaterialParams& SurfaceMaterialTable::Get(SurfaceType Type) const n
     return Entries[Index];
 }
 
-nlohmann::json SurfaceMaterialTable::ToJson() const {
+core::Json SurfaceMaterialTable::ToJson() const {
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
-    nlohmann::json SurfacesObject = nlohmann::json::object();
+    core::Json SurfacesObject = core::Json::MakeObject();
     for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
         const auto Type = static_cast<SurfaceType>(Index);
         SurfacesObject[std::string(core::EnumName(Type))] = Descriptor.SerializeToJson(&Entries[Index]);
     }
-    return nlohmann::json{
+    return core::Json{
         {"schema_version", 1},
         {"surfaces", std::move(SurfacesObject)},
     };
 }
 
-bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
+bool SurfaceMaterialTable::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
     core::JsonObjectReader Reader(RootJson, "physics surfaces");
     i64 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);
@@ -226,27 +226,27 @@ bool SurfaceMaterialTable::LoadFromJson(const nlohmann::json& RootJson, std::str
     return true;
 }
 
-bool SurfaceMaterialTable::PatchFromJson(const nlohmann::json& SurfacePatch, std::string& OutError) {
-    if (!SurfacePatch.is_object()) {
+bool SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch, std::string& OutError) {
+    if (!SurfacePatch.IsObject()) {
         OutError = "physics surfaces patch must be a JSON object of surface name -> fields";
         return false;
     }
     auto Staged = Entries;
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
-    for (auto It = SurfacePatch.begin(); It != SurfacePatch.end(); ++It) {
-        const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(It.key());
+    for (const core::JsonMember& Member : SurfacePatch.Members()) {
+        const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(Member.Key);
         if (!Type.has_value()) {
-            OutError = std::format("unknown SurfaceType '{}'", It.key());
+            OutError = std::format("unknown SurfaceType '{}'", Member.Key);
             return false;
         }
-        if (!It.value().is_object()) {
-            OutError = std::format("surface '{}' must be an object", It.key());
+        if (!Member.Value.IsObject()) {
+            OutError = std::format("surface '{}' must be an object", Member.Key);
             return false;
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(*Type)];
         std::string FieldError;
-        if (!Descriptor.PatchFromJson(&Candidate, It.value(), FieldError, core::FieldFlags::LiveTunable)) {
-            OutError = std::format("surface '{}': {}", It.key(), FieldError);
+        if (!Descriptor.PatchFromJson(&Candidate, Member.Value, FieldError, core::FieldFlags::LiveTunable)) {
+            OutError = std::format("surface '{}': {}", Member.Key, FieldError);
             return false;
         }
         Staged[static_cast<usize>(*Type)] = std::move(Candidate);
@@ -267,12 +267,12 @@ bool SurfaceMaterialTable::LoadFromFile(
         OutError = std::format("failed to read surface config '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false, true);
-    if (Parsed.is_discarded()) {
+    const std::optional<core::Json> Parsed = core::Json::Parse(RawText);
+    if (!Parsed.has_value()) {
         OutError = std::format("malformed JSON in '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    return LoadFromJson(Parsed, OutError);
+    return LoadFromJson(*Parsed, OutError);
 }
 
 bool SurfaceMaterialTable::SaveToFile(
@@ -288,8 +288,8 @@ bool SurfaceMaterialTable::SaveToFile(
     return true;
 }
 
-nlohmann::json SurfaceMaterialTable::Inspect() const {
-    nlohmann::json Out = ToJson();
+core::Json SurfaceMaterialTable::Inspect() const {
+    core::Json Out = ToJson();
     Out["revision"] = Revision;
     return Out;
 }

@@ -42,6 +42,10 @@ public:
     // While Open, thumbnails keep rendering even when the window is a hidden tab.
     void Draw(bool* Open);
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
+    // Brings the window to the front on the next Draw (selects its tab when docked behind another window).
+    void BringToFront() noexcept;
+    // The last Draw showed the window's contents: open, and its tab is the selected one.
+    [[nodiscard]] bool IsShowingContents() const noexcept;
     // Call right after the viewport image: accepts a prefab tile dropped on it. ImageMin/ImageSize are the image's
     // screen rectangle.
     void AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight);
@@ -73,6 +77,8 @@ private:
     std::unique_ptr<platform::ChildProcess> RenderProcess;
     std::string RenderingPrefab;
     bool Listed = false;
+    bool FrontRequested = false;
+    bool ShowingContents = false;
     // Result of the last spawn, shown under the tiles.
     std::string StatusLine;
 };

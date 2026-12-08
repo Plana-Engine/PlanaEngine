@@ -12,6 +12,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -779,7 +780,8 @@ bool Runtime::StepFrame() {
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
     if (UseDeterministicDelta) {
-        FrameDeltaSec = Self->Config.FixedTimestepSec;
+        FrameDeltaSec = Self->Config.DeterministicFrameDeltaSec > 0.0 ? Self->Config.DeterministicFrameDeltaSec
+                                                                      : Self->Config.FixedTimestepSec;
     } else if (UsePacer) {
         // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
         FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
@@ -924,6 +926,8 @@ bool Runtime::StepFrame() {
         RecordTickInput(TickInput, EffectiveSimDeltaSec);
         TickGameTimeSec += EffectiveSimDeltaSec;
 
+        // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
+        RecordTransformInterpolation();
         // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
         // resources (plana/world/Time.h).
         Self->ActiveWorld.ClearMessages();
@@ -988,7 +992,9 @@ bool Runtime::StepFrame() {
     }
 
     // Visual-only motion between ticks (particles) follows the frame time at the play speed; while paused only
-    // single-stepped ticks move it.
+    // single-stepped ticks move it. Transforms and the camera are drawn between the last two ticks (render
+    // interpolation).
+    const f64 InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, UseDeterministicDelta);
     Self->ActiveWorld.SetResource(
         world::FrameTime{
             .Frame = Context.FrameIndex,
@@ -996,12 +1002,13 @@ bool Runtime::StepFrame() {
             .GameDeltaSec = Self->SimulationPaused
                 ? TickGameTimeSec
                 : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetParams().SimulationSpeedScale,
+            .InterpolationAlpha = InterpolationAlpha,
         }
     );
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;
-    Context.InterpolationAlpha = StepResult.Alpha;
+    Context.InterpolationAlpha = InterpolationAlpha;
     StageTimer.Reset();
     {
         PLANA_PROFILE_SCOPE("Stage::RenderSync");
@@ -1047,6 +1054,55 @@ bool Runtime::StepFrame() {
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
     PLANA_PROFILE_FRAME();
     return !Self->PlatformLayer.ShouldQuit();
+}
+
+void Runtime::RecordTransformInterpolation() {
+    world::World& World = Self->ActiveWorld;
+    World.SyncTransforms();
+    std::vector<world::EntityId> Missing;
+    std::as_const(World).Each<world::GlobalTransformComponent>(
+        [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
+            if (!World.Has<world::TransformInterpolationRuntimeComponent>(Entity)) {
+                Missing.push_back(Entity);
+            }
+        }
+    );
+    for (const world::EntityId Entity : Missing) {
+        (void)World.AddOrReplace<world::TransformInterpolationRuntimeComponent>(RuntimeWrite, Entity);
+    }
+    const u64 Tick = Self->Stats.SimTicksExecuted;
+    World.Each<world::TransformInterpolationRuntimeComponent>(
+        RuntimeWrite,
+        [&](world::EntityId Entity, world::TransformInterpolationRuntimeComponent& Previous) {
+            const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
+            if (Current == nullptr) {
+                // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.
+                Previous.Tick = std::numeric_limits<u64>::max();
+                return;
+            }
+            const auto* Camera = std::as_const(World).TryGet<world::CameraComponent>(Entity);
+            Previous = world::TransformInterpolationRuntimeComponent{
+                .Position = Current->Position,
+                .Rotation = Current->Rotation,
+                .Scale = Current->Scale,
+                .TeleportSerial = Current->TeleportSerial,
+                .CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u,
+                .Tick = Tick,
+            };
+        }
+    );
+}
+
+f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
+    // Paused: the latest tick stays on screen (no wobble between two frozen ticks). Deterministic clock with one tick
+    // per frame: each frame shows the tick it ran, as captures and golden images expect.
+    if (Self->SimulationPaused) {
+        return 1.0;
+    }
+    if (DeterministicClock && !(Self->Config.DeterministicFrameDeltaSec > 0.0)) {
+        return 1.0;
+    }
+    return std::clamp(StepperAlpha, 0.0, 1.0);
 }
 
 u64 Runtime::StepFrames(u64 FrameCount) {

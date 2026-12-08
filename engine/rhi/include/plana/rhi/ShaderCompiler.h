@@ -2,10 +2,10 @@
 
 #include <array>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/RhiTypes.h"
 
@@ -58,7 +58,7 @@ struct ShaderReflection {
     std::vector<ReflectedVertexInput> VertexInputs;
     std::array<u32, 3> ThreadGroupSize{1, 1, 1};
 
-    [[nodiscard]] nlohmann::json ToJson() const;
+    [[nodiscard]] core::Json ToJson() const;
 };
 
 struct ShaderCompileRequest {
@@ -94,7 +94,7 @@ public:
 
     [[nodiscard]] CompiledShaderBlob Compile(const ShaderCompileRequest& Request);
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

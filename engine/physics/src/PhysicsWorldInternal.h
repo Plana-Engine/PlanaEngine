@@ -402,10 +402,7 @@ void EmitCharacterDebugDraw(
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
-[[nodiscard]] nlohmann::json InspectCharacters(
-    const JoltSimulationState& Sim,
-    const world::World* OptionalWorld = nullptr
-);
+[[nodiscard]] core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld = nullptr);
 
 void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entity, bool ActiveInWorld);
 void TeleportTrackedCharacter(
@@ -438,9 +435,6 @@ void EmitRagdollDebugDraw(
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
-[[nodiscard]] nlohmann::json InspectRagdolls(
-    const JoltSimulationState& Sim,
-    const world::World* OptionalWorld = nullptr
-);
+[[nodiscard]] core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld = nullptr);
 
 }  // namespace plana::physics

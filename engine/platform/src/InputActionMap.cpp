@@ -4,7 +4,6 @@
 #include <cmath>
 #include <format>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +12,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 
@@ -42,10 +42,10 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
     OutKeys = std::move(Keys);
 }
 
-[[nodiscard]] nlohmann::json SerializeKeyList(const std::vector<KeyCode>& Keys) {
-    nlohmann::json Array = nlohmann::json::array();
+[[nodiscard]] core::Json SerializeKeyList(const std::vector<KeyCode>& Keys) {
+    core::Json Array = core::Json::MakeArray();
     for (const KeyCode Key : Keys) {
-        Array.push_back(core::EnumName(Key));
+        Array.PushBack(core::EnumName(Key));
     }
     return Array;
 }
@@ -62,8 +62,8 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
     });
 }
 
-[[nodiscard]] nlohmann::json SerializeAxisBinding(const InputAxisBinding& Axis) {
-    nlohmann::json Object = nlohmann::json::object();
+[[nodiscard]] core::Json SerializeAxisBinding(const InputAxisBinding& Axis) {
+    core::Json Object = core::Json::MakeObject();
     if (!Axis.PositiveKeys.empty()) {
         Object["positive_keys"] = SerializeKeyList(Axis.PositiveKeys);
     }
@@ -115,8 +115,8 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
     return Axis;
 }
 
-[[nodiscard]] nlohmann::json SerializeMoveBinding(const InputMoveBinding& Move) {
-    return nlohmann::json{
+[[nodiscard]] core::Json SerializeMoveBinding(const InputMoveBinding& Move) {
+    return core::Json{
         {"forward", SerializeKeyList(Move.Forward)},
         {"backward", SerializeKeyList(Move.Backward)},
         {"left", SerializeKeyList(Move.Left)},
@@ -133,16 +133,16 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
     return Move;
 }
 
-[[nodiscard]] nlohmann::json SerializeContextBindings(const InputContextBindings& Bindings) {
-    nlohmann::json ActionsJson = nlohmann::json::object();
+[[nodiscard]] core::Json SerializeContextBindings(const InputContextBindings& Bindings) {
+    core::Json ActionsJson = core::Json::MakeObject();
     for (const auto& [Name, Keys] : Bindings.Actions) {
         ActionsJson[Name] = SerializeKeyList(Keys);
     }
-    nlohmann::json AxesJson = nlohmann::json::object();
+    core::Json AxesJson = core::Json::MakeObject();
     for (const auto& [Name, Axis] : Bindings.Axes) {
         AxesJson[Name] = SerializeAxisBinding(Axis);
     }
-    nlohmann::json Object{
+    core::Json Object{
         {"camera_look", Bindings.CameraLook},
         {"actions", std::move(ActionsJson)},
         {"axes", std::move(AxesJson)},
@@ -579,13 +579,13 @@ std::vector<std::string> InputActionMap::ListContextNames() const {
     return Names;
 }
 
-nlohmann::json InputActionMap::ToJson() const {
-    nlohmann::json ContextsJson = nlohmann::json::object();
+core::Json InputActionMap::ToJson() const {
+    core::Json ContextsJson = core::Json::MakeObject();
     for (const std::string& Name : ListContextNames()) {
         ContextsJson[Name] = SerializeContextBindings(Contexts.at(Name));
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"schema_version", InputBindingsSchemaVersion},
         {"default_context", ActiveContext},
         {"gamepad", GamepadCurveParams::DescribeType().SerializeToJson(&GamepadCurve)},
@@ -593,7 +593,7 @@ nlohmann::json InputActionMap::ToJson() const {
     };
 }
 
-bool InputActionMap::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
+bool InputActionMap::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
     InputActionMap Staged;
     Staged.ActiveContext = ActiveContext;
     Staged.UiOverlayActive = UiOverlayActive;
@@ -608,7 +608,7 @@ bool InputActionMap::LoadFromJson(const nlohmann::json& RootJson, std::string& O
     return true;
 }
 
-bool InputActionMap::PatchFromJson(const nlohmann::json& PatchJson, std::string& OutError) {
+bool InputActionMap::PatchFromJson(const core::Json& PatchJson, std::string& OutError) {
     core::JsonObjectReader Reader(PatchJson, "input bindings");
     std::optional<i32> SchemaVersion;
     Reader.Read("schema_version", SchemaVersion);
@@ -667,12 +667,12 @@ bool InputActionMap::LoadFromFile(
         OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-    if (Parsed.is_discarded()) {
+    const std::optional<core::Json> Parsed = core::Json::Parse(RawText);
+    if (!Parsed.has_value()) {
         OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
         return false;
     }
-    return LoadFromJson(Parsed, OutError);
+    return LoadFromJson(*Parsed, OutError);
 }
 
 bool InputActionMap::SaveToFile(
@@ -826,7 +826,7 @@ bool InputActionMap::ApplyAxisToFrame(
     return false;
 }
 
-nlohmann::json InputActionMap::InspectLastResolved() const {
+core::Json InputActionMap::InspectLastResolved() const {
     std::vector<std::string> Down;
     std::vector<std::string> Pressed;
     for (const auto& [Name, IsDown] : LastResolved.ActionDown) {
@@ -841,11 +841,11 @@ nlohmann::json InputActionMap::InspectLastResolved() const {
     }
     std::ranges::sort(Down);
     std::ranges::sort(Pressed);
-    nlohmann::json AxesJson = nlohmann::json::object();
+    core::Json AxesJson = core::Json::MakeObject();
     for (const auto& [Name, AxisValue] : LastResolved.Axes) {
         AxesJson[Name] = AxisValue;
     }
-    return nlohmann::json{
+    return core::Json{
         {"active_context", LastResolved.ActiveContext},
         {"ui_overlay_active", LastResolved.UiOverlayActive},
         {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
@@ -856,8 +856,8 @@ nlohmann::json InputActionMap::InspectLastResolved() const {
     };
 }
 
-nlohmann::json InputActionMap::Inspect() const {
-    nlohmann::json Json = ToJson();
+core::Json InputActionMap::Inspect() const {
+    core::Json Json = ToJson();
     Json["subsystem"] = "plana::platform::InputActionMap";
     Json["revision"] = Revision;
     Json["active_context"] = ActiveContext;

@@ -35,6 +35,7 @@ enum class LogCategory : u8 {
     Gameplay,
     Runtime,
     Agent,
+    Launch,
     Cli,
     Cooker,
     DevTools,

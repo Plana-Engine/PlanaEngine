@@ -683,6 +683,22 @@ jobs:
             ctest --preset "$PRESET" -I "$TEST_SHARD,,$SHARDS"
           fi
 
+      # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, DevTools, CLI or
+      # tests), so game code that reaches for a development tool fails to link here. The engine objects match the
+      # headless-release build above, so they come from its sccache.
+      - name: Build and run the shipping games
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build'
+        run: |
+          cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          cmake --build --preset headless-shipping
+          for game in plana_first_person_sample plana_third_person_sample; do
+            "build/headless-shipping/bin/$game" --frames 2 --no-hot-reload
+            if "build/headless-shipping/bin/$game" --rpc '{}' 2> /dev/null; then
+              echo "::error::$game (shipping) accepted the development option --rpc"
+              exit 1
+            fi
+          done
+
       - name: Build this shard's objects with clang-tidy
         if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
         env:

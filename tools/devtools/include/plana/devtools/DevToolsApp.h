@@ -113,6 +113,10 @@ public:
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;
     // Content Browser prefab tiles that show their thumbnail picture.
     [[nodiscard]] usize CountShownPrefabThumbnails() const noexcept;
+    // Opens the Content Browser and brings it to the front on the next frame (its tab is docked behind Diagnostics).
+    void BringContentBrowserToFront() noexcept;
+    // The last frame showed the Content Browser's tiles: open, and its tab is the selected one.
+    [[nodiscard]] bool IsContentBrowserShown() const noexcept;
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
     // The AI chat's agent is running and its conversation is open.
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
@@ -121,10 +125,5 @@ private:
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
-
-[[nodiscard]] i32 RunStandaloneDevTools(
-    std::span<const std::string_view> Args,
-    gameplay::IGameModule* GameModule = nullptr
-);
 
 }  // namespace plana::devtools

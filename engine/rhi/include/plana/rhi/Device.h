@@ -2,11 +2,11 @@
 
 #include <functional>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/CommandList.h"
 #include "plana/rhi/RhiTypes.h"
@@ -143,7 +143,7 @@ public:
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept;
     [[nodiscard]] f64 GetLastGpuFrameTimeMs() const noexcept;
     [[nodiscard]] std::span<const GpuPassTiming> GetLastGpuPassTimings() const noexcept;
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     friend class CommandList;

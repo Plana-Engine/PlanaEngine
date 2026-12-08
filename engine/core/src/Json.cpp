@@ -174,7 +174,7 @@ Json Json::MakeObject() {
 
 std::optional<Json> Json::Parse(std::string_view Text, std::string* OutError) {
     JsonBuilder Builder;
-    const bool Parsed = nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, false);
+    const bool Parsed = nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true);
     if (!Parsed) {
         if (OutError != nullptr) {
             *OutError = Builder.GetError().empty() ? std::string("not valid JSON") : Builder.GetError();

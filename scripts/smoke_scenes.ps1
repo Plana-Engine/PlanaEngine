@@ -65,7 +65,7 @@ if ($Scenes.Count -eq 0) {
 
 function Invoke-SceneLoad {
     param([string]$Logical)
-    $ExeArgs = @("--headless", "--content-root", $ContentDir, "--scene", $Logical, "--frames", "$Frames")
+    $ExeArgs = @("--content-root", $ContentDir, "--scene", $Logical, "--frames", "$Frames")
     if ($Render) { $ExeArgs += @("--render", "--width", "320", "--height", "240") }
     $Output = @(& $Exe @ExeArgs 2>&1 | ForEach-Object { "$_" })
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $Output }

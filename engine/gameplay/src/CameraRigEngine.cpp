@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <utility>
 #include <vector>
 
 #include "GameplayWriteKey.h"
+#include "plana/core/Json.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -456,8 +456,8 @@ bool CameraRigEngine::Step(
     return ActiveCount > 0u;
 }
 
-nlohmann::json CameraRigEngine::Inspect() const {
-    return nlohmann::json{
+core::Json CameraRigEngine::Inspect() const {
+    return core::Json{
         {"subsystem", "plana::gameplay::CameraRigEngine"},
         {"active_rigs", LastActiveRigCount},
         {"wants_mouse_lock", WantsMouseLock()},

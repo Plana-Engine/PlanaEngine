@@ -186,7 +186,7 @@ try {
         $MeasuredFrames = if ($Frames -gt 0) { $Frames } else { $Entry.Frames }
         foreach ($ScenePath in (& $Entry.Scenes)) {
             Write-Host "[benchmark] $($Entry.Name): ${Width}x${Height} $($Entry.Title) ($MeasuredFrames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
-            $RawJson = & $PlanaExe --headless --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
+            $RawJson = & $PlanaExe --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
             if ($LASTEXITCODE -ne 0) {
                 throw "plana.exe exited with code $LASTEXITCODE on '$ScenePath'"
             }

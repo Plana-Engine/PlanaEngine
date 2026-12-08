@@ -220,11 +220,20 @@ function(plana_add_game_project)
 
     add_executable(${_executable} "${_main}")
     plana_add_windows_exe_resources(${_executable})
+    # Development builds start the game through plana::cli_lib (agent, DevTools, captures); PLANA_SHIPPING builds
+    # through plana::launch alone.
+    if(PLANA_SHIPPING)
+        set(_entry_library plana::launch)
+        # Only the generated main() reads it, so the engine libraries compile exactly as in other builds.
+        target_compile_definitions(${_executable} PRIVATE PLANA_SHIPPING=1)
+    else()
+        set(_entry_library plana::cli_lib)
+    endif()
     target_link_libraries(${_executable}
         PRIVATE
             plana::compiler_options
             ${_module_target}
-            plana::cli_lib
+            ${_entry_library}
     )
 
     # The project's own content root (game:// at runtime): staged next to the executable like the root content/,

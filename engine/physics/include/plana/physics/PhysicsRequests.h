@@ -62,7 +62,8 @@ struct BodyImpulseRequest {
 };
 
 // Puts Target, an entity physics moves (TransformMovedByPhysics), at Position and Rotation and stops it: a dynamic
-// body's velocity becomes zero, a character's too. Taken by physics.sync_from_world; the last one of a tick wins.
+// body's velocity becomes zero, a character's too. Its Transform is marked teleported, so frames drawn between ticks
+// show the new place without sliding there. Taken by physics.sync_from_world; the last one of a tick wins.
 struct TeleportRequest {
     world::EntityRef Target{};
     core::WorldPosition64 Position{};

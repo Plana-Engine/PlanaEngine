@@ -1,0 +1,692 @@
+#include <array>
+#include <charconv>
+#include <format>
+#include <limits>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
+#include "plana/launch/Launch.h"
+
+namespace plana::launch {
+
+namespace {
+
+// Whole number in decimal or 0x hex.
+template <typename IntType>
+bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
+    i32 Base = 10;
+    if (Text.size() > 2 && Text[0] == '0' && (Text[1] == 'x' || Text[1] == 'X')) {
+        Text.remove_prefix(2);
+        Base = 16;
+    }
+    if (Text.empty()) {
+        return false;
+    }
+    IntType Value = 0;
+    const char* Begin = Text.data();
+    const char* End = Begin + Text.size();
+    const auto [Ptr, ErrorCode] = std::from_chars(Begin, End, Value, Base);
+    if (ErrorCode != std::errc{} || Ptr != End) {
+        return false;
+    }
+    OutValue = Value;
+    return true;
+}
+
+template <typename IntType>
+bool ReadNumber(std::string_view Flag, std::string_view Value, IntType& OutValue, std::string& OutError) {
+    if (!ParseWholeNumber(Value, OutValue)) {
+        OutError = std::format("{} needs a whole number, got '{}'", Flag, Value);
+        return false;
+    }
+    return true;
+}
+
+template <typename IntType>
+bool ReadPositiveNumber(std::string_view Flag, std::string_view Value, IntType& OutValue, std::string& OutError) {
+    if (!ParseWholeNumber(Value, OutValue) || OutValue == 0) {
+        OutError = std::format("{} needs a whole number of at least 1, got '{}'", Flag, Value);
+        return false;
+    }
+    return true;
+}
+
+// "<level>" or "<Category>=<level>" (Category = a LogCategory name such as Physics).
+bool ReadLogLevel(LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+    LogLevelOverride Override;
+    const usize Equals = Value.find('=');
+    const std::string_view LevelName = Equals == std::string_view::npos ? Value : Value.substr(Equals + 1);
+    if (Equals != std::string_view::npos) {
+        const std::string_view CategoryName = Value.substr(0, Equals);
+        Override.Category = core::EnumFromName<core::LogCategory>(CategoryName);
+        if (!Override.Category.has_value()) {
+            std::string Names;
+            for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
+                Names += Names.empty() ? "" : ", ";
+                Names += core::Logger::CategoryToString(Category);
+            }
+            OutError = std::format("Unknown log category '{}' in --log-level ({})", CategoryName, Names);
+            return false;
+        }
+    }
+    if (!core::TryParseLogLevel(LevelName, Override.Level)) {
+        OutError = std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName);
+        return false;
+    }
+    Options.LogLevels.push_back(Override);
+    return true;
+}
+
+bool ReadScene(LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+    if (!Value.ends_with(".json")) {
+        OutError = std::format(
+            "--scene needs a scene file (engine://..., game://... or a path ending in .json), got '{}'",
+            Value
+        );
+        return false;
+    }
+    Options.SceneFilePath = std::string(Value);
+    return true;
+}
+
+using enum LaunchFlagGroup;
+
+// The option table: the one definition of every command-line option, in --help order.
+constexpr std::array<LaunchFlag, 31> LaunchFlagTable = {
+    LaunchFlag{
+        .Name = "--window",
+        .ValueName = "",
+        .Help = "Open a window (default: headless, no window)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.Mode = runtime::RuntimeMode::Window;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--devtools",
+        .ValueName = "",
+        .Help = "Open DevTools (viewport, Hierarchy, Inspector, AI chat) in a window; implies --window",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.LaunchDevTools = true;
+                Options.Mode = runtime::RuntimeMode::Window;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--render",
+        .ValueName = "",
+        .Help = "Render headless frames offscreen (a window always renders)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.Render = true;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--no-validation",
+        .ValueName = "",
+        .Help = "Turn off the Vulkan validation layers",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.EnableValidation = false;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--maximized",
+        .ValueName = "",
+        .Help = "Open the window maximized",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.Maximized = true;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--width",
+        .ValueName = "<PX>",
+        .Help = "Window or offscreen width (default 1280)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadPositiveNumber("--width", Value, Options.Width, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--height",
+        .ValueName = "<PX>",
+        .Help = "Window or offscreen height (default 720)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadPositiveNumber("--height", Value, Options.Height, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--scene",
+        .ValueName = "<SCENE>",
+        .Help = "Scene to open: engine://..., game://... or a .scene.json path\n"
+                "(default: the game's default scene; plana.exe: an empty world)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply = ReadScene,
+    },
+    LaunchFlag{
+        .Name = "--content-root",
+        .ValueName = "<DIR>",
+        .Help = "Folder behind engine:// (default: the content/ found next to the executable)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.ContentRootDirectory = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--game-content-root",
+        .ValueName = "<DIR>",
+        .Help = "Folder behind game:// (default: the game project's content/)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.GameContentRootDirectory = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--capture-dir",
+        .ValueName = "<DIR>",
+        .Help = "Folder behind the writable captures/ mount (default <repo>/scratch/captures)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.CaptureDirectory = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--no-hot-reload",
+        .ValueName = "",
+        .Help = "Do not watch scene, Tuning and shader files (benchmarks)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.EnableHotReload = false;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--frames",
+        .ValueName = "<N>",
+        .Help = "Run N frames and exit; 0 runs until the window closes\n"
+                "(default: 1 headless, 0 in a window or with --mcp, --rpc, --rpc-file)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                u64 Frames = 0;
+                if (!ReadNumber("--frames", Value, Frames, OutError)) {
+                    return false;
+                }
+                Options.Frames = Frames;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--warmup-frames",
+        .ValueName = "<N>",
+        .Help = "Run N more frames first, left out of the timing stats",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadNumber("--warmup-frames", Value, Options.WarmupFrames, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--seed",
+        .ValueName = "<U64>",
+        .Help = "Seed of the deterministic simulation (decimal or 0x hex)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadNumber("--seed", Value, Options.Seed, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--threads",
+        .ValueName = "<N>",
+        .Help = "Job system worker threads (0 = one per core)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadNumber("--threads", Value, Options.WorkerThreads, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--instance",
+        .ValueName = "<NAME>",
+        .Help = "Instance name in logs and Inspect() (default plana-0)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.InstanceName = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--log-level",
+        .ValueName = "<[CATEGORY=]LEVEL>",
+        .Help = "Lowest log level kept: 'debug' for every category or 'Physics=debug'\n"
+                "for one (repeatable; default info)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = false,
+        .Apply = ReadLogLevel,
+    },
+    LaunchFlag{
+        .Name = "--capture",
+        .ValueName = "<PNG>",
+        .Help = "Save the last frame as a PNG with capture metadata (renders)",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.CapturePath = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--golden",
+        .ValueName = "<PNG>",
+        .Help = "Compare the last frame with a golden PNG; exit code 3 when it differs (renders)",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.GoldenPath = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--golden-diff",
+        .ValueName = "<PNG>",
+        .Help = "Save the --golden difference heatmap",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.GoldenDiffPath = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--write-movie",
+        .ValueName = "<DIR>",
+        .Help = "Offline movie on the deterministic clock: <DIR>/frame_NNNNNN.png + audio.wav\n"
+                "+ movie.json, headless (renders; --frames default 900 = 15 s).\n"
+                "MP4: python scripts/encode_movie.py <DIR>",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.MovieDirectory = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--inspect",
+        .ValueName = "",
+        .Help = "Print Runtime::Inspect() JSON to stdout on exit",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.PrintInspectJson = true;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--agent-port",
+        .ValueName = "<PORT>",
+        .Help = "Serve agent JSON-RPC on 127.0.0.1:<PORT> (0 = any free port)",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                u16 Port = 0;
+                if (!ReadNumber("--agent-port", Value, Port, OutError)) {
+                    return false;
+                }
+                Options.AgentPort = Port;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--connect-port",
+        .ValueName = "<PORT>",
+        .Help = "Send --rpc/--rpc-file or bridge --mcp to the running engine on <PORT>\n"
+                "instead of starting one",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadPositiveNumber("--connect-port", Value, Options.ConnectPort, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--agent-token",
+        .ValueName = "<TOKEN>",
+        .Help = "Token for --connect-port (default: PLANA_AGENT_TOKEN or the token file the\n"
+                "engine on that port wrote)",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.AgentToken = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--rpc",
+        .ValueName = "<JSON>",
+        .Help = "Run one JSON-RPC request and print its response (repeatable)",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.InlineRpcCommands.emplace_back(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--rpc-file",
+        .ValueName = "<FILE>",
+        .Help = "Run the JSON-RPC requests of a file, one per line ('#' lines skipped)",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string&) {
+                Options.RpcFilePath = std::string(Value);
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--mcp",
+        .ValueName = "",
+        .Help = "Serve the Model Context Protocol over stdio",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.RunMcpStdio = true;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "--help",
+        .ValueName = "",
+        .Help = "Show this help (also -h)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view, std::string&) {
+                Options.ShowHelp = true;
+                return true;
+            },
+    },
+    LaunchFlag{
+        .Name = "-h",
+        .ValueName = "",
+        .Help = "",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply = [](LaunchOptions& Options, std::string_view, std::string&) {
+            Options.ShowHelp = true;
+            return true;
+        },
+    },
+};
+
+const LaunchFlag* FindFlag(std::string_view Name) {
+    for (const LaunchFlag& Flag : LaunchFlagTable) {
+        if (Flag.Name == Name) {
+            return &Flag;
+        }
+    }
+    return nullptr;
+}
+
+std::string_view GetGroupTitle(LaunchFlagGroup Group) {
+    switch (Group) {
+        case LaunchFlagGroup::WindowAndRendering:
+            return "Window and rendering";
+        case LaunchFlagGroup::SceneAndContent:
+            return "Scene and content";
+        case LaunchFlagGroup::FramesAndDeterminism:
+            return "Frames, determinism and logging";
+        case LaunchFlagGroup::ImageOutput:
+            return "Image, movie and state output (development builds)";
+        case LaunchFlagGroup::Agent:
+            return "Agent control: JSON-RPC and MCP (development builds)";
+    }
+    return "";
+}
+
+// Defaults that depend on other options (see LaunchOptions) and combinations that cannot run.
+bool ResolveOptions(LaunchOptions& Options, std::string& OutError) {
+    const bool WritesImages =
+        !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
+    if (WritesImages) {
+        Options.Render = true;
+    }
+    if (!Options.MovieDirectory.empty()) {
+        if (Options.Mode != runtime::RuntimeMode::Headless || Options.RunMcpStdio) {
+            OutError = "--write-movie runs headless; drop --window, --devtools and --mcp";
+            return false;
+        }
+        if (!Options.Frames.has_value()) {
+            Options.Frames = DefaultMovieFrames;
+        }
+        if (*Options.Frames == 0) {
+            OutError = "--write-movie needs --frames of at least 1";
+            return false;
+        }
+    }
+    if (!Options.Frames.has_value()) {
+        const bool RunsRequests =
+            Options.RunMcpStdio || !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
+        Options.Frames = (Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests) ? 1u : 0u;
+    }
+    if (*Options.Frames > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
+        OutError = "--frames plus --warmup-frames overflows the frame counter";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::span<const LaunchFlag> GetLaunchFlags() {
+    return LaunchFlagTable;
+}
+
+ParseResult ParseArgs(std::span<const std::string_view> Args, LaunchBuild Build) {
+    ParseResult Result{};
+    for (usize Index = 0; Index < Args.size(); ++Index) {
+        const std::string_view Arg = Args[Index];
+        const LaunchFlag* Flag = FindFlag(Arg);
+        if (Flag == nullptr) {
+            Result.Ok = false;
+            Result.ErrorMessage = std::format("Unknown option '{}' (see --help)", Arg);
+            return Result;
+        }
+        if (Flag->DevelopmentOnly && Build == LaunchBuild::Shipping) {
+            Result.Ok = false;
+            Result.ErrorMessage = std::format("{} is a development option; shipping builds do not have it", Arg);
+            return Result;
+        }
+        std::string_view Value;
+        if (!Flag->ValueName.empty()) {
+            if (Index + 1 >= Args.size()) {
+                Result.Ok = false;
+                Result.ErrorMessage = std::format("{} needs a value {}", Arg, Flag->ValueName);
+                return Result;
+            }
+            Value = Args[++Index];
+        }
+        if (!Flag->Apply(Result.Options, Value, Result.ErrorMessage)) {
+            Result.Ok = false;
+            return Result;
+        }
+        if (Result.Options.ShowHelp) {
+            return Result;
+        }
+    }
+    Result.Ok = ResolveOptions(Result.Options, Result.ErrorMessage);
+    return Result;
+}
+
+std::string GetUsageText(LaunchBuild Build) {
+    constexpr usize NameColumn = 30;
+    std::string Text =
+        "Usage: <executable> [options]\n"
+        "\n"
+        "With no options at all (a double-click) the executable opens a maximized window:\n"
+        "a game on its default scene, plana.exe on an empty world.\n";
+    std::optional<LaunchFlagGroup> CurrentGroup;
+    for (const LaunchFlag& Flag : GetLaunchFlags()) {
+        if (Flag.Help.empty() || (Flag.DevelopmentOnly && Build == LaunchBuild::Shipping)) {
+            continue;
+        }
+        if (CurrentGroup != Flag.Group) {
+            CurrentGroup = Flag.Group;
+            Text += std::format("\n{}:\n", GetGroupTitle(Flag.Group));
+        }
+        std::string Head = std::format("  {}", Flag.Name);
+        if (!Flag.ValueName.empty()) {
+            Head += std::format(" {}", Flag.ValueName);
+        }
+        std::string_view Help = Flag.Help;
+        bool FirstLine = true;
+        while (!Help.empty()) {
+            const usize LineEnd = Help.find('\n');
+            const std::string_view Line = Help.substr(0, LineEnd);
+            if (FirstLine && Head.size() + 1 < NameColumn) {
+                Text += std::format("{:<{}}{}\n", Head, NameColumn, Line);
+            } else {
+                if (FirstLine) {
+                    Text += Head + "\n";
+                }
+                Text += std::format("{:<{}}{}\n", "", NameColumn, Line);
+            }
+            FirstLine = false;
+            Help = LineEnd == std::string_view::npos ? std::string_view{} : Help.substr(LineEnd + 1);
+        }
+    }
+    return Text;
+}
+
+std::vector<std::string> ComposeArgs(
+    std::span<const std::string_view> Args,
+    std::string_view DefaultScene,
+    bool BareRunOpensWindow
+) {
+    std::vector<std::string> Out(Args.begin(), Args.end());
+    if (Args.empty() && BareRunOpensWindow) {
+        Out = {"--window", "--maximized"};
+    }
+    bool HasScene = false;
+    bool WantsHelp = false;
+    for (const std::string_view Arg : Args) {
+        HasScene = HasScene || Arg == "--scene";
+        WantsHelp = WantsHelp || Arg == "--help" || Arg == "-h";
+    }
+    if (!HasScene && !WantsHelp && !DefaultScene.empty()) {
+        Out.emplace_back("--scene");
+        Out.emplace_back(DefaultScene);
+    }
+    return Out;
+}
+
+std::vector<std::string> ComposeArgs(i32 Argc, char** Argv, std::string_view DefaultScene, bool BareRunOpensWindow) {
+    std::vector<std::string_view> Args;
+    for (i32 Index = 1; Index < Argc; ++Index) {
+        Args.emplace_back(Argv[Index]);
+    }
+    return ComposeArgs(Args, DefaultScene, BareRunOpensWindow);
+}
+
+void ApplyLogLevels(const LaunchOptions& Options) {
+    for (const LogLevelOverride& Override : Options.LogLevels) {
+        if (Override.Category.has_value()) {
+            core::Logger::SetMinLevel(*Override.Category, Override.Level);
+        } else {
+            core::Logger::SetMinLevel(Override.Level);
+        }
+    }
+}
+
+runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, gameplay::IGameModule* GameModule) {
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = Options.InstanceName;
+    Config.Mode = Options.Mode;
+    Config.Graphics = Options.Render ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Auto;
+    Config.EnableGpuValidation = Options.EnableValidation;
+    Config.ContentRootDirectory = Options.ContentRootDirectory;
+    Config.GameContentRootDirectory = Options.GameContentRootDirectory;
+    Config.InitialScenePath = Options.SceneFilePath;
+    Config.CaptureDirectory = Options.CaptureDirectory;
+    Config.EnableHotReload = Options.EnableHotReload;
+    Config.EnableAgentIpc = Options.AgentPort.has_value();
+    Config.AgentIpcPort = Options.AgentPort.value_or(0);
+    Config.Window.Width = Options.Width;
+    Config.Window.Height = Options.Height;
+    Config.Window.Maximized = Options.Maximized;
+    Config.RandomSeed = Options.Seed;
+    Config.WorkerThreads = Options.WorkerThreads;
+    // --frames counts measured frames; warm-up frames run first. MaxFrames == 0 runs until quit, so warm-up only
+    // extends a bounded run.
+    Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
+    Config.TimingWarmupFrames = Options.WarmupFrames;
+    Config.GameModule = GameModule;
+    Config.EnableFrameReadback = !Options.MovieDirectory.empty();
+    return Config;
+}
+
+bool StartRuntime(runtime::Runtime& EngineRuntime, const LaunchOptions& Options, gameplay::IGameModule* GameModule) {
+    if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule))) {
+        PLANA_LOG_ERROR(Launch, "Failed to initialize the runtime");
+        return false;
+    }
+    if (Options.SceneFilePath.empty()) {
+        EngineRuntime.ClearWorldScene("empty");
+    }
+    return true;
+}
+
+}  // namespace plana::launch

@@ -7,11 +7,11 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <utility>
 
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 namespace plana::rhi {
@@ -181,19 +181,19 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
 
 }  // namespace
 
-nlohmann::json ShaderReflection::ToJson() const {
-    nlohmann::json FieldsJson = nlohmann::json::array();
+core::Json ShaderReflection::ToJson() const {
+    core::Json FieldsJson = core::Json::MakeArray();
     for (const auto& Field : PushConstantFields) {
-        FieldsJson.push_back({
+        FieldsJson.PushBack({
             {"name", Field.Name},
             {"offset_bytes", Field.OffsetBytes},
             {"size_bytes", Field.SizeBytes},
         });
     }
 
-    nlohmann::json BindingsJson = nlohmann::json::array();
+    core::Json BindingsJson = core::Json::MakeArray();
     for (const auto& Binding : Bindings) {
-        BindingsJson.push_back({
+        BindingsJson.PushBack({
             {"name", Binding.Name},
             {"kind", core::EnumName(Binding.Kind)},
             {"set", Binding.Set},
@@ -202,9 +202,9 @@ nlohmann::json ShaderReflection::ToJson() const {
         });
     }
 
-    nlohmann::json InputsJson = nlohmann::json::array();
+    core::Json InputsJson = core::Json::MakeArray();
     for (const auto& Input : VertexInputs) {
-        InputsJson.push_back({
+        InputsJson.PushBack({
             {"name", Input.Name},
             {"semantic", Input.SemanticName},
             {"semantic_index", Input.SemanticIndex},
@@ -213,7 +213,7 @@ nlohmann::json ShaderReflection::ToJson() const {
         });
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"entry_point", EntryPoint},
         {"spirv_entry_point", SpirvEntryPoint},
         {"stage", core::EnumName(Stage)},
@@ -510,8 +510,8 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     return Result;
 }
 
-nlohmann::json ShaderCompiler::Inspect() const {
-    return nlohmann::json{
+core::Json ShaderCompiler::Inspect() const {
+    return core::Json{
         {"subsystem", "plana::rhi::ShaderCompiler"},
         {"initialized", Impl->Initialized},
         {"slang_build_tag", Impl->BuildTag},

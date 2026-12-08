@@ -695,7 +695,7 @@ function Stop-RunningEngine {
     if ($Script:EnginePort -gt 0 -and (Test-Path $Exe)) {
         $ShutdownScript = Join-Path $LogDir "launcher_shutdown.jsonl"
         [System.IO.File]::WriteAllText($ShutdownScript, '{"jsonrpc":"2.0","id":1,"method":"engine_quit","params":{}}' + "`n", (New-Object System.Text.UTF8Encoding($false)))
-        & $Exe --connect-port $Script:EnginePort --script $ShutdownScript >$null 2>&1
+        & $Exe --connect-port $Script:EnginePort --rpc-file $ShutdownScript >$null 2>&1
     }
 
     if (-not $Script:EngineProcess.WaitForExit(2500)) {
@@ -757,7 +757,7 @@ function Ensure-ProjectBuilt {
 
 function Start-EngineWindow {
     param(
-        [string]$SceneArg = "sandbox",
+        [string]$SceneArg = "engine://scenes/default_sandbox.scene.json",
         [switch]$RebuildFirst,
         # Game / sample project (from Get-GameProjects) whose executable hosts the scene; $null = plana.exe.
         $Project = $null

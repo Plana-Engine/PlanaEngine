@@ -1,11 +1,11 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 
@@ -90,7 +90,7 @@ public:
     // exposing <SDL3/SDL.h> in public headers).
     void SetNativeEventCallback(NativeEventCallback Callback, void* UserData) noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

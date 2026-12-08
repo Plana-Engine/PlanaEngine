@@ -5,13 +5,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 #include "DeviceInternal.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
@@ -3228,17 +3228,17 @@ std::span<const GpuPassTiming> Device::GetLastGpuPassTimings() const noexcept {
     return Impl->LastGpuPassTimings;
 }
 
-nlohmann::json Device::Inspect() const {
+core::Json Device::Inspect() const {
     const ValidationStats Value = GetValidationStats();
-    nlohmann::json PassTimingsJson = nlohmann::json::array();
+    core::Json PassTimingsJson = core::Json::MakeArray();
     for (const GpuPassTiming& Timing : Impl->LastGpuPassTimings) {
-        PassTimingsJson.push_back({
+        PassTimingsJson.PushBack({
             {"pass", Timing.Name},
             {"duration_ms", Timing.DurationMs},
         });
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::rhi::Device"},
         {"initialized", Impl->Initialized},
         {"validation_enabled", Impl->ValidationEnabled},

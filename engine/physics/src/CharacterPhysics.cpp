@@ -2,7 +2,6 @@
 #include <cmath>
 #include <format>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <set>
 #include <utility>
@@ -11,6 +10,7 @@
 #include "PhysicsWriteKey.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/GroundMotion.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -902,8 +902,8 @@ void EmitCharacterDebugDraw(
     }
 }
 
-nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
-    nlohmann::json Array = nlohmann::json::array();
+core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
+    core::Json Array = core::Json::MakeArray();
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         const TrackedCharacterRecord& Record = *RecordPtr;
         std::string_view StateString = core::EnumName(Record.CachedState);
@@ -914,7 +914,7 @@ nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::Wo
                 Grounded = CharacterRun->IsGrounded;
             }
         }
-        Array.push_back({
+        Array.PushBack({
             {"entity_index", Record.Entity.Index},
             {"profile", Record.ProfileName},
             {"state", StateString},

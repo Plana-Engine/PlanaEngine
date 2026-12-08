@@ -1,10 +1,10 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/Json.h"
 
 // Per-material look fields shared by the `<model>.cook.json` "materials" rules (tools/cooker) and the live
 // `material_patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
@@ -26,14 +26,14 @@ namespace plana::asset {
 // Returns false with OutError on the first malformed value, leaving Description unchanged. ErrorPath names the rule in
 // OutError ("cook sidecar.materials[2]").
 [[nodiscard]] bool ApplyMaterialRuleFields(
-    const nlohmann::json& Rule,
+    const core::Json& Rule,
     MaterialBinaryDescription& Description,
     std::string& OutError,
     std::string_view ErrorPath = "material rule"
 );
 
 // Description's look fields in the same vocabulary (every key above).
-[[nodiscard]] nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description);
+[[nodiscard]] core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description);
 
 [[nodiscard]] bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept;
 [[nodiscard]] const char* MaterialPartRoleName(MaterialPartRole Role) noexcept;

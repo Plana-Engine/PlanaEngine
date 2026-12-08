@@ -33,7 +33,7 @@ struct GameProjectScene {
 );
 
 // Arguments that reopen DevTools with this runtime's session settings (content root, agent port,
-// instance, window, validation) on ScenePath in a game executable (plana::cli::RunGameCli flags).
+// instance, window, validation) on ScenePath in a game executable (options from plana::launch).
 [[nodiscard]] std::vector<std::string> BuildSceneHandoffArguments(
     const runtime::RuntimeConfig& Config,
     std::string_view ScenePath

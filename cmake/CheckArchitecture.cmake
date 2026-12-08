@@ -218,6 +218,7 @@ set(LOG_CATEGORY_BY_FOLDER
     "engine/gameplay:Gameplay"
     "engine/runtime:Runtime"
     "engine/agent:Agent"
+    "engine/launch:Launch"
     "tools/cli:Cli"
     "tools/cooker:Cooker"
     "tools/devtools:DevTools"
@@ -388,10 +389,9 @@ set(EXCEPTION_TRY_ALLOWLIST
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"
     # Process entry points.
+    "engine/launch/src/Launch.cpp=1"
     "tools/cli/src/CliApp.cpp=1"
-    "tools/cli/src/Main.cpp=1"
     "tools/cooker/src/Main.cpp=1"
-    "tools/devtools/src/Main.cpp=1"
 )
 set(EXCEPTION_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)

@@ -13,8 +13,8 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
-#include "plana/cli/CliApp.h"
 #include "plana/core/Log.h"
+#include "plana/launch/Launch.h"
 #if !defined(PLANA_HEADLESS_ONLY)
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/devtools/SceneHandoff.h"
@@ -113,78 +113,6 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     world::World Rejected;
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(Rejected, Bad, Error));
     CHECK(Error.find("required_game_module") != std::string::npos);
-}
-
-TEST_CASE(
-    "Game executable argument policy: bare launch opens a window and adds the default scene",
-    "[games][cli][game_project]"
-) {
-    using plana::cli::BuildGameCliArgs;
-    constexpr std::string_view DefaultScene = "game://scenes/third_person_sample.scene.json";
-
-    SECTION("bare launch") {
-        const std::vector<std::string> Out = BuildGameCliArgs({}, DefaultScene, true);
-        CHECK(Out == std::vector<std::string>{"--window", "--scene", std::string(DefaultScene)});
-        const std::vector<std::string> HeadlessOnly = BuildGameCliArgs({}, DefaultScene, false);
-        CHECK(HeadlessOnly == std::vector<std::string>{"--scene", std::string(DefaultScene)});
-    }
-    SECTION("explicit mode keeps the caller's flags and still adds the default scene") {
-        const std::vector<std::string_view> Args{"--headless", "--frames", "4"};
-        const std::vector<std::string> Out = BuildGameCliArgs(Args, DefaultScene, true);
-        CHECK(Out == std::vector<std::string>{"--headless", "--frames", "4", "--scene", std::string(DefaultScene)});
-    }
-    SECTION("explicit scene or help is never overridden") {
-        const std::vector<std::string_view> SceneArgs{"--devtools", "--scene", "engine://scenes/other.scene.json"};
-        CHECK(
-            BuildGameCliArgs(SceneArgs, DefaultScene, true) ==
-            std::vector<std::string>{"--devtools", "--scene", "engine://scenes/other.scene.json"}
-        );
-        const std::vector<std::string_view> HelpArgs{"--help"};
-        CHECK(BuildGameCliArgs(HelpArgs, DefaultScene, true) == std::vector<std::string>{"--help"});
-    }
-    SECTION("generated executables parse the composed arguments") {
-        const std::vector<std::string> Out = BuildGameCliArgs({}, DefaultScene, true);
-        const std::vector<std::string_view> Views(Out.begin(), Out.end());
-        const plana::cli::ParseResult Parsed = plana::cli::ParseArgs(Views);
-        REQUIRE(Parsed.Ok);
-        CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Window);
-        CHECK(Parsed.Options.SceneFilePath == DefaultScene);
-    }
-}
-
-TEST_CASE("Engine runner argument policy: bare launch opens an empty scene in a window", "[games][cli]") {
-    using plana::cli::BuildEngineCliArgs;
-
-    SECTION("bare launch opens a maximized window on an empty scene") {
-        const std::vector<std::string> Out = BuildEngineCliArgs({}, true);
-        CHECK(Out == std::vector<std::string>{"--window", "--maximized", "--scene", "empty"});
-        const std::vector<std::string_view> Views(Out.begin(), Out.end());
-        const plana::cli::ParseResult Parsed = plana::cli::ParseArgs(Views);
-        REQUIRE(Parsed.Ok);
-        CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Window);
-        CHECK(Parsed.Options.Maximized);
-        CHECK_FALSE(Parsed.Options.LaunchDevTools);
-        CHECK(Parsed.Options.SceneFilePath.empty());
-        CHECK(Parsed.Options.Frames == 0u);
-    }
-    SECTION("headless-only builds keep the headless default") {
-        CHECK(BuildEngineCliArgs({}, false).empty());
-    }
-    SECTION("explicit arguments pass through unchanged") {
-        const std::vector<std::string_view> Args{"--headless", "--frames", "4"};
-        CHECK(BuildEngineCliArgs(Args, true) == std::vector<std::string>{"--headless", "--frames", "4"});
-    }
-    SECTION("each option has one spelling") {
-        for (const std::vector<std::string_view>& Args : std::vector<std::vector<std::string_view>>{
-                 {"--scene", "cube"},
-                 {"--scene", "triangle"},
-                 {"--json"},
-             }) {
-            CHECK_FALSE(plana::cli::ParseArgs(Args).Ok);
-        }
-        const std::vector<std::string_view> Canonical{"--scene", "empty", "--inspect"};
-        CHECK(plana::cli::ParseArgs(Canonical).Ok);
-    }
 }
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[games][runtime][game_project]") {
@@ -405,7 +333,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         );
         // The successor is a game executable: its argument policy must accept exactly these flags.
         const std::vector<std::string_view> Views(Args.begin(), Args.end());
-        const cli::ParseResult Parsed = cli::ParseArgs(Views);
+        const launch::ParseResult Parsed = launch::ParseArgs(Views);
         REQUIRE(Parsed.Ok);
         CHECK(Parsed.Options.LaunchDevTools);
         CHECK(Parsed.Options.SceneFilePath == "game://scenes/third_person_sample.scene.json");

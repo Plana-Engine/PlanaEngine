@@ -15,6 +15,7 @@ target_link_libraries(plana_cli_lib
         plana::core
         plana::render
         plana::runtime
+        plana::launch
     PRIVATE
         plana::compiler_options
         plana::platform

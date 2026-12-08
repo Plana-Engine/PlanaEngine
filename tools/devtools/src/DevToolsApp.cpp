@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
-#include <charconv>
 #include <cinttypes>
 #include <climits>
 #include <cmath>
@@ -17,7 +16,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -34,7 +32,6 @@
 #include "ImGuiTextureId.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
-#include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -1940,138 +1937,22 @@ usize DevToolsSession::CountShownPrefabThumbnails() const noexcept {
     return (Impl && Impl->ContentBrowser != nullptr) ? Impl->ContentBrowser->CountShownThumbnails() : 0u;
 }
 
+void DevToolsSession::BringContentBrowserToFront() noexcept {
+    if (Impl && Impl->ContentBrowser != nullptr) {
+        Impl->ContentBrowser->BringToFront();
+    }
+}
+
+bool DevToolsSession::IsContentBrowserShown() const noexcept {
+    return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->IsShowingContents();
+}
+
 bool DevToolsSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
 
 u64 DevToolsSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
-}
-
-namespace {
-
-// Whole-string decimal parse; false for empty text, trailing characters or out-of-range values.
-template <typename IntType>
-[[nodiscard]] bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
-    if (Text.empty()) {
-        return false;
-    }
-    IntType Value{};
-    const auto* Begin = Text.data();
-    const auto* End = Text.data() + Text.size();
-    const auto [Ptr, ErrorCode] = std::from_chars(Begin, End, Value);
-    if (ErrorCode != std::errc{} || Ptr != End) {
-        return false;
-    }
-    OutValue = Value;
-    return true;
-}
-
-}  // namespace
-
-i32 RunStandaloneDevTools(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-devtools";
-    Config.Mode = runtime::RuntimeMode::Window;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.Window.Title = "PlanaEngine DevTools";
-    Config.Window.Width = 1600;
-    Config.Window.Height = 900;
-    Config.Window.Maximized = true;
-    // DevTools opens on an empty world; pick a scene from "Scene > Load Scene" or pass --scene.
-    Config.InitialScenePath.clear();
-    Config.GameModule = GameModule;
-
-    for (usize Index = 0; Index < Args.size(); ++Index) {
-        const std::string_view Arg = Args[Index];
-        if ((Arg == "-h" || Arg == "--help")) {
-            std::cout << "Usage: plana_devtools [--scene <PATH>] [--content-root <DIR>] [--frames <N>] "
-                         "[--agent-port <PORT>] [--headless]\n"
-                         "Starts on an empty scene unless --scene is given.\n";
-            return 0;
-        }
-        if (Arg == "--headless") {
-            Config.Mode = runtime::RuntimeMode::Headless;
-        } else if (Arg == "--scene" && Index + 1 < Args.size()) {
-            const std::string_view Value = Args[++Index];
-            if (Value == "sandbox") {
-                Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
-            } else if (Value == "empty") {
-                Config.InitialScenePath.clear();
-            } else {
-                Config.InitialScenePath = std::string(Value);
-            }
-        } else if (Arg == "--content-root" && Index + 1 < Args.size()) {
-            Config.ContentRootDirectory = std::string(Args[++Index]);
-        } else if (Arg == "--frames" && Index + 1 < Args.size()) {
-            const std::string_view Value = Args[++Index];
-            if (!ParseWholeNumber(Value, Config.MaxFrames)) {
-                std::cerr << "plana_devtools: --frames needs a whole number, got '" << Value << "'\n";
-                return 2;
-            }
-        } else if (Arg == "--agent-port" && Index + 1 < Args.size()) {
-            const std::string_view Value = Args[++Index];
-            u16 Port = 0;
-            if (!ParseWholeNumber(Value, Port) || Port == 0) {
-                std::cerr << "plana_devtools: --agent-port needs a port number 1-65535, got '" << Value << "'\n";
-                return 2;
-            }
-            Config.EnableAgentIpc = true;
-            Config.AgentIpcPort = Port;
-        } else {
-            std::cerr << "plana_devtools: unknown argument or missing value: '" << Arg << "' (see --help)\n";
-            return 2;
-        }
-    }
-
-    if (Config.Mode == runtime::RuntimeMode::Headless && Config.MaxFrames == 0) {
-        Config.MaxFrames = 2;
-    }
-
-    runtime::Runtime EngineRuntime;
-    if (!EngineRuntime.Initialize(Config)) {
-        PLANA_LOG_ERROR(DevTools, "Failed to initialize Runtime for plana_devtools");
-        return 1;
-    }
-    if (Config.InitialScenePath.empty()) {
-        EngineRuntime.ClearWorldScene("empty");
-    }
-
-    std::unique_ptr<agent::AgentIpcServer> IpcServer;
-    if (Config.EnableAgentIpc) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
-        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = Config.AgentIpcPort})) {
-            PLANA_LOG_ERROR(DevTools, "Could not start the agent server on port {}", Config.AgentIpcPort);
-            EngineRuntime.Shutdown();
-            return 1;
-        }
-    }
-
-    DevToolsSession Session;
-    if (!Session.Initialize(EngineRuntime)) {
-        if (IpcServer) {
-            IpcServer->Stop();
-        }
-        EngineRuntime.Shutdown();
-        return 1;
-    }
-
-    (void)EngineRuntime.Run();
-
-    const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
-    Session.Shutdown();
-    if (IpcServer) {
-        IpcServer->Stop();
-    }
-    EngineRuntime.Shutdown();
-    if (Handoff.has_value()) {
-        std::string Error;
-        if (!platform::LaunchDetachedProcess(*Handoff, Error)) {
-            PLANA_LOG_ERROR(DevTools, "Scene handoff failed: {}", Error);
-            return 1;
-        }
-    }
-    return 0;
 }
 
 }  // namespace plana::devtools
