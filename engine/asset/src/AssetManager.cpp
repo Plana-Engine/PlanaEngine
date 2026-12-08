@@ -879,7 +879,7 @@ struct AssetManager::ImplState {
     core::JobSystem* Jobs = nullptr;
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingRequests{false};
-    std::shared_ptr<AssetManager*> LeaseToken;
+    std::shared_ptr<AssetManagerToken> LeaseToken;
 
     mutable std::mutex TableMutex;
 
@@ -900,6 +900,22 @@ struct AssetManager::ImplState {
     std::atomic<u32> PendingAsyncLoads{0};
     std::atomic<u64> CompletedAsyncLoads{0};
     std::atomic<u64> FailedLoads{0};
+
+    // Counts one async request as pending before the one AcceptingRequests check, like JobSystem::TryReserveInFlight.
+    // Shutdown clears AcceptingRequests and then waits for PendingAsyncLoads to reach zero, so (both sides
+    // sequentially consistent) either this check sees the shutdown and backs out, or Shutdown waits for the request.
+    [[nodiscard]] bool TryReservePendingLoad() noexcept {
+        PendingAsyncLoads.fetch_add(1, std::memory_order_seq_cst);
+        if (AcceptingRequests.load(std::memory_order_seq_cst)) {
+            return true;
+        }
+        ReleasePendingLoad();
+        return false;
+    }
+
+    void ReleasePendingLoad() noexcept {
+        PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+    }
 
     void TrackJob(core::JobHandle Handle) {
         if (!Handle.IsValid()) {
@@ -941,11 +957,12 @@ struct AssetManager::ImplState {
         const char* KindName,
         ParseFunction Parse
     ) {
-        if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
+        if (!Initialized.load(std::memory_order_acquire) || !TryReservePendingLoad()) {
             return {};
         }
         std::string Key = CheckAssetKey(RawKey);
         if (Key.empty()) {
+            ReleasePendingLoad();
             return {};
         }
 
@@ -954,11 +971,13 @@ struct AssetManager::ImplState {
         {
             std::scoped_lock Lock(TableMutex);
             if (const HandleType Cached = Table.Acquire(Key); Cached.IsValid()) {
+                ReleasePendingLoad();
                 return Cached;
             }
             CookedPath = ResolveCookedUnlocked(Key);
             if (!CookedPath.empty()) {
                 if (const HandleType Cached = Table.Acquire(CookedPath, Key); Cached.IsValid()) {
+                    ReleasePendingLoad();
                     return Cached;
                 }
             }
@@ -976,7 +995,6 @@ struct AssetManager::ImplState {
             .Handle = Handle,
         });
 
-        PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
         platform::VirtualFileSystem* VfsPtr = Vfs;
 
         core::JobHandle Job = Jobs->Dispatch([this, &Table, VfsPtr, JobContext, KindName, Parse]() {
@@ -1001,9 +1019,19 @@ struct AssetManager::ImplState {
                     JobContext->CookedPath
                 );
             }
-            PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+            ReleasePendingLoad();
         });
 
+        if (!Job.IsValid()) {
+            {
+                std::scoped_lock Lock(TableMutex);
+                Table.CompleteLoad(Handle, nullptr, core::Uuid{});
+            }
+            FailedLoads.fetch_add(1, std::memory_order_relaxed);
+            PLANA_LOG_WARN(Asset, "Job system refused the load of {} '{}'", KindName, JobContext->Key);
+            ReleasePendingLoad();
+            return Handle;
+        }
         {
             std::scoped_lock Lock(TableMutex);
             Table.SetLoadJob(Handle, Job);
@@ -1074,7 +1102,7 @@ bool AssetManager::Initialize(
     }
     Impl->Vfs = &InVfs;
     Impl->Jobs = &InJobs;
-    Impl->LeaseToken = std::make_shared<AssetManager*>(this);
+    Impl->LeaseToken = std::make_shared<AssetManagerToken>(this);
     Impl->PendingAsyncLoads.store(0, std::memory_order_relaxed);
     Impl->CompletedAsyncLoads.store(0, std::memory_order_relaxed);
     Impl->FailedLoads.store(0, std::memory_order_relaxed);
@@ -1088,7 +1116,7 @@ bool AssetManager::Initialize(
 }
 
 void AssetManager::Shutdown() {
-    if (!Impl || !Impl->AcceptingRequests.exchange(false, std::memory_order_acq_rel)) {
+    if (!Impl || !Impl->AcceptingRequests.exchange(false, std::memory_order_seq_cst)) {
         return;
     }
 
@@ -1109,7 +1137,7 @@ void AssetManager::Shutdown() {
     }
 
     if (Impl->LeaseToken) {
-        *Impl->LeaseToken = nullptr;
+        Impl->LeaseToken->store(nullptr, std::memory_order_release);
         Impl->LeaseToken.reset();
     }
     Impl->Vfs = nullptr;
@@ -1186,7 +1214,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     usize SizeBytes,
     std::function<void(ChunkReadResult&&)> CompletionCallback
 ) {
-    if (!IsInitialized() || !Impl->AcceptingRequests.load(std::memory_order_acquire)) {
+    if (!IsInitialized() || !Impl->TryReservePendingLoad()) {
         if (CompletionCallback) {
             CompletionCallback(ChunkReadResult{});
         }
@@ -1202,7 +1230,6 @@ core::JobHandle AssetManager::ReadChunkAsync(
         .Callback = std::move(CompletionCallback),
     });
     platform::VirtualFileSystem* VfsPtr = Impl->Vfs;
-    Impl->PendingAsyncLoads.fetch_add(1, std::memory_order_relaxed);
 
     core::JobHandle Handle = Impl->Jobs->Dispatch([this, VfsPtr, JobContext, OffsetBytes, SizeBytes] {
         PLANA_PROFILE_SCOPE("Asset::ReadChunkAsync");
@@ -1219,12 +1246,20 @@ core::JobHandle AssetManager::ReadChunkAsync(
             Result.Success = false;
         }
 
-        Impl->PendingAsyncLoads.fetch_sub(1, std::memory_order_release);
+        Impl->ReleasePendingLoad();
         if (JobContext->Callback) {
             JobContext->Callback(std::move(Result));
         }
     });
 
+    if (!Handle.IsValid()) {
+        PLANA_LOG_WARN(Asset, "Job system refused the chunk read of '{}'", JobContext->PathCopy);
+        Impl->ReleasePendingLoad();
+        if (JobContext->Callback) {
+            JobContext->Callback(ChunkReadResult{.OffsetBytes = OffsetBytes});
+        }
+        return {};
+    }
     Impl->TrackJob(Handle);
     return Handle;
 }
@@ -1631,7 +1666,7 @@ void AssetManager::WaitAllPending() {
     }
 
     // Drain any nested jobs enqueued during callbacks.
-    while (Impl->PendingAsyncLoads.load(std::memory_order_acquire) > 0) {
+    while (Impl->PendingAsyncLoads.load(std::memory_order_seq_cst) > 0) {
         Impl->Jobs->WaitIdle();
     }
 
@@ -1683,8 +1718,9 @@ AssetLease<HandleType>::AssetLease(const AssetLease& Other)
     : ManagerToken(Other.ManagerToken)
     , Handle(Other.Handle) {
     if (Handle.IsValid()) {
-        if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
-            (*Locked)->Retain(Handle);
+        const std::shared_ptr<AssetManagerToken> Locked = ManagerToken.lock();
+        if (AssetManager* Manager = Locked ? Locked->load(std::memory_order_acquire) : nullptr; Manager != nullptr) {
+            Manager->Retain(Handle);
         } else {
             Handle = HandleType{};
         }
@@ -1704,8 +1740,10 @@ template <typename HandleType>
 void AssetLease<HandleType>::Reset() noexcept {
     if (Handle.IsValid()) {
         try {
-            if (const std::shared_ptr<AssetManager*> Locked = ManagerToken.lock(); Locked && *Locked != nullptr) {
-                (*Locked)->Release(Handle);
+            const std::shared_ptr<AssetManagerToken> Locked = ManagerToken.lock();
+            if (AssetManager* Manager = Locked ? Locked->load(std::memory_order_acquire) : nullptr;
+                Manager != nullptr) {
+                Manager->Release(Handle);
             }
         } catch (...) {
             std::fputs("[ERROR][AssetManager] Exception releasing AssetLease\n", stderr);
