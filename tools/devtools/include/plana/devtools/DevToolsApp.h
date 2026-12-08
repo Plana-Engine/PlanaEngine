@@ -84,6 +84,9 @@ public:
     [[nodiscard]] bool IsViewportFocused() const noexcept;
     // Presses Esc for the next frame, as a person would to take the input back from the game.
     void InjectReleaseViewportFocusKey() noexcept;
+    // False while the game holds the mouse locked (Platform::IsMouseLocked): DevTools windows then get no hover or
+    // clicks from the hidden pointer. Read after a frame has run.
+    [[nodiscard]] bool IsUiMouseEnabled() const noexcept;
     // The rows the Shortcuts window shows: DevTools and View keys from the tables that dispatch them, engine window
     // keys, and the runtime's current input bindings.
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;

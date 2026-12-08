@@ -35,6 +35,13 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
 template <typename ComponentType>
 concept OwnedComponent = requires { typename ComponentType::WriteKey; };
 
+// Engine state computed for a game component (AGENTS.md rule `write-owner`): it declares `using RuntimeOf =
+// <Name>Component;` next to its WriteKey, so the pair is checked at compile time wherever the runtime component is
+// matched or looked up.
+template <typename ComponentType>
+concept RuntimeComponent = OwnedComponent<ComponentType> && requires { typename ComponentType::RuntimeOf; } &&
+    ReflectableComponent<typename ComponentType::RuntimeOf>;
+
 // True when a caller holding KeyType may write ComponentType: it is not owned, or KeyType is its owner's key.
 template <typename ComponentType, typename KeyType>
 concept WritableWithKey = !OwnedComponent<ComponentType> || std::same_as<typename ComponentType::WriteKey, KeyType>;

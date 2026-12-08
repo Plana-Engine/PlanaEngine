@@ -1193,3 +1193,47 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
         Error
     ));
 }
+
+TEST_CASE("Required components: edits that leave one missing are refused, listing every missing one", "[world][ecs]") {
+    using namespace plana;
+
+    world::World TestWorld;
+    const nlohmann::json LensOnly = nlohmann::json::parse(R"({"Projection": {}, "Exposure": {}})");
+    const std::string Missing = TestWorld.FindMissingRequiredComponents(world::EntityId{}, LensOnly);
+    CHECK(Missing.find("Projection needs Camera") != std::string::npos);
+    CHECK(Missing.find("Exposure needs Camera") != std::string::npos);
+
+    const nlohmann::json FullCamera =
+        nlohmann::json::parse(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
+    CHECK(TestWorld.FindMissingRequiredComponents(world::EntityId{}, FullCamera).empty());
+
+    // Removing a component another one needs is refused too.
+    const world::EntityId Camera = TestWorld.Spawn("Camera");
+    TestWorld.AddOrReplace<world::TransformComponent>(Camera);
+    TestWorld.AddOrReplace<world::CameraComponent>(Camera);
+    CHECK(TestWorld.FindMissingRequiredComponents(Camera).empty());
+    const std::vector<std::string> RemoveTransform{"Transform"};
+    CHECK(
+        TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveTransform).find("Camera needs Transform") !=
+        std::string::npos
+    );
+    const std::vector<std::string> RemoveBoth{"Transform", "Camera"};
+    CHECK(TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveBoth).empty());
+
+    // C++ code that puts an entity together directly is caught by the per-tick recheck, once per change.
+    CHECK(TestWorld.RecheckRequiredComponents().empty());
+    const world::EntityId Lens = TestWorld.Spawn("Lens");
+    TestWorld.AddOrReplace<world::ProjectionComponent>(Lens);
+    CHECK(TestWorld.RecheckRequiredComponents().find("Projection needs Camera") != std::string::npos);
+    CHECK(TestWorld.RecheckRequiredComponents().empty());
+
+    // A scene with such an entity does not load, and the world keeps what it had.
+    world::World SceneWorld;
+    std::string Error;
+    const nlohmann::json LensScene = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
+        {"uuid": "00000000-0000-4000-8000-00000000c010", "name": "Lens",
+         "components": {"Transform": {}, "Projection": {}}}]})");
+    CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, LensScene, Error));
+    CHECK(Error.find("Projection needs Camera") != std::string::npos);
+    CHECK_FALSE(SceneWorld.FindEntityByName("Lens").IsValid());
+}

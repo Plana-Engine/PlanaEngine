@@ -11,6 +11,7 @@
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/World.h"
 
@@ -34,6 +35,19 @@ struct ComponentWorld {
     }
 };
 
+// A component that links a list of entities (a std::vector<EntityRef> field).
+struct WatchListComponent {
+    std::vector<plana::world::EntityRef> Watched;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<WatchListComponent>("WatchList", "Entities this one keeps an eye on")
+                .Field("Watched", &WatchListComponent::Watched, plana::core::FieldFlags::Default, "Uuids of them")
+                .Build();
+        return Descriptor;
+    }
+};
+
 [[nodiscard]] nlohmann::json MakeEntity(const char* Uuid, const char* Name, const char* ParentUuid = nullptr) {
     nlohmann::json Components = {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}};
     if (ParentUuid != nullptr) {
@@ -45,11 +59,19 @@ struct ComponentWorld {
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] nlohmann::json MakeGunPrefab() {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
+    Sight["components"]["Camera"] = nlohmann::json::object();
     Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
         {"schema_version", 5},
         {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
     };
+}
+
+// The gun with a WatchList on the root naming the barrel and the sight.
+[[nodiscard]] nlohmann::json MakeWatchingGunPrefab() {
+    nlohmann::json Prefab = MakeGunPrefab();
+    Prefab["entities"][2]["components"]["WatchList"] = {{"watched", {BarrelUuid, SightUuid}}};
+    return Prefab;
 }
 
 [[nodiscard]] std::string ReadError(const nlohmann::json& Prefab) {
@@ -316,6 +338,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
         .Name = "Gun7",
     };
     Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
+        .SetRootComponent(plana::world::CameraComponent{})  // Projection needs a camera
         .SetRootComponent(plana::world::KinematicMotionComponent{});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());
@@ -433,4 +456,41 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         CHECK_THAT(Error, ContainsSubstring("RigidBody"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
+}
+
+TEST_CASE("Prefab: each entity in a list of links follows its instance and must be in the prefab", "[world][prefab]") {
+    ComponentWorld Components;
+    Components.World.RegisterComponent<WatchListComponent>();
+    PrefabTemplate Template;
+    std::string Error;
+    REQUIRE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            MakeWatchingGunPrefab(),
+            Template,
+            Error
+        )
+    );
+
+    const plana::core::Uuid InstanceRoot = plana::core::Uuid::FromName("watching instance");
+    const nlohmann::json Instance = plana::world::MakePrefabInstanceEntities(Components.World, Template, InstanceRoot);
+    REQUIRE(Instance.size() == 3u);
+    const nlohmann::json Expected = {Instance[1]["uuid"], Instance[2]["uuid"]};
+    CHECK(Instance[0]["components"]["WatchList"]["watched"] == Expected);
+
+    nlohmann::json Outside = MakeWatchingGunPrefab();
+    Outside["entities"][2]["components"]["WatchList"]["watched"][1] = OutsideUuid;
+    PrefabTemplate Refused;
+    CHECK_FALSE(
+        plana::world::ReadPrefabJson(
+            Components.World,
+            PrefabPath("game://prefabs/gun.prefab.json"),
+            Outside,
+            Refused,
+            Error
+        )
+    );
+    CHECK_THAT(Error, ContainsSubstring("WatchList.watched[1]"));
+    CHECK_THAT(Error, ContainsSubstring("not an entity of this prefab"));
 }
