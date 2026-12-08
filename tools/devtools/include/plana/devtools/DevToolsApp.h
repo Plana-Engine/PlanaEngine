@@ -122,9 +122,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-[[nodiscard]] i32 RunStandaloneDevTools(
-    std::span<const std::string_view> Args,
-    gameplay::IGameModule* GameModule = nullptr
-);
-
 }  // namespace plana::devtools

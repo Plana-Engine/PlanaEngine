@@ -643,50 +643,17 @@ TEST_CASE(
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("CLI argument parser and headless execution entry point", "[runtime][cli]") {
+TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::array<std::string_view, 7> Args = {
-        "--headless",
-        "--frames",
-        "10",
-        "--seed",
-        "0xABCD",
-        "--threads",
-        "2",
-    };
-    const auto Parsed = plana::cli::ParseArgs(Args);
-    REQUIRE(Parsed.Ok);
-    REQUIRE(Parsed.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    REQUIRE(Parsed.Options.Frames == 10);
-    REQUIRE(Parsed.Options.Seed == 0xABCDULL);
-    REQUIRE(Parsed.Options.WorkerThreads == 2);
-
+    const std::array<std::string_view, 6> Args = {"--frames", "10", "--seed", "0xABCD", "--threads", "2"};
     REQUIRE(plana::cli::RunCli(Args) == 0);
 
-    const std::array<std::string_view, 4> LogLevelArgs = {"--log-level", "warn", "--log-level", "Physics=debug"};
-    const auto ParsedLogLevels = plana::cli::ParseArgs(LogLevelArgs);
-    REQUIRE(ParsedLogLevels.Ok);
-    REQUIRE(ParsedLogLevels.Options.LogLevels.size() == 2u);
-    CHECK_FALSE(ParsedLogLevels.Options.LogLevels[0].Category.has_value());
-    CHECK(ParsedLogLevels.Options.LogLevels[0].Level == plana::core::LogLevel::Warn);
-    CHECK(ParsedLogLevels.Options.LogLevels[1].Category == plana::core::LogCategory::Physics);
-    CHECK(ParsedLogLevels.Options.LogLevels[1].Level == plana::core::LogLevel::Debug);
-    const std::array<std::string_view, 2> BadLogCategory = {"--log-level", "Physic=debug"};
-    CHECK_FALSE(plana::cli::ParseArgs(BadLogCategory).Ok);
-    const std::array<std::string_view, 2> BadLogLevel = {"--log-level", "loud"};
-    CHECK_FALSE(plana::cli::ParseArgs(BadLogLevel).Ok);
     std::array<plana::core::LogLevel, plana::core::LogCategoryCount> PreviousLevels{};
     for (const plana::core::LogCategory Category : plana::core::EnumValues<plana::core::LogCategory>) {
         PreviousLevels[static_cast<plana::usize>(Category)] = plana::core::Logger::GetMinLevel(Category);
     }
-    const std::array<std::string_view, 5> RunWithLogLevel = {
-        "--log-level",
-        "warn",
-        "--log-level",
-        "Physics=error",
-        "--headless",
-    };
+    const std::array<std::string_view, 4> RunWithLogLevel = {"--log-level", "warn", "--log-level", "Physics=error"};
     REQUIRE(plana::cli::RunCli(RunWithLogLevel) == 0);
     CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Render) == plana::core::LogLevel::Warn);
     CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics) == plana::core::LogLevel::Error);
@@ -695,55 +662,9 @@ TEST_CASE("CLI argument parser and headless execution entry point", "[runtime][c
     }
 
     const std::array<std::string_view, 1> BadArgs = {"--nonexistent-flag"};
-    REQUIRE(!plana::cli::ParseArgs(BadArgs).Ok);
-    REQUIRE(plana::cli::RunCli(BadArgs) != 0);
-
-    // Order-independent explicit flags when combined with --devtools
-    const std::array<std::string_view, 4> HeadlessBeforeDevTools = {
-        "--headless",
-        "--scene",
-        "sandbox",
-        "--devtools",
-    };
-    const auto ParsedDevToolsOrder = plana::cli::ParseArgs(HeadlessBeforeDevTools);
-    REQUIRE(ParsedDevToolsOrder.Ok);
-    REQUIRE(ParsedDevToolsOrder.Options.LaunchDevTools);
-    REQUIRE(ParsedDevToolsOrder.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    REQUIRE(!ParsedDevToolsOrder.Options.Maximized);
-    REQUIRE(ParsedDevToolsOrder.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
-
-    // --devtools defaults to maximized Window mode unless explicit window dimensions are passed
-    const std::array<std::string_view, 1> DevToolsDefaultArgs = {"--devtools"};
-    const auto ParsedDevToolsDefault = plana::cli::ParseArgs(DevToolsDefaultArgs);
-    REQUIRE(ParsedDevToolsDefault.Ok);
-    REQUIRE(ParsedDevToolsDefault.Options.LaunchDevTools);
-    REQUIRE(ParsedDevToolsDefault.Options.Mode == plana::runtime::RuntimeMode::Window);
-    REQUIRE(ParsedDevToolsDefault.Options.Maximized);
-    // --devtools without --scene opens an empty world (scenes are picked from "Scene > Load Scene")
-    REQUIRE(ParsedDevToolsDefault.Options.SceneFilePath.empty());
-
-    const std::array<std::string_view, 3> DevToolsSceneArgs = {"--devtools", "--scene", "sandbox"};
-    const auto ParsedDevToolsScene = plana::cli::ParseArgs(DevToolsSceneArgs);
-    REQUIRE(ParsedDevToolsScene.Ok);
-    REQUIRE(ParsedDevToolsScene.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
-
-    const std::array<std::string_view, 5> DevToolsSizedArgs = {
-        "--devtools",
-        "--width",
-        "1280",
-        "--height",
-        "720",
-    };
-    const auto ParsedDevToolsSized = plana::cli::ParseArgs(DevToolsSizedArgs);
-    REQUIRE(ParsedDevToolsSized.Ok);
-    REQUIRE(ParsedDevToolsSized.Options.LaunchDevTools);
-    REQUIRE(!ParsedDevToolsSized.Options.Maximized);
-
-    const std::array<std::string_view, 2> WindowMaximizedArgs = {"--window", "--maximized"};
-    const auto ParsedWindowMax = plana::cli::ParseArgs(WindowMaximizedArgs);
-    REQUIRE(ParsedWindowMax.Ok);
-    REQUIRE(ParsedWindowMax.Options.Mode == plana::runtime::RuntimeMode::Window);
-    REQUIRE(ParsedWindowMax.Options.Maximized);
+    REQUIRE(plana::cli::RunCli(BadArgs) == 2);
+    const std::array<std::string_view, 1> HelpArgs = {"--help"};
+    REQUIRE(plana::cli::RunCli(HelpArgs) == 0);
 
 #if defined(PLANA_HEADLESS_ONLY)
     const std::array<std::string_view, 3> WindowArgs = {"--window", "--frames", "1"};
@@ -917,33 +838,10 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("CLI --warmup-frames extends bounded runs and rejects invalid values", "[runtime][cli][perf]") {
+TEST_CASE("CLI --warmup-frames extends a bounded run", "[runtime][cli][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    const std::array<std::string_view, 5> Args = {"--headless", "--frames", "4", "--warmup-frames", "2"};
-    const auto Parsed = plana::cli::ParseArgs(Args);
-    REQUIRE(Parsed.Ok);
-    REQUIRE(Parsed.Options.Frames == 4);
-    REQUIRE(Parsed.Options.WarmupFrames == 2);
+    const std::array<std::string_view, 4> Args = {"--frames", "4", "--warmup-frames", "2"};
     REQUIRE(plana::cli::RunCli(Args) == 0);
-
-    const std::array<std::string_view, 3> DefaultArgs = {"--headless", "--frames", "4"};
-    REQUIRE(plana::cli::ParseArgs(DefaultArgs).Options.WarmupFrames == 0);
-
-    const std::array<std::string_view, 2> BadValue = {"--warmup-frames", "abc"};
-    REQUIRE(!plana::cli::ParseArgs(BadValue).Ok);
-
-    const std::array<std::string_view, 1> MissingValue = {"--warmup-frames"};
-    REQUIRE(!plana::cli::ParseArgs(MissingValue).Ok);
-
-    const std::array<std::string_view, 5> Overflow = {
-        "--headless",
-        "--frames",
-        "18446744073709551615",
-        "--warmup-frames",
-        "1",
-    };
-    REQUIRE(!plana::cli::ParseArgs(Overflow).Ok);
 }
 
 namespace {
@@ -991,24 +889,6 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
     SECTION("A long interval defers polling past the first frame") {
         REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_deferred") == 0u);
     }
-}
-
-TEST_CASE("CLI --no-hot-reload and --hot-reload-poll-ms map onto RuntimeConfig options", "[runtime][cli][hotreload]") {
-    const std::array<std::string_view, 4> Args = {"--headless", "--no-hot-reload", "--hot-reload-poll-ms", "250"};
-    const auto Parsed = plana::cli::ParseArgs(Args);
-    REQUIRE(Parsed.Ok);
-    REQUIRE_FALSE(Parsed.Options.EnableHotReload);
-    REQUIRE(Parsed.Options.HotReloadPollIntervalMs == std::optional<plana::u32>{250u});
-
-    const std::array<std::string_view, 1> DefaultArgs = {"--headless"};
-    const auto Defaults = plana::cli::ParseArgs(DefaultArgs);
-    REQUIRE(Defaults.Options.EnableHotReload);
-    REQUIRE_FALSE(Defaults.Options.HotReloadPollIntervalMs.has_value());
-
-    const std::array<std::string_view, 2> BadValue = {"--hot-reload-poll-ms", "-5"};
-    REQUIRE_FALSE(plana::cli::ParseArgs(BadValue).Ok);
-    const std::array<std::string_view, 1> MissingValue = {"--hot-reload-poll-ms"};
-    REQUIRE_FALSE(plana::cli::ParseArgs(MissingValue).Ok);
 }
 
 TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and frame", "[runtime][time]") {

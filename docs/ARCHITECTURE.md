@@ -141,12 +141,13 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
-| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `agent`, `devtools` (window builds) | `plana` CLI, headless runner, MCP host, offline movie output |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
+| `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `devtools` (window builds) | Development entry point of `plana` and game executables: agent IPC, MCP, `--rpc`, DevTools, captures, offline movie output |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M13–M25 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
@@ -245,6 +246,7 @@ flowchart TD
 - **명령/쿼리 프로토콜** `[완료 M2]`: JSON-RPC 2.0 명령(`world_query`, `subsystem_inspect`, `entity_*`, `prefab_*`, `sim_*`, `scene_*`, `tuning_*`, `material_*`, `render_capture`, `capture_*`, `replay_*`, `timeline_*`, `log_*`, `engine_*`)을 둡니다. 모든 호출은 도구의 `InputSchema`로 먼저 검사하고 트랜잭션으로 실행하며, 도구마다 종류가 있습니다: query(읽기), edit(`entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`·`prefab_create`, 변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음). 요청은 `Runtime` 메인 스레드의 프레임 경계에서 실행합니다. IPC 포트는 `RuntimeConfig`로 주입합니다.
 - **도구 이름**: 도구마다 snake_case 이름 하나만 씁니다(MCP 도구 이름 = JSON-RPC 메서드, `.`은 받지 않음). 살아 있는 상태를 읽는 도구는 `_inspect`(`entity_inspect`, `subsystem_inspect`, `tuning_inspect`, `material_inspect`, `timeline_inspect`, `replay_inspect`, `perf_inspect`), 저장된 기록을 읽는 도구는 `_read`(`log_read`, `capture_read`), 엔티티 목록 검색은 `world_query`입니다. 엔티티 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
 - **AI 직접 플레이 경로** `[완료 M9]`: `sim_step` 한 번이 입력(원시 키 또는 액션·축 이름) → 진행 → 관찰을 닫습니다. 게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
+- **실행 옵션과 진입점 (`plana::launch`)** `[완료 M13]`: 모든 실행 파일(`plana`, 게임)의 명령줄 옵션은 `plana::launch`의 옵션 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다. 개발 빌드는 `plana::cli_lib`로 시작해 에이전트·MCP·DevTools·캡처를 붙이고, `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하며 표에서 개발 전용인 옵션을 거부합니다. `PLANA_SHIPPING` 구성은 `plana::agent`·`plana::devtools`·`plana::cli_lib`를 만들지 않습니다.
 - **MCP 서버 어댑터** `[완료 M2]`: RPC와 1:1로 대응하는 MCP 도구(`world_query`, `entity_spawn` 등)로 엔진을 직접 구동(`plana --mcp --render`)하거나 실행 중인 인스턴스에 원격 브리지(`plana --mcp --connect-port <PORT>`)로 붙습니다.
 - **DevTools AI 채팅 (주 작업 방식)** `[완료: 채팅 창·에이전트 중립 연결(ACP)·MCP 자동 연결·승인 버튼·재빌드 후 재시작 / 멈춘 자리에서 이어 하기는 M13 Fast Restart]`: DevTools 창이 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고, 같은 엔진 인스턴스의 MCP 브리지를 넘깁니다. 엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다. 플레이 중 고치기 도구로 재빌드 후 재시작(`engine_rebuild_restart`), AI 답변 하나 되돌리기, 엔진 로그 읽기(`log_read`), 크래시 기록(`scratch/crashes/`)이 있습니다.
 - **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다. 위협 모델은 웹 페이지와 다른 OS 계정입니다.
@@ -252,7 +254,7 @@ flowchart TD
 - **뷰포트 입력 포커스 (`plana::devtools`)** `[완료]`: 언리얼 Play In Editor·유니티 Game 뷰처럼 사람의 키보드·마우스는 3D Viewport에 포커스가 있을 때만 게임(과 자유 카메라)에 갑니다. 뷰포트를 클릭하면 포커스를 얻고(게임 카메라가 `lock_mouse`면 그 클릭으로 마우스가 잠김), `Esc`(유니티 Game 뷰와 같음; 이 `Esc`는 게임에 가지 않으므로 게임의 `ui_cancel`은 `Backspace`·게임패드로 시험)·다른 DevTools 창 클릭·텍스트 입력·앱 포커스 잃음으로 DevTools에 돌려줍니다. DevTools는 포커스 없이 시작합니다. 에이전트·테스트가 `Platform::InjectInput`으로 넣은 입력(`InputFrame::Injected`)은 포커스와 상관없이 게임에 갑니다.
 - **통일 편집 모델 (Pending Changes)** `[부분: 변경 세트(world::SceneEditSet, 에이전트·Inspector) 완료 / 항목별 폐기·표시 M15 예정]`: 사람과 에이전트의 변경은 실행 중인 월드에 바로 적용되고 같은 변경 세트(`Runtime::GetSceneEdits()`)에 쌓이며, 저장(`scene_save`, DevTools `Ctrl+S`)은 그 필드만 씬 파일에 되씁니다. 시뮬레이션이 움직인 값은 저장하지 않습니다.
 - **오프라인 쿠커 분리 (`tools/cooker`)** `[부분: glTF/VRM 메시·텍스처·스킨·모프·SpringBone 쿠킹 M3~M6 완료 / .paudio·.vmd M8 완료 · 오프라인 .spv M19 · BC 압축 M19 예정]`: 임포터·텍스처 압축·메시 최적화·오디오 인코딩은 `tools/cooker`에 두고 바이너리 형식만 `plana::asset`과 공유합니다. 런타임은 쿠킹된 바이너리만 읽습니다.
-- **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 완료 / PLANA_SHIPPING 구성 M13 · .pak M19 예정]`: 씬·튜닝·에셋은 실행 파일 기준 논리 경로로만 읽고 씁니다. 콘텐츠 경로와 쿠킹된 에셋 키는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이며, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`). 내장 도형도 `engine://primitives/*` 키입니다. 배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
+- **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 · PLANA_SHIPPING 구성 M13 완료 / .pak M19 예정]`: 씬·튜닝·에셋은 실행 파일 기준 논리 경로로만 읽고 씁니다. 콘텐츠 경로와 쿠킹된 에셋 키는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이며, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`). 내장 도형도 `engine://primitives/*` 키입니다. 배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 [tests/scenes/](../tests/scenes)에 두고, `content/scenes/`에는 사람이 열어 보는 씬만 둡니다.
 - **시각 검증 파이프라인** `[완료 M1]`: 테스트 씬을 Headless로 렌더링해 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, 엔진 Tuning)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
@@ -327,13 +329,12 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
-.\build\windows-debug\bin\plana.exe --headless --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --headless --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --diff-out build/diff.png
-.\build\windows-debug\bin\plana.exe --headless --render --scene empty --mcp
-.\build\windows-debug\bin\plana.exe --devtools --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
-.\build\windows-debug\bin\plana_devtools.exe --content-root content --scene engine://scenes/default_sandbox.scene.json
+.\build\windows-debug\bin\plana.exe --frames 10 --inspect
+.\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_full_320x240.png --golden-diff scratch/diff.png
+.\build\windows-debug\bin\plana.exe --render --mcp
+.\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
 ```
-`plana.exe` with no arguments at all (double-click) opens an empty scene in a maximized window (`--window --maximized --scene empty`); with any argument it keeps the headless single-frame default, so scripts must pass their flags explicitly.
+An executable started with no arguments at all (double-click) opens a maximized window (`--window --maximized`): a game on its default scene, `plana.exe` on an empty world. With any argument it runs headless unless `--window` or `--devtools` is given, so scripts pass their flags explicitly. Game executables take the same options; a `PLANA_SHIPPING` build refuses the development ones (`--help` lists what it accepts).
 Regenerate a golden with `--capture tests/golden/<name>.png` (same flags, no `--golden`) only when the visual change is intended, and say why in the commit. Goldens taken inside a test at a timeline time (`TestStageTimeline.cpp`) are saved by the test itself when the PNG is missing and `PLANA_CAPTURE_GOLDENS=1` is set; without it they fail and save the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines, so a golden can also be taken from a Lavapipe run (the sample game goldens, `tests/games/TestSampleGoldens.cpp`). All flags: `plana.exe --help`.
 
 선택 사항: `git config core.hooksPath scripts/githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.

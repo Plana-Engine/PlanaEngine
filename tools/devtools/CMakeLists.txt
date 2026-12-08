@@ -31,19 +31,3 @@ target_link_libraries(plana_devtools_lib
         imgui::imgui
         SDL3::SDL3
 )
-
-add_executable(plana_devtools
-    src/Main.cpp
-)
-
-plana_add_windows_exe_resources(plana_devtools)
-
-set_target_properties(plana_devtools PROPERTIES
-    OUTPUT_NAME "plana_devtools"
-)
-
-target_link_libraries(plana_devtools
-    PRIVATE
-        plana::compiler_options
-        plana::devtools
-)

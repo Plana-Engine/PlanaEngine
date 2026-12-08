@@ -183,8 +183,7 @@ TEST_CASE(
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
-    const std::array<std::string_view, 13> CliArgs = {
-        "--headless",
+    const std::array<std::string_view, 12> CliArgs = {
         "--scene",
         PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
         "--frames",

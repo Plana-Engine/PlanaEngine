@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Types.h"
+#include "plana/launch/Launch.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -21,14 +22,11 @@ namespace plana::cli {
 // Folder contents: frame_000000.png ... (one per written frame, capture metadata in the first), audio.wav (16-bit PCM,
 // engine sample rate and channels, exactly as long as the frames) and movie.json (frame rate, counts, size).
 
-// Frames written when --frames is not given: 15 s at the 60 Hz tick.
-inline constexpr u64 DefaultMovieFrames = 900;
-
 struct MovieWriteOptions {
     // Created when missing; refused when it already holds files, so frames of two runs never mix.
     std::filesystem::path Directory;
     // Frames saved to the folder.
-    u64 Frames = DefaultMovieFrames;
+    u64 Frames = launch::DefaultMovieFrames;
     // Frames simulated and rendered first but not saved (exposure and history settle); their audio is dropped too.
     u64 WarmupFrames = 0;
 };

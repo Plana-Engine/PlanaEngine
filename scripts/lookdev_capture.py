@@ -184,7 +184,6 @@ def main():
     first_scene, _ = scene_file(content_root, args.scene_dir, args.presets[0])
     command = [
         exe,
-        "--headless",
         "--render",
         "--no-hot-reload",
         "--width",
@@ -199,7 +198,7 @@ def main():
         first_scene,
         "--frames",
         "1",
-        "--script",
+        "--rpc-file",
         script_path,
     ]
     started = time.monotonic()
