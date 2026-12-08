@@ -16,8 +16,8 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
@@ -111,10 +111,11 @@ struct DragLimits {
 [[nodiscard]] bool DrawEnumFieldCombo(
     const core::FieldDescriptor& Field,
     void* RawInstance,
-    const nlohmann::json& CurrentValue,
+    const core::Json& CurrentValue,
     std::string& OutWriteError
 ) {
-    const std::string CurrentName = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
+    const std::string* const NamePtr = CurrentValue.AsString();
+    const std::string CurrentName = NamePtr != nullptr ? *NamePtr : "";
     bool Edited = false;
     if (ImGui::BeginCombo(Field.CppName.c_str(), CurrentName.c_str())) {
         for (const core::EnumEntry& Option : Field.EnumOptions) {
@@ -142,12 +143,12 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
         const bool IsEditable = core::HasFieldFlag(Field.Flags, core::FieldFlags::LiveTunable);
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
-        const nlohmann::json CurrentValue = Field.ReadJson(RawInstance);
+        const core::Json CurrentValue = Field.ReadJson(RawInstance);
         std::string WriteError;
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
-                bool Value = CurrentValue.is_boolean() ? CurrentValue.get<bool>() : false;
+                bool Value = CurrentValue.IsBool() ? CurrentValue.AsBool().value_or(false) : false;
                 if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
                     AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
@@ -155,7 +156,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::Int32:
             case core::FieldKind::Int64: {
-                i64 Value = CurrentValue.is_number_integer() ? CurrentValue.get<i64>() : 0;
+                i64 Value = CurrentValue.IsInteger() ? CurrentValue.AsI64().value_or(0) : 0;
                 i32 IntValue = static_cast<i32>(Value);
                 const DragLimits Limits = GetDragLimits(Field, 1.0f);
                 if (ImGui::DragInt(
@@ -171,14 +172,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::UInt32:
             case core::FieldKind::UInt64: {
-                u64 Value = CurrentValue.is_number_unsigned() ? CurrentValue.get<u64>() : 0ULL;
+                u64 Value = CurrentValue.IsInteger() ? CurrentValue.AsU64().value_or(0) : 0ULL;
                 if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
                     AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Float32: {
-                f32 Value = CurrentValue.is_number() ? CurrentValue.get<f32>() : 0.0f;
+                f32 Value = CurrentValue.IsNumber() ? CurrentValue.AsF32().value_or(0.0f) : 0.0f;
                 const DragLimits Limits = GetDragLimits(Field, 0.02f);
                 if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
                     AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
@@ -186,7 +187,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 break;
             }
             case core::FieldKind::Float64: {
-                f64 Value = CurrentValue.is_number() ? CurrentValue.get<f64>() : 0.0;
+                f64 Value = CurrentValue.IsNumber() ? CurrentValue.AsF64().value_or(0.0) : 0.0;
                 if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
                     AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
                 }
@@ -194,7 +195,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::String:
             case core::FieldKind::Uuid: {
-                std::string Text = CurrentValue.is_string() ? CurrentValue.get<std::string>() : "";
+                std::string Text = CurrentValue.IsString() ? *CurrentValue.AsString() : "";
                 std::array<char, 256> Buffer{};
                 const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
                 std::memcpy(Buffer.data(), Text.data(), CopyLength);
@@ -210,22 +211,22 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::Vector2: {
                 std::array<f32, 2> Vector = {0.0f, 0.0f};
-                if (CurrentValue.is_array() && CurrentValue.size() == 2) {
-                    Vector[0] = CurrentValue[0].get<f32>();
-                    Vector[1] = CurrentValue[1].get<f32>();
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 2) {
+                    Vector[0] = CurrentValue[0].AsF32().value_or(0.0f);
+                    Vector[1] = CurrentValue[1].AsF32().value_or(0.0f);
                 }
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
                 if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Vector3: {
                 std::array<f32, 3> Vector = {0.0f, 0.0f, 0.0f};
-                if (CurrentValue.is_array() && CurrentValue.size() == 3) {
-                    Vector[0] = CurrentValue[0].get<f32>();
-                    Vector[1] = CurrentValue[1].get<f32>();
-                    Vector[2] = CurrentValue[2].get<f32>();
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
+                    Vector[0] = CurrentValue[0].AsF32().value_or(0.0f);
+                    Vector[1] = CurrentValue[1].AsF32().value_or(0.0f);
+                    Vector[2] = CurrentValue[2].AsF32().value_or(0.0f);
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
                     Field.CppName.find("Color") != std::string::npos;
@@ -234,16 +235,15 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
-                    AnyEdited |=
-                        Field.WriteJson(RawInstance, nlohmann::json{Vector[0], Vector[1], Vector[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}, WriteError);
                 }
                 break;
             }
             case core::FieldKind::Vector4: {
                 std::array<f32, 4> Vector = {1.0f, 1.0f, 1.0f, 1.0f};
-                if (CurrentValue.is_array() && CurrentValue.size() == 4) {
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 4) {
                     for (usize Index = 0; Index < 4; ++Index) {
-                        Vector[Index] = CurrentValue[Index].get<f32>();
+                        Vector[Index] = CurrentValue[Index].AsF32().value_or(0.0f);
                     }
                 }
                 const bool IsColorField = Field.JsonKey.find("color") != std::string::npos ||
@@ -255,7 +255,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 if (Changed) {
                     AnyEdited |= Field.WriteJson(
                         RawInstance,
-                        nlohmann::json{Vector[0], Vector[1], Vector[2], Vector[3]},
+                        core::Json{Vector[0], Vector[1], Vector[2], Vector[3]},
                         WriteError
                     );
                 }
@@ -263,11 +263,11 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::Quaternion: {
                 core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-                if (CurrentValue.is_array() && CurrentValue.size() == 4) {
-                    Rotation.w = CurrentValue[0].get<f32>();
-                    Rotation.x = CurrentValue[1].get<f32>();
-                    Rotation.y = CurrentValue[2].get<f32>();
-                    Rotation.z = CurrentValue[3].get<f32>();
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 4) {
+                    Rotation.w = CurrentValue[0].AsF32().value_or(0.0f);
+                    Rotation.x = CurrentValue[1].AsF32().value_or(0.0f);
+                    Rotation.y = CurrentValue[2].AsF32().value_or(0.0f);
+                    Rotation.z = CurrentValue[3].AsF32().value_or(0.0f);
                 }
                 core::Vec3 EulerDeg = glm::degrees(glm::eulerAngles(glm::normalize(Rotation)));
                 std::array<f32, 3> RawEuler = {EulerDeg.x, EulerDeg.y, EulerDeg.z};
@@ -277,7 +277,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         glm::quat(glm::radians(core::Vec3{RawEuler[0], RawEuler[1], RawEuler[2]}));
                     AnyEdited |= Field.WriteJson(
                         RawInstance,
-                        nlohmann::json{Updated.w, Updated.x, Updated.y, Updated.z},
+                        core::Json{Updated.w, Updated.x, Updated.y, Updated.z},
                         WriteError
                     );
                 }
@@ -285,10 +285,10 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             }
             case core::FieldKind::WorldPosition64: {
                 std::array<f64, 3> Coords = {0.0, 0.0, 0.0};
-                if (CurrentValue.is_array() && CurrentValue.size() == 3) {
-                    Coords[0] = CurrentValue[0].get<f64>();
-                    Coords[1] = CurrentValue[1].get<f64>();
-                    Coords[2] = CurrentValue[2].get<f64>();
+                if (CurrentValue.IsArray() && CurrentValue.Size() == 3) {
+                    Coords[0] = CurrentValue[0].AsF64().value_or(0.0);
+                    Coords[1] = CurrentValue[1].AsF64().value_or(0.0);
+                    Coords[2] = CurrentValue[2].AsF64().value_or(0.0);
                 }
                 if (ImGui::InputScalarN(
                         Field.CppName.c_str(),
@@ -299,8 +299,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         nullptr,
                         "%.3f"
                     )) {
-                    AnyEdited |=
-                        Field.WriteJson(RawInstance, nlohmann::json{Coords[0], Coords[1], Coords[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}, WriteError);
                 }
                 break;
             }
@@ -437,9 +436,9 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr || !RuntimePtr->GetVfs().ReadText(ScenePath, Text)) {
             return {};
         }
-        const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false, true);
-        if (Root.is_object() && Root.contains("required_game_module") && Root["required_game_module"].is_string()) {
-            return Root["required_game_module"].get<std::string>();
+        const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
+        if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
+            return *Root["required_game_module"].AsString();
         }
         return {};
     }
@@ -453,22 +452,22 @@ struct DevToolsSession::ImplState {
                                      : std::filesystem::path("projects.json");
     }
 
-    // Parsed project registry; a discarded value (with OutError) when it cannot be read.
-    [[nodiscard]] nlohmann::json ReadProjectRegistry(std::string& OutError) const {
+    // Parsed project registry; std::nullopt (with OutError) when it cannot be read or is not JSON.
+    [[nodiscard]] std::optional<core::Json> ReadProjectRegistry(std::string& OutError) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-        std::ifstream Stream(RegistryPath);
+        std::ifstream Stream(RegistryPath, std::ios::binary);
         if (!Stream.is_open()) {
             OutError = std::format("project registry '{}' not found", RegistryPath.string());
-            nlohmann::json Discarded(nlohmann::json::value_t::discarded);
-            return Discarded;
+            return std::nullopt;
         }
-        return nlohmann::json::parse(Stream, nullptr, false, true);
+        const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
+        return core::Json::Parse(Text, &OutError);
     }
 
     // Scenes in other registered game projects' own content roots (this executable's project excluded).
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
         std::string Ignored;
-        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored), GetActiveGameName());
+        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored).value_or(core::Json()), GetActiveGameName());
     }
 
     // Executable path of the registered project providing GameModule; empty (with OutError) when none.
@@ -477,11 +476,11 @@ struct DevToolsSession::ImplState {
         std::string& OutError
     ) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-        const nlohmann::json Registry = ReadProjectRegistry(OutError);
-        if (Registry.is_discarded()) {
+        const std::optional<core::Json> Registry = ReadProjectRegistry(OutError);
+        if (!Registry.has_value()) {
             return {};
         }
-        const std::string Executable = FindProjectExecutable(Registry, GameModule);
+        const std::string Executable = FindProjectExecutable(*Registry, GameModule);
         if (Executable.empty()) {
             OutError = std::format("no registered game project provides game module '{}'", GameModule);
             return {};
@@ -1338,9 +1337,9 @@ struct DevToolsSession::ImplState {
     // Last motion matching search of the selected entity: cost parts of the clip that kept playing and of the best
     // other frame, so the feature that decided a jump (or kept the clip) is visible while tuning weights.
     void DrawMotionMatchingCosts(const world::World& WorldRef) {
-        const nlohmann::json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
-        const nlohmann::json Motion = Inspect.value("motion_matching", nlohmann::json::object());
-        if (!Motion.value("active", false) || !Motion.contains("last_search")) {
+        const core::Json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
+        const core::Json& Motion = Inspect["motion_matching"];
+        if (!Motion["active"].AsBool().value_or(false) || !Motion.Contains("last_search")) {
             return;
         }
         if (!ImGui::CollapsingHeader("Motion matching search", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1348,14 +1347,14 @@ struct DevToolsSession::ImplState {
         }
         ImGui::Text(
             "Jumps %u, database frames %u",
-            Motion.value("jump_count", 0u),
-            Motion.value("database_frames", 0u)
+            Motion["jump_count"].AsU32().value_or(0u),
+            Motion["database_frames"].AsU32().value_or(0u)
         );
-        const nlohmann::json& Search = Motion["last_search"];
+        const core::Json& Search = Motion["last_search"];
         f32 LargestTotal = 1e-6f;
         for (const char* Which : {"current", "best"}) {
-            if (Search.contains(Which) && Search[Which].is_object()) {
-                LargestTotal = std::max(LargestTotal, Search[Which].value("total", 0.0f));
+            if (Search.Contains(Which) && Search[Which].IsObject()) {
+                LargestTotal = std::max(LargestTotal, Search[Which]["total"].AsF32().value_or(0.0f));
             }
         }
         constexpr std::array<std::pair<const char*, const char*>, 8> Parts{{
@@ -1371,15 +1370,15 @@ struct DevToolsSession::ImplState {
         for (const auto& [Which, Label] : std::array<std::pair<const char*, const char*>, 2>{
                  {{"current", "Playing clip"}, {"best", "Best other frame"}}
              }) {
-            if (!Search.contains(Which) || !Search[Which].is_object()) {
+            if (!Search.Contains(Which) || !Search[Which].IsObject()) {
                 ImGui::TextDisabled("%s: none", Label);
                 continue;
             }
-            const nlohmann::json& Costs = Search[Which];
-            ImGui::Text("%s: %.3f", Label, Costs.value("total", 0.0f));
+            const core::Json& Costs = Search[Which];
+            ImGui::Text("%s: %.3f", Label, Costs["total"].AsF32().value_or(0.0f));
             ImGui::PushID(Which);
             for (const auto& [Key, PartLabel] : Parts) {
-                const f32 Value = Costs.value(Key, 0.0f);
+                const f32 Value = Costs[Key].AsF32().value_or(0.0f);
                 const std::string Overlay = std::format("{} {:.3f}", PartLabel, Value);
                 ImGui::ProgressBar(std::clamp(Value / LargestTotal, 0.0f, 1.0f), ImVec2{-1.0f, 0.0f}, Overlay.c_str());
             }

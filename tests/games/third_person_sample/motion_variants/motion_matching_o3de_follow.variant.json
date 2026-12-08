@@ -1,0 +1,6 @@
+{
+  "animation_graph_profile": "motion_matching_o3de",
+  "character_tuning_profile": "motion_matching_o3de_follow",
+  "flat_only": true,
+  "title": "O3DE motion matching, capsule follows the animation's turn"
+}
