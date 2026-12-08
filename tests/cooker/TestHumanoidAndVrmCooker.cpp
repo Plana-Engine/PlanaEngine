@@ -540,7 +540,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const f32 FingerBindDotTPose = std::abs(glm::dot(LeftIndexMap.BindModelRotation, LeftIndexMap.TPoseModelRotation));
     CHECK(FingerBindDotTPose < 0.995f);
 
-    // Verify malformed / null-typed .avatar.json fields never throw nlohmann::json::type_error.
+    // Verify malformed / null-typed .avatar.json fields never throw.
     {
         asset::HumanoidAvatarData MalformedAvatar{};
         const char* NullTypedJson = R"({
