@@ -32,13 +32,16 @@ namespace plana::devtools {
 // prefab changes its hash, so the next Refresh renders it again.
 class ContentBrowserPanel {
 public:
-    ContentBrowserPanel(runtime::Runtime& InRuntime, rhi::SamplerHandle InThumbnailSampler);
+    // RendererPath: the program run headless to render thumbnails (empty = this executable).
+    ContentBrowserPanel(runtime::Runtime& InRuntime, rhi::SamplerHandle InThumbnailSampler, std::string RendererPath);
     ~ContentBrowserPanel();
 
     ContentBrowserPanel(const ContentBrowserPanel&) = delete;
     ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
 
+    // While Open, thumbnails keep rendering even when the window is a hidden tab.
     void Draw(bool* Open);
+    [[nodiscard]] usize CountShownThumbnails() const noexcept;
     // Call right after the viewport image: accepts a prefab tile dropped on it. ImageMin/ImageSize are the image's
     // screen rectangle.
     void AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 ImageWidth, f32 ImageHeight);
@@ -63,6 +66,7 @@ private:
 
     runtime::Runtime* RuntimePtr = nullptr;
     rhi::SamplerHandle ThumbnailSampler{};
+    std::string ThumbnailRendererPath;
     std::unique_ptr<agent::AgentDispatcher> Dispatcher;
     std::vector<world::PrefabPath> Prefabs;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
