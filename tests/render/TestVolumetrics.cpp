@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -243,26 +242,21 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
 }
 
 TEST_CASE("Volumetric beam golden image", "[render][volumetrics][golden]") {
-    const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / "volumetric_beams_320x240.png";
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetric golden");
     }
+    test::TurnOffAntiAliasingForGolden(Engine);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     render::ImageRgba8 Captured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    if (!test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
-        render::ImageRgba8 Expected{};
-        REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-        render::GoldenDiffThresholds Thresholds{};
-        Thresholds.MaxRmse = 0.03;
-        Thresholds.MinSsim = 0.96;
-        const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-        INFO("Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-        CHECK(Diff.Passed);
-    }
+    test::CheckGoldenImage(
+        "volumetric_beams_320x240.png",
+        Captured,
+        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
 
     Engine.Shutdown();
 }

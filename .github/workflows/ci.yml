@@ -730,7 +730,7 @@ jobs:
           retention-days: 7
 
       # A golden test whose PNG is missing saves its frame as missing_golden_<name>.png (tests/support/TestGpu.h
-      # CaptureGoldenIfMissing). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
+      # CheckGoldenImage). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
       # cannot download artifacts can commit the Lavapipe frame as the new golden.
       - name: Print missing goldens
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' }}

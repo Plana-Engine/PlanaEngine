@@ -177,13 +177,17 @@ TEST_CASE(
     REQUIRE(ValidationStats.ErrorCount == 0);
     REQUIRE(ValidationStats.WarningCount == 0);
 
+    const bool SoftwareRasterizer = RhiDevice.GetProperties().IsSoftwareRasterizer;
     OffscreenRenderer.Shutdown();
 
-    // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification
+    // 2. End-to-End CLI Headless Offscreen Render + Golden Image Verification (anti-aliasing off like every golden,
+    // set through the CLI's --rpc batch, which runs before the frames)
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
-    const std::array<std::string_view, 12> CliArgs = {
+    const std::string_view AntiAliasingOff =
+        R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"patch":{"anti_aliasing":"None"}}})";
+    const std::array<std::string_view, 14> CliArgs = {
         "--scene",
         PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
         "--frames",
@@ -196,13 +200,15 @@ TEST_CASE(
         GoldenArg,
         "--capture",
         CaptureArg,
+        "--rpc",
+        AntiAliasingOff,
     };
     const plana::i32 CliResult = plana::cli::RunCli(CliArgs);
     REQUIRE(std::filesystem::exists(CliOutPng));
     plana::render::ImageRgba8 CliImage{};
     REQUIRE(plana::render::LoadPng(CliOutPng, CliImage));
-    // The CLI frame next to its committed golden, for before / after review of rendering changes.
-    (void)plana::test::SaveTestImage("golden_cli_point_shadow_320x240", CliImage);
+    // The CLI's own --golden check uses the default thresholds; the test holds the frame to the golden thresholds.
+    plana::test::CheckGoldenImage("cli_point_shadow_320x240.png", CliImage, SoftwareRasterizer);
     REQUIRE(CliResult == 0);
     std::error_code Ec;
     std::filesystem::remove(CliOutPng, Ec);
