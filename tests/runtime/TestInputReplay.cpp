@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -23,6 +25,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/EngineTuningStore.h"
+#include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -460,12 +463,71 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken["start_scene"] = nlohmann::json{{"entities", "none"}};
     CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
 
-    // An unknown tuning domain or another game module only warns.
+    // An unknown tuning domain, another game module or a prefab that cannot be read only warns.
     nlohmann::json Foreign = Recording;
     Foreign["tuning"]["no_such_domain"] = nlohmann::json::object();
     Foreign["game_module"] = "other_game";
+    Foreign["prefabs"] = {{"game://prefabs/no_such.prefab.json", "0000000000000000"}};
     REQUIRE(Engine.StartReplay(Foreign, 0.0, Result, Error));
     const std::string Warnings = Result["warnings"].dump();
     CHECK(Warnings.find("no_such_domain") != std::string::npos);
     CHECK(Warnings.find("other_game") != std::string::npos);
+    CHECK(Warnings.find("no_such.prefab.json") != std::string::npos);
+}
+
+TEST_CASE("Replay records the prefabs it used and warns when one changed since", "[runtime][replay][prefab]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory GameRoot("plana_replay_prefab");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    const auto WritePrefab = [&](f64 Height) {
+        const nlohmann::json Prefab = {
+            {"schema_version", 4},
+            {"entities",
+             nlohmann::json::array({{
+                 {"uuid", "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},
+                 {"name", "Post"},
+                 {"components", {{"Transform", {{"position", {0.0, Height, 0.0}}}}}},
+             }})},
+        };
+        std::ofstream(GameRoot.Path / "prefabs" / "post.prefab.json") << Prefab.dump(2);
+    };
+    WritePrefab(1.0);
+
+    runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-replay-prefab");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("replay_prefab");
+    world::World& WorldRef = Engine.GetWorld();
+    std::string Error;
+    REQUIRE(
+        world::SpawnPrefabNow(
+            WorldRef,
+            world::PendingPrefabSpawn{
+                .Prefab = world::PrefabPath("game://prefabs/post.prefab.json"),
+                .RootUuid = core::Uuid::NewRandom()
+            },
+            Error
+        )
+    );
+    REQUIRE(Engine.StepFrames(3) == 3);
+
+    nlohmann::json Recording;
+    REQUIRE(Engine.BuildInputRecording(Recording, Error));
+    REQUIRE(Recording["prefabs"].contains("game://prefabs/post.prefab.json"));
+
+    nlohmann::json Result;
+    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
+    CHECK(Result["warnings"].dump().find("post.prefab.json") == std::string::npos);
+    Engine.StopReplay();
+
+    // The file changes (and its cached copy goes, as hot reload would): the replay still plays, with a warning.
+    WritePrefab(2.0);
+    WorldRef.GetPrefabs().Clear();
+    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
+    const std::string Warnings = Result["warnings"].dump();
+    CHECK(Warnings.find("post.prefab.json") != std::string::npos);
+    CHECK(Warnings.find("changed") != std::string::npos);
+    Engine.StopReplay();
+    Engine.Shutdown();
 }

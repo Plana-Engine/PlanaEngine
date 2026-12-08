@@ -21,6 +21,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 
@@ -568,6 +569,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
+    (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
     if (Rollback.AudioUp) {
@@ -617,6 +619,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
+    (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     Self->Animation.ResetState();
     Self->Particles.Clear();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
@@ -839,6 +842,7 @@ bool Runtime::StepFrame() {
         Self->RightMouseLooking = false;
     }
 
+    (void)UpdateActiveCamera();
     if (!UseDeterministicDelta && Self->FreeCameraEnabled && !InputSuppressed) {
         platform::InputFrame CameraInput = Context.Input;
         if (!Self->RightMouseLooking) {
@@ -885,6 +889,7 @@ bool Runtime::StepFrame() {
         }
 
         StageTimer.Reset();
+        (void)UpdateActiveCamera();
         if (UseDeterministicDelta) {
             if (TickOffset == 0 && Self->RightMouseLooking) {
                 Context.Input.LookDelta = Self->AccumulatedLookDelta;

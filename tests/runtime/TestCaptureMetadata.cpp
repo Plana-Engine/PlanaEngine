@@ -64,7 +64,8 @@ struct CaptureSceneFixture {
                   {"tag", ""},
                   {"components",
                    {{"Transform", {{"position", {0.0, 1.5, -4.0}}}},
-                    {"Camera", {{"primary", true}, {"fov_y_degrees", 40.0}}}}}},
+                    {"Camera", {{"is_active", true}}},
+                    {"Projection", {{"fov_y_deg", 40.0}}}}}},
              }},
         };
         std::ofstream Out(TemporaryRoot / "content" / "scenes" / "capture.scene.json");
@@ -184,7 +185,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
         CHECK(Metadata["camera"]["name"] == "ShotCamera");
         CHECK(Metadata["camera"]["components"]["Transform"]["position"] == nlohmann::json{3.0, 2.0, 1.0});
-        CHECK(Metadata["camera"]["components"]["Camera"]["fov_y_degrees"] == 40.0);
+        CHECK(Metadata["camera"]["components"]["Projection"]["fov_y_deg"] == 40.0);
         CHECK(Metadata["tuning"]["engine"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["engine"]["visualization_mode"] == "WorldNormal");
 

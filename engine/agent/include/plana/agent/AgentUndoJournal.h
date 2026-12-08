@@ -24,11 +24,14 @@ struct AgentUndoTurnSummary {
     u32 EntityCount = 0;
     u32 TuningDomainCount = 0;
     bool ChangedMaterials = false;
+    // Prefab files the turn wrote (prefab_create).
+    u32 PrefabFileCount = 0;
     // A scene was loaded, reloaded or cleared during the turn: its entity changes cannot be undone.
     bool SceneReplaced = false;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
-        return EntityCount == 0u && TuningDomainCount == 0u && !ChangedMaterials && !SceneReplaced;
+        return EntityCount == 0u && TuningDomainCount == 0u && !ChangedMaterials && PrefabFileCount == 0u &&
+            !SceneReplaced;
     }
 };
 
@@ -40,14 +43,16 @@ struct AgentUndoResult {
     u32 EntitiesRemoved = 0;
     std::vector<std::string> TuningDomainsRestored;
     bool MaterialsRestored = false;
+    // Prefab files put back as they were (or deleted when the turn created them).
+    u32 PrefabFilesRestored = 0;
     // Changes that could not be undone, one sentence each.
     std::vector<std::string> Problems;
 };
 
 // Records the world changes agent commands make, grouped into turns, so the DevTools AI chat can undo one AI reply
 // (AgentDispatcher::SetUndoJournal). Only changes the person would call edits are recorded: entity spawn / patch /
-// destroy (the fields the command named), live tuning patches and material overrides. Simulation progress
-// (sim_step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
+// destroy (the fields the command named), live tuning patches, material overrides and prefab files written. Simulation
+// progress (sim_step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
 // unsaved scene change set (Runtime::GetSceneEdits) as it was when the turn began. Owner-thread only.
 class AgentUndoJournal {
 public:
@@ -80,6 +85,8 @@ public:
     void AfterEntitySpawned(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeTuningPatch(const runtime::Runtime& SourceRuntime, std::string_view Domain);
     void BeforeMaterialChange(const runtime::Runtime& SourceRuntime);
+    // Before a prefab file is written: keeps its content (or that it did not exist) so undo can put it back.
+    void BeforePrefabFileWrite(const std::string& PhysicalPath);
     // scene_load / scene_reload / scene_clear: the entities recorded so far are gone.
     void NoteSceneReplaced();
 

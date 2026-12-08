@@ -45,14 +45,22 @@ public:
         : Session(Sample) {
         world::World& WorldRef = Session.Engine.GetWorld();
         const world::EntityId GameCamera = WorldRef.FindEntityByName("PlayerCamera");
-        auto* GameCameraComponent = WorldRef.TryGet<world::CameraComponent>(GameCamera);
+        const auto* GameCameraComponent = WorldRef.TryGet<world::CameraComponent>(GameCamera);
         REQUIRE(GameCameraComponent != nullptr);
+        // A higher Order makes this the active camera while the game camera keeps running.
         world::CameraComponent Copy = *GameCameraComponent;
-        GameCameraComponent->Primary = false;
-        Copy.Primary = true;
+        Copy.Order = GameCameraComponent->Order + 1;
         Camera = WorldRef.Spawn("MotionReviewCamera");
         WorldRef.AddOrReplace<world::TransformComponent>(Camera);
         WorldRef.AddOrReplace<world::CameraComponent>(Camera, Copy);
+        if (const auto* Projection = WorldRef.TryGet<world::ProjectionComponent>(GameCamera); Projection != nullptr) {
+            const world::ProjectionComponent ProjectionCopy = *Projection;
+            WorldRef.AddOrReplace<world::ProjectionComponent>(Camera, ProjectionCopy);
+        }
+        if (const auto* Exposure = WorldRef.TryGet<world::ExposureComponent>(GameCamera); Exposure != nullptr) {
+            const world::ExposureComponent ExposureCopy = *Exposure;
+            WorldRef.AddOrReplace<world::ExposureComponent>(Camera, ExposureCopy);
+        }
     }
 
     // Moves toward the player; Snap jumps there and tells the renderer the view was cut.
@@ -209,6 +217,17 @@ TEST_CASE(
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
     RecordProfile(MovieRoot / "motion", "motion_matching");
+}
+
+TEST_CASE(
+    "Third Person Sample: motion review movie, hybrid",
+    "[game_project][third_person_sample][anim][review_movie]"
+) {
+    const std::filesystem::path MovieRoot = ReviewMovieRoot();
+    if (MovieRoot.empty()) {
+        SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
+    }
+    RecordProfile(MovieRoot / "motion", "hybrid_o3de");
 }
 
 #endif

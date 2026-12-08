@@ -38,6 +38,11 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<ProjectionComponent>();
+    RegisterComponent<ExposureComponent>();
+    RegisterComponent<DepthOfFieldComponent>();
+    RegisterComponent<DepthOfFieldRuntimeComponent>();
+    RegisterComponent<FreeFlyCameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
     RegisterComponent<KinematicMotionComponent>();
     RegisterComponent<PointLightComponent>();

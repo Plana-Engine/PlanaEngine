@@ -85,25 +85,29 @@
       "uuid": "05188581-2d6b-521a-b232-5b984a1b528e",
       "components": {
         "Camera": {
-          "exposure_ev100": 14.5,
-          "far_plane": 600.0,
-          "fov_y_degrees": 75.0,
-          "near_plane": 0.05,
-          "primary": true
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
         },
         "FirstPersonCamera": {
           "enabled": true,
           "eye_offset_m": [0.0, 1.6, 0.0],
           "lock_mouse": true,
-          "pitch_deg": 0.0,
+          "start_pitch_deg": 0.0,
+          "start_yaw_deg": 0.0,
           "target": "31966b58-4f13-5f32-8e94-0ea73260940f",
-          "tuning_profile": "first_person",
-          "yaw_deg": 0.0
+          "tuning_profile": "first_person"
         },
         "ProjectileLauncher": {
           "enabled": true,
           "impact_effect_path": "game://particles/impact_debris.particle.json",
           "muzzle_flash": "4988f3d2-33ab-5093-a8af-239bcd73a8f3"
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 75.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "position": [0.0, 1.6, 0.0],

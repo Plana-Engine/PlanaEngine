@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
-backup, current scenes stay untouched, asset keys gain their content root (scenes and scene generators), and parented
-transforms become relative to the parent (schema_version 4)."""
+backup, current scenes stay untouched, asset keys gain their content root (scenes and scene generators), parented
+transforms become relative to the parent (schema_version 4), and the camera lens moves to its own components."""
 
 import json
 import os
@@ -59,6 +59,46 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(scene["required_game_module"], "third_person_sample")
         migrate_scenes.game_name_in_header(scene)
         self.assertEqual(scene["required_game_module"], "third_person_sample")
+
+    def test_splits_the_camera_lens_like_bevy(self):
+        camera = {
+            "exposure_ev100": 5.0,
+            "fov_y_degrees": 40.0,
+            "free_fly": True,
+            "near_plane": 0.05,
+            "primary": False,
+            "focus_mode": "TrackTarget",
+            "focus_smoothing_speed": 4.0,
+            "current_focus_distance_m": 1.5,
+        }
+        scene = {"entities": [{"components": {"Camera": camera}}, {"components": {"Camera": {}}}]}
+        migrate_scenes.split_camera_lens(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {
+                "Camera": {"is_active": False},
+                "Projection": {"fov_y_deg": 40.0, "near_plane_m": 0.05},
+                "Exposure": {"ev100": 5.0},
+                "DepthOfField": {"focus_mode": "TrackTarget", "focus_smoothing_per_sec": 4.0},
+                "FreeFlyCamera": {"enabled": True},
+            },
+        )
+        self.assertEqual(scene["entities"][1]["components"], {"Camera": {}, "Projection": {}})
+        before = json.dumps(scene, sort_keys=True)
+        migrate_scenes.split_camera_lens(scene)
+        self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
+    def test_camera_rigs_keep_only_their_start_look(self):
+        scene = {
+            "entities": [
+                {"components": {"ThirdPersonCamera": {"orbit_yaw_deg": 30.0, "orbit_pitch_deg": 10.0}}},
+                {"components": {"FirstPersonCamera": {"yaw_deg": -5.0, "pitch_deg": 2.0}}},
+            ]
+        }
+        migrate_scenes.camera_rig_start_look(scene)
+        third, first = (entity["components"] for entity in scene["entities"])
+        self.assertEqual(third["ThirdPersonCamera"], {"start_yaw_deg": 30.0, "start_pitch_deg": 10.0})
+        self.assertEqual(first["FirstPersonCamera"], {"start_yaw_deg": -5.0, "start_pitch_deg": 2.0})
 
     def test_drops_the_removed_vehicle_components(self):
         car = {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <map>
@@ -22,71 +23,23 @@
 
 // AGENTS.md rule `write-owner`: what an engine system computes lives in a <Name>RuntimeComponent that only its module
 // can write. This test plays scenes with every engine system watched and fails when one changes a reflected field of
-// any other component, unless the field is listed in AllowedEngineWrites with the reason the engine writes it.
-// Transform is the one component many modules write, each for its own entities: watching every system (game ones too),
-// it fails when anything but physics writes the Transform of an entity physics moves
-// (physics::TransformMovedByPhysics), when physics writes any other, or when two modules write the Transform of the
-// same entity.
+// any other component. Transform, Projection and Camera are owned per entity (PerEntityOwned): watching every system
+// (game ones too), it fails when anything but physics writes the Transform of an entity physics moves
+// (physics::TransformMovedByPhysics), when physics writes any other, or when two modules write one of them on the same
+// entity.
 
 namespace {
 
 using namespace plana;
 
-struct AllowedEngineWrite {
-    // "<Component>.<Field>" (C++ field names), or "<Component>.*" for every field.
-    std::string_view Field;
-    std::string_view Reason;
-};
-
-constexpr std::array AllowedEngineWrites{
-    AllowedEngineWrite{
-        .Field = "CharacterController.ReferenceYawRad",
-        .Reason = "The camera rig turns the player's move input to where the camera looks"
-    },
-    AllowedEngineWrite{
-        .Field = "ThirdPersonCamera.OrbitYawDeg",
-        .Reason = "Look direction: the rig turns it with the mouse and auto-align, a game may aim or reset it"
-    },
-    AllowedEngineWrite{
-        .Field = "ThirdPersonCamera.OrbitPitchDeg",
-        .Reason = "Look direction, as ThirdPersonCamera.OrbitYawDeg"
-    },
-    AllowedEngineWrite{
-        .Field = "FirstPersonCamera.YawDeg",
-        .Reason = "Look direction, as ThirdPersonCamera.OrbitYawDeg"
-    },
-    AllowedEngineWrite{
-        .Field = "FirstPersonCamera.PitchDeg",
-        .Reason = "Look direction, as ThirdPersonCamera.OrbitYawDeg"
-    },
-    AllowedEngineWrite{
-        .Field = "Camera.FovYDegrees",
-        .Reason = "The view of whoever drives the camera (rig speed zoom, timeline camera clip, game)"
-    },
-    AllowedEngineWrite{
-        .Field = "Camera.CutSerial",
-        .Reason = "A cut counter every camera driver bumps (timeline seek, rig snap, game)"
-    },
-    AllowedEngineWrite{
-        .Field = "Camera.CurrentFocusDistanceM",
-        .Reason = "One smoothed value of runtime.camera_focus (small exception)"
-    },
-};
-
 constexpr std::string_view TransformName = "Transform";
 
-[[nodiscard]] bool IsAllowed(std::string_view Field) {
-    const std::string_view Component = Field.substr(0, Field.find('.'));
-    if (Component == TransformName) {
-        return true;  // Checked per entity (RequireOneTransformOwnerPerEntity).
-    }
-    for (const AllowedEngineWrite& Allowed : AllowedEngineWrites) {
-        if (Allowed.Field == Field ||
-            (Allowed.Field.ends_with(".*") && Allowed.Field.substr(0, Allowed.Field.size() - 2) == Component)) {
-            return true;
-        }
-    }
-    return false;
+// Components whose owner is chosen per entity: whoever drives that entity (physics for the Transform of what it moves;
+// for a camera its rig, the timeline or the game). Every other component without a write key is the game's alone.
+constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Projection", "Camera"};
+
+[[nodiscard]] bool IsPerEntityOwned(std::string_view Component) {
+    return std::ranges::find(PerEntityOwned, Component) != PerEntityOwned.end();
 }
 
 // Engine systems are named "<module>.<system>"; a game module's systems start with the game's name.
@@ -157,8 +110,9 @@ public:
 
     // "<Component>.<Field>" -> the engine systems that changed it.
     std::map<std::string, std::set<std::string>> Written;
-    // Entity -> the modules that wrote its Transform while physics did not move it.
-    std::map<u64, std::set<std::string>> TransformWriters;
+    // (component, entity) -> the modules that wrote a per-entity owned component (a Transform only while physics did
+    // not move the entity).
+    std::map<std::pair<std::string, u64>, std::set<std::string>> EntityWriters;
     // Transform writes that broke the physics part of the rule.
     std::set<std::string> PhysicsOwnerProblems;
 
@@ -191,8 +145,10 @@ private:
                     Key.second,
                     MovedBefore.contains(Key.second) || MovedAfter.contains(Key.second)
                 );
+            } else if (IsPerEntityOwned(Key.first)) {
+                EntityWriters[Key].insert(ModuleOf(System.Name));
             }
-            if (!EngineSystem) {
+            if (!EngineSystem || IsPerEntityOwned(Key.first)) {
                 continue;
             }
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(Key.first);
@@ -217,7 +173,7 @@ private:
                 SystemName + " wrote the Transform of " + DescribeEntity(Entity) + ", which physics does not move"
             );
         } else if (!MovedByPhysics) {
-            TransformWriters[Entity].insert(Module);
+            EntityWriters[{std::string(TransformName), Entity}].insert(Module);
         }
     }
 
@@ -226,12 +182,9 @@ private:
     std::set<u64> MovedBefore;
 };
 
-void RequireOnlyAllowedEngineWrites(const EngineWriteRecorder& Recorder) {
+void RequireNoEngineWritesToGameComponents(const EngineWriteRecorder& Recorder) {
     std::ostringstream Unlisted;
     for (const auto& [Field, Systems] : Recorder.Written) {
-        if (IsAllowed(Field)) {
-            continue;
-        }
         Unlisted << Field << " (written by";
         for (const std::string& System : Systems) {
             Unlisted << ' ' << System;
@@ -240,31 +193,31 @@ void RequireOnlyAllowedEngineWrites(const EngineWriteRecorder& Recorder) {
     }
     INFO(
         "Engine systems wrote these fields of components no module owns. Move them into the module's "
-        "<Name>RuntimeComponent (AGENTS.md rule `write-owner`), or list a field in AllowedEngineWrites with the "
-        "reason:\n"
+        "<Name>RuntimeComponent (AGENTS.md rule `write-owner`) and let others send it a request:\n"
         << Unlisted.str()
     );
     CHECK(Unlisted.str().empty());
 }
 
-void RequireOneTransformOwnerPerEntity(const EngineWriteRecorder& Recorder) {
+void RequireOneOwnerPerEntity(const EngineWriteRecorder& Recorder) {
     std::ostringstream Problems;
     for (const std::string& Problem : Recorder.PhysicsOwnerProblems) {
         Problems << Problem << '\n';
     }
-    for (const auto& [Entity, Modules] : Recorder.TransformWriters) {
+    for (const auto& [Key, Modules] : Recorder.EntityWriters) {
         if (Modules.size() < 2u) {
             continue;
         }
-        Problems << "Transform of " << Recorder.DescribeEntity(Entity) << " written by modules";
+        Problems << Key.first << " of " << Recorder.DescribeEntity(Key.second) << " written by modules";
         for (const std::string& Module : Modules) {
             Problems << ' ' << Module;
         }
         Problems << '\n';
     }
     INFO(
-        "Every entity's Transform has one owner (AGENTS.md rule `write-owner`): physics for what it moves, otherwise "
-        "the one module that moves it; others send that owner a request:\n"
+        "Every entity's Transform, Projection and Camera have one owner (AGENTS.md rule `write-owner`): physics for "
+        "the Transform of what it moves, otherwise the one module that drives the entity; others send that owner a "
+        "request:\n"
         << Problems.str()
     );
     CHECK(Problems.str().empty());
@@ -287,8 +240,8 @@ TEST_CASE("Engine systems write only their own runtime components (third-person 
         Session.Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Session.Engine.StepFrame());
     }
-    RequireOnlyAllowedEngineWrites(Recorder);
-    RequireOneTransformOwnerPerEntity(Recorder);
+    RequireNoEngineWritesToGameComponents(Recorder);
+    RequireOneOwnerPerEntity(Recorder);
 }
 
 TEST_CASE("Engine systems write only their own runtime components (showcase)", "[runtime][write-owner]") {
@@ -318,7 +271,7 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());
     }
-    RequireOnlyAllowedEngineWrites(Recorder);
-    RequireOneTransformOwnerPerEntity(Recorder);
+    RequireNoEngineWritesToGameComponents(Recorder);
+    RequireOneOwnerPerEntity(Recorder);
     Engine.Shutdown();
 }

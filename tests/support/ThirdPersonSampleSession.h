@@ -10,6 +10,7 @@
 #include <optional>
 #include <utility>
 
+#include "GameplayWriteKey.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystem.h"
@@ -82,10 +83,17 @@ public:
     // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).
     void SetCamera(f32 YawDeg, f32 PitchDeg) {
         const world::EntityId Camera = Engine.GetWorld().FindEntityByName("PlayerCamera");
+        // The start look covers a rig that has not run yet; a running rig's own look is set directly (tests hold
+        // every module's write key) so it holds from the next tick's input.
         auto* Rig = Engine.GetWorld().TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
         REQUIRE(Rig != nullptr);
-        Rig->OrbitYawDeg = core::Degrees{YawDeg};
-        Rig->OrbitPitchDeg = core::Degrees{PitchDeg};
+        Rig->StartYawDeg = core::Degrees{YawDeg};
+        Rig->StartPitchDeg = core::Degrees{PitchDeg};
+        if (auto* Look = Engine.GetWorld()
+                             .TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(gameplay::GameplayWrite, Camera)) {
+            Look->OrbitYawDeg = core::Degrees{YawDeg};
+            Look->OrbitPitchDeg = core::Degrees{PitchDeg};
+        }
     }
 
     // Steps Frames ticks; with Forward set, holds the move stick forward on each of them.

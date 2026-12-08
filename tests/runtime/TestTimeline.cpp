@@ -105,6 +105,7 @@ struct Stage {
     Out.Camera = World.Spawn("TimelineCamera");
     World.AddOrReplace<world::TransformComponent>(Out.Camera);
     World.AddOrReplace<world::CameraComponent>(Out.Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Out.Camera);
     Out.Sun = World.Spawn("TimelineSun");
     World.AddOrReplace<world::DirectionalLightComponent>(Out.Sun);
     Out.Timeline = World.Spawn("Timeline");
@@ -197,15 +198,15 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     const core::Vec3 ToTarget = glm::normalize(core::Vec3{0.0f, 1.0f, 0.0f} - Actual);
     CHECK(glm::dot(Transform->GetForward(), ToTarget) == Catch::Approx(1.0f).margin(1e-5f));
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
-    const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera);
-    CHECK(Camera->FovYDegrees.Value == Catch::Approx(35.0f));
+    const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(S.Camera);
+    CHECK(Projection->FovYDeg.Value == Catch::Approx(35.0f));
     // The sun's color keys are the timeline's output; the DirectionalLight itself keeps its authored values.
     CHECK(GetTimelineRun(Engine, S).SunColorKeyed);
     CHECK(GetTimelineRun(Engine, S).SunColor.x == Catch::Approx(0.75f));
     CHECK(GetTimelineRun(Engine, S).SunColor.z == Catch::Approx(0.25f));
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
-    const u32 CutSerialBefore = Camera->CutSerial;
+    const u32 CutSerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;
     REQUIRE(Engine.StepFrames(59) == 59ULL);
     CHECK(GetTimelineRun(Engine, S).CutCount == 0u);
     CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore);

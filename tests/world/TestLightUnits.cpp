@@ -58,8 +58,8 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId CameraEntity = WorldRef.Spawn("Camera");
     WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
-    auto& Camera = WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
-    Camera.ExposureEv100 = 10.0f;
+    WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
+    WorldRef.AddOrReplace<world::ExposureComponent>(CameraEntity).Ev100 = 10.0f;
 
     const world::EntityId SunEntity = WorldRef.Spawn("Sun");
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEntity).IlluminanceLux = 12288.0f;
@@ -79,7 +79,7 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(1.0f));
 
     // One stop brighter exposure (EV100 9) doubles every pre-exposed value; the lights themselves do not change.
-    Camera.ExposureEv100 = 9.0f;
+    WorldRef.TryGet<world::ExposureComponent>(CameraEntity)->Ev100 = 9.0f;
     Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(20.0f));
     CHECK(Scene.Environment.IblIntensity == Catch::Approx(4.0f));

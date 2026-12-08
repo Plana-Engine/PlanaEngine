@@ -209,53 +209,93 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CameraComponent::DescribeType() {
-    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
-
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<CameraComponent>("Camera", "Perspective camera lens parameters")
+        core::TypeBuilder<CameraComponent>(
+            "Camera",
+            "A view into the world; the lens is in Projection, Exposure, DepthOfField"
+        )
             .Field(
-                "FovYDegrees",
-                &CameraComponent::FovYDegrees,
+                "IsActive",
+                &CameraComponent::IsActive,
+                core::FieldFlags::Default,
+                "Can be the active camera (the active one is the IsActive camera with the highest Order)"
+            )
+            .Field(
+                "Order",
+                &CameraComponent::Order,
+                core::FieldFlags::Default,
+                "Of the IsActive cameras, the highest Order is the active camera"
+            )
+            .Field(
+                "CutSerial",
+                &CameraComponent::CutSerial,
+                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                "Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ProjectionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ProjectionComponent>("Projection", "Perspective projection of a camera")
+            .Field(
+                "FovYDeg",
+                &ProjectionComponent::FovYDeg,
                 core::FieldFlags::Default,
                 "Vertical field of view in degrees"
             )
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
-            .Field("NearPlane", &CameraComponent::NearPlane, core::FieldFlags::Default, "Near clip distance in meters")
+            .Field(
+                "NearPlaneM",
+                &ProjectionComponent::NearPlaneM,
+                core::FieldFlags::Default,
+                "Near clip distance in meters"
+            )
             .AtLeast(0.01)
             .Step(0.01)
-            .Field("FarPlane", &CameraComponent::FarPlane, core::FieldFlags::Default, "Far clip distance in meters")
+            .Field(
+                "FarPlaneM",
+                &ProjectionComponent::FarPlaneM,
+                core::FieldFlags::Default,
+                "Far clip distance in meters"
+            )
             .AtLeast(0.0001)
             .Step(1.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ExposureComponent::DescribeType() {
+    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ExposureComponent>("Exposure", "Physical exposure of a camera")
             .Field(
-                "Primary",
-                &CameraComponent::Primary,
-                core::FieldFlags::Default,
-                "Marks the active viewpoint camera for RenderSync"
-            )
-            .Field(
-                "FreeFly",
-                &CameraComponent::FreeFly,
-                core::FieldFlags::Default,
-                "Moved by the free-fly controls (right mouse + WASD) while primary"
-            )
-            .Field(
-                "ExposureEv100",
-                &CameraComponent::ExposureEv100,
+                "Ev100",
+                &ExposureComponent::Ev100,
                 LensFlags,
                 "Camera exposure as EV100: higher = darker image (sunny day ~ 14.5, office ~ 8, night stage ~ 5). "
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
             .Range(-10.0, 30.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
+    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DepthOfFieldComponent>("DepthOfField", "Thin-lens focus of a camera for Bokeh depth of field")
             .EnumField(
                 "FocusMode",
-                &CameraComponent::FocusMode,
+                &DepthOfFieldComponent::FocusMode,
                 LensFlags,
                 "Depth-of-field focus source: Manual distance or TrackTarget entity"
             )
             .Field(
                 "FocusDistanceM",
-                &CameraComponent::FocusDistanceM,
+                &DepthOfFieldComponent::FocusDistanceM,
                 LensFlags,
                 "Manual focus distance along the view axis in meters (TrackTarget fallback)"
             )
@@ -263,7 +303,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Step(0.05)
             .Field(
                 "ApertureFStop",
-                &CameraComponent::ApertureFStop,
+                &DepthOfFieldComponent::ApertureFStop,
                 LensFlags,
                 "Lens aperture f-number (smaller = shallower depth of field)"
             )
@@ -271,7 +311,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Step(0.1)
             .Field(
                 "SensorHeightMm",
-                &CameraComponent::SensorHeightMm,
+                &DepthOfFieldComponent::SensorHeightMm,
                 LensFlags,
                 "Sensor height in millimeters (24 = full frame)"
             )
@@ -279,29 +319,47 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Step(0.5)
             .Field(
                 "FocusTarget",
-                &CameraComponent::FocusTarget,
+                &DepthOfFieldComponent::FocusTarget,
                 LensFlags,
                 "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
             )
             .Field(
-                "FocusSmoothingSpeed",
-                &CameraComponent::FocusSmoothingSpeed,
+                "FocusSmoothingPerSec",
+                &DepthOfFieldComponent::FocusSmoothingPerSec,
                 LensFlags,
                 "Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)"
             )
             .AtLeast(0.0)
             .Step(0.1)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DepthOfFieldRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DepthOfFieldRuntimeComponent>(
+            "DepthOfFieldRuntime",
+            "Focus distance runtime.camera_focus feeds the renderer (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field("FocusDistanceM", &DepthOfFieldRuntimeComponent::FocusDistanceM, Telemetry)
+            .Field("CutSerial", &DepthOfFieldRuntimeComponent::CutSerial, Telemetry)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<FreeFlyCameraComponent>(
+            "FreeFlyCamera",
+            "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
+        )
             .Field(
-                "CurrentFocusDistanceM",
-                &CameraComponent::CurrentFocusDistanceM,
-                core::FieldFlags::Inspectable,
-                "Smoothed focus distance currently fed to the renderer"
-            )
-            .Field(
-                "CutSerial",
-                &CameraComponent::CutSerial,
-                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
-                "Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view"
+                "Enabled",
+                &FreeFlyCameraComponent::Enabled,
+                core::FieldFlags::Default,
+                "The free-fly controls move this camera"
             )
             .Build();
     return Description;

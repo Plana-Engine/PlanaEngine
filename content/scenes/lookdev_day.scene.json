@@ -8,18 +8,26 @@
       "uuid": "203310cc-6a5b-5ea4-86d6-38107b755e92",
       "components": {
         "Camera": {
+          "is_active": true
+        },
+        "DepthOfField": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 14.5,
-          "far_plane": 300.0,
           "focus_distance_m": 3.76,
           "focus_mode": "Manual",
-          "focus_smoothing_speed": 0.0,
+          "focus_smoothing_per_sec": 0.0,
           "focus_target": "00000000-0000-0000-0000-000000000000",
-          "fov_y_degrees": 30.0,
-          "free_fly": true,
-          "near_plane": 0.05,
-          "primary": true,
           "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "FreeFlyCamera": {
+          "enabled": true
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "position": [0.95, 1.05, 3.7],
@@ -34,18 +42,23 @@
       "uuid": "f3be6f01-85ea-5f8f-9e63-83b4d32cc72c",
       "components": {
         "Camera": {
+          "is_active": false
+        },
+        "DepthOfField": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 14.5,
-          "far_plane": 300.0,
           "focus_distance_m": 0.761,
           "focus_mode": "Manual",
-          "focus_smoothing_speed": 0.0,
+          "focus_smoothing_per_sec": 0.0,
           "focus_target": "00000000-0000-0000-0000-000000000000",
-          "fov_y_degrees": 30.0,
-          "free_fly": false,
-          "near_plane": 0.05,
-          "primary": false,
           "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "position": [0.24, 1.42, 0.72],
@@ -60,18 +73,23 @@
       "uuid": "e1976fe9-c6ad-523d-b0a5-168ecf8ae5a1",
       "components": {
         "Camera": {
+          "is_active": false
+        },
+        "DepthOfField": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 14.5,
-          "far_plane": 300.0,
           "focus_distance_m": 1.638,
           "focus_mode": "Manual",
-          "focus_smoothing_speed": 0.0,
+          "focus_smoothing_per_sec": 0.0,
           "focus_target": "00000000-0000-0000-0000-000000000000",
-          "fov_y_degrees": 36.0,
-          "free_fly": false,
-          "near_plane": 0.05,
-          "primary": false,
           "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 36.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "position": [0.75, 0.42, 1.55],
@@ -86,18 +104,23 @@
       "uuid": "f0806002-47b0-55ba-bbdd-74bf0b5eb663",
       "components": {
         "Camera": {
+          "is_active": false
+        },
+        "DepthOfField": {
           "aperture_f_stop": 8.0,
-          "exposure_ev100": 14.5,
-          "far_plane": 300.0,
           "focus_distance_m": 1.269,
           "focus_mode": "Manual",
-          "focus_smoothing_speed": 0.0,
+          "focus_smoothing_per_sec": 0.0,
           "focus_target": "00000000-0000-0000-0000-000000000000",
-          "fov_y_degrees": 30.0,
-          "free_fly": false,
-          "near_plane": 0.05,
-          "primary": false,
           "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
         },
         "Transform": {
           "position": [0.87, 1.0, 1.25],

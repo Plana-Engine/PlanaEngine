@@ -7,24 +7,28 @@
 #include <format>
 #include <nlohmann/json.hpp>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/SceneSerializer.h"
 
 namespace plana::runtime {
 
 bool Runtime::ComputeCameraFocusTargetDistance(
     const world::GlobalTransformComponent& CameraTransform,
-    const world::CameraComponent& Camera,
+    const world::DepthOfFieldComponent& Lens,
     f32& OutDistanceM
 ) const {
-    const world::EntityId Target = Self->ActiveWorld.Resolve(Camera.FocusTarget);
+    const world::EntityId Target = Self->ActiveWorld.Resolve(Lens.FocusTarget);
     if (!Target.IsValid()) {
         return false;
     }
@@ -62,28 +66,57 @@ bool Runtime::ComputeCameraFocusTargetDistance(
     return true;
 }
 
+world::EntityId Runtime::UpdateActiveCamera() {
+    world::World& World = Self->ActiveWorld;
+    const world::ActiveCameraChoice Choice = world::SelectActiveCamera(World);
+    const world::EntityId Previous = world::ActiveCameraOf(World);
+    if (Choice.Ambiguous && Choice.Entity != Previous) {
+        const auto* Name = World.TryGet<world::NameComponent>(Choice.Entity);
+        PLANA_LOG_WARN(
+            Runtime,
+            "Several active cameras share the highest Order; using '{}' (the lowest entity id). Give the others "
+            "IsActive false or a lower Order",
+            Name != nullptr ? Name->Name : std::string("<unnamed>")
+        );
+    }
+    World.SetResource(world::ActiveCamera{.Entity = Choice.Entity});
+    return Choice.Entity;
+}
+
 void Runtime::UpdateCameraFocus(f32 DeltaSec) {
-    const world::World& ReadWorld = Self->ActiveWorld;
-    Self->ActiveWorld.EachDeterministic<world::CameraComponent>([&](world::EntityId Entity,
-                                                                    world::CameraComponent& Camera) {
-        // GlobalTransform is World-owned, so it is read here rather than iterated writable.
-        const auto* Transform = ReadWorld.TryGet<world::GlobalTransformComponent>(Entity);
-        if (Transform == nullptr) {
-            return;
-        }
-        f32 Desired = Camera.FocusDistanceM;
-        if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
-            (void)ComputeCameraFocusTargetDistance(*Transform, Camera, Desired);
-        }
-        const bool Snap = Camera.FocusMode == world::CameraFocusMode::Manual || Camera.CurrentFocusDistanceM <= 0.0f ||
-            Camera.FocusSmoothingSpeed <= 0.0f || !std::isfinite(Camera.CurrentFocusDistanceM);
-        if (Snap) {
-            Camera.CurrentFocusDistanceM = Desired;
-        } else {
-            const f32 Blend = 1.0f - std::exp(-Camera.FocusSmoothingSpeed * std::clamp(DeltaSec, 0.0f, 0.25f));
-            Camera.CurrentFocusDistanceM += (Desired - Camera.CurrentFocusDistanceM) * Blend;
-        }
+    // runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame stage
+    // may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
+    world::World& World = Self->ActiveWorld;
+    const world::World& ReadWorld = World;
+    std::vector<world::EntityId> Lenses;
+    ReadWorld.EachDeterministic<world::DepthOfFieldComponent>([&](world::EntityId Entity,
+                                                                  const world::DepthOfFieldComponent& /*Lens*/) {
+        Lenses.push_back(Entity);
     });
+    for (const world::EntityId Entity : Lenses) {
+        const auto* Lens = ReadWorld.TryGet<world::DepthOfFieldComponent>(Entity);
+        const auto* Transform = ReadWorld.TryGet<world::GlobalTransformComponent>(Entity);
+        auto* Focus = World.TryGet<world::DepthOfFieldRuntimeComponent>(RuntimeWrite, Entity);
+        if (Lens == nullptr || Transform == nullptr || Focus == nullptr) {
+            continue;
+        }
+        const auto* Camera = ReadWorld.TryGet<world::CameraComponent>(Entity);
+        const u32 CutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
+        f32 Desired = Lens->FocusDistanceM;
+        if (Lens->FocusMode == world::CameraFocusMode::TrackTarget) {
+            (void)ComputeCameraFocusTargetDistance(*Transform, *Lens, Desired);
+        }
+        const bool Snap = Lens->FocusMode == world::CameraFocusMode::Manual || Focus->FocusDistanceM <= 0.0f ||
+            Lens->FocusSmoothingPerSec <= 0.0f || !std::isfinite(Focus->FocusDistanceM) ||
+            Focus->CutSerial != CutSerial;
+        if (Snap) {
+            Focus->FocusDistanceM = Desired;
+        } else {
+            const f32 Blend = 1.0f - std::exp(-Lens->FocusSmoothingPerSec * std::clamp(DeltaSec, 0.0f, 0.25f));
+            Focus->FocusDistanceM += (Desired - Focus->FocusDistanceM) * Blend;
+        }
+        Focus->CutSerial = CutSerial;
+    }
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
@@ -105,52 +138,55 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId /*Entity*/, world::TransformComponent& Transform, const world::CameraComponent& Camera) {
-            if (!Camera.Primary || !Camera.FreeFly) {
-                return;
-            }
+    world::World& World = Self->ActiveWorld;
+    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
+    const auto* FreeFly = std::as_const(World).TryGet<world::FreeFlyCameraComponent>(CameraEntity);
+    if (FreeFly == nullptr || !FreeFly->Enabled) {
+        return;
+    }
+    auto* TransformPtr = World.TryGet<world::TransformComponent>(CameraEntity);
+    if (TransformPtr == nullptr) {
+        return;
+    }
+    world::TransformComponent& Transform = *TransformPtr;
 
-            if (HasLook) {
-                const f32 YawDelta = Input.LookDelta.x * Params.CameraLookSensitivity;
-                const f32 PitchDelta = -Input.LookDelta.y * Params.CameraLookSensitivity;
+    if (HasLook) {
+        const f32 YawDelta = Input.LookDelta.x * Params.CameraLookSensitivity;
+        const f32 PitchDelta = -Input.LookDelta.y * Params.CameraLookSensitivity;
 
-                const core::Vec3 CurrentForward = Transform.GetForward();
-                const core::Vec3 CurrentRight = Transform.GetRight();
-                const f32 CurrentPitch = std::asin(std::clamp(CurrentForward.y, -1.0f, 1.0f));
-                const f32 HorizontalLengthSquared =
-                    CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
-                // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
-                // +X (the entity's left), so turning right (mouse right) decreases yaw.
-                const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
-                                                                         : std::atan2(CurrentRight.z, -CurrentRight.x);
+        const core::Vec3 CurrentForward = Transform.GetForward();
+        const core::Vec3 CurrentRight = Transform.GetRight();
+        const f32 CurrentPitch = std::asin(std::clamp(CurrentForward.y, -1.0f, 1.0f));
+        const f32 HorizontalLengthSquared = CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
+        // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
+        // +X (the entity's left), so turning right (mouse right) decreases yaw.
+        const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
+                                                                 : std::atan2(CurrentRight.z, -CurrentRight.x);
 
-                constexpr f32 MaxPitch = glm::radians(89.0f);
-                const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);
-                const f32 NewYaw = CurrentYaw - YawDelta;
+        constexpr f32 MaxPitch = glm::radians(89.0f);
+        const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);
+        const f32 NewYaw = CurrentYaw - YawDelta;
 
-                // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
-                const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-                const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
-                Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
-            }
+        // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
+        const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
+        const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
+        Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
+    }
 
-            if (HasMove) {
-                core::Vec3 LocalDirection = Transform.GetRight() * MoveVector.x + Transform.GetForward() * MoveVector.y;
-                if (AscendHeld) {
-                    LocalDirection += core::Vec3{0.0f, 1.0f, 0.0f};
-                }
-                if (DescendHeld) {
-                    LocalDirection -= core::Vec3{0.0f, 1.0f, 0.0f};
-                }
-                if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
-                    LocalDirection = glm::normalize(LocalDirection);
-                    const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSec));
-                    Transform.Position = Transform.Position.Translated(StepDelta);
-                }
-            }
+    if (HasMove) {
+        core::Vec3 LocalDirection = Transform.GetRight() * MoveVector.x + Transform.GetForward() * MoveVector.y;
+        if (AscendHeld) {
+            LocalDirection += core::Vec3{0.0f, 1.0f, 0.0f};
         }
-    );
+        if (DescendHeld) {
+            LocalDirection -= core::Vec3{0.0f, 1.0f, 0.0f};
+        }
+        if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
+            LocalDirection = glm::normalize(LocalDirection);
+            const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSec));
+            Transform.Position = Transform.Position.Translated(StepDelta);
+        }
+    }
 }
 
 }  // namespace plana::runtime

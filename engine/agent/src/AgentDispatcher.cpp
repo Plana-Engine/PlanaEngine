@@ -586,6 +586,9 @@ bool AgentDispatcher::InvokeMethod(
     if (Method == "prefab_spawn") {
         return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
     }
+    if (Method == "prefab_create") {
+        return HandlePrefabCreate(Params, OutResult, OutErrorMessage);
+    }
     if (Method == "prefab_thumbnail") {
         return HandlePrefabThumbnail(Params, OutResult, OutErrorMessage);
     }
@@ -2467,6 +2470,24 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                      {"look_at", WorldPositionSchema},
                  }},
                 {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "prefab_create",
+            .Description = "Save an entity and its children as a new prefab file (engine:// or "
+                           "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
+                           "instance of it: the root keeps its uuid, name, placement and parent, the children get "
+                           "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
+                           "the selection, are refused. Writes the file right away; the scene records the instance "
+                           "root for scene_save",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"uuid", {{"type", "string"}}}, {"path", {{"type", "string"}}}}},
+                {"required", {"uuid", "path"}},
             },
         }
     );

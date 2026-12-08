@@ -1,0 +1,35 @@
+#pragma once
+
+// The camera every system and the renderer look through this tick and frame, as a World resource
+// (World::SetResource). The runtime sets it from SelectActiveCamera before each tick's first stage and before
+// RenderSync, so everyone agrees on one camera. Nothing else picks a camera.
+
+#include <string_view>
+
+#include "plana/world/Entity.h"
+
+namespace plana::world {
+
+class World;
+
+struct ActiveCamera {
+    static constexpr std::string_view ResourceName = "ActiveCamera";
+
+    // Invalid when the world has no active camera.
+    EntityId Entity{};
+};
+
+struct ActiveCameraChoice {
+    EntityId Entity{};
+    // Another IsActive camera has the same highest Order (a scene mistake; the lower entity id was chosen).
+    bool Ambiguous = false;
+};
+
+// Of the cameras (CameraComponent with a TransformComponent) with IsActive, the one with the highest Order; ties go to
+// the lower entity id (Bevy picks by `is_active` and `order` the same way).
+[[nodiscard]] ActiveCameraChoice SelectActiveCamera(const World& TargetWorld);
+
+// The ActiveCamera resource's entity (invalid before the runtime set it or without an active camera).
+[[nodiscard]] EntityId ActiveCameraOf(const World& TargetWorld);
+
+}  // namespace plana::world

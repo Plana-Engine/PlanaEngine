@@ -90,7 +90,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
     const world::EntityId Camera = RuntimeWorld.Spawn("FreeCamera");
     RuntimeWorld.AddOrReplace<world::TransformComponent>(Camera);
-    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera, world::CameraComponent{.FreeFly = true});
+    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera);
+    RuntimeWorld.AddOrReplace<world::FreeFlyCameraComponent>(Camera);
 
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
         const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
@@ -500,7 +501,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.IsBuilt());
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "runtime.timeline", "stage_order_probe.input"}
+        Names{"audio.update", "runtime.timeline", "runtime.camera_lens", "stage_order_probe.input"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
@@ -581,7 +582,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
-    CHECK(EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) == Names{"audio.update", "runtime.timeline"});
+    CHECK(
+        EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) ==
+        Names{"audio.update", "runtime.timeline", "runtime.camera_lens"}
+    );
     CHECK(
         EngineRuntime.GetSystems().GetStageOrder(SystemStage::PostPhysics) ==
         Names{"runtime.humanoid_post_physics", "runtime.camera_rig"}

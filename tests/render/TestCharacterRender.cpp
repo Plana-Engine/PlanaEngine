@@ -283,20 +283,22 @@ TEST_CASE(
     const world::EntityId HeroEntity = WorldRef.FindEntityByName("VrmHeroine");
     REQUIRE(CameraEntity.IsValid());
     REQUIRE(HeroEntity.IsValid());
-    auto* Camera = WorldRef.TryGet<world::CameraComponent>(CameraEntity);
+    auto* Lens = WorldRef.TryGet<world::DepthOfFieldComponent>(CameraEntity);
     auto* CameraTransform = WorldRef.TryGet<world::TransformComponent>(CameraEntity);
-    REQUIRE(Camera != nullptr);
+    REQUIRE(Lens != nullptr);
     REQUIRE(CameraTransform != nullptr);
 
     // 1. The shipped close-up scene tracks the heroine: focus sits on her face, not at a fixed value.
-    REQUIRE(Camera->FocusMode == world::CameraFocusMode::TrackTarget);
+    REQUIRE(Lens->FocusMode == world::CameraFocusMode::TrackTarget);
     const f32 Focus0 = Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(Focus0 > 0.55f);
     CHECK(Focus0 < 0.95f);
-    CHECK(Camera->CurrentFocusDistanceM == Catch::Approx(Focus0));
+    const auto* Focus = WorldRef.TryGet<world::DepthOfFieldRuntimeComponent>(CameraEntity);
+    REQUIRE(Focus != nullptr);
+    CHECK(Focus->FocusDistanceM == Catch::Approx(Focus0));
 
     // 2. Default is an instant snap (free cameras must never lag): move 0.25 m back and forth.
-    CHECK(Camera->FocusSmoothingSpeed == Catch::Approx(0.0f));
+    CHECK(Lens->FocusSmoothingPerSec == Catch::Approx(0.0f));
     const core::Vec3 Nudge = -glm::normalize(CameraTransform->GetForward()) * 0.25f;
     CameraTransform->Position.X += static_cast<f64>(Nudge.x);
     CameraTransform->Position.Y += static_cast<f64>(Nudge.y);
@@ -312,7 +314,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     // Optional rack focus: pull the camera 1 m straight back, the focus eases, then settles.
-    Camera->FocusSmoothingSpeed = 8.0f;
+    Lens->FocusSmoothingPerSec = 8.0f;
     const core::Vec3 Back = -glm::normalize(CameraTransform->GetForward());
     CameraTransform->Position.X += static_cast<f64>(Back.x);
     CameraTransform->Position.Y += static_cast<f64>(Back.y);
@@ -326,24 +328,24 @@ TEST_CASE(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM;
     CHECK(FocusSettled == Catch::Approx(Focus0 + 1.0f).margin(0.03f));
 
-    // 3. Lens values come from the camera component.
-    Camera->ApertureFStop = 4.0f;
-    Camera->SensorHeightMm = 36.0f;
+    // 3. Lens values come from the camera's DepthOfField component.
+    Lens->ApertureFStop = 4.0f;
+    Lens->SensorHeightMm = 36.0f;
     const render::RenderScene LensScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(LensScene.PostProcess.DepthOfField.ApertureFStop == Catch::Approx(4.0f));
     CHECK(LensScene.PostProcess.DepthOfField.SensorHeightMm == Catch::Approx(36.0f));
 
     // 4. A missing target falls back to the manual distance; Manual mode snaps without smoothing.
-    Camera->FocusTarget.Id = core::Uuid::FromName("missing-focus-target");
-    Camera->FocusDistanceM = 3.0f;
-    Camera->FocusSmoothingSpeed = 0.0f;
+    Lens->FocusTarget.Id = core::Uuid::FromName("missing-focus-target");
+    Lens->FocusDistanceM = 3.0f;
+    Lens->FocusSmoothingPerSec = 0.0f;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(3.0f)
     );
-    Camera->FocusMode = world::CameraFocusMode::Manual;
-    Camera->FocusDistanceM = 1.25f;
+    Lens->FocusMode = world::CameraFocusMode::Manual;
+    Lens->FocusDistanceM = 1.25f;
     CHECK(
         Engine.BuildWorldRenderScene({.WaitForAssets = true}).PostProcess.DepthOfField.FocusDistanceM ==
         Catch::Approx(1.25f)
@@ -658,7 +660,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK(Applied.ExposureCompensationEv == Catch::Approx(1.25f));
     CHECK(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
-    // Lens state is owned by world::CameraComponent, so focus keys are rejected as unknown fields.
+    // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
     CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Error));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);

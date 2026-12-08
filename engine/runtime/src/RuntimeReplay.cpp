@@ -14,10 +14,12 @@
 
 #include "RuntimeImpl.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Prefab.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"
 
@@ -46,6 +48,34 @@ constexpr usize MaxUnrepeatedChanges = 64;
     return std::bit_cast<u64>(Lhs) == std::bit_cast<u64>(Rhs);
 }
 
+// Warns for each prefab the recording names whose file can no longer be read or has other content now: the replay
+// spawns what the file says today, so it may end differently. Recordings without "prefabs" are not checked.
+void CheckRecordedPrefabs(world::World& Target, const nlohmann::json& Recording, nlohmann::json& OutWarnings) {
+    const nlohmann::json* const Prefabs = core::JsonFind(Recording, "prefabs");
+    if (Prefabs == nullptr || !Prefabs->is_object()) {
+        return;
+    }
+    for (const auto& [Path, RecordedHash] : Prefabs->items()) {
+        const std::string* const Recorded = core::JsonAsString(RecordedHash);
+        std::string Error;
+        const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path), Error);
+        if (Template == nullptr) {
+            OutWarnings.push_back(std::format("prefab '{}' cannot be read now: {}", Path, Error));
+            continue;
+        }
+        const std::string Current = std::format("{:016x}", Template->ContentHash);
+        if (Recorded == nullptr || *Recorded != Current) {
+            OutWarnings.push_back(
+                std::format(
+                    "prefab '{}' changed since the recording; the replay spawns the current file and may end "
+                    "differently",
+                    Path
+                )
+            );
+        }
+    }
+}
+
 }  // namespace
 
 std::string Runtime::ComputeSimulationStateHash() const {
@@ -53,8 +83,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
     const std::vector<std::string> PerFrameComponents = Self->Systems.GetStageWrites(world::SystemStage::RenderSync);
     u64 Hash = 0xCBF29CE484222325ULL;
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        const auto* EntityName = SimWorld.TryGet<world::NameComponent>(Entity);
-        if (EntityName != nullptr && EntityName->Tag == "FreeCamera") {
+        if (SimWorld.Has<world::FreeFlyCameraComponent>(Entity)) {
             continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
                        // it.
         }
@@ -162,6 +191,12 @@ bool Runtime::BuildInputRecording(nlohmann::json& OutRecording, std::string& Out
         {"unrepeated_changes", Recording.UnrepeatedChanges},
         {"ticks", Recording.Ticks.ToJson(Self->Config.FixedTimestepSec)},
     };
+    // The prefab files the recording used, by content hash: a replay warns when one changed since.
+    nlohmann::json Prefabs = nlohmann::json::object();
+    for (const auto& [Path, Hash] : Self->ActiveWorld.GetPrefabs().ListContentHashes()) {
+        Prefabs[Path] = std::format("{:016x}", Hash);
+    }
+    OutRecording["prefabs"] = std::move(Prefabs);
     if (Recording.Ticks.IsFull()) {
         OutRecording["truncated"] = true;
         // The end state is past the recorded ticks: nothing to compare against.
@@ -269,6 +304,7 @@ bool Runtime::StartReplay(
             Warnings.push_back(std::format("tuning '{}' was not restored: {}", Domain, Error));
         }
     }
+    CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const nlohmann::json& StartScene = Recording["start_scene"];
     if (!LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene), OutError)) {
         OutError = "replay file: start_scene: " + OutError;

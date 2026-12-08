@@ -21,38 +21,20 @@ namespace plana::runtime {
 namespace {
 
 // Component reflection names whose serialized fields describe the view a camera renders.
-constexpr std::array<std::string_view, 2> CameraViewComponents{"Transform", "Camera"};
+constexpr std::array<std::string_view, 5>
+    CameraViewComponents{"Transform", "Camera", "Projection", "Exposure", "DepthOfField"};
 
 // Frames ApplyCaptureView runs at most while waiting for seeked timeline clips to finish loading.
 constexpr u32 MaxClipWaitFrames = 120;
 
 }  // namespace
 
-world::EntityId Runtime::FindActiveCamera() {
-    // Same choice as BuildWorldRenderScene: the first Primary camera, else the first camera at all.
-    world::EntityId First{};
-    world::EntityId Primary{};
-    Self->ActiveWorld.EachDeterministic<world::TransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity,
-            const world::TransformComponent& /*Transform*/,
-            const world::CameraComponent& Camera) {
-            if (!First.IsValid()) {
-                First = Entity;
-            }
-            if (Camera.Primary && !Primary.IsValid()) {
-                Primary = Entity;
-            }
-        }
-    );
-    return Primary.IsValid() ? Primary : First;
-}
-
 nlohmann::json Runtime::BuildCaptureMetadata() {
     const core::BuildInfo Build = core::GetBuildInfo();
     world::World& WorldRef = Self->ActiveWorld;
 
     nlohmann::json CameraJson = nullptr;
-    const world::EntityId Camera = FindActiveCamera();
+    const world::EntityId Camera = UpdateActiveCamera();
     if (Camera.IsValid()) {
         nlohmann::json Components = nlohmann::json::object();
         for (const std::string_view ComponentName : CameraViewComponents) {
@@ -192,7 +174,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
             Target = WorldRef.FindEntityByUuid(Id);
         }
         if (!WorldRef.IsAlive(Target) || WorldRef.TryGet<world::CameraComponent>(Target) == nullptr) {
-            Target = FindActiveCamera();
+            Target = UpdateActiveCamera();
             Warnings.emplace_back("captured camera is not in the loaded scene; moved the active camera instead");
         }
         if (!WorldRef.IsAlive(Target)) {

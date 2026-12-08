@@ -11,10 +11,12 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
@@ -229,7 +231,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     agent::AgentDispatcher Dispatcher(Engine);
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
-    const world::EntityId Camera = Engine.FindActiveCamera();
+    const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
     const core::WorldPosition64 CameraBefore = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
 
@@ -296,6 +298,89 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         );
         REQUIRE(NoCamera.contains("error"));
         CHECK(NoCamera["error"]["message"].get<std::string>().find("camera") != std::string::npos);
+    }
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instance, and undo puts it back", "[agent]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_create");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << MakeLampPrefab().dump(2);
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-create");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("prefab_create");
+    agent::AgentDispatcher Dispatcher(Engine);
+    agent::AgentUndoJournal Journal;
+    Dispatcher.SetUndoJournal(&Journal);
+    world::World& WorldRef = Engine.GetWorld();
+
+    // A tower with a flag on top, placed and named in the scene.
+    const world::EntityId Tower = WorldRef.Spawn("Tower");
+    WorldRef.AddOrReplace<world::TransformComponent>(Tower).Position = core::WorldPosition64{5.0, 0.0, 0.0};
+    const world::EntityId Flag = WorldRef.Spawn("Flag");
+    WorldRef.AddOrReplace<world::TransformComponent>(Flag).Position = core::WorldPosition64{0.0, 3.0, 0.0};
+    WorldRef.AddOrReplace<world::ChildOfComponent>(Flag).Parent = WorldRef.MakeRef(Tower);
+    const core::Uuid TowerUuid = WorldRef.GetUuid(Tower);
+    const core::Uuid FlagUuid = WorldRef.GetUuid(Flag);
+    WorldRef.SyncTransforms();
+
+    const auto Create = [&](const nlohmann::json& Params) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "prefab_create"},
+            {"params", Params},
+        });
+    };
+
+    Journal.BeginTurn(Engine);
+    const nlohmann::json Created =
+        Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/tower.prefab.json"}});
+    REQUIRE(Journal.EndTurn());
+    REQUIRE(Created.contains("result"));
+    CHECK(std::filesystem::exists(GameRoot.Path / "prefabs" / "tower.prefab.json"));
+    REQUIRE(Created["result"]["entity_uuids"].size() == 2u);
+
+    // The tower is now an instance: same uuid, name and place; the flag is an instance member with a new uuid.
+    const world::EntityId Instance = WorldRef.FindEntityByUuid(TowerUuid);
+    REQUIRE(Instance.IsValid());
+    CHECK(WorldRef.TryGet<world::PrefabComponent>(Instance) != nullptr);
+    CHECK(WorldRef.TryGet<world::NameComponent>(Instance)->Name == "Tower");
+    CHECK(WorldRef.TryGet<world::TransformComponent>(Instance)->Position.X == 5.0);
+    CHECK_FALSE(WorldRef.FindEntityByUuid(FlagUuid).IsValid());
+    REQUIRE(world::ListPrefabInstanceMembers(WorldRef, Instance).size() == 1u);
+    CHECK(Journal.GetLastTurnSummary().PrefabFileCount == 1u);
+
+    SECTION("refusals change nothing") {
+        const usize Alive = WorldRef.GetAliveEntityCount();
+        // An existing file, an entity already in an instance, a bad uuid, a bad path.
+        CHECK(Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/lamp.prefab.json"}}).contains("error"));
+        CHECK(Create({{"uuid", TowerUuid.ToString()}, {"path", "game://prefabs/again.prefab.json"}}).contains("error"));
+        CHECK(Create({{"uuid", "nope"}, {"path", "game://prefabs/x.prefab.json"}}).contains("error"));
+        CHECK(Create({{"uuid", TowerUuid.ToString()}, {"path", "game://scenes/x.json"}}).contains("error"));
+        CHECK(Create({{"uuid", core::Uuid::NewRandom().ToString()}, {"path", "game://prefabs/y.prefab.json"}})
+                  .contains("error"));
+        CHECK(WorldRef.GetAliveEntityCount() == Alive);
+        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "again.prefab.json"));
+    }
+    SECTION("undo deletes the file and brings back the tower and its flag") {
+        const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+        CHECK(Undone.Problems.empty());
+        CHECK(Undone.PrefabFilesRestored == 1u);
+        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "tower.prefab.json"));
+        const world::EntityId Back = WorldRef.FindEntityByUuid(TowerUuid);
+        REQUIRE(Back.IsValid());
+        CHECK(WorldRef.TryGet<world::PrefabComponent>(Back) == nullptr);
+        const world::EntityId FlagBack = WorldRef.FindEntityByUuid(FlagUuid);
+        REQUIRE(FlagBack.IsValid());
+        CHECK(WorldRef.TryGet<world::ChildOfComponent>(FlagBack)->Parent.Id == TowerUuid);
+        CHECK(WorldRef.GetAliveEntityCount() == 2u);
     }
 
     Engine.Shutdown();
