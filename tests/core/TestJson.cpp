@@ -190,3 +190,32 @@ TEST_CASE("Json converts to and from nlohmann while modules move over", "[core]"
     const Json Discarded = nlohmann::json::parse("{", nullptr, false);
     CHECK(Discarded.IsNull());
 }
+
+TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
+    const Json Object{{"name", "Chisa"}, {"count", 3}, {"list", Json::MakeArray({10, 20})}};
+    CHECK(Object["name"] == "Chisa");
+    CHECK(Object["missing"].IsNull());
+    CHECK(Object["list"][1] == 20);
+    CHECK(Object["list"][5].IsNull());
+    CHECK(Object[0].IsNull());
+    CHECK(Object.StringOr("name") == "Chisa");
+    CHECK(Object.StringOr("count", "none") == "none");
+    CHECK(Object.StringOr("missing").empty());
+
+    Json List;
+    List[2] = "c";
+    REQUIRE(List.IsArray());
+    CHECK(List.Size() == 3u);
+    CHECK(List[0].IsNull());
+    List[0] = "a";
+    REQUIRE(List.Element(0) != nullptr);
+    *List.Element(1) = "b";
+    CHECK(List == Json::MakeArray({"a", "b", "c"}));
+    CHECK(List.Element(3) == nullptr);
+    CHECK(List.EraseElement(1));
+    CHECK_FALSE(List.EraseElement(5));
+    CHECK(List == Json::MakeArray({"a", "c"}));
+    Json Text("x");
+    CHECK(Text.Element(0) == nullptr);
+    CHECK_FALSE(Text.EraseElement(0));
+}
