@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
 worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
-listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, quick_check and unknown files
+listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, check_tools and unknown files
 are kept. Listing never deletes anything.
 --remove-finished-worktrees removes only clean worktrees whose pushed branch is merged or whose upstream is gone,
 with their branches, and unlinks links inside without touching their targets; local-only, fresh, dirty and detached
@@ -75,7 +75,7 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(scratch, "captures", "old.png"), age_sec=OLD_SEC)
             write(os.path.join(scratch, "captures", "new.png"))
             write(os.path.join(scratch, "old_note.txt"), age_sec=OLD_SEC)
-            write(os.path.join(build, "quick_check", "tool.txt"), age_sec=OLD_SEC)
+            write(os.path.join(build, "check_tools", "tool.txt"), age_sec=OLD_SEC)
             write(os.path.join(build, "notes.txt"), age_sec=OLD_SEC)
 
             original_root = clean_build.REPO_ROOT
@@ -95,7 +95,7 @@ class CleanBuildTest(unittest.TestCase):
                     os.path.join("..", "repo.worktrees", "active"),
                     os.path.join("build", "wt_dirty"),
                     os.path.join("build", "windows-debug"),
-                    os.path.join("build", "quick_check"),
+                    os.path.join("build", "check_tools"),
                     os.path.join("build", "notes.txt"),
                 ):
                     self.assertIn(name, kept_names)
