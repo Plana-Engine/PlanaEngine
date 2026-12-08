@@ -164,7 +164,7 @@ def check_tidy(files: list[str], build_directory: Path) -> bool:
             if status == "fail":
                 for line in details:
                     print(f"    {line}")
-    summary = f"{len(tidy_files)} C++ files, {counts['skip']} skipped for missing third-party headers"
+    summary = f"{len(tidy_files)} C++ files, {counts['skip']} skipped: headers not in this build"
     if counts["fail"]:
         print(f"check_changed_files: FAIL clang-tidy ({counts['fail']} of {summary})")
         return False
