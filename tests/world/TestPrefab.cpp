@@ -476,7 +476,8 @@ TEST_CASE("Prefab: each entity in a list of links follows its instance and must 
     );
 
     const plana::core::Uuid InstanceRoot = plana::core::Uuid::FromName("watching instance");
-    const plana::core::Json Instance = plana::world::MakePrefabInstanceEntities(Components.World, Template, InstanceRoot);
+    const plana::core::Json Instance =
+        plana::world::MakePrefabInstanceEntities(Components.World, Template, InstanceRoot);
     REQUIRE(Instance.Size() == 3u);
     const plana::core::Json Expected = plana::core::Json::MakeArray({Instance[1]["uuid"], Instance[2]["uuid"]});
     CHECK(Instance[0]["components"]["WatchList"]["watched"] == Expected);

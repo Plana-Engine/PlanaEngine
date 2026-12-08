@@ -32,7 +32,7 @@ namespace plana::test {
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);
             std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntityJson["pose_bits"] = std::move(PoseBits);
+            EntityJson["pose_bits"] = PoseBits;
         }
         Entities.PushBack(std::move(EntityJson));
     }

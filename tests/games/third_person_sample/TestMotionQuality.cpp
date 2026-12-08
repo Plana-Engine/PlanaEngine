@@ -222,8 +222,7 @@ struct BodyFrame {
         }
     }
     const std::string State = Animation.StringOr("active_custom_state");
-    std::string Name =
-        std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
+    std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
     Names.emplace(Key, Name);
     return Name;
 }

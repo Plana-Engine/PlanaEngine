@@ -37,10 +37,12 @@ namespace {
 }
 
 // Presses the fire action on every other frame (a held button is only one press).
-[[nodiscard]] core::Json BuildFireInputs(plana::i32 Frames) {
-    core::Json Inputs = core::Json::MakeArray();
+[[nodiscard]] plana::core::Json BuildFireInputs(plana::i32 Frames) {
+    plana::core::Json Inputs = plana::core::Json::MakeArray();
     for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
-        Inputs.push_back(Frame % 2 == 0 ? core::Json{{"actions", {"primary_action"}}} : core::Json::MakeObject());
+        Inputs.PushBack(
+            Frame % 2 == 0 ? plana::core::Json{{"actions", {"primary_action"}}} : plana::core::Json::MakeObject()
+        );
     }
     return Inputs;
 }
@@ -82,9 +84,9 @@ public:
     SampleSession(const SampleSession&) = delete;
     SampleSession& operator=(const SampleSession&) = delete;
 
-    [[nodiscard]] core::Json Call(const char* Method, const core::Json& Params) {
+    [[nodiscard]] plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
         if (!Dispatcher.has_value()) {
-            return core::Json::MakeObject();
+            return plana::core::Json::MakeObject();
         }
         return Dispatcher->ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -118,10 +120,10 @@ TEST_CASE(
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "first_person_sample");
     const core::Json& StartState = Start["result"]["state"];
-    REQUIRE(StartState["launchers"].size() == 1u);
+    REQUIRE(StartState["launchers"].Size() == 1u);
     CHECK(StartState["launchers"][0]["name"] == "PlayerCamera");
     CHECK(StartState["launchers"][0]["shots_fired"] == 0);
-    CHECK(StartState["projectiles"].empty());
+    CHECK(StartState["projectiles"].IsEmpty());
 
     // Let the blocks settle, then remember where the wall stands.
     REQUIRE(Session.Call("sim_step", {{"frames", 60}}).Contains("result"));
@@ -135,7 +137,7 @@ TEST_CASE(
     const core::Json& ShotState = Shot["result"]["observe"]["game"]["state"];
     INFO("game state after the shot: " << core::ToCompactJsonText(ShotState));
     CHECK(ShotState["launchers"][0]["shots_fired"] == 1);
-    REQUIRE(ShotState["projectiles"].size() == 1u);
+    REQUIRE(ShotState["projectiles"].Size() == 1u);
     CHECK(ShotState["projectiles"][0]["launcher"] == "PlayerCamera");
     // The ball is the projectile prefab, spawned with this shot's values and already flying.
     const world::EntityId Ball = World.FindEntityByName("Projectile1");
@@ -152,7 +154,7 @@ TEST_CASE(
     REQUIRE(Flight.Contains("result"));
     const core::Json& FlightState = Flight["result"]["observe"]["game"]["state"];
     INFO("game state after the flight: " << core::ToCompactJsonText(FlightState));
-    REQUIRE(FlightState["projectiles"].size() == 1u);
+    REQUIRE(FlightState["projectiles"].Size() == 1u);
     CHECK(FlightState["projectiles"][0]["first_hit"].AsString()->starts_with("WallBlock"));
 
     f64 LargestMoveM = 0.0;
@@ -185,12 +187,12 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     const core::Json& BurstState = Burst["result"]["observe"]["game"]["state"];
     INFO("game state after the burst: " << core::ToCompactJsonText(BurstState));
     CHECK(BurstState["launchers"][0]["shots_fired"] == 3);
-    CHECK(BurstState["projectiles"].size() == 2u);
+    CHECK(BurstState["projectiles"].Size() == 2u);
 
     // 0.5 s later every ball is gone.
     const core::Json Later = Session.Call("sim_step", {{"frames", 40}, {"observe", {{"game", true}}}});
     REQUIRE(Later.Contains("result"));
-    CHECK(Later["result"]["observe"]["game"]["state"]["projectiles"].empty());
+    CHECK(Later["result"]["observe"]["game"]["state"]["projectiles"].IsEmpty());
     usize LiveBalls = 0;
     World.Each<games::first_person_sample::ProjectileComponent>(
         [&LiveBalls](world::EntityId, const games::first_person_sample::ProjectileComponent&) {
