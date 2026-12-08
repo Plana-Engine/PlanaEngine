@@ -9,11 +9,15 @@
       "uuid": "112e8913-b0e8-58f2-a2e4-43d20b02f905",
       "components": {
         "Camera": {
-          "exposure_ev100": 14.5,
-          "far_plane": 600.0,
-          "fov_y_degrees": 58.0,
-          "near_plane": 0.1,
-          "primary": true
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 58.0,
+          "near_plane_m": 0.1
         },
         "ThirdPersonCamera": {
           "enabled": true,

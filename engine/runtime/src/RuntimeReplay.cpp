@@ -53,8 +53,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
     const std::vector<std::string> PerFrameComponents = Self->Systems.GetStageWrites(world::SystemStage::RenderSync);
     u64 Hash = 0xCBF29CE484222325ULL;
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        const auto* EntityName = SimWorld.TryGet<world::NameComponent>(Entity);
-        if (EntityName != nullptr && EntityName->Tag == "FreeCamera") {
+        if (SimWorld.Has<world::FreeFlyCameraComponent>(Entity)) {
             continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
                        // it.
         }

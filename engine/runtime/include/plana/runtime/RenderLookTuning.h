@@ -67,7 +67,7 @@ struct PostProcessTuningParams {
     // outdoor scene raises this to look like daylight.
     f32 ExposureCompensationEv = 0.0f;
 
-    // Lens state (focus distance / target, aperture, sensor) lives on world::CameraComponent.
+    // Lens state (focus distance / target, aperture, sensor) lives on world::DepthOfFieldComponent.
     bool DofEnabled = false;
     f32 DofMaxCocRadiusPixels = 14.0f;
 

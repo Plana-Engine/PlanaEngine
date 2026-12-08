@@ -15,6 +15,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
@@ -229,7 +230,7 @@ TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as
     agent::AgentDispatcher Dispatcher(Engine);
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
-    const world::EntityId Camera = Engine.FindActiveCamera();
+    const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
     const core::WorldPosition64 CameraBefore = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
 

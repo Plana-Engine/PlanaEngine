@@ -266,6 +266,41 @@ def parent_in_child_of(scene: dict) -> None:
             components.setdefault("ChildOf", {"parent": parent})
 
 
+CAMERA_LENS_FIELDS = {
+    "Projection": {"fov_y_degrees": "fov_y_deg", "near_plane": "near_plane_m", "far_plane": "far_plane_m"},
+    "Exposure": {"exposure_ev100": "ev100"},
+    "DepthOfField": {
+        "focus_mode": "focus_mode",
+        "focus_distance_m": "focus_distance_m",
+        "aperture_f_stop": "aperture_f_stop",
+        "sensor_height_mm": "sensor_height_mm",
+        "focus_target": "focus_target",
+        "focus_smoothing_speed": "focus_smoothing_per_sec",
+    },
+}
+
+
+def split_camera_lens(scene: dict) -> None:
+    """Camera split like Bevy's: the lens moved to Projection, Exposure and DepthOfField beside it, primary became
+    is_active (the active camera is the is_active one with the highest order), free_fly became the FreeFlyCamera
+    component, the runtime-only current_focus_distance_m left the scene, and the moved fields name their unit. Every
+    camera gets a Projection, which the camera rigs and timeline camera clips drive."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        camera = components.get("Camera")
+        if not isinstance(camera, dict):
+            continue
+        for component, fields in CAMERA_LENS_FIELDS.items():
+            moved = {new: camera.pop(old) for old, new in fields.items() if old in camera}
+            if moved or (component == "Projection" and component not in components):
+                components.setdefault(component, {}).update(moved)
+        if "primary" in camera:
+            camera["is_active"] = camera.pop("primary")
+        if camera.pop("free_fly", False):
+            components.setdefault("FreeFlyCamera", {"enabled": True})
+        camera.pop("current_focus_distance_m", None)
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -278,6 +313,7 @@ STEPS = [
     game_name_in_header,
     drop_vehicle_components,
     parent_in_child_of,
+    split_camera_lens,
 ]
 
 

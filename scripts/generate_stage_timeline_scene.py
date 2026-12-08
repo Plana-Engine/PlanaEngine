@@ -159,20 +159,18 @@ def build_stage_entities():
         "StageCamera",
         "",
         {
-            "Camera": {
-                # Night stage exposure (physical light units, ARCHITECTURE 3.3).
-                "exposure_ev100": 5.0,
-                "far_plane": 300.0,
-                "fov_y_degrees": 38.0,
-                "near_plane": 0.05,
-                "primary": True,
-                "free_fly": True,
+            "Camera": {"is_active": True},
+            "Projection": {"far_plane_m": 300.0, "fov_y_deg": 38.0, "near_plane_m": 0.05},
+            "FreeFlyCamera": {"enabled": True},
+            # Night stage exposure (physical light units, ARCHITECTURE 3.3).
+            "Exposure": {"ev100": 5.0},
+            "DepthOfField": {
                 "focus_mode": "TrackTarget",
                 "focus_target": heroine_uuid,
                 "focus_distance_m": 6.8,
                 "aperture_f_stop": 2.8,
                 "sensor_height_mm": 24.0,
-                "focus_smoothing_speed": 0.0,
+                "focus_smoothing_per_sec": 0.0,
             },
             "Transform": transform(camera_eye, look_at_quat(camera_eye, camera_target)),
         },

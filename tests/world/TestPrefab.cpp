@@ -45,7 +45,7 @@ struct ComponentWorld {
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] nlohmann::json MakeGunPrefab() {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
-    Sight["components"]["Camera"] = {{"focus_target", BarrelUuid}};
+    Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
         {"schema_version", 4},
         {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
@@ -142,7 +142,7 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
     CHECK(First[1]["components"]["ChildOf"]["parent"] == FirstRoot.ToString());
     CHECK(First[2]["components"]["ChildOf"]["parent"] == Barrel);
-    CHECK(First[2]["components"]["Camera"]["focus_target"] == Barrel);
+    CHECK(First[2]["components"]["DepthOfField"]["focus_target"] == Barrel);
     CHECK(First[2]["components"]["Transform"]["position"] == nlohmann::json{0.0, 1.0, 0.0});
 
     // The same root always gives the same Uuids (reloads, replays); another root gives other ones.
@@ -204,8 +204,8 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
         Prefab["entities"][1]["components"]["RigidBody"] = nlohmann::json::object();
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("only works on the prefab's root"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][0]["components"]["Camera"] = {{"focus_target", OutsideUuid}};
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("Camera.focus_target"));
+        Prefab["entities"][0]["components"]["DepthOfField"] = {{"focus_target", OutsideUuid}};
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("DepthOfField.focus_target"));
     }
 }
 
@@ -315,7 +315,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
         .Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f},
         .Name = "Gun7",
     };
-    Options.SetRootField(&plana::world::CameraComponent::NearPlane, 0.5f)
+    Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
         .SetRootComponent(plana::world::KinematicMotionComponent{});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());
@@ -333,8 +333,8 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     CHECK(RootTransform->Scale.x == 2.0f);
     REQUIRE(World.TryGet<plana::world::PrefabComponent>(RootEntity) != nullptr);
     CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
-    REQUIRE(World.TryGet<plana::world::CameraComponent>(RootEntity) != nullptr);
-    CHECK(World.TryGet<plana::world::CameraComponent>(RootEntity)->NearPlane == 0.5f);
+    REQUIRE(World.TryGet<plana::world::ProjectionComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::ProjectionComponent>(RootEntity)->NearPlaneM == 0.5f);
     CHECK(World.TryGet<plana::world::KinematicMotionComponent>(RootEntity) != nullptr);
 
     const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");

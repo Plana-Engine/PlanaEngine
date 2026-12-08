@@ -12,6 +12,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
@@ -25,6 +26,7 @@
 #include "plana/physics/RagdollComponents.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
@@ -114,7 +116,11 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
-        .Writes = world::Access<world::TimelineRuntimeComponent, world::TransformComponent, world::CameraComponent>(),
+        .Writes = world::Access<
+            world::TimelineRuntimeComponent,
+            world::TransformComponent,
+            world::CameraComponent,
+            world::ProjectionComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
         },
@@ -275,6 +281,7 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = world::Access<
             world::TransformComponent,
             world::CameraComponent,
+            world::ProjectionComponent,
             world::GlobalTransformComponent,
             gameplay::ThirdPersonCameraRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -334,24 +341,17 @@ bool Runtime::RegisterEngineSystems() {
                     world::Access<
                         world::TransformComponent,
                         world::GlobalTransformComponent,
-                        world::CameraComponent,
+                        world::ActiveCamera,
                         anim::SocketAttachmentComponent>()
                 );
                 Description.Run = [this, RunAnimationStage](world::SystemContext& /*Context*/) {
                     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-                    bool FoundViewer = false;
-                    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
-                        [&](world::EntityId /*CameraEntity*/,
-                            const world::GlobalTransformComponent& CameraTransform,
-                            const world::CameraComponent& CameraComponent) {
-                            if (!FoundViewer || CameraComponent.Primary) {
-                                ViewerPosition = CameraTransform.Position;
-                                if (CameraComponent.Primary) {
-                                    FoundViewer = true;
-                                }
-                            }
-                        }
-                    );
+                    const world::World& ReadWorld = Self->ActiveWorld;
+                    const auto* CameraTransform =
+                        ReadWorld.TryGet<world::GlobalTransformComponent>(world::ActiveCameraOf(ReadWorld));
+                    if (CameraTransform != nullptr) {
+                        ViewerPosition = CameraTransform->Position;
+                    }
                     Self->Animation.SetViewerWorldPosition(ViewerPosition);
                     const world::EngineTuningParams& EngParams = Self->EngineTuning.GetEngineParams();
                     Self->Animation.SetLodThrottleConfig(
@@ -406,14 +406,33 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
+    // The focus pull state of every DepthOfField camera, added in the fixed tick because a per-frame stage may not add
+    // components; runtime.camera_focus updates it every rendered frame.
+    Add(world::SystemDescription{
+        .Name = "runtime.camera_lens",
+        .Stage = world::SystemStage::Input,
+        .Reads = world::Access<world::DepthOfFieldComponent>(),
+        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(
+                RuntimeWrite
+            );
+        },
+    });
+
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.
     Add(world::SystemDescription{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = world::Access<world::GlobalTransformComponent, anim::AnimatorRuntimeComponent, world::FrameTime>(),
-        .Writes = world::Access<world::CameraComponent>(),
+        .Reads = world::Access<
+            world::GlobalTransformComponent,
+            world::CameraComponent,
+            world::DepthOfFieldComponent,
+            anim::AnimatorRuntimeComponent,
+            world::FrameTime>(),
+        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             UpdateCameraFocus(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec));
         },
@@ -444,6 +463,10 @@ bool Runtime::RegisterEngineSystems() {
             world::ChildOfComponent,
             world::GlobalTransformComponent,
             world::CameraComponent,
+            world::ProjectionComponent,
+            world::ExposureComponent,
+            world::DepthOfFieldComponent,
+            world::DepthOfFieldRuntimeComponent,
             world::StaticMeshComponent,
             anim::SkeletalMeshComponent,
             world::DirectionalLightComponent,
@@ -457,7 +480,7 @@ bool Runtime::RegisterEngineSystems() {
             anim::AnimatorRuntimeComponent,
             anim::FootPlacementRuntimeComponent,
             world::FrameTime>(),
-        .Writes = world::Access<world::GlobalTransformComponent>(),
+        .Writes = world::Access<world::GlobalTransformComponent, world::ActiveCamera>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
