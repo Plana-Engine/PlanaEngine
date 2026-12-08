@@ -519,7 +519,10 @@ def animator_players(scene: dict) -> None:
         clip = {new: animator.pop(old) for old, new in CLIP_PLAYER_FIELDS.items() if old in animator}
         graph = {new: animator.pop(old) for old, new in GRAPH_PLAYER_FIELDS.items() if old in animator}
         if "AnimationClipPlayer" not in components and "AnimationGraphPlayer" not in components:
-            components["AnimationClipPlayer" if single_clip else "AnimationGraphPlayer"] = clip if single_clip else graph
+            if single_clip:
+                components["AnimationClipPlayer"] = clip
+            else:
+                components["AnimationGraphPlayer"] = graph
             entity["components"] = dict(sorted(components.items()))
 
 
