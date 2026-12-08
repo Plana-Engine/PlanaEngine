@@ -26,18 +26,20 @@ enum class LocomotionAnimationState : u8 {
     GetUpBack = 5,
 };
 
-struct SkeletalMeshComponent {
-    std::string MeshAssetPath;
+// Skinning for the entity's world::MeshComponent, whose asset is a skinned model: the skeleton that poses it and the
+// humanoid avatar (bone names, sockets) of that skeleton. Everything that animates or adjusts a pose (Animator, its
+// players, IK, SpringBone, Expression) requires it. The pose it shows is in SkinnedMeshRuntimeComponent.
+struct SkinnedMeshComponent {
     std::string SkeletonAssetPath;
     std::string AvatarAssetPath;
-    std::string MaterialOverridePath;
-    // Modular characters: each outfit part is its own SkeletalMesh entity whose MasterPose links the body
-    // entity; the part reuses the master's evaluated bone palette (zero copy) instead of animating itself.
-    world::EntityRef MasterPose{};
-    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec2 UvScale{1.0f, 1.0f};
-    bool CastShadows = true;
-    bool Visible = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Modular characters: an outfit part is its own SkinnedMesh entity that shows the pose of Leader (the body entity),
+// reusing its evaluated bone palette (zero copy) instead of animating itself. The skeletons must match.
+struct LeaderPoseComponent {
+    world::EntityRef Leader{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -236,7 +238,7 @@ struct ExpressionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Optional VRM SpringBone secondary physics (hair / cloth / accessories) for a SkeletalMesh entity whose
+// Optional VRM SpringBone secondary physics (hair / cloth / accessories) for a SkinnedMesh entity whose
 // cooked avatar carries "spring_bones" data. Scales multiply the global "spring_bone" tuning domain.
 struct SpringBoneComponent {
     bool Enabled = true;

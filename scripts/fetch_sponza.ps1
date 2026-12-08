@@ -105,14 +105,9 @@ try {
           "name": "SponzaAtrium",
           "tag": "Architecture"
         },
-        "StaticMesh": {
+        "Mesh": {
           "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/sponza",
-          "shading_override": "FromMaterial",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/sponza"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

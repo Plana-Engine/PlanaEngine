@@ -62,15 +62,15 @@
       "tag": "",
       "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.62, 0.62, 0.66, 1.0],
-          "uv_scale": [24.0, 24.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [24.0, 24.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -84,15 +84,15 @@
       "tag": "",
       "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.78, 0.72, 0.8, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 1.5, 1.6],
@@ -106,15 +106,15 @@
       "tag": "",
       "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.3, 0.3, 0.36, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-0.42, 0.48, 0.0],
@@ -128,14 +128,9 @@
       "tag": "",
       "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
       "components": {
-        "StaticMesh": {
+        "Mesh": {
           "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/toon_test_kit",
-          "shading_override": "FromMaterial",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/toon_test_kit"
         },
         "Transform": {
           "position": [-0.42, 1.43, 0.0],
@@ -165,16 +160,13 @@
           "happy": 0.35,
           "relaxed": 0.2
         },
-        "SkeletalMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+        "Mesh": {
           "cast_shadows": true,
-          "master_pose": "00000000-0000-0000-0000-000000000000",
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/vroid_sample_a",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/vroid_sample_a"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
         },
         "SpringBone": {
           "drag_scale": 1.0,

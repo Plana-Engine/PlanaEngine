@@ -142,63 +142,107 @@ const core::TypeDescriptor& RenderInterpolationRuntimeComponent::DescribeType() 
     return Description;
 }
 
-const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
+const core::TypeDescriptor& MeshComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<StaticMeshComponent>(
-            "StaticMesh",
-            "Static mesh renderer (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>)"
+        core::TypeBuilder<MeshComponent>(
+            "Mesh",
+            "Mesh the entity draws (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>); a "
+            "skinned "
+            "model also needs SkinnedMesh"
         )
             .Requires<TransformComponent>()
             .Field(
                 "MeshAssetPath",
-                &StaticMeshComponent::MeshAssetPath,
+                &MeshComponent::MeshAssetPath,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
                 "Cooked mesh/model key, .passet path, or built-in engine://primitives/<shape> with <shape> = box, "
-                "sphere, "
-                "plane, capsule, cylinder, cone or ramp"
+                "sphere, plane, capsule, cylinder, cone or ramp"
             )
             .Field(
-                "MaterialOverridePath",
-                &StaticMeshComponent::MaterialOverridePath,
+                "CastShadows",
+                &MeshComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Include the mesh in shadow map depth passes"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<MaterialOverrideComponent>(
+            "MaterialOverride",
+            "Per-entity material, tint, UV tiling and shading model of the Mesh (without it: the mesh's own material)"
+        )
+            .Requires<MeshComponent>()
+            .Field(
+                "MaterialAssetPath",
+                &MaterialOverrideComponent::MaterialAssetPath,
                 core::FieldFlags::Default,
                 "Optional cooked material key, .passet override, or built-in engine://materials/checker (empty = mesh "
                 "material; solid for primitives)"
             )
             .Field(
                 "TintColor",
-                &StaticMeshComponent::TintColor,
+                &MaterialOverrideComponent::TintColor,
                 core::FieldFlags::Default,
                 "Linear RGBA albedo tint [r, g, b, a]"
             )
             .Field(
                 "UvScale",
-                &StaticMeshComponent::UvScale,
+                &MaterialOverrideComponent::UvScale,
                 core::FieldFlags::Default,
                 "Texture UV tiling factor [u, v]"
             )
             .EnumField(
-                "ShadingOverride",
-                &StaticMeshComponent::ShadingOverride,
+                "ShadingModel",
+                &MaterialOverrideComponent::ShadingModel,
                 core::FieldFlags::Default,
                 "Debug/preview shading override; keep FromMaterial for unified scene materials"
             )
-            .Field(
-                "CastShadows",
-                &StaticMeshComponent::CastShadows,
-                core::FieldFlags::Default,
-                "Include mesh in Cascaded Shadow Map depth passes"
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DebugWireBoxComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DebugWireBoxComponent>(
+            "DebugWireBox",
+            "Draws a debug wire box of the unit cube scaled by the transform"
+        )
+            .Requires<MeshComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& VisibilityComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<VisibilityComponent>(
+            "Visibility",
+            "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
+        )
+            .EnumField(
+                "Value",
+                &VisibilityComponent::Value,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting children"
             )
-            .Field(
-                "WireframeDebug",
-                &StaticMeshComponent::WireframeDebug,
-                core::FieldFlags::Default,
-                "Draw a debug wire box of the unit cube scaled by the transform"
-            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GlobalVisibilityComponent>(
+            "GlobalVisibility",
+            "Whether the entity is drawn once its parents' Visibility applies, by World::SyncTransforms (runtime only)"
+        )
+            .MarkRuntimeOnly()
             .Field(
                 "Visible",
-                &StaticMeshComponent::Visible,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Whether this mesh is extracted into RenderScene"
+                &GlobalVisibilityComponent::Visible,
+                core::FieldFlags::Inspectable,
+                "Drawn (its own Visibility and its parents' allow it)"
             )
             .Build();
     return Description;

@@ -416,9 +416,9 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                               {"StaticMesh",
-                                {{"mesh_asset_path", "engine://primitives/plane"},
-                                 {"material_override_path", "engine://materials/checker"},
+                               {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
+                               {"MaterialOverride",
+                                {{"material_asset_path", "engine://materials/checker"},
                                  {"tint_color", {0.72, 0.78, 0.86, 1.0}},
                                  {"uv_scale", {8.0, 8.0}}}},
                            }},
@@ -436,10 +436,9 @@ TEST_CASE(
                 {"components",
                  {
                      {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                     {"StaticMesh",
-                      {{"mesh_asset_path", "engine://primitives/box"},
-                       {"material_override_path", "engine://materials/checker"},
-                       {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                     {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
+                     {"MaterialOverride",
+                      {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
                      {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}, {"enabled", true}}},
                  }},
             }
@@ -456,9 +455,9 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                               {"StaticMesh",
-                                {{"mesh_asset_path", "engine://primitives/sphere"},
-                                 {"material_override_path", "engine://materials/checker"},
+                               {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
+                               {"MaterialOverride",
+                                {{"material_asset_path", "engine://materials/checker"},
                                  {"tint_color", {0.25, 0.78, 0.96, 1.0}},
                                  {"uv_scale", {2.0, 1.0}}}},
                            }},
@@ -574,14 +573,10 @@ TEST_CASE(
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
     // 5. Verify world_query & perf_inspect (CPU stages + GPU timestamps + 0 Validation errors)
-    const auto QueryResult = CallMcpTool(
-        Mcp,
-        13,
-        "world_query",
-        {{"with_components", {"Transform", "StaticMesh"}}, {"include_schemas", true}}
-    );
+    const auto QueryResult =
+        CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"include_schemas", true}});
     REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
-    REQUIRE(QueryResult["structuredContent"]["component_schemas"].contains("StaticMesh"));
+    REQUIRE(QueryResult["structuredContent"]["component_schemas"].contains("Mesh"));
 
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", nlohmann::json::object());
     REQUIRE_FALSE(PerformanceResult.value("isError", true));
@@ -601,7 +596,7 @@ TEST_CASE(
 
     // 6. Verify CLI --rpc batch execution end-to-end
     const std::string RpcSpawn =
-        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"StaticMesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
     const std::array<std::string_view, 4> CliRpcArgs = {
         "--rpc",

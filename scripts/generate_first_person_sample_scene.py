@@ -97,7 +97,7 @@ def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, loc
         "uuid": new_uuid(),
         "components": {
             "ChildOf": child_of(camera_uuid),
-            "StaticMesh": static_mesh(shape, tint, cast_shadows=False),
+            **static_mesh(shape, tint, cast_shadows=False),
             "Transform": transform(local_offset, local_rotation, scale),
         },
     }
@@ -193,7 +193,7 @@ def build_range(new_uuid):
             "uuid": new_uuid(),
             "components": {
                 "Collider": hull_collider("ramp"),
-                "StaticMesh": static_mesh("ramp", GRAY_LIGHT),
+                **static_mesh("ramp", GRAY_LIGHT),
                 "Transform": transform(
                     (balcony_x_m, balcony_top_m * 0.5, -ramp_run_m * 0.5), IDENTITY, (3.0, balcony_top_m, ramp_run_m)
                 ),
@@ -218,7 +218,7 @@ def build_range(new_uuid):
                 "uuid": new_uuid(),
                 "components": {
                     "Collider": dict(box_collider(), shape="Cylinder"),
-                    "StaticMesh": static_mesh("cylinder", GRAY_LIGHT),
+                    **static_mesh("cylinder", GRAY_LIGHT),
                     "Transform": transform((x, 1.5, -6.0), IDENTITY, (0.8, 3.0, 0.8)),
                 },
             }

@@ -148,15 +148,15 @@
       "tag": "",
       "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.18, 0.18, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -170,15 +170,9 @@
       "tag": "",
       "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
       "components": {
-        "StaticMesh": {
+        "Mesh": {
           "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/lookdev_kit",
-          "shading_override": "FromMaterial",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "mesh_asset_path": "engine://models/lookdev_kit"
         },
         "Transform": {
           "position": [-0.75, 0.0, 0.0],
@@ -206,16 +200,13 @@
           "auto_blink_enabled": false,
           "blink": 0.0
         },
-        "SkeletalMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+        "Mesh": {
           "cast_shadows": true,
-          "master_pose": "00000000-0000-0000-0000-000000000000",
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/vroid_sample_a",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/vroid_sample_a"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
         },
         "SpringBone": {
           "drag_scale": 1.0,

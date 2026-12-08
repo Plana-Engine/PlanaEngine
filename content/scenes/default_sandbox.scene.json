@@ -43,15 +43,15 @@
       "tag": "Environment",
       "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.76, 0.8, 0.86, 1.0],
-          "uv_scale": [12.0, 12.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [12.0, 12.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -70,15 +70,15 @@
           "enabled": true,
           "linear_velocity": [0.0, 0.0, 0.0]
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.42, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [1.5, 0.65, 0.0],
@@ -92,15 +92,15 @@
       "tag": "Prop",
       "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/sphere",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.28, 0.72, 0.96, 1.0],
-          "uv_scale": [2.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
           "position": [-1.5, 0.75, 0.0],

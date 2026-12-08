@@ -59,8 +59,8 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
 }
 
 TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema", "[core][reflection]") {
+    using plana::world::MaterialOverrideComponent;
     using plana::world::ShadingModelOverride;
-    using plana::world::StaticMeshComponent;
     using plana::world::TransformComponent;
 
     TransformComponent Transform{};
@@ -89,35 +89,35 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE_FALSE(Error.empty());
 
     // Enum reflection & JSON Schema generation.
-    StaticMeshComponent Mesh{};
-    const auto& MeshDescription = StaticMeshComponent::DescribeType();
-    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_override", "Toon"}, {"visible", false}}, Error));
-    REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::Toon);
-    REQUIRE_FALSE(Mesh.Visible);
+    MaterialOverrideComponent Mesh{};
+    const auto& MeshDescription = MaterialOverrideComponent::DescribeType();
+    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_model", "Toon"}, {"material_asset_path", "m"}}, Error));
+    REQUIRE(Mesh.ShadingModel == ShadingModelOverride::Toon);
+    REQUIRE(Mesh.MaterialAssetPath == "m");
 
     const nlohmann::json Schema = MeshDescription.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
-    REQUIRE(Schema["properties"]["shading_override"]["enum"].size() == 4);
+    REQUIRE(Schema["properties"]["shading_model"]["enum"].size() == 4);
 
     // Transactional rollback: if any field in a multi-field patch fails validation (e.g. out-of-
     // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
-    Mesh.ShadingOverride = ShadingModelOverride::FromMaterial;
+    Mesh.ShadingModel = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
-    Mesh.Visible = true;
+    Mesh.MaterialAssetPath.clear();
     const nlohmann::json AtomicBadEnumPatch = {
-        {"visible", false},
-        {"shading_override", "InvalidNonExistentShading"},
+        {"material_asset_path", "m"},
+        {"shading_model", "InvalidNonExistentShading"},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch, Error));
-    REQUIRE(Mesh.Visible == true);
-    REQUIRE(Mesh.ShadingOverride == ShadingModelOverride::FromMaterial);
+    REQUIRE(Mesh.MaterialAssetPath.empty());
+    REQUIRE(Mesh.ShadingModel == ShadingModelOverride::FromMaterial);
 
     const nlohmann::json AtomicOverflowVectorPatch = {
-        {"visible", false},
+        {"material_asset_path", "m"},
         {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch, Error));
-    REQUIRE(Mesh.Visible == true);
+    REQUIRE(Mesh.MaterialAssetPath.empty());
     REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
 
     // Strict integer range checks reject silent truncation/wraparound.
@@ -183,22 +183,22 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     CHECK_FALSE(EnumFromName<SampleEnumWithCount>("first").has_value());
 
     // A reflected enum field lists every enumerator, reads back names and accepts only names.
+    using plana::world::MaterialOverrideComponent;
     using plana::world::ShadingModelOverride;
-    using plana::world::StaticMeshComponent;
-    const plana::core::TypeDescriptor& Description = StaticMeshComponent::DescribeType();
+    const plana::core::TypeDescriptor& Description = MaterialOverrideComponent::DescribeType();
     const nlohmann::json Schema = Description.BuildJsonSchema();
-    const auto Names = Schema["properties"]["shading_override"]["enum"].get<std::vector<std::string>>();
+    const auto Names = Schema["properties"]["shading_model"]["enum"].get<std::vector<std::string>>();
     REQUIRE(Names.size() == EnumValues<ShadingModelOverride>.size());
     for (const ShadingModelOverride Value : EnumValues<ShadingModelOverride>) {
         CHECK(std::ranges::find(Names, std::string(EnumName(Value))) != Names.end());
     }
 
-    StaticMeshComponent Mesh{};
-    Mesh.ShadingOverride = ShadingModelOverride::Unlit;
-    CHECK(Description.SerializeToJson(&Mesh)["shading_override"] == "Unlit");
+    MaterialOverrideComponent Mesh{};
+    Mesh.ShadingModel = ShadingModelOverride::Unlit;
+    CHECK(Description.SerializeToJson(&Mesh)["shading_model"] == "Unlit");
     std::string Error;
-    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_override", 1}}, Error));
-    CHECK(Mesh.ShadingOverride == ShadingModelOverride::Unlit);
+    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_model", 1}}, Error));
+    CHECK(Mesh.ShadingModel == ShadingModelOverride::Unlit);
 }
 
 TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories", "[core][platform][vfs]") {

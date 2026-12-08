@@ -12,7 +12,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/HumanoidRetargeter.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -46,7 +46,7 @@ struct AnimationLodThrottleConfig {
 
 // The animation of a tick runs as these systems, in this order (each its own scheduler system, so Inspect shows its
 // time and DevTools can turn one off: without anim.adjust the base pose is shown as sampled):
-// prepare: takes the animation requests, adds missing AnimatorRuntime, SkeletalMeshRuntime and SpringBoneRuntime
+// prepare: takes the animation requests, adds missing AnimatorRuntime, SkinnedMeshRuntime and SpringBoneRuntime
 // components, resolves assets, picks the entities
 //          evaluated this tick (distance throttling);
 // state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
@@ -114,7 +114,7 @@ public:
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
 
-    // Runs one AnimationStage: evaluates the SkeletalMesh + Animator entities chosen by this tick's prepare stage in
+    // Runs one AnimationStage: evaluates the SkinnedMesh + Animator entities chosen by this tick's prepare stage in
     // deterministic EntityId order (JobSystem::ParallelFor). A stage whose stage before it has not run since the last
     // prepare does nothing (the finish stage then only syncs SocketAttachment transforms).
     void RunStage(

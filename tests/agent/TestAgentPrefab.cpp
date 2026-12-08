@@ -174,8 +174,8 @@ namespace {
 // A lamp with something to see: a box post and a sphere bulb one meter above it.
 [[nodiscard]] nlohmann::json MakeVisibleLampPrefab() {
     nlohmann::json Prefab = MakeLampPrefab();
-    Prefab["entities"][0]["components"]["StaticMesh"] = {{"mesh_asset_path", "engine://primitives/box"}};
-    Prefab["entities"][1]["components"]["StaticMesh"] = {{"mesh_asset_path", "engine://primitives/sphere"}};
+    Prefab["entities"][0]["components"]["Mesh"] = {{"mesh_asset_path", "engine://primitives/box"}};
+    Prefab["entities"][1]["components"]["Mesh"] = {{"mesh_asset_path", "engine://primitives/sphere"}};
     return Prefab;
 }
 
@@ -215,7 +215,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     // No mesh at all, and a mesh that cannot be read.
     std::ofstream(GameRoot.Path / "prefabs" / "bare.prefab.json") << MakeLampPrefab().dump(2);
     nlohmann::json Unreadable = MakeVisibleLampPrefab();
-    Unreadable["entities"][0]["components"]["StaticMesh"]["mesh_asset_path"] = "engine://models/no_such_mesh";
+    Unreadable["entities"][0]["components"]["Mesh"]["mesh_asset_path"] = "engine://models/no_such_mesh";
     std::ofstream(GameRoot.Path / "prefabs" / "unreadable.prefab.json") << Unreadable.dump(2);
 
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig(

@@ -417,9 +417,8 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     auto& PlateTransform = World.AddOrReplace<world::TransformComponent>(Plate);
     PlateTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     PlateTransform.Scale = core::Vec3{0.8f, 0.05f, 0.8f};
-    auto& PlateMesh = World.AddOrReplace<world::StaticMeshComponent>(Plate);
-    PlateMesh.MeshAssetPath = "engine://primitives/box";
-    PlateMesh.MaterialOverridePath = "engine://materials/checker";
+    World.AddOrReplace<world::MeshComponent>(Plate).MeshAssetPath = "engine://primitives/box";
+    World.AddOrReplace<world::MaterialOverrideComponent>(Plate).MaterialAssetPath = "engine://materials/checker";
 
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -487,9 +486,8 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     auto& BlockTransform = World.AddOrReplace<world::TransformComponent>(Block);
     BlockTransform.Position = core::WorldPosition64{0.0, 3.6, 0.0};
     BlockTransform.Scale = core::Vec3{0.25f, 0.05f, 0.25f};
-    auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
-    BlockMesh.MeshAssetPath = "engine://primitives/box";
-    BlockMesh.MaterialOverridePath = "engine://materials/checker";
+    World.AddOrReplace<world::MeshComponent>(Block).MeshAssetPath = "engine://primitives/box";
+    World.AddOrReplace<world::MaterialOverrideComponent>(Block).MaterialAssetPath = "engine://materials/checker";
     World.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
         Spot.CastShadows = true;
     });

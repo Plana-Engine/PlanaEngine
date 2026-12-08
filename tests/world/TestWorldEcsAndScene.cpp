@@ -140,9 +140,9 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto Parent = SourceWorld.Spawn("ConvoyLead");
     auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
     ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
-    auto& ParentMesh = SourceWorld.AddOrReplace<plana::world::StaticMeshComponent>(Parent);
-    ParentMesh.MeshAssetPath = "engine://primitives/box";
-    ParentMesh.TintColor = plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
+    SourceWorld.AddOrReplace<plana::world::MeshComponent>(Parent).MeshAssetPath = "engine://primitives/box";
+    SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Parent).TintColor =
+        plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
     const auto Child = SourceWorld.Spawn("RoofBeacon");
     auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
@@ -186,7 +186,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     nlohmann::json EditedScene = FirstSave;
     for (nlohmann::json& EntityJson : EditedScene["entities"]) {
         if (EntityJson["name"] == "ConvoyLead") {
-            EntityJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
+            EntityJson["components"]["MaterialOverride"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
     EditedScene["entities"].push_back({
@@ -195,13 +195,11 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         {"tag", "Dynamic"},
         {"components",
          {
-             {"StaticMesh",
-              {{"mesh_asset_path", "engine://primitives/sphere"},
-               {"material_override_path", "engine://materials/checker"},
+             {"MaterialOverride",
+              {{"material_asset_path", "engine://materials/checker"},
                {"tint_color", {0.2, 0.6, 1.0, 1.0}},
-               {"uv_scale", {1.0, 1.0}},
-               {"visible", true},
-               {"wireframe_debug", false}}},
+               {"uv_scale", {1.0, 1.0}}}},
+             {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
              {"Transform",
               {{"position", {250004.0, 121.0, -180000.0}},
                {"rotation", {1.0, 0.0, 0.0, 0.0}},
@@ -794,7 +792,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ComponentNames.insert(Description->Name).second);
         // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
         // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
-        if (Description->Name != "FreeFlyCamera") {
+        if (Description->Name != "FreeFlyCamera" && Description->Name != "DebugWireBox") {
             CHECK_FALSE(Description->Fields.empty());
         }
 

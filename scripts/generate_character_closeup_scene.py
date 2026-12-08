@@ -13,7 +13,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
+from sample_scene_parts import ZERO_UUID, mesh, normalize, stable_uuid, static_mesh, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIRECTORY = os.path.join(ROOT, "tests", "scenes")  # Test-only scene, loaded by physical path.
@@ -59,17 +59,8 @@ def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
 
 
 def primitive(shape, tint, uv_scale=(1.0, 1.0), checker=False):
-    """StaticMesh of a built-in engine primitive (shape: "box" | "sphere" | "plane")."""
-    return {
-        "cast_shadows": True,
-        "material_override_path": "engine://materials/checker" if checker else "",
-        "mesh_asset_path": f"engine://primitives/{shape}",
-        "shading_override": "FromMaterial",
-        "tint_color": list(tint),
-        "uv_scale": list(uv_scale),
-        "visible": True,
-        "wireframe_debug": False,
-    }
+    """Mesh (and MaterialOverride) components of a built-in engine primitive (shape: "box" | "sphere" | "plane")."""
+    return static_mesh(shape, tint, uv_scale, checker)
 
 
 def build_scene(
@@ -125,7 +116,7 @@ def build_scene(
             "name": "StudioFloor",
             "tag": "",
             "components": {
-                "StaticMesh": primitive("plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
+                **primitive("plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
                 "Transform": transform([0.0, 0.0, 0.0], scale=[24.0, 1.0, 24.0]),
             },
         },
@@ -134,7 +125,7 @@ def build_scene(
             "name": "BackdropWall",
             "tag": "",
             "components": {
-                "StaticMesh": primitive("box", [0.78, 0.72, 0.80, 1.0]),
+                **primitive("box", [0.78, 0.72, 0.80, 1.0]),
                 "Transform": transform([0.0, 1.5, 1.6], scale=[6.0, 3.0, 0.12]),
             },
         },
@@ -143,7 +134,7 @@ def build_scene(
             "name": "BustPedestal",
             "tag": "",
             "components": {
-                "StaticMesh": primitive("box", [0.30, 0.30, 0.36, 1.0]),
+                **primitive("box", [0.30, 0.30, 0.36, 1.0]),
                 "Transform": transform([-0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
             },
         },
@@ -152,15 +143,7 @@ def build_scene(
             "name": "ToonTestKitBust",
             "tag": "",
             "components": {
-                "StaticMesh": {
-                    "cast_shadows": True,
-                    "material_override_path": "",
-                    "mesh_asset_path": "engine://models/toon_test_kit",
-                    "shading_override": "FromMaterial",
-                    "tint_color": [1.0, 1.0, 1.0, 1.0],
-                    "uv_scale": [1.0, 1.0],
-                    "visible": True,
-                },
+                **mesh("engine://models/toon_test_kit"),
                 "Transform": transform([-0.42, 1.43, 0.0]),
             },
         },
@@ -177,16 +160,10 @@ def build_scene(
                     "playing": True,
                 },
                 "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.35, "relaxed": 0.2},
-                "SkeletalMesh": {
+                **mesh("engine://models/vroid_sample_a"),
+                "SkinnedMesh": {
                     "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-                    "cast_shadows": True,
-                    "master_pose": ZERO_UUID,
-                    "material_override_path": "",
-                    "mesh_asset_path": "engine://models/vroid_sample_a",
                     "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
-                    "tint_color": [1.0, 1.0, 1.0, 1.0],
-                    "uv_scale": [1.0, 1.0],
-                    "visible": True,
                 },
                 "SpringBone": {
                     "enabled": True,

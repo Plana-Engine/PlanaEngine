@@ -37,7 +37,7 @@ struct ProceduralGeometryAtlas {
 
 [[nodiscard]] ProceduralGeometryAtlas BuildProceduralGeometryAtlas();
 
-// Built-in engine assets. They are keys, not files: StaticMeshComponent::MeshAssetPath names a primitive
+// Built-in engine assets. They are keys, not files: world::MeshComponent::MeshAssetPath names a primitive
 // (asset::BuiltinPrimitiveMeshPaths in plana/asset/BuiltinPrimitives.h) drawn from the procedural geometry
 // atlas, and the checker key names the renderer's default checkerboard material. A primitive with no material
 // override uses the default solid material.

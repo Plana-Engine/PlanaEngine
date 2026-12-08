@@ -7,7 +7,7 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
@@ -24,25 +24,28 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     anim::AnimationEngine::RegisterComponents(World);
 
     const nlohmann::json BothPlayers = nlohmann::json::parse(
-        R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationClipPlayer": {}, "AnimationGraphPlayer": {}})"
+        R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "Animator": {}, )"
+        R"("AnimationClipPlayer": {}, "AnimationGraphPlayer": {}})"
     );
     const std::string Conflict = World.FindComponentRuleErrors(world::EntityId{}, BothPlayers);
     CHECK(Conflict.find("AnimationClipPlayer conflicts with AnimationGraphPlayer") != std::string::npos);
 
     const nlohmann::json ClipOnly =
-        nlohmann::json::parse(R"({"Transform": {}, "SkeletalMesh": {}, "AnimationClipPlayer": {}})");
+        nlohmann::json::parse(R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "AnimationClipPlayer": {}})");
     CHECK(
         World.FindComponentRuleErrors(world::EntityId{}, ClipOnly).find("AnimationClipPlayer needs Animator") !=
         std::string::npos
     );
-    const nlohmann::json GraphCharacter =
-        nlohmann::json::parse(R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})");
+    const nlohmann::json GraphCharacter = nlohmann::json::parse(
+        R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})"
+    );
     CHECK(World.FindComponentRuleErrors(world::EntityId{}, GraphCharacter).empty());
 
     // Swapping one player for the other in one edit is allowed; adding the second is not.
     const world::EntityId Character = World.Spawn("Character");
     World.AddOrReplace<world::TransformComponent>(Character);
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Character);
+    World.AddOrReplace<world::MeshComponent>(Character);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Character);
     World.AddOrReplace<anim::AnimatorComponent>(Character);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Character);
     const nlohmann::json AddClip = nlohmann::json::parse(R"({"AnimationClipPlayer": {}})");
@@ -73,7 +76,8 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     const auto SpawnCharacter = [&](const char* Name) {
         const world::EntityId Entity = World.Spawn(Name);
         World.AddOrReplace<world::TransformComponent>(Entity);
-        World.AddOrReplace<anim::SkeletalMeshComponent>(Entity).SkeletonAssetPath =
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
             "engine://models/mpfb2_human/skeleton";
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         return Entity;
@@ -90,7 +94,7 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     const std::span<const core::Mat4> SeatedPose = anim::FindModelSpaceMatrices(World, Seated);
     REQUIRE_FALSE(StillPose.empty());
     REQUIRE(StillPose.size() == SeatedPose.size());
-    const auto* Shown = World.TryGet<anim::SkeletalMeshRuntimeComponent>(Still);
+    const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Still);
     REQUIRE(Shown != nullptr);
     CHECK(Shown->LocalPoses.size() == StillPose.size());
 
@@ -123,8 +127,8 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Heroine = World.Spawn("Heroine");
     World.AddOrReplace<world::TransformComponent>(Heroine);
-    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Heroine);
-    Mesh.MeshAssetPath = "engine://models/vroid_sample_a";
+    World.AddOrReplace<world::MeshComponent>(Heroine).MeshAssetPath = "engine://models/vroid_sample_a";
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Heroine);
     Mesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
     Mesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
     World.AddOrReplace<anim::SpringBoneComponent>(Heroine);

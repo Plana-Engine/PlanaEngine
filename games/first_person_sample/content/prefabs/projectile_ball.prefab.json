@@ -12,15 +12,20 @@
           "radius": 0.5,
           "shape": "Sphere"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.78, 0.2, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
         "RigidBody": {
           "continuous_collision_detection": true,
           "layer": "DynamicProp",
           "linear_damping": 0.02,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "mesh_asset_path": "engine://primitives/sphere",
-          "tint_color": [0.95, 0.78, 0.2, 1.0]
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

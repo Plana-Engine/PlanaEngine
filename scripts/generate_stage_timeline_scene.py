@@ -26,7 +26,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from generate_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
+from sample_scene_parts import mesh, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -93,7 +93,7 @@ class SceneBuilder:
             name,
             "Stage",
             {
-                "StaticMesh": primitive("box", tint),
+                **primitive("box", tint),
                 "Transform": transform(position, scale=scale),
             },
         )
@@ -202,7 +202,7 @@ def build_stage_entities():
         "Ground",
         "Environment",
         {
-            "StaticMesh": primitive("plane", [0.18, 0.18, 0.2, 1.0], (30.0, 30.0), True),
+            **primitive("plane", [0.18, 0.18, 0.2, 1.0], (30.0, 30.0), True),
             "Transform": transform([0.0, 0.0, 0.0], scale=[60.0, 1.0, 60.0]),
         },
     )
@@ -219,16 +219,10 @@ def build_stage_entities():
                     "playing": True,
                 },
                 "Expression": {"auto_blink_enabled": False, "blink": 0.0, "happy": 0.4, "relaxed": 0.1},
-                "SkeletalMesh": {
+                **mesh("engine://models/vroid_sample_a"),
+                "SkinnedMesh": {
                     "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-                    "cast_shadows": True,
-                    "master_pose": ZERO_UUID,
-                    "material_override_path": "",
-                    "mesh_asset_path": "engine://models/vroid_sample_a",
                     "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton",
-                    "tint_color": [1.0, 1.0, 1.0, 1.0],
-                    "uv_scale": [1.0, 1.0],
-                    "visible": True,
                 },
                 "SpringBone": {
                     "enabled": True,

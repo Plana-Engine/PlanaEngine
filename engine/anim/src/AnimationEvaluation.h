@@ -24,7 +24,7 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/anim/MotionMatching.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
@@ -98,7 +98,7 @@ struct CachedHumanoidJoints {
 
 // Per-entity rebuildable caches of AnimationEngine (asset leases, joint indices, SpringBone rig, scratch,
 // last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's AnimatorRuntimeComponent
-// and what other modules read in its SkeletalMeshRuntimeComponent, so dropping this table (ResetState) never changes
+// and what other modules read in its SkinnedMeshRuntimeComponent, so dropping this table (ResetState) never changes
 // the result.
 struct EntityAnimationCache {
     // This tick's evaluation copies of the Animator and the clip player that plays the timeline clip while an external
@@ -123,7 +123,7 @@ struct EntityAnimationCache {
     asset::SkeletonLease SkeletonLease;
     asset::HumanoidAvatarPtr Avatar;
 
-    world::EntityId MasterPoseEntity{};
+    world::EntityId LeaderEntity{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
     // Animator profile name already reported as missing from the animation graph (warn once per name).
@@ -159,7 +159,7 @@ struct EvaluateSampleInput {
 struct EvaluationWorkItem {
     world::EntityId Entity{};
     f32 EffectiveDeltaSec = 0.0f;
-    SkeletalMeshComponent* SkeletonMesh = nullptr;
+    SkinnedMeshComponent* SkeletonMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
     // What the Animator plays: at most one of the two (neither = the bind pose).
     const AnimationClipPlayerComponent* ClipPlayer = nullptr;
@@ -190,7 +190,7 @@ struct EvaluationWorkItem {
     // while that stage runs.
     EntityAnimationCache* State = nullptr;
     AnimatorRuntimeComponent* Carried = nullptr;
-    SkeletalMeshRuntimeComponent* MeshRun = nullptr;
+    SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     const AnimationGraphProfile* GraphProfile = nullptr;
 
@@ -246,7 +246,7 @@ struct EvaluationWorkItem {
 // there is none (a ragdoll drove it).
 [[nodiscard]] inline const std::vector<JointLocalTransform>& TransitionSourcePose(
     const AnimatorRuntimeComponent& Run,
-    const SkeletalMeshRuntimeComponent& MeshRun
+    const SkinnedMeshRuntimeComponent& MeshRun
 ) noexcept {
     return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
 }

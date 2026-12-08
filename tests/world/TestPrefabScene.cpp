@@ -41,7 +41,7 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
            {"name", "Turret"},
            {"components",
             {{"Transform", {{"position", {0.0, 5.0, 0.0}}}},
-             {"StaticMesh", {{"mesh_asset_path", "engine://primitives/box"}}}}}},
+             {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}}}}},
           {{"uuid", BarrelUuid},
            {"name", "Barrel"},
            {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", TurretUuid}}}}}}}},
@@ -104,7 +104,7 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     CHECK(World.TryGet<plana::world::NameComponent>(Root)->Name == "TurretA");
     CHECK(World.TryGet<plana::world::TransformComponent>(Root)->Position.X == 3.0);
     CHECK(World.TryGet<plana::world::TransformComponent>(Root)->Position.Y == 0.0);
-    REQUIRE(World.TryGet<plana::world::StaticMeshComponent>(Root) != nullptr);
+    REQUIRE(World.TryGet<plana::world::MeshComponent>(Root) != nullptr);
     const plana::world::EntityId Barrel = Content.Barrel(FirstRootUuid);
     REQUIRE(Barrel.IsValid());
     CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == ParseUuid(FirstRootUuid));
@@ -114,7 +114,7 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     const nlohmann::json& Components = Saved["entities"][0]["components"];
     CHECK(Components.contains("Prefab"));
     CHECK(Components.contains("Transform"));
-    CHECK_FALSE(Components.contains("StaticMesh"));
+    CHECK_FALSE(Components.contains("Mesh"));
     // The saved scene loads back into the same instance.
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(World, Saved, Error));
     CHECK(World.GetAliveEntityCount() == 2u);
@@ -129,7 +129,7 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
 
     SECTION("an instance root with its own component values") {
         nlohmann::json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
-        Entry["components"]["StaticMesh"] = {{"visible", false}};
+        Entry["components"]["Mesh"] = {{"cast_shadows", false}};
         CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(World, MakeScene({Entry}), Error));
         CHECK_THAT(Error, ContainsSubstring("instance overrides are not supported"));
     }
@@ -160,7 +160,7 @@ TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[
     CHECK(World.GetAliveEntityCount() == 4u);
     CHECK(Content.Barrel(FirstRootUuid).IsValid());
     CHECK(Content.Barrel(SecondRootUuid).IsValid());
-    REQUIRE(World.TryGet<plana::world::StaticMeshComponent>(World.FindEntityByName("TurretA")) != nullptr);
+    REQUIRE(World.TryGet<plana::world::MeshComponent>(World.FindEntityByName("TurretA")) != nullptr);
 
     // Removing a root from the file removes its whole instance.
     const nlohmann::json Third = MakeScene({MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0)});

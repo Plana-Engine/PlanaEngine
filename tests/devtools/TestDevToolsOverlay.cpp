@@ -60,10 +60,10 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Session.GetBuiltFrames() == 3);
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
-    // Select a StaticMesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
+    // Select a Mesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
     plana::world::EntityId MeshEntity{};
-    Engine.GetWorld().Each<plana::world::StaticMeshComponent>([&](plana::world::EntityId Entity,
-                                                                  const plana::world::StaticMeshComponent&) {
+    Engine.GetWorld().Each<plana::world::MeshComponent>([&](plana::world::EntityId Entity,
+                                                            const plana::world::MeshComponent&) {
         if (!MeshEntity.IsValid()) {
             MeshEntity = Entity;
         }
@@ -359,8 +359,8 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
     plana::usize MeshCount = 0;
-    Engine.GetWorld().Each<plana::world::StaticMeshComponent>([&](plana::world::EntityId,
-                                                                  const plana::world::StaticMeshComponent&) {
+    Engine.GetWorld().Each<plana::world::MeshComponent>([&](plana::world::EntityId,
+                                                            const plana::world::MeshComponent&) {
         ++MeshCount;
     });
     REQUIRE(MeshCount > 0u);
@@ -491,7 +491,8 @@ TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows 
              {"name", "Crate"},
              {"components",
               {{"Transform", nlohmann::json::object()},
-               {"StaticMesh", {{"mesh_asset_path", "engine://primitives/box"}, {"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
+               {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
+               {"MaterialOverride", {{"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
          }})},
     };
     std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << Prefab.dump(2);

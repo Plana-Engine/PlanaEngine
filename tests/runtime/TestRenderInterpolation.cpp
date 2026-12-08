@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "TestRuntimeConfig.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
@@ -46,7 +46,7 @@ struct MovingScene {
     World.AddOrReplace<world::CameraComponent>(Scene.Camera);
     Scene.Box = World.Spawn("InterpolatedBox");
     World.AddOrReplace<world::TransformComponent>(Scene.Box).Position = core::WorldPosition64{0.0, 0.5, 0.0};
-    World.AddOrReplace<world::StaticMeshComponent>(Scene.Box).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
+    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
     return Scene;
 }
 
@@ -387,12 +387,12 @@ TEST_CASE(
     const render::RenderScene Latest = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     usize CheckedJoints = 0;
     usize MovedJoints = 0;
-    World.Each<anim::SkeletalMeshRuntimeComponent>([&](world::EntityId Entity,
-                                                       const anim::SkeletalMeshRuntimeComponent& Pose) {
+    World.Each<anim::SkinnedMeshRuntimeComponent>([&](world::EntityId Entity,
+                                                      const anim::SkinnedMeshRuntimeComponent& Pose) {
         const auto* Previous = World.TryGet<world::RenderInterpolationRuntimeComponent>(Entity);
         const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
         const render::RenderObject* LatestObject = FindObject(Latest, Entity);
-        if (Pose.UsesMasterPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||
+        if (Pose.ShowsLeaderPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||
             !DrawnObject->HasSkinning || Previous->SkinningMatrices.size() != Pose.SkinningMatrices.size()) {
             return;
         }

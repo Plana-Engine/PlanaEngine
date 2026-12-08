@@ -110,8 +110,8 @@ WorldBox ComputeVisibleBounds(
     WorldBox Box;
     for (const world::EntityId Entity : Entities) {
         const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entity);
-        const auto* const Mesh = WorldRef.TryGet<world::StaticMeshComponent>(Entity);
-        if (Global == nullptr || Mesh == nullptr || !Mesh->Visible) {
+        const auto* const Mesh = WorldRef.TryGet<world::MeshComponent>(Entity);
+        if (Global == nullptr || Mesh == nullptr || !WorldRef.IsVisible(Entity)) {
             continue;
         }
         const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};

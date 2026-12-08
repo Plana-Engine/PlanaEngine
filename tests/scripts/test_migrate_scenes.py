@@ -134,8 +134,7 @@ class MigrateScenesTest(unittest.TestCase):
         }
         timeline = {"clip_path": "motions/zamza_dance", "audio_path": "music/zamza"}
         scene = {"entities": [{"components": {"SkeletalMesh": mesh, "Timeline": timeline}}]}
-        for step in migrate_scenes.STEPS:
-            step(scene)
+        migrate_scenes.prefix_asset_keys(scene)
         self.assertEqual(
             scene["entities"][0]["components"],
             {
@@ -352,6 +351,73 @@ class MigrateScenesTest(unittest.TestCase):
         )
         self.assertEqual(components[2], {"AnimationGraphPlayer": {"custom_state_name": "Sit"}, "Animator": {}})
         self.assertEqual(components[3], {"Animator": {"playing": False}})
+
+    def test_static_and_skeletal_meshes_become_mesh_components(self):
+        leader = "00000000-0000-4000-8000-000000000001"
+        default_static = {
+            "cast_shadows": True,
+            "material_override_path": "",
+            "mesh_asset_path": "engine://primitives/box",
+            "shading_override": "FromMaterial",
+            "tint_color": [1.0, 1.0, 1.0, 1.0],
+            "uv_scale": [1.0, 1.0],
+            "visible": True,
+            "wireframe_debug": False,
+        }
+        scene = {
+            "entities": [
+                {"components": {"StaticMesh": default_static}},
+                {
+                    "components": {
+                        "StaticMesh": {
+                            **default_static,
+                            "tint_color": [0.5, 0.5, 0.5, 1.0],
+                            "visible": False,
+                            "wireframe_debug": True,
+                        }
+                    }
+                },
+                {
+                    "components": {
+                        "SkeletalMesh": {
+                            "avatar_asset_path": "a",
+                            "cast_shadows": False,
+                            "master_pose": leader,
+                            "mesh_asset_path": "m",
+                            "skeleton_asset_path": "s",
+                        }
+                    }
+                },
+                {"components": {"Mesh": {"mesh_asset_path": "m"}}},  # current
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.mesh_components(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(components[0], {"Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://primitives/box"}})
+        self.assertEqual(
+            components[1],
+            {
+                "DebugWireBox": {},
+                "MaterialOverride": {
+                    "material_asset_path": "",
+                    "shading_model": "FromMaterial",
+                    "tint_color": [0.5, 0.5, 0.5, 1.0],
+                    "uv_scale": [1.0, 1.0],
+                },
+                "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://primitives/box"},
+                "Visibility": {"value": "Hidden"},
+            },
+        )
+        self.assertEqual(
+            components[2],
+            {
+                "LeaderPose": {"leader": leader},
+                "Mesh": {"cast_shadows": False, "mesh_asset_path": "m"},
+                "SkinnedMesh": {"avatar_asset_path": "a", "skeleton_asset_path": "s"},
+            },
+        )
+        self.assertEqual(components[3], {"Mesh": {"mesh_asset_path": "m"}})
 
     def test_renamed_fields_name_their_unit(self):
         scene = {

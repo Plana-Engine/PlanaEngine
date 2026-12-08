@@ -27,7 +27,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from generate_character_closeup_scene import look_at_quat, transform  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
+from sample_scene_parts import mesh, normalize, stable_uuid, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
@@ -112,16 +112,7 @@ def box(preset_index, n, name, position, scale, tint):
         "tag": "",
         "uuid": uuid(preset_index, n),
         "components": {
-            "StaticMesh": {
-                "cast_shadows": True,
-                "material_override_path": "",
-                "mesh_asset_path": "engine://primitives/box",
-                "shading_override": "FromMaterial",
-                "tint_color": tint + [1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
-                "wireframe_debug": False,
-            },
+            **mesh("engine://primitives/box", tint=tint + [1.0]),
             "Transform": transform(position, scale=scale),
         },
     }
@@ -255,16 +246,10 @@ def character(preset_index, model_key, idle_clip):
                 "playing": True,
             },
             "Expression": {"auto_blink_enabled": False, "blink": 0.0},
-            "SkeletalMesh": {
+            **mesh(model_key),
+            "SkinnedMesh": {
                 "avatar_asset_path": f"{model_key}/avatar",
-                "cast_shadows": True,
-                "master_pose": ZERO_UUID,
-                "material_override_path": "",
-                "mesh_asset_path": model_key,
                 "skeleton_asset_path": f"{model_key}/skeleton",
-                "tint_color": [1.0, 1.0, 1.0, 1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
             },
             "SpringBone": {
                 "drag_scale": 1.0,
@@ -290,16 +275,7 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
                 "tag": "",
                 "uuid": uuid(preset_index, 13),
                 "components": {
-                    "StaticMesh": {
-                        "cast_shadows": True,
-                        "material_override_path": "",
-                        "mesh_asset_path": "engine://primitives/plane",
-                        "shading_override": "FromMaterial",
-                        "tint_color": [0.18, 0.18, 0.18, 1.0],
-                        "uv_scale": [1.0, 1.0],
-                        "visible": True,
-                        "wireframe_debug": False,
-                    },
+                    **mesh("engine://primitives/plane", tint=(0.18, 0.18, 0.18, 1.0)),
                     "Transform": transform([0.0, 0.0, 0.0], scale=(24.0, 1.0, 24.0)),
                 },
             },
@@ -308,16 +284,7 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
                 "tag": "",
                 "uuid": uuid(preset_index, 14),
                 "components": {
-                    "StaticMesh": {
-                        "cast_shadows": True,
-                        "material_override_path": "",
-                        "mesh_asset_path": "engine://models/lookdev_kit",
-                        "shading_override": "FromMaterial",
-                        "tint_color": [1.0, 1.0, 1.0, 1.0],
-                        "uv_scale": [1.0, 1.0],
-                        "visible": True,
-                        "wireframe_debug": False,
-                    },
+                    **mesh("engine://models/lookdev_kit"),
                     "Transform": transform(KIT_POSITION),
                 },
             },

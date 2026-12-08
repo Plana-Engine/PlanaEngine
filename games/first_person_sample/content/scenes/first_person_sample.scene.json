@@ -45,15 +45,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.6, 0.59, 0.57, 1.0],
-          "uv_scale": [40.0, 40.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [40.0, 40.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, -10.0],
@@ -124,15 +124,15 @@
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.3, 0.31, 0.33, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.19, -0.17, -0.45],
@@ -149,15 +149,15 @@
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.19, -0.195, -0.435],
@@ -174,15 +174,15 @@
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.19, -0.235, -0.375],
@@ -199,15 +199,15 @@
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.1, 0.1, 0.11, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.19, -0.151, -0.535],
@@ -224,15 +224,15 @@
         "ChildOf": {
           "parent": "05188581-2d6b-521a-b232-5b984a1b528e"
         },
-        "StaticMesh": {
-          "cast_shadows": false,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/cylinder",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
           "position": [0.19, -0.17, -0.555],
@@ -260,6 +260,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -272,16 +282,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [1.25, 0.25, -10.0],
@@ -309,6 +309,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -321,16 +331,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.75, 0.25, -10.0],
@@ -358,6 +358,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -370,16 +380,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.25, 0.25, -10.0],
@@ -407,6 +407,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -419,16 +429,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.25, 0.25, -10.0],
@@ -456,6 +456,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -468,16 +478,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.75, 0.25, -10.0],
@@ -505,6 +505,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -517,16 +527,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-1.25, 0.25, -10.0],
@@ -554,6 +554,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -566,16 +576,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [1.25, 0.75, -10.0],
@@ -603,6 +603,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -615,16 +625,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.75, 0.75, -10.0],
@@ -652,6 +652,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -664,16 +674,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.25, 0.75, -10.0],
@@ -701,6 +701,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -713,16 +723,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.25, 0.75, -10.0],
@@ -750,6 +750,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -762,16 +772,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.75, 0.75, -10.0],
@@ -799,6 +799,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -811,16 +821,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-1.25, 0.75, -10.0],
@@ -848,6 +848,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -860,16 +870,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [1.25, 1.25, -10.0],
@@ -897,6 +897,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -909,16 +919,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.75, 1.25, -10.0],
@@ -946,6 +946,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -958,16 +968,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.25, 1.25, -10.0],
@@ -995,6 +995,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1007,16 +1017,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.25, 1.25, -10.0],
@@ -1044,6 +1044,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1056,16 +1066,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.75, 1.25, -10.0],
@@ -1093,6 +1093,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1105,16 +1115,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-1.25, 1.25, -10.0],
@@ -1142,6 +1142,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1154,16 +1164,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [1.25, 1.75, -10.0],
@@ -1191,6 +1191,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1203,16 +1213,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.75, 1.75, -10.0],
@@ -1240,6 +1240,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1252,16 +1262,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [0.25, 1.75, -10.0],
@@ -1289,6 +1289,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1301,16 +1311,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.25, 1.75, -10.0],
@@ -1338,6 +1338,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1350,16 +1360,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-0.75, 1.75, -10.0],
@@ -1387,6 +1387,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1399,16 +1409,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-1.25, 1.75, -10.0],
@@ -1436,6 +1436,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1448,16 +1458,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [5.25, 0.25, -12.0],
@@ -1485,6 +1485,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1497,16 +1507,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.75, 0.25, -12.0],
@@ -1534,6 +1534,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1546,16 +1556,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.25, 0.25, -12.0],
@@ -1583,6 +1583,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1595,16 +1605,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [3.75, 0.25, -12.0],
@@ -1632,6 +1632,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1644,16 +1654,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [5.0, 0.75, -12.0],
@@ -1681,6 +1681,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1693,16 +1703,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.5, 0.75, -12.0],
@@ -1730,6 +1730,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1742,16 +1752,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.0, 0.75, -12.0],
@@ -1779,6 +1779,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1791,16 +1801,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.75, 1.25, -12.0],
@@ -1828,6 +1828,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.86, 0.72, 0.5, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1840,16 +1850,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.86, 0.72, 0.5, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.25, 1.25, -12.0],
@@ -1877,6 +1877,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.66, 0.5, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1889,16 +1899,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.66, 0.5, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.5, 1.75, -12.0],
@@ -1926,6 +1926,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1938,16 +1948,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 0.25, -12.0],
@@ -1975,6 +1975,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -1987,16 +1997,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 0.75, -12.0],
@@ -2024,6 +2024,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -2036,16 +2046,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 1.25, -12.0],
@@ -2073,6 +2073,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -2085,16 +2095,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 1.75, -12.0],
@@ -2122,6 +2122,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -2134,16 +2144,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 2.25, -12.0],
@@ -2171,6 +2171,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -2183,16 +2193,6 @@
           "linear_damping": 0.08,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [-4.5, 2.75, -12.0],
@@ -2220,15 +2220,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [9.0, 0.75, -2.0],
@@ -2256,15 +2256,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [9.0, 0.75, -6.0],
@@ -2292,15 +2292,15 @@
           "shape": "Cylinder",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/cylinder",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
           "position": [2.5, 1.5, -6.0],
@@ -2328,15 +2328,15 @@
           "shape": "Cylinder",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/cylinder",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
           "position": [-2.5, 1.5, -6.0],
@@ -2364,15 +2364,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [24.0, 4.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [24.0, 4.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 2.0, -20.0],

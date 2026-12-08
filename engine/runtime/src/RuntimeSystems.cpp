@@ -144,8 +144,9 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<
             world::TransformComponent,
             physics::CharacterControllerComponent,
-            anim::SkeletalMeshComponent,
-            anim::SkeletalMeshRuntimeComponent,
+            anim::SkinnedMeshComponent,
+            anim::SkinnedMeshRuntimeComponent,
+            anim::LeaderPoseComponent,
             anim::AnimatorRuntimeComponent>(),
         .Writes = world::Access<
             physics::RagdollComponent,
@@ -233,8 +234,8 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
-        .Reads = world::Access<world::TransformComponent, world::ChildOfComponent>(),
-        .Writes = world::Access<world::GlobalTransformComponent>(),
+        .Reads = world::Access<world::TransformComponent, world::ChildOfComponent, world::VisibilityComponent>(),
+        .Writes = world::Access<world::GlobalTransformComponent, world::GlobalVisibilityComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.SyncTransforms();
         },
@@ -249,9 +250,11 @@ bool Runtime::RegisterEngineSystems() {
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollComponent,
             physics::RagdollRuntimeComponent,
-            anim::SkeletalMeshComponent,
-            anim::SkeletalMeshRuntimeComponent,
+            anim::SkinnedMeshComponent,
+            anim::SkinnedMeshRuntimeComponent,
+            anim::LeaderPoseComponent,
             world::GlobalTransformComponent,
+            world::GlobalVisibilityComponent,
             anim::AnimatorComponent,
             anim::FootPlacementComponent,
             world::FixedTime>(),
@@ -278,6 +281,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.humanoid_post_physics"},
         .Reads = world::Access<
             world::ChildOfComponent,
+            world::VisibilityComponent,
             gameplay::ThirdPersonCameraComponent,
             gameplay::FirstPersonCameraComponent,
             world::NameComponent,
@@ -291,6 +295,7 @@ bool Runtime::RegisterEngineSystems() {
             world::CameraComponent,
             world::ProjectionComponent,
             world::GlobalTransformComponent,
+            world::GlobalVisibilityComponent,
             gameplay::ThirdPersonCameraRuntimeComponent,
             gameplay::FirstPersonCameraRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -308,7 +313,9 @@ bool Runtime::RegisterEngineSystems() {
     // One system per AnimationStage, in AnimationStageOrder (AnimationEngine.h). Every stage after prepare reads the
     // components of the entities prepare picked.
     const world::SystemAccess AnimationItemReads = world::Access<
-        anim::SkeletalMeshComponent,
+        anim::SkinnedMeshComponent,
+        anim::LeaderPoseComponent,
+        world::GlobalVisibilityComponent,
         anim::AnimatorComponent,
         anim::AnimationClipPlayerComponent,
         anim::AnimationGraphPlayerComponent,
@@ -341,7 +348,7 @@ bool Runtime::RegisterEngineSystems() {
             .Reads = AnimationItemReads,
             .Writes = world::Access<
                 anim::AnimatorRuntimeComponent,
-                anim::SkeletalMeshRuntimeComponent,
+                anim::SkinnedMeshRuntimeComponent,
                 anim::SpringBoneRuntimeComponent>(),
         };
         if (Stage.Stage != anim::AnimationStage::Prepare) {
@@ -383,12 +390,15 @@ bool Runtime::RegisterEngineSystems() {
                 break;
             case anim::AnimationStage::Finish:
                 // Morphs, the tick's notifies, then bone sockets move their attached entities.
-                Description.Reads =
-                    Description.Reads.With(world::Access<anim::SocketAttachmentComponent, world::ChildOfComponent>());
+                Description.Reads = Description.Reads.With(
+                    world::
+                        Access<anim::SocketAttachmentComponent, world::ChildOfComponent, world::VisibilityComponent>()
+                );
                 Description.Writes = Description.Writes.With(
                     world::Access<
                         world::TransformComponent,
                         world::GlobalTransformComponent,
+                        world::GlobalVisibilityComponent,
                         anim::AnimationNotifyMessage>()
                 );
                 Description.Run = [RunAnimationStage](world::SystemContext& /*Context*/) {
@@ -443,8 +453,9 @@ bool Runtime::RegisterEngineSystems() {
             world::GlobalTransformComponent,
             world::CameraComponent,
             world::DepthOfFieldComponent,
-            anim::SkeletalMeshComponent,
-            anim::SkeletalMeshRuntimeComponent,
+            anim::SkinnedMeshComponent,
+            anim::SkinnedMeshRuntimeComponent,
+            anim::LeaderPoseComponent,
             anim::AnimatorRuntimeComponent,
             world::FrameTime>(),
         .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
@@ -489,8 +500,12 @@ bool Runtime::RegisterEngineSystems() {
             world::ExposureComponent,
             world::DepthOfFieldComponent,
             world::DepthOfFieldRuntimeComponent,
-            world::StaticMeshComponent,
-            anim::SkeletalMeshComponent,
+            world::MeshComponent,
+            world::MaterialOverrideComponent,
+            world::DebugWireBoxComponent,
+            world::VisibilityComponent,
+            anim::SkinnedMeshComponent,
+            anim::LeaderPoseComponent,
             world::DirectionalLightComponent,
             world::TimelineComponent,
             world::TimelineRuntimeComponent,
@@ -499,11 +514,12 @@ bool Runtime::RegisterEngineSystems() {
             world::SpotLightComponent,
             world::ReflectionProbeComponent,
             physics::RagdollRuntimeComponent,
-            anim::SkeletalMeshRuntimeComponent,
+            anim::SkinnedMeshRuntimeComponent,
             anim::AnimatorRuntimeComponent,
             anim::FootPlacementRuntimeComponent,
             world::FrameTime>(),
-        .Writes = world::Access<world::GlobalTransformComponent, world::ActiveCamera>(),
+        .Writes =
+            world::Access<world::GlobalTransformComponent, world::GlobalVisibilityComponent, world::ActiveCamera>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);

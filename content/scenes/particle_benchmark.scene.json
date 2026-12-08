@@ -43,15 +43,15 @@
       "tag": "Environment",
       "uuid": "68bc88a0-7c24-5667-bd71-fd619b8d9afb",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.76, 0.8, 0.86, 1.0],
-          "uv_scale": [12.0, 12.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [12.0, 12.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

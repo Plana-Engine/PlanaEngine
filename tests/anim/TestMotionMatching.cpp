@@ -633,7 +633,8 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
-    auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
     World.AddOrReplace<anim::AnimatorComponent>(Entity);

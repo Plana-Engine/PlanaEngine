@@ -211,6 +211,7 @@ ASSET_FIELDS = {
     "external_clip_path",
     "impact_effect_path",
     "lut_path",
+    "material_asset_path",
     "material_override_path",
     "mesh_asset_path",
     "override_clip_path",
@@ -526,6 +527,56 @@ def animator_players(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+# StaticMesh / SkeletalMesh material fields that moved to MaterialOverride (old key -> new key), and the new
+# component's defaults (world::MaterialOverrideComponent).
+MATERIAL_OVERRIDE_FIELDS = {
+    "material_override_path": "material_asset_path",
+    "tint_color": "tint_color",
+    "uv_scale": "uv_scale",
+    "shading_override": "shading_model",
+}
+MATERIAL_OVERRIDE_DEFAULTS = {
+    "material_asset_path": "",
+    "tint_color": [1.0, 1.0, 1.0, 1.0],
+    "uv_scale": [1.0, 1.0],
+    "shading_model": "FromMaterial",
+}
+
+
+def mesh_components(scene: dict) -> None:
+    """StaticMesh and SkeletalMesh left: every drawn mesh is a Mesh (mesh_asset_path, cast_shadows), and a skinned one
+    also a SkinnedMesh (skeleton_asset_path, avatar_asset_path). Material fields that differ from the defaults go to a
+    MaterialOverride, a set master_pose to a LeaderPose (leader), wireframe_debug true to a DebugWireBox and visible
+    false to a Visibility of Hidden; the rest go."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        changed = False
+        for old in ("StaticMesh", "SkeletalMesh"):
+            fields = components.pop(old, None)
+            if not isinstance(fields, dict):
+                continue
+            changed = True
+            components.setdefault(
+                "Mesh", {key: fields[key] for key in ("cast_shadows", "mesh_asset_path") if key in fields}
+            )
+            if old == "SkeletalMesh":
+                skinned = {key: fields[key] for key in ("avatar_asset_path", "skeleton_asset_path") if key in fields}
+                components.setdefault("SkinnedMesh", skinned)
+                if fields.get("master_pose", ZERO_UUID) != ZERO_UUID:
+                    components.setdefault("LeaderPose", {"leader": fields["master_pose"]})
+            material = {
+                new: fields.get(key, MATERIAL_OVERRIDE_DEFAULTS[new]) for key, new in MATERIAL_OVERRIDE_FIELDS.items()
+            }
+            if material != MATERIAL_OVERRIDE_DEFAULTS:
+                components.setdefault("MaterialOverride", material)
+            if fields.get("wireframe_debug") is True:
+                components.setdefault("DebugWireBox", {})
+            if fields.get("visible") is False:
+                components.setdefault("Visibility", {"value": "Hidden"})
+        if changed:
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -547,6 +598,7 @@ STEPS = [
     free_fly_camera_presence,
     depth_of_field_presence,
     animator_players,
+    mesh_components,
 ]
 
 

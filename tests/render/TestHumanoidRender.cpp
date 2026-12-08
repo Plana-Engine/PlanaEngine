@@ -59,7 +59,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     }
     CHECK(FoundTransparentPass);
 
-    // 2. Verify modular parts (one SkeletalMesh entity per part, MasterPose -> body) share the body's single
+    // 2. Verify modular parts (one SkinnedMesh entity per part, LeaderPose -> body) share the body's single
     // palette: the VRoid face, body and hair meshes as parts of one skeleton-only body.
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId HeroEntity = WorldRef.FindEntityByName("VrmHeroine");
@@ -70,8 +70,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     const world::EntityId ModularBody = WorldRef.Spawn("ModularTestBody");
     {
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
-        auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(ModularBody);
-        BodySkeleton.MeshAssetPath.clear();
+        WorldRef.AddOrReplace<world::MeshComponent>(ModularBody);
+        auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(ModularBody);
         BodySkeleton.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
         BodySkeleton.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
         WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
@@ -87,11 +87,11 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.Spawn("ModularTestPart");
         WorldRef.AddOrReplace<world::TransformComponent>(PartEntity);
-        auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(PartEntity);
-        PartSkeleton.MeshAssetPath = PartMesh;
+        WorldRef.AddOrReplace<world::MeshComponent>(PartEntity).MeshAssetPath = PartMesh;
+        auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(PartEntity);
         PartSkeleton.SkeletonAssetPath.clear();
         PartSkeleton.AvatarAssetPath.clear();
-        PartSkeleton.MasterPose.Id = ModularBodyUuid;
+        WorldRef.AddOrReplace<anim::LeaderPoseComponent>(PartEntity).Leader.Id = ModularBodyUuid;
         ModularParts.push_back(PartEntity);
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -119,8 +119,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
-    WorldRef.TryGet<anim::SkeletalMeshComponent>(ModularParts.back())->MeshAssetPath =
-        "engine://models/ual_mannequin/mesh_0";
+    WorldRef.TryGet<world::MeshComponent>(ModularParts.back())->MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
@@ -236,13 +235,13 @@ TEST_CASE(
                 static_cast<f64>(R) * 9.5,
             };
 
-            auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
+            WorldRef.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = "engine://models/vroid_sample_a";
+            auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
             if ((Index % 2) == 1) {
-                SkeletonMesh.MeshAssetPath = "engine://models/vroid_sample_a";
                 SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
                 SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
             } else {
-                SkeletonMesh.MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
+                WorldRef.TryGet<world::MeshComponent>(Entity)->MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
                 SkeletonMesh.SkeletonAssetPath = "engine://models/ual_mannequin/skeleton";
                 SkeletonMesh.AvatarAssetPath = "engine://models/ual_mannequin/avatar";
             }

@@ -84,7 +84,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const world::EntityId MpfbEntity = World.Spawn("MpfbRef");
     {
         World.AddOrReplace<world::TransformComponent>(MpfbEntity);
-        auto& MpfbMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(MpfbEntity);
+        World.AddOrReplace<world::MeshComponent>(MpfbEntity);
+        auto& MpfbMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(MpfbEntity);
         MpfbMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
         MpfbMesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
         World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
@@ -94,8 +95,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
     {
         World.AddOrReplace<world::TransformComponent>(VroidEntity);
-        auto& VroidMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(VroidEntity);
-        VroidMesh.MeshAssetPath = "engine://models/vroid_sample_a";
+        World.AddOrReplace<world::MeshComponent>(VroidEntity).MeshAssetPath = "engine://models/vroid_sample_a";
+        auto& VroidMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(VroidEntity);
         VroidMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
         VroidMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
         World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
@@ -494,7 +495,8 @@ TEST_CASE(
 
         const world::EntityId TurnEntity = WorldRef.Spawn("ScaledRootTurnEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
-        auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(TurnEntity);
+        WorldRef.AddOrReplace<world::MeshComponent>(TurnEntity);
+        auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(TurnEntity);
         TurnSkeleton.SkeletonAssetPath = "engine://test_scaled_rig/skeleton";
         TurnSkeleton.AvatarAssetPath = "engine://test_scaled_rig/avatar";
         WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
@@ -618,7 +620,8 @@ TEST_CASE(
         const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
         const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
-        auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkeletalMeshComponent>(WalkEntity);
+        WorldRef.AddOrReplace<world::MeshComponent>(WalkEntity);
+        auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
         WalkSkeleton.SkeletonAssetPath = "engine://test_turn_walk_rig/skeleton";
         WalkSkeleton.AvatarAssetPath = "engine://test_turn_walk_rig/avatar";
         WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
@@ -650,7 +653,7 @@ TEST_CASE(
         }
         Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar_turned", TurnedAvatar);
 
-        auto* SwapSkeleton = WorldRef.TryGet<anim::SkeletalMeshComponent>(WalkEntity);
+        auto* SwapSkeleton = WorldRef.TryGet<anim::SkinnedMeshComponent>(WalkEntity);
         auto* SwapAnimation = WorldRef.TryGet<anim::AnimatorComponent>(WalkEntity);
         REQUIRE(SwapSkeleton != nullptr);
         REQUIRE(SwapAnimation != nullptr);
@@ -761,7 +764,7 @@ TEST_CASE(
     const auto* Carried = RebuiltWorld.TryGet<anim::AnimatorRuntimeComponent>(RebuiltHero);
     REQUIRE(Carried != nullptr);
     CHECK(Carried->StateInitialized);
-    const auto* Shown = RebuiltWorld.TryGet<anim::SkeletalMeshRuntimeComponent>(RebuiltHero);
+    const auto* Shown = RebuiltWorld.TryGet<anim::SkinnedMeshRuntimeComponent>(RebuiltHero);
     REQUIRE(Shown != nullptr);
     CHECK_FALSE(Shown->LocalPoses.empty());
 
