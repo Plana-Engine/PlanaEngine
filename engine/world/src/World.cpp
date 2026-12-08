@@ -227,6 +227,9 @@ void World::Clear() {
         Queue->Clear();
     }
     ClearMessages();
+    for (const GameResourceSlot& Slot : GameResources) {
+        Slot.Reset(*this);
+    }
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;

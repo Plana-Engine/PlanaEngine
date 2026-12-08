@@ -75,6 +75,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult)
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
             {"state", nlohmann::json::object()},
+            {"resources", Self->ActiveWorld.SerializeGameResources()},
         };
         if (Module != nullptr && Self->Initialized) {
             OutResult["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
