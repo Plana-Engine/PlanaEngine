@@ -68,6 +68,10 @@ TEST_CASE(
 
     CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"title": "t", "flat_onyl": true})"), "typo", Variant, Error));
     CHECK(Error.find("flat_onyl") != std::string::npos);
+    CHECK_FALSE(
+        test::ParseMotionVariant(ParseText(R"({"title": "t", "player_components": []})"), "list", Variant, Error)
+    );
+    CHECK(Error.find("player_components") != std::string::npos);
     CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"flat_only": true})"), "untitled", Variant, Error));
     CHECK(Error.find("title") != std::string::npos);
     CHECK_FALSE(
@@ -94,8 +98,10 @@ TEST_CASE(
     std::string Error;
     REQUIRE(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t", "animation_graph_profile": "hybrid_o3de",
-                      "character_tuning_profile": "motion_matching_o3de",
+            ParseText(R"({"title": "t",
+                      "player_components": {"Animator": {"animation_graph_profile": "hybrid_o3de",
+                                                         "transition_half_life_sec": 0.125},
+                                            "CharacterController": {"tuning_profile": "motion_matching_o3de"}},
                       "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 123.0}}]})"),
             "patched",
             Variant,
@@ -106,10 +112,16 @@ TEST_CASE(
     REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));
     world::World& World = Session.Engine.GetWorld();
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->AnimationGraphProfile == "hybrid_o3de");
+    CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de");
     core::Json Character;
     REQUIRE(Session.Engine.GetTuningDomainRegistry().InspectDomain("character", Character, Error));
     CHECK(Character["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);
+
+    test::MotionVariant BadComponent = Variant;
+    BadComponent.PlayerComponents = ParseText(R"({"Animator": {"no_such_field": 1}})");
+    CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, BadComponent, Error));
+    CHECK(Error.find("player_components") != std::string::npos);
 
     Variant.TuningPatches[0].Domain = "no_such_domain";
     CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));

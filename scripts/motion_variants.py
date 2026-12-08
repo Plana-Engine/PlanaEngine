@@ -87,10 +87,9 @@ def describe_moment(moment):
 def describe_changes(variant):
     """Short Korean lines for what the variant changes from the scene."""
     lines = []
-    if variant.get("animation_graph_profile"):
-        lines.append(f"애니메이션 그래프: {variant['animation_graph_profile']}")
-    if variant.get("character_tuning_profile"):
-        lines.append(f"캐릭터 튜닝: {variant['character_tuning_profile']}")
+    for component, fields in variant.get("player_components", {}).items():
+        values = ", ".join(f"{key} = {value}" for key, value in fields.items())
+        lines.append(f"{component}: {values}")
     for patch in variant.get("tuning_patches", []):
         profile = f" ({patch['profile']})" if patch.get("profile") else ""
         fields = ", ".join(f"{key} = {value}" for key, value in patch["fields"].items())
