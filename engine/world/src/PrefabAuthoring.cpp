@@ -261,7 +261,9 @@ bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceIn
     for (u32 Depth = 0; Source.IsAlive(Candidate) && Depth <= World::MaxTransformParentDepth; ++Depth) {
         if (const auto* const Prefab = Source.TryGet<PrefabComponent>(Candidate)) {
             const std::vector<core::Uuid> Members = ListPrefabInstanceMembers(Source, Candidate);
-            if (Candidate == Entity || std::ranges::find(Members, EntityUuid) != Members.end()) {
+            if (Candidate == Entity || std::ranges::any_of(Members, [&EntityUuid](const core::Uuid& Member) {
+                    return Member == EntityUuid;
+                })) {
                 OutInfo = PrefabInstanceInfo{.Root = Candidate, .Prefab = Prefab->Path};
                 Source.EachDeterministic<PrefabComponent>([&](EntityId /*Root*/, const PrefabComponent& Other) {
                     OutInfo.LiveInstanceCount += Other.Path == Prefab->Path ? 1u : 0u;
