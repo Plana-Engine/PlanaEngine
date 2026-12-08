@@ -15,12 +15,13 @@ class World;
 // one value per type per World, registered by the game module and reached by game systems only through
 // gameplay::GameWorld Reads<R>/Writes<R> (ARCHITECTURE.md 3.5). It is reflected, so Inspect, fingerprints, saves and
 // rewinds see it by name, and World::Clear (scene load) puts it back to its default value like entities.
-//   struct CollectedKeys {
+//   struct CollectedKeysResource {
 //       static constexpr std::string_view ResourceName = "CollectedKeys";
 //       u32 Count = 0;
-//       static const core::TypeDescriptor& DescribeType();  // TypeBuilder<CollectedKeys>("CollectedKeys", ...)
+//       static const core::TypeDescriptor& DescribeType();  // TypeBuilder<CollectedKeysResource>("CollectedKeys", ...)
 //   };
-//   void MyGameModule::OnRegisterComponents(world::World& Target) { Target.RegisterGameResource<CollectedKeys>(); }
+//   void MyGameModule::OnRegisterComponents(world::World& Target) {
+//   Target.RegisterGameResource<CollectedKeysResource>(); }
 // ResourceName and the reflected type name are the same string (RegisterGameResource asserts it).
 template <typename ResourceType>
 concept GameResource = std::is_class_v<ResourceType> && std::default_initializable<ResourceType> &&

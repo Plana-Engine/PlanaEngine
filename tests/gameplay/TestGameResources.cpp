@@ -18,23 +18,23 @@ namespace {
 
 using namespace plana;
 
-struct KeysCollected {
+struct KeysCollectedResource {
     static constexpr std::string_view ResourceName = "KeysCollected";
     u32 Count = 0;
     bool AllFound = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<KeysCollected>("KeysCollected", "Test game resource: keys found so far.")
-                .Field("Count", &KeysCollected::Count)
-                .Field("AllFound", &KeysCollected::AllFound)
+            core::TypeBuilder<KeysCollectedResource>("KeysCollected", "Test game resource: keys found so far.")
+                .Field("Count", &KeysCollectedResource::Count)
+                .Field("AllFound", &KeysCollectedResource::AllFound)
                 .Build();
         return Descriptor;
     }
 };
 
-using CollectWorld = gameplay::GameWorld<gameplay::Reads<>, gameplay::Writes<KeysCollected>>;
-using ObserveWorld = gameplay::GameWorld<gameplay::Reads<KeysCollected>, gameplay::Writes<>>;
+using CollectWorld = gameplay::GameWorld<gameplay::Reads<>, gameplay::Writes<KeysCollectedResource>>;
+using ObserveWorld = gameplay::GameWorld<gameplay::Reads<KeysCollectedResource>, gameplay::Writes<>>;
 
 // Counts one key per tick and lets a later system read the count.
 class KeyGameModule final : public gameplay::IGameModule {
@@ -46,14 +46,14 @@ public:
     }
 
     void OnRegisterComponents(world::World& TargetWorld) override {
-        TargetWorld.RegisterGameResource<KeysCollected>();
+        TargetWorld.RegisterGameResource<KeysCollectedResource>();
     }
 
     bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
         if (!Systems.Add<CollectWorld>(
                 {.Name = "key_game.collect", .Stage = gameplay::GameSystemStage::PrePhysics},
                 [](CollectWorld& World) {
-                    KeysCollected& Keys = World.GetResource<KeysCollected>();
+                    KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                     ++Keys.Count;
                     Keys.AllFound = Keys.Count >= 3u;
                 },
@@ -66,7 +66,7 @@ public:
              .Stage = gameplay::GameSystemStage::PostPhysics,
              .After = {"key_game.collect"}},
             [this](ObserveWorld& World) {
-                const KeysCollected& Keys = World.GetResource<KeysCollected>();
+                const KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                 LastSeenCount = Keys.Count;
             },
             OutError
@@ -78,12 +78,12 @@ public:
 
 TEST_CASE("A World registers a game resource once and Clear resets it", "[gameplay][world]") {
     world::World TargetWorld;
-    CHECK_FALSE(TargetWorld.IsGameResource<KeysCollected>());
-    TargetWorld.RegisterGameResource<KeysCollected>();
-    REQUIRE(TargetWorld.IsGameResource<KeysCollected>());
+    CHECK_FALSE(TargetWorld.IsGameResource<KeysCollectedResource>());
+    TargetWorld.RegisterGameResource<KeysCollectedResource>();
+    REQUIRE(TargetWorld.IsGameResource<KeysCollectedResource>());
     CHECK_FALSE(TargetWorld.IsGameResource<world::ActiveCamera>());
 
-    auto* Keys = TargetWorld.TryGetResource<KeysCollected>();
+    auto* Keys = TargetWorld.TryGetResource<KeysCollectedResource>();
     REQUIRE(Keys != nullptr);
     Keys->Count = 3;
     Keys->AllFound = true;
@@ -93,14 +93,14 @@ TEST_CASE("A World registers a game resource once and Clear resets it", "[gamepl
     CHECK(Serialized["KeysCollected"]["all_found"] == true);
 
     // Registering again keeps one slot and puts the value back to its default.
-    TargetWorld.RegisterGameResource<KeysCollected>();
+    TargetWorld.RegisterGameResource<KeysCollectedResource>();
     CHECK(TargetWorld.GetGameResources().size() == 1u);
-    CHECK(TargetWorld.TryGetResource<KeysCollected>()->Count == 0u);
+    CHECK(TargetWorld.TryGetResource<KeysCollectedResource>()->Count == 0u);
 
-    TargetWorld.TryGetResource<KeysCollected>()->Count = 7;
+    TargetWorld.TryGetResource<KeysCollectedResource>()->Count = 7;
     TargetWorld.Clear();
-    CHECK(TargetWorld.TryGetResource<KeysCollected>()->Count == 0u);
-    CHECK_FALSE(TargetWorld.TryGetResource<KeysCollected>()->AllFound);
+    CHECK(TargetWorld.TryGetResource<KeysCollectedResource>()->Count == 0u);
+    CHECK_FALSE(TargetWorld.TryGetResource<KeysCollectedResource>()->AllFound);
 }
 
 TEST_CASE("Game systems write and read a game resource; Inspect and the state hash see it", "[gameplay][runtime]") {
@@ -113,7 +113,7 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
 
     const std::string HashBefore = Engine.ComputeSimulationStateHash();
     REQUIRE(Engine.StepFrames(5) == 5);
-    const KeysCollected* Keys = Engine.GetWorld().TryGetResource<KeysCollected>();
+    const KeysCollectedResource* Keys = Engine.GetWorld().TryGetResource<KeysCollectedResource>();
     REQUIRE(Keys != nullptr);
     // One key per simulated tick, and the reader runs after the writer within each tick.
     CHECK(Keys->Count >= 3u);
@@ -128,6 +128,6 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
 
     // A scene load starts the game over.
     Engine.ClearWorldScene();
-    CHECK(Engine.GetWorld().TryGetResource<KeysCollected>()->Count == 0u);
+    CHECK(Engine.GetWorld().TryGetResource<KeysCollectedResource>()->Count == 0u);
     Engine.Shutdown();
 }
