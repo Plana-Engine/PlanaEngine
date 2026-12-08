@@ -398,7 +398,7 @@ bool ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson, VrmExtractedM
     return true;
 }
 
-bool ShouldNormalizeHumanoidFromNegativeZ(
+bool HumanoidFacesNegativeZ(
     const VrmExtractedMetadata& VrmMeta,
     std::span<const std::string> NodeNames,
     std::span<const core::Mat4> NodeGlobalBindMatrices
@@ -486,13 +486,13 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     std::span<const std::string> CookedMeshPaths,
     std::span<const i32> NodeToMeshIndex,
     std::span<const std::vector<std::string>> CookedMeshMorphNames,
-    bool NormalizedFromNegativeZ,
+    bool TurnedToEngineForward,
     const std::filesystem::path& OptionalSidecarAvatarJson
 ) {
     // Start with heuristic skeleton mapping so unmapped optional bones or non-VRM rigs resolve.
     asset::HumanoidAvatarData Avatar = asset::BuildHeuristicAvatarFromSkeleton(UnifiedSkeleton);
     Avatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
-    Avatar.NormalizedFromNegativeZ = NormalizedFromNegativeZ;
+    Avatar.TurnedToEngineForward = TurnedToEngineForward;
 
     std::vector<core::Mat4> BindModelMatrices;
     asset::ComputeSkeletonBindModelMatrices(UnifiedSkeleton, BindModelMatrices);

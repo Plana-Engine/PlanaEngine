@@ -444,12 +444,13 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightThumbMetacarpal) >= 0);
     CHECK(VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightThumbProximal) >= 0);
     CHECK(VroidAvatar->HasRequiredHumanoidBones());
-    CHECK(VroidAvatar->NormalizedFromNegativeZ);
+    // A VRM 0.x model already faces the engine's forward (-Z), so the cooker leaves it as it is.
+    CHECK_FALSE(VroidAvatar->TurnedToEngineForward);
     CHECK(VroidAvatar->ReferenceHipsHeightM > 0.65f);
     CHECK(VroidAvatar->TotalHeightM > 1.40f);
 
     // Verify all 5 standard humanoid sockets resolved valid joint indices and BackSocket sits
-    // behind the spine (-Z in normalized character model space) despite non-identity joint frames.
+    // behind the spine (+Z in character model space, which faces -Z) despite non-identity joint frames.
     const asset::SkeletonLease VroidSkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
     const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease);
     REQUIRE(VroidSkeleton != nullptr);
@@ -465,7 +466,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     if (const asset::BoneSocketDescription* BackSocket = VroidAvatar->FindSocket("BackSocket")) {
         const core::Mat4& ParentMatrix = VroidBindModelMatrices[static_cast<usize>(BackSocket->JointIndex)];
         const core::Vec4 BackModelPosition = ParentMatrix * core::Vec4{BackSocket->LocalOffset, 1.0f};
-        CHECK(BackModelPosition.z < -0.10f);
+        CHECK(BackModelPosition.z > 0.10f);
     }
 
     // Verify VRM expressions mapped onto morph targets.
@@ -607,9 +608,9 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const asset::HumanoidAvatarPtr Vrm0Avatar = TemporaryAssets.FindOrLoadAvatar("engine://models/vrm0_unit/avatar");
     REQUIRE(Vrm0Avatar != nullptr);
     CHECK(Vrm0Avatar->HasRequiredHumanoidBones());
-    CHECK(Vrm0Avatar->NormalizedFromNegativeZ);
+    CHECK_FALSE(Vrm0Avatar->TurnedToEngineForward);
 
-    // Verify 180-degree Y normalization flipped LeftUpperArm from -X (VRM 0.x -Z space) to +X!
+    // A VRM 0.x model faces -Z like the engine: it is not turned, so LeftUpperArm stays on -X (the character's left).
     const asset::SkeletonLease Vrm0SkeletonLease =
         TemporaryAssets.LoadSkeletonSync("engine://models/vrm0_unit/skeleton");
     const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.GetSkeleton(Vrm0SkeletonLease);
@@ -618,7 +619,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     asset::ComputeSkeletonBindModelMatrices(*Vrm0Skeleton, BindModelMatrices);
     const i32 LeftArmJoint = Vrm0Avatar->FindJointIndex(asset::HumanoidBoneId::LeftUpperArm);
     REQUIRE(LeftArmJoint >= 0);
-    CHECK(BindModelMatrices[static_cast<usize>(LeftArmJoint)][3].x > 0.10f);
+    CHECK(BindModelMatrices[static_cast<usize>(LeftArmJoint)][3].x < -0.10f);
 
     // Verify VRM 0.x "joy" mapped to ExpressionPresetId::Happy and sparse morph target survived!
     const asset::ExpressionBindingDescription* Vrm0Happy =

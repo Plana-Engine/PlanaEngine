@@ -1,6 +1,6 @@
 {
   "scene_name": "humanoid_showcase",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "ShowcaseCamera",
@@ -22,8 +22,8 @@
           "near_plane_m": 0.1
         },
         "Transform": {
-          "position": [0.0, 1.48, 3.35],
-          "rotation": [0.0, 0.0, 0.9969173, -0.0784591],
+          "position": [0.0, 1.48, -3.35],
+          "rotation": [0.0, 0.0, 0.9969173, 0.0784591],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -40,7 +40,7 @@
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 80.0,
           "shadow_normal_bias": 0.02,
-          "sun_direction": [0.46, 0.72, 0.52]
+          "sun_direction": [-0.46, 0.72, -0.52]
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
@@ -116,7 +116,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [1.08, 0.1, -0.05],
+          "position": [-1.08, 0.1, 0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.46, 0.2, 0.58]
         }
@@ -152,8 +152,8 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-3.2, 0.22, -1.0],
-          "rotation": [0.99254615, -0.12186934, 0.0, 0.0],
+          "position": [3.2, 0.22, 1.0],
+          "rotation": [0.99254615, 0.12186934, 0.0, 0.0],
           "scale": [1.8, 0.3, 3.2]
         }
       }
@@ -174,7 +174,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [0.0, 1.48, 1.55],
+          "position": [0.0, 1.48, -1.55],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [0.14, 0.14, 0.14]
         }
@@ -234,7 +234,7 @@
           "enabled": true,
           "max_pitch_deg": 50.0,
           "max_yaw_deg": 75.0,
-          "target_world": [0.0, 1.48, 1.55],
+          "target_world": [0.0, 1.48, -1.55],
           "weight": 0.75
         },
         "Ragdoll": {
@@ -254,7 +254,7 @@
           "visible": true
         },
         "Transform": {
-          "position": [-0.82, 0.0, 0.0],
+          "position": [0.82, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -290,7 +290,7 @@
           "enabled": true,
           "max_pitch_deg": 50.0,
           "max_yaw_deg": 75.0,
-          "target_world": [0.0, 1.48, 1.55],
+          "target_world": [0.0, 1.48, -1.55],
           "weight": 0.7
         },
         "Ragdoll": {
@@ -310,7 +310,7 @@
           "visible": true
         },
         "Transform": {
-          "position": [0.8, 0.2, -0.05],
+          "position": [-0.8, 0.2, 0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

@@ -2468,8 +2468,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Kind = AgentToolKind::Edit,
             .Name = "entity_spawn",
             .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
-                           "right-handed, +Y up, meters; every entity (cameras too) faces local +Z, right is local "
-                           "-X. look_at turns local +Z toward the point",
+                           "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
+                           "+X. look_at turns local -Z toward the point",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -2492,7 +2492,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
                 "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
                 "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
-                "look_at turns the root's local +Z toward the point. parent (an entity uuid) attaches the root "
+                "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
                 "to that entity; position is then relative to it and look_at is refused",
             .InputSchema = {
                 {"type", "object"},
@@ -2550,8 +2550,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Name = "entity_patch",
             .Description = "Modify an existing entity by uuid or unique name (partial field patch). Removing "
                            "an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
-                           "every entity (cameras too) faces local +Z, "
-                           "right is local -X. look_at turns local +Z toward the point",
+                           "every entity (cameras too) faces local -Z, "
+                           "right is local +X. look_at turns local -Z toward the point",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",

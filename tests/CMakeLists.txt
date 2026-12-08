@@ -10,6 +10,7 @@ target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options pla
 
 add_executable(plana_tests
     support/TestGpu.cpp
+    core/TestAxisConvention.cpp
     core/TestCoreFoundation.cpp
     core/TestCoreReflection.cpp
     core/TestFramePacer.cpp

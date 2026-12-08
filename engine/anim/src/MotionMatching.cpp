@@ -236,8 +236,9 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
         const f32 RelativeYaw = Track.Roots[Future].YawRad - Root.YawRad;
         Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 0] = Offset.x * StrideScale;
         Out[MotionFeatureTrajectoryPositionOffset + Point * 2 + 1] = Offset.z * StrideScale;
-        Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 0] = std::sin(RelativeYaw);
-        Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1] = std::cos(RelativeYaw);
+        const core::Vec2 Direction = core::YawForwardXz(RelativeYaw);
+        Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 0] = Direction.x;
+        Out[MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1] = Direction.y;
     }
     // Past points before the clip start read its first sample (the take starts standing there).
     for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
@@ -247,8 +248,9 @@ void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, 
         const f32 RelativeYaw = Track.Roots[Past].YawRad - Root.YawRad;
         Out[MotionFeaturePastPositionOffset + Point * 2 + 0] = Offset.x * StrideScale;
         Out[MotionFeaturePastPositionOffset + Point * 2 + 1] = Offset.z * StrideScale;
-        Out[MotionFeaturePastDirectionOffset + Point * 2 + 0] = std::sin(RelativeYaw);
-        Out[MotionFeaturePastDirectionOffset + Point * 2 + 1] = std::cos(RelativeYaw);
+        const core::Vec2 Direction = core::YawForwardXz(RelativeYaw);
+        Out[MotionFeaturePastDirectionOffset + Point * 2 + 0] = Direction.x;
+        Out[MotionFeaturePastDirectionOffset + Point * 2 + 1] = Direction.y;
     }
 }
 
@@ -361,7 +363,7 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
 
 MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat& HipsBindModelRotation) noexcept {
     const core::Quat Facing = core::ExtractRotation(HipsModelMatrix) * glm::inverse(HipsBindModelRotation);
-    const core::Vec3 Forward = Facing * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Facing * core::Axis::Forward;
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
     Root.PositionM = core::Vec3{Position.x, 0.0f, Position.z};
@@ -518,9 +520,9 @@ bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexc
         return *Phase == MotionPhase::Idle;
     }
     const f32 MinCos = std::cos(MaxTurnRad);
-    // Facing: the character faces +Z now.
+    // Facing: the character faces forward (core::YawForwardXz(0)) now.
     for (const core::Vec2& Direction : Trajectory.Directions) {
-        if (Direction.y < MinCos * glm::length(Direction)) {
+        if (glm::dot(Direction, core::YawForwardXz(0.0f)) < MinCos * glm::length(Direction)) {
             return false;
         }
     }
@@ -546,7 +548,7 @@ MotionTrajectoryQuery PredictMotionTrajectory(
         const f32 IntegralE = (1.0f - Decay) / TurnDecay;
         const f32 IntegralTE = (1.0f - Decay * (1.0f + TurnDecay * TimeSec)) / (TurnDecay * TurnDecay);
         const f32 YawRad = YawRateRadPerSec * (IntegralE + TurnDecay * IntegralTE);
-        Query.Directions[Point] = core::Vec2{std::sin(YawRad), std::cos(YawRad)};
+        Query.Directions[Point] = core::YawForwardXz(YawRad);
         Query.PositionsM[Point] = SpringPosition(CurrentVelocityMps, DesiredVelocityMps, VelocityHalfLifeSec, TimeSec);
     }
     return Query;
@@ -563,19 +565,12 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     const f32 IntentLength = glm::length(Intent);
     const bool HasInput = IntentLength > 0.1f;
     const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
-    const f32 TargetYawRad = HasInput ? std::atan2(Intent.x, Intent.y) : 0.0f;
+    const f32 TargetYawRad = HasInput ? core::YawOfXz(Intent) : 0.0f;
     core::Vec2 PositionM{0.0f, 0.0f};
     f32 YawRad = 0.0f;
     f32 TimeSec = 0.0f;
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size();) {
-        Velocity = core::StepGroundVelocity(
-            Velocity,
-            Desired,
-            core::Vec2{std::sin(YawRad), std::cos(YawRad)},
-            HasInput,
-            Limits,
-            StepSec
-        );
+        Velocity = core::StepGroundVelocity(Velocity, Desired, core::YawForwardXz(YawRad), HasInput, Limits, StepSec);
         if (HasInput) {
             const f32 RemainingRad = std::atan2(std::sin(TargetYawRad - YawRad), std::cos(TargetYawRad - YawRad));
             YawRad += core::FacingTurnStepRad(RemainingRad, Limits.TurnRateRadPerSec, StepSec);
@@ -584,7 +579,7 @@ MotionTrajectoryQuery PredictGroundTrajectory(
         TimeSec += StepSec;
         if (TimeSec >= MotionTrajectoryTimesSec[Point] - 1e-4f) {
             Query.PositionsM[Point] = PositionM;
-            Query.Directions[Point] = core::Vec2{std::sin(YawRad), std::cos(YawRad)};
+            Query.Directions[Point] = core::YawForwardXz(YawRad);
             ++Point;
         }
     }
@@ -705,7 +700,7 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
         );
         const f32 RelativeYaw = Found.YawRad - Newest.YawRad;
         Query.PastPositionsM[Point] = core::Vec2{Offset.x, Offset.z};
-        Query.PastDirections[Point] = core::Vec2{std::sin(RelativeYaw), std::cos(RelativeYaw)};
+        Query.PastDirections[Point] = core::YawForwardXz(RelativeYaw);
     }
 }
 

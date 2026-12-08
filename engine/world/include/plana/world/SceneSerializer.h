@@ -17,10 +17,11 @@ class World;
 
 class SceneSerializer {
 public:
-    // The only scene format that loads; scripts/migrate_scenes.py converts older files. v3: cameras face local +Z
-    // like every entity and lights use physical units (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3). v4: a
-    // child's Transform is relative to its parent and the world pose is the runtime-only GlobalTransform.
-    static constexpr i32 CurrentSchemaVersion = 4;
+    // The only scene format that loads; scripts/migrate_scenes.py converts older files. v3: lights use physical units
+    // (lux / lumens / nits, camera EV100; ARCHITECTURE 3.3). v4: a child's Transform is relative to its parent and
+    // the world pose is the runtime-only GlobalTransform. v5: every entity, camera and model faces -Z
+    // (core::Axis::Forward; v4 faced +Z, so the step turns the whole scene 180 degrees about +Y).
+    static constexpr i32 CurrentSchemaVersion = 5;
 
     [[nodiscard]] static nlohmann::json SaveToJson(const World& SourceWorld);
     // The components a scene entry of Entity holds, from its serialized components: all of them, or only Transform,

@@ -134,12 +134,12 @@ TEST_CASE(
         Ragdoll->TuningProfile = "quick_recover";
         Ragdoll->AutoRecoverWhenSettled = true;
 
-        // Case A: Forward push (+Z) from upright facing +Z -> must land prone (RecoveringFront)
-        // with upright yaw still facing +Z, and elbow bend/twist strictly bounded throughout!
+        // Case A: Forward push (-Z) from upright facing -Z -> must land prone (RecoveringFront)
+        // with upright yaw still facing -Z, and elbow bend/twist strictly bounded throughout!
         W.SendRequest(
             physics::TeleportRequest{
                 .Target = W.MakeRef(Entity),
-                .Position = core::WorldPosition64{BaseX, 0.05, 8.0},
+                .Position = core::WorldPosition64{BaseX, 0.05, -8.0},
                 .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
             }
         );
@@ -151,7 +151,7 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
         W.SendRequest(
-            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, 260.0f}}
+            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, -260.0f}}
         );
 
         f32 MaxLeftBendRad = 0.0f;
@@ -168,14 +168,14 @@ TEST_CASE(
                 const core::Quat LLowerCanonical = glm::normalize(Poses[4].WorldRotation * InverseLLowerT);
                 const core::Quat RelativeL = glm::normalize(glm::inverse(LUpperCanonical) * LLowerCanonical);
 
-                // In canonical T-pose, left forearm axis is +X and flexion rotates +X -> +Z around -Y.
-                const core::Vec3 ForearmDirection = RelativeL * core::Vec3{1.0f, 0.0f, 0.0f};
-                const f32 BendRad = std::atan2(ForearmDirection.z, ForearmDirection.x);
+                // In canonical T-pose (facing -Z), left forearm axis is -X and flexion rotates -X -> -Z around -Y.
+                const core::Vec3 ForearmDirection = RelativeL * core::Vec3{-1.0f, 0.0f, 0.0f};
+                const f32 BendRad = std::atan2(-ForearmDirection.z, -ForearmDirection.x);
                 MaxLeftBendRad = std::max(MaxLeftBendRad, BendRad);
                 MinLeftBendRad = std::min(MinLeftBendRad, BendRad);
                 MaxOutOfPlaneDeflection = std::max(MaxOutOfPlaneDeflection, std::abs(ForearmDirection.y));
 
-                // Undo pure flexion around -Y and measure residual forearm axial twist around +X.
+                // Undo pure flexion around -Y and measure residual forearm axial twist around the forearm (X).
                 const core::Quat PureFlex = glm::angleAxis(BendRad, core::Vec3{0.0f, -1.0f, 0.0f});
                 const core::Quat ResidualTwist = glm::normalize(glm::inverse(PureFlex) * RelativeL);
                 const core::Vec3 TwistedUp = ResidualTwist * core::Vec3{0.0f, 1.0f, 0.0f};
@@ -184,15 +184,15 @@ TEST_CASE(
                 const core::Quat RUpperCanonical = glm::normalize(Poses[5].WorldRotation * InverseRUpperT);
                 const core::Quat RLowerCanonical = glm::normalize(Poses[6].WorldRotation * InverseRLowerT);
                 const core::Quat RelativeR = glm::normalize(glm::inverse(RUpperCanonical) * RLowerCanonical);
-                const core::Vec3 RForearmDirection = RelativeR * core::Vec3{-1.0f, 0.0f, 0.0f};
-                const f32 RBendRad = std::atan2(RForearmDirection.z, -RForearmDirection.x);
+                const core::Vec3 RForearmDirection = RelativeR * core::Vec3{1.0f, 0.0f, 0.0f};
+                const f32 RBendRad = std::atan2(-RForearmDirection.z, RForearmDirection.x);
                 CHECK(RBendRad >= core::ToRadians(QuickRecover.HingeMinAngleDeg - core::Degrees{8.0f}).Value);
                 CHECK(RBendRad <= MaxElbowRad + glm::radians(8.0f));
             }
             if (RagdollRunOf(W, Entity).IsRecovering() && ObservedRecoveryA == physics::RagdollState::Inactive) {
                 ObservedRecoveryA = RagdollRunOf(W, Entity).State;
-                const core::Vec3 StandForward = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-                CHECK(StandForward.z > 0.70f);
+                const core::Vec3 StandForward = Transform->Rotation * core::Axis::Forward;
+                CHECK(StandForward.z < -0.70f);
             }
             if (ObservedRecoveryA != physics::RagdollState::Inactive &&
                 RagdollRunOf(W, Entity).State == physics::RagdollState::Inactive) {
@@ -206,13 +206,13 @@ TEST_CASE(
         CHECK(MaxForearmTwistSin < 0.20f);
         CHECK(ObservedRecoveryA == physics::RagdollState::RecoveringFront);
 
-        // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (-Z) ->
-        // must land supine (RecoveringBack) while STILL facing +Z!
+        // Wait until fully back to Inactive/Grounded, then test Case B: Backward push (+Z) ->
+        // must land supine (RecoveringBack) while STILL facing -Z!
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         W.SendRequest(
             physics::TeleportRequest{
                 .Target = W.MakeRef(Entity),
-                .Position = core::WorldPosition64{BaseX, 0.05, 8.0},
+                .Position = core::WorldPosition64{BaseX, 0.05, -8.0},
                 .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
             }
         );
@@ -224,7 +224,7 @@ TEST_CASE(
         REQUIRE(Engine.StepFrames(4) == 4ULL);
 
         W.SendRequest(
-            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, -260.0f}}
+            physics::RagdollActivateRequest{.Target = W.MakeRef(Entity), .ImpulseNs = core::Vec3{0.0f, 20.0f, 260.0f}}
         );
 
         physics::RagdollState ObservedRecoveryB = physics::RagdollState::Inactive;
@@ -232,8 +232,8 @@ TEST_CASE(
             REQUIRE(Engine.StepFrame());
             if (RagdollRunOf(W, Entity).IsRecovering() && ObservedRecoveryB == physics::RagdollState::Inactive) {
                 ObservedRecoveryB = RagdollRunOf(W, Entity).State;
-                const core::Vec3 StandForward = Transform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-                CHECK(StandForward.z > 0.70f);
+                const core::Vec3 StandForward = Transform->Rotation * core::Axis::Forward;
+                CHECK(StandForward.z < -0.70f);
             }
             if (ObservedRecoveryB != physics::RagdollState::Inactive &&
                 RagdollRunOf(W, Entity).State == physics::RagdollState::Inactive) {
@@ -243,8 +243,8 @@ TEST_CASE(
         CHECK(ObservedRecoveryB == physics::RagdollState::RecoveringBack);
     };
 
-    VerifyElbowLimitsAndProneSupine(Hero, -4.0);
-    VerifyElbowLimitsAndProneSupine(Bravo, 4.0);
+    VerifyElbowLimitsAndProneSupine(Hero, 4.0);
+    VerifyElbowLimitsAndProneSupine(Bravo, -4.0);
 
     Engine.Shutdown();
 }
@@ -275,7 +275,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     // 1. Verify PhysicsLayer::Hitbox responds to explicit Hitbox raycasts while never blocking
     // rigid-body simulation or StaticWorld/Character queries!
     const world::EntityId HitboxEntity = WorldRef.Spawn("HeadHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{8.0, 2.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(HitboxEntity).Position = core::WorldPosition64{-8.0, 2.0, 0.0};
     auto& HitboxRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(HitboxEntity);
     HitboxRigidBody.MotionKind = physics::BodyMotionKind::Kinematic;
     HitboxRigidBody.Layer = physics::PhysicsLayer::Hitbox;
@@ -284,7 +284,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     HitboxCollider.Radius = 0.35f;
 
     const world::EntityId FallingProp = WorldRef.Spawn("FallingPropThroughHitbox");
-    WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{8.0, 3.0, 0.0};
+    WorldRef.AddOrReplace<world::TransformComponent>(FallingProp).Position = core::WorldPosition64{-8.0, 3.0, 0.0};
     auto& PropRigidBody = WorldRef.AddOrReplace<physics::RigidBodyComponent>(FallingProp);
     PropRigidBody.MotionKind = physics::BodyMotionKind::Dynamic;
     PropRigidBody.Layer = physics::PhysicsLayer::DynamicProp;
@@ -295,8 +295,8 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     physics::RaycastQuery DefaultRay{};
-    DefaultRay.Origin = core::WorldPosition64{8.0, 2.0, -2.0};
-    DefaultRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
+    DefaultRay.Origin = core::WorldPosition64{-8.0, 2.0, 2.0};
+    DefaultRay.Direction = core::Vec3{0.0f, 0.0f, -1.0f};
     DefaultRay.MaxDistance = 5.0;
     DefaultRay.LayerMask =
         physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::Character);
@@ -332,7 +332,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Hero),
-            .Position = core::WorldPosition64{0.0, 0.02, 12.0},
+            .Position = core::WorldPosition64{0.0, 0.02, -12.0},
             .Rotation = WorldRef.TryGet<world::TransformComponent>(Hero)->Rotation,
         }
     );
@@ -340,7 +340,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{
             .Target = WorldRef.MakeRef(Hero),
-            .ImpulseNs = core::Vec3{0.0f, 400.0f, 1000.0f}
+            .ImpulseNs = core::Vec3{0.0f, 400.0f, -1000.0f}
         }
     );
 
@@ -386,7 +386,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{
             .Target = WorldRef.MakeRef(Hero),
-            .ImpulseNs = core::Vec3{120.0f, 90.0f, 180.0f}
+            .ImpulseNs = core::Vec3{-120.0f, 90.0f, -180.0f}
         }
     );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
@@ -478,7 +478,7 @@ TEST_CASE(
                 W.SendRequest(
                     physics::RagdollActivateRequest{
                         .Target = W.MakeRef(Hero),
-                        .ImpulseNs = core::Vec3{165.0f, 85.0f, 290.0f}
+                        .ImpulseNs = core::Vec3{-165.0f, 85.0f, -290.0f}
                     }
                 );
 
@@ -487,7 +487,7 @@ TEST_CASE(
                 W.SendRequest(
                     physics::RagdollActivateRequest{
                         .Target = W.MakeRef(Bravo),
-                        .ImpulseNs = core::Vec3{-140.0f, 70.0f, -240.0f}
+                        .ImpulseNs = core::Vec3{140.0f, 70.0f, 240.0f}
                     }
                 );
             }

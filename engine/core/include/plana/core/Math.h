@@ -97,24 +97,43 @@ struct WorldPosition64 {
     return std::isfinite(Vector.x) && std::isfinite(Vector.y) && std::isfinite(Vector.z);
 }
 
-// Yaw convention of the whole engine (characters, cameras, animation): yaw 0 faces +Z and a positive yaw turns toward
-// +X. +X is an entity's left, so its right at yaw 0 is -X. Build directions from a yaw with these, not by hand.
+// The engine's axes (AGENTS.md rule `axis-convention`, Bevy and Godot convention): right-handed, +Y up, meters. Every
+// entity (cameras, lights, characters) and every cooked model faces Axis::Forward (-Z) with Axis::Right (+X) as its
+// right. Write directions with these names, never as hand-written axis vectors.
+struct Axis {
+    static constexpr Vec3 Forward{0.0f, 0.0f, -1.0f};
+    static constexpr Vec3 Right{1.0f, 0.0f, 0.0f};
+    static constexpr Vec3 Up{0.0f, 1.0f, 0.0f};
+};
+
+// Yaw convention of the whole engine (characters, cameras, animation): a rotation about Axis::Up. Yaw 0 faces
+// Axis::Forward (-Z) and a positive yaw turns toward the left (-X), counterclockwise seen from above. Build directions
+// from a yaw with these, not by hand.
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
-    return Vec3{std::sin(YawRad), 0.0f, std::cos(YawRad)};
+    return Vec3{-std::sin(YawRad), 0.0f, -std::cos(YawRad)};
 }
 
 [[nodiscard]] inline Vec3 YawRight(f32 YawRad) noexcept {
-    return Vec3{-std::cos(YawRad), 0.0f, std::sin(YawRad)};
+    return Vec3{std::cos(YawRad), 0.0f, -std::sin(YawRad)};
 }
 
 // Unit view direction for a yaw and a pitch (positive pitch looks down).
 [[nodiscard]] inline Vec3 YawPitchForward(f32 YawRad, f32 PitchRad) noexcept {
-    return Vec3{std::sin(YawRad) * std::cos(PitchRad), -std::sin(PitchRad), std::cos(YawRad) * std::cos(PitchRad)};
+    return Vec3{-std::sin(YawRad) * std::cos(PitchRad), -std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
 }
 
 // Yaw of a direction's horizontal part, the inverse of YawForward (0 for a straight up or down direction).
 [[nodiscard]] inline f32 YawOf(const Vec3& Direction) noexcept {
-    return std::atan2(Direction.x, Direction.z);
+    return std::atan2(0.0f - Direction.x, 0.0f - Direction.z);
+}
+
+// The same two for code that works in the ground plane with [x, z] vectors.
+[[nodiscard]] inline Vec2 YawForwardXz(f32 YawRad) noexcept {
+    return Vec2{-std::sin(YawRad), -std::cos(YawRad)};
+}
+
+[[nodiscard]] inline f32 YawOfXz(const Vec2& DirectionXz) noexcept {
+    return std::atan2(0.0f - DirectionXz.x, 0.0f - DirectionXz.y);
 }
 
 // Unit vector along Direction, or Fallback for a zero-length / non-finite input.

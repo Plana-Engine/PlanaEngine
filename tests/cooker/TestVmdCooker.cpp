@@ -326,7 +326,7 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         CHECK(Camera->ValueArity == asset::AnimationCameraOrbitArity);
         const std::vector<f32> Start = Sample(Clip, *Camera, 0.0f);
         CHECK(Near(Start[1], 0.8f));
-        CHECK(Near(Start[6], 3.6f));  // Distance -45 MMD units in front of the model -> 3.6 m on +Z.
+        CHECK(Near(Start[6], 3.6f));  // Distance -45 MMD units in front of the model -> 3.6 m on -Z.
         CHECK(Near(Start[7], 30.0f));
         CHECK(Near(Sample(Clip, *Camera, 0.5f)[6], 3.0f));  // Linear dolly 3.6 m -> 2.4 m.
         // Up to the cut the camera holds the frame-30 key; from the cut on it shows the frame-31 key.
@@ -334,13 +334,14 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         CHECK(Near(Before[0], 0.0f));
         CHECK(Near(Before[6], 2.4f));
         const std::vector<f32> After = Sample(Clip, *Camera, Cut);
-        CHECK(Near(After[0], 0.4f));
-        CHECK(Near(After[2], -0.16f));
-        // VMD camera angles (0.1, 0.2, 0.3) turn the view, not the camera: pitch and yaw keep their sign through
-        // the Z mirror, roll flips.
-        CHECK(Near(After[3], 0.1f));
+        // The X mirror: the target's X flips.
+        CHECK(Near(After[0], -0.4f));
+        CHECK(Near(After[2], 0.16f));
+        // VMD camera angles (0.1, 0.2, 0.3) turn the view, not the camera: yaw and roll keep their sign through
+        // the X mirror, pitch flips.
+        CHECK(Near(After[3], -0.1f));
         CHECK(Near(After[4], 0.2f));
-        CHECK(Near(After[5], -0.3f));
+        CHECK(Near(After[5], 0.3f));
         CHECK(Near(After[7], 40.0f));
     }
 
@@ -463,6 +464,32 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
     REQUIRE(Long != nullptr);
     CHECK(Move->TargetJointIndex == 2u);
     CHECK(Long->TargetJointIndex == 4u);
+}
+
+TEST_CASE("VMD motion of a root joint takes the glTF cooker's turn to the engine's forward", "[cooker][anim]") {
+    // Without MmdRoot in the skin, Center has no joint above it: the glTF cooker turned its bind pose 180 degrees
+    // about +Y (glTF +Z front to engine -Z front), so its baked motion is turned the same way.
+    nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+    Gltf["skins"][0]["joints"] = {1, 2, 3};
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump());
+    INFO(Baked.ErrorMessage);
+    REQUIRE(Baked.Success);
+    const asset::AnimationChannelBinaryDescription* const Move =
+        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center");
+    const asset::AnimationChannelBinaryDescription* const Turn =
+        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Rotation, "Center");
+    REQUIRE(Move != nullptr);
+    REQUIRE(Turn != nullptr);
+    // Midpoint: glTF (0.4, 0.64, -0.2) turned to (-0.4, 0.64, 0.2).
+    const std::vector<f32> Mid = Sample(Baked.Clip, *Move, 0.5f);
+    CHECK(Near(Mid[0], -0.4f));
+    CHECK(Near(Mid[1], 0.64f));
+    CHECK(Near(Mid[2], 0.2f));
+    // 45 degrees about glTF -Y after the half turn about +Y: 135 degrees about +Y.
+    const std::vector<f32> Q = Sample(Baked.Clip, *Turn, 0.5f);
+    CHECK(Near(std::abs(Q[1]), std::sin(Pi * 3.0f / 8.0f), 1e-3f));
+    CHECK(Near(std::abs(Q[3]), std::cos(Pi * 3.0f / 8.0f), 1e-3f));
+    CHECK(Q[1] * Q[3] > 0.0f);
 }
 
 TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the entry", "[cooker][anim]") {

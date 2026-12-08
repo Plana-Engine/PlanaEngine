@@ -16,7 +16,7 @@ f32 FootPoseDistanceM(const FootPoseFeature& A, const FootPoseFeature& B) noexce
 }
 
 f32 RemainingTurnRad(const core::Vec2& LocalDirection) noexcept {
-    return std::atan2(LocalDirection.x, LocalDirection.y);
+    return core::YawOfXz(LocalDirection);
 }
 
 f32 ContinuousTurnRad(f32 YawRad, f32 StartYawRad, f32 TurnSign) noexcept {

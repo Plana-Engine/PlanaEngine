@@ -1,7 +1,7 @@
 {
   "required_game_module": "first_person_sample",
   "scene_name": "projectile_ball",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "ProjectileBall",

@@ -33,7 +33,7 @@ struct TwoBoneIkTarget {
     i32 MidJointIndex = -1;
     i32 EndJointIndex = -1;
     core::Vec3 TargetModelPosition{0.0f, 0.0f, 0.0f};
-    core::Vec3 PoleVectorModelDirection{0.0f, 0.0f, 1.0f};
+    core::Vec3 PoleVectorModelDirection = core::Axis::Forward;
     f32 Weight = 1.0f;
 
     // Optional end-joint orientation alignment (e.g. ankle ground normal pitch/roll or hand grip).
@@ -53,7 +53,7 @@ struct LookAtIkTarget {
     i32 HeadJointIndex = -1;
     i32 LeftEyeJointIndex = -1;
     i32 RightEyeJointIndex = -1;
-    core::Vec3 TargetModelPosition{0.0f, 1.6f, 2.0f};
+    core::Vec3 TargetModelPosition{0.0f, 1.6f, -2.0f};
     f32 Weight = 1.0f;
     f32 MaxYawRad = 1.308997f;  // 75 deg
     f32 MaxPitchRad = 0.872665f;  // 50 deg

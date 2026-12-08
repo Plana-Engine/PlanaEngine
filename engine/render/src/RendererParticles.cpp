@@ -27,7 +27,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
 ) {
     const f32 AxisLengthSquared = glm::dot(Emitter.Axis, Emitter.Axis);
     const core::Vec3 Axis =
-        (AxisLengthSquared > 1e-8f) ? Emitter.Axis / std::sqrt(AxisLengthSquared) : core::Vec3{0.0f, 0.0f, 1.0f};
+        (AxisLengthSquared > 1e-8f) ? Emitter.Axis / std::sqrt(AxisLengthSquared) : core::Axis::Forward;
     GpuParticleEmitter Gpu{};
     Gpu.AnchorAndDrag = core::Vec4{Anchor.ToCameraRelative(CameraOrigin), std::max(Emitter.DragPerSec, 0.0f)};
     Gpu.SpawnOffsetAndRadius =
@@ -628,7 +628,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
 
-    // Billboard axes: the camera's right and up (local -X and +Y, AGENTS.md rule `axis-convention`).
+    // Billboard axes: the camera's right and up (core::Axis::Right and Up, AGENTS.md rule `axis-convention`).
     const core::Vec3 Forward = glm::normalize(F.Camera.Forward);
     const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
     const core::Vec3 Up = glm::cross(Right, Forward);

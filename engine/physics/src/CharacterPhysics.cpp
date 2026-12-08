@@ -215,13 +215,13 @@ namespace {
     f32 Blend
 ) {
     const core::Vec3 LocalInput = glm::inverse(SafeNormalizeQuat(Rotation)) * MoveDirection;
-    const f32 OffRad = std::atan2(LocalInput.x, LocalInput.z);
+    const f32 OffRad = core::YawOf(LocalInput);
     if (std::abs(OffRad) > std::numbers::pi_v<f32> * 0.5f) {
         return MoveDirection;
     }
     const f32 KeptRad = OffRad * (1.0f - std::clamp(Blend, 0.0f, 1.0f));
     const f32 Length = glm::length(core::Vec2{MoveDirection.x, MoveDirection.z});
-    return SafeNormalizeQuat(Rotation) * core::Vec3{std::sin(KeptRad) * Length, 0.0f, std::cos(KeptRad) * Length};
+    return SafeNormalizeQuat(Rotation) * (core::YawForward(KeptRad) * Length);
 }
 
 [[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
@@ -634,7 +634,7 @@ void StepCharacters(
         const QueryBodyExclusionFilter
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
 
-        // Camera-relative XZ movement basis (+Z forward at Yaw=0, -X screen-right in RH +Y up).
+        // Camera-relative XZ movement basis (core::YawForward / core::YawRight of the camera's yaw).
         const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
         const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
         const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
@@ -733,11 +733,11 @@ void StepCharacters(
                 Limits.AccelerationMps2 *= SurfaceTraction;
                 Limits.DecelerationMps2 *= SurfaceTraction;
             }
-            const core::Vec3 Facing = SafeNormalizeQuat(Record.LastRotation) * core::Vec3{0.0f, 0.0f, 1.0f};
+            const core::Vec3 Facing = SafeNormalizeQuat(Record.LastRotation) * core::Axis::Forward;
             const core::Vec2 Planar = core::StepGroundVelocity(
                 core::Vec2{RelativeHorizontal.x, RelativeHorizontal.z},
                 core::Vec2{DesiredHorizontalVelocity.x, DesiredHorizontalVelocity.z},
-                glm::normalize(core::Vec2{Facing.x, Facing.z} + core::Vec2{0.0f, 1e-6f}),
+                glm::normalize(core::Vec2{Facing.x, Facing.z} + core::YawForwardXz(0.0f) * 1e-6f),
                 ClampedMagnitude > 0.01f,
                 Limits,
                 DeltaSec

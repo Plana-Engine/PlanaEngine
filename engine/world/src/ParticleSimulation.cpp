@@ -25,7 +25,7 @@ const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
                 "Direction",
                 &ParticlePlayRequest::Direction,
                 core::FieldFlags::Default,
-                "Effect +Z direction; zero = world +Z"
+                "Effect forward direction; zero = world forward (-Z)"
             )
             .Build();
     return Description;
@@ -264,7 +264,7 @@ void ParticleSimulation::Step(World& TargetWorld) {
             .EffectPath = std::move(Request.EffectPath),
             .Overrides = std::move(Request.Parameters),
             .Origin = Request.Position,
-            .Axis = core::SafeNormalize(Request.Direction, core::Vec3{0.0f, 0.0f, 1.0f}),
+            .Axis = core::SafeNormalize(Request.Direction, core::Axis::Forward),
             .PendingBursts = 1u,
         };
         ResolveInstance(Instance, std::move(Source));

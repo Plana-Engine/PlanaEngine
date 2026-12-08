@@ -20,7 +20,7 @@ namespace plana::asset {
 //   capsule   radius 0.5, 1 m straight part, 2 m tall     Collider Capsule, Radius 0.5, HalfHeight 0.5
 //   cylinder  radius 0.5, 1 m tall                        Collider Cylinder, Radius 0.5, HalfHeight 0.5
 //   cone      base radius 0.5 at y = -0.5, tip at +0.5    Collider ConvexHull, MeshAssetPath = cone key
-//   ramp      1 x 1 x 1 wedge, rising toward +Z (local    Collider ConvexHull, MeshAssetPath = ramp key
+//   ramp      1 x 1 x 1 wedge, rising toward -Z (local    Collider ConvexHull, MeshAssetPath = ramp key
 //             forward): 45-degree slope at scale 1
 inline constexpr std::string_view BuiltinBoxMeshPath = "engine://primitives/box";
 inline constexpr std::string_view BuiltinSphereMeshPath = "engine://primitives/sphere";

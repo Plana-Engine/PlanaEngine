@@ -92,7 +92,7 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
     }
 }
 
-// 12 particles per burst flying 4 m/s straight along +Z for 0.5 s.
+// 12 particles per burst flying 4 m/s straight along the identity forward (-Z) for 0.5 s.
 [[nodiscard]] nlohmann::json BurstOnlyEffect() {
     return OneEmitterEffect(
         {{"burst_count", 12}},
@@ -1522,7 +1522,7 @@ namespace {
             {"rotation", {0.7071068, -0.7071068, 0.0, 0.0}},
             {"scale", {1.0, 1.0, 1.0}}}}}},
     });
-    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 4}, {"entities", std::move(Entities)}};
+    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
 }
 
 // Pixels whose red channel is above Threshold (the sparks against the dusk set), from row FirstRow down.

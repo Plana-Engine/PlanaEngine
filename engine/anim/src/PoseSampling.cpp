@@ -354,7 +354,7 @@ core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton
 }
 
 // Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
-// lateral (+X) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
+// lateral (core::Axis::Right) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
 f32 ExtractHipsYawFromPose(
     const asset::SkeletonAssetData& Skeleton,
     i32 HipsJointIndex,
@@ -373,12 +373,13 @@ f32 ExtractHipsYawFromPose(
     EvaluateJointParentChain(Skeleton, TargetIndex, Pose, ParentRotation, UnusedScale);
     const core::Quat HipsModelRotation = glm::normalize(ParentRotation * Pose[TargetIndex].Rotation);
     const core::Quat CanonicalRotation = glm::normalize(HipsModelRotation * glm::inverse(HipsTPoseModelRotation));
-    const core::Vec3 CanonicalLeft = CanonicalRotation * core::Vec3{1.0f, 0.0f, 0.0f};
-    const f32 HorizontalSquared = CanonicalLeft.x * CanonicalLeft.x + CanonicalLeft.z * CanonicalLeft.z;
+    // The yaw about +Y that turns Axis::Right to CanonicalRight (core::YawForward convention).
+    const core::Vec3 CanonicalRight = CanonicalRotation * core::Axis::Right;
+    const f32 HorizontalSquared = CanonicalRight.x * CanonicalRight.x + CanonicalRight.z * CanonicalRight.z;
     if (HorizontalSquared <= 1e-6f) {
         return 0.0f;
     }
-    return std::atan2(-CanonicalLeft.z, CanonicalLeft.x);
+    return std::atan2(-CanonicalRight.z, CanonicalRight.x);
 }
 
 }  // namespace plana::anim

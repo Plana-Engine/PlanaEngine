@@ -69,8 +69,9 @@ struct VrmExtractedMetadata {
 );
 
 // Detects whether a humanoid skeleton's global bind positions face -Z (e.g. VRM 0.x or -Z Mixamo
-// exports where LeftArm/LeftLeg lie on -X instead of +X).
-[[nodiscard]] bool ShouldNormalizeHumanoidFromNegativeZ(
+// exports where LeftArm/LeftLeg lie on -X instead of +X). Such a model already faces the engine's forward; every
+// other glTF model faces +Z and the cooker turns it (conventions::TurnToEngineForward).
+[[nodiscard]] bool HumanoidFacesNegativeZ(
     const VrmExtractedMetadata& VrmMeta,
     std::span<const std::string> NodeNames,
     std::span<const core::Mat4> NodeGlobalBindMatrices
@@ -85,7 +86,7 @@ struct VrmExtractedMetadata {
     std::span<const std::string> CookedMeshPaths,
     std::span<const i32> NodeToMeshIndex,
     std::span<const std::vector<std::string>> CookedMeshMorphNames,
-    bool NormalizedFromNegativeZ,
+    bool TurnedToEngineForward,
     const std::filesystem::path& OptionalSidecarAvatarJson
 );
 

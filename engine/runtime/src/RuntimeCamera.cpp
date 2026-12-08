@@ -158,28 +158,28 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         const core::Vec3 CurrentRight = Transform.GetRight();
         const f32 CurrentPitch = std::asin(std::clamp(CurrentForward.y, -1.0f, 1.0f));
         const f32 HorizontalLengthSquared = CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
-        // Yaw follows the engine +Z-forward convention (same as characters): 0 faces +Z, +90 deg faces
-        // +X (the entity's left), so turning right (mouse right) decreases yaw.
+        // Yaw follows the engine convention (core::YawForward): a positive yaw turns left, so turning right (mouse
+        // right) decreases yaw. Looking straight up or down, the right vector still gives the yaw.
         const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
-                                                                 : std::atan2(CurrentRight.z, -CurrentRight.x);
+                                                                 : std::atan2(-CurrentRight.z, CurrentRight.x);
 
         constexpr f32 MaxPitch = glm::radians(89.0f);
         const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);
         const f32 NewYaw = CurrentYaw - YawDelta;
 
-        // Rotating +Z about +X by -pitch lifts it to +Y for positive pitch.
-        const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Vec3{0.0f, 1.0f, 0.0f});
-        const core::Quat PitchQuat = glm::angleAxis(-NewPitch, core::Vec3{1.0f, 0.0f, 0.0f});
+        // Turning about the right axis by a positive pitch lifts the forward axis toward up.
+        const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Axis::Up);
+        const core::Quat PitchQuat = glm::angleAxis(NewPitch, core::Axis::Right);
         Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
     }
 
     if (HasMove) {
         core::Vec3 LocalDirection = Transform.GetRight() * MoveVector.x + Transform.GetForward() * MoveVector.y;
         if (AscendHeld) {
-            LocalDirection += core::Vec3{0.0f, 1.0f, 0.0f};
+            LocalDirection += core::Axis::Up;
         }
         if (DescendHeld) {
-            LocalDirection -= core::Vec3{0.0f, 1.0f, 0.0f};
+            LocalDirection -= core::Axis::Up;
         }
         if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
             LocalDirection = glm::normalize(LocalDirection);

@@ -361,8 +361,8 @@ TEST_CASE(
         // The non-skinned tail node became a virtual tail in HairC's local space.
         CHECK(Spring.EndTailLocalOffset.y == Catch::Approx(-0.1f));
 
-        // -Z -> +Z facing normalization rotates world-space gravity by 180 degrees around +Y while
-        // joint-local collider offsets stay untouched.
+        // The cooker's turn of a +Z-facing model to the engine's forward (-Z) rotates model-space gravity by 180
+        // degrees around +Y while joint-local collider offsets stay untouched.
         const asset::SpringBoneSetDescription Flipped =
             cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
         REQUIRE(Flipped.Springs.size() == 1u);
@@ -447,8 +447,8 @@ TEST_CASE(
         REQUIRE(Raw.Springs.size() == 1u);
         CHECK(Raw.Springs[0].ExpandDescendants);
 
-        // VRM 0.x models are normalized from -Z to +Z facing while cooking.
-        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
+        // VRM 0.x models already face the engine's forward (-Z), so the cooker does not turn them.
+        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false);
         REQUIRE(Set.Colliders.size() == 2u);
         CHECK(Set.Colliders[0].JointName == "Head");
         CHECK(Set.Colliders[0].Offset.z == Catch::Approx(-0.02f));
@@ -1799,7 +1799,7 @@ TEST_CASE(
                 Entity,
                 anim::MakeAnimatorRuntime(&Animator)
             );
-            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, 1.2f + 0.6f * static_cast<f32>(Index)};
+            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
             Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);

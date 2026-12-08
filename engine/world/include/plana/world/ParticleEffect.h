@@ -135,7 +135,7 @@ struct ParticleEmitterDescription {
     // init
     ParticleRange LifetimeSec{.Min = 1.0f, .Max = 1.0f};
     f32 SpawnSphereRadiusM = 0.0f;
-    // Directions inside this half-angle around the effect's +Z (180 = every direction), at SpeedMps.
+    // Directions inside this half-angle around the effect's forward (180 = every direction), at SpeedMps.
     core::Degrees ConeAngleDeg{0.0f};
     ParticleRange SpeedMps{.Min = 0.0f, .Max = 0.0f};
     ParticleRange SizeM{.Min = 0.1f, .Max = 0.1f};

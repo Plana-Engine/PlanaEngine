@@ -187,7 +187,7 @@ struct FootPlacementRuntimeComponent {
 // Head / neck / chest look-at toward a world point, clamped to a yaw / pitch cone.
 struct LookAtIkComponent {
     bool Enabled = true;
-    core::WorldPosition64 TargetWorld{0.0, 1.6, 5.0};
+    core::WorldPosition64 TargetWorld{0.0, 1.6, -5.0};
     f32 Weight = 0.0f;
     core::Degrees MaxYawDeg{75.0f};
     core::Degrees MaxPitchDeg{50.0f};
@@ -198,10 +198,10 @@ struct LookAtIkComponent {
 // Two-bone left / right hand IK toward model-space targets (e.g. a lever or handle set by gameplay).
 struct HandIkComponent {
     bool Enabled = true;
-    core::Vec3 LeftTargetModel{0.18f, 1.02f, 0.42f};
-    core::Vec3 RightTargetModel{-0.18f, 1.02f, 0.42f};
-    core::Vec3 LeftPoleModel{0.45f, -0.80f, -0.38f};
-    core::Vec3 RightPoleModel{-0.45f, -0.80f, -0.38f};
+    core::Vec3 LeftTargetModel{-0.18f, 1.02f, -0.42f};
+    core::Vec3 RightTargetModel{0.18f, 1.02f, -0.42f};
+    core::Vec3 LeftPoleModel{-0.45f, -0.80f, 0.38f};
+    core::Vec3 RightPoleModel{0.45f, -0.80f, 0.38f};
     f32 Weight = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

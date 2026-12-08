@@ -47,7 +47,7 @@ struct ComponentWorld {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
     Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
     };
 }
@@ -158,9 +158,9 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
         nlohmann::json Prefab = MakeGunPrefab();
         Prefab["schema_version"] = 3;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("schema_version must be 4"));
-        CHECK_THAT(ReadError({{"schema_version", 4}}), ContainsSubstring("entities"));
+        CHECK_THAT(ReadError({{"schema_version", 5}}), ContainsSubstring("entities"));
         CHECK_THAT(
-            ReadError({{"schema_version", 4}, {"entities", nlohmann::json::array()}}),
+            ReadError({{"schema_version", 5}, {"entities", nlohmann::json::array()}}),
             ContainsSubstring("at least one entity")
         );
         Prefab = MakeGunPrefab();

@@ -1,6 +1,6 @@
 {
   "scene_name": "default_sandbox",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "MainCamera",
@@ -22,8 +22,8 @@
           "near_plane_m": 0.1
         },
         "Transform": {
-          "position": [0.0, 2.8, 6.8],
-          "rotation": [0.0, 0.0, 0.9807853, -0.1950903],
+          "position": [0.0, 2.8, -6.8],
+          "rotation": [0.0, 0.0, 0.9807853, 0.1950903],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -36,7 +36,7 @@
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
           "illuminance_lux": 27800.0,
-          "sun_direction": [0.52, 0.78, 0.35]
+          "sun_direction": [-0.52, 0.78, -0.35]
         }
       }
     },
@@ -83,7 +83,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-1.5, 0.65, 0.0],
+          "position": [1.5, 0.65, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.3, 1.3, 1.3]
         }
@@ -105,7 +105,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [1.5, 0.75, 0.0],
+          "position": [-1.5, 0.75, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.5, 1.5, 1.5]
         }

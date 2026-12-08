@@ -184,11 +184,9 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     const auto InitializeResponse = nlohmann::json::parse(Line1);
     REQUIRE(InitializeResponse["id"] == 1);
     REQUIRE(InitializeResponse["result"]["serverInfo"]["name"] == "plana-engine");
-    // The handshake teaches agents the single axis convention (+Z forward for every entity, cameras included).
+    // The handshake teaches agents the single axis convention (-Z forward for every entity, cameras included).
     REQUIRE(InitializeResponse["result"]["instructions"].is_string());
-    CHECK(
-        InitializeResponse["result"]["instructions"].get<std::string>().find("faces its local +Z") != std::string::npos
-    );
+    CHECK(InitializeResponse["result"]["instructions"].get<std::string>().find("local -Z axis") != std::string::npos);
     CHECK(InitializeResponse["result"]["instructions"].get<std::string>().find("Exposure.ev100") != std::string::npos);
 
     const auto ToolsResponse = nlohmann::json::parse(Line2);
@@ -908,7 +906,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
 
     // "Mover" drifts +X under KinematicMotion; "Post" stands still; "Crate" will lose a component.
     const nlohmann::json SceneJson = {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"scene_name", "agent_edits"},
         {"entities",
          {
@@ -1232,7 +1230,7 @@ struct AgentSceneFixture {
         std::filesystem::remove_all(TemporaryContent, Ec);
         std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
         const nlohmann::json SceneJson = {
-            {"schema_version", 4},
+            {"schema_version", 5},
             {"scene_name", "agent"},
             {"entities",
              {

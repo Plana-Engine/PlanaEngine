@@ -508,7 +508,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
 
 const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's local +Z")
+        core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's forward (local -Z)")
             .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .AtLeast(0.0)
@@ -658,7 +658,8 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectComponent>(
             "ParticleEffect",
-            "Particle effect file played along the entity's local +Z: continuous emission while enabled and bursts "
+            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
+            "bursts "
             "requested by game code. Particles are visual only and are not entities"
         )
             .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")

@@ -237,7 +237,7 @@ asset::SpringBoneJointDescription MakeJointDescription(
     const VrmRawSpringJoint& Raw,
     const std::string& JointName,
     u32 JointIndex,
-    bool NormalizedFromNegativeZ
+    bool TurnedToEngineForward
 ) {
     asset::SpringBoneJointDescription Description{};
     Description.JointName = JointName;
@@ -246,7 +246,7 @@ asset::SpringBoneJointDescription MakeJointDescription(
     Description.Stiffness = Raw.Stiffness;
     Description.GravityPower = Raw.GravityPower;
     Description.GravityDirection =
-        NormalizedFromNegativeZ ? conventions::TurnToPositiveZ(Raw.GravityDirection) : Raw.GravityDirection;
+        TurnedToEngineForward ? conventions::TurnToEngineForward(Raw.GravityDirection) : Raw.GravityDirection;
     Description.DragForce = Raw.DragForce;
     Description.MaxAngleRad = Raw.MaxAngleRad;
     Description.Rigid = Raw.Rigid;
@@ -288,7 +288,7 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
     const VrmRawSpringBoneData& Raw,
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
-    bool NormalizedFromNegativeZ
+    bool TurnedToEngineForward
 ) {
     asset::SpringBoneSetDescription Out{};
     if (Raw.IsEmpty() || UnifiedSkeleton.Joints.empty()) {
@@ -392,7 +392,7 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                     RawJoint,
                     UnifiedSkeleton.Joints[JointU].Name,
                     static_cast<u32>(JointU),
-                    NormalizedFromNegativeZ
+                    TurnedToEngineForward
                 ));
                 for (const i32 SideNode : RawJoint.SideNodeIndices) {
                     if (const i32 SideJoint = FindJoint(SideNode); SideJoint >= 0) {
@@ -431,7 +431,7 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                         RawRoot,
                         UnifiedSkeleton.Joints[Cursor].Name,
                         Cursor,
-                        NormalizedFromNegativeZ
+                        TurnedToEngineForward
                     ));
                     const std::vector<u32>& Kids = Children[Cursor];
                     if (Kids.empty()) {

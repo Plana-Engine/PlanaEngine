@@ -35,7 +35,7 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
 // A turret: a root with a box mesh and a barrel above it.
 [[nodiscard]] nlohmann::json MakeTurretPrefab() {
     return {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"entities",
          {{{"uuid", TurretUuid},
            {"name", "Turret"},
@@ -59,7 +59,7 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
 
 // Entities is a list: a braced single entry would otherwise turn into that entry itself, not an array of it.
 [[nodiscard]] nlohmann::json MakeScene(std::initializer_list<nlohmann::json> Entities) {
-    return {{"schema_version", 4}, {"scene_name", "Yard"}, {"entities", nlohmann::json::array_t(Entities)}};
+    return {{"schema_version", 5}, {"scene_name", "Yard"}, {"entities", nlohmann::json::array_t(Entities)}};
 }
 
 struct TurretContent {

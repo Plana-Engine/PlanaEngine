@@ -442,6 +442,9 @@ struct BoundBone {
     u32 JointIndex = 0;
     std::string JointName;
     core::Vec3 BindTranslation{0.0f};
+    // A joint with no joint above it: the glTF cooker turned its bind pose to face the engine's forward (PMX models
+    // converted by scripts/convert_pmx_to_gltf.py face glTF +Z), so its motion takes the same turn.
+    bool IsRootJoint = false;
 };
 
 struct BoundMorph {
@@ -615,7 +618,15 @@ struct BindModelSource {
             continue;
         }
         const GltfNode& NodeEntry = Source.Nodes[Node];
-        BoundBone Bound{.JointIndex = JointIt->second, .JointName = NodeEntry.Name};
+        BoundBone Bound{.JointIndex = JointIt->second, .JointName = NodeEntry.Name, .IsRootJoint = true};
+        usize Hops = 0;
+        for (i32 Ancestor = NodeParents[Node]; Ancestor >= 0 && Hops < NodeCount;
+             Ancestor = NodeParents[static_cast<usize>(Ancestor)], ++Hops) {
+            if (Order.IsJointNode[static_cast<usize>(Ancestor)] != 0u) {
+                Bound.IsRootJoint = false;
+                break;
+            }
+        }
         if (NodeEntry.Translation) {
             Bound.BindTranslation = *NodeEntry.Translation;
         }
@@ -745,14 +756,14 @@ void BakeBones(
                 ToQuat(Next->Rotation),
                 BoneCurve(Next->Interp, 3u, Alpha)
             );
-            const core::Vec3 EngineOffset = conventions::MmdPositionToEngine(Offset);
-            const core::Quat EngineTurn = conventions::MmdRotationToEngine(Turn);
-            const std::array<f32, 3> Local{
-                Bone.BindTranslation.x + EngineOffset.x,
-                Bone.BindTranslation.y + EngineOffset.y,
-                Bone.BindTranslation.z + EngineOffset.z,
-            };
-            const std::array<f32, 4> Quat{EngineTurn.x, EngineTurn.y, EngineTurn.z, EngineTurn.w};
+            core::Vec3 Local3 = Bone.BindTranslation + conventions::MmdPositionToGltf(Offset);
+            core::Quat LocalTurn = conventions::MmdRotationToGltf(Turn);
+            if (Bone.IsRootJoint) {
+                Local3 = conventions::TurnToEngineForward(Local3);
+                LocalTurn = conventions::TurnToEngineForward(LocalTurn);
+            }
+            const std::array<f32, 3> Local{Local3.x, Local3.y, Local3.z};
+            const std::array<f32, 4> Quat{LocalTurn.x, LocalTurn.y, LocalTurn.z, LocalTurn.w};
             Translation.Push(Time, Local);
             Rotation.Push(Time, Quat);
         }

@@ -51,7 +51,7 @@ SCENE_PATH = os.path.join(ROOT, "content", "scenes", "particle_showcase.scene.js
 
 GLASS_HALF_WIDTH = 1.2
 GLASS_HEIGHT = 2.4
-UP = [0.7071068, -0.7071068, 0.0, 0.0]  # entity +Z (emission axis) turned to world +Y
+UP = [0.7071068, 0.7071068, 0.0, 0.0]  # entity forward -Z (emission axis) turned to world +Y
 
 
 def uuid(index):
@@ -178,8 +178,8 @@ def prop(index, name, shape, position, scale, tint):
 
 
 def build_scene():
-    eye = (0.0, 6.0, 16.5)
-    target = (0.0, 1.8, -1.0)
+    eye = (0.0, 6.0, -16.5)
+    target = (0.0, 1.8, 1.0)
     glass = {
         "uuid": uuid(20),
         "name": "GlassPane",
@@ -195,7 +195,7 @@ def build_scene():
                 "visible": True,
                 "wireframe_debug": False,
             },
-            "Transform": transform((5.0, 0.0, 1.6)),
+            "Transform": transform((-5.0, 0.0, -1.6)),
         },
     }
     entities = [
@@ -223,7 +223,7 @@ def build_scene():
                     "shadow_map_resolution": 2048,
                     "shadow_max_distance": 40.0,
                     "shadow_normal_bias": 0.02,
-                    "sun_direction": [-0.35, 0.5, -0.8],
+                    "sun_direction": [0.35, 0.5, 0.8],
                 },
                 "Environment": {
                     "fog_profile": "light_haze",
@@ -235,46 +235,46 @@ def build_scene():
             },
         },
         prop(3, "Ground", "plane", (0.0, 0.0, 0.0), (60.0, 1.0, 60.0), (0.32, 0.3, 0.28, 1.0)),
-        prop(4, "FirePit", "cylinder", (-5.0, 0.05, 0.0), (1.0, 0.1, 1.0), (0.12, 0.1, 0.09, 1.0)),
-        prop(5, "Anvil", "box", (-1.7, 0.45, 0.0), (0.6, 0.9, 0.4), (0.18, 0.18, 0.2, 1.0)),
-        prop(6, "AuraPlinth", "cylinder", (1.7, 0.1, 0.0), (1.4, 0.2, 1.4), (0.35, 0.38, 0.42, 1.0)),
-        prop(7, "SteamVent", "box", (5.0, 0.1, 0.0), (0.5, 0.2, 0.5), (0.2, 0.2, 0.22, 1.0)),
-        effect(10, "campfire", (-5.0, 0.12, 0.0)),
-        effect(11, "welding_sparks", (-1.7, 0.95, 0.0)),
-        effect(12, "magic_aura", (1.7, 0.25, 0.0)),
-        effect(13, "steam_vent", (5.0, 0.22, 0.0)),
+        prop(4, "FirePit", "cylinder", (5.0, 0.05, 0.0), (1.0, 0.1, 1.0), (0.12, 0.1, 0.09, 1.0)),
+        prop(5, "Anvil", "box", (1.7, 0.45, 0.0), (0.6, 0.9, 0.4), (0.18, 0.18, 0.2, 1.0)),
+        prop(6, "AuraPlinth", "cylinder", (-1.7, 0.1, 0.0), (1.4, 0.2, 1.4), (0.35, 0.38, 0.42, 1.0)),
+        prop(7, "SteamVent", "box", (-5.0, 0.1, 0.0), (0.5, 0.2, 0.5), (0.2, 0.2, 0.22, 1.0)),
+        effect(10, "campfire", (5.0, 0.12, 0.0)),
+        effect(11, "welding_sparks", (1.7, 0.95, 0.0)),
+        effect(12, "magic_aura", (-1.7, 0.25, 0.0)),
+        effect(13, "steam_vent", (-5.0, 0.22, 0.0)),
         effect(14, "dust_motes", (0.0, 2.0, 0.0)),
-        point_light(15, "FireLight", (-5.0, 0.7, 0.0), (1.0, 0.55, 0.25), 3000.0, 8.0),
-        point_light(16, "AuraLight", (1.7, 0.9, 0.0), (0.4, 1.0, 0.6), 600.0, 4.0),
+        point_light(15, "FireLight", (5.0, 0.7, 0.0), (1.0, 0.55, 0.25), 3000.0, 8.0),
+        point_light(16, "AuraLight", (-1.7, 0.9, 0.0), (0.4, 1.0, 0.6), 600.0, 4.0),
         glass,
-        prop(21, "FountainBasin", "cylinder", (-7.0, 0.15, 4.0), (1.4, 0.3, 1.4), (0.4, 0.42, 0.45, 1.0)),
-        prop(22, "Brazier", "cylinder", (-3.5, 0.1, 4.0), (0.9, 0.2, 0.9), (0.15, 0.12, 0.1, 1.0)),
-        prop(23, "Grinder", "box", (0.0, 0.4, 4.0), (0.5, 0.8, 0.5), (0.25, 0.26, 0.3, 1.0)),
-        prop(24, "TreeTrunk", "cylinder", (3.5, 1.4, 3.5), (0.3, 2.8, 0.3), (0.3, 0.2, 0.12, 1.0)),
-        prop(25, "TreeCrown", "sphere", (3.5, 3.4, 3.5), (2.2, 1.6, 2.2), (0.2, 0.35, 0.12, 1.0)),
-        prop(26, "Crater", "cylinder", (7.0, 0.02, 4.0), (1.6, 0.04, 1.6), (0.22, 0.16, 0.11, 1.0)),
-        prop(27, "BurntCrate", "box", (-6.5, 0.2, -4.5), (0.8, 0.4, 0.8), (0.08, 0.07, 0.07, 1.0)),
-        prop(28, "TargetDummy", "capsule", (9.0, 0.9, -4.0), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
-        prop(29, "RibbonPedestal", "cylinder", (4.5, 0.15, -4.5), (0.6, 0.3, 0.6), (0.3, 0.3, 0.34, 1.0)),
-        effect(30, "water_fountain", (-7.0, 0.35, 4.0)),
-        effect(31, "fire_pillar", (-3.5, 0.2, 4.0)),
-        effect(32, "metal_shards", (0.0, 0.85, 4.0)),
-        effect(33, "falling_leaves", (3.5, 3.0, 4.0)),
-        effect(34, "earth_rubble", (7.0, 0.05, 4.0)),
-        effect(35, "smoke_plume", (-6.5, 0.4, -4.5)),
-        effect(36, "explosion", (0.0, 1.0, -4.5)),
-        effect(37, "blood_splatter", (9.0, 1.3, -3.7), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, 1.0))),
-        effect(38, "fireworks", (0.0, 10.0, -12.0)),
-        effect(44, "light_ribbons", (4.5, 0.3, -4.5)),
-        prop(45, "DebrisCrate", "box", (8.5, 0.15, 0.0), (0.7, 0.3, 0.7), (0.3, 0.2, 0.12, 1.0)),
-        effect(46, "mesh_debris", (8.5, 0.35, 0.0)),
-        point_light(39, "PillarLight", (-3.5, 1.2, 4.0), (1.0, 0.55, 0.25), 2500.0, 7.0),
-        point_light(40, "FountainLight", (-6.0, 2.0, 5.0), (0.6, 0.8, 1.0), 1500.0, 6.0),
-        point_light(41, "WorkLight", (1.5, 2.2, 5.0), (1.0, 0.92, 0.8), 1500.0, 7.0),
-        point_light(42, "DummyLight", (8.0, 2.2, -2.3), (1.0, 0.9, 0.8), 1500.0, 6.0),
-        point_light(43, "CraterLight", (6.0, 2.0, 5.5), (1.0, 0.9, 0.75), 1200.0, 6.0),
+        prop(21, "FountainBasin", "cylinder", (7.0, 0.15, -4.0), (1.4, 0.3, 1.4), (0.4, 0.42, 0.45, 1.0)),
+        prop(22, "Brazier", "cylinder", (3.5, 0.1, -4.0), (0.9, 0.2, 0.9), (0.15, 0.12, 0.1, 1.0)),
+        prop(23, "Grinder", "box", (0.0, 0.4, -4.0), (0.5, 0.8, 0.5), (0.25, 0.26, 0.3, 1.0)),
+        prop(24, "TreeTrunk", "cylinder", (-3.5, 1.4, -3.5), (0.3, 2.8, 0.3), (0.3, 0.2, 0.12, 1.0)),
+        prop(25, "TreeCrown", "sphere", (-3.5, 3.4, -3.5), (2.2, 1.6, 2.2), (0.2, 0.35, 0.12, 1.0)),
+        prop(26, "Crater", "cylinder", (-7.0, 0.02, -4.0), (1.6, 0.04, 1.6), (0.22, 0.16, 0.11, 1.0)),
+        prop(27, "BurntCrate", "box", (6.5, 0.2, 4.5), (0.8, 0.4, 0.8), (0.08, 0.07, 0.07, 1.0)),
+        prop(28, "TargetDummy", "capsule", (-9.0, 0.9, 4.0), (0.5, 1.8, 0.5), (0.55, 0.45, 0.32, 1.0)),
+        prop(29, "RibbonPedestal", "cylinder", (-4.5, 0.15, 4.5), (0.6, 0.3, 0.6), (0.3, 0.3, 0.34, 1.0)),
+        effect(30, "water_fountain", (7.0, 0.35, -4.0)),
+        effect(31, "fire_pillar", (3.5, 0.2, -4.0)),
+        effect(32, "metal_shards", (0.0, 0.85, -4.0)),
+        effect(33, "falling_leaves", (-3.5, 3.0, -4.0)),
+        effect(34, "earth_rubble", (-7.0, 0.05, -4.0)),
+        effect(35, "smoke_plume", (6.5, 0.4, 4.5)),
+        effect(36, "explosion", (0.0, 1.0, 4.5)),
+        effect(37, "blood_splatter", (-9.0, 1.3, 3.7), look_at_quat((0.0, 0.0, 0.0), (0.0, 0.6, -1.0))),
+        effect(38, "fireworks", (0.0, 10.0, 12.0)),
+        effect(44, "light_ribbons", (-4.5, 0.3, 4.5)),
+        prop(45, "DebrisCrate", "box", (-8.5, 0.15, 0.0), (0.7, 0.3, 0.7), (0.3, 0.2, 0.12, 1.0)),
+        effect(46, "mesh_debris", (-8.5, 0.35, 0.0)),
+        point_light(39, "PillarLight", (3.5, 1.2, -4.0), (1.0, 0.55, 0.25), 2500.0, 7.0),
+        point_light(40, "FountainLight", (6.0, 2.0, -5.0), (0.6, 0.8, 1.0), 1500.0, 6.0),
+        point_light(41, "WorkLight", (-1.5, 2.2, -5.0), (1.0, 0.92, 0.8), 1500.0, 7.0),
+        point_light(42, "DummyLight", (-8.0, 2.2, 2.3), (1.0, 0.9, 0.8), 1500.0, 6.0),
+        point_light(43, "CraterLight", (-6.0, 2.0, -5.5), (1.0, 0.9, 0.75), 1200.0, 6.0),
     ]
-    scene = {"scene_name": "particle_showcase", "schema_version": 4, "entities": entities}
+    scene = {"scene_name": "particle_showcase", "schema_version": 5, "entities": entities}
     write_scene(SCENE_PATH, scene)
 
 

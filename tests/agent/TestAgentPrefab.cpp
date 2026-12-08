@@ -34,7 +34,7 @@ constexpr const char* LampBulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
 // A lamp: a post and a bulb one meter above it.
 [[nodiscard]] nlohmann::json MakeLampPrefab() {
     return {
-        {"schema_version", 4},
+        {"schema_version", 5},
         {"entities",
          {
              {{"uuid", LampRootUuid}, {"name", "Lamp"}, {"components", {{"Transform", nlohmann::json::object()}}}},

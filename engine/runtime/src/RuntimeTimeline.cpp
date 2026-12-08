@@ -239,15 +239,15 @@ void Runtime::StepTimelines() {
                 anim::SampleClipChannel(*CameraClip, *Orbit, Time, Values)) {
                 const core::Vec3 Target{Values[0], Values[1], Values[2]};
                 const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
-                const core::Vec3 Position = Target + (Orientation * core::Vec3{0.0f, 0.0f, Values[6]});
+                // The camera sits Values[6] meters along the orbit frame's forward and looks back at the target.
+                const core::Vec3 Position = Target + (Orientation * (core::Axis::Forward * Values[6]));
                 CameraTransform->Position = core::WorldPosition64{
                     static_cast<f64>(Position.x),
                     static_cast<f64>(Position.y),
                     static_cast<f64>(Position.z),
                 };
-                // Looks back at the target: the camera's +Z forward is the orbit frame's -Z.
                 CameraTransform->Rotation =
-                    glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Vec3{0.0f, 1.0f, 0.0f}));
+                    glm::normalize(Orientation * glm::angleAxis(std::numbers::pi_v<f32>, core::Axis::Up));
                 auto* Projection = World.TryGet<world::ProjectionComponent>(CameraEntity);
                 if (Projection != nullptr && std::isfinite(Values[7]) && Values[7] > 0.0f) {
                     Projection->FovYDeg =

@@ -41,10 +41,10 @@ asset::SkeletonAssetData MakeWalkerSkeleton() {
     Skeleton.Joints[1].BindTranslation = core::Vec3{0.0f, 0.9f, 0.0f};
     Skeleton.Joints[2].Name = "LeftFoot";
     Skeleton.Joints[2].ParentIndex = 1;
-    Skeleton.Joints[2].BindTranslation = core::Vec3{0.1f, -0.8f, 0.0f};
+    Skeleton.Joints[2].BindTranslation = core::Vec3{-0.1f, -0.8f, 0.0f};
     Skeleton.Joints[3].Name = "RightFoot";
     Skeleton.Joints[3].ParentIndex = 1;
-    Skeleton.Joints[3].BindTranslation = core::Vec3{-0.1f, -0.8f, 0.0f};
+    Skeleton.Joints[3].BindTranslation = core::Vec3{0.1f, -0.8f, 0.0f};
     return Skeleton;
 }
 
@@ -57,7 +57,8 @@ struct WalkerClip {
     bool Hops = false;
 };
 
-// Hips travel along a circle (or a line) at SpeedMps with their facing following the path; the feet swing.
+// Hips travel along a circle (or a line) at SpeedMps with their facing (forward -Z, core::Axis) following the path;
+// a positive turn rate turns left. The feet swing.
 void SampleWalker(
     const asset::SkeletonAssetData& Skeleton,
     const WalkerClip& Clip,
@@ -69,17 +70,17 @@ void SampleWalker(
         OutPose[Joint].Translation = Skeleton.Joints[Joint].BindTranslation;
     }
     const f32 Yaw = Clip.TurnRateRadPerSec * TimeSec;
-    core::Vec3 Position{0.0f, 0.9f, Clip.SpeedMps * TimeSec};
+    core::Vec3 Position{0.0f, 0.9f, -Clip.SpeedMps * TimeSec};
     if (std::abs(Clip.TurnRateRadPerSec) > 1e-5f) {
         const f32 Radius = Clip.SpeedMps / Clip.TurnRateRadPerSec;
-        Position = core::Vec3{Radius * (1.0f - std::cos(Yaw)), 0.9f, Radius * std::sin(Yaw)};
+        Position = core::Vec3{-Radius * (1.0f - std::cos(Yaw)), 0.9f, -Radius * std::sin(Yaw)};
     }
-    Position.x += Clip.SwayM * std::sin(2.0f * std::numbers::pi_v<f32> * 1.6f * TimeSec);
+    Position.x -= Clip.SwayM * std::sin(2.0f * std::numbers::pi_v<f32> * 1.6f * TimeSec);
     OutPose[1].Translation = Position;
     OutPose[1].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
     const f32 Swing = 0.25f * std::sin(2.0f * std::numbers::pi_v<f32> * TimeSec * (0.8f + Clip.SpeedMps * 0.4f));
-    OutPose[2].Translation.z += Swing;
-    OutPose[3].Translation.z -= Swing;
+    OutPose[2].Translation.z -= Swing;
+    OutPose[3].Translation.z += Swing;
     if (Clip.Hops) {
         const f32 Lift = 0.12f * std::max(0.0f, std::sin(2.0f * std::numbers::pi_v<f32> * 2.5f * TimeSec));
         OutPose[2].Translation.y += Lift;
@@ -117,27 +118,28 @@ anim::MotionDatabase BuildWalkerDatabase(
 
 TEST_CASE("Motion trajectory prediction follows the velocity spring and the turn rate", "[anim][motionmatching]") {
     const anim::MotionTrajectoryQuery Straight =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 0.0f, 0.3f);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
     for (usize Point = 0; Point < anim::MotionTrajectoryTimesSec.size(); ++Point) {
         CHECK(Straight.PositionsM[Point].x == Approx(0.0f).margin(1e-5f));
-        CHECK(Straight.PositionsM[Point].y == Approx(2.0f * anim::MotionTrajectoryTimesSec[Point]).epsilon(1e-4f));
-        CHECK(Straight.Directions[Point].y == Approx(1.0f));
+        CHECK(Straight.PositionsM[Point].y == Approx(-2.0f * anim::MotionTrajectoryTimesSec[Point]).epsilon(1e-4f));
+        CHECK(Straight.Directions[Point].y == Approx(-1.0f));
     }
 
-    // Starting from rest toward 2 m/s: behind the constant-speed path, but catching up.
+    // Starting from rest toward 2 m/s forward (-Z): behind the constant-speed path, but catching up.
     const anim::MotionTrajectoryQuery Start =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 0.0f, 0.3f);
-    CHECK(Start.PositionsM[0].y > 0.0f);
-    CHECK(Start.PositionsM[2].y < 2.0f);
-    CHECK(Start.PositionsM[2].y - Start.PositionsM[1].y > Start.PositionsM[1].y - Start.PositionsM[0].y);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
+    CHECK(Start.PositionsM[0].y < 0.0f);
+    CHECK(Start.PositionsM[2].y > -2.0f);
+    CHECK(Start.PositionsM[1].y - Start.PositionsM[2].y > Start.PositionsM[0].y - Start.PositionsM[1].y);
 
-    // Turning left (positive yaw rate): the facing swings toward +X and keeps turning less as the rate fades.
+    // Turning left (positive yaw rate): the facing swings toward -X and keeps turning less as the rate fades.
     const anim::MotionTrajectoryQuery Turn =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.0f}, core::Vec2{0.0f, 2.0f}, 0.25f, 2.0f, 0.3f);
-    CHECK(Turn.Directions[0].x > 0.0f);
-    CHECK(Turn.Directions[2].x > Turn.Directions[0].x);
-    const f32 FirstTurn = std::atan2(Turn.Directions[0].x, Turn.Directions[0].y);
-    const f32 LastTurn = std::atan2(Turn.Directions[2].x, Turn.Directions[2].y);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 2.0f, 0.3f);
+    CHECK(Turn.Directions[0].x < 0.0f);
+    CHECK(Turn.Directions[2].x < Turn.Directions[0].x);
+    const f32 FirstTurn = core::YawOfXz(Turn.Directions[0]);
+    const f32 LastTurn = core::YawOfXz(Turn.Directions[2]);
+    CHECK(FirstTurn > 0.0f);
     CHECK(LastTurn - FirstTurn < FirstTurn * 2.0f);
 }
 
@@ -147,17 +149,18 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
         return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
     };
     // Walking or strafing straight on, and standing still.
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
-    CHECK(anim::IsSteadyGait(Predict({1.0f, 0.0f}, {1.0f, 0.0f}, 0.0f), MaxTurnRad));
+    // Walking (forward is -Z in the character frame) or strafing straight on, and standing still.
+    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad));
     CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
     // Setting off, stopping, turning the facing, and swinging the travel around.
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 1.6f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 3.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {1.6f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad));
     // A slight drift stays steady; a wider limit lets a gentle curve through.
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.2f, 1.6f}, 0.0f), MaxTurnRad));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 1.6f}, {0.0f, 1.6f}, 0.3f), glm::radians(60.0f)));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f)));
 }
 
 TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
@@ -176,7 +179,7 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     const auto SlowFrame = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
     const std::span<const f32> Row = Database.Row(SlowFrame);
     const usize FarZ = anim::MotionFeatureTrajectoryPositionOffset + 5;
-    CHECK(Row[FarZ] * Database.Scale[FarZ] + Database.Offset[FarZ] == Approx(1.0f).margin(1e-3f));
+    CHECK(Row[FarZ] * Database.Scale[FarZ] + Database.Offset[FarZ] == Approx(-1.0f).margin(1e-3f));
 
     auto SearchFor = [&](const core::Vec2& VelocityMps, f32 TurnRate, usize PoseFrame) {
         const anim::MotionTrajectoryQuery Path =
@@ -187,17 +190,17 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     };
     // The pose part pulls toward the frame playing, so ask for 3 m/s from the middle speed (the turning clip).
     const auto MiddleFrame = static_cast<usize>(anim::FindMotionFrame(Database, 2, 1.0f));
-    const anim::MotionSearchResult Fast = SearchFor(core::Vec2{0.0f, 3.0f}, 0.0f, MiddleFrame);
+    const anim::MotionSearchResult Fast = SearchFor(core::Vec2{0.0f, -3.0f}, 0.0f, MiddleFrame);
     REQUIRE(Fast.FrameIndex >= 0);
     CHECK(Database.Frames[static_cast<usize>(Fast.FrameIndex)].ClipIndex == 1u);
-    const anim::MotionSearchResult Slow = SearchFor(core::Vec2{0.0f, 1.0f}, 0.0f, SlowFrame);
+    const anim::MotionSearchResult Slow = SearchFor(core::Vec2{0.0f, -1.0f}, 0.0f, SlowFrame);
     CHECK(Database.Frames[static_cast<usize>(Slow.FrameIndex)].ClipIndex == 0u);
-    const anim::MotionSearchResult Turning = SearchFor(core::Vec2{0.0f, 1.5f}, 1.2f, SlowFrame);
+    const anim::MotionSearchResult Turning = SearchFor(core::Vec2{0.0f, -1.5f}, 1.2f, SlowFrame);
     CHECK(Database.Frames[static_cast<usize>(Turning.FrameIndex)].ClipIndex == 2u);
 
     // Excluding the playing clip's neighbourhood skips those frames.
     const anim::MotionTrajectoryQuery Path =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 1.0f}, core::Vec2{0.0f, 1.0f}, 0.25f, 0.0f, 10.0f);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.0f}, core::Vec2{0.0f, -1.0f}, 0.25f, 0.0f, 10.0f);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(Database, SlowFrame, Path, Query);
     const anim::MotionSearchResult Excluded = anim::SearchMotionDatabase(Database, Query, 0, 1.0f, 0.2f);
@@ -217,11 +220,11 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     auto Raw = [&](usize Frame, usize Column) {
         return Database.Row(Frame)[Column] * Database.Scale[Column] + Database.Offset[Column];
     };
-    // A straight 1 m/s frame at 1 s came from 0.7 m behind; at the clip start the past stays at the first sample.
+    // A straight 1 m/s frame at 1 s came from 0.7 m behind (+Z); at the clip start the past stays at the first sample.
     const auto Walking = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
     const usize FarPastZ = anim::MotionFeaturePastPositionOffset + 5;
-    CHECK(Raw(Walking, FarPastZ) == Approx(-anim::MotionTrajectoryPastTimesSec.back()).margin(0.02f));
-    CHECK(Raw(Walking, anim::MotionFeaturePastDirectionOffset + 5) == Approx(1.0f).margin(1e-3f));
+    CHECK(Raw(Walking, FarPastZ) == Approx(anim::MotionTrajectoryPastTimesSec.back()).margin(0.02f));
+    CHECK(Raw(Walking, anim::MotionFeaturePastDirectionOffset + 5) == Approx(-1.0f).margin(1e-3f));
     CHECK(Raw(0, FarPastZ) == Approx(0.0f).margin(1e-3f));
 
     // Without a history the query copies the playing frame's own past.
@@ -231,14 +234,20 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
         CHECK(Query[Column] == Database.Row(Walking)[Column]);
     }
 
-    // A history walked at 1 m/s facing +X reads the same past in the character frame, at 60 Hz and 144 Hz.
+    // A history walked at 1 m/s facing -X (yaw +90 deg) reads the same past in the character frame, at 60 Hz and
+    // 144 Hz.
     for (const f32 RateHz : {60.0f, 144.0f}) {
         anim::MotionRootHistory History;
         const f32 YawRad = std::numbers::pi_v<f32> * 0.5f;
         const auto Ticks = static_cast<i32>(RateHz * 1.5f);
         for (i32 Tick = 0; Tick <= Ticks; ++Tick) {
             const f32 TimeSec = static_cast<f32>(Tick) / RateHz;
-            anim::RecordMotionRootHistory(History, core::Vec2{TimeSec, 0.0f}, YawRad, Tick == 0 ? 0.0f : 1.0f / RateHz);
+            anim::RecordMotionRootHistory(
+                History,
+                core::Vec2{-TimeSec, 0.0f},
+                YawRad,
+                Tick == 0 ? 0.0f : 1.0f / RateHz
+            );
         }
         // Samples stay about 1/60 s apart, so the 64 kept cover the whole past window.
         CHECK(History.Count >= 43u);
@@ -248,24 +257,24 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
         for (usize Point = 0; Point < anim::MotionTrajectoryPastTimesSec.size(); ++Point) {
             INFO("rate " << RateHz << " Hz, point " << Point);
             CHECK(Path.PastPositionsM[Point].x == Approx(0.0f).margin(1e-3f));
-            CHECK(Path.PastPositionsM[Point].y == Approx(-anim::MotionTrajectoryPastTimesSec[Point]).margin(0.01f));
-            CHECK(Path.PastDirections[Point].y == Approx(1.0f).margin(1e-4f));
+            CHECK(Path.PastPositionsM[Point].y == Approx(anim::MotionTrajectoryPastTimesSec[Point]).margin(0.01f));
+            CHECK(Path.PastDirections[Point].y == Approx(-1.0f).margin(1e-4f));
         }
     }
 
-    // Turning toward +X at 1 rad/s while walking 1 m/s (a circle around +X): 0.7 s ago the character faced
-    // 0.7 rad the other way and stood behind it on the inside of the circle (+X).
+    // Turning left (toward -X) at 1 rad/s while walking 1 m/s (a circle around -X): 0.7 s ago the character faced
+    // 0.7 rad the other way and stood behind it on the inside of the circle (-X, its left).
     anim::MotionRootHistory Turning;
     for (i32 Tick = 0; Tick <= 90; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) / 60.0f;
-        const core::Vec2 Position{1.0f - std::cos(TimeSec), std::sin(TimeSec)};
+        const core::Vec2 Position{std::cos(TimeSec) - 1.0f, -std::sin(TimeSec)};
         anim::RecordMotionRootHistory(Turning, Position, TimeSec, Tick == 0 ? 0.0f : 1.0f / 60.0f);
     }
     anim::MotionTrajectoryQuery Curve;
     anim::ReadMotionRootHistory(Turning, Curve);
     const f32 BackSec = anim::MotionTrajectoryPastTimesSec.back();
-    CHECK(std::atan2(Curve.PastDirections.back().x, Curve.PastDirections.back().y) == Approx(-BackSec).margin(0.01f));
-    CHECK(Curve.PastPositionsM.back().x > 0.1f);
+    CHECK(core::YawOfXz(Curve.PastDirections.back()) == Approx(-BackSec).margin(0.01f));
+    CHECK(Curve.PastPositionsM.back().x < -0.1f);
     CHECK(glm::length(Curve.PastPositionsM.back()) == Approx(2.0f * std::sin(BackSec * 0.5f)).margin(0.01f));
 
     // A fresh history (one sample) reads as standing there.
@@ -314,17 +323,17 @@ TEST_CASE("Motion database playback variants play clips faster with longer strid
     const i64 Plain = anim::FindMotionFrame(Database, 0, 1.0f);
     const i64 Fast = anim::FindMotionFrame(Database, 1, 1.0f);
     // 1 m/s played at SpeedScale 2.25: 2.25 m/s, and 2.25 m ahead after 1 s.
-    CHECK(Raw(Plain, HipsZ) == Approx(1.0f).margin(1e-3f));
-    CHECK(Raw(Fast, HipsZ) == Approx(2.25f).margin(1e-2f));
-    CHECK(Raw(Fast, FarZ) == Approx(2.25f).margin(1e-2f));
-    // The turning clip turns 1.5x faster: 0.75 rad after 1 s instead of 0.5.
+    CHECK(Raw(Plain, HipsZ) == Approx(-1.0f).margin(1e-3f));
+    CHECK(Raw(Fast, HipsZ) == Approx(-2.25f).margin(1e-2f));
+    CHECK(Raw(Fast, FarZ) == Approx(-2.25f).margin(1e-2f));
+    // The turning clip turns 1.5x faster: 0.75 rad left (toward -X) after 1 s instead of 0.5.
     const usize FarDirectionX = anim::MotionFeatureTrajectoryDirectionOffset + 4;
     const i64 FastTurn = anim::FindMotionFrame(Database, 3, 1.0f);
-    CHECK(Raw(FastTurn, FarDirectionX) == Approx(std::sin(0.75f)).margin(1e-3f));
+    CHECK(Raw(FastTurn, FarDirectionX) == Approx(-std::sin(0.75f)).margin(1e-3f));
 
     // A 2.25 m/s request picks the fast variant.
     const anim::MotionTrajectoryQuery Path =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 2.25f}, core::Vec2{0.0f, 2.25f}, 0.25f, 0.0f, 10.0f);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.25f}, core::Vec2{0.0f, -2.25f}, 0.25f, 0.0f, 10.0f);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(Database, static_cast<usize>(Fast), Path, Query);
     const anim::MotionSearchResult Best = anim::SearchMotionDatabase(Database, Query);
@@ -354,7 +363,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     CHECK(WidestSwayM < 0.02f);
     // Sampling between rows interpolates the stored path.
     const anim::MotionRoot Between = anim::SampleMotionRoot(Database, 0, 1.01f);
-    CHECK(Between.PositionM.z == Approx(1.01f).margin(0.02f));
+    CHECK(Between.PositionM.z == Approx(-1.01f).margin(0.02f));
 
     // Walking frames keep a foot down; the hopping clip has both feet in the air every stride.
     bool AnyWalkRunning = false;
@@ -372,7 +381,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
 
     // A path between the two speeds: the wanted gait decides which clip plays.
     const anim::MotionTrajectoryQuery Path =
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 1.7f}, core::Vec2{0.0f, 1.7f}, 0.25f, 0.0f, 0.3f);
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.7f}, core::Vec2{0.0f, -1.7f}, 0.25f, 0.0f, 0.3f);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(Database, 10, Path, Query);
     const anim::MotionSearchResult Walk = anim::SearchMotionDatabase(
@@ -433,7 +442,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     CHECK_FALSE(std::isfinite(anim::MotionFrameCostBreakdown(Database, Query, Database.Frames.size()).Total()));
 }
 
-TEST_CASE("Removing the motion root puts the hips at the origin facing +Z", "[anim][motionmatching]") {
+TEST_CASE("Removing the motion root puts the hips at the origin facing forward (-Z)", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     std::vector<anim::JointLocalTransform> Pose;
     SampleWalker(Skeleton, WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f}, 2.0f, Pose);
@@ -656,14 +665,15 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         }
         const f32 TurnRate = (TimeSec > 3.0f && TimeSec < 4.0f) ? std::numbers::pi_v<f32> * 0.5f : 0.0f;
         YawRad += TurnRate * DeltaSec;
-        const core::Quat Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
-        Position += Rotation * core::Vec3{0.0f, 0.0f, Speed * DeltaSec};
+        const core::Quat Rotation = glm::angleAxis(YawRad, core::Axis::Up);
+        Position += Rotation * (core::Axis::Forward * (Speed * DeltaSec));
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
         auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, Speed};
-        Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? 1.0f : 0.0f};
+        // [x, z] in the character frame: forward is -Z.
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
@@ -689,9 +699,8 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         const i32 UpperChest = Avatar->FindJointIndex(asset::HumanoidBoneId::UpperChest);
         REQUIRE(Hips >= 0);
         REQUIRE(UpperChest >= 0);
-        const core::Vec3 HipsForward = core::Mat3(Model[static_cast<usize>(Hips)]) * core::Vec3{0.0f, 0.0f, 1.0f};
-        const core::Vec3 ChestForward =
-            core::Mat3(Model[static_cast<usize>(UpperChest)]) * core::Vec3{0.0f, 0.0f, 1.0f};
+        const core::Vec3 HipsForward = core::Mat3(Model[static_cast<usize>(Hips)]) * core::Axis::Forward;
+        const core::Vec3 ChestForward = core::Mat3(Model[static_cast<usize>(UpperChest)]) * core::Axis::Forward;
         Result.MaxTorsoTwistRad = std::max(
             Result.MaxTorsoTwistRad,
             std::abs(core::WrapSignedRad(core::YawOf(ChestForward) - core::YawOf(HipsForward)))
@@ -885,16 +894,16 @@ TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motion
     };
     // Walking ahead, asked to go left: the path bends round at walking pace instead of cutting the corner.
     const anim::MotionTrajectoryQuery Turn =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, 1.25f}, core::Vec2{1.0f, 0.0f}, 1.25f, Limits);
-    CHECK(Turn.PositionsM[0].y > 0.25f);
-    CHECK(Turn.PositionsM[2].x > 0.6f);
-    CHECK(Turn.Directions[2].x > 0.95f);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.25f}, core::Vec2{-1.0f, 0.0f}, 1.25f, Limits);
+    CHECK(Turn.PositionsM[0].y < -0.25f);
+    CHECK(Turn.PositionsM[2].x < -0.6f);
+    CHECK(Turn.Directions[2].x < -0.95f);
     // Standing, asked to go back: it turns on the spot first, then walks off the other way.
     const anim::MotionTrajectoryQuery Pivot =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, 1.25f, Limits);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.0f}, 1.25f, Limits);
     CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
-    CHECK(Pivot.Directions[0].y < 0.6f);
-    CHECK(Pivot.PositionsM[2].y < -0.05f);
+    CHECK(Pivot.Directions[0].y > -0.6f);
+    CHECK(Pivot.PositionsM[2].y > 0.05f);
 }
 
 TEST_CASE("Motion database labels standing, setting off and stopping from the root path", "[anim][motionmatching]") {
@@ -907,7 +916,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         if (TimeSec >= 1.0f && TimeSec < 3.0f) {
             Z += 1.2f / RateHz;
         }
-        Roots.push_back(anim::MotionRoot{.PositionM = core::Vec3{0.0f, 0.0f, Z}});
+        Roots.push_back(anim::MotionRoot{.PositionM = core::Vec3{0.0f, 0.0f, -Z}});
     }
     const std::vector<anim::MotionPhase> Phases = anim::LabelMotionPhases(Roots, RateHz);
     REQUIRE(Phases.size() == Roots.size());
@@ -926,9 +935,9 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         return anim::WantedMotionPhase(anim::PredictMotionTrajectory(Current, Desired, 0.25f, 0.0f, 0.3f));
     };
     CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Idle);
-    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.5f}) == anim::MotionPhase::Starting);
-    CHECK(Wanted(core::Vec2{0.0f, 1.5f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Stopping);
-    CHECK_FALSE(Wanted(core::Vec2{0.0f, 1.5f}, core::Vec2{0.0f, 1.5f}).has_value());
+    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.5f}) == anim::MotionPhase::Starting);
+    CHECK(Wanted(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Stopping);
+    CHECK_FALSE(Wanted(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, -1.5f}).has_value());
 
     // A database frame of another phase costs PhaseMismatchCost more (the walker clips walk from their first frame).
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
@@ -939,7 +948,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
     anim::BuildMotionQuery(
         Database,
         20,
-        anim::PredictMotionTrajectory(core::Vec2{0.0f, 1.0f}, core::Vec2{0.0f, 1.0f}, 0.25f, 0.0f, 0.3f),
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.0f}, core::Vec2{0.0f, -1.0f}, 0.25f, 0.0f, 0.3f),
         Query
     );
     const f32 Plain = anim::MotionFrameCost(Database, Query, 20);

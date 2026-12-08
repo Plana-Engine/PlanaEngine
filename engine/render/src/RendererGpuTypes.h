@@ -52,7 +52,7 @@ struct GpuInstanceData {
     u32 ActiveMorphOffset = 0;
     u32 ActiveMorphCount = 0;
     core::Vec4 FaceCenterAndRadius{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 FaceForward{0.0f, 0.0f, 1.0f, 0.0f};
+    core::Vec4 FaceForward{0.0f, 0.0f, -1.0f, 0.0f};
     core::Vec4 FaceRight{1.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuInstanceData) == 272, "GpuInstanceData must be 272 bytes");
@@ -200,7 +200,7 @@ struct GpuLocalLight {
     // rgb = Color * Intensity, w = type (0 point, 1 spot).
     core::Vec4 RadianceAndType{0.0f, 0.0f, 0.0f, 0.0f};
     // xyz = unit spot direction, w = cos(outer half-angle).
-    core::Vec4 DirectionAndCosOuter{0.0f, 0.0f, 1.0f, -1.0f};
+    core::Vec4 DirectionAndCosOuter{0.0f, 0.0f, -1.0f, -1.0f};
     // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale,
     // w = shadow atlas tile index (GpuLocalShadow), -1 when the light has no tile this frame.
     core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
@@ -410,7 +410,7 @@ inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 struct GpuParticleEmitter {
     core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
     core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
-    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, 1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
+    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, -1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
     core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};  // speed min/max (m/s), lifetime min/max (s)
     // size min/max (m), pre-exposed emissive scale, velocity stretch (s)
     core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};
@@ -488,7 +488,7 @@ struct ParticlePushConstants {
     u32 RunFirstWord = 0;
     core::Vec4 CameraRight{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 CameraUp{0.0f, 1.0f, 0.0f, 0.0f};
-    core::Vec4 CameraForward{0.0f, 0.0f, 1.0f, 0.0f};
+    core::Vec4 CameraForward{0.0f, 0.0f, -1.0f, 0.0f};
     // Ribbon segments (ParticleSimulatePushConstants::RibbonBufferBindless).
     u32 RibbonBufferBindless = 0xFFFFFFFFu;
 };
