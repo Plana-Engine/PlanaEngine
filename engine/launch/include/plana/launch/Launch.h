@@ -56,6 +56,7 @@ struct LaunchOptions {
     // DefaultMovieFrames with --write-movie.
     std::optional<u64> Frames;
     u64 WarmupFrames = 0;  // --warmup-frames
+    u32 FrameRateHz = 0;  // --frame-rate; 0 = the fixed tick rate (one tick per frame)
     u64 Seed = runtime::DefaultRandomSeed;  // --seed
     u32 WorkerThreads = 0;  // --threads
     std::string InstanceName = "plana-0";  // --instance

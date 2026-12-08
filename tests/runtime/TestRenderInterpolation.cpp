@@ -7,6 +7,10 @@
 
 #include "TestRuntimeConfig.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/Angle.h"
+#include "plana/core/Math.h"
+#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/platform/InputFrame.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -14,7 +18,7 @@
 #include "plana/world/World.h"
 
 // Render interpolation: a 144 Hz screen over 60 Hz fixed ticks draws transforms and the camera blended between the
-// previous and the latest tick (FrameTime::InterpolationAlpha, TransformInterpolationRuntimeComponent), so motion
+// previous and the latest tick (FrameTime::InterpolationAlpha, RenderInterpolationRuntimeComponent), so motion
 // advances the same distance every rendered frame instead of standing still on frames without a tick. Checked without
 // a monitor on the deterministic clock with a virtual 144 Hz frame step (RuntimeConfig::DeterministicFrameDeltaSec).
 
@@ -158,8 +162,8 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
     }
 
-    SECTION("TransformInterpolation off draws the entity where the latest tick put it") {
-        Engine.GetWorld().AddOrReplace<world::TransformInterpolationComponent>(Moving.Box).Enabled = false;
+    SECTION("RenderInterpolation off draws the entity where the latest tick put it") {
+        Engine.GetWorld().AddOrReplace<world::RenderInterpolationComponent>(Moving.Box).Enabled = false;
         REQUIRE(Engine.StepFrames(3) == 3);
         const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
         const render::RenderObject* Box = FindObject(Drawn, Moving.Box);
@@ -198,6 +202,133 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
     CHECK(Time->InterpolationAlpha == 1.0);
     const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
     CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
+    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A first-person view turns with the mouse on frames without a tick", "[runtime][render_interpolation]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-interpolation-look");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Player = World.Spawn("LookPlayer");
+    World.AddOrReplace<world::TransformComponent>(Player);
+    const world::EntityId Camera = World.Spawn("LookCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    REQUIRE(Engine.StepFrames(4) == 4);
+
+    const f32 Sensitivity =
+        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
+    const auto TickLook = [&]() {
+        const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
+        REQUIRE(Look != nullptr);
+        return *Look;
+    };
+    const auto ForwardOf = [](core::Degrees YawDeg, core::Degrees PitchDeg) {
+        return core::YawPitchForward(core::ToRadians(YawDeg).Value, core::ToRadians(PitchDeg).Value);
+    };
+    const auto CheckForward = [](const core::Vec3& Actual, const core::Vec3& Expected) {
+        CHECK(Actual.x == Catch::Approx(Expected.x).margin(1.0e-4));
+        CHECK(Actual.y == Catch::Approx(Expected.y).margin(1.0e-4));
+        CHECK(Actual.z == Catch::Approx(Expected.z).margin(1.0e-4));
+    };
+
+    // The mouse moves on every frame; frames without a tick show the turn no tick has taken yet.
+    const core::Vec2 MouseStep{1.5f, 0.0f};
+    f32 PendingX = 0.0f;
+    u64 FramesWithoutTick = 0;
+    for (u64 Frame = 0; Frame < 24u; ++Frame) {
+        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        platform::InputFrame Input{};
+        Input.LookDelta = MouseStep;
+        Engine.GetPlatform().InjectInput(Input);
+        REQUIRE(Engine.StepFrame());
+        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
+        FramesWithoutTick += Ticked ? 0u : 1u;
+        INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
+        const gameplay::FirstPersonCameraRuntimeComponent Look = TickLook();
+        const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
+        CheckForward(
+            Drawn.Camera.Forward,
+            ForwardOf(Look.YawDeg - core::Degrees{PendingX * Sensitivity}, Look.PitchDeg)
+        );
+        // Without the per-frame extraction (captures) the camera shows the tick's look.
+        const render::RenderScene Captured = Engine.BuildWorldRenderScene({});
+        CheckForward(Captured.Camera.Forward, ForwardOf(Look.YawDeg, Look.PitchDeg));
+    }
+    CHECK(FramesWithoutTick > 8u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A spring-arm view follows the drawn character and turns with the mouse", "[runtime][render_interpolation]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-interpolation-orbit");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Player = World.Spawn("OrbitPlayer");
+    World.AddOrReplace<world::TransformComponent>(Player);
+    const world::EntityId Camera = World.Spawn("OrbitCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    bool Moving = true;
+    const u64 MoveHook = Engine.RegisterStageCallback(
+        world::SystemStage::PrePhysics,
+        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
+            if (Moving) {
+                Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.X +=
+                    SpeedMps * Context.FixedDeltaSec;
+            }
+        }
+    );
+    REQUIRE(Engine.StepFrames(4) == 4);
+
+    // The player walks: the camera is carried along at even steps on every drawn frame.
+    std::vector<f64> CameraX;
+    for (u64 Frame = 0; Frame < 30u; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+        CameraX.push_back(Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}).Camera.WorldOrigin.X);
+    }
+    for (usize Index = 1; Index < CameraX.size(); ++Index) {
+        INFO("frame " << Index);
+        CHECK(CameraX[Index] - CameraX[Index - 1] == Catch::Approx(SpeedMps * FrameSec).margin(1.0e-6));
+    }
+
+    // The player stands; the mouse turns the view on frames without a tick too.
+    Moving = false;
+    REQUIRE(Engine.StepFrames(4) == 4);
+    const f32 Sensitivity =
+        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
+    const core::Vec2 MouseStep{1.5f, 0.0f};
+    f32 PendingX = 0.0f;
+    u64 FramesWithoutTick = 0;
+    for (u64 Frame = 0; Frame < 24u; ++Frame) {
+        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        platform::InputFrame Input{};
+        Input.LookDelta = MouseStep;
+        Engine.GetPlatform().InjectInput(Input);
+        REQUIRE(Engine.StepFrame());
+        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
+        FramesWithoutTick += Ticked ? 0u : 1u;
+        INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
+        const auto* Orbit = std::as_const(World).TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera);
+        REQUIRE(Orbit != nullptr);
+        const core::Vec3 Expected = core::YawPitchForward(
+            core::ToRadians(Orbit->OrbitYawDeg - core::Degrees{PendingX * Sensitivity}).Value,
+            core::ToRadians(Orbit->OrbitPitchDeg).Value
+        );
+        const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
+        CHECK(Drawn.Camera.Forward.x == Catch::Approx(Expected.x).margin(1.0e-4));
+        CHECK(Drawn.Camera.Forward.y == Catch::Approx(Expected.y).margin(1.0e-4));
+        CHECK(Drawn.Camera.Forward.z == Catch::Approx(Expected.z).margin(1.0e-4));
+    }
+    CHECK(FramesWithoutTick > 8u);
     Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
     Engine.Shutdown();
 }

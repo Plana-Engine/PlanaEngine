@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
@@ -86,7 +87,7 @@ struct TransformComponent {
 
     // Bumped by MarkTeleported() when the entity jumps instead of moving (respawn, teleport; physics TeleportRequest
     // bumps it). A frame drawn between fixed ticks then shows the new place at once instead of sliding there (render
-    // interpolation, TransformInterpolationRuntimeComponent). Never saved.
+    // interpolation, RenderInterpolationRuntimeComponent). Never saved.
     u32 TeleportSerial = 0;
 
     void MarkTeleported() noexcept {
@@ -128,20 +129,21 @@ struct GlobalTransformComponent {
 };
 
 // Render interpolation of an entity (Godot physics_interpolation_mode, Bevy TransformInterpolation): frames rendered
-// between fixed ticks (a 120/144 Hz screen over 60 Hz ticks) draw it blended between the previous and the latest tick.
-// Optional: an entity without it is interpolated. Turn it off for something moved every rendered frame instead of in
-// ticks, which must be drawn where it is.
-struct TransformInterpolationComponent {
+// between fixed ticks (a 120/144 Hz screen over 60 Hz ticks) draw its place and skeleton pose blended between the
+// previous and the latest tick. Optional: an entity without it is interpolated. Turn it off for something moved every
+// rendered frame instead of in ticks, which must be drawn where it is.
+struct RenderInterpolationComponent {
     bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// An entity's GlobalTransform when the latest fixed tick started. A frame rendered between ticks blends it with the
-// current GlobalTransform by FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on
-// every entity with a GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`).
-// Simulation, physics, picking and raycasts use the tick state (GlobalTransform), never the blended pose.
-struct TransformInterpolationRuntimeComponent {
+// How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkeletalMesh that owns
+// its pose, its skinning palette. A frame rendered between ticks blends them with the current ones by
+// FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on every entity with a
+// GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`). Simulation, physics, picking
+// and raycasts use the tick state (GlobalTransform, SkeletalMeshRuntime), never the blended one.
+struct RenderInterpolationRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
 
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
@@ -154,6 +156,9 @@ struct TransformInterpolationRuntimeComponent {
     // RuntimeStats::SimTicksExecuted when recorded. Only a record taken right before the latest tick is blended, so an
     // entity spawned by the tick or a restored world draws its current pose.
     u64 Tick = 0;
+    // anim::SkeletalMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
+    // blended; a palette of another size (skeleton changed) draws the latest one.
+    std::vector<core::Mat4> SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
