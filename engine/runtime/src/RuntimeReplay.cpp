@@ -219,8 +219,7 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
         return true;
     };
     const auto IsWholeNumber = [](const core::Json& Value) {
-        // nlohmann stores a parsed non-negative integer as unsigned, but one built in code may be signed.
-        return Value.IsInteger() || (Value.IsInteger() && Value.AsI64().value_or(0) >= 0);
+        return Value.AsU64().has_value();
     };
     const auto IsObject = [](const core::Json& Value) {
         return Value.IsObject();

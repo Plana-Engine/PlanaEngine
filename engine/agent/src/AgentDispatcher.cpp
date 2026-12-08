@@ -178,16 +178,9 @@ bool ReadOptionalU64(
         OutValue = Default;
         return true;
     }
-    if (It->IsInteger()) {
-        OutValue = It->AsU64().value_or(0);
+    if (const std::optional<u64> Value = It->AsU64()) {
+        OutValue = *Value;
         return true;
-    }
-    if (It->IsInteger()) {
-        const i64 Raw = It->AsI64().value_or(0);
-        if (Raw >= 0) {
-            OutValue = static_cast<u64>(Raw);
-            return true;
-        }
     }
     OutError = std::format("'{}' must be a non-negative integer", Key);
     return false;
