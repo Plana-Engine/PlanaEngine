@@ -656,7 +656,8 @@ TEST_CASE(
                  {"components",
                   {
                       {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-                      {"CharacterController", {{"enabled", true}, {"crouch", true}}},
+                      {"CharacterController", {{"enabled", true}}},
+                      {"CharacterMoveInput", {{"crouch", true}}},
                   }},
              }},
         });
@@ -676,11 +677,11 @@ TEST_CASE(
         const plana::core::Json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
         CHECK(ActorComponents["CharacterControllerRuntime"].Contains("state"));
         CHECK(ActorComponents["CharacterControllerRuntime"].Contains("is_grounded"));
-        CHECK(ActorComponents["CharacterController"].Contains("crouch"));
+        CHECK(ActorComponents["CharacterMoveInput"].Contains("crouch"));
 
         const plana::core::Json& Schemas = QueryResponse["result"]["component_schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
-        CHECK(Schemas["CharacterController"]["properties"]["crouch"]["readOnly"] == false);
+        CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
@@ -793,7 +794,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ComponentNames.insert(Description->Name).second);
         // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
         // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
-        if (Description->Name != "FreeFlyCamera" && Description->Name != "DebugWireBox") {
+        if (Description->Name != "FreeFlyCamera" && Description->Name != "DebugWireBox" &&
+            Description->Name != "CharacterExternalControl") {
             CHECK_FALSE(Description->Fields.empty());
         }
 

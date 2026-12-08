@@ -419,6 +419,48 @@ class MigrateScenesTest(unittest.TestCase):
         )
         self.assertEqual(components[3], {"Mesh": {"mesh_asset_path": "m"}})
 
+    def test_character_intent_moves_to_character_move_input(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "CharacterController": {
+                            "crouch": True,
+                            "enabled": True,
+                            "external_control_active": True,
+                            "move_input": [0.0, 1.0],
+                            "move_speed_mps": 3.0,
+                            "reference_yaw_rad": 0.5,
+                            "tuning_profile": "default",
+                        }
+                    }
+                },
+                {"components": {"CharacterController": {"enabled": True}, "PlayerCharacterControl": {}}},
+                {"components": {"CharacterController": {"external_control_active": False}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.character_move_input(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {
+                "CharacterController": {"enabled": True, "tuning_profile": "default"},
+                "CharacterExternalControl": {},
+                "CharacterMoveInput": {
+                    "crouch": True,
+                    "move_input": [0.0, 1.0],
+                    "move_speed_mps": 3.0,
+                    "reference_yaw_rad": 0.5,
+                },
+            },
+        )
+        self.assertEqual(
+            components[1],
+            {"CharacterController": {"enabled": True}, "CharacterMoveInput": {}, "PlayerCharacterControl": {}},
+        )
+        self.assertEqual(components[2], {"CharacterController": {}})
+
     def test_renamed_fields_name_their_unit(self):
         scene = {
             "entities": [

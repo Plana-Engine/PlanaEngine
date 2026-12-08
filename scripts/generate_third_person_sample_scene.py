@@ -93,6 +93,7 @@ def build_player(player_uuid):
                 "upper_body_weight": 0.0,
             },
             "CharacterController": {"enabled": True, "tuning_profile": "third_person"},
+            "CharacterMoveInput": {},
             "CourseRunner": {"enabled": True},
             "CrouchPose": {
                 "enabled": True,

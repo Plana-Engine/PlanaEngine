@@ -98,6 +98,7 @@
       "tag": "Player",
       "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
+        "CharacterMoveInput": {},
         "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
           "override_clip_path": "",

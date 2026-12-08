@@ -183,6 +183,7 @@
       "tag": "Player",
       "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
+        "CharacterMoveInput": {},
         "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
           "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",

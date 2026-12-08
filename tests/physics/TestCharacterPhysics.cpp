@@ -241,7 +241,7 @@ TEST_CASE(
     // A Character that ALSO carries a redundant ColliderComponent (mutual-exclusion test).
     const world::EntityId Driver = World.Spawn("TestDriver");
     World.AddOrReplace<world::TransformComponent>(Driver).Position = core::WorldPosition64{-1.6, 0.95, 0.0};
-    auto& DriverCharacter = World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
+    World.AddOrReplace<physics::CharacterControllerComponent>(Driver);
     // Redundant ColliderComponent on a CharacterController entity must NOT spawn a duplicate static
     // body or leak when external control toggles.
     auto& RedundantCollider = World.AddOrReplace<physics::ColliderComponent>(Driver);
@@ -295,10 +295,10 @@ TEST_CASE(
     REQUIRE(PhysicsInspect["characters"].size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
-    // 2. While ExternalControlActive is enabled (e.g. a cutscene or a seat), native inner body
+    // 2. While CharacterExternalControl is on the character (e.g. a cutscene or a seat), native inner body
     // switches to EmptyShape so Character-layer raycasts pass cleanly through without hitting
     // the hidden occupant.
-    DriverCharacter.ExternalControlActive = true;
+    World.AddOrReplace<physics::CharacterExternalControlComponent>(Driver);
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);

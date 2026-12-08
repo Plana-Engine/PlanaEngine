@@ -188,6 +188,7 @@ bool Runtime::RegisterEngineSystems() {
             physics::LockedAxesComponent,
             physics::ColliderComponent,
             physics::CharacterControllerComponent,
+            physics::CharacterExternalControlComponent,
             physics::RagdollComponent,
             world::FixedTime>(),
         .Writes = world::Access<
@@ -204,7 +205,12 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.step",
         .Stage = world::SystemStage::Physics,
-        .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent, world::FixedTime>(),
+        .Reads = world::Access<
+            physics::CharacterControllerComponent,
+            physics::CharacterMoveInputComponent,
+            physics::CharacterExternalControlComponent,
+            physics::RagdollComponent,
+            world::FixedTime>(),
         .Writes = world::Access<
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollRuntimeComponent,
@@ -220,7 +226,10 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.sync_to_world",
         .Stage = world::SystemStage::TransformSync,
-        .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent>(),
+        .Reads = world::Access<
+            physics::CharacterControllerComponent,
+            physics::CharacterExternalControlComponent,
+            physics::RagdollComponent>(),
         .Writes = world::Access<
             world::TransformComponent,
             physics::RigidBodyRuntimeComponent,
@@ -247,6 +256,8 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::PostPhysics,
         .Reads = world::Access<
             physics::CharacterControllerComponent,
+            physics::CharacterMoveInputComponent,
+            physics::CharacterExternalControlComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollComponent,
             physics::RagdollRuntimeComponent,

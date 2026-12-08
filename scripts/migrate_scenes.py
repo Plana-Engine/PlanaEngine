@@ -577,6 +577,28 @@ def mesh_components(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+CHARACTER_MOVE_INPUT_FIELDS = ("crouch", "move_input", "move_speed_mps", "reference_yaw_rad")
+
+
+def character_move_input(scene: dict) -> None:
+    """What a character is asked to do each tick left CharacterController (which keeps its settings): move_input,
+    reference_yaw_rad, move_speed_mps and crouch went to a CharacterMoveInput, which every PlayerCharacterControl
+    character needs, and external_control_active true became a CharacterExternalControl marker."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        character = components.get("CharacterController")
+        if not isinstance(character, dict):
+            continue
+        before = set(components)
+        move_input = {key: character.pop(key) for key in CHARACTER_MOVE_INPUT_FIELDS if key in character}
+        if move_input or "PlayerCharacterControl" in components:
+            components.setdefault("CharacterMoveInput", {}).update(move_input)
+        if character.pop("external_control_active", False) is True:
+            components.setdefault("CharacterExternalControl", {})
+        if set(components) != before:
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -599,6 +621,7 @@ STEPS = [
     depth_of_field_presence,
     animator_players,
     mesh_components,
+    character_move_input,
 ]
 
 

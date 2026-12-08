@@ -67,6 +67,7 @@
       "tag": "Player",
       "uuid": "31966b58-4f13-5f32-8e94-0ea73260940f",
       "components": {
+        "CharacterMoveInput": {},
         "PlayerCharacterControl": {},
         "CharacterController": {
           "enabled": true,

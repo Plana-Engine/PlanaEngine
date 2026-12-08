@@ -233,10 +233,9 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     const f32 Yaw = glm::radians(60.0f);
     const core::Vec3 ExpectedForward{-std::sin(Yaw), 0.0f, -std::cos(Yaw)};
     CHECK(glm::dot(core::YawForward(Yaw), ExpectedForward) > 0.9999f);
-    auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
-    REQUIRE(Character != nullptr);
-    Character->ReferenceYawRad = core::Radians{Yaw};
-    Character->MoveInput = core::Vec2{0.0f, 1.0f};
+    auto& MoveIntent = SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker);
+    MoveIntent.ReferenceYawRad = core::Radians{Yaw};
+    MoveIntent.MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
     const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
@@ -252,9 +251,9 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     const core::Vec3 ExpectedRight{std::cos(Yaw), 0.0f, -std::sin(Yaw)};
     CHECK(glm::dot(core::YawRight(Yaw), ExpectedRight) > 0.9999f);
     CHECK(glm::dot(Transform->GetRight(), ExpectedRight) > 0.99f);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 0.0f};
+    SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 0.0f};
     StepTicks(90);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+    SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
     StepTicks(6);
     const core::Vec3 StrafeVelocity =
         SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
@@ -263,9 +262,9 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
 
     // A full reversal turns the body at the tuned speed at most, and still finishes facing the new direction.
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+    SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, -1.0f};
+    SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, -1.0f};
     const f32 TurnSpeedDegPerSec = physics::CharacterTuningParams{}.TurnSpeedDegPerSec;
     const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
     for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
@@ -310,9 +309,8 @@ TEST_CASE(
         FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
-        auto& TurningCharacter = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
-        TurningCharacter.TuningProfile = "turning";
-        TurningCharacter.MoveSpeedMps = 1.5f;
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning";
+        SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveSpeedMps = 1.5f;
 
         const auto StepTicks = [&](plana::i32 Ticks) {
             constexpr f64 TickSec = 1.0 / 60.0;
@@ -323,9 +321,9 @@ TEST_CASE(
             }
         };
         StepTicks(30);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
         StepTicks(120);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
         f32 Slowest = 100.0f;
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
@@ -383,8 +381,8 @@ TEST_CASE(
             Physics.SyncToWorld(SimWorld);
         }
     };
-    const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
-        return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+    const auto CharacterOf = [&]() -> physics::CharacterMoveInputComponent& {
+        return SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker);
     };
     const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
         return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
@@ -443,8 +441,8 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.05, 1.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
-        const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
-            return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
+        const auto CharacterOf = [&]() -> physics::CharacterMoveInputComponent& {
+            return SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker);
         };
         const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
             return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
@@ -533,11 +531,11 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
             }
         };
         StepTicks(30, 0.0f, false);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
         StepTicks(60, 0.0f, true);
         const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         // Right is -X at yaw 0: the animation turns that way (negative yaw).
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
         StepTicks(10, -AnimationDeg, true);
         const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         Physics.Shutdown();
@@ -600,9 +598,9 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(physics::TransformMovedByPhysics(SimWorld, Ball));
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Platform));
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->ExternalControlActive = true;
+    SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->ExternalControlActive = false;
+    REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
