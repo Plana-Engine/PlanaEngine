@@ -212,6 +212,15 @@ public:
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Templates.contains(Path);
     }
+    // Every cached template as (path, content hash), sorted by path. Replays record it to warn when a prefab changed.
+    [[nodiscard]] std::vector<std::pair<std::string, u64>> ListContentHashes() const {
+        std::vector<std::pair<std::string, u64>> Out;
+        Out.reserve(Templates.size());
+        for (const auto& [Path, Template] : Templates) {
+            Out.emplace_back(Path, Template->ContentHash);
+        }
+        return Out;
+    }
     // Paths read since the last call, for the file watcher.
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths() {
         return std::exchange(NewlyReadPaths, {});
