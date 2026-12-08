@@ -116,7 +116,11 @@ bool Runtime::RegisterEngineSystems() {
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
-        .Writes = world::Access<world::TimelineRuntimeComponent, world::TransformComponent, world::CameraComponent, world::ProjectionComponent>(),
+        .Writes = world::Access<
+            world::TimelineRuntimeComponent,
+            world::TransformComponent,
+            world::CameraComponent,
+            world::ProjectionComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
         },
