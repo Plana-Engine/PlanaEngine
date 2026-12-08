@@ -660,7 +660,7 @@ TEST_CASE(
                  {"components",
                   {
                       {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-                      {"CharacterController", {{"enabled", true}, {"sprint_held", true}}},
+                      {"CharacterController", {{"enabled", true}, {"crouch", true}}},
                   }},
              }},
         });
@@ -680,11 +680,11 @@ TEST_CASE(
         const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
         CHECK(ActorComponents["CharacterControllerRuntime"].contains("state"));
         CHECK(ActorComponents["CharacterControllerRuntime"].contains("is_grounded"));
-        CHECK(ActorComponents["CharacterController"].contains("sprint_held"));
+        CHECK(ActorComponents["CharacterController"].contains("crouch"));
 
         const nlohmann::json& Schemas = QueryResponse["result"]["component_schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
-        CHECK(Schemas["CharacterController"]["properties"]["sprint_held"]["readOnly"] == false);
+        CHECK(Schemas["CharacterController"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity.patch must fail transactionally!

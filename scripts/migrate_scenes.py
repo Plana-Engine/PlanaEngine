@@ -321,6 +321,24 @@ def camera_rig_start_look(scene: dict) -> None:
                     rig[new] = rig.pop(old)
 
 
+def player_character_control(scene: dict) -> None:
+    """Who steers a character and the speeds of its buttons are game code: CharacterController player_controlled true
+    became the PlayerCharacterControl component (false: none), crouch_held became crouch, and the sprint_held /
+    jump_held inputs left (the game input system picks move_speed_mps). Saved scenes always wrote player_controlled."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        character = components.get("CharacterController")
+        if not isinstance(character, dict):
+            continue
+        if character.pop("player_controlled", False) is True and "PlayerCharacterControl" not in components:
+            components["PlayerCharacterControl"] = {}
+            entity["components"] = dict(sorted(components.items()))
+        if "crouch_held" in character:
+            character["crouch"] = character.pop("crouch_held")
+        character.pop("sprint_held", None)
+        character.pop("jump_held", None)
+
+
 STEPS = [
     set_current_schema_version,
     rename_fields,
@@ -334,6 +352,7 @@ STEPS = [
     parent_in_child_of,
     split_camera_lens,
     camera_rig_start_look,
+    player_character_control,
 ]
 
 

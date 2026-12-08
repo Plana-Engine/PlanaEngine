@@ -325,7 +325,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     const nlohmann::json Defaults = InspectAllWithoutRevisions();
 
     std::string Error;
-    REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"walk_speed_mps", 3.5}}, Error));
+    REQUIRE(EngineRuntime.GetPhysics().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
     REQUIRE(EngineRuntime.GetPhysics().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error));
     REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);

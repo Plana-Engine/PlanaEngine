@@ -98,6 +98,7 @@
       "tag": "Player",
       "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
+        "PlayerCharacterControl": {},
         "Animator": {
           "animation_graph_profile": "default",
           "enable_root_motion": false,
@@ -112,7 +113,6 @@
         },
         "CharacterController": {
           "enabled": true,
-          "player_controlled": true,
           "tuning_profile": "third_person"
         },
         "CourseRunner": {

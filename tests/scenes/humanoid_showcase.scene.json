@@ -185,6 +185,7 @@
       "tag": "Player",
       "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
+        "PlayerCharacterControl": {},
         "Animator": {
           "animation_graph_profile": "default",
           "enable_root_motion": false,
@@ -199,7 +200,6 @@
         },
         "CharacterController": {
           "enabled": true,
-          "player_controlled": true,
           "tuning_profile": "default"
         },
         "Expression": {

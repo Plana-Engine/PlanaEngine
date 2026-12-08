@@ -128,7 +128,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     REQUIRE(Player.IsValid());
     const world::EntityId Rival = World.Spawn("RivalRunner");
     World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{2.0, 0.0, 0.0};
-    World.AddOrReplace<physics::CharacterControllerComponent>(Rival).PlayerControlled = false;
+    World.AddOrReplace<physics::CharacterControllerComponent>(Rival);
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
