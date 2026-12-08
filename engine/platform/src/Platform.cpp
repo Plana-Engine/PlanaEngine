@@ -7,10 +7,10 @@
 #include <deque>
 #include <memory>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -803,7 +803,7 @@ void Platform::SetNativeEventCallback(NativeEventCallback Callback, void* UserDa
     }
 }
 
-nlohmann::json Platform::Inspect() const {
+core::Json Platform::Inspect() const {
     bool GamepadConnected = false;
     bool IsMaximized = Impl->Config.Window.Maximized;
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -812,7 +812,7 @@ nlohmann::json Platform::Inspect() const {
         IsMaximized = (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MAXIMIZED) != 0;
     }
 #endif
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::platform::Platform"},
         {"initialized", Impl->Initialized},
         {"mode", Impl->Config.Mode == PlatformMode::Headless ? "Headless" : "Window"},

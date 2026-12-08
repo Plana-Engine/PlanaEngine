@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
@@ -107,7 +107,7 @@ const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
 }
 
 bool ApplyMaterialRuleFields(
-    const nlohmann::json& Rule,
+    const core::Json& Rule,
     MaterialBinaryDescription& Description,
     std::string& OutError,
     std::string_view ErrorPath
@@ -162,7 +162,7 @@ bool ApplyMaterialRuleFields(
     return true;
 }
 
-nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description) {
+core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description) {
     const char* ModelName = "LitPbr";
     for (const auto& [Name, Model] : ShadingModelNames) {
         if (Model == Description.ShadingModel) {
@@ -172,7 +172,7 @@ nlohmann::json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descr
     const auto HasFlag = [&Description](u32 Flag) {
         return (Description.ToonFlags & Flag) != 0u;
     };
-    nlohmann::json Out{
+    core::Json Out{
         {"shading_model", ModelName},
         {"role", MaterialPartRoleName(Description.PartRole)},
         {"outline", !HasFlag(MaterialToonFlags::DisableOutline)},

@@ -148,6 +148,9 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Error.find("parse error") != std::string::npos);
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
+    // Content files carry // and /* */ comments.
+    const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
+    CHECK(Commented.Find("a")->AsI32() == 1);
 
     // Text writers keep their output.
     CHECK(

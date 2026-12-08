@@ -1,10 +1,10 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
@@ -135,8 +135,8 @@ public:
     [[nodiscard]] u32 GetActiveBodyCount() const noexcept;
     [[nodiscard]] u32 GetTotalBodyCount() const noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
-    [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
+    [[nodiscard]] core::Json Inspect() const;
+    [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
     struct ImplState;
 

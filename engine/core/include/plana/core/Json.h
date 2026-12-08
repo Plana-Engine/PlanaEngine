@@ -82,6 +82,7 @@ public:
     [[nodiscard]] static Json MakeObject();
 
     // Text to a value; std::nullopt (and OutError when given) for text that is not one complete JSON value.
+    // // and /* */ comments are allowed (content files use them).
     [[nodiscard]] static std::optional<Json> Parse(std::string_view Text, std::string* OutError = nullptr);
 
     [[nodiscard]] Kind GetKind() const noexcept {

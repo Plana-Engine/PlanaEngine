@@ -1,9 +1,9 @@
 #include "plana/gameplay/GameModule.h"
 
 #include <format>
-#include <nlohmann/json.hpp>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -90,9 +90,9 @@ bool GameSystemRegistrar::AddErased(
     return Systems->AddSystem(std::move(EngineDescription), OutError);
 }
 
-nlohmann::json IGameModule::Inspect(const world::World& SourceWorld) const {
+core::Json IGameModule::Inspect(const world::World& SourceWorld) const {
     (void)SourceWorld;
-    return nlohmann::json::object();
+    return core::Json::MakeObject();
 }
 
 }  // namespace plana::gameplay

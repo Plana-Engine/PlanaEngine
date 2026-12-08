@@ -2,7 +2,6 @@
 
 #include <format>
 #include <functional>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -10,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Random.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -386,7 +386,7 @@ public:
     // Game-rule state for agents and tests (subsystem_inspect "game", sim_step observe): what the module
     // knows that components alone do not say, e.g. "player is driving", score, mission step. Called only
     // on request, never per frame; the World is read-only. Default: an empty object.
-    [[nodiscard]] virtual nlohmann::json Inspect(const world::World& SourceWorld) const;
+    [[nodiscard]] virtual core::Json Inspect(const world::World& SourceWorld) const;
 
     // Called during Runtime::Shutdown before engine subsystems tear down.
     virtual void OnShutdown(GameModuleContext& Context) {

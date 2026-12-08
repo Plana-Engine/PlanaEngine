@@ -7,7 +7,6 @@
 #include <format>
 #include <map>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
@@ -16,6 +15,7 @@
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -1779,16 +1779,16 @@ u32 PhysicsWorld::GetTotalBodyCount() const noexcept {
     return Impl->Sim->JoltSystem.GetNumBodies();
 }
 
-nlohmann::json PhysicsWorld::Inspect() const {
+core::Json PhysicsWorld::Inspect() const {
     if (!IsInitialized()) {
-        return nlohmann::json{
+        return core::Json{
             {"subsystem", "plana::physics::PhysicsWorld"},
             {"initialized", false},
         };
     }
     const JoltSimulationState& Sim = *Impl->Sim;
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::physics::PhysicsWorld"},
         {"initialized", true},
         {"double_precision", true},
@@ -1810,9 +1810,9 @@ nlohmann::json PhysicsWorld::Inspect() const {
     };
 }
 
-nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
+core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
-        return nlohmann::json{
+        return core::Json{
             {"subsystem", "plana::physics::PhysicsWorld"},
             {"alive", false},
         };
@@ -1820,7 +1820,7 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
 
     const JoltSimulationState& Sim = *Impl->Sim;
     const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Entity);
-    nlohmann::json Out{
+    core::Json Out{
         {"subsystem", "plana::physics::PhysicsWorld"},
         {"uuid", TargetWorld.GetUuid(Entity).ToString()},
         {"name", (EntityName != nullptr) ? EntityName->Name : std::string{}},
@@ -1854,9 +1854,9 @@ nlohmann::json PhysicsWorld::InspectEntity(const world::World& TargetWorld, worl
     if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
         RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second != nullptr) {
         const TrackedRagdollRecord& RagdollRecord = *RagdollIt->second;
-        nlohmann::json LimbsArray = nlohmann::json::array();
+        core::Json LimbsArray = core::Json::MakeArray();
         for (const RagdollLimbPose& Limb : RagdollRecord.LimbPoses) {
-            LimbsArray.push_back({
+            LimbsArray.PushBack({
                 {"bone", asset::HumanoidBoneIdToVrmName(Limb.Bone)},
                 {"joint_index", Limb.SkeletonJointIndex},
                 {"world_position", {Limb.WorldPosition.X, Limb.WorldPosition.Y, Limb.WorldPosition.Z}},

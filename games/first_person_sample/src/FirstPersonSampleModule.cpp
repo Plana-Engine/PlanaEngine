@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
@@ -275,13 +275,13 @@ bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits, OutError);
 }
 
-nlohmann::json FirstPersonSampleModule::Inspect(const world::World& WorldRef) const {
-    nlohmann::json Json = nlohmann::json::object();
+core::Json FirstPersonSampleModule::Inspect(const world::World& WorldRef) const {
+    core::Json Json = core::Json::MakeObject();
 
-    nlohmann::json Launchers = nlohmann::json::array();
+    core::Json Launchers = core::Json::MakeArray();
     WorldRef.Each<ProjectileLauncherComponent>([&](world::EntityId Entity,
                                                    const ProjectileLauncherComponent& Launcher) {
-        Launchers.push_back({
+        Launchers.PushBack({
             {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
             {"enabled", Launcher.Enabled},
             {"shots_fired", Launcher.ShotsFired},
@@ -289,13 +289,13 @@ nlohmann::json FirstPersonSampleModule::Inspect(const world::World& WorldRef) co
         });
     });
 
-    nlohmann::json Projectiles = nlohmann::json::array();
+    core::Json Projectiles = core::Json::MakeArray();
     WorldRef.Each<ProjectileComponent, world::TransformComponent>(
         [&](world::EntityId Entity, const ProjectileComponent& Projectile, const world::TransformComponent& Transform) {
             if (Projectile.RemainingLifetimeSec <= 0.0f) {
                 return;
             }
-            Projectiles.push_back({
+            Projectiles.PushBack({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
                 {"launcher", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Projectile.Launcher))},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},

@@ -1,7 +1,6 @@
 #include "plana/gameplay/GameInspect.h"
 
-#include <nlohmann/json.hpp>
-
+#include "plana/core/Json.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -15,8 +14,8 @@ std::string EntityNameOrEmpty(const world::World& SourceWorld, world::EntityId E
     return EntityName != nullptr ? EntityName->Name : std::string{};
 }
 
-nlohmann::json WorldPositionToJson(const core::WorldPosition64& Position) {
-    return nlohmann::json::array({Position.X, Position.Y, Position.Z});
+core::Json WorldPositionToJson(const core::WorldPosition64& Position) {
+    return core::Json::MakeArray({Position.X, Position.Y, Position.Z});
 }
 
 }  // namespace plana::gameplay

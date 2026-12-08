@@ -2,7 +2,6 @@
 
 #include <functional>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,6 +9,7 @@
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 
@@ -163,7 +163,7 @@ public:
     u32 CollectUnreferenced();
 
     [[nodiscard]] u32 GetPendingAsyncCount() const noexcept;
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     template <typename HandleType>

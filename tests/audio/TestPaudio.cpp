@@ -122,7 +122,7 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     audio::AudioEngine Engine;
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
     CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked.TotalFrames);
-    CHECK(Engine.Inspect()["streams"][0]["source"] == "paudio");
+    CHECK(Engine.Inspect()["streams"].Elements()[0]["source"] == "paudio");
     REQUIRE(Engine.Play(Music));
     const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
     CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked.TotalFrames);

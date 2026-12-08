@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +10,7 @@
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
@@ -946,14 +946,14 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
 
 namespace {
 
-nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
+core::Json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
     const auto Vec3Json = [](const core::Vec3& Vector) {
-        return nlohmann::json::array({Vector.x, Vector.y, Vector.z});
+        return core::Json::MakeArray({Vector.x, Vector.y, Vector.z});
     };
 
-    nlohmann::json CollidersArray = nlohmann::json::array();
+    core::Json CollidersArray = core::Json::MakeArray();
     for (const SpringBoneColliderDescription& Collider : Set.Colliders) {
-        nlohmann::json Object{
+        core::Json Object{
             {"joint_name", Collider.JointName},
             {"joint_index", Collider.JointIndex},
             {"shape", Collider.Shape == SpringBoneColliderShape::Capsule ? "capsule" : "sphere"},
@@ -963,22 +963,22 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
         if (Collider.Shape == SpringBoneColliderShape::Capsule) {
             Object["tail"] = Vec3Json(Collider.Tail);
         }
-        CollidersArray.push_back(std::move(Object));
+        CollidersArray.PushBack(std::move(Object));
     }
 
-    nlohmann::json GroupsArray = nlohmann::json::array();
+    core::Json GroupsArray = core::Json::MakeArray();
     for (const SpringBoneColliderGroupDescription& Group : Set.ColliderGroups) {
-        GroupsArray.push_back({
+        GroupsArray.PushBack({
             {"name", Group.Name},
             {"colliders", Group.ColliderIndices},
         });
     }
 
-    nlohmann::json SpringsArray = nlohmann::json::array();
+    core::Json SpringsArray = core::Json::MakeArray();
     for (const SpringBoneSpringDescription& Spring : Set.Springs) {
-        nlohmann::json JointsArray = nlohmann::json::array();
+        core::Json JointsArray = core::Json::MakeArray();
         for (const SpringBoneJointDescription& Joint : Spring.Joints) {
-            nlohmann::json JointJson{
+            core::Json JointJson{
                 {"joint_name", Joint.JointName},
                 {"joint_index", Joint.JointIndex},
                 {"hit_radius", Joint.HitRadius},
@@ -999,9 +999,9 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
             if (!Joint.SideJointNames.empty()) {
                 JointJson["side_joints"] = Joint.SideJointNames;
             }
-            JointsArray.push_back(std::move(JointJson));
+            JointsArray.PushBack(std::move(JointJson));
         }
-        SpringsArray.push_back({
+        SpringsArray.PushBack({
             {"name", Spring.Name},
             {"center_joint_name", Spring.CenterJointName},
             {"center_joint_index", Spring.CenterJointIndex},
@@ -1011,7 +1011,7 @@ nlohmann::json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
         });
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"colliders", std::move(CollidersArray)},
         {"collider_groups", std::move(GroupsArray)},
         {"springs", std::move(SpringsArray)},
@@ -1125,7 +1125,7 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
 }  // namespace
 
 std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
-    nlohmann::json BonesObject = nlohmann::json::object();
+    core::Json BonesObject = core::Json::MakeObject();
     for (usize Index = 0; Index < HumanoidBoneCount; ++Index) {
         const HumanoidBoneMapping& Entry = Avatar.Bones[Index];
         if (!Entry.IsMapped() && Entry.JointName.empty()) {
@@ -1148,9 +1148,9 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         };
     }
 
-    nlohmann::json SocketsArray = nlohmann::json::array();
+    core::Json SocketsArray = core::Json::MakeArray();
     for (const BoneSocketDescription& Socket : Avatar.Sockets) {
-        nlohmann::json SocketObject{
+        core::Json SocketObject{
             {"name", Socket.Name},
             {"joint_name", Socket.JointName},
             {"joint_index", Socket.JointIndex},
@@ -1162,21 +1162,21 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         if (Socket.ParentBone != HumanoidBoneId::Invalid) {
             SocketObject["parent_bone"] = HumanoidBoneIdToVrmName(Socket.ParentBone);
         }
-        SocketsArray.push_back(std::move(SocketObject));
+        SocketsArray.PushBack(std::move(SocketObject));
     }
 
-    nlohmann::json ExpressionsArray = nlohmann::json::array();
+    core::Json ExpressionsArray = core::Json::MakeArray();
     for (const ExpressionBindingDescription& Expression : Avatar.Expressions) {
-        nlohmann::json BindsArray = nlohmann::json::array();
+        core::Json BindsArray = core::Json::MakeArray();
         for (const MorphTargetBindDescription& Bind : Expression.MorphBinds) {
-            BindsArray.push_back({
+            BindsArray.PushBack({
                 {"mesh", Bind.MeshLogicalPath},
                 {"morph_name", Bind.MorphTargetName},
                 {"morph_index", Bind.MorphTargetIndex},
                 {"weight_scale", Bind.WeightScale},
             });
         }
-        ExpressionsArray.push_back({
+        ExpressionsArray.PushBack({
             {"preset",
              Expression.Preset != ExpressionPresetId::Invalid
                  ? std::string(ExpressionPresetIdToString(Expression.Preset))
@@ -1186,7 +1186,7 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
         });
     }
 
-    nlohmann::json Root{
+    core::Json Root{
         {"schema_version", 1},
         {"skeleton_path", Avatar.SkeletonLogicalPath},
         {"reference_hips_height_m", Avatar.ReferenceHipsHeightM},
@@ -1209,7 +1209,7 @@ bool ParseHumanoidAvatarFromJson(
     const SkeletonAssetData* OptionalSkeleton
 ) {
     // Comments are allowed: a model's hand-written override sidecar uses the same format.
-    const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
+    const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "avatar");
     HumanoidAvatarData Parsed{};
     u32 SchemaVersion = 1;

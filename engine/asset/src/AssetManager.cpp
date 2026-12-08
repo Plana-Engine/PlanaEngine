@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,6 +18,7 @@
 
 #include "AssetTable.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -62,12 +62,9 @@ std::string CheckAssetKey(std::string_view Key) {
     std::vector<std::string>& Out,
     std::string& OutError
 ) {
-    nlohmann::json Root = nlohmann::json::object();
-    Root[std::string(What)] = nlohmann::json::parse(
-        std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()),
-        nullptr,
-        false
-    );
+    core::Json Root = core::Json::MakeObject();
+    Root[What] = core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()))
+                     .value_or(core::Json());
     core::JsonObjectReader Reader(Root, "");
     Reader.Read(What, Out);
     return Reader.Finish(OutError);
@@ -76,11 +73,9 @@ std::string CheckAssetKey(std::string_view Key) {
 // Cooked JSON metadata chunks are one object the cooker writes; ReadFields reads every key it holds.
 template <typename ReadFunction>
 [[nodiscard]] bool ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields, std::string& OutError) {
-    const nlohmann::json Root = nlohmann::json::parse(
-        std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()),
-        nullptr,
-        false
-    );
+    const core::Json Root =
+        core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()))
+            .value_or(core::Json());
     core::JsonObjectReader Reader(Root, "metadata");
     std::forward<ReadFunction>(ReadFields)(Reader);
     return Reader.Finish(OutError);
@@ -1136,7 +1131,7 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         return false;
     }
 
-    const nlohmann::json Root = nlohmann::json::parse(RawText, nullptr, false, true);
+    const core::Json Root = core::Json::Parse(RawText).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "asset manifest");
     u32 SchemaVersion = 0;
     Reader.Read("schema_version", SchemaVersion);
@@ -1661,13 +1656,13 @@ u32 AssetManager::GetPendingAsyncCount() const noexcept {
     return Impl ? Impl->PendingAsyncLoads.load(std::memory_order_acquire) : 0u;
 }
 
-nlohmann::json AssetManager::Inspect() const {
+core::Json AssetManager::Inspect() const {
     if (!Impl) {
-        return nlohmann::json{{"subsystem", "plana::asset::AssetManager"}, {"initialized", false}};
+        return core::Json{{"subsystem", "plana::asset::AssetManager"}, {"initialized", false}};
     }
 
     std::scoped_lock Lock(Impl->TableMutex);
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::asset::AssetManager"},
         {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
         {"manifest_routes", Impl->LogicalToCookedPath.size()},

@@ -623,8 +623,8 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
         }
     );
 
-    CHECK(Assets.Inspect().at("alive_meshes") == 0);
-    CHECK(Assets.Inspect().at("alive_animations") == 0);
+    CHECK(Assets.Inspect().Find("alive_meshes")->AsU64() == 0u);
+    CHECK(Assets.Inspect().Find("alive_animations")->AsU64() == 0u);
 
     Assets.Shutdown();
     Jobs.Shutdown();

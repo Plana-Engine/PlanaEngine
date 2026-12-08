@@ -1,8 +1,8 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/world/Entity.h"
 
@@ -17,6 +17,6 @@ namespace plana::gameplay {
 [[nodiscard]] std::string EntityNameOrEmpty(const world::World& SourceWorld, world::EntityId Entity);
 
 // [x, y, z] in meters.
-[[nodiscard]] nlohmann::json WorldPositionToJson(const core::WorldPosition64& Position);
+[[nodiscard]] core::Json WorldPositionToJson(const core::WorldPosition64& Position);
 
 }  // namespace plana::gameplay

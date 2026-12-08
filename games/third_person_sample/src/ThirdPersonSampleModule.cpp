@@ -1,11 +1,11 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
 #include <array>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <utility>
 
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/physics/CharacterComponents.h"
@@ -98,10 +98,10 @@ bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners, OutError);
 }
 
-nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const {
-    nlohmann::json Json = nlohmann::json::object();
+core::Json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const {
+    core::Json Json = core::Json::MakeObject();
 
-    nlohmann::json Runners = nlohmann::json::array();
+    core::Json Runners = core::Json::MakeArray();
     WorldRef.Each<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
         [&](world::EntityId Entity,
             const CourseRunnerComponent& Runner,
@@ -114,23 +114,23 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
             const physics::CharacterControllerRuntimeComponent NoRuntime{};
             const physics::CharacterControllerRuntimeComponent& Movement =
                 (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
-            Runners.push_back({
+            Runners.PushBack({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
                 {"player_controlled", WorldRef.TryGet<gameplay::PlayerCharacterControlComponent>(Entity) != nullptr},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},
                 {"movement_state", core::EnumName(Movement.State)},
                 {"grounded", Movement.IsGrounded},
                 {"finished", Runner.Finished},
-                {"finished_sim_tick", Runner.Finished ? nlohmann::json(Runner.FinishedSimTick) : nlohmann::json()},
+                {"finished_sim_tick", Runner.Finished ? core::Json(Runner.FinishedSimTick) : core::Json()},
                 {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Runner.FinishedGoal))},
             });
         }
     );
 
-    nlohmann::json Goals = nlohmann::json::array();
+    core::Json Goals = core::Json::MakeArray();
     WorldRef.Each<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
         if (Goal.Enabled) {
-            Goals.push_back(gameplay::EntityNameOrEmpty(WorldRef, Entity));
+            Goals.PushBack(gameplay::EntityNameOrEmpty(WorldRef, Entity));
         }
     });
 
