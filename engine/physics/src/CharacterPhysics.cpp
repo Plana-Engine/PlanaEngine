@@ -1,10 +1,10 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <numbers>
-#include <unordered_map>
-#include <unordered_set>
+#include <set>
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
@@ -304,8 +304,7 @@ void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
     if (!Entity.IsValid()) {
         return;
     }
-    const u64 Key = Entity.Pack64();
-    const auto Found = Sim.CharactersByEntity.find(Key);
+    const auto Found = Sim.CharactersByEntity.find(Entity);
     if (Found == Sim.CharactersByEntity.end()) {
         return;
     }
@@ -316,7 +315,7 @@ void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
         Record.RegisteredInVsCharacter = false;
     }
     Record.Character = nullptr;
-    if (const auto BodyIt = Sim.BodiesByEntity.find(Key);
+    if (const auto BodyIt = Sim.BodiesByEntity.find(Entity);
         BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner == BodyOwnerKind::CharacterInner) {
         Sim.BodiesByEntity.erase(BodyIt);
     }
@@ -324,14 +323,8 @@ void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
 }
 
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
-    std::vector<u64> Keys;
-    Keys.reserve(Sim.CharactersByEntity.size());
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        Keys.push_back(Key);
-    }
-    std::ranges::sort(Keys);
-    for (const u64 Key : Keys) {
-        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key));
+    while (!Sim.CharactersByEntity.empty()) {
+        DestroyTrackedCharacter(Sim, Sim.CharactersByEntity.begin()->first);
     }
     Sim.NextCharacterId = 1u;
 }
@@ -346,18 +339,16 @@ void SyncCharactersFromWorld(
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
-    std::vector<u64> StaleKeys;
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        const world::EntityId Entity = world::EntityId::Unpack64(Key);
+    std::vector<world::EntityId> Stale;
+    for (const auto& [Entity, _] : Sim.CharactersByEntity) {
         const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity);
         if (!TargetWorld.IsAlive(Entity) || Transform == nullptr || Character == nullptr || !Character->Enabled) {
-            StaleKeys.push_back(Key);
+            Stale.push_back(Entity);
         }
     }
-    std::ranges::sort(StaleKeys);
-    for (const u64 Key : StaleKeys) {
-        DestroyTrackedCharacter(Sim, world::EntityId::Unpack64(Key));
+    for (const world::EntityId Entity : Stale) {
+        DestroyTrackedCharacter(Sim, Entity);
     }
 
     const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
@@ -372,15 +363,14 @@ void SyncCharactersFromWorld(
                 if (!Character.Enabled) {
                     return;
                 }
-                const u64 Key = Entity.Pack64();
                 const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
                 const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
 
-                auto ExistingIt = Sim.CharactersByEntity.find(Key);
+                auto ExistingIt = Sim.CharactersByEntity.find(Entity);
                 if (ExistingIt == Sim.CharactersByEntity.end()) {
                     // CharacterInner takes authoritative ownership over any StandaloneCollider on this
                     // entity.
-                    if (const auto OldBodyIt = Sim.BodiesByEntity.find(Key); OldBodyIt != Sim.BodiesByEntity.end()) {
+                    if (const auto OldBodyIt = Sim.BodiesByEntity.find(Entity); OldBodyIt != Sim.BodiesByEntity.end()) {
                         if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
                             !OldBodyIt->second.BodyId.IsInvalid()) {
                             BodyInterface.RemoveBody(OldBodyIt->second.BodyId);
@@ -426,7 +416,7 @@ void SyncCharactersFromWorld(
                         &CharacterSettings,
                         ToJoltRVec3(Transform.Position),
                         ToJoltQuat(SafeRotation),
-                        Key,
+                        Entity.Pack64(),
                         &Sim.JoltSystem
                     );
                     if (InitiallyActive) {
@@ -437,14 +427,14 @@ void SyncCharactersFromWorld(
 
                     const JPH::BodyID InnerId = Record->Character->GetInnerBodyID();
                     if (!InnerId.IsInvalid()) {
-                        BodyInterface.SetUserData(InnerId, Key);
+                        BodyInterface.SetUserData(InnerId, Entity.Pack64());
                         {
                             JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), InnerId);
                             if (Lock.Succeeded()) {
                                 Lock.GetBody().SetAllowSleeping(false);
                             }
                         }
-                        Sim.BodiesByEntity[Key] = TrackedBodyRecord{
+                        Sim.BodiesByEntity[Entity] = TrackedBodyRecord{
                             .Entity = Entity,
                             .BodyId = InnerId,
                             .MotionKind = BodyMotionKind::Kinematic,
@@ -463,7 +453,7 @@ void SyncCharactersFromWorld(
                             (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                             (CharacterRun.State != CharacterMovementState::Ragdoll)
                     );
-                    Sim.CharactersByEntity.emplace(Key, std::move(Record));
+                    Sim.CharactersByEntity.emplace(Entity, std::move(Record));
                     return;
                 }
 
@@ -523,19 +513,19 @@ void StepCharacters(
 ) {
     // This step's jumps and animation motion, per entity (several in one tick add up). Taken first so a character
     // that is disabled, ragdolling or externally controlled simply drops them.
-    std::unordered_set<u64> Jumps;
+    std::set<world::EntityId> Jumps;
     for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
-        Jumps.insert(TargetWorld.Resolve(Jump.Target).Pack64());
+        Jumps.insert(TargetWorld.Resolve(Jump.Target));
     }
-    std::unordered_map<u64, CharacterRootMotionRequest> RootMotions;
+    std::map<world::EntityId, CharacterRootMotionRequest> RootMotions;
     for (const CharacterRootMotionRequest& Motion : TargetWorld.TakeRequests<CharacterRootMotionRequest>()) {
-        CharacterRootMotionRequest& Sum = RootMotions[TargetWorld.Resolve(Motion.Target).Pack64()];
+        CharacterRootMotionRequest& Sum = RootMotions[TargetWorld.Resolve(Motion.Target)];
         Sum.WorldDeltaM += Motion.WorldDeltaM;
         Sum.YawDeltaRad += Motion.YawDeltaRad;
     }
-    std::unordered_map<u64, f32> Turns;
+    std::map<world::EntityId, f32> Turns;
     for (const CharacterAnimationTurnRequest& Turn : TargetWorld.TakeRequests<CharacterAnimationTurnRequest>()) {
-        Turns[TargetWorld.Resolve(Turn.Target).Pack64()] += Turn.YawDeltaRad;
+        Turns[TargetWorld.Resolve(Turn.Target)] += Turn.YawDeltaRad;
     }
     if (Sim.CharactersByEntity.empty() || FixedDeltaSec <= 0.0) {
         return;
@@ -543,18 +533,11 @@ void StepCharacters(
 
     const auto DeltaSec = static_cast<f32>(FixedDeltaSec);
 
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.CharactersByEntity.size());
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
     const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
-    for (const u64 Key : SortedKeys) {
-        TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
+        TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
         auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
             PhysicsWrite,
@@ -661,7 +644,7 @@ void StepCharacters(
         }
 
         // A jump sent while getting up from a ragdoll is ignored.
-        if (Jumps.contains(Key) && !IsRecoveringRagdoll) {
+        if (Jumps.contains(Entity) && !IsRecoveringRagdoll) {
             CharacterRun->JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
         } else {
             CharacterRun->JumpBufferTimerSec = std::max(0.0f, CharacterRun->JumpBufferTimerSec - DeltaSec);
@@ -690,14 +673,14 @@ void StepCharacters(
         const f32 TargetSpeed = std::max(0.0f, Character->MoveSpeedMps);
 
         bool UsedRootMotionStep = false;
-        const auto Turn = Turns.find(Key);
+        const auto Turn = Turns.find(Entity);
         const bool HasAnimationTurn = Turn != Turns.end();
         core::Vec3 DesiredHorizontalVelocity =
             (HasAnimationTurn
                  ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
                  : MoveDirection) *
             (TargetSpeed * ClampedMagnitude);
-        if (const auto Motion = RootMotions.find(Key); Motion != RootMotions.end() && DeltaSec > 1e-5f) {
+        if (const auto Motion = RootMotions.find(Entity); Motion != RootMotions.end() && DeltaSec > 1e-5f) {
             if (std::abs(Motion->second.YawDeltaRad) > 1e-6f) {
                 const core::Quat YawDelta = glm::angleAxis(Motion->second.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
                 Record.LastRotation = SafeNormalizeQuat(YawDelta * Record.LastRotation);
@@ -843,15 +826,8 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
         return;
     }
 
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.CharactersByEntity.size());
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
-    for (const u64 Key : SortedKeys) {
-        TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
+        TrackedCharacterRecord& Record = *RecordPtr;
         if (!TargetWorld.IsAlive(Record.Entity)) {
             continue;
         }
@@ -868,7 +844,7 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
             Transform->Position = Record.LastPosition;
             Transform->Rotation = Record.LastRotation;
         }
-        if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
+        if (auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
             BodyIt->second.LastPosition = Record.LastPosition;
             BodyIt->second.LastRotation = Record.LastRotation;
         }
@@ -887,15 +863,8 @@ void EmitCharacterDebugDraw(
     }
     const f64 MaxDistanceSquared = Settings.MaxDistance * Settings.MaxDistance;
 
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.CharactersByEntity.size());
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
-    for (const u64 Key : SortedKeys) {
-        const TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
+        const TrackedCharacterRecord& Record = *RecordPtr;
         if (Record.LastPosition.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared) {
             continue;
         }
@@ -935,15 +904,8 @@ void EmitCharacterDebugDraw(
 
 nlohmann::json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
     nlohmann::json Array = nlohmann::json::array();
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.CharactersByEntity.size());
-    for (const auto& [Key, _] : Sim.CharactersByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
-    for (const u64 Key : SortedKeys) {
-        const TrackedCharacterRecord& Record = *Sim.CharactersByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
+        const TrackedCharacterRecord& Record = *RecordPtr;
         std::string_view StateString = core::EnumName(Record.CachedState);
         bool Grounded = Record.CachedGrounded;
         if (OptionalWorld != nullptr) {
@@ -966,7 +928,7 @@ void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entit
     if (!Entity.IsValid()) {
         return;
     }
-    const auto Found = Sim.CharactersByEntity.find(Entity.Pack64());
+    const auto Found = Sim.CharactersByEntity.find(Entity);
     if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
         SyncCharacterPresence(Sim, *Found->second, ActiveInWorld);
     }
@@ -981,9 +943,8 @@ void TeleportTrackedCharacter(
     if (!Entity.IsValid()) {
         return;
     }
-    const u64 Key = Entity.Pack64();
     const core::Quat SafeRotation = SafeNormalizeQuat(Rotation);
-    const auto Found = Sim.CharactersByEntity.find(Key);
+    const auto Found = Sim.CharactersByEntity.find(Entity);
     if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
         TrackedCharacterRecord& Record = *Found->second;
         Record.LastPosition = Position;
@@ -994,7 +955,7 @@ void TeleportTrackedCharacter(
             Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
         }
     }
-    if (auto BodyIt = Sim.BodiesByEntity.find(Key); BodyIt != Sim.BodiesByEntity.end()) {
+    if (auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
         BodyIt->second.LastPosition = Position;
         BodyIt->second.LastRotation = SafeRotation;
     }

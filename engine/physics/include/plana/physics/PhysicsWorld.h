@@ -65,10 +65,6 @@ public:
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
-    // Binds entity destruction listener on TargetWorld so destroyed entities immediately release
-    // their Jolt bodies/constraints/characters.
-    void BindWorldLifecycle(world::World& TargetWorld);
-
     void SetGravity(const core::Vec3& Gravity);
 
     [[nodiscard]] SurfaceMaterialTable& GetSurfaceMaterialTable() noexcept;

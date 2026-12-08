@@ -230,7 +230,6 @@ TEST_CASE(
 
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
-    Physics.BindWorldLifecycle(World);
 
     // Static ground floor.
     const world::EntityId Floor = World.Spawn("Floor");
@@ -312,22 +311,6 @@ TEST_CASE(
     Physics.Step(World, 1.0 / 60.0);
     Physics.SyncToWorld(World);
     CHECK(Physics.GetTotalBodyCount() == 1u);
-
-    // 3. Bidirectional WorldLifecycleSubscription safety: both subscriber-first and World-first
-    // destruction orders must detach cleanly with zero dangling callbacks.
-    {
-        auto ScopedPhysics = std::make_unique<physics::PhysicsWorld>();
-        ScopedPhysics->BindWorldLifecycle(World);
-        ScopedPhysics.reset();
-        const world::EntityId Ephemeral = World.Spawn("AfterPhysicsDeath");
-        CHECK(World.Despawn(Ephemeral));
-    }
-    {
-        auto ScopedWorld = std::make_unique<world::World>();
-        physics::PhysicsWorld OutlivingPhysics;
-        OutlivingPhysics.BindWorldLifecycle(*ScopedWorld);
-        ScopedWorld.reset();
-    }
 
     Physics.Shutdown();
     Assets.Shutdown();
