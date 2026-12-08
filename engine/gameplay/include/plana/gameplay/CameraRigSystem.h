@@ -89,8 +89,10 @@ struct ThirdPersonCameraComponent {
     // unlocks it, a click in the view locks it again). Off = look by dragging with the right mouse button.
     bool LockMouse = false;
 
-    core::Degrees OrbitYawDeg{0.0f};
-    core::Degrees OrbitPitchDeg{16.0f};
+    // Look direction the rig starts with; after that the rig owns it (ThirdPersonCameraRuntime.OrbitYawDeg) and a
+    // game turns it with a CameraAimRequest. Positive pitch looks down.
+    core::Degrees StartYawDeg{0.0f};
+    core::Degrees StartPitchDeg{16.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -102,6 +104,9 @@ struct GameplayWriteKey;
 struct ThirdPersonCameraRuntimeComponent {
     using WriteKey = GameplayWriteKey;
 
+    // Look direction (positive pitch looks down), turned by the look input, auto-align and CameraAimRequest.
+    core::Degrees OrbitYawDeg{0.0f};
+    core::Degrees OrbitPitchDeg{16.0f};
     f32 CurrentArmLengthM = 3.60f;
     f32 CurrentProfileBlend = 1.0f;
     f32 ManualLookCooldownSec = 0.0f;
@@ -119,7 +124,7 @@ struct ThirdPersonCameraRuntimeComponent {
 // the target's eye position and turns with the look input. Look sensitivity, pitch limits and the field of view
 // (BaseFovDeg) come from the same camera tuning profile as the spring arm (CameraTuningParams); the spring-arm fields
 // of the profile are unused. The target character's ReferenceYawRad follows the camera yaw, so movement is relative
-// to where the player looks.
+// to where the player looks (the game's input system sets it, see ApplyPlayerCharacterInput).
 struct FirstPersonCameraComponent {
     bool Enabled = true;
     // The character the camera rides on (saved as its Uuid).
@@ -130,8 +135,30 @@ struct FirstPersonCameraComponent {
     // Eye position relative to the target's Transform position (the character's feet), in world axes.
     core::Vec3 EyeOffsetM{0.0f, 1.6f, 0.0f};
 
+    // Look direction the camera starts with, as ThirdPersonCamera.StartYawDeg.
+    core::Degrees StartYawDeg{0.0f};
+    core::Degrees StartPitchDeg{0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What the first-person rig computes for a FirstPersonCameraComponent entity (runtime only, never saved): its look
+// direction, turned by the look input and CameraAimRequest. Positive pitch looks down.
+struct FirstPersonCameraRuntimeComponent {
+    using WriteKey = GameplayWriteKey;
+
     core::Degrees YawDeg{0.0f};
-    // Positive looks down, as with ThirdPersonCamera.OrbitPitchDeg.
+    core::Degrees PitchDeg{0.0f};
+    bool HasStarted = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Turns a ThirdPersonCamera or FirstPersonCamera rig to look along YawDeg / PitchDeg (positive pitch looks down; the
+// pitch is kept inside the rig's tuning limits). Taken by runtime.camera_rig.
+struct CameraAimRequest {
+    world::EntityRef Camera{};
+    core::Degrees YawDeg{0.0f};
     core::Degrees PitchDeg{0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
