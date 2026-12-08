@@ -19,12 +19,12 @@ Leftovers are:
     presets that no longer exist
   - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
     days (default 7)
-Never touched: build/quick_check/ (cloud check tools) and anything else under build/, which is listed as
-"not managed" so it stays visible. build/ holds builds only (preset folders, quick_check); worktrees go next to the
+Never touched: build/check_tools/ (pinned check tools) and anything else under build/, which is listed as
+"not managed" so it stays visible. build/ holds builds only (preset folders, check_tools); worktrees go next to the
 repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied at any time.
 
   python scripts/clean_build.py               # list leftovers and kept items, with sizes
-  python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, quick_check)
+  python scripts/clean_build.py --warn        # one warning line when leftovers pile up (launcher, pre_pr_check)
   python scripts/clean_build.py --remove-finished-worktrees   # remove merged worktrees and their branches
   python scripts/clean_build.py --remove-empty-dirs   # remove empty folders outside .git and git-ignored folders
 
@@ -42,7 +42,7 @@ import time
 sys.dont_write_bytecode = True
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-KEEP_FOLDERS = ("quick_check",)
+KEEP_FOLDERS = ("check_tools",)
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 
