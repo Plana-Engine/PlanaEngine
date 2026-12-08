@@ -728,7 +728,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
+      # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching_o3de") at normal
       # and half speed, plus the stage clip with its sound. The log also carries each MP4 as base64 lines
       # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
       - name: Encode review movies
@@ -743,12 +743,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
           out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
           mkdir -p "$out"
-          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
-          fi
-          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/hybrid_o3de/movie.json" ]; then
-            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/hybrid_o3de" --crf 23 --output "$out/motion_hybrid_compare.mp4"
+          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching_o3de/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching_o3de" --crf 23 --output "$out/motion_compare.mp4"
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching_o3de" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
           fi
           if [ -f "$root/stage_timeline/movie.json" ]; then
             python3 -B scripts/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"

@@ -164,7 +164,9 @@ void PlayScenarios(ReviewRun& Run) {
     Run.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM + 0.5, true, 600);
 }
 
-void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {
+// Records the scenarios with the player's animation graph profile (and character tuning profile, empty = the
+// scene's own) into MovieRoot/<Profile>.
+void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile, std::string_view Tuning = {}) {
     ThirdPersonSampleSession Session(true, MovieWidth, MovieHeight, true);
     if (!Session.Initialized || !Session.Engine.IsGraphicsActive()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the motion review movies");
@@ -173,6 +175,11 @@ void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Prof
     auto* Animator = Session.Engine.GetWorld().TryGet<anim::AnimatorComponent>(Session.Player);
     REQUIRE(Animator != nullptr);
     Animator->AnimationGraphProfile = std::string(Profile);
+    if (!Tuning.empty()) {
+        auto* Character = Session.Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Session.Player);
+        REQUIRE(Character != nullptr);
+        Character->TuningProfile = std::string(Tuning);
+    }
     Session.Step(10);
 
     const std::filesystem::path Directory = MovieRoot / std::string(Profile);
@@ -216,18 +223,7 @@ TEST_CASE(
     if (MovieRoot.empty()) {
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
-    RecordProfile(MovieRoot / "motion", "motion_matching");
-}
-
-TEST_CASE(
-    "Third Person Sample: motion review movie, hybrid",
-    "[game_project][third_person_sample][anim][review_movie]"
-) {
-    const std::filesystem::path MovieRoot = ReviewMovieRoot();
-    if (MovieRoot.empty()) {
-        SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
-    }
-    RecordProfile(MovieRoot / "motion", "hybrid_o3de");
+    RecordProfile(MovieRoot / "motion", "motion_matching_o3de", "motion_matching_o3de");
 }
 
 #endif
