@@ -2,12 +2,12 @@
 // GameWorld Reads<R>/Writes<R>, reset by scene loads and seen by Inspect and the simulation hash.
 
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -88,9 +88,9 @@ TEST_CASE("A World registers a game resource once and Clear resets it", "[gamepl
     Keys->Count = 3;
     Keys->AllFound = true;
 
-    const nlohmann::json Serialized = TargetWorld.SerializeGameResources();
-    CHECK(Serialized["KeysCollected"]["count"] == 3);
-    CHECK(Serialized["KeysCollected"]["all_found"] == true);
+    const core::Json Serialized = TargetWorld.SerializeGameResources();
+    CHECK(Serialized["KeysCollected"]["count"].AsU64() == 3u);
+    CHECK(Serialized["KeysCollected"]["all_found"].AsBool() == true);
 
     // Registering again keeps one slot and puts the value back to its default.
     TargetWorld.RegisterGameResource<KeysCollectedResource>();
@@ -122,9 +122,9 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     // Nothing but the resource changes in an empty scene, so the hash moving means it is hashed.
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
-    nlohmann::json Game;
+    core::Json Game;
     REQUIRE(Engine.InspectSubsystem("game", Game));
-    CHECK(Game["resources"]["KeysCollected"]["count"] == Keys->Count);
+    CHECK(Game["resources"]["KeysCollected"]["count"].AsU64() == Keys->Count);
 
     // A scene load starts the game over.
     Engine.ClearWorldScene();

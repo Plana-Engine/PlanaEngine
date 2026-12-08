@@ -2,13 +2,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "plana/core/Json.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
@@ -38,9 +38,9 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
 
     plana::render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
-    const nlohmann::json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
-    REQUIRE(GraphJson.contains("scheduled_passes"));
-    REQUIRE(GraphJson["scheduled_passes"].size() >= 9u);
+    const plana::core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
+    REQUIRE(GraphJson.Contains("scheduled_passes"));
+    REQUIRE(GraphJson["scheduled_passes"].Size() >= 9u);
 
     const auto& LastStats = TargetRenderer->GetLastFrameStats();
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
@@ -63,7 +63,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
 
     std::string PatchError;
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
-        nlohmann::json{
+        plana::core::Json{
             {"tone_mapper", "Aces"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", false},
@@ -77,14 +77,14 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     const double MeanNone = ComputeMeanRgb(ImageNone, OpaqueNone);
     REQUIRE(OpaqueNone);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"anti_aliasing", "Fxaa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Fxaa"}}, PatchError));
     plana::render::ImageRgba8 ImageFxaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageFxaa, true));
     bool OpaqueFxaa = false;
     const double MeanFxaa = ComputeMeanRgb(ImageFxaa, OpaqueFxaa);
     REQUIRE(OpaqueFxaa);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"anti_aliasing", "Taa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Taa"}}, PatchError));
     REQUIRE(Engine.StepFrames(3) == 3);
     plana::render::ImageRgba8 ImageTaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageTaa, true));
@@ -97,7 +97,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(std::abs(MeanNone - MeanTaa) < 2.0);
 
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
-        nlohmann::json{
+        plana::core::Json{
             {"tone_mapper", "Agx"},
             {"visualization_mode", "WorldNormal"},
         },
@@ -106,7 +106,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(Engine.StepFrames(2) == 2);
 
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
-        nlohmann::json{
+        plana::core::Json{
             {"tone_mapper", "Neutral"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", true},
@@ -118,14 +118,14 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
 
     // Every tone mapper renders an opaque frame whose mid-tones stay near Neutral's; Tony McMapface loads its
     // LUT next to the shaders (it would otherwise fall back to Neutral and match it exactly).
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"auto_exposure_enabled", false}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"auto_exposure_enabled", false}}, PatchError));
     plana::render::ImageRgba8 ImageNeutral{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
     bool OpaqueNeutral = false;
     const double MeanNeutral = ComputeMeanRgb(ImageNeutral, OpaqueNeutral);
     REQUIRE(OpaqueNeutral);
     for (const char* Mapper : {"Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"}) {
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"tone_mapper", Mapper}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"tone_mapper", Mapper}}, PatchError));
         plana::render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         bool Opaque = false;
@@ -134,7 +134,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         REQUIRE(Opaque);
         REQUIRE(std::abs(Mean - MeanNeutral) < 40.0);
         if (std::string_view{Mapper} == "TonyMcMapface") {
-            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"].get<bool>());
+            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"].AsBool().value_or(false));
             REQUIRE(Image.Pixels != ImageNeutral.Pixels);
         }
     }

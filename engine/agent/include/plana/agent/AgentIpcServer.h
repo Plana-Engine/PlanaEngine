@@ -1,9 +1,9 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::runtime {
@@ -59,7 +59,7 @@ public:
     [[nodiscard]] AgentDispatcher& GetDispatcher() noexcept;
     [[nodiscard]] const AgentDispatcher& GetDispatcher() const noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

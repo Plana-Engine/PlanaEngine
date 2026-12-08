@@ -5,10 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 namespace plana::render {
@@ -90,8 +90,8 @@ f64 ComputeMeanSsim(const ImageRgba8& ImageA, const ImageRgba8& ImageB) noexcept
 
 }  // namespace
 
-nlohmann::json ImageDiffResult::ToJson() const {
-    return nlohmann::json{
+core::Json ImageDiffResult::ToJson() const {
+    return core::Json{
         {"passed", Passed},
         {"dimensions_match", DimensionsMatch},
         {"rmse", Rmse},

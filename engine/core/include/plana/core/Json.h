@@ -140,11 +140,14 @@ public:
     // The element Index of an array, or nullptr (also for non-arrays).
     [[nodiscard]] const Json* Element(usize Index) const noexcept;
     [[nodiscard]] Json* Element(usize Index) noexcept;
-    // The elements of an array; empty for any other value.
-    [[nodiscard]] std::span<const Json> Elements() const noexcept;
-    [[nodiscard]] std::span<Json> Elements() noexcept;
-    // The members of an object, sorted by key; empty for any other value.
-    [[nodiscard]] const MemberMap& Members() const noexcept;
+    // The elements of an array; empty for any other value. Views into this value, so a temporary refuses them: a
+    // range-for over Make().Elements() would read the temporary after it is destroyed; name the value first.
+    [[nodiscard]] std::span<const Json> Elements() const& noexcept;
+    [[nodiscard]] std::span<Json> Elements() & noexcept;
+    void Elements() const&& = delete;
+    // The members of an object, sorted by key; empty for any other value. Like Elements(), never of a temporary.
+    [[nodiscard]] const MemberMap& Members() const& noexcept;
+    void Members() const&& = delete;
     // Elements of an array or members of an object; 0 for any other value.
     [[nodiscard]] usize Size() const noexcept;
     // True for null, an empty array or an empty object, and also for an empty string.

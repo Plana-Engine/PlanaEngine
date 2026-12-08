@@ -5,12 +5,12 @@
 // Consecutive ticks with the same input and time are stored once with a count, in memory and in the file.
 // File format and replay rules: ARCHITECTURE 3.6 (Input Replay).
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
@@ -43,9 +43,9 @@ public:
     // The file's "ticks" array: one object per run of equal ticks, {"count", "sim_delta_sec" (left out when it equals
     // DefaultSimDeltaSec), "context" (left out for "Default"), "ui_overlay", "move", "look", "down", "pressed",
     // "axes"}; empty and zero values are left out.
-    [[nodiscard]] nlohmann::json ToJson(f64 DefaultSimDeltaSec) const;
+    [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
     // Replaces the log with a "ticks" array; unknown keys and wrong types fail with the entry's index.
-    [[nodiscard]] bool FromJson(const nlohmann::json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError);
+    [[nodiscard]] bool FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError);
 
 private:
     struct Run {

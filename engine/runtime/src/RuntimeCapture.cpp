@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "RuntimeImpl.h"
 #include "plana/core/BuildInfo.h"
+#include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -29,14 +29,14 @@ constexpr u32 MaxClipWaitFrames = 120;
 
 }  // namespace
 
-nlohmann::json Runtime::BuildCaptureMetadata() {
+core::Json Runtime::BuildCaptureMetadata() {
     const core::BuildInfo Build = core::GetBuildInfo();
     world::World& WorldRef = Self->ActiveWorld;
 
-    nlohmann::json CameraJson = nullptr;
+    core::Json CameraJson = nullptr;
     const world::EntityId Camera = UpdateActiveCamera();
     if (Camera.IsValid()) {
-        nlohmann::json Components = nlohmann::json::object();
+        core::Json Components = core::Json::MakeObject();
         for (const std::string_view ComponentName : CameraViewComponents) {
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentName);
             core::Json ComponentJson;
@@ -45,17 +45,17 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
             }
         }
         const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Camera);
-        CameraJson = nlohmann::json{
+        CameraJson = core::Json{
             {"uuid", WorldRef.GetUuid(Camera).ToString()},
             {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
             {"components", std::move(Components)},
         };
     }
 
-    nlohmann::json Timelines = nlohmann::json::array();
+    core::Json Timelines = core::Json::MakeArray();
     WorldRef.Each<world::TimelineComponent>([&](world::EntityId Entity, const world::TimelineComponent& Timeline) {
         const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
-        Timelines.push_back({
+        Timelines.PushBack({
             {"uuid", WorldRef.GetUuid(Entity).ToString()},
             {"time_sec", TimelineRun != nullptr ? TimelineRun->TimeSec : 0.0f},
             {"playing", Timeline.Playing && (TimelineRun == nullptr || !TimelineRun->AtEnd)},
@@ -63,7 +63,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
     });
 
     const gameplay::IGameModule* Game = Self->Config.GameModule;
-    return nlohmann::json{
+    return core::Json{
         {"version", CaptureMetadataVersion},
         {"build",
          {
@@ -93,15 +93,15 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
     };
 }
 
-bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& OutResult, std::string& OutError) {
-    if (!Metadata.is_object() || !Metadata.contains("version") || !Metadata["version"].is_number_integer()) {
+bool Runtime::ApplyCaptureView(const core::Json& Metadata, core::Json& OutResult, std::string& OutError) {
+    if (!Metadata.IsObject() || !Metadata.Contains("version") || !Metadata["version"].IsInteger()) {
         OutError = "capture metadata must be an object with an integer 'version'";
         return false;
     }
-    if (Metadata["version"].get<i64>() != CaptureMetadataVersion) {
+    if (Metadata["version"].AsI64().value_or(0) != CaptureMetadataVersion) {
         OutError = std::format(
             "capture metadata version {} is not supported (this build reads {})",
-            Metadata["version"].get<i64>(),
+            Metadata["version"].AsI64().value_or(0),
             CaptureMetadataVersion
         );
         return false;
@@ -111,9 +111,9 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
 
     // 1. Engine-wide Tuning: "engine" (simulation speed, free camera) and "render" (tone mapper, visualization mode,
     // auto exposure, anti-aliasing, ...).
-    if (Metadata.contains("tuning") && Metadata["tuning"].is_object()) {
+    if (Metadata.Contains("tuning") && Metadata["tuning"].IsObject()) {
         const auto RestoreDomain = [&](const std::string& Domain, auto& Store) {
-            if (!Metadata["tuning"].contains(Domain)) {
+            if (!Metadata["tuning"].Contains(Domain)) {
                 return;
             }
             // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
@@ -129,12 +129,12 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     // 2. Timelines: seek to the captured time and hold there (paused), so the pose matches the picture.
     u32 TimelinesSeeked = 0;
     std::vector<world::EntityId> WaitForClips;
-    if (Metadata.contains("timelines") && Metadata["timelines"].is_array()) {
-        for (const nlohmann::json& Entry : Metadata["timelines"]) {
+    if (Metadata.Contains("timelines") && Metadata["timelines"].IsArray()) {
+        for (const core::Json& Entry : Metadata["timelines"].Elements()) {
             core::Uuid Id{};
-            if (!Entry.is_object() || !Entry.contains("uuid") || !Entry["uuid"].is_string() ||
-                !core::Uuid::TryParse(Entry["uuid"].get<std::string>(), Id) || !Entry.contains("time_sec") ||
-                !Entry["time_sec"].is_number()) {
+            if (!Entry.IsObject() || !Entry.Contains("uuid") || !Entry["uuid"].IsString() ||
+                !core::Uuid::TryParse(*Entry["uuid"].AsString(), Id) || !Entry.Contains("time_sec") ||
+                !Entry["time_sec"].IsNumber()) {
                 Warnings.emplace_back("skipped a malformed timelines entry");
                 continue;
             }
@@ -147,7 +147,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
             WorldRef.SendRequest(
                 world::TimelineSeekRequest{
                     .Target = WorldRef.MakeRef(Entity),
-                    .TimeSec = std::max(0.0f, Entry["time_sec"].get<f32>()),
+                    .TimeSec = std::max(0.0f, Entry["time_sec"].AsF32().value_or(0.0f)),
                 }
             );
             Timeline->Playing = false;
@@ -177,12 +177,12 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
     // 3. Camera last, so a timeline camera clip cannot move it again before the next capture.
     bool CameraRestored = false;
     std::string CameraUuid;
-    if (Metadata.contains("camera") && Metadata["camera"].is_object()) {
-        const nlohmann::json& CameraJson = Metadata["camera"];
+    if (Metadata.Contains("camera") && Metadata["camera"].IsObject()) {
+        const core::Json& CameraJson = Metadata["camera"];
         world::EntityId Target{};
         core::Uuid Id{};
-        if (CameraJson.contains("uuid") && CameraJson["uuid"].is_string() &&
-            core::Uuid::TryParse(CameraJson["uuid"].get<std::string>(), Id)) {
+        if (CameraJson.Contains("uuid") && CameraJson["uuid"].IsString() &&
+            core::Uuid::TryParse(*CameraJson["uuid"].AsString(), Id)) {
             Target = WorldRef.FindEntityByUuid(Id);
         }
         if (!WorldRef.IsAlive(Target) || WorldRef.TryGet<world::CameraComponent>(Target) == nullptr) {
@@ -191,7 +191,7 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
         }
         if (!WorldRef.IsAlive(Target)) {
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
-        } else if (CameraJson.contains("components") && CameraJson["components"].is_object()) {
+        } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
             // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
             if (!WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], OutError) ||
                 !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], OutError)) {
@@ -203,16 +203,16 @@ bool Runtime::ApplyCaptureView(const nlohmann::json& Metadata, nlohmann::json& O
         }
     }
 
-    if (Metadata.contains("unsaved_scene_edit_entities") && Metadata["unsaved_scene_edit_entities"].is_number() &&
-        Metadata["unsaved_scene_edit_entities"].get<u64>() > 0) {
+    if (Metadata.Contains("unsaved_scene_edit_entities") && Metadata["unsaved_scene_edit_entities"].IsNumber() &&
+        Metadata["unsaved_scene_edit_entities"].AsU64().value_or(0) > 0) {
         Warnings.emplace_back("the capture had unsaved scene edits that the scene file does not hold");
     }
-    if (Metadata.contains("material_overrides") && Metadata["material_overrides"].is_number() &&
-        Metadata["material_overrides"].get<u64>() > 0) {
+    if (Metadata.Contains("material_overrides") && Metadata["material_overrides"].IsNumber() &&
+        Metadata["material_overrides"].AsU64().value_or(0) > 0) {
         Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
     }
 
-    OutResult = nlohmann::json{
+    OutResult = core::Json{
         {"camera_restored", CameraRestored},
         {"camera_uuid", CameraUuid},
         {"timelines_seeked", TimelinesSeeked},
