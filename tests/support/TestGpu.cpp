@@ -104,8 +104,8 @@ void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
 
 render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {
     render::GoldenDiffThresholds Thresholds{};
-    Thresholds.MaxRmse = SoftwareRasterizer ? 0.005 : 0.03;
-    Thresholds.MinSsim = SoftwareRasterizer ? 0.995 : 0.94;
+    Thresholds.MaxRmse = SoftwareRasterizer ? 0.0 : 0.03;
+    Thresholds.MinSsim = SoftwareRasterizer ? 0.999999999 : 0.94;
     return Thresholds;
 }
 
@@ -120,12 +120,13 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
         // CI uploads this frame (test-images artifact, base64 in the log too) so a new golden is taken from a
         // Lavapipe run.
         const std::filesystem::path SavedFrame = SaveTestImage("missing_golden_" + Stem, Captured);
-        FAIL(
+        FAIL_CHECK(
             "Golden image missing: " << GoldenPath.string() << " (commit the Lavapipe frame CI saved as missing_golden_"
                                      << Stem << ".png, or set PLANA_CAPTURE_GOLDENS=1 on a Lavapipe device"
                                      << (SavedFrame.empty() ? std::string() : "; saved here: " + SavedFrame.string())
                                      << ")"
         );
+        return;
     }
     // The rendered frame next to its committed golden, for before / after review of rendering changes.
     (void)SaveTestImage("golden_" + Stem, Captured);

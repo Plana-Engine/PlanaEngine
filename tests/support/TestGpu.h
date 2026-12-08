@@ -42,7 +42,7 @@ void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine);
 
 // Compares Captured with tests/golden/<GoldenFileName> using GetGoldenThresholds and CHECKs that it passes. Also saves
 // the frame with SaveTestImage as golden_<stem>, for before / after review.
-// When the golden is missing the test fails and the frame is saved as missing_golden_<stem> (CI: test-images
+// When the golden is missing the test fails (later checks still run) and the frame is saved as missing_golden_<stem> (CI: test-images
 // artifact and GOLDEN64 log lines; commit the decoded PNG). With `PLANA_CAPTURE_GOLDENS` set on a Lavapipe device
 // the frame is saved as the new golden instead; a hardware GPU never writes a golden.
 void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8& Captured, bool SoftwareRasterizer);
