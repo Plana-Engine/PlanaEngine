@@ -862,7 +862,8 @@ bool AgentDispatcher::HandleEntityInspect(const core::Json& Params, core::Json& 
         {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
         {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
     };
-    for (const auto& [Key, Value] : TargetRuntime.InspectEntityEngineState(TargetEntity).Members()) {
+    const core::Json EngineState = TargetRuntime.InspectEntityEngineState(TargetEntity);
+    for (const auto& [Key, Value] : EngineState.Members()) {
         OutResult[Key] = Value;
     }
     return true;
