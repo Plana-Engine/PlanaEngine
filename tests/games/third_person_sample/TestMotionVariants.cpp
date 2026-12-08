@@ -86,7 +86,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: a motion variant sets the player's profiles and patches tuning",
+    "Third Person Sample: a motion variant sets the player's profiles and patches the profile it uses",
     "[game_project][third_person_sample][motion_variants]"
 ) {
     test::ThirdPersonSampleSession Session(false);
@@ -97,8 +97,7 @@ TEST_CASE(
         test::ParseMotionVariant(
             ParseText(R"({"title": "t", "animation_graph_profile": "hybrid_o3de",
                       "character_tuning_profile": "motion_matching_o3de",
-                      "tuning_patches": [{"domain": "character", "profile": "motion_matching_o3de",
-                                          "fields": {"turn_speed_deg_per_sec": 123.0}}]})"),
+                      "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 123.0}}]})"),
             "patched",
             Variant,
             Error

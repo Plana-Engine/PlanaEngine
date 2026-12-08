@@ -11,7 +11,7 @@
 //       "character_tuning_profile": "",                   // empty or absent: the scene's own
 //       "flat_only": true,                                // skip stairs and slopes
 //       "tuning_patches": [                               // the agent's tuning_patch, applied in order
-//           {"domain": "character", "profile": "default", "fields": {"turn_speed_deg_per_sec": 450.0}}
+//           {"domain": "character", "fields": {"turn_speed_deg_per_sec": 450.0}}   // no profile: the player's
 //       ]
 //   }
 
@@ -44,7 +44,8 @@ inline constexpr usize MaxMotionVariantsPerRun = 10;
 
 struct MotionTuningPatch {
     std::string Domain;
-    // Empty: the domain's default profile.
+    // Empty: for "character" and "animation_graph", the profile the player uses (after the variant's own profile
+    // choice); for other domains, their default profile.
     std::string Profile;
     nlohmann::json Fields = nlohmann::json::object();
 };
@@ -148,27 +149,28 @@ struct MotionVariant {
     std::string& OutError
 ) {
     world::World& World = Engine.GetWorld();
+    auto* Animator = World.TryGet<anim::AnimatorComponent>(Player);
+    auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
+    if (Animator == nullptr || Character == nullptr) {
+        OutError = "the player needs an Animator and a CharacterController";
+        return false;
+    }
     if (!Variant.AnimationGraphProfile.empty()) {
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Player);
-        if (Animator == nullptr) {
-            OutError = "the player has no Animator";
-            return false;
-        }
         Animator->AnimationGraphProfile = Variant.AnimationGraphProfile;
     }
     if (!Variant.CharacterTuningProfile.empty()) {
-        auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
-        if (Character == nullptr) {
-            OutError = "the player has no CharacterController";
-            return false;
-        }
         Character->TuningProfile = Variant.CharacterTuningProfile;
     }
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
+        std::string Profile = Patch.Profile;
+        if (Profile.empty() && Patch.Domain == "character") {
+            Profile = Character->TuningProfile;
+        } else if (Profile.empty() && Patch.Domain == "animation_graph") {
+            Profile = Animator->AnimationGraphProfile;
+        }
         nlohmann::json Result;
         std::string PatchError;
-        if (!Engine.GetTuningDomainRegistry()
-                 .PatchDomain(Patch.Domain, Patch.Fields, Patch.Profile, Result, PatchError)) {
+        if (!Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile, Result, PatchError)) {
             OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, PatchError);
             return false;
         }
