@@ -1,10 +1,10 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::devtools {
@@ -15,7 +15,7 @@ namespace plana::devtools {
 
 // Executable file name of the registered project named GameName (a scene's `required_game_module`) in a
 // `<bin>/projects.json` registry (cmake/PlanaGameProject.cmake); empty when no project has that name.
-[[nodiscard]] std::string FindProjectExecutable(const nlohmann::json& Registry, std::string_view GameName);
+[[nodiscard]] std::string FindProjectExecutable(const core::Json& Registry, std::string_view GameName);
 
 // A scene in another registered game project's own content root, listed by DevTools for handoff. ScenePath is
 // the path that project's executable loads it by ('game://scenes/...').
@@ -28,7 +28,7 @@ struct GameProjectScene {
 // name is not ExcludeProject, grouped by project in registry order, each group sorted. Projects without a
 // `content_dir` entry or folder are skipped.
 [[nodiscard]] std::vector<GameProjectScene> ListRegisteredGameScenes(
-    const nlohmann::json& Registry,
+    const core::Json& Registry,
     std::string_view ExcludeProject
 );
 
