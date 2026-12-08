@@ -591,6 +591,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     UnjitteredViewProj = Camera.ComputeCameraRelativeViewProj();
 
     if (!Impl->UploadPbrFrameData(F)) {
+        Impl->RhiDevice.CancelFrame();
         return false;
     }
 

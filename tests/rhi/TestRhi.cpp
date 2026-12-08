@@ -246,6 +246,63 @@ TEST_CASE(
 #endif
 }
 
+TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees what it retired", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiTimelineTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    const auto MakeBuffer = [&Device]() {
+        return Device.CreateBuffer(
+            plana::rhi::BufferDescription{
+                .SizeBytes = 64,
+                .Usage = plana::rhi::BufferUsage::Storage,
+                .Memory = plana::rhi::MemoryUsage::GpuOnly,
+                .DebugName = "TimelineTestBuffer",
+            }
+        );
+    };
+    const auto RecordNothing = [](plana::rhi::CommandList&) {};
+
+    const plana::u64 Start = Device.GetSafeRetireTimelineValue();
+    REQUIRE(Device.ImmediateSubmit(RecordNothing));
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 1u);
+    REQUIRE(Device.GetCompletedTimelineValue() == Start + 1u);
+
+    // A one-off submit inside an open frame: what the frame retired waits for the frame's own submit.
+    plana::rhi::CommandList FrameCommand;
+    REQUIRE(Device.BeginFrame(FrameCommand));
+    const plana::rhi::BufferHandle FrameBuffer = MakeBuffer();
+    REQUIRE(FrameBuffer.IsValid());
+    Device.DestroyBuffer(FrameBuffer);
+    REQUIRE(Device.ImmediateSubmit(RecordNothing));
+    REQUIRE(Device.GetCompletedTimelineValue() == Start + 2u);
+    REQUIRE(Device.GetPendingDeletionCount() == 1u);
+    REQUIRE(Device.EndFrame(FrameCommand));
+    Device.WaitIdle();
+    REQUIRE(Device.GetPendingDeletionCount() == 0u);
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
+
+    // A cancelled frame submits nothing: the timeline stays, and what it retired is freed at once.
+    REQUIRE(Device.BeginFrame(FrameCommand));
+    const plana::rhi::BufferHandle CancelledBuffer = MakeBuffer();
+    REQUIRE(CancelledBuffer.IsValid());
+    Device.DestroyBuffer(CancelledBuffer);
+    Device.CancelFrame();
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
+    REQUIRE(Device.CollectGarbage() == 1u);
+    REQUIRE(Device.GetPendingDeletionCount() == 0u);
+
+    // The next frame begins and submits as usual.
+    REQUIRE(Device.BeginFrame(FrameCommand));
+    REQUIRE(Device.EndFrame(FrameCommand));
+    Device.WaitIdle();
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 4u);
+}
+
 TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi]") {
     plana::rhi::Device Device;
     plana::rhi::DeviceConfig Config{};
