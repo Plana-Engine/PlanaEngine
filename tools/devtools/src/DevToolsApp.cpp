@@ -35,6 +35,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -257,6 +258,24 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     )) {
                     AnyEdited |=
                         Field.WriteJson(RawInstance, nlohmann::json{Coords[0], Coords[1], Coords[2]}, WriteError);
+                }
+                break;
+            }
+            case core::FieldKind::Array: {
+                // A list is edited as its JSON text; Enter applies it (WriteJson checks every element).
+                const std::string Text = core::ToCompactJsonText(CurrentValue);
+                std::array<char, 1024> Buffer{};
+                const usize CopyLength = std::min(Text.size(), Buffer.size() - 1u);
+                std::memcpy(Buffer.data(), Text.data(), CopyLength);
+                if (ImGui::InputText(
+                        Field.CppName.c_str(),
+                        Buffer.data(),
+                        Buffer.size(),
+                        ImGuiInputTextFlags_EnterReturnsTrue
+                    )) {
+                    if (const std::optional<core::Json> Parsed = core::Json::Parse(Buffer.data())) {
+                        AnyEdited |= Field.WriteJson(RawInstance, *Parsed, WriteError);
+                    }
                 }
                 break;
             }
