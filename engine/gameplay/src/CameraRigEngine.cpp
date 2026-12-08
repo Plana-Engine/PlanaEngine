@@ -220,6 +220,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             "ThirdPersonCamera",
             "3rd-person spring-arm orbit & profile-blending chase camera controller."
         )
+            .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
             .Field(
@@ -281,6 +282,7 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             "FirstPersonCamera",
             "First-person camera at the target character's eyes, turned by the look input."
         )
+            .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &FirstPersonCameraComponent::Enabled)
             .Field(

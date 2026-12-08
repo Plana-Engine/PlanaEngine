@@ -127,6 +127,7 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             "CharacterController",
             "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"
         )
+            .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)

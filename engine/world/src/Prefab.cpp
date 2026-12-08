@@ -200,6 +200,11 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
         LocalUuids.insert(Entity.LocalUuid);
     }
     for (const PrefabEntity& Entity : Entities) {
+        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, &Entity.Components);
+            !Missing.empty()) {
+            OutError = std::format("{}: {}", DescribeEntity(Entity), Missing);
+            return false;
+        }
         for (const auto& [ComponentName, Payload] : Entity.Components.items()) {
             (void)Payload;
             const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
@@ -515,6 +520,12 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
         Setter(Target, Root);
+    }
+    // A root value set for this spawn may add a component whose required ones the prefab lacks.
+    if (const std::string Missing = Target.FindMissingRequiredComponents(Root); !Missing.empty()) {
+        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), Missing);
+        RollBack();
+        return false;
     }
     if (ParentUuid.IsValid()) {
         if (const std::string RootOnly = Target.FindRootOnlyComponent(Root); !RootOnly.empty()) {

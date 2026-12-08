@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <span>
 #include <unordered_set>
 #include <utility>
@@ -744,6 +745,81 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
         }
     }
     return {};
+}
+
+std::string World::FindMissingRequiredComponents(
+    EntityId Entity,
+    const nlohmann::json* AddedComponents,
+    std::span<const std::string> RemovedComponents
+) const {
+    std::set<std::string> Held;
+    if (Entity.IsValid()) {
+        for (const auto& Pool : Pools) {
+            if (Pool->Contains(Entity)) {
+                Held.insert(Pool->GetTypeDescriptor().Name);
+            }
+        }
+    }
+    if (AddedComponents != nullptr && AddedComponents->is_object()) {
+        for (const auto& [ComponentName, Payload] : AddedComponents->items()) {
+            (void)Payload;
+            Held.insert(ComponentName);
+        }
+    }
+    for (const std::string& Removed : RemovedComponents) {
+        Held.erase(Removed);
+    }
+    std::string Missing;
+    for (const std::string& ComponentName : Held) {
+        const IComponentPool* Pool = FindPoolByName(ComponentName);
+        if (Pool == nullptr) {
+            continue;
+        }
+        std::string Lacking;
+        for (const std::string& Required : Pool->GetTypeDescriptor().RequiredComponents) {
+            if (!Held.contains(Required)) {
+                Lacking += Lacking.empty() ? Required : ", " + Required;
+            }
+        }
+        if (!Lacking.empty()) {
+            Missing += std::format("{}{} needs {}", Missing.empty() ? "" : "; ", ComponentName, Lacking);
+        }
+    }
+    if (Missing.empty()) {
+        return {};
+    }
+    return Missing + " (add the missing components in the same edit, or remove the components that need them)";
+}
+
+std::string World::FindAllMissingRequiredComponents() const {
+    std::string Report;
+    for (const EntityId Entity : GetAliveEntitiesSorted()) {
+        const std::string Missing = FindMissingRequiredComponents(Entity);
+        if (Missing.empty()) {
+            continue;
+        }
+        const auto* Name = TryGet<NameComponent>(Entity);
+        Report += std::format(
+            "{}entity {} ({}): {}",
+            Report.empty() ? "" : "\n",
+            GetUuid(Entity).ToString(),
+            Name != nullptr ? Name->Name : std::string{},
+            Missing
+        );
+    }
+    return Report;
+}
+
+std::string World::RecheckRequiredComponents() const {
+    u64 Signature = AliveCount;
+    for (const auto& Pool : Pools) {
+        Signature = Signature * 1099511628211ULL + Pool->Size();
+    }
+    if (Signature == LastRequiredCheckSignature) {
+        return {};
+    }
+    LastRequiredCheckSignature = Signature;
+    return FindAllMissingRequiredComponents();
 }
 
 nlohmann::json World::Inspect() const {

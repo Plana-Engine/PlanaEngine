@@ -302,6 +302,11 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
         OutError = HierarchyError;
         return false;
     }
+    // Every component's required components (TypeBuilder::Requires) are on its entity, prefab instances included.
+    if (const std::string Missing = Staging.FindAllMissingRequiredComponents(); !Missing.empty()) {
+        OutError = std::format("scene entities lack required components:\n{}", Missing);
+        return false;
+    }
 
     // Commit validated scene into TargetWorld.
     TargetWorld.Clear();
