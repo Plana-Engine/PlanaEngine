@@ -5,7 +5,6 @@
 #include <array>
 #include <map>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -15,6 +14,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigEngine.h"
@@ -153,15 +153,15 @@ struct Runtime::Impl {
         u64 StartTick = 0;
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) applied.
-        nlohmann::json StartScene;
+        core::Json StartScene;
         // Domain name -> SnapshotFunction() of every tuning domain that has one.
-        nlohmann::json Tuning;
+        core::Json Tuning;
         u64 WorldSeed = 0;
         // Change counters at the previous recorded tick; a difference is a change the replay will not repeat.
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         std::vector<u64> TuningRevisions;
-        nlohmann::json UnrepeatedChanges = nlohmann::json::array();
+        core::Json UnrepeatedChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };
     InputRecordingState Recording;
@@ -176,7 +176,7 @@ struct Runtime::Impl {
         std::string ExpectedStateHash;
         // "idle" (never played), "playing", "finished" or "stopped", and the last finished replay's comparison.
         std::string Phase = "idle";
-        nlohmann::json Result = nlohmann::json::object();
+        core::Json Result = core::Json::MakeObject();
     };
     ReplayState Replay;
     bool Initialized = false;

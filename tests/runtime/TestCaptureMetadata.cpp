@@ -1,16 +1,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
@@ -54,7 +55,7 @@ struct CaptureSceneFixture {
         std::error_code Ec;
         std::filesystem::remove_all(TemporaryRoot, Ec);
         std::filesystem::create_directories(TemporaryRoot / "content" / "scenes", Ec);
-        const nlohmann::json SceneJson = {
+        const core::Json SceneJson = {
             {"schema_version", 5},
             {"scene_name", "capture"},
             {"entities",
@@ -105,8 +106,8 @@ struct CaptureSceneFixture {
     }
 };
 
-nlohmann::json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const nlohmann::json& Params) {
-    nlohmann::json Result;
+core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
+    core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
     const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
@@ -174,29 +175,29 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         );
         (void)Fixture.Engine.StepFrames(3);
 
-        const nlohmann::json Metadata = Fixture.Engine.BuildCaptureMetadata();
+        const core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
         CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
         CHECK(Metadata["build"]["commit"] == std::string{core::GetBuildInfo().Commit});
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
         // No game attached: the game name is empty (with a game it is IGameModule::GetName()).
         CHECK(Metadata["game_module"] == "");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
-        REQUIRE(Metadata["camera"].is_object());
+        REQUIRE(Metadata["camera"].IsObject());
         CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
         CHECK(Metadata["camera"]["name"] == "ShotCamera");
-        CHECK(Metadata["camera"]["components"]["Transform"]["position"] == nlohmann::json{3.0, 2.0, 1.0});
+        CHECK(Metadata["camera"]["components"]["Transform"]["position"] == core::Json{3.0, 2.0, 1.0});
         CHECK(Metadata["camera"]["components"]["Projection"]["fov_y_deg"] == 40.0);
         CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
-        CHECK(Metadata["tuning"]["engine"].contains("simulation_speed_scale"));
+        CHECK(Metadata["tuning"]["engine"].Contains("simulation_speed_scale"));
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
         REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
-        const nlohmann::json Read = Invoke(Dispatcher, "capture_read", {{"path", "captures/restore_test.png"}});
+        const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "captures/restore_test.png"}});
         // The PNG holds canonical text, which writes f32 values in their shortest form (0.1f as 0.1).
-        CHECK(Read["metadata"] == nlohmann::json::parse(core::ToCanonicalJsonText(Metadata)));
+        CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
         // Move away: camera elsewhere and Tuning back to defaults.
         Fixture.CameraTransform().Position = core::WorldPosition64{-9.0, 0.0, 9.0};
@@ -206,13 +207,13 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
             {{"domain", "render"}, {"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
         );
 
-        const nlohmann::json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "captures/restore_test.png"}});
+        const core::Json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "captures/restore_test.png"}});
         CHECK(Restored["scene_loaded"] == true);
         CHECK(Restored["camera_restored"] == true);
         CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
         CHECK(Restored["same_commit"] == true);
         CHECK(Restored["same_config"] == true);
-        CHECK(Restored["warnings"].empty());
+        CHECK(Restored["warnings"].IsEmpty());
 
         const core::WorldPosition64 Position = Fixture.CameraTransform().Position;
         CHECK(Position.X == 3.0);
@@ -226,7 +227,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
 
         // A PNG without metadata is refused with a clear error.
         REQUIRE(render::SavePng(PngPath, MakeTestImage()));
-        nlohmann::json Result;
+        core::Json Result;
         i32 ErrorCode = 0;
         std::string Error;
         CHECK_FALSE(

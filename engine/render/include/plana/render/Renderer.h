@@ -1,10 +1,10 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
@@ -161,7 +161,7 @@ public:
     // diagnostics are kept for Inspect()["shader_hot_reload"].
     ShaderReloadResult ReloadShaders();
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct ImplState;

@@ -5,7 +5,6 @@
 #include <chrono>
 #include <concepts>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,11 +15,13 @@
 
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -130,7 +131,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
-        nlohmann::json::parse(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
+        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
         PatchError
     ));
     CHECK(PatchError.empty());
@@ -200,23 +201,23 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         }
     }
 
-    const nlohmann::json Snapshot = EngineRuntime.Inspect();
+    const plana::core::Json Snapshot = EngineRuntime.Inspect();
     REQUIRE(Snapshot["mode"] == "Headless");
     REQUIRE(Snapshot["stats"]["frames_executed"] == 10);
     REQUIRE(Snapshot["stats"]["sim_ticks_executed"] == 10);
 
     // Per-stage CPU timings are part of Inspect() so `--inspect` runs can attribute frame time.
-    const nlohmann::json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
-    REQUIRE(StageMs.is_object());
-    REQUIRE(StageMs.size() == AllStages.size());
+    const plana::core::Json& StageMs = Snapshot["stats"]["cpu_stages_ms"];
+    REQUIRE(StageMs.IsObject());
+    REQUIRE(StageMs.Size() == AllStages.size());
     for (SystemStage Stage : AllStages) {
         const std::string StageName(plana::core::EnumName(Stage));
-        REQUIRE(StageMs.contains(StageName));
-        const nlohmann::json& Entry = StageMs[StageName];
-        REQUIRE(Entry["avg_ms"].get<double>() >= 0.0);
-        REQUIRE(Entry["max_ms"].get<double>() >= Entry["last_ms"].get<double>());
+        REQUIRE(StageMs.Contains(StageName));
+        const plana::core::Json& Entry = StageMs[StageName];
+        REQUIRE(Entry["avg_ms"].AsF64().value_or(0.0) >= 0.0);
+        REQUIRE(Entry["max_ms"].AsF64().value_or(0.0) >= Entry["last_ms"].AsF64().value_or(0.0));
     }
-    REQUIRE(StageMs["Physics"]["max_ms"].get<double>() > 0.0);
+    REQUIRE(StageMs["Physics"]["max_ms"].AsF64().value_or(0.0) > 0.0);
 
     EngineRuntime.Shutdown();
 }
@@ -314,15 +315,15 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     REQUIRE(EngineRuntime.Initialize(Config));
 
     const auto InspectAllWithoutRevisions = [&EngineRuntime]() {
-        nlohmann::json Values = nlohmann::json::object();
+        plana::core::Json Values = plana::core::Json::MakeObject();
         for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningDomainRegistry().GetEntries()) {
-            nlohmann::json Domain = Entry.InspectFunction();
-            Domain.erase("revision");
+            plana::core::Json Domain = Entry.InspectFunction();
+            REQUIRE(Domain.Erase("revision"));
             Values[Entry.Name] = std::move(Domain);
         }
         return Values;
     };
-    const nlohmann::json Defaults = InspectAllWithoutRevisions();
+    const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
     std::string Error;
     REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
@@ -471,9 +472,11 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
     std::string Error;
-    CHECK_FALSE(
-        World.ApplyEntityComponentsJson(Entity, nlohmann::json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}}, Error)
-    );
+    CHECK_FALSE(World.ApplyEntityComponentsJson(
+        Entity,
+        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
+        Error
+    ));
     CHECK(Error.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
@@ -558,11 +561,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::platform::ResolvedInputActions>());
 
-    const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
-    CHECK(SystemsJson["built"].get<bool>());
+    const plana::core::Json SystemsJson = EngineRuntime.Inspect()["systems"];
+    CHECK(SystemsJson["built"].AsBool().value_or(false));
     CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.prepare");
-    CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].get<plana::u64>() >= 1);
-    CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].get<plana::u64>() == 1);
+    CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].AsU64().value_or(0) >= 1);
+    CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].AsU64().value_or(0) == 1);
 
     // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
     // step runs them once at normal speed.
@@ -623,11 +626,11 @@ TEST_CASE(
         plana::core::Vec3{2.0f, 0.0f, 0.0f};
 
     const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
-    const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>();
+    const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
     for (plana::i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(EngineRuntime.StepFrame());
     }
-    const plana::u64 Ticks = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].get<plana::u64>() - TicksBefore;
+    const plana::u64 Ticks = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0) - TicksBefore;
     REQUIRE(Ticks > 0u);
 
     const auto* Transform = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
@@ -696,7 +699,7 @@ namespace {
 
 // Runs a headless runtime for six frames whose first frame stalls in PrePhysics, mimicking startup
 // costs (shader compilation, first uploads) that benchmarks must not fold into steady-state timings.
-plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, nlohmann::json& OutSnapshot) {
+plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, plana::core::Json& OutSnapshot) {
     using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
@@ -731,7 +734,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::world::SystemStage::PrePhysics);
 
     SECTION("Without warm-up the stalled first frame dominates the aggregates") {
-        nlohmann::json Snapshot;
+        plana::core::Json Snapshot;
         const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(0, Snapshot);
         REQUIRE(Stats.FramesExecuted == 6);
         REQUIRE(Stats.TimedFrames == 6);
@@ -742,7 +745,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     }
 
     SECTION("One warm-up frame removes the stall while every frame still executes") {
-        nlohmann::json Snapshot;
+        plana::core::Json Snapshot;
         const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(1, Snapshot);
         REQUIRE(Stats.FramesExecuted == 6);
         REQUIRE(Stats.SimTicksExecuted == 6);
@@ -757,11 +760,11 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         REQUIRE(Snapshot["stats"]["frames_executed"] == 6);
         REQUIRE(Snapshot["stats"]["timing_warmup_frames"] == 1);
         REQUIRE(Snapshot["stats"]["timed_frames"] == 5);
-        REQUIRE(Snapshot["stats"]["max_frame_time_ms"].get<double>() < StallMs);
+        REQUIRE(Snapshot["stats"]["max_frame_time_ms"].AsF64().value_or(0.0) < StallMs);
     }
 
     SECTION("Warm-up covering the whole run leaves the aggregates empty but keeps the last frame") {
-        nlohmann::json Snapshot;
+        plana::core::Json Snapshot;
         const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(10, Snapshot);
         REQUIRE(Stats.FramesExecuted == 6);
         REQUIRE(Stats.TimedFrames == 0);
@@ -800,40 +803,40 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
-    const nlohmann::json Performance = Dispatcher.ExecuteRequest({
+    const plana::core::Json Performance = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "perf_inspect"},
         {"params", {{"gpu", false}, {"reset_peaks", true}}},
     });
-    REQUIRE(Performance.contains("result"));
-    const nlohmann::json& Result = Performance["result"];
+    REQUIRE(Performance.Contains("result"));
+    const plana::core::Json& Result = Performance["result"];
     REQUIRE(Result["frame_wall_time_ms"]["long_frames"] == Stats.LongFrames);
-    REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].get<double>() == Catch::Approx(25.0));
+    REQUIRE(Result["frame_wall_time_ms"]["long_frame_threshold_ms"].AsF64().value_or(0.0) == Catch::Approx(25.0));
     REQUIRE(Result["gpu"]["skipped"] == true);
-    REQUIRE(Result["audio_output"].contains("underrun_frames"));
+    REQUIRE(Result["audio_output"].Contains("underrun_frames"));
 
     // reset_peaks resets the max, never the long-frame counter (recorders take deltas).
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
     REQUIRE(EngineRuntime.Inspect()["stats"]["long_frames"] == Stats.LongFrames);
 
-    const nlohmann::json BadGpu = Dispatcher.ExecuteRequest({
+    const plana::core::Json BadGpu = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "perf_inspect"},
         {"params", {{"gpu", "no"}}},
     });
-    REQUIRE(BadGpu.contains("error"));
+    REQUIRE(BadGpu.Contains("error"));
 
-    const nlohmann::json Audio = Dispatcher.ExecuteRequest({
+    const plana::core::Json Audio = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "subsystem_inspect"},
         {"params", {{"subsystem", "audio"}}},
     });
-    REQUIRE(Audio.contains("result"));
+    REQUIRE(Audio.Contains("result"));
     REQUIRE(Audio["result"]["subsystem"] == "plana::audio::AudioEngine");
-    REQUIRE(Audio["result"]["output_ring"].contains("underrun_frames"));
+    REQUIRE(Audio["result"]["output_ring"].Contains("underrun_frames"));
 
     EngineRuntime.Shutdown();
 }

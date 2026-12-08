@@ -4,12 +4,12 @@
 #include <ctime>
 #include <filesystem>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
@@ -63,8 +63,8 @@ std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
 
 bool AgentDispatcher::HandleReplay(
     std::string_view Action,
-    const nlohmann::json& Params,
-    nlohmann::json& OutResult,
+    const core::Json& Params,
+    core::Json& OutResult,
     std::string& OutError
 ) {
     if (Action == "inspect") {
@@ -74,13 +74,13 @@ bool AgentDispatcher::HandleReplay(
     if (Action == "stop") {
         const bool WasActive = TargetRuntime.IsReplayActive();
         TargetRuntime.StopReplay();
-        OutResult = nlohmann::json{{"stopped", WasActive}};
+        OutResult = core::Json{{"stopped", WasActive}};
         return true;
     }
 
     if (Action == "save") {
-        const std::string Path = (Params.contains("path") && Params["path"].is_string())
-            ? Params["path"].get<std::string>()
+        const std::string Path = (Params.Contains("path") && Params["path"].IsString())
+            ? *Params["path"].AsString()
             : MakeDefaultReplayPath(TargetRuntime);
         if (!EndsWith(Path, ReplayFileSuffix)) {
             OutError = std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path);
@@ -94,7 +94,7 @@ bool AgentDispatcher::HandleReplay(
             );
             return false;
         }
-        nlohmann::json Recording;
+        core::Json Recording;
         if (!TargetRuntime.BuildInputRecording(Recording, OutError)) {
             return false;
         }
@@ -102,10 +102,10 @@ bool AgentDispatcher::HandleReplay(
             OutError = std::format("failed to write '{}'", Path);
             return false;
         }
-        const u64 TickCount = Recording["tick_count"].get<u64>();
-        const f64 TimestepSec = Recording["fixed_timestep_sec"].get<f64>();
+        const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
+        const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
         PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
-        OutResult = nlohmann::json{
+        OutResult = core::Json{
             {"path", Path},
             {"scene_path", Recording["scene_path"]},
             {"start_tick", Recording["start_tick"]},
@@ -113,15 +113,15 @@ bool AgentDispatcher::HandleReplay(
             {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
             {"end_state_hash", Recording["end_state_hash"]},
             {"unrepeated_changes", Recording["unrepeated_changes"]},
-            {"truncated", Recording.value("truncated", false)},
+            {"truncated", Recording["truncated"].AsBool().value_or(false)},
         };
         return true;
     }
 
     // play
-    const auto& Path = Params["path"].get_ref<const std::string&>();
-    const bool RunToEnd = Params.value("run_to_end", false);
-    if (RunToEnd && Params.contains("watch_last_sec")) {
+    const auto& Path = *Params["path"].AsString();
+    const bool RunToEnd = Params["run_to_end"].AsBool().value_or(false);
+    if (RunToEnd && Params.Contains("watch_last_sec")) {
         OutError = "use either run_to_end (no watching) or watch_last_sec, not both";
         return false;
     }
@@ -134,19 +134,20 @@ bool AgentDispatcher::HandleReplay(
         );
         return false;
     }
-    const nlohmann::json Recording = nlohmann::json::parse(Text, nullptr, false);
-    if (Recording.is_discarded()) {
+    std::optional<core::Json> ParsedRecording = core::Json::Parse(Text);
+    if (!ParsedRecording.has_value()) {
         OutError = std::format("'{}' is not valid JSON", Path);
         return false;
     }
-    const f64 WatchLastSec = RunToEnd ? 0.0 : Params.value("watch_last_sec", -1.0);
+    const core::Json& Recording = *ParsedRecording;
+    const f64 WatchLastSec = RunToEnd ? 0.0 : Params["watch_last_sec"].AsF64().value_or(-1.0);
     if (!TargetRuntime.StartReplay(Recording, WatchLastSec, OutResult, OutError)) {
         return false;
     }
     OutResult["path"] = Path;
     if (RunToEnd) {
         // Catch-up runs many ticks per frame, so this many frames always reach the end.
-        const u64 MaxFrames = OutResult["tick_count"].get<u64>() + 2u;
+        const u64 MaxFrames = OutResult["tick_count"].AsU64().value_or(0) + 2u;
         for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
             if (!TargetRuntime.StepFrame()) {
                 break;
