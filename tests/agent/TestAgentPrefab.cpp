@@ -443,14 +443,14 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
 
     SECTION("the prefab takes the edits, every instance follows, the scene keeps only the root's placement") {
         // The root (an instance) gets a new component that links to its bulb, and moves itself.
-        REQUIRE(
-            Request(
-                "entity_patch",
-                {{"uuid", FirstRoot},
-                 {"components",
-                  {{"DepthOfField", {{"focus_target", FirstBulb}}}, {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
-            ).contains("result")
-        );
+        REQUIRE(Request(
+                    "entity_patch",
+                    {{"uuid", FirstRoot},
+                     {"components",
+                      {{"Camera", nlohmann::json::object()},
+                       {"DepthOfField", {{"focus_target", FirstBulb}}},
+                       {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
+        ).contains("result"));
         const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
         REQUIRE(Journal.EndTurn());
         REQUIRE(Saved.contains("result"));
@@ -526,7 +526,9 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         REQUIRE(Request(
                     "entity_patch",
                     {{"uuid", FirstBulb},
-                     {"components", {{"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
+                     {"components",
+                      {{"Camera", nlohmann::json::object()},
+                       {"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
         ).contains("result"));
         const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
         REQUIRE(Journal.EndTurn());

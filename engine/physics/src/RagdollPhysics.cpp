@@ -458,10 +458,7 @@ bool PhysicsWorld::ActivateRagdoll(
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
 
     // Suspend CharacterVirtual cleanly when Ragdoll takes over physics ownership.
-    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-            PhysicsWrite,
-            Entity
-        )) {
+    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity)) {
         CharacterRun->State = CharacterMovementState::Ragdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->IsGrounded = false;
@@ -716,7 +713,7 @@ bool PhysicsWorld::ActivateRagdoll(
     Record->RagdollInstance = std::move(Instance);
     Sim.RagdollsByEntity.emplace(Entity, std::move(Record));
 
-    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite, Entity)) {
+    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
         RagdollRun->State = RagdollState::ActivePhysics;
         RagdollRun->ActiveTimerSec = 0.0f;
         RagdollRun->SettledTimerSec = 0.0f;
@@ -783,7 +780,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         Transform->Rotation = UprightRotation;
     }
 
-    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite, Entity)) {
+    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
         RagdollRun->State = IsProneFaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
         RagdollRun->SettledTimerSec = 0.0f;
         RagdollRun->RecoveryTimerSec = 0.0f;
@@ -791,10 +788,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
 
-    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-            PhysicsWrite,
-            Entity
-        )) {
+    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity)) {
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->RecoveryDurationSec = GetUpDuration;
@@ -840,8 +834,7 @@ void SyncRagdollsFromWorld(
     for (const world::EntityId Entity : Stale) {
         DestroyTrackedRagdoll(Sim, Entity);
         if (TargetWorld.IsAlive(Entity)) {
-            if (auto* RagdollRun =
-                    TargetWorld.RuntimeOf<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite, Entity)) {
+            if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
                 RagdollRun->State = RagdollState::Inactive;
                 RagdollRun->ActiveTimerSec = 0.0f;
                 RagdollRun->SettledTimerSec = 0.0f;
@@ -849,11 +842,7 @@ void SyncRagdollsFromWorld(
                 RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
                 RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
             }
-            if (auto* CharacterRun =
-                    TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-                        PhysicsWrite,
-                        Entity
-                    );
+            if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
                 CharacterRun != nullptr &&
                 (CharacterRun->State == CharacterMovementState::Ragdoll ||
                  CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll)) {
@@ -880,10 +869,7 @@ void SyncRagdollsFromWorld(
                     RagdollRun.SettledTimerSec = 0.0f;
                     RagdollRun.RecoveryTimerSec = 0.0f;
                     if (auto* CharacterRun =
-                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-                                PhysicsWrite,
-                                Entity
-                            );
+                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
                         CharacterRun != nullptr &&
                         CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
                         CharacterRun->State = CharacterMovementState::Grounded;
@@ -937,10 +923,7 @@ void SyncRagdollsFromWorld(
                     RagdollRun.State = RagdollState::Inactive;
                     RagdollRun.RecoveryTimerSec = 0.0f;
                     if (auto* CharacterRun =
-                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-                                PhysicsWrite,
-                                Entity
-                            );
+                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
                         CharacterRun != nullptr &&
                         CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
                         CharacterRun->State = CharacterMovementState::Grounded;
@@ -1066,10 +1049,7 @@ void SyncRagdollsToWorld(
         const f32 MaxAngularSpeed = std::sqrt(MaxAngularSpeedSquared);
 
         if (auto* CharacterRun =
-                TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-                    PhysicsWrite,
-                    Record.Entity
-                )) {
+                TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Record.Entity)) {
             const JPH::BodyID PelvisBody = Instance.GetBodyID(0);
             CharacterRun->Velocity = PelvisBody.IsInvalid() ? core::Vec3{0.0f, 0.0f, 0.0f}
                                                             : FromJoltVec3(BodyInterface.GetLinearVelocity(PelvisBody));
@@ -1078,8 +1058,7 @@ void SyncRagdollsToWorld(
         }
 
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Record.Entity);
-        auto* RagdollRun =
-            TargetWorld.RuntimeOf<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite, Record.Entity);
+        auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Record.Entity);
         if (Ragdoll != nullptr && RagdollRun != nullptr) {
             RagdollRun->State = RagdollState::ActivePhysics;
             RagdollRun->ActiveTimerSec += DeltaSec;

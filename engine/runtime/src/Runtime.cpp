@@ -940,6 +940,13 @@ bool Runtime::StepFrame() {
         RecordTickInput(TickInput, EffectiveSimDeltaSec);
         TickGameTimeSec += EffectiveSimDeltaSec;
 
+#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+        // Every edit path refuses an entity without the components its components require; this catches the C++ code
+        // (tests, engine modules) that puts entities together directly.
+        if (const std::string Missing = Self->ActiveWorld.RecheckRequiredComponents(); !Missing.empty()) {
+            PLANA_ASSERT(false, "entities lack required components:\n{}", Missing);
+        }
+#endif
         // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
         RecordRenderInterpolation();
         // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World

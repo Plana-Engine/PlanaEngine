@@ -15,6 +15,7 @@ const core::TypeDescriptor& PlayerCharacterControlComponent::DescribeType() {
             "PlayerCharacterControl",
             "The local player steers this character on foot (walk, sprint, crouch, jump) at these speeds."
         )
+            .Requires<physics::CharacterControllerComponent>()
             .MarkRootOnly()
             .Field("WalkSpeedMps", &PlayerCharacterControlComponent::WalkSpeedMps)
             .AtLeast(0.0)

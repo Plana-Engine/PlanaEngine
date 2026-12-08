@@ -145,6 +145,7 @@ struct RenderInterpolationComponent {
 // and raycasts use the tick state (GlobalTransform, SkeletalMeshRuntime), never the blended one.
 struct RenderInterpolationRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = GlobalTransformComponent;
 
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -269,6 +270,7 @@ struct DepthOfFieldComponent {
 // saved; engine/runtime is its only writer, AGENTS.md rule `write-owner`).
 struct DepthOfFieldRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = DepthOfFieldComponent;
 
     // Smoothed focus distance in meters (0 = not evaluated yet).
     f32 FocusDistanceM = 0.0f;
