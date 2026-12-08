@@ -76,7 +76,7 @@ struct TransformComponent {
         core::Vec3 SafeUp = core::SafeNormalize(WorldUp, core::Axis::Up);
         if (std::abs(glm::dot(Forward, SafeUp)) > 0.9995f) {
             // Looking straight along the up direction: the top of the view points toward world forward instead.
-            SafeUp = (std::abs(Forward.z) < 0.99f) ? core::Axis::Forward : core::Axis::Up;
+            SafeUp = (std::abs(Forward.z) < 0.99f) ? core::Axis::Forward : core::Axis::Right;
         }
         // Columns: local +X = right = cross(forward, up), local +Y = up, local +Z = back (-forward).
         const core::Vec3 Right = glm::normalize(glm::cross(Forward, SafeUp));
