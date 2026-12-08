@@ -16,6 +16,20 @@ MIN_PERCENT=80
 REPORT_DIR="${BUILD_DIR}/coverage"
 
 mkdir -p "${REPORT_DIR}"
+
+# sccache does not hash an object's output path, so an object cached before its target was renamed or split (e.g.
+# plana_tests -> plana_tests_objects) still writes its counts (.gcda) under the old object directory, which holds no
+# notes file (.gcno). gcovr stops at such a file. It carries nothing gcov can read, so remove it: that object's lines
+# then have no counts and are never reported as covered.
+orphans=0
+while IFS= read -r -d '' counts; do
+    if [ ! -f "${counts%.gcda}.gcno" ]; then
+        echo "Removing counts without a notes file: ${counts}"
+        rm -f "${counts}"
+        orphans=$((orphans + 1))
+    fi
+done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
+echo "Removed ${orphans} counts files without a notes file."
 python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
 
 # --gcov-ignore-parse-errors: gcov sometimes reports negative hit counts for lines run by several test processes at
