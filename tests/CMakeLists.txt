@@ -87,6 +87,7 @@ add_executable(plana_tests
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
     cli/TestMovieWriter.cpp
+    launch/TestLaunchOptions.cpp
     cooker/TestCookSidecar.cpp
     cooker/TestCooker.cpp
     cooker/TestHumanoidAndVrmCooker.cpp
@@ -151,6 +152,7 @@ target_link_libraries(plana_tests
         plana::audio
         plana::gameplay
         plana::runtime
+        plana::launch
         plana::agent
         plana::cli_lib
         plana::games::third_person_sample
@@ -172,7 +174,7 @@ catch_discover_tests(plana_tests TEST_SPEC "[perf]" PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames
-    COMMAND plana_cli --headless --frames 10 --inspect
+    COMMAND plana_cli --frames 10 --inspect
 )
 
 # Python script tests (standard library only). -B keeps the run from leaving __pycache__ next to the scripts.

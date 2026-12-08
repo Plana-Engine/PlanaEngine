@@ -60,7 +60,7 @@ flowchart TB
   1. **최소 사양 근사 GPU 예산**: 프레임 전체를 감싸는 GPU 타임스탬프(`renderer.last_frame_stats.gpu_frame_time_ms`)가 **6.0ms 이하**(`-MaxGpuFrameMs`, 기본 6.0)
   2. **기준 PC 실시간 하한**: 평균 프레임 벽시계 시간(`stats.avg_frame_time_ms`, CPU 시뮬레이션 + 렌더 제출 + 대기 포함) 기준 **60 FPS 이상**(`-TargetMinFps`)
 - **워밍업 제외**: 벤치마크는 `--frames 180 --warmup-frames 30`으로 실행합니다. 앞 30프레임(셰이더 컴파일·파이프라인 생성·첫 업로드 등 시작 비용, 첫 프레임 약 150ms)은 정상 실행되지만 벽시계·CPU 스테이지 집계(`total`/`avg`/`max`)에서 제외되며(`RuntimeConfig::TimingWarmupFrames`, `stats.timed_frames`), 평균이 측정 프레임 수에 따라 흔들리지 않습니다. 플레이 중 파이프라인 컴파일 히치는 이 게이트가 아닌 M7 셰이더 `Hot Reload`·M21 스트리밍 히치 검증에서 다룹니다.
-- **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`(CLI `--hot-reload-poll-ms`)로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(UI)·M18(공간 음향)·M23(군중·교통) 시점에 도입합니다.
+- **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다. 벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`로 바꿀 수 있습니다. CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(UI)·M18(공간 음향)·M23(군중·교통) 시점에 도입합니다.
 - CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRender`)는 16.67ms 하한만 확인합니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
 
@@ -70,7 +70,7 @@ flowchart TB
 아래는 완료 기록의 요약입니다. 각 모듈의 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절, 현재 동작은 코드가 기준이고, 자세한 경과는 git 기록에 있습니다.
 
 ### M0: Foundation & AI-First Harness (완료)
-- C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPosition64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 `plana --headless`, `AGENTS.md`와 GitHub Actions CI.
+- C++20 + CMake/Ninja + vcpkg 매니페스트 빌드, `plana::core`(로거·어설션·할당자·`WorldPosition64` 수학·잡 시스템), SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, 최소 `Runtime` 루프와 Headless 실행 `plana`, `AGENTS.md`와 GitHub Actions CI.
 
 ### M1: Vulkan 1.3 Backend & Automated Visual Verification (완료)
 - 얇은 `plana::rhi` 위 Vulkan 1.3(Dynamic Rendering·Sync2·Bindless·VMA, vcpkg로 SDK 없이 재현), Slang → SPIR-V, Render Graph v1, Headless 오프스크린 렌더 + 골든 이미지 비교(SSIM/RMSE), Validation Layers 에러 0건.
@@ -232,8 +232,8 @@ flowchart TB
 - **핵심 산출물**
   - **AI 자동 플레이테스트와 리포트 (`plana::agent`, `scripts`)**: AI 직접 플레이 경로(`sim_step`·`observe`·`IGameModule::Inspect()`) 위에 시나리오 파일과 실행기를 두어, 샘플 게임을 정해진 목표(코스 끝 도달, 블럭 더미 무너뜨리기)로 플레이하고 목표 달성 여부·성능·짧은 영상을 리포트로 남깁니다. 사람은 리포트와 직접 플레이로 피드백합니다.
   - **장시간 실행과 크래시 재현**: 장시간 부하 테스트(Soak Test), 크래시 직전 입력 기록(`.replay.json`) 자동 덤프, 16.6ms(60 FPS) 프레임 예산 리포트.
-  - **게임 진입점 분리 (`plana::launch`)**: 게임 실행 파일은 도구인 `plana::cli_lib` 대신 얇은 `plana::launch`(runtime만 링크)로 시작하고, `plana::agent`·`plana::devtools`는 개발 빌드에서만 붙습니다. 배포 빌드는 링크 단계에서 둘을 뺍니다
-  - **도구 코드 분리 확인**: 샘플 게임을 `PLANA_SHIPPING` 구성(`plana::agent`·`plana::devtools` 제외)으로 CI에서 빌드해, 게임 코드가 도구 코드에 기대면 링크 오류가 납니다. `.pak`·오프라인 셰이더·텍스처 압축은 M19입니다.
+  - **명령줄 인자 정리 (완료, `plana::launch`)**: 모든 실행 파일의 옵션을 `plana::launch`의 표 하나로 정의하고 `--help`도 그 표에서 만듭니다. 옵션 하나는 한 가지 일만 하고(창 없는 실행이 기본, `--window`·`--devtools`만 창을 엶), 씬은 별칭 없이 경로로만 받으며, DevTools는 `--devtools` 하나로만 엽니다.
+  - **게임 진입점 분리 (완료, `plana::launch`)**: 개발 빌드의 게임 실행 파일은 `plana::cli_lib`(에이전트·DevTools·캡처)로, `PLANA_SHIPPING` 빌드는 `plana::launch`(runtime만 링크)로 시작하며 개발용 옵션을 거부합니다. `PLANA_SHIPPING` 구성은 `plana::agent`·`plana::devtools`·`plana::cli_lib`·테스트를 만들지 않고, CI가 샘플 게임을 이 구성으로 빌드해 게임 코드가 도구 코드에 기대면 링크 오류가 납니다. `.pak`·오프라인 셰이더·텍스처 압축은 M19입니다.
 - **편집 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M14에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
   - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 편집 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다. Inspector의 직접 필드 쓰기도 명령으로 옮깁니다.
   - 되돌리기 기록 하나: 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침). 변경마다 출처(사람/AI)를 남깁니다.
@@ -322,7 +322,6 @@ flowchart TB
   - 값은 범용 Inspector로 고치고, 바꾸기 전과 후를 나란히 비교합니다. 저장하면 그 에셋 파일만 바뀌고 게임 속 인스턴스에 핫리로드로 반영됩니다.
   - 에이전트도 같은 화면을 열고 캡처합니다(`prefab_thumbnail` 분리 장면과 같은 방식). 필요해지면 곡선·그라디언트 편집기와 타임라인(애니메이션 이벤트 프레임)을 공용 위젯으로 붙입니다.
 - **후보 — Stage 3에서 필요할 때: 편집 편의 기능과 빌드 없는 에디터**: 스냅(격자·회전)·정렬·프리팹 적용 같은 편의 기능은 Stage 3에서 레벨을 만들며 답답했던 순서대로 넣습니다. C++을 빌드하지 않는 아티스트용으로 미리 빌드한 에디터 실행 파일을 받는 경로는 실제 아티스트가 합류할 때 또는 M19 배포와 함께 만듭니다. 지형 칠하기·식생 배치는 Stage 4에서 다시 봅니다.
-- **명령줄 인자 정리**: 모든 플래그를 점검해 쓰지 않거나 겹치는 것을 빼고, 표 하나로 정의해 `--help`와 이름 규칙을 맞춥니다.
 - **후보 — 원본 에셋 감시 쿠킹 (`tools/cooker`)**: 개발 빌드에서 `plana_cooker --watch`를 별도 프로세스로 띄워 원본(glTF·텍스처·오디오)이 바뀌면 그 에셋만 다시 쿠킹하고 매니페스트를 갱신하며, 실행 중 게임에는 기존 매니페스트 핫 리로드로 반영합니다. Blender에서 다시 내보내면 플레이를 멈추지 않고 결과를 봅니다(Bevy Asset Processor 감시 방식).
 - **후보 — 착수 시 재검토: 에셋 준비 완료 후 시뮬레이션 진입 (`plana::world`, `plana::asset`, `plana::runtime`)**: 씬 시작·프리팹 스폰은 필요한 에셋(메시·충돌 메시·텍스처·재질·애니메이션 클립)을 비동기로 모두 불러온 뒤, 한 틱에 함께 시뮬레이션에 들어갑니다. 물리·게임 규칙 결과가 에셋 도착 시점에 따라 달라지지 않아 결정성·되감기·M24 복제가 같은 결과를 내고, 화면에 물체가 하나씩 튀어나오지 않습니다. 게임은 준비 진행률로 로딩 화면을 그릴 수 있고, 지금 메인 스레드를 멈추는 충돌 메시 동기 로드(`PhysicsWorld`)도 이 단계로 옮깁니다. 위 GPU 업로드 비동기화와 함께 구현합니다.
   - **에셋 해제 연결**: 참조 카운트·`AssetManager::CollectUnreferenced`·`GpuAssetCache::EvictUnreferenced`는 있지만 실제 경로에 연결되지 않아, 한 번 불러온 메시·텍스처가 프로세스가 끝날 때까지 남습니다. 씬 전환·리로드·Fast Restart·프리팹 삭제에서 쓰이지 않게 된 에셋을 내리고, M21 셀 언로드는 같은 경로를 씁니다.

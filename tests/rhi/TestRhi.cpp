@@ -187,8 +187,7 @@ TEST_CASE(
     const std::string CaptureArg = CliOutPng.string();
     const std::string_view AntiAliasingOff =
         R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}})";
-    const std::array<std::string_view, 15> CliArgs = {
-        "--headless",
+    const std::array<std::string_view, 14> CliArgs = {
         "--scene",
         PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
         "--frames",

@@ -30,7 +30,7 @@
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
     -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
-    For frame-exact, repeatable images use the offline render path (--headless --render --capture) instead.
+    For frame-exact, repeatable images use the offline render path (--render --capture) instead.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1

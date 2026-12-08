@@ -24,10 +24,11 @@ set(_plana_module_dependencies
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world physics anim ai"
     "plana::runtime|core platform asset rhi render world physics anim audio gameplay ui ai net"
+    "plana::launch|core runtime"
     "plana::agent|core platform render world gameplay runtime"
     "plana::cooker_lib|core platform asset"
     "plana::devtools|core platform asset rhi render world physics anim gameplay runtime agent"
-    "plana::cli_lib|core platform rhi render audio gameplay runtime agent devtools"
+    "plana::cli_lib|core platform rhi render audio gameplay runtime launch agent devtools"
 )
 
 # Engine modules a target links (PRIVATE and PUBLIC), as canonical plana::<name>, existing targets only.
@@ -161,16 +162,16 @@ foreach(_target IN LISTS _plana_module_table_targets)
 endforeach()
 
 # Content layer (games/*): game rules live here and reach the engine only through gameplay, whose PUBLIC links are
-# the game-facing API (+ cli_lib for the executable entry point). Every project registered by
-# plana_add_game_project() (cmake/PlanaGameProject.cmake) is checked: its IGameModule library may link only gameplay,
-# and its generated executable only that library + cli_lib.
+# the game-facing API (+ the executable entry point: cli_lib, or launch in PLANA_SHIPPING builds). Every project
+# registered by plana_add_game_project() (cmake/PlanaGameProject.cmake) is checked: its IGameModule library may link
+# only gameplay, and its generated executable only that library + its entry point.
 get_property(_plana_game_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
 foreach(_plana_project IN LISTS _plana_game_projects)
     get_property(_plana_module GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_module_target)
     get_property(_plana_exe GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_executable)
     string(REGEX REPLACE "^plana_" "plana::" _plana_module_canonical "${_plana_module}")
     _plana_assert_allowed_deps(${_plana_module} plana::gameplay)
-    _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib)
+    _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib plana::launch)
 endforeach()
 
 # Game code includes only headers of the modules listed for plana::gameplay (and gameplay itself). Modules that

@@ -178,7 +178,6 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = ThumbnailRendererPath,
         .Arguments = {
-            "--headless",
             "--render",
             "--no-validation",
             "--no-hot-reload",

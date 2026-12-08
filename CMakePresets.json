@@ -36,6 +36,17 @@
       }
     },
     {
+      "name": "headless-shipping",
+      "displayName": "Headless Shipping games (plana::launch only: no agent, DevTools, CLI or tests)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PLANA_HEADLESS_ONLY": "ON",
+        "PLANA_SHIPPING": "ON",
+        "PLANA_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "headless-sanitize-address",
       "displayName": "Headless Debug with AddressSanitizer + UndefinedBehaviorSanitizer (GCC/Clang)",
       "inherits": "base",
@@ -136,6 +147,10 @@
     {
       "name": "headless-release",
       "configurePreset": "headless-release"
+    },
+    {
+      "name": "headless-shipping",
+      "configurePreset": "headless-shipping"
     },
     {
       "name": "headless-sanitize-address",

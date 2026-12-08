@@ -8,6 +8,12 @@ option(PLANA_HEADLESS_ONLY "Build without windowing/GUI dependencies (SDL3)" OFF
 option(PLANA_BUILD_COOKER "Build offline glTF 2.0 and texture asset cooker" ON)
 option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
+# Shipping game executables: games start through plana::launch, and the development tools (plana::agent,
+# plana::devtools, plana::cli_lib, plana.exe) and tests are not built, so game code that reaches for them fails to link.
+option(PLANA_SHIPPING "Build shipping game executables without agent, DevTools, CLI and tests" OFF)
+if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
+    message(FATAL_ERROR "PLANA_SHIPPING builds no tests (they link the development tools); set PLANA_BUILD_TESTS=OFF")
+endif()
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # CI only: its build jobs compile without clang-tidy and separate clang-tidy jobs build the same objects with it in
@@ -446,15 +452,20 @@ add_subdirectory(engine/anim)
 add_subdirectory(engine/audio)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/runtime)
-add_subdirectory(engine/agent)
+add_subdirectory(engine/launch)
+if(NOT PLANA_SHIPPING)
+    add_subdirectory(engine/agent)
+endif()
 
 # ------------------------------------------------------------------------------
 # Tools & Samples
 # ------------------------------------------------------------------------------
-if(NOT PLANA_HEADLESS_ONLY)
-    add_subdirectory(tools/devtools)
+if(NOT PLANA_SHIPPING)
+    if(NOT PLANA_HEADLESS_ONLY)
+        add_subdirectory(tools/devtools)
+    endif()
+    add_subdirectory(tools/cli)
 endif()
-add_subdirectory(tools/cli)
 if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()

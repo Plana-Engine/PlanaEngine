@@ -1,0 +1,258 @@
+#include <catch2/catch_test_macros.hpp>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TestConsoleSilence.h"
+#include "TestPaths.h"
+#include "plana/core/EnumNames.h"
+#include "plana/games/first_person_sample/FirstPersonSampleModule.h"
+#include "plana/launch/Launch.h"
+
+namespace {
+
+using plana::launch::LaunchBuild;
+using plana::launch::ParseArgs;
+
+[[nodiscard]] plana::launch::ParseResult Parse(
+    std::vector<std::string_view> Args,
+    LaunchBuild Build = LaunchBuild::Development
+) {
+    return ParseArgs(Args, Build);
+}
+
+// main()-style Argc/Argv over Args (Args[0] is the executable name); the strings must outlive the call.
+[[nodiscard]] std::vector<char*> MakeArgv(std::vector<std::string>& Args) {
+    std::vector<char*> Argv;
+    Argv.reserve(Args.size());
+    for (std::string& Arg : Args) {
+        Argv.push_back(Arg.data());
+    }
+    return Argv;
+}
+
+}  // namespace
+
+TEST_CASE("The option table has one row per option and every row is in --help", "[launch]") {
+    std::set<std::string_view> Names;
+    const std::string Help = plana::launch::GetUsageText(LaunchBuild::Development);
+    const std::string ShippingHelp = plana::launch::GetUsageText(LaunchBuild::Shipping);
+    for (const plana::launch::LaunchFlag& Flag : plana::launch::GetLaunchFlags()) {
+        INFO(Flag.Name);
+        CHECK(Names.insert(Flag.Name).second);
+        CHECK(Flag.Apply != nullptr);
+        if (Flag.Help.empty()) {
+            continue;
+        }
+        CHECK(Help.find(Flag.Name) != std::string::npos);
+        CHECK((ShippingHelp.find(std::string(Flag.Name) + " ") != std::string::npos) == !Flag.DevelopmentOnly);
+    }
+    CHECK(Names.contains("-h"));
+}
+
+TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launch]") {
+    const plana::launch::ParseResult Defaults = Parse({});
+    REQUIRE(Defaults.Ok);
+    CHECK(Defaults.Options.Mode == plana::runtime::RuntimeMode::Headless);
+    CHECK_FALSE(Defaults.Options.Render);
+    CHECK(Defaults.Options.GetFrames() == 1u);
+    CHECK(Defaults.Options.EnableHotReload);
+    CHECK(Defaults.Options.SceneFilePath.empty());
+
+    const plana::launch::ParseResult Parsed = Parse({
+        "--frames",
+        "10",
+        "--warmup-frames",
+        "2",
+        "--seed",
+        "0xABCD",
+        "--threads",
+        "2",
+        "--no-hot-reload",
+        "--no-validation",
+        "--instance",
+        "plana-7",
+        "--game-content-root",
+        "scratch/game_content",
+        "--content-root",
+        "content",
+        "--capture-dir",
+        "scratch/captures",
+        "--width",
+        "320",
+        "--height",
+        "240",
+        "--scene",
+        "engine://scenes/default_sandbox.scene.json",
+    });
+    REQUIRE(Parsed.Ok);
+    CHECK(Parsed.Options.GetFrames() == 10u);
+    CHECK(Parsed.Options.WarmupFrames == 2u);
+    CHECK(Parsed.Options.Seed == 0xABCDu);
+    CHECK(Parsed.Options.WorkerThreads == 2u);
+    CHECK_FALSE(Parsed.Options.EnableHotReload);
+    CHECK_FALSE(Parsed.Options.EnableValidation);
+    CHECK(Parsed.Options.InstanceName == "plana-7");
+    CHECK(Parsed.Options.GameContentRootDirectory == "scratch/game_content");
+    CHECK(Parsed.Options.ContentRootDirectory == "content");
+    CHECK(Parsed.Options.CaptureDirectory == "scratch/captures");
+    CHECK(Parsed.Options.Width == 320u);
+    CHECK(Parsed.Options.Height == 240u);
+    CHECK(Parsed.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
+
+    const plana::runtime::RuntimeConfig Config = plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr);
+    CHECK(Config.MaxFrames == 12u);
+    CHECK(Config.TimingWarmupFrames == 2u);
+    CHECK(Config.RandomSeed == 0xABCDu);
+    CHECK(Config.Window.Width == 320u);
+    CHECK(Config.InitialScenePath == "engine://scenes/default_sandbox.scene.json");
+    CHECK_FALSE(Config.EnableAgentIpc);
+    CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
+
+    SECTION("a window runs until closed; requests and MCP run no frames by themselves") {
+        CHECK(Parse({"--window"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--mcp"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--rpc", "{}"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--rpc-file", "requests.jsonl"}).Options.RpcFilePath == "requests.jsonl");
+    }
+    SECTION("--devtools opens a window and nothing else") {
+        const plana::launch::ParseResult DevTools = Parse({"--devtools"});
+        REQUIRE(DevTools.Ok);
+        CHECK(DevTools.Options.LaunchDevTools);
+        CHECK(DevTools.Options.Mode == plana::runtime::RuntimeMode::Window);
+        CHECK_FALSE(DevTools.Options.Maximized);
+        CHECK(Parse({"--window", "--maximized"}).Options.Maximized);
+    }
+    SECTION("image outputs render") {
+        CHECK(Parse({"--capture", "a.png"}).Options.Render);
+        CHECK(Parse({"--golden", "a.png", "--golden-diff", "d.png"}).Options.GoldenDiffPath == "d.png");
+        CHECK(Parse({"--render", "--inspect"}).Options.PrintInspectJson);
+    }
+    SECTION("agent options") {
+        const plana::launch::ParseResult Agent = Parse({"--agent-port", "0", "--agent-token", "secret"});
+        REQUIRE(Agent.Ok);
+        CHECK(Agent.Options.AgentPort == std::optional<plana::u16>{0});
+        CHECK(Agent.Options.AgentToken == "secret");
+        CHECK(plana::launch::BuildRuntimeConfig(Agent.Options, nullptr).EnableAgentIpc);
+        CHECK(Parse({"--connect-port", "19777"}).Options.ConnectPort == 19777u);
+        CHECK_FALSE(Parse({"--connect-port", "0"}).Ok);
+        CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
+    }
+    SECTION("--log-level takes a level or Category=level") {
+        const plana::launch::ParseResult Levels = Parse({"--log-level", "warn", "--log-level", "Physics=debug"});
+        REQUIRE(Levels.Ok);
+        REQUIRE(Levels.Options.LogLevels.size() == 2u);
+        CHECK_FALSE(Levels.Options.LogLevels[0].Category.has_value());
+        CHECK(Levels.Options.LogLevels[0].Level == plana::core::LogLevel::Warn);
+        CHECK(Levels.Options.LogLevels[1].Category == plana::core::LogCategory::Physics);
+        CHECK_FALSE(Parse({"--log-level", "Physic=debug"}).Ok);
+        CHECK_FALSE(Parse({"--log-level", "loud"}).Ok);
+    }
+}
+
+TEST_CASE("The write-movie option runs headless with rendering and a 15 s default", "[launch][movie]") {
+    const plana::launch::ParseResult Default = Parse({"--write-movie", "scratch/video/clip"});
+    REQUIRE(Default.Ok);
+    CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
+    CHECK(Default.Options.Render);
+    CHECK(Default.Options.GetFrames() == plana::launch::DefaultMovieFrames);
+    CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).EnableFrameReadback);
+    CHECK(Parse({"--write-movie", "clip", "--frames", "120"}).Options.GetFrames() == 120u);
+    CHECK_FALSE(Parse({"--window", "--write-movie", "clip"}).Ok);
+    CHECK_FALSE(Parse({"--mcp", "--write-movie", "clip"}).Ok);
+    CHECK_FALSE(Parse({"--write-movie", "clip", "--frames", "0"}).Ok);
+}
+
+TEST_CASE("Bad options fail with a message", "[launch]") {
+    for (const std::vector<std::string_view>& Args : std::vector<std::vector<std::string_view>>{
+             {"--headless"},
+             {"--no-render"},
+             {"--script", "a.jsonl"},
+             {"--scene", "sandbox"},
+             {"--scene", "empty"},
+             {"--frames"},
+             {"--frames", "abc"},
+             {"--warmup-frames", "-1"},
+             {"--width", "0"},
+             {"--seed", "0x"},
+             {"--frames", "18446744073709551615", "--warmup-frames", "1"},
+         }) {
+        const plana::launch::ParseResult Result = Parse(Args);
+        INFO(Args.front());
+        CHECK_FALSE(Result.Ok);
+        CHECK_FALSE(Result.ErrorMessage.empty());
+    }
+    CHECK(Parse({"--help", "--not-an-option"}).Options.ShowHelp);
+}
+
+TEST_CASE("Shipping builds refuse development options", "[launch]") {
+    CHECK(Parse({"--window", "--frames", "3"}, LaunchBuild::Shipping).Ok);
+    for (const plana::launch::LaunchFlag& Flag : plana::launch::GetLaunchFlags()) {
+        if (!Flag.DevelopmentOnly) {
+            continue;
+        }
+        std::vector<std::string_view> Args{Flag.Name};
+        if (!Flag.ValueName.empty()) {
+            Args.emplace_back("1");
+        }
+        const plana::launch::ParseResult Result = Parse(Args, LaunchBuild::Shipping);
+        INFO(Flag.Name);
+        CHECK_FALSE(Result.Ok);
+        CHECK(Result.ErrorMessage.find("shipping") != std::string::npos);
+    }
+}
+
+TEST_CASE("ComposeArgs: a bare launch opens a maximized window on the default scene", "[launch]") {
+    constexpr std::string_view DefaultScene = "game://scenes/first_person_sample.scene.json";
+    using plana::launch::ComposeArgs;
+    CHECK(
+        ComposeArgs({}, DefaultScene, true) ==
+        std::vector<std::string>{"--window", "--maximized", "--scene", std::string(DefaultScene)}
+    );
+    CHECK(ComposeArgs({}, "", true) == std::vector<std::string>{"--window", "--maximized"});
+    CHECK(ComposeArgs({}, DefaultScene, false) == std::vector<std::string>{"--scene", std::string(DefaultScene)});
+    const std::vector<std::string_view> Frames{"--frames", "4"};
+    CHECK(
+        ComposeArgs(Frames, DefaultScene, true) ==
+        std::vector<std::string>{"--frames", "4", "--scene", std::string(DefaultScene)}
+    );
+    const std::vector<std::string_view> Scene{"--scene", "engine://scenes/other.scene.json"};
+    CHECK(ComposeArgs(Scene, DefaultScene, true) == std::vector<std::string>(Scene.begin(), Scene.end()));
+    const std::vector<std::string_view> Help{"-h"};
+    CHECK(ComposeArgs(Help, DefaultScene, true) == std::vector<std::string>{"-h"});
+
+    std::vector<std::string> Main{"game", "--frames", "2"};
+    std::vector<char*> Argv = MakeArgv(Main);
+    CHECK(
+        ComposeArgs(static_cast<plana::i32>(Argv.size()), Argv.data(), DefaultScene, true) ==
+        std::vector<std::string>{"--frames", "2", "--scene", std::string(DefaultScene)}
+    );
+}
+
+TEST_CASE("RunGame runs a shipping game headless and refuses development options", "[launch][games]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::games::first_person_sample::FirstPersonSampleModule Module;
+    constexpr std::string_view DefaultScene = "game://scenes/first_person_sample.scene.json";
+    const std::string ContentRoot = plana::test::GetContentDirectory().string();
+    const std::string GameContentRoot =
+        (plana::test::GetContentDirectory().parent_path() / "games" / "first_person_sample" / "content").string();
+
+    std::vector<std::string> Run{
+        "first_person_sample",
+        "--frames",
+        "2",
+        "--no-hot-reload",
+        "--content-root",
+        ContentRoot,
+        "--game-content-root",
+        GameContentRoot,
+    };
+    const auto RunGame = [&Module, DefaultScene](std::vector<std::string> Args) {
+        std::vector<char*> Argv = MakeArgv(Args);
+        return plana::launch::RunGame(static_cast<plana::i32>(Argv.size()), Argv.data(), Module, DefaultScene);
+    };
+    CHECK(RunGame(Run) == 0);
+    CHECK(RunGame({"first_person_sample", "--rpc", "{}"}) == 2);
+    CHECK(RunGame({"first_person_sample", "--help"}) == 0);
+}

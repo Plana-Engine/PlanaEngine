@@ -601,11 +601,7 @@ TEST_CASE(
     const std::string RpcSpawn =
         R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"StaticMesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
-    const std::array<std::string_view, 8> CliRpcArgs = {
-        "--headless",
-        "--no-render",
-        "--scene",
-        "empty",
+    const std::array<std::string_view, 4> CliRpcArgs = {
         "--rpc",
         RpcSpawn,
         "--rpc",

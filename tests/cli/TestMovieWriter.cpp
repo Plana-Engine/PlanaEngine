@@ -74,38 +74,6 @@ struct WavContents {
 
 }  // namespace
 
-TEST_CASE("CLI --write-movie parses into a headless rendered run with a 15 s default", "[cli][movie]") {
-    const std::array<std::string_view, 2> DefaultArgs = {"--write-movie", "scratch/video/clip"};
-    const cli::ParseResult Default = cli::ParseArgs(DefaultArgs);
-    REQUIRE(Default.Ok);
-    REQUIRE(Default.Options.MovieDirectory == "scratch/video/clip");
-    REQUIRE(Default.Options.Graphics == runtime::GraphicsMode::Enabled);
-    REQUIRE(Default.Options.Mode == runtime::RuntimeMode::Headless);
-    REQUIRE(Default.Options.Frames == cli::DefaultMovieFrames);
-
-    const std::array<std::string_view, 6> CountedArgs = {
-        "--write-movie",
-        "clip",
-        "--frames",
-        "120",
-        "--warmup-frames",
-        "30",
-    };
-    const cli::ParseResult Counted = cli::ParseArgs(CountedArgs);
-    REQUIRE(Counted.Ok);
-    REQUIRE(Counted.Options.Frames == 120u);
-    REQUIRE(Counted.Options.WarmupFrames == 30u);
-
-    const std::array<std::string_view, 3> WindowArgs = {"--window", "--write-movie", "clip"};
-    REQUIRE(!cli::ParseArgs(WindowArgs).Ok);
-    const std::array<std::string_view, 3> NoRenderArgs = {"--no-render", "--write-movie", "clip"};
-    REQUIRE(!cli::ParseArgs(NoRenderArgs).Ok);
-    const std::array<std::string_view, 4> ZeroFramesArgs = {"--write-movie", "clip", "--frames", "0"};
-    REQUIRE(!cli::ParseArgs(ZeroFramesArgs).Ok);
-    const std::array<std::string_view, 1> MissingValueArgs = {"--write-movie"};
-    REQUIRE(!cli::ParseArgs(MissingValueArgs).Ok);
-}
-
 TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli][movie][audio]") {
     const test::ScopedTemporaryDirectory Directory("plana_wav_test");
     const std::filesystem::path FilePath = Directory.Path / "tone.wav";
@@ -293,13 +261,4 @@ TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render
     REQUIRE(Result.Ok);
     REQUIRE(Result.FramesWritten == 240u);
     EngineRuntime.Shutdown();
-}
-
-TEST_CASE("CLI --game-content-root names the folder behind game://", "[cli]") {
-    const std::array<std::string_view, 2> Args = {"--game-content-root", "scratch/game_content"};
-    const cli::ParseResult Parsed = cli::ParseArgs(Args);
-    REQUIRE(Parsed.Ok);
-    CHECK(Parsed.Options.GameContentRootDirectory == "scratch/game_content");
-    const std::array<std::string_view, 1> MissingValue = {"--game-content-root"};
-    CHECK_FALSE(cli::ParseArgs(MissingValue).Ok);
 }
