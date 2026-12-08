@@ -1,9 +1,11 @@
 #include "plana/cooker/MmdRigCooker.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -51,13 +53,26 @@ struct MmdSource {
     std::vector<MmdAppendSource> Append;
 };
 
+// Keys of the converter's format that the rig does not use, named one by one so a misspelled key still fails: names
+// (
+ame_sjis and morphs are read by VmdCooker, 
+ame is for people) and tables kept for later readers.
+void SkipKeysReadElsewhere(core::JsonObjectReader& Reader, std::initializer_list<std::string_view> Keys) {
+    for (const std::string_view Key : Keys) {
+        (void)Reader.Find(Key);
+    }
+}
+
 void ReadMmdSource(core::JsonObjectReader& Reader, MmdSource& Out) {
+    SkipKeysReadElsewhere(Reader, {"version", "source", "rigid_bodies", "joints", "morphs"});
     Reader.ReadArray("bones", Out.Bones, [](core::JsonObjectReader& Bone, MmdBoneSource& Parsed) {
+        SkipKeysReadElsewhere(Bone, {"name", "name_sjis"});
         Bone.Read("node", Parsed.Node);
         Bone.Read("after_physics", Parsed.AfterPhysics);
         Bone.Read("layer", Parsed.Layer);
     });
     Reader.ReadArray("ik", Out.Ik, [](core::JsonObjectReader& Ik, MmdIkSource& Parsed) {
+        SkipKeysReadElsewhere(Ik, {"name"});
         Ik.Read("node", Parsed.Node);
         Ik.Read("target", Parsed.Target);
         Ik.Read("loop_count", Parsed.LoopCount);
@@ -69,6 +84,7 @@ void ReadMmdSource(core::JsonObjectReader& Reader, MmdSource& Out) {
         });
     });
     Reader.ReadArray("append", Out.Append, [](core::JsonObjectReader& Append, MmdAppendSource& Parsed) {
+        SkipKeysReadElsewhere(Append, {"name"});
         Append.Read("node", Parsed.Node);
         Append.Read("source", Parsed.Source);
         Append.Read("ratio", Parsed.Ratio);
