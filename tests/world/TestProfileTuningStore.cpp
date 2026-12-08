@@ -19,13 +19,13 @@ using nlohmann::json;
 TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[world][tuning]") {
     plana::physics::CharacterTuningStore Store;
     const plana::u64 InitialRevision = Store.GetRevision();
-    const float DefaultWalk = Store.GetProfile("").WalkSpeedMps;
+    const float DefaultRadius = Store.GetProfile("").CapsuleRadiusM;
     std::string Error;
 
     SECTION("a field patch edits the default profile") {
-        REQUIRE(Store.PatchFromJson(json{{"walk_speed_mps", 3.5}}, Error));
-        CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(3.5f));
-        CHECK(Store.GetProfile("no_such_profile").WalkSpeedMps == Approx(3.5f));
+        REQUIRE(Store.PatchFromJson(json{{"capsule_radius_m", 0.5}}, Error));
+        CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(0.5f));
+        CHECK(Store.GetProfile("no_such_profile").CapsuleRadiusM == Approx(0.5f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
     }
 
@@ -35,29 +35,29 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
             {"profiles", {{"default", json::object()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
         };
         REQUIRE(Store.LoadFromJson(Root, Error));
-        REQUIRE(Store.PatchFromJson(json{{"walk_speed_mps", 2.5}}, Error, "heavy"));
-        CHECK(Store.GetProfile("heavy").WalkSpeedMps == Approx(2.5f));
-        CHECK(Store.GetProfile("default").WalkSpeedMps == Approx(DefaultWalk));
-        CHECK_FALSE(Store.PatchFromJson(json{{"walk_speed_mps", 2.5}}, Error, "light"));
+        REQUIRE(Store.PatchFromJson(json{{"capsule_radius_m", 0.4}}, Error, "heavy"));
+        CHECK(Store.GetProfile("heavy").CapsuleRadiusM == Approx(0.4f));
+        CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(DefaultRadius));
+        CHECK_FALSE(Store.PatchFromJson(json{{"capsule_radius_m", 0.4}}, Error, "light"));
         CHECK(Error.find("no profile 'light'") != std::string::npos);
     }
 
     SECTION("a constraint violation leaves the store untouched") {
         const plana::u64 Revision = Store.GetRevision();
-        REQUIRE_FALSE(Store.PatchFromJson(json{{"walk_speed_mps", 0.0}}, Error));
-        CHECK(Store.GetProfile("").WalkSpeedMps == Approx(DefaultWalk));
+        REQUIRE_FALSE(Store.PatchFromJson(json{{"capsule_radius_m", 0.0}}, Error));
+        CHECK(Store.GetProfile("").CapsuleRadiusM == Approx(DefaultRadius));
         CHECK(Store.GetRevision() == Revision);
     }
 
     SECTION("a patch takes fields only, never the file format") {
-        CHECK_FALSE(Store.PatchFromJson(json{{"profiles", {{"default", {{"walk_speed_mps", 3.5}}}}}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(json{{"profiles", {{"default", {{"capsule_radius_m", 0.5}}}}}}, Error));
         CHECK_FALSE(Store.PatchFromJson(json{{"schema_version", 1}}, Error));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
     SECTION("load names the broken profile, rejects unknown keys and foreign schema versions") {
         const json Broken = {
-            {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"walk_speed_mps", 0.0}}}}},
+            {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"capsule_radius_m", 0.0}}}}},
         };
         REQUIRE_FALSE(Store.LoadFromJson(Broken, Error));
         CHECK(Error.find("profile 'broken'") != std::string::npos);
@@ -66,7 +66,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         CHECK_FALSE(
             Store.LoadFromJson(json{{"schema_version", 2}, {"profiles", {{"default", json::object()}}}}, Error)
         );
-        CHECK_FALSE(Store.LoadFromJson(json{{"walk_speed_mps", 3.5}}, Error));
+        CHECK_FALSE(Store.LoadFromJson(json{{"capsule_radius_m", 0.5}}, Error));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
@@ -74,12 +74,12 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         const json Root = {
             {"schema_version", 1},
             {"default_profile", "runner"},
-            {"profiles", {{"runner", {{"walk_speed_mps", 4.0}, {"sprint_speed_mps", 9.0}}}}},
+            {"profiles", {{"runner", {{"capsule_radius_m", 0.4}, {"jump_velocity_mps", 9.0}}}}},
         };
         REQUIRE(Store.LoadFromJson(Root, Error));
         CHECK(Store.GetDefaultProfileName() == "runner");
         CHECK_FALSE(Store.HasProfile("default"));
-        CHECK(Store.GetProfile("").SprintSpeedMps == Approx(9.0f));
+        CHECK(Store.GetProfile("").JumpVelocityMps == Approx(9.0f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
 
         const plana::u64 LoadedRevision = Store.GetRevision();

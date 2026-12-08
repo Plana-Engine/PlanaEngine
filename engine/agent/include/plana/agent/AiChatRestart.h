@@ -11,7 +11,7 @@
 
 namespace plana::agent {
 
-// What the rebuild-and-restart script does after the engine quits (`engine.rebuild_restart` from the DevTools AI
+// What the rebuild-and-restart script does after the engine quits (`engine_rebuild_restart` from the DevTools AI
 // chat): wait for WaitProcessId to exit, run `cmake --build BuildDirectory --target Targets...` with its output in
 // LogPath, write {"build_exit_code": N} to ResultPath, then start Executable with Arguments again (also after a
 // failed build, so the previous executable comes back). Stored as JSON (`restart_plan.json`) for the script.

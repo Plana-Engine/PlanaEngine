@@ -124,9 +124,9 @@
 **Plana M12 계획**: `.prefab.json` 스폰, 인스턴스별 컴포넌트 오버라이드, 비파괴 핫리로드, 인스턴스 수정은 씬 오버라이드로 저장, 원본은 `prefab.apply`로만 수정. 오버라이드 단위는 "엔티티 UUID + 필드 경로"(기존 문서에서 확인).
 
 **M12 설계 때 정할 것 [추론]** (ROADMAP에 아직 세부가 없는 항목)
-1. **템플릿을 월드 밖에 둡니다.** Unity는 템플릿이 월드에 있어 모든 쿼리가 `Prefab` 태그를 제외해야 하고 `IncludePrefab` 같은 예외 옵션이 생깁니다. Plana는 `world.query`, `Inspect()`, 씬 저장, 접근 검사가 모두 월드 전체를 보므로, 템플릿은 에셋 캐시의 JSON으로 두고 스폰할 때만 엔티티로 펼치는 편이 단순합니다.
+1. **템플릿을 월드 밖에 둡니다.** Unity는 템플릿이 월드에 있어 모든 쿼리가 `Prefab` 태그를 제외해야 하고 `IncludePrefab` 같은 예외 옵션이 생깁니다. Plana는 `world_query`, `Inspect()`, 씬 저장, 접근 검사가 모두 월드 전체를 보므로, 템플릿은 에셋 캐시의 JSON으로 두고 스폰할 때만 엔티티로 펼치는 편이 단순합니다.
 2. **인스턴스 엔티티의 Uuid 규칙이 오버라이드 저장의 핵심입니다.** 오버라이드가 "엔티티 UUID + 필드 경로"로 저장된다면, 인스턴스 안 자식 엔티티의 Uuid는 씬 파일에 따로 저장되지 않아도 **다시 로드할 때마다 같아야** 합니다. `인스턴스 Uuid = Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`처럼 결정적으로 만들면, 오버라이드 키·`EntityRef`·`ParentUuid`가 모두 재로드와 재쿠킹에 안정적입니다. 프리팹 내부 참조(`ParentUuid`, `EntityRef` 필드)는 스폰 때 같은 규칙으로 바꿉니다(Unity `Instantiate`의 그룹 내부 참조 재매핑에 해당, 이번에 해당 문서 문장은 확인하지 못함).
-3. **인스턴스 단위 파괴.** 지금 `DestroyEntity`는 해당 엔티티만 지웁니다. `entity.destroy`가 프리팹 인스턴스 루트에 오면 그룹 전체를 `QueueDestroyEntity`로 지우는 규칙과, 인스턴스 소속을 기록하는 런타임 전용 컴포넌트(Unity `LinkedEntityGroup` 역할)가 필요합니다.
+3. **인스턴스 단위 파괴.** 지금 `DestroyEntity`는 해당 엔티티만 지웁니다. `entity_despawn`가 프리팹 인스턴스 루트에 오면 그룹 전체를 `QueueDestroyEntity`로 지우는 규칙과, 인스턴스 소속을 기록하는 런타임 전용 컴포넌트(Unity `LinkedEntityGroup` 역할)가 필요합니다.
 4. **중첩은 스폰 때 평탄화.** Unity도 그룹을 재귀 처리하지 않습니다. 중첩 프리팹은 스폰 시 하나의 평평한 그룹으로 펼치고, 오버라이드 경로만 중첩 구조를 기억하게 하면 런타임은 단순하게 유지됩니다.
 
 ### 2.7 디버깅·관찰 도구
@@ -135,7 +135,7 @@
 - Entities Journaling은 월드·엔티티 생성/파괴, 시스템·컴포넌트 추가/제거, 컴포넌트 데이터 쓰기를 기록하고, 레코드마다 "The executing system"과 ECB의 경우 "The origin system"을 남깁니다. 쓰기는 `GetComponentDataRW` 호출로 추정하므로 "likely the system that performed the data change"라고 단서를 붙입니다. 메모리는 고정 크기 링 버퍼입니다([Journaling 1.0](https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/entities-journaling.html)).
 - 6.6에서 디버그·수집 검사 빌드에서만 도는 `IDebugOnAdded`/`IDebugOnRemoved` 콜백이 추가되었습니다 [문서: 6.6 포럼 공지].
 
-**Plana**: `SystemScheduler::Inspect()`가 시스템별 시간과 `undeclared_access`를, `world.query`·`subsystem.inspect`·`sim.step observe`가 상태를 보여 줍니다. "이 값을 마지막으로 바꾼 시스템이 누구냐"는 지금 답할 수 없습니다.
+**Plana**: `SystemScheduler::Inspect()`가 시스템별 시간과 `undeclared_access`를, `world_query`·`subsystem_inspect`·`sim_step observe`가 상태를 보여 줍니다. "이 값을 마지막으로 바꾼 시스템이 누구냐"는 지금 답할 수 없습니다.
 
 **판단 [추론]**: 에이전트 디버깅에서 가장 비싼 질문이 "누가 이 값을 바꿨나"입니다. #64의 `WorldAccessRecorder`가 이미 시스템 실행 구간마다 접근을 기록하므로, 읽기 전용 API가 생겨 쓰기 접근을 구분할 수 있게 되면 디버그 빌드에서 `(틱, 시스템, 컴포넌트, 엔티티)` 링 버퍼를 남기고 MCP로 조회하는 것은 작은 확장입니다. 우선순위는 낮고, 2.3의 읽기/쓰기 구분 뒤에 붙이는 선택 항목입니다.
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// Per-tick input of a play session for input replay (agent replay.save / replay.play): what every fixed tick's
+// Per-tick input of a play session for input replay (agent replay_save / replay_play): what every fixed tick's
 // systems read from input (the resolved actions, axes, move vector and look delta) and the game time it advanced.
 // Consecutive ticks with the same input and time are stored once with a count, in memory and in the file.
 // File format and replay rules: ARCHITECTURE 3.6 (Input Replay).

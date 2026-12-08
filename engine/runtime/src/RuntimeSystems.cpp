@@ -178,6 +178,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<
             world::TransformComponent,
             physics::RigidBodyComponent,
+            physics::LockedAxesComponent,
             physics::ColliderComponent,
             physics::CharacterControllerComponent,
             physics::RagdollComponent,

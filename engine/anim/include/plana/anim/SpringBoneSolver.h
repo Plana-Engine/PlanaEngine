@@ -57,7 +57,7 @@ struct SpringBoneTuningParams {
     SpringBoneWindParams Wind{};
 };
 
-// Declarative live-tuned SpringBone store (tuning domain "spring_bone") supporting Hot Reload & Agent `tuning.patch`.
+// Declarative live-tuned SpringBone store (tuning domain "spring_bone") supporting Hot Reload & Agent `tuning_patch`.
 class SpringBoneTuningStore {
 public:
     SpringBoneTuningStore() = default;

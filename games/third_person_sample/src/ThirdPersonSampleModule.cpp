@@ -105,7 +105,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
     WorldRef.EachDeterministic<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
         [&](world::EntityId Entity,
             const CourseRunnerComponent& Runner,
-            const physics::CharacterControllerComponent& Character,
+            const physics::CharacterControllerComponent& /*Character*/,
             const world::TransformComponent& Transform) {
             if (!Runner.Enabled) {
                 return;
@@ -116,7 +116,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
                 (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
             Runners.push_back({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-                {"player_controlled", Character.PlayerControlled},
+                {"player_controlled", WorldRef.TryGet<gameplay::PlayerCharacterControlComponent>(Entity) != nullptr},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},
                 {"movement_state", core::EnumName(Movement.State)},
                 {"grounded", Movement.IsGrounded},

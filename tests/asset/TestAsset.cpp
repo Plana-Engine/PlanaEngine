@@ -47,7 +47,7 @@ TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[as
     CHECK(plana::asset::ParseExpressionPresetId("lookRight") == ExpressionPresetId::LookRight);
 }
 
-TEST_CASE("Material rule fields share one vocabulary between cook.json and material.patch", "[asset]") {
+TEST_CASE("Material rule fields share one vocabulary between cook.json and material_patch", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
     MaterialBinaryDescription Description{};
     std::string Error;

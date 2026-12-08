@@ -73,15 +73,6 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
             .AtLeast(10.0)
             .Step(10.0)
-            .Field("WalkSpeedMps", &CharacterTuningParams::WalkSpeedMps)
-            .AtLeast(0.1)
-            .Step(0.05)
-            .Field("SprintSpeedMps", &CharacterTuningParams::SprintSpeedMps)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field("CrouchSpeedMps", &CharacterTuningParams::CrouchSpeedMps)
-            .AtLeast(0.0)
-            .Step(0.05)
             .Field("GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
             .AtLeast(0.0)
             .Step(0.5)
@@ -134,16 +125,17 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
             "CharacterController",
-            "3rd-person Jolt CharacterVirtual locomotion controller."
+            "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"
         )
             .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
-            .Field("PlayerControlled", &CharacterControllerComponent::PlayerControlled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
             .Field("MoveInput", &CharacterControllerComponent::MoveInput, CommandFlags)
             .Field("ReferenceYawRad", &CharacterControllerComponent::ReferenceYawRad, CommandFlags)
-            .Field("SprintHeld", &CharacterControllerComponent::SprintHeld, CommandFlags)
-            .Field("CrouchHeld", &CharacterControllerComponent::CrouchHeld, CommandFlags)
+            .Field("MoveSpeedMps", &CharacterControllerComponent::MoveSpeedMps, CommandFlags)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("Crouch", &CharacterControllerComponent::Crouch, CommandFlags)
             .Field("ExternalControlActive", &CharacterControllerComponent::ExternalControlActive, CommandFlags)
             .Build();
     return Descriptor;
@@ -174,10 +166,6 @@ bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutEr
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are checked here.
     if (Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM) {
         OutError = "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m";
-        return false;
-    }
-    if (Candidate.SprintSpeedMps < Candidate.WalkSpeedMps) {
-        OutError = "sprint_speed_mps must be at least walk_speed_mps";
         return false;
     }
     if (Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
@@ -681,7 +669,7 @@ void StepCharacters(
         }
 
         // Stance shape switch (Standing <-> Crouching) with overhead clearance check on stand-up.
-        const bool WantsCrouch = Character->CrouchHeld && OnSupportedGround;
+        const bool WantsCrouch = Character->Crouch && OnSupportedGround;
         if (WantsCrouch != CharacterRun->UsingCrouchShape) {
             const JPH::Shape* DesiredShape =
                 WantsCrouch ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
@@ -700,12 +688,7 @@ void StepCharacters(
             }
         }
 
-        f32 TargetSpeed = Tuning.WalkSpeedMps;
-        if (CharacterRun->UsingCrouchShape) {
-            TargetSpeed = Tuning.CrouchSpeedMps;
-        } else if (Character->SprintHeld) {
-            TargetSpeed = Tuning.SprintSpeedMps;
-        }
+        const f32 TargetSpeed = std::max(0.0f, Character->MoveSpeedMps);
 
         bool UsedRootMotionStep = false;
         const auto Turn = Turns.find(Key);

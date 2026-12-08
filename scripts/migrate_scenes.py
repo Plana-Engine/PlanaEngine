@@ -301,7 +301,22 @@ def split_camera_lens(scene: dict) -> None:
         camera.pop("current_focus_distance_m", None)
 
 
-# Run in order on every scene; a step leaves scenes that are already current unchanged.
+LOCKED_ROTATION_FIELDS = ("lock_rotation_x", "lock_rotation_y", "lock_rotation_z")
+
+
+def locked_axes_component(scene: dict) -> None:
+    """Axis locks left RigidBody for the LockedAxes component (Bevy/Avian), which also locks translation. A body with
+    no axis locked gets no LockedAxes."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        rigid_body = components.get("RigidBody")
+        if not isinstance(rigid_body, dict):
+            continue
+        locked = {key: rigid_body.pop(key) for key in LOCKED_ROTATION_FIELDS if key in rigid_body}
+        if any(locked.values()):
+            components.setdefault("LockedAxes", {}).update({key: True for key, value in locked.items() if value})
+
+
 def camera_rig_start_look(scene: dict) -> None:
     """The rigs own their look direction at run time (ThirdPersonCameraRuntime / FirstPersonCameraRuntime); the scene
     keeps only where it starts: ThirdPersonCamera orbit_yaw_deg / orbit_pitch_deg and FirstPersonCamera yaw_deg /
@@ -321,6 +336,25 @@ def camera_rig_start_look(scene: dict) -> None:
                     rig[new] = rig.pop(old)
 
 
+def player_character_control(scene: dict) -> None:
+    """Who steers a character and the speeds of its buttons are game code: CharacterController player_controlled true
+    became the PlayerCharacterControl component (false: none), crouch_held became crouch, and the sprint_held /
+    jump_held inputs left (the game input system picks move_speed_mps). Saved scenes always wrote player_controlled."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        character = components.get("CharacterController")
+        if not isinstance(character, dict):
+            continue
+        if character.pop("player_controlled", False) is True and "PlayerCharacterControl" not in components:
+            components["PlayerCharacterControl"] = {}
+            entity["components"] = dict(sorted(components.items()))
+        if "crouch_held" in character:
+            character["crouch"] = character.pop("crouch_held")
+        character.pop("sprint_held", None)
+        character.pop("jump_held", None)
+
+
+# Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
     rename_fields,
@@ -334,6 +368,8 @@ STEPS = [
     parent_in_child_of,
     split_camera_lens,
     camera_rig_start_look,
+    locked_axes_component,
+    player_character_control,
 ]
 
 

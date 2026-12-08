@@ -132,10 +132,10 @@
 - **원격 관찰 도구**: **Flecs Explorer**는 실행 중인 앱의 REST API에 브라우저로 붙어 엔티티·쿼리·시스템 통계를 보여 줍니다 [확인]. Godot 4.4는 실행 중인 게임 안에서 노드를 선택·편집하는 기능을 추가했습니다 [확인/요약]. Unity DOTS는 Entities Hierarchy·Systems 창으로 실행 중인 월드를 봅니다 [요약].
 - **Decima**: 게임 런타임 코드를 에디터와 공유해, 에디터에서 보는 것이 게임과 같게 만든 것이 핵심이라고 발표했습니다 [확인/요약].
 
-**Plana의 위치**: Plana는 의도적으로 저작 UI를 두지 않고(DevTools는 디버그 도구), 에이전트용 MCP·`Inspect()`를 1급으로 둡니다. 공개 엔진 중 이것과 가장 가까운 것은 Flecs의 REST API + Explorer입니다. 차이는 Flecs가 "보기·쿼리"에 집중하는 반면 Plana는 쓰기(패치, 스폰, 저장)와 시뮬레이션 제어(`sim.step`)까지 같은 채널로 연다는 점입니다.
+**Plana의 위치**: Plana는 의도적으로 저작 UI를 두지 않고(DevTools는 디버그 도구), 에이전트용 MCP·`Inspect()`를 1급으로 둡니다. 공개 엔진 중 이것과 가장 가까운 것은 Flecs의 REST API + Explorer입니다. 차이는 Flecs가 "보기·쿼리"에 집중하는 반면 Plana는 쓰기(패치, 스폰, 저장)와 시뮬레이션 제어(`sim_step`)까지 같은 채널로 연다는 점입니다.
 
 **판단**:
-- Plana의 `world.query`는 이미 컴포넌트 포함/제외, 이름, 태그, UUID로 거를 수 있습니다. Flecs 쿼리 언어 대비 빠진 것은 **필드 값 조건**(예: 속도 > 10, 특정 `EntityRef`를 가리키는 엔티티)과 **관계 순회**(이 엔티티의 자식 전체)입니다. 이 둘을 더하면 에이전트가 수천 엔티티 중 대상을 찾을 때 컴포넌트 값을 통째로 받아 직접 거를 필요가 없어집니다.
+- Plana의 `world_query`는 이미 컴포넌트 포함/제외, 이름, 태그, UUID로 거를 수 있습니다. Flecs 쿼리 언어 대비 빠진 것은 **필드 값 조건**(예: 속도 > 10, 특정 `EntityRef`를 가리키는 엔티티)과 **관계 순회**(이 엔티티의 자식 전체)입니다. 이 둘을 더하면 에이전트가 수천 엔티티 중 대상을 찾을 때 컴포넌트 값을 통째로 받아 직접 거를 필요가 없어집니다.
 - `SystemScheduler::Inspect()`는 이미 시스템별 실행 시간(last/avg/max)과 미선언 접근을 내보냅니다. Flecs 통계처럼 **처리한 엔티티 수**를 더하면 "느려진 이유가 엔티티 증가인지 시스템 자체인지"를 에이전트가 바로 구분할 수 있습니다.
 
 ### 2.7 직렬화와 프리팹
@@ -212,7 +212,7 @@ Unreal 비교 문서 3장(조합 쿼리 개선, 청크 단위 병렬 순회, 관
 
 5. **에이전트용 쿼리 확장 (M13 MCP 확장)**
    - 근거: Flecs REST API/Explorer 쿼리 언어와 통계.
-   - 내용: 기존 `world.query`에 필드 값 조건과 계층(`ParentUuid`)·`EntityRef` 관계 순회를 추가하고, `SystemScheduler::Inspect()`에 시스템별 처리 엔티티 수를 더합니다.
+   - 내용: 기존 `world_query`에 필드 값 조건과 계층(`ParentUuid`)·`EntityRef` 관계 순회를 추가하고, `SystemScheduler::Inspect()`에 시스템별 처리 엔티티 수를 더합니다.
 
 6. **렌더 그래프 일시 리소스 앨리어싱과 그래프 덤프 (M18 이전)**
    - 근거: Frostbite FrameGraph, Unity Render Graph Viewer.

@@ -98,6 +98,7 @@
       "tag": "Player",
       "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
+        "PlayerCharacterControl": {},
         "Animator": {
           "animation_graph_profile": "default",
           "enable_root_motion": false,
@@ -112,7 +113,6 @@
         },
         "CharacterController": {
           "enabled": true,
-          "player_controlled": true,
           "tuning_profile": "third_person"
         },
         "CourseRunner": {
@@ -699,9 +699,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },
@@ -751,9 +748,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },
@@ -803,9 +797,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },

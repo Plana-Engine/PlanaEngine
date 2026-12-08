@@ -94,7 +94,7 @@ def build_player(player_uuid):
                 "upper_body_action": "",
                 "upper_body_weight": 0.0,
             },
-            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "third_person"},
+            "CharacterController": {"enabled": True, "tuning_profile": "third_person"},
             "CourseRunner": {"enabled": True},
             "CrouchPose": {
                 "enabled": True,
@@ -141,6 +141,7 @@ def build_player(player_uuid):
                 "spine_fraction": 0.6,
                 "uphill_fraction": 0.35,
             },
+            "PlayerCharacterControl": {},
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
             "SkeletalMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",

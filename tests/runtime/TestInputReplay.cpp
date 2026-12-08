@@ -175,7 +175,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK(Json[3]["move"].is_array());
     CHECK(Json[3].contains("sim_delta_sec"));
 
-    // Through the file's text form, as replay.save writes and replay.play reads it.
+    // Through the file's text form, as replay_save writes and replay_play reads it.
     const nlohmann::json Reread = nlohmann::json::parse(core::ToCanonicalJsonText(Json));
     runtime::InputTickLog Loaded;
     std::string Error;
@@ -298,7 +298,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         const ScopedReplayFile File(Session.Engine, "third_person_replay");
 
         CHECK(
-            InvokeError(Dispatcher, "replay.save", {{"path", File.Logical}}).find("nothing recorded") !=
+            InvokeError(Dispatcher, "replay_save", {{"path", File.Logical}}).find("nothing recorded") !=
             std::string::npos
         );
         // An edit before the first tick belongs to the start state; the replay starts from it.
@@ -306,24 +306,24 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         REQUIRE(Player.IsValid());
         (void)Invoke(
             Dispatcher,
-            "entity.patch",
+            "entity_patch",
             {{"name", "PlayerMannequin"}, {"components", {{"CharacterController", {{"enabled", true}}}}}}
         );
 
         PlayScript(Session.Engine, Frames);
-        const nlohmann::json Status = Invoke(Dispatcher, "replay.status", nlohmann::json::object());
+        const nlohmann::json Status = Invoke(Dispatcher, "replay_inspect", nlohmann::json::object());
         CHECK(Status["phase"] == "idle");
         CHECK(Status["recording"]["tick_count"] == Frames);
         CHECK(Status["recording"]["unrepeated_changes"].empty());
 
         CHECK(
-            InvokeError(Dispatcher, "replay.save", {{"path", "captures/replays/x.json"}}).find(".replay.json") !=
+            InvokeError(Dispatcher, "replay_save", {{"path", "captures/replays/x.json"}}).find(".replay.json") !=
             std::string::npos
         );
         CHECK(
-            InvokeError(Dispatcher, "replay.save", {{"path", "C:/x.replay.json"}}).find("writable") != std::string::npos
+            InvokeError(Dispatcher, "replay_save", {{"path", "C:/x.replay.json"}}).find("writable") != std::string::npos
         );
-        Saved = Invoke(Dispatcher, "replay.save", {{"path", File.Logical}});
+        Saved = Invoke(Dispatcher, "replay_save", {{"path", File.Logical}});
         CHECK(Saved["tick_count"] == Frames);
         CHECK(Saved["scene_path"] == "game://scenes/third_person_sample.scene.json");
         CHECK(Saved["truncated"] == false);
@@ -341,7 +341,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         // Replayed in the same engine after the player has moved on.
         PlayScript(Session.Engine, 30);
         CHECK(Session.Engine.ComputeSimulationStateHash() != RecordedHash);
-        const nlohmann::json Played = Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"run_to_end", true}});
+        const nlohmann::json Played = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"run_to_end", true}});
         CHECK(Played["tick_count"] == Frames);
         CHECK(Played["warnings"].empty());
         CHECK(Played["status"]["phase"] == "finished");
@@ -353,42 +353,42 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         // Watching: the ticks before the last half second run fast, the rest one per frame (deterministic clock).
         Session.Engine.SetSimulationPaused(false);
         const nlohmann::json Watched =
-            Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
+            Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
         CHECK(Watched["watch_from_tick"] == Watched["start_tick"].get<u64>() + Frames - 30u);
         CHECK(Session.Engine.IsReplayActive());
         REQUIRE(Session.Engine.StepFrame());
-        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 30u);
+        CHECK(Invoke(Dispatcher, "replay_inspect", nlohmann::json::object())["tick"] == Frames - 30u);
         // Paused: no tick runs; a single step runs one recorded tick.
         Session.Engine.SetSimulationPaused(true);
         REQUIRE(Session.Engine.StepFrame());
-        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 30u);
+        CHECK(Invoke(Dispatcher, "replay_inspect", nlohmann::json::object())["tick"] == Frames - 30u);
         Session.Engine.RequestSimulationStep(1);
         REQUIRE(Session.Engine.StepFrame());
-        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["tick"] == Frames - 29u);
+        CHECK(Invoke(Dispatcher, "replay_inspect", nlohmann::json::object())["tick"] == Frames - 29u);
         Session.Engine.SetSimulationPaused(false);
         (void)Session.Engine.StepFrames(40);
-        const nlohmann::json Finished = Invoke(Dispatcher, "replay.status", nlohmann::json::object());
+        const nlohmann::json Finished = Invoke(Dispatcher, "replay_inspect", nlohmann::json::object());
         CHECK(Finished["phase"] == "finished");
         CHECK(Finished["result"]["matches"] == true);
 
         // Stopping hands the game back to live input.
         Session.Engine.SetSimulationPaused(false);
-        (void)Invoke(Dispatcher, "replay.play", {{"path", File.Logical}});
-        CHECK(Invoke(Dispatcher, "replay.stop", nlohmann::json::object())["stopped"] == true);
+        (void)Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
+        CHECK(Invoke(Dispatcher, "replay_stop", nlohmann::json::object())["stopped"] == true);
         CHECK_FALSE(Session.Engine.IsReplayActive());
-        CHECK(Invoke(Dispatcher, "replay.status", nlohmann::json::object())["phase"] == "stopped");
-        CHECK(Invoke(Dispatcher, "replay.stop", nlohmann::json::object())["stopped"] == false);
+        CHECK(Invoke(Dispatcher, "replay_inspect", nlohmann::json::object())["phase"] == "stopped");
+        CHECK(Invoke(Dispatcher, "replay_stop", nlohmann::json::object())["stopped"] == false);
 
         CHECK(
             InvokeError(
                 Dispatcher,
-                "replay.play",
+                "replay_play",
                 {{"path", File.Logical}, {"run_to_end", true}, {"watch_last_sec", 1.0}}
             )
                 .find("not both") != std::string::npos
         );
         CHECK(
-            InvokeError(Dispatcher, "replay.play", {{"path", "captures/replays/missing.replay.json"}})
+            InvokeError(Dispatcher, "replay_play", {{"path", "captures/replays/missing.replay.json"}})
                 .find("not an existing file") != std::string::npos
         );
     }
@@ -400,12 +400,12 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         agent::AgentDispatcher Dispatcher(Session.Engine);
         const ScopedReplayFile File(Session.Engine, "third_person_replay_copy");
         REQUIRE(Session.Engine.GetVfs().WriteTextAtomic(File.Logical, RecordingText));
-        const nlohmann::json Played = Invoke(Dispatcher, "replay.play", {{"path", File.Logical}, {"run_to_end", true}});
+        const nlohmann::json Played = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"run_to_end", true}});
         CHECK(Played["status"]["result"]["matches"] == true);
         CHECK(Played["status"]["result"]["actual_state_hash"] == RecordedHash);
 
         // Saving again during or after a replay gives the same recording.
-        const nlohmann::json Resaved = Invoke(Dispatcher, "replay.save", {{"path", File.Logical}});
+        const nlohmann::json Resaved = Invoke(Dispatcher, "replay_save", {{"path", File.Logical}});
         CHECK(Resaved["end_state_hash"] == RecordedHash);
         CHECK(Resaved["tick_count"] == Frames);
     }

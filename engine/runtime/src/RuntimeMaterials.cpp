@@ -1,4 +1,4 @@
-// Live material look overrides: agent material.get / material.patch / material.reset (see Runtime.h).
+// Live material look overrides: agent material_inspect / material_patch / material_reset (see Runtime.h).
 
 #include <algorithm>
 #include <memory>
@@ -114,7 +114,7 @@ bool Runtime::PatchMaterial(
     std::string& OutError
 ) {
     if (!Fields.is_object() || Fields.empty()) {
-        OutError = "material.patch fields must be a non-empty JSON object";
+        OutError = "material_patch fields must be a non-empty JSON object";
         return false;
     }
     for (const auto& [Key, Value] : Fields.items()) {

@@ -46,7 +46,7 @@
 ### 2.5 도구
 - **Actor**: Details 패널, 아웃라이너, Blueprint 디버거, Live Coding까지 사람이 쓰는 도구가 가장 풍부합니다.
 - **Mass**: Mass Debugger 창, Gameplay Debugger 카테고리, 콘솔 명령 정도로, Actor보다 들여다보기가 어렵습니다.
-- **Plana**: 사람용 저작 UI는 만들지 않기로 했고(DevTools는 디버그 도구), 대신 `Inspect()` JSON, MCP 명령, `sim.step observe`처럼 에이전트가 읽고 조작하는 도구가 1급입니다. 목표가 다르므로 UE 수준의 에디터를 따라갈 필요는 없습니다.
+- **Plana**: 사람용 저작 UI는 만들지 않기로 했고(DevTools는 디버그 도구), 대신 `Inspect()` JSON, MCP 명령, `sim_step observe`처럼 에이전트가 읽고 조작하는 도구가 1급입니다. 목표가 다르므로 UE 수준의 에디터를 따라갈 필요는 없습니다.
 
 ## 3. Plana에 가져올 점
 

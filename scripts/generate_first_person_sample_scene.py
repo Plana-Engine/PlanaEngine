@@ -55,7 +55,8 @@ def build_player():
         "tag": "Player",
         "uuid": PLAYER_UUID,
         "components": {
-            "CharacterController": {"enabled": True, "player_controlled": True, "tuning_profile": "default"},
+            "CharacterController": {"enabled": True, "tuning_profile": "default"},
+            "PlayerCharacterControl": {},
             "Transform": transform((0.0, 0.0, 0.0)),
         },
     }

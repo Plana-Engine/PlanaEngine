@@ -5,8 +5,33 @@
 
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/world/World.h"
 
 namespace plana::gameplay {
+
+const core::TypeDescriptor& PlayerCharacterControlComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PlayerCharacterControlComponent>(
+            "PlayerCharacterControl",
+            "The local player steers this character on foot (walk, sprint, crouch, jump) at these speeds."
+        )
+            .MarkRootOnly()
+            .Field("WalkSpeedMps", &PlayerCharacterControlComponent::WalkSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("SprintSpeedMps", &PlayerCharacterControlComponent::SprintSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("CrouchSpeedMps", &PlayerCharacterControlComponent::CrouchSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Build();
+    return Descriptor;
+}
+
+void RegisterPlayerCharacterControlComponents(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<PlayerCharacterControlComponent>();
+}
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     const platform::ResolvedInputActions& Input = World.Input();
@@ -26,7 +51,8 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     });
     World.Each<physics::CharacterControllerComponent>([&](world::EntityId Entity,
                                                           physics::CharacterControllerComponent& Character) {
-        if (!Character.Enabled || !Character.PlayerControlled) {
+        const auto* Control = World.TryGet<PlayerCharacterControlComponent>(Entity);
+        if (!Character.Enabled || Control == nullptr) {
             return;
         }
         for (const auto& [Target, Yaw] : LookYaws) {
@@ -36,9 +62,16 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             }
         }
         Character.MoveInput = Input.MoveVector;
-        Character.SprintHeld = Input.IsActionDown("sprint");
-        Character.CrouchHeld = Input.IsActionDown("crouch");
-        Character.JumpHeld = Input.IsActionDown("jump");
+        Character.Crouch = Input.IsActionDown("crouch");
+        // The capsule in use is last tick's (physics switches it after this system).
+        const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
+        if (CharacterRun != nullptr && CharacterRun->UsingCrouchShape) {
+            Character.MoveSpeedMps = Control->CrouchSpeedMps;
+        } else if (Input.IsActionDown("sprint")) {
+            Character.MoveSpeedMps = Control->SprintSpeedMps;
+        } else {
+            Character.MoveSpeedMps = Control->WalkSpeedMps;
+        }
         if (Input.WasActionPressed("jump")) {
             World.SendRequest(physics::CharacterJumpRequest{.Target = World.MakeRef(Entity)});
         }

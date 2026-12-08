@@ -176,7 +176,7 @@ struct RuntimeStats {
     f64 AverageFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
     // TimedFrames whose CPU wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz). A running
-    // counter (never reset by perf.snapshot reset_peaks); take deltas between snapshots. Meaningful for headless and
+    // counter (never reset by perf_inspect reset_peaks); take deltas between snapshots. Meaningful for headless and
     // uncapped runs; with FIFO vsync the frame loop blocks in bursts (~3 refreshes every third frame) while the
     // display still updates every refresh, so a window run counts display misses from frames vs elapsed time instead.
     u64 LongFrames = 0;
@@ -226,7 +226,7 @@ public:
     // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs tick snapshots (planned).
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
-    // Play speed for watching the game (DevTools F7/F8, agent `sim.set_speed`), clamped to [MinPlaySpeed,
+    // Play speed for watching the game (DevTools F7/F8, agent `sim_set_speed`), clamped to [MinPlaySpeed,
     // MaxPlaySpeed]. Below 1 every tick advances a shorter time (smooth slow motion); above 1 more ticks run per
     // frame at the normal step, so physics keeps its usual step size (the headless deterministic clock keeps one tick
     // per frame and ignores fast forward). Not saved anywhere and independent of the `simulation_speed_scale` tuning
@@ -235,11 +235,11 @@ public:
     static constexpr f64 MaxPlaySpeed = 4.0;
     void SetPlaySpeed(f64 Speed) noexcept;
     [[nodiscard]] f64 GetPlaySpeed() const noexcept;
-    // The newest log lines of this process (agent `log.read`, DevTools AI chat problem count).
+    // The newest log lines of this process (agent `log_read`, DevTools AI chat problem count).
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
 
     // Rebuild and restart for the DevTools AI chat: a host that can rebuild and relaunch this process (the chat
-    // panel) marks itself available; the agent command `engine.rebuild_restart` then records a request that the
+    // panel) marks itself available; the agent command `engine_rebuild_restart` then records a request that the
     // host takes and carries out. Without a host the command fails, so headless and plain runs never quit by it.
     void SetRebuildRestartAvailable(bool Available) noexcept;
     [[nodiscard]] bool IsRebuildRestartAvailable() const noexcept;
@@ -259,7 +259,7 @@ public:
         std::vector<core::Uuid>* OutSkipped = nullptr
     );
     // Authored changes since the scene was loaded or cleared. Every world edit that should be saveable
-    // (agent entity.spawn / entity.patch, DevTools Inspector) records itself here right after it is applied.
+    // (agent entity_spawn / entity_patch, DevTools Inspector) records itself here right after it is applied.
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Scene file the active world was last loaded from (empty after ClearWorldScene).
@@ -312,7 +312,7 @@ public:
     [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
 
-    // Live material look overrides (agent material.get / material.patch / material.reset). Fields use the
+    // Live material look overrides (agent material_inspect / material_patch / material_reset). Fields use the
     // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
     // or the engine quits; to keep it, add the reported cook_json_rule to the model's `.cook.json` and recook.
     // Target is a material logical path (`<model>/mat_<n>`) or a cooked model name (every material its meshes use).
@@ -378,7 +378,7 @@ public:
     // times and engine Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
     [[nodiscard]] nlohmann::json BuildCaptureMetadata();
     // Puts a captured view back on the scene that is already loaded: engine Tuning, timeline times (seeked and
-    // paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for scene.save.
+    // paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for scene_save.
     // OutResult lists what was restored and warnings for what could not be.
     [[nodiscard]] bool ApplyCaptureView(
         const nlohmann::json& Metadata,
@@ -390,7 +390,7 @@ public:
     // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.
     [[nodiscard]] bool BuildInputRecording(nlohmann::json& OutRecording, std::string& OutError);
     // Puts the recording's start state back (tuning, the scene with its unsaved changes as they were, tick number,
-    // world seed; current unsaved scene changes are dropped like scene.reload) and from the next frame feeds the
+    // world seed; current unsaved scene changes are dropped like scene_reload) and from the next frame feeds the
     // recorded ticks instead of live input. Ticks before the last WatchLastSec run fast without sound (a negative
     // value plays everything at the play speed). Live pause and single steps still work. At the end the simulation
     // pauses and InspectReplay reports whether the state matches the recording's end. OutResult: tick counts and

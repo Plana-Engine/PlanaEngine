@@ -32,7 +32,7 @@
 | 접촉 이벤트 | 리스너가 여러 스레드에서 받은 이벤트를 `DrainSortedEvents()`로 정렬 | Jolt 문서의 "리스너 호출 순서는 비결정적" 주의사항을 이미 처리 |
 | 물리 동기화 | `TrackedBodyRecord`가 `LastPosition`/`LastLinearVelocity`/`SettingsHash`를 들고, 컴포넌트 값이 이와 다를 때만 Jolt에 씀(속도 변경 시 `ActivateBody`) | 복원 후 이 기준값이 현재 값과 다르면, 잠든 바디를 깨우는 등 원래 진행과 다른 호출이 생김 |
 | World | `Slots`(세대·생존·Uuid), `FreeIndices`, `NextUuidCounter`, `Pools`(타입별 Sparse-Set), `Resources`(`shared_ptr<void>`) | 스냅샷은 이 다섯 가지를 모두 포함해야 함. 리소스는 타입 소거라 복사 방법을 따로 등록해야 함 |
-| 기존 복사 기능 | `CloneRegisteredComponentsTo`는 빈 풀만 복사. `scene.save`는 저장 필드 JSON만 | 메모리 스냅샷 기능은 아직 없음 |
+| 기존 복사 기능 | `CloneRegisteredComponentsTo`는 빈 풀만 복사. `scene_save`는 저장 필드 JSON만 | 메모리 스냅샷 기능은 아직 없음 |
 | 숨은 상태 규칙 | AGENTS.md 규칙 `ecs-state-placement`: 다음 틱이 읽는 상태는 엔티티 컴포넌트에(#61, #63) | 컴포넌트 풀만 복원해도 애니메이션·캐릭터 이월 상태가 돌아옴 |
 
 ---
