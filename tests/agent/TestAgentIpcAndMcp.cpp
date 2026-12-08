@@ -28,6 +28,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/EngineTuningStore.h"
@@ -358,7 +359,7 @@ TEST_CASE(
     plana::agent::McpServerBridge Mcp(Dispatcher);
 
     // 1. Handshake & hermetic baseline tuning via MCP (isolates test from developer live-tuning
-    // edits)
+    // edits; anti-aliasing off like every golden)
     const auto InitializeResponse = Mcp.HandleMessage({
         {"jsonrpc", "2.0"},
         {"id", 1},
@@ -376,6 +377,7 @@ TEST_CASE(
                            {
                                {"simulation_speed_scale", 1.0},
                                {"draw_world_origin_axes", false},
+                               {"anti_aliasing", "None"},
                            }},
                       }
     )
@@ -528,7 +530,6 @@ TEST_CASE(
                       .value("isError", true));
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
-    const std::filesystem::path AgentSceneGoldenPath = plana::test::GetGoldenDirectory() / "agent_scene_320x240.png";
 
     const auto CapAfterFirst = CallMcpTool(
         Mcp,
@@ -547,15 +548,19 @@ TEST_CASE(
     const auto ViewpointDiff = plana::render::CompareGoldenImage(ImageBefore, ImageAfter);
     REQUIRE_FALSE(ViewpointDiff.Passed);
 
-    // Golden check through the MCP render_capture tool (golden_path), the way an agent verifies a frame.
-    (void)plana::test::CaptureGoldenIfMissing(AgentSceneGoldenPath, ImageAfter);
+    const bool SoftwareRasterizer = EngineRuntime.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
+    plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
+    // The same golden check through the MCP render_capture tool (golden_path), the way an agent verifies a frame.
+    const plana::render::GoldenDiffThresholds Thresholds = plana::test::GetGoldenThresholds(SoftwareRasterizer);
     const auto GoldenVerify = CallMcpTool(
         Mcp,
         12,
         "render_capture",
         {
             {"golden_path", "golden/agent_scene_320x240.png"},
+            {"max_rmse", Thresholds.MaxRmse},
+            {"min_ssim", Thresholds.MinSsim},
         }
     );
     INFO("MCP Golden Result: " << GoldenVerify.dump());

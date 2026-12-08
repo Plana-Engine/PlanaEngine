@@ -1,6 +1,5 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -13,6 +12,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Look-dev scenes (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md): every lighting preset holds the same four shot
@@ -118,13 +118,13 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
 
     for (const GoldenShot& Item : Goldens) {
         DYNAMIC_SECTION("Golden " << Item.Golden) {
-            const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
             runtime::Runtime Engine;
             if (!Engine.Initialize(MakeLookDevConfig(Item.Preset, 320, 240))) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev goldens");
             }
+            test::TurnOffAntiAliasingForGolden(Engine);
             MakeActive(Engine.GetWorld(), Item.Shot);
-            // Fixed tick count: the idle pose and SpringBone state are deterministic, TAA / AO history settles.
+            // Fixed tick count: the idle pose and SpringBone state are deterministic, auto exposure settles.
             REQUIRE(Engine.StepFrames(8) == 8ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();
             REQUIRE(TargetRenderer != nullptr);
@@ -135,16 +135,60 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             REQUIRE(Captured.Width == 320u);
             REQUIRE(Captured.Height == 240u);
-            if (!test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
-                render::ImageRgba8 Expected{};
-                REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-                render::GoldenDiffThresholds Thresholds{};
-                Thresholds.MaxRmse = 0.03;
-                Thresholds.MinSsim = TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer ? 0.94 : 0.96;
-                const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-                INFO(Item.Golden << " RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-                CHECK(Diff.Passed);
+            test::CheckGoldenImage(
+                Item.Golden,
+                Captured,
+                TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer
+            );
+            const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+            CHECK(Value.ErrorCount == 0u);
+            CHECK(Value.WarningCount == 0u);
+            Engine.Shutdown();
+        }
+    }
+}
+
+// Every other golden is drawn with anti-aliasing off; these two guard the anti-aliasing passes themselves, on the day
+// full shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
+// the capture, so its history is the same every run.
+TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
+    struct AntiAliasingShot {
+        world::TuningAntiAliasingMode Mode;
+        std::string_view PassName;
+        std::string_view Golden;
+    };
+    static constexpr std::array<AntiAliasingShot, 2> Goldens = {{
+        {.Mode = world::TuningAntiAliasingMode::Fxaa,
+         .PassName = "FxaaPass",
+         .Golden = "lookdev_day_full_fxaa_320x240.png"},
+        {.Mode = world::TuningAntiAliasingMode::Taa,
+         .PassName = "TaaResolvePass",
+         .Golden = "lookdev_day_full_taa_320x240.png"},
+    }};
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    for (const AntiAliasingShot& Item : Goldens) {
+        DYNAMIC_SECTION("Golden " << Item.Golden) {
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeLookDevConfig("day", 320, 240))) {
+                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping anti-aliasing goldens");
             }
+            Engine.GetEngineTuning().EditEngineParams([&Item](world::EngineTuningParams& Params) {
+                Params.AntiAliasing = Item.Mode;
+            });
+            MakeActive(Engine.GetWorld(), "Shot_Full");
+            REQUIRE(Engine.StepFrames(16) == 16ULL);
+            render::Renderer* TargetRenderer = Engine.GetRenderer();
+            REQUIRE(TargetRenderer != nullptr);
+
+            render::ImageRgba8 Captured{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+            CHECK(test::GraphHasPass(*TargetRenderer, Item.PassName));
+            test::CheckGoldenImage(
+                Item.Golden,
+                Captured,
+                TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer
+            );
             const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
             CHECK(Value.ErrorCount == 0u);
             CHECK(Value.WarningCount == 0u);

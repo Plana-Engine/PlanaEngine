@@ -15,6 +15,8 @@
 #include "plana/core/Log.h"
 #include "plana/platform/Process.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/EngineTuningStore.h"
 
 namespace plana::test {
 namespace {
@@ -94,26 +96,49 @@ std::filesystem::path GetGoldenDirectory() {
 #endif
 }
 
-bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured) {
-    if (std::filesystem::exists(GoldenPath)) {
-        // The rendered frame next to its committed golden, for before / after review of rendering changes.
-        (void)SaveTestImage("golden_" + GoldenPath.stem().string(), Captured);
-        return false;
-    }
-    if (!IsGoldenCaptureRequested()) {
-        // CI uploads this frame (test-images artifact, base64 in the log too) so a new golden can be taken from a
-        // Lavapipe run without a GPU PC.
-        const std::filesystem::path SavedFrame =
-            SaveTestImage("missing_golden_" + GoldenPath.stem().string(), Captured);
+void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
+    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Params.AntiAliasing = world::TuningAntiAliasingMode::None;
+    });
+}
+
+render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {
+    render::GoldenDiffThresholds Thresholds{};
+    Thresholds.MaxRmse = SoftwareRasterizer ? 0.005 : 0.03;
+    Thresholds.MinSsim = SoftwareRasterizer ? 0.995 : 0.94;
+    return Thresholds;
+}
+
+void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8& Captured, bool SoftwareRasterizer) {
+    const std::filesystem::path GoldenPath = GetGoldenDirectory() / GoldenFileName;
+    const std::string Stem = GoldenPath.stem().string();
+    if (!std::filesystem::exists(GoldenPath)) {
+        if (IsGoldenCaptureRequested() && SoftwareRasterizer) {
+            REQUIRE(render::SavePng(GoldenPath, Captured));
+            return;
+        }
+        // CI uploads this frame (test-images artifact, base64 in the log too) so a new golden is taken from a
+        // Lavapipe run.
+        const std::filesystem::path SavedFrame = SaveTestImage("missing_golden_" + Stem, Captured);
         FAIL(
-            "Golden image missing: "
-            << GoldenPath.string()
-            << " (capture it with PLANA_CAPTURE_GOLDENS=1 and commit it, or commit the frame CI saved"
-            << (SavedFrame.empty() ? std::string() : ": " + SavedFrame.string()) << ")"
+            "Golden image missing: " << GoldenPath.string() << " (commit the Lavapipe frame CI saved as missing_golden_"
+                                     << Stem << ".png, or set PLANA_CAPTURE_GOLDENS=1 on a Lavapipe device"
+                                     << (SavedFrame.empty() ? std::string() : "; saved here: " + SavedFrame.string())
+                                     << ")"
         );
     }
-    REQUIRE(render::SavePng(GoldenPath, Captured));
-    return true;
+    // The rendered frame next to its committed golden, for before / after review of rendering changes.
+    (void)SaveTestImage("golden_" + Stem, Captured);
+    render::ImageRgba8 Expected{};
+    REQUIRE(render::LoadPng(GoldenPath, Expected));
+    const render::GoldenDiffThresholds Thresholds = GetGoldenThresholds(SoftwareRasterizer);
+    const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
+    INFO(
+        GoldenFileName << (SoftwareRasterizer ? " (Lavapipe)" : " (hardware GPU)") << " RMSE=" << Diff.Rmse
+                       << " SSIM=" << Diff.Ssim << " max channel delta=" << static_cast<u32>(Diff.MaxChannelDelta)
+                       << " differing pixels=" << Diff.DifferingPixelRatio
+    );
+    CHECK(Diff.Passed);
 }
 
 double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1) {

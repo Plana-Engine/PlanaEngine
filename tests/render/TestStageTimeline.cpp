@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <filesystem>
 #include <span>
 #include <string>
 #include <vector>
@@ -227,11 +226,12 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
     if (!Engine.Initialize(MakeConfig(true))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage goldens");
     }
+    test::TurnOffAntiAliasingForGolden(Engine);
     const bool Software = Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     for (const Shot& Item : Shots) {
         INFO("golden " << Item.Golden);
-        const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Item.Golden;
-        // Seek 7 ticks early and play into the time, so TAA / fog history has 7 frames after the seek's cut.
+        // Seek 7 ticks early and play into the time, so fog history and auto exposure have 7 frames after the seek's
+        // cut.
         world::TimelineComponent& Timeline = GetTimeline(Engine);
         Engine.GetWorld().SendRequest(
             world::TimelineSeekRequest{
@@ -244,17 +244,7 @@ TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][s
         CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-        if (test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
-            continue;
-        }
-        render::ImageRgba8 Expected{};
-        REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-        render::GoldenDiffThresholds Thresholds{};
-        Thresholds.MaxRmse = 0.03;
-        Thresholds.MinSsim = Software ? 0.94 : 0.96;
-        const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-        INFO("Golden RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-        CHECK(Diff.Passed);
+        test::CheckGoldenImage(Item.Golden, Captured, Software);
     }
     CHECK(GetTimelineRun(Engine).CutCount >= 1u);
     const rhi::ValidationStats Value = Engine.GetRenderer()->GetDevice().GetValidationStats();
