@@ -7,7 +7,6 @@
 #include <format>
 #include <fstream>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -15,6 +14,7 @@
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 
@@ -366,34 +366,34 @@ std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Dir
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
-    if (!Root.is_object() || !Root.contains("checkpoints") || !Root["checkpoints"].is_array()) {
+    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    if (!Root.IsObject() || !Root.Contains("checkpoints") || !Root["checkpoints"].IsArray()) {
         return Checkpoints;
     }
-    for (const nlohmann::json& Entry : Root["checkpoints"]) {
-        if (!Entry.is_object()) {
+    for (const core::Json& Entry : Root["checkpoints"].Elements()) {
+        if (!Entry.IsObject()) {
             continue;
         }
         AiChatCodeCheckpoint Checkpoint;
-        Checkpoint.RepositoryRoot = Entry.value("repository_root", "");
-        Checkpoint.StorageDirectory = Entry.value("storage_directory", "");
-        Checkpoint.HeadBefore = Entry.value("head_before", "");
-        Checkpoint.HeadMoved = Entry.value("head_moved", false);
-        for (const nlohmann::json& File : Entry.value("dirty_before", nlohmann::json::array())) {
+        Checkpoint.RepositoryRoot = Entry.StringOr("repository_root");
+        Checkpoint.StorageDirectory = Entry.StringOr("storage_directory");
+        Checkpoint.HeadBefore = Entry.StringOr("head_before");
+        Checkpoint.HeadMoved = Entry["head_moved"].AsBool().value_or(false);
+        for (const core::Json& File : Entry["dirty_before"].Elements()) {
             Checkpoint.DirtyBefore.push_back(
                 AiChatCodeCheckpoint::DirtyFile{
-                    .Path = File.value("path", ""),
-                    .Exists = File.value("exists", false),
-                    .Hash = File.value("hash", ""),
+                    .Path = File.StringOr("path"),
+                    .Exists = File["exists"].AsBool().value_or(false),
+                    .Hash = File.StringOr("hash"),
                 }
             );
         }
-        for (const nlohmann::json& File : Entry.value("changed", nlohmann::json::array())) {
+        for (const core::Json& File : Entry["changed"].Elements()) {
             Checkpoint.Changed.push_back(
                 AiChatChangedFile{
-                    .Path = File.value("path", ""),
-                    .Origin = ParseOrigin(File.value("origin", "")),
-                    .HashAfter = File.value("hash_after", ""),
+                    .Path = File.StringOr("path"),
+                    .Origin = ParseOrigin(File.StringOr("origin")),
+                    .HashAfter = File.StringOr("hash_after"),
                 }
             );
         }
@@ -407,19 +407,19 @@ bool WriteAiChatCodeCheckpoints(
     const std::vector<AiChatCodeCheckpoint>& Checkpoints,
     std::string& OutError
 ) {
-    nlohmann::json List = nlohmann::json::array();
+    core::Json List = core::Json::MakeArray();
     for (const AiChatCodeCheckpoint& Checkpoint : Checkpoints) {
-        nlohmann::json Dirty = nlohmann::json::array();
+        core::Json Dirty = core::Json::MakeArray();
         for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
-            Dirty.push_back({{"path", File.Path}, {"exists", File.Exists}, {"hash", File.Hash}});
+            Dirty.PushBack({{"path", File.Path}, {"exists", File.Exists}, {"hash", File.Hash}});
         }
-        nlohmann::json Changed = nlohmann::json::array();
+        core::Json Changed = core::Json::MakeArray();
         for (const AiChatChangedFile& File : Checkpoint.Changed) {
-            Changed.push_back(
+            Changed.PushBack(
                 {{"path", File.Path}, {"origin", OriginName(File.Origin)}, {"hash_after", File.HashAfter}}
             );
         }
-        List.push_back({
+        List.PushBack({
             {"repository_root", Checkpoint.RepositoryRoot},
             {"storage_directory", Checkpoint.StorageDirectory},
             {"head_before", Checkpoint.HeadBefore},
@@ -436,7 +436,7 @@ bool WriteAiChatCodeCheckpoints(
         OutError = std::format("cannot write checkpoints.json in '{}'", Directory);
         return false;
     }
-    Stream << core::ToCanonicalJsonText(nlohmann::json{{"checkpoints", std::move(List)}});
+    Stream << core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}});
     return true;
 }
 

@@ -81,7 +81,7 @@ public:
     SampleSession(const SampleSession&) = delete;
     SampleSession& operator=(const SampleSession&) = delete;
 
-    [[nodiscard]] nlohmann::json Call(const char* Method, nlohmann::json Params) {
+    [[nodiscard]] nlohmann::json Call(const char* Method, const nlohmann::json& Params) {
         if (!Dispatcher.has_value()) {
             return nlohmann::json::object();
         }
@@ -89,7 +89,7 @@ public:
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", Method},
-            {"params", std::move(Params)},
+            {"params", Params},
         });
     }
 

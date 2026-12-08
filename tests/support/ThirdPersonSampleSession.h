@@ -187,7 +187,7 @@ public:
     bool Initialized = false;
 
 private:
-    void ExecuteStep(nlohmann::json Params) {
+    void ExecuteStep(const nlohmann::json& Params) {
         if (!Dispatcher.has_value()) {
             FAIL("the sample did not start");
             return;
@@ -196,7 +196,7 @@ private:
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "sim_step"},
-            {"params", std::move(Params)},
+            {"params", Params},
         });
         REQUIRE(Response.contains("result"));
     }

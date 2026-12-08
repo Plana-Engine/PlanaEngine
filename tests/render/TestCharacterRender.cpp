@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +13,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -78,10 +78,12 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     CHECK(Stats.DepthOfFieldRendered);
     CHECK(Stats.ColorGradingApplied);
 
-    const nlohmann::json RendererInspect = TargetRenderer->Inspect();
-    REQUIRE(RendererInspect.contains("toon"));
-    CHECK(RendererInspect["toon"]["prepass_target_valid"].get<bool>());
-    CHECK(RendererInspect["toon"]["color_lut_size"].get<u32>() == 0u);  // character profiles grade without a LUT
+    const core::Json RendererInspect = TargetRenderer->Inspect();
+    REQUIRE(RendererInspect.Contains("toon"));
+    CHECK(RendererInspect["toon"]["prepass_target_valid"].AsBool().value_or(false));
+    CHECK(
+        RendererInspect["toon"]["color_lut_size"].AsU32().value_or(0) == 0u
+    );  // character profiles grade without a LUT
 
     // 2. Vulkan Validation Layers: zero errors / warnings (stencil prepass, feedback-free reads).
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
@@ -123,7 +125,7 @@ TEST_CASE(
     std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", View}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}, PatchError));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -148,7 +150,7 @@ TEST_CASE(
             std::vector<std::string> HairPaths;
             for (i32 Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
-                nlohmann::json Inspected;
+                core::Json Inspected;
                 std::string InspectError;
                 if (!Engine.InspectMaterials(Path, Inspected, InspectError)) {
                     break;
@@ -158,7 +160,7 @@ TEST_CASE(
                 }
             }
             REQUIRE_FALSE(HairPaths.empty());
-            nlohmann::json PatchResult;
+            core::Json PatchResult;
             for (const std::string& Path : HairPaths) {
                 REQUIRE(Engine.PatchMaterial(Path, {{"role", "Cloth"}}, PatchResult, PatchError));
             }
@@ -175,7 +177,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -230,15 +232,15 @@ TEST_CASE(
     CHECK(FoundFaceFrame);
 
     // 3. Zero-restart tuning_patch through the registry: outline + rim + see-through off.
-    nlohmann::json PatchResult;
+    core::Json PatchResult;
     std::string PatchError;
-    const nlohmann::json ToonPatch{
+    const core::Json ToonPatch{
         {"shading_outline_enabled", false},
         {"shading_see_through_enabled", false},
         {"shading_rim_strength", 0.0},
     };
     REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
-    const nlohmann::json PostPatch{{"dof_enabled", false}, {"bloom_enabled", false}};
+    const core::Json PostPatch{{"dof_enabled", false}, {"bloom_enabled", false}};
     REQUIRE(Engine.GetTuningDomainRegistry()
                 .PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -253,7 +255,7 @@ TEST_CASE(
 
     // 4. Invalid patches are rejected atomically.
     const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
-    const nlohmann::json BadPatch{{"shading_outline_width_pixels", -4.0}};
+    const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}};
     CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
     CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
 
@@ -365,16 +367,16 @@ TEST_CASE(
     std::string Error;
 
     // 1. A model name lists the materials its meshes use, in the cook.json vocabulary.
-    nlohmann::json Listed;
+    core::Json Listed;
     REQUIRE(Engine.InspectMaterials("engine://models/toon_test_kit", Listed, Error));
-    REQUIRE(Listed["materials"].size() >= 7u);
-    nlohmann::json Cloth;
-    for (const nlohmann::json& Entry : Listed["materials"]) {
+    REQUIRE(Listed["materials"].Size() >= 7u);
+    core::Json Cloth;
+    for (const core::Json& Entry : Listed["materials"].Elements()) {
         if (Entry["path"] == "engine://models/toon_test_kit/mat_5") {
             Cloth = Entry;
         }
     }
-    REQUIRE(Cloth.is_object());
+    REQUIRE(Cloth.IsObject());
     CHECK(Cloth["source_name"] == "Kit_Tops_CLOTH");
     CHECK(Cloth["overridden"] == false);
     CHECK(Cloth["values"]["role"] == "Cloth");
@@ -382,18 +384,18 @@ TEST_CASE(
 
     // 2. A patch keeps unnamed fields, reports only the changed ones as a ready cook.json rule, and reaches the
     //    render scene.
-    nlohmann::json Patched;
+    core::Json Patched;
     REQUIRE(Engine.PatchMaterial(
         "engine://models/toon_test_kit/mat_5",
-        {{"role", "Hair"}, {"toon_params", nlohmann::json::array({0.5})}},
+        {{"role", "Hair"}, {"toon_params", core::Json::MakeArray({0.5})}},
         Patched,
         Error
     ));
     CHECK(Patched["values"]["role"] == "Hair");
-    CHECK(Patched["values"]["toon_params"] == nlohmann::json{0.5, 1.0, 1.0, 1.0});
+    CHECK(Patched["values"]["toon_params"] == core::Json{0.5, 1.0, 1.0, 1.0});
     CHECK(
         Patched["cook_json_rule"] ==
-        nlohmann::json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"toon_params", {0.5, 1.0, 1.0, 1.0}}}
+        core::Json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"toon_params", {0.5, 1.0, 1.0, 1.0}}}
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);
@@ -409,7 +411,7 @@ TEST_CASE(
     // 3. Bad input changes nothing.
     CHECK_FALSE(Engine.PatchMaterial(
         "engine://models/toon_test_kit/mat_5",
-        {{"base_color", nlohmann::json::array({1.0})}},
+        {{"base_color", core::Json::MakeArray({1.0})}},
         Patched,
         Error
     ));
@@ -583,13 +585,13 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     std::string Error;
     const u64 Revision0 = Toon.GetRevision();
     REQUIRE(Toon.PatchFromJson(
-        nlohmann::json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
+        core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
         Error
     ));
     CHECK(Toon.GetRevision() > Revision0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
     REQUIRE(Toon.PatchFromJson(
-        nlohmann::json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
+        core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
         Error
     ));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
@@ -598,17 +600,17 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Revision1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"ramp_skin_shadow_threshold", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_indirect_max_saturation", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_self_shadow_skip_m", -0.1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_light_max", 0.0}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_rim_light_facing", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}, Error));
     CHECK_FALSE(Toon.PatchFromJson(
-        nlohmann::json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
+        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
         Error
     ));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"NotAField", 1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(nlohmann::json{{"shading_rim_strength", 0.5}}, Error, "x"));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, Error, "x"));
     CHECK(Toon.GetRevision() == Revision1);
     CHECK_FALSE(Toon.HasProfile("x"));
 
@@ -631,9 +633,9 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     runtime::PostProcessTuningStore Post;
     REQUIRE(Post.LoadFromJson(
-        nlohmann::json{
+        core::Json{
             {"profiles",
-             {{"default", nlohmann::json::object()},
+             {{"default", core::Json::MakeObject()},
               {"cine",
                {{"exposure_compensation_ev", 0.75},
                 {"dof_enabled", true},
@@ -646,11 +648,11 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     ));
     CHECK(Post.GetProfile("cine").DofEnabled);
     CHECK_FALSE(Post.GetProfile("default").DofEnabled);
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_mip_count", 9}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"mid_highlight_pivot", 0.1}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_slice_count", 0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"ao_radius_m", 0.0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"exposure_compensation_ev", 9.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}, Error));
 
     render::RenderPostProcessSettings Applied{};
     Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
@@ -659,7 +661,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"DofFocusDistanceM", 1.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}, Error));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
