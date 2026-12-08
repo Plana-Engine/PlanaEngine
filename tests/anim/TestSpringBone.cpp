@@ -1709,6 +1709,8 @@ TEST_CASE(
     world::World Authoring(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Authoring);
     const world::EntityId Entity = Authoring.Spawn("SpringAuthored");
+    Authoring.AddOrReplace<world::TransformComponent>(Entity);
+    Authoring.AddOrReplace<anim::SkeletalMeshComponent>(Entity);  // SpringBone needs a skeletal mesh
     auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 1.5f;
     Spring.StiffnessScale = 0.8f;

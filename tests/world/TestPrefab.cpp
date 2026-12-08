@@ -45,6 +45,7 @@ struct ComponentWorld {
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] nlohmann::json MakeGunPrefab() {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
+    Sight["components"]["Camera"] = nlohmann::json::object();
     Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
         {"schema_version", 5},
