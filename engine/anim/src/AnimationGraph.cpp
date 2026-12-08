@@ -462,7 +462,7 @@ bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::str
     if (ProfilesObject == nullptr || !ProfilesObject->IsObject() || ProfilesObject->Size() == 0) {
         Reader.Fail("profiles", "must be an object with at least one profile");
     }
-    if (!Reader.Finish(OutError)) {
+    if (!Reader.Finish(OutError) || ProfilesObject == nullptr) {
         return false;
     }
 
