@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdlib>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,6 +12,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -134,10 +134,10 @@ TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime
 
     // Out-of-range values are refused when written (the field ranges), whoever writes them.
     const core::TypeDescriptor& Descriptor = runtime::EnvironmentTuningParams::DescribeType();
-    for (const nlohmann::json& BadPatch : {
-             nlohmann::json{{"froxel_slices", 4}},
-             nlohmann::json{{"anisotropy", 0.99}},
-             nlohmann::json{{"temporal_blend", 1.0}},
+    for (const core::Json& BadPatch : {
+             core::Json{{"froxel_slices", 4}},
+             core::Json{{"anisotropy", 0.99}},
+             core::Json{{"temporal_blend", 1.0}},
          }) {
         runtime::EnvironmentTuningParams Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, Error));
@@ -163,9 +163,9 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
-    const nlohmann::json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-    CHECK(VolumeJson["enabled"].get<bool>());
-    CHECK(VolumeJson["temporal_history"].get<bool>());
+    const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
+    CHECK(VolumeJson["enabled"].AsBool().value_or(false));
+    CHECK(VolumeJson["temporal_history"].AsBool().value_or(false));
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 
@@ -181,7 +181,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
-    CHECK_FALSE(TargetRenderer->Inspect()["volumetrics"]["enabled"].get<bool>());
+    CHECK_FALSE(TargetRenderer->Inspect()["volumetrics"]["enabled"].AsBool().value_or(false));
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -368,7 +368,7 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
             REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
             const render::Renderer* TargetRenderer = Engine.GetRenderer();
             REQUIRE(TargetRenderer != nullptr);
-            OutCuts = TargetRenderer->Inspect().value("camera_cuts", u64{0});
+            OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
             Engine.Shutdown();
             return true;
         };
@@ -541,8 +541,8 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
         REQUIRE(Engine.GetEnvironmentTuning().HasProfile(Case.Profile));
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        const nlohmann::json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-        CHECK(VolumeJson["beam_method"].get<std::string>() == Case.Method);
+        const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
+        CHECK(*VolumeJson["beam_method"].AsString() == Case.Method);
         CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));

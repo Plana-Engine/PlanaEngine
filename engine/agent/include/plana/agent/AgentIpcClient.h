@@ -1,10 +1,10 @@
 #pragma once
 
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -42,8 +42,8 @@ public:
 
     [[nodiscard]] bool Call(
         std::string_view Method,
-        const nlohmann::json& Params,
-        nlohmann::json& OutResponse,
+        const core::Json& Params,
+        core::Json& OutResponse,
         std::string& OutError
     );
 

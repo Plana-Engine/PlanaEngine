@@ -1,11 +1,11 @@
 #pragma once
 
 #include <functional>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/CommandList.h"
@@ -126,7 +126,7 @@ public:
     [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
     [[nodiscard]] rhi::ResourceState GetFinalTextureState(RenderGraphTextureHandle Handle) const noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct TextureNode {

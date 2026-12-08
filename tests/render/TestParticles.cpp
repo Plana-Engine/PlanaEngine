@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,9 +14,12 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
@@ -46,16 +48,16 @@ constexpr f32 TickSec = 1.0f / 60.0f;
 constexpr const char* TestEffectPath = "engine://particles/test.particle.json";
 
 // One emitter with the given spawn, init, update and render JSON (render defaults to an unlit sprite).
-[[nodiscard]] nlohmann::json OneEmitterEffect(
-    nlohmann::json Spawn,
-    nlohmann::json Init,
-    nlohmann::json Update = nlohmann::json::array(),
-    nlohmann::json Render = {{"type", "Sprite"}}
+[[nodiscard]] core::Json OneEmitterEffect(
+    core::Json Spawn,
+    core::Json Init,
+    core::Json Update = core::Json::MakeArray(),
+    core::Json Render = {{"type", "Sprite"}}
 ) {
-    return nlohmann::json{
+    return core::Json{
         {"schema_version", 1},
         {"emitters",
-         nlohmann::json::array({nlohmann::json{
+         core::Json::MakeArray({core::Json{
              {"name", "main"},
              {"spawn", std::move(Spawn)},
              {"init", std::move(Init)},
@@ -65,11 +67,7 @@ constexpr const char* TestEffectPath = "engine://particles/test.particle.json";
     };
 }
 
-void LoadEffect(
-    world::ParticleSimulation& Simulation,
-    const nlohmann::json& Effect,
-    const char* Path = TestEffectPath
-) {
+void LoadEffect(world::ParticleSimulation& Simulation, const core::Json& Effect, const char* Path = TestEffectPath) {
     std::string Error;
     REQUIRE(Simulation.GetEffects().LoadFromJson(Path, Effect, Error));
     CHECK(Error.empty());
@@ -93,17 +91,17 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
 }
 
 // 12 particles per burst flying 4 m/s straight along the identity forward (-Z) for 0.5 s.
-[[nodiscard]] nlohmann::json BurstOnlyEffect() {
+[[nodiscard]] core::Json BurstOnlyEffect() {
     return OneEmitterEffect(
         {{"burst_count", 12}},
-        nlohmann::json::array({
+        core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 0.5}},
             {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 4.0}},
         })
     );
 }
 
-[[nodiscard]] std::string ParseError(const nlohmann::json& Effect) {
+[[nodiscard]] std::string ParseError(const core::Json& Effect) {
     world::ParticleEffectDescription Parsed{};
     std::string Error;
     CHECK_FALSE(world::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
@@ -113,17 +111,17 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
 }  // namespace
 
 TEST_CASE("Particles: an effect file folds its modules into emitters", "[render][particles][world]") {
-    const nlohmann::json Effect = {
+    const core::Json Effect = {
         {"schema_version", 1},
         {"parameters", {{"tint", {1.0, 0.5, 0.25, 1.0}}, {"speed", 3.0}}},
         {"emitters",
-         nlohmann::json::array({
+         core::Json::MakeArray({
              {
                  {"name", "flash"},
                  {"max_particles", 32},
                  {"spawn", {{"burst_count", 6}, {"rate_per_sec", 10.0}, {"duration_sec", 0.5}}},
                  {"init",
-                  nlohmann::json::array({
+                  core::Json::MakeArray({
                       {{"type", "Lifetime"}, {"sec", {{"random", {0.1, 0.3}}}}},
                       {{"type", "SpawnSphere"}, {"radius_m", 0.2}},
                       {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", {{"parameter", "speed"}}}},
@@ -131,7 +129,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
                       {{"type", "Color"}, {"color", {{"parameter", "tint"}}}},
                   })},
                  {"update",
-                  nlohmann::json::array({
+                  core::Json::MakeArray({
                       {{"type", "Acceleration"}, {"mps2", {0.0, -9.81, 0.0}}},
                       {{"type", "Drag"}, {"per_sec", 2.0}},
                       {{"type", "SizeOverLife"}, {"scale", {{"over_life", {{0.0, 1.0}, {1.0, 0.0}}}}}},
@@ -194,8 +192,8 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
 }
 
 TEST_CASE("Particles: a wrong effect file names the place of its first problem", "[render][particles][world]") {
-    const auto WithStartModule = [](nlohmann::json Init) {
-        return OneEmitterEffect(nlohmann::json::object(), nlohmann::json::array({std::move(Init)}));
+    const auto WithStartModule = [](core::Json Init) {
+        return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray({std::move(Init)}));
     };
     CHECK(ParseError(WithStartModule({{"type", "Spin"}}))
               .starts_with("emitters[0].init[0].type: unknown init module 'Spin'"));
@@ -214,33 +212,33 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     CHECK(
         ParseError(
             OneEmitterEffect(
-                nlohmann::json::object(),
-                nlohmann::json::array(),
-                nlohmann::json::array(
+                core::Json::MakeObject(),
+                core::Json::MakeArray(),
+                core::Json::MakeArray(
                     {{{"type", "SizeOverLife"}, {"scale", {{"over_life", {{0.5, 1.0}, {0.2, 0.0}}}}}}}
                 )
             )
         ).find("rise") != std::string::npos
     );
     CHECK(ParseError(OneEmitterEffect(
-                         nlohmann::json::object(),
-                         nlohmann::json::array(),
-                         nlohmann::json::array(),
+                         core::Json::MakeObject(),
+                         core::Json::MakeArray(),
+                         core::Json::MakeArray(),
                          {{"type", "Beam"}}
                      ))
               .starts_with("emitters[0].render.type"));
-    nlohmann::json Twice = WithStartModule({{"type", "Size"}, {"m", 0.1}});
-    Twice["emitters"][0]["init"].push_back({{"type", "Size"}, {"m", 0.2}});
+    core::Json Twice = WithStartModule({{"type", "Size"}, {"m", 0.1}});
+    Twice["emitters"][0]["init"].PushBack({{"type", "Size"}, {"m", 0.2}});
     CHECK(ParseError(Twice).find("listed twice") != std::string::npos);
-    nlohmann::json OldVersion = BurstOnlyEffect();
+    core::Json OldVersion = BurstOnlyEffect();
     OldVersion["schema_version"] = 0;
     CHECK(ParseError(OldVersion).starts_with("schema_version"));
-    nlohmann::json SameNames = BurstOnlyEffect();
-    SameNames["emitters"].push_back(SameNames["emitters"][0]);
+    core::Json SameNames = BurstOnlyEffect();
+    SameNames["emitters"].PushBack(SameNames["emitters"][0]);
     CHECK(ParseError(SameNames).find("share this name") != std::string::npos);
-    nlohmann::json ColorAsNumber = BurstOnlyEffect();
+    core::Json ColorAsNumber = BurstOnlyEffect();
     ColorAsNumber["parameters"] = {{"tint", 1.0}};
-    ColorAsNumber["emitters"][0]["init"].push_back({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
+    ColorAsNumber["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
     CHECK(ParseError(ColorAsNumber).find("is a number, expected a color") != std::string::npos);
 }
 
@@ -248,14 +246,14 @@ TEST_CASE(
     "Particles: the DepthCollision module sets the bounce, friction, lifetime loss and thickness",
     "[render][particles][world]"
 ) {
-    const auto WithUpdateModule = [](nlohmann::json Module) {
+    const auto WithUpdateModule = [](core::Json Module) {
         return OneEmitterEffect(
-            nlohmann::json::object(),
-            nlohmann::json::array(),
-            nlohmann::json::array({std::move(Module)})
+            core::Json::MakeObject(),
+            core::Json::MakeArray(),
+            core::Json::MakeArray({std::move(Module)})
         );
     };
-    const nlohmann::json Collision = {
+    const core::Json Collision = {
         {"type", "DepthCollision"},
         {"bounce", 0.4},
         {"friction", 0.25},
@@ -276,14 +274,14 @@ TEST_CASE(
     REQUIRE(world::ParseParticleEffect(BurstOnlyEffect(), TestEffectPath, Parsed, Error));
     CHECK_FALSE(Parsed.Emitters[0].DepthCollision.Enabled);
 
-    nlohmann::json TooBouncy = Collision;
+    core::Json TooBouncy = Collision;
     TooBouncy["bounce"] = 1.5;
     CHECK(ParseError(WithUpdateModule(TooBouncy)).starts_with("emitters[0].update[0].bounce: expected 0 to 1"));
-    nlohmann::json NoThickness = Collision;
+    core::Json NoThickness = Collision;
     NoThickness["surface_thickness_m"] = 0.0;
     CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
-    nlohmann::json Missing = Collision;
-    Missing.erase("friction");
+    core::Json Missing = Collision;
+    REQUIRE(Missing.Erase("friction"));
     CHECK(ParseError(WithUpdateModule(Missing)).find("missing \"friction\"") != std::string::npos);
 }
 
@@ -291,14 +289,14 @@ TEST_CASE(
     "Particles: a sprite takes a texture, a flipbook, rotation and a velocity stretch",
     "[render][particles][world]"
 ) {
-    const nlohmann::json Effect = OneEmitterEffect(
+    const core::Json Effect = OneEmitterEffect(
         {{"burst_count", 1}},
-        nlohmann::json::array({
+        core::Json::MakeArray({
             {{"type", "Rotation"},
              {"angle_deg", {{"random", {0.0, 360.0}}}},
              {"speed_deg_per_sec", {{"random", {-90.0, 90.0}}}}},
         }),
-        nlohmann::json::array(),
+        core::Json::MakeArray(),
         {{"type", "Sprite"},
          {"texture", "engine://particles/textures/smoke_puff_4x4"},
          {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
@@ -323,8 +321,8 @@ TEST_CASE(
     CHECK(Plain.FlipbookColumns == 1u);
     CHECK(Plain.VelocityStretchSec == 0.0f);
 
-    const auto WithRender = [](const nlohmann::json& Render) {
-        return OneEmitterEffect(nlohmann::json::object(), nlohmann::json::array(), nlohmann::json::array(), Render);
+    const auto WithRender = [](const core::Json& Render) {
+        return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
     };
     CHECK(ParseError(
               WithRender({{"type", "Sprite"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}})
@@ -343,19 +341,19 @@ TEST_CASE(
     CHECK(
         ParseError(
             OneEmitterEffect(
-                nlohmann::json::object(),
-                nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 10.0}}})
+                core::Json::MakeObject(),
+                core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 10.0}}})
             )
         ).find("missing \"speed_deg_per_sec\"") != std::string::npos
     );
 }
 
 TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
-    const auto WithRender = [](nlohmann::json Init, const nlohmann::json& Render) {
-        return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), nlohmann::json::array(), Render);
+    const auto WithRender = [](core::Json Init, const core::Json& Render) {
+        return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), core::Json::MakeArray(), Render);
     };
-    const nlohmann::json Effect = WithRender(
-        nlohmann::json::array({{{"type", "Size"}, {"m", 0.2}}}),
+    const core::Json Effect = WithRender(
+        core::Json::MakeArray({{{"type", "Size"}, {"m", 0.2}}}),
         {{"type", "Ribbon"},
          {"blend_mode", "Additive"},
          {"texture", "engine://particles/textures/spark_streak"},
@@ -374,15 +372,15 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     // A flipbook, a velocity stretch and a sprite angle mean nothing on a ribbon.
     CHECK(ParseError(
               WithRender(
-                  nlohmann::json::array(),
+                  core::Json::MakeArray(),
                   {{"type", "Ribbon"}, {"texture", "t"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}}
               )
     ).starts_with("emitters[0].render.flipbook: applies to a Sprite"));
-    CHECK(ParseError(WithRender(nlohmann::json::array(), {{"type", "Ribbon"}, {"velocity_stretch_sec", 0.1}}))
+    CHECK(ParseError(WithRender(core::Json::MakeArray(), {{"type", "Ribbon"}, {"velocity_stretch_sec", 0.1}}))
               .starts_with("emitters[0].render.velocity_stretch_sec: applies to a Sprite"));
     CHECK(
         ParseError(WithRender(
-                       nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 10.0}, {"speed_deg_per_sec", 0.0}}}),
+                       core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 10.0}, {"speed_deg_per_sec", 0.0}}}),
                        {{"type", "Ribbon"}}
                    ))
             .starts_with("emitters[0].init[0].type: Rotation does not apply to a Ribbon")
@@ -390,11 +388,11 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
 }
 
 TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its material", "[render][particles][world]") {
-    const auto WithRender = [](const nlohmann::json& Render) {
+    const auto WithRender = [](const core::Json& Render) {
         return OneEmitterEffect(
             {{"burst_count", 8}},
-            nlohmann::json::array({{{"type", "Rotation"}, {"angle_deg", 0.0}, {"speed_deg_per_sec", 360.0}}}),
-            nlohmann::json::array(),
+            core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 0.0}, {"speed_deg_per_sec", 360.0}}}),
+            core::Json::MakeArray(),
             Render
         );
     };
@@ -428,15 +426,15 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"material", "m"}}))
               .starts_with("emitters[0].render.material: applies to a Mesh only"));
 
-    nlohmann::json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "m"}});
+    core::Json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "m"}});
     TooMany["emitters"][0]["max_particles"] = world::ParticleMeshEmitterMaxParticles + 1u;
     CHECK(ParseError(TooMany).starts_with("emitters[0].max_particles: a Mesh emitter draws at most 4096"));
 
     // Mesh particles move before the opaque depth they would bounce off exists.
-    const nlohmann::json Colliding = OneEmitterEffect(
+    const core::Json Colliding = OneEmitterEffect(
         {{"burst_count", 8}},
-        nlohmann::json::array(),
-        nlohmann::json::array(
+        core::Json::MakeArray(),
+        core::Json::MakeArray(
             {{{"type", "DepthCollision"},
               {"bounce", 0.5},
               {"friction", 0.2},
@@ -453,7 +451,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     world::ParticleSimulation Simulation;
     LoadEffect(
         Simulation,
-        OneEmitterEffect({{"rate_per_sec", 30.0}}, nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 10.0}}}))
+        OneEmitterEffect({{"rate_per_sec", 30.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 10.0}}}))
     );
     const world::EntityId Entity = AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 60);
@@ -473,7 +471,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
 
     // The renderer's live counts are telemetry for Inspect only: the entity (and so the replay state hash, which
     // hashes Inspectable fields) does not change with what the GPU counted.
-    const nlohmann::json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+    const core::Json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
     const u64 Key = Simulation.GetEntityInstances().begin()->second.States[0].RenderKey;
     const std::vector<world::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
     Simulation.SetLiveParticleCounts(Counts);
@@ -490,7 +488,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
         Simulation,
         OneEmitterEffect(
             {{"burst_count", 5}, {"burst_interval_sec", 0.5}, {"duration_sec", 1.0}},
-            nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
     // On an entity: a burst when it starts emitting, then every interval while enabled.
@@ -518,7 +516,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Simulation.GetPlayedInstances().empty());
 
     CHECK(
-        ParseError(OneEmitterEffect({{"burst_interval_sec", -1.0}}, nlohmann::json::array()))
+        ParseError(OneEmitterEffect({{"burst_interval_sec", -1.0}}, core::Json::MakeArray()))
             .find("burst_interval_sec") != std::string::npos
     );
 }
@@ -526,9 +524,9 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
 TEST_CASE("Particles: a played effect starts at its position along its direction", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
-    nlohmann::json Effect = BurstOnlyEffect();
+    core::Json Effect = BurstOnlyEffect();
     Effect["parameters"] = {{"tint", {1.0, 1.0, 1.0, 1.0}}};
-    Effect["emitters"][0]["init"].push_back({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
+    Effect["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
     LoadEffect(Simulation, Effect);
 
     SimWorld.SendRequest(
@@ -568,7 +566,7 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[re
         Simulation,
         OneEmitterEffect(
             {{"rate_per_sec", 60.0}, {"duration_sec", 0.5}},
-            nlohmann::json::array({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
     SimWorld.SendRequest(
@@ -589,7 +587,7 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[re
 TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
     world::World SimWorld;
     world::ParticleSimulation Simulation;
-    nlohmann::json Effect = BurstOnlyEffect();
+    core::Json Effect = BurstOnlyEffect();
     Effect["emitters"][0]["max_particles"] = 20;
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
@@ -614,7 +612,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
 
     // A reloaded file with the same emitter names keeps the particles (same render key) and uses the new values;
     // renamed emitters start over with new keys.
-    Effect["emitters"][0]["update"] = nlohmann::json::array({{{"type", "Drag"}, {"per_sec", 3.0}}});
+    Effect["emitters"][0]["update"] = core::Json::MakeArray({{{"type", "Drag"}, {"per_sec", 3.0}}});
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
     const world::ParticleEffectInstance& Reloaded = Simulation.GetEntityInstances().begin()->second;
@@ -756,10 +754,8 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
              "content/particles/showcase/fireworks.particle.json",
          }) {
         INFO(Relative);
-        std::ifstream File(test::GetContentDirectory().parent_path() / Relative);
-        REQUIRE(File.is_open());
-        const nlohmann::json Root = nlohmann::json::parse(File, nullptr, false, true);
-        REQUIRE_FALSE(Root.is_discarded());
+        const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
+        REQUIRE(Root.IsObject());
         world::ParticleEffectDescription Parsed{};
         std::string Error;
         CHECK(world::ParseParticleEffect(Root, Relative, Parsed, Error));
@@ -815,13 +811,13 @@ public:
     ParticleSampleSession(const ParticleSampleSession&) = delete;
     ParticleSampleSession& operator=(const ParticleSampleSession&) = delete;
 
-    nlohmann::json Step(i32 Frames, nlohmann::json Inputs = nlohmann::json::array()) {
-        nlohmann::json Params = {{"frames", Frames}};
-        if (!Inputs.empty()) {
+    core::Json Step(i32 Frames, core::Json Inputs = core::Json::MakeArray()) {
+        core::Json Params = {{"frames", Frames}};
+        if (!Inputs.IsEmpty()) {
             Params["inputs"] = std::move(Inputs);
         }
         if (!Dispatcher.has_value()) {
-            return nlohmann::json::object();
+            return core::Json::MakeObject();
         }
         return Dispatcher->ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -837,10 +833,10 @@ public:
         const world::EntityId Entity = Engine.GetWorld().FindEntityByName(EntityName);
         const std::string Uuid = Engine.GetWorld().GetUuid(Entity).ToString();
         u64 Count = 0;
-        const nlohmann::json Inspect = Engine.Inspect();
-        for (const nlohmann::json& Instance : Inspect["particles"]["instances"]) {
-            if (Instance.value("entity_uuid", std::string{}) == Uuid) {
-                Count += Instance["spawned_total"].template get<u64>();
+        const core::Json Inspect = Engine.Inspect();
+        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
+            if (Instance.StringOr("entity_uuid") == Uuid) {
+                Count += Instance["spawned_total"].AsU64().value_or(0);
             }
         }
         return Count;
@@ -848,11 +844,10 @@ public:
 
     [[nodiscard]] u64 PlayedParticlesOf(std::string_view EffectPath) {
         u64 Count = 0;
-        const nlohmann::json Inspect = Engine.Inspect();
-        for (const nlohmann::json& Instance : Inspect["particles"]["instances"]) {
-            if (Instance["effect_path"].template get<std::string>() == EffectPath &&
-                !Instance.contains("entity_uuid")) {
-                Count += Instance["spawned_total"].template get<u64>();
+        const core::Json Inspect = Engine.Inspect();
+        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
+            if (Instance.StringOr("effect_path") == EffectPath && !Instance.Contains("entity_uuid")) {
+                Count += Instance["spawned_total"].AsU64().value_or(0);
             }
         }
         return Count;
@@ -886,8 +881,8 @@ private:
     std::optional<agent::AgentDispatcher> Dispatcher;
 };
 
-[[nodiscard]] nlohmann::json OneAction(const char* Action) {
-    return nlohmann::json::array({nlohmann::json{{"actions", {Action}}}});
+[[nodiscard]] core::Json OneAction(const char* Action) {
+    return core::Json::MakeArray({core::Json{{"actions", {Action}}}});
 }
 
 constexpr const char* FirstPersonScene = "game://scenes/first_person_sample.scene.json";
@@ -901,23 +896,23 @@ TEST_CASE(
 ) {
     ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
     REQUIRE(Session.Initialized);
-    REQUIRE(Session.Step(30).contains("result"));
+    REQUIRE(Session.Step(30).Contains("result"));
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 0u);
 
-    REQUIRE(Session.Step(1, OneAction("primary_action")).contains("result"));
+    REQUIRE(Session.Step(1, OneAction("primary_action")).Contains("result"));
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
     CHECK(Session.PlayedParticlesOf(ImpactDebrisEffect) == 0u);
 
     // The ball reaches the block wall 10 m ahead within half a second and throws up debris.
     u64 MostDebris = 0;
     for (i32 Frame = 0; Frame < 30; ++Frame) {
-        REQUIRE(Session.Step(1).contains("result"));
+        REQUIRE(Session.Step(1).Contains("result"));
         MostDebris = std::max(MostDebris, Session.PlayedParticlesOf(ImpactDebrisEffect));
     }
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
     CHECK(MostDebris >= 16u);
-    const nlohmann::json Inspect = Session.Engine.Inspect()["particles"];
-    CHECK(Inspect["effects"].size() >= 2u);
+    const core::Json Inspect = Session.Engine.Inspect()["particles"];
+    CHECK(Inspect["effects"].Size() >= 2u);
 }
 
 namespace {
@@ -925,7 +920,7 @@ namespace {
 struct CaptureStep {
     // Frames to step before this capture, with the inputs of those frames.
     i32 Frames = 0;
-    nlohmann::json Inputs = nlohmann::json::array();
+    core::Json Inputs = core::Json::MakeArray();
     std::string Name;
 };
 
@@ -946,17 +941,17 @@ template <typename ModuleType>
         });
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
-            REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).contains("result"));
+            REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).Contains("result"));
             render::ImageRgba8& Target = WithParticles ? Frames[Index].first : Frames[Index].second;
             REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Target, true));
         }
         const rhi::ValidationStats Validation = Session.Engine.GetRenderer()->GetDevice().GetValidationStats();
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
-            CHECK(Session.Engine.GetRenderer()->Inspect()["last_frame_stats"]["particles"].template get<u32>() > 0u);
+            CHECK(Session.Engine.GetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32().value_or(0) > 0u);
             // The GPU counted live particles (read back two frames late) and they reached the instances.
-            REQUIRE(Session.Step(3).contains("result"));
-            CHECK(Session.Engine.Inspect()["particles"]["live_particles"].template get<u64>() > 0u);
+            REQUIRE(Session.Step(3).Contains("result"));
+            CHECK(Session.Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
         }
     }
     return Frames;
@@ -982,12 +977,12 @@ void SaveAndCompare(
 TEST_CASE("Particles: the particle pass draws the sample effects", "[render][particles][gpu]") {
     // First person: the shot (muzzle flash), then the ball hitting the wall (debris).
     const std::vector<CaptureStep> ShotScript = {
-        {.Frames = 30, .Inputs = nlohmann::json::array(), .Name = "fps_ready"},
+        {.Frames = 30, .Inputs = core::Json::MakeArray(), .Name = "fps_ready"},
         {.Frames = 1, .Inputs = OneAction("primary_action"), .Name = "fps_muzzle_1"},
-        {.Frames = 1, .Inputs = nlohmann::json::array(), .Name = "fps_muzzle_2"},
-        {.Frames = 18, .Inputs = nlohmann::json::array(), .Name = "fps_impact_20"},
-        {.Frames = 4, .Inputs = nlohmann::json::array(), .Name = "fps_impact_24"},
-        {.Frames = 6, .Inputs = nlohmann::json::array(), .Name = "fps_impact_30"},
+        {.Frames = 1, .Inputs = core::Json::MakeArray(), .Name = "fps_muzzle_2"},
+        {.Frames = 18, .Inputs = core::Json::MakeArray(), .Name = "fps_impact_20"},
+        {.Frames = 4, .Inputs = core::Json::MakeArray(), .Name = "fps_impact_24"},
+        {.Frames = 6, .Inputs = core::Json::MakeArray(), .Name = "fps_impact_30"},
     };
     const auto ShotFrames =
         CaptureWithAndWithout<games::first_person_sample::FirstPersonSampleModule>(FirstPersonScene, ShotScript);
@@ -1405,11 +1400,11 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     (void)test::SaveTestImage("particle_showcase", Image);
 
     // Every effect file loaded and its particles are alive on the GPU (counted a few frames late).
-    const nlohmann::json Particles = Engine.Inspect()["particles"];
-    CHECK(Particles["instances"].size() == 16u);
-    for (const nlohmann::json& Instance : Particles["instances"]) {
-        INFO(Instance["effect_path"].get<std::string>());
-        CHECK(Instance["live_particles"].get<u64>() > 0u);
+    const core::Json Particles = Engine.Inspect()["particles"];
+    CHECK(Particles["instances"].Size() == 16u);
+    for (const core::Json& Instance : Particles["instances"].Elements()) {
+        INFO(*Instance["effect_path"].AsString());
+        CHECK(Instance["live_particles"].AsU64().value_or(0) > 0u);
     }
     CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
@@ -1418,14 +1413,14 @@ namespace {
 
 // A spark fountain over a ground plane and a box, under the particle showcase's dusk sky. Sparks fall onto the box
 // top and the ground; WithCollision adds a DepthCollision module.
-[[nodiscard]] nlohmann::json FallingSparksEffect(bool WithCollision) {
-    nlohmann::json Update = nlohmann::json::array({
+[[nodiscard]] core::Json FallingSparksEffect(bool WithCollision) {
+    core::Json Update = core::Json::MakeArray({
         {{"type", "Acceleration"}, {"mps2", {0.0, -9.8, 0.0}}},
         {{"type", "ColorOverLife"},
          {"color", {{"gradient", {{0.0, {1.0, 0.85, 0.55, 1.0}}, {1.0, {1.0, 0.35, 0.08, 1.0}}}}}}},
     });
     if (WithCollision) {
-        Update.push_back({
+        Update.PushBack({
             {"type", "DepthCollision"},
             {"bounce", 0.35},
             {"friction", 0.3},
@@ -1435,7 +1430,7 @@ namespace {
     }
     return OneEmitterEffect(
         {{"rate_per_sec", 220.0}},
-        nlohmann::json::array({
+        core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 3.0}},
             {{"type", "ConeVelocity"}, {"angle_deg", 40.0}, {"speed_mps", {{"random", {2.0, 3.5}}}}},
             {{"type", "Size"}, {"m", 0.07}},
@@ -1445,12 +1440,7 @@ namespace {
     );
 }
 
-[[nodiscard]] nlohmann::json ScenePrimitive(
-    const char* Uuid,
-    const char* Shape,
-    core::Vec3 Position,
-    core::Vec3 Scale
-) {
+[[nodiscard]] core::Json ScenePrimitive(const char* Uuid, const char* Shape, core::Vec3 Position, core::Vec3 Scale) {
     return {
         {"name", Shape},
         {"tag", "Environment"},
@@ -1465,9 +1455,9 @@ namespace {
     };
 }
 
-[[nodiscard]] nlohmann::json DepthCollisionScene() {
-    nlohmann::json Entities = nlohmann::json::array();
-    Entities.push_back({
+[[nodiscard]] core::Json DepthCollisionScene() {
+    core::Json Entities = core::Json::MakeArray();
+    Entities.PushBack({
         {"name", "MainCamera"},
         {"tag", ""},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a01"},
@@ -1479,7 +1469,7 @@ namespace {
           {"Transform",
            {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {0.0, 0.0, 0.9830, 0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
-    Entities.push_back({
+    Entities.PushBack({
         {"name", "DuskSky"},
         {"tag", "Lighting"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a02"},
@@ -1498,13 +1488,13 @@ namespace {
             {"sky_luminance_nits", 6.0},
             {"sky_zenith_color", {0.03, 0.05, 0.12}}}}}},
     });
-    Entities.push_back(
+    Entities.PushBack(
         ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a03", "plane", {0.0f, 0.0f, 0.0f}, {20.0f, 1.0f, 20.0f})
     );
-    Entities.push_back(
+    Entities.PushBack(
         ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a04", "box", {-1.3f, 0.4f, 0.0f}, {1.2f, 0.8f, 1.6f})
     );
-    Entities.push_back({
+    Entities.PushBack({
         {"name", "Sparks"},
         {"tag", "Effect"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
@@ -1537,12 +1527,12 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
     std::filesystem::create_directories(GameRoot.Path / "particles");
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     const std::filesystem::path ScenePath = GameRoot.Path / "scenes" / "particle_depth_collision.scene.json";
-    std::ofstream(ScenePath) << DepthCollisionScene().dump(2);
+    std::ofstream(ScenePath) << plana::core::ToCanonicalJsonText(DepthCollisionScene());
 
     std::vector<render::ImageRgba8> Frames;
     for (const bool WithCollision : {false, true}) {
         std::ofstream(GameRoot.Path / "particles" / "falling_sparks.particle.json")
-            << FallingSparksEffect(WithCollision).dump(2);
+            << plana::core::ToCanonicalJsonText(FallingSparksEffect(WithCollision));
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-depth-collision";
         Config.Mode = runtime::RuntimeMode::Headless;
@@ -1569,7 +1559,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         }
         render::ImageRgba8& Image = Frames.emplace_back();
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        CHECK(Engine.Inspect()["particles"]["live_particles"].get<u64>() > 0u);
+        CHECK(Engine.Inspect()["particles"]["live_particles"].AsU64().value_or(0) > 0u);
         CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }

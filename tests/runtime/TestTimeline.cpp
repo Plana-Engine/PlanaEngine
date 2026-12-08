@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
@@ -288,8 +288,8 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     REQUIRE(GetTimelineRun(Engine, S).AudioReady);
     const auto MusicState = [&Engine]() {
-        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
-        REQUIRE(Streams.size() == 1u);
+        const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE(Streams.Size() == 1u);
         return Streams[0];
     };
     CHECK(MusicState()["playing"] == true);
@@ -299,10 +299,10 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(MusicState()["playing"] == false);
-    const u64 HeldCursor = MusicState()["cursor_frames"].get<u64>();
+    const u64 HeldCursor = MusicState()["cursor_frames"].AsU64().value_or(0);
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(MusicState()["playing"] == false);
-    CHECK(MusicState()["cursor_frames"].get<u64>() == HeldCursor);
+    CHECK(MusicState()["cursor_frames"].AsU64().value_or(0) == HeldCursor);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 0.0f);
 
     // Playing again starts the music from the held time.
@@ -339,8 +339,8 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         CHECK(GetTimelineRun(Engine, S).AudioReady);
-        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
-        REQUIRE(Streams.size() == 1u);
+        const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE(Streams.Size() == 1u);
         CHECK(Streams[0]["source"] == "paudio");
         CHECK(Streams[0]["playing"] == true);
         Engine.Shutdown();
@@ -386,9 +386,9 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
     GetTimeline(Engine, S).AudioOffsetSec = -0.5f;
     GetTimeline(Engine, S).Playing = true;
     const auto Cursor = [&Engine]() {
-        const nlohmann::json Streams = Engine.GetAudioEngine().Inspect()["streams"];
-        REQUIRE(Streams.size() == 1u);
-        return Streams[0]["cursor_frames"].get<u64>();
+        const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE(Streams.Size() == 1u);
+        return Streams[0]["cursor_frames"].AsU64().value_or(0);
     };
 
     // The first tick anchors timeline time 0 and opens the music; it must wait 0.5 s (30 ticks) of clock.
@@ -533,7 +533,7 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
     const Stage S = BuildStage(Engine);
     agent::AgentDispatcher Dispatcher(Engine);
     i32 NextId = 1;
-    const auto Call = [&Dispatcher, &NextId](const char* Method, const nlohmann::json& Params) {
+    const auto Call = [&Dispatcher, &NextId](const char* Method, const core::Json& Params) {
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", NextId++},
@@ -542,42 +542,42 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
         });
     };
 
-    const nlohmann::json Play = Call("timeline_play", nlohmann::json::object());
-    REQUIRE(Play.contains("result"));
-    CHECK(Play["result"]["playing"].get<bool>());
+    const core::Json Play = Call("timeline_play", core::Json::MakeObject());
+    REQUIRE(Play.Contains("result"));
+    CHECK(Play["result"]["playing"].AsBool().value_or(false));
     CHECK(Play["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
-    CHECK(Play["result"]["bindings"]["light"]["resolved"].get<bool>());
-    CHECK_FALSE(Play["result"]["bindings"]["performer"]["resolved"].get<bool>());
+    CHECK(Play["result"]["bindings"]["light"]["resolved"].AsBool().value_or(false));
+    CHECK_FALSE(Play["result"]["bindings"]["performer"]["resolved"].AsBool().value_or(false));
 
     REQUIRE(Engine.StepFrames(61) == 61ULL);
-    const nlohmann::json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
-    REQUIRE(Inspect.contains("result"));
-    CHECK(Inspect["result"]["time_sec"].get<f32>() == 1.0f);
-    CHECK(Inspect["result"]["clip_ready"].get<bool>());
-    CHECK(Inspect["result"]["audio_clock"]["sample_rate"].get<u32>() == 48000u);
-    CHECK(Inspect["result"]["audio_clock"]["frames"].get<u64>() > 0u);
+    const core::Json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
+    REQUIRE(Inspect.Contains("result"));
+    CHECK(Inspect["result"]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
+    CHECK(Inspect["result"]["clip_ready"].AsBool().value_or(false));
+    CHECK(Inspect["result"]["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
+    CHECK(Inspect["result"]["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
 
     // Seek and pause in one call; the seek lands on the next tick and the time then holds.
-    const nlohmann::json Seek = Call("timeline_seek", {{"time_sec", 3.0}, {"play", false}});
-    REQUIRE(Seek.contains("result"));
-    CHECK_FALSE(Seek["result"]["playing"].get<bool>());
+    const core::Json Seek = Call("timeline_seek", {{"time_sec", 3.0}, {"play", false}});
+    REQUIRE(Seek.Contains("result"));
+    CHECK_FALSE(Seek["result"]["playing"].AsBool().value_or(false));
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 3.0f);
     CHECK(GetTimelineRun(Engine, S).SeekCount == 1u);
 
-    const nlohmann::json Resume = Call("timeline_play", nlohmann::json::object());
-    REQUIRE(Resume.contains("result"));
+    const core::Json Resume = Call("timeline_play", core::Json::MakeObject());
+    REQUIRE(Resume.Contains("result"));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
-    const nlohmann::json Pause = Call("timeline_pause", nlohmann::json::object());
-    REQUIRE(Pause.contains("result"));
+    const core::Json Pause = Call("timeline_pause", core::Json::MakeObject());
+    REQUIRE(Pause.Contains("result"));
     CHECK_FALSE(GetTimeline(Engine, S).Playing);
 
     // Invalid seeks are rejected without touching the component.
-    CHECK(Call("timeline_seek", nlohmann::json::object()).contains("error"));
-    CHECK(Call("timeline_seek", {{"time_sec", -1.0}}).contains("error"));
-    CHECK(Call("timeline_seek", {{"time_sec", 1.0}, {"play", "yes"}}).contains("error"));
-    CHECK(Call("timeline_inspect", {{"name", "TimelineCamera"}}).contains("error"));
+    CHECK(Call("timeline_seek", core::Json::MakeObject()).Contains("error"));
+    CHECK(Call("timeline_seek", {{"time_sec", -1.0}}).Contains("error"));
+    CHECK(Call("timeline_seek", {{"time_sec", 1.0}, {"play", "yes"}}).Contains("error"));
+    CHECK(Call("timeline_inspect", {{"name", "TimelineCamera"}}).Contains("error"));
     CHECK(Engine.GetWorld().TakeRequests<world::TimelineSeekRequest>().empty());
 
     Engine.Shutdown();

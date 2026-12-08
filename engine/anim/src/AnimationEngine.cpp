@@ -1291,8 +1291,8 @@ RootMotionDelta AnimationEngine::ConsumeRootMotionDelta(world::World& TargetWorl
     return Copy;
 }
 
-nlohmann::json AnimationEngine::Inspect() const {
-    return nlohmann::json{
+core::Json AnimationEngine::Inspect() const {
+    return core::Json{
         {"subsystem", "plana::anim::AnimationEngine"},
         {"steps_executed", Impl ? Impl->StepsExecuted : 0ULL},
         {"tracked_entities", Impl ? Impl->CachesByEntity.size() : 0ULL},
@@ -1316,7 +1316,7 @@ nlohmann::json AnimationEngine::Inspect() const {
 namespace {
 
 // What anim.pose handed the locomotion adjustments this tick and the adjustments' own state.
-void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, nlohmann::json& Out) {
+void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, core::Json& Out) {
     Out["locomotion"] = {
         {"left_foot_locked", Run.Locomotion.LeftFoot.Locked},
         {"right_foot_locked", Run.Locomotion.RightFoot.Locked},
@@ -1340,15 +1340,15 @@ void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, nlohmann::json& Out)
 
 // Cost parts of one motion matching frame; null when the frame was not available (infinite cost).
 // Predicted points [x, z] and facing directions of a trajectory (character frame), past points when it has them.
-nlohmann::json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
+core::Json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
     const auto Points = [](std::span<const core::Vec2> Values) {
-        nlohmann::json Out = nlohmann::json::array();
+        core::Json Out = core::Json::MakeArray();
         for (const core::Vec2& Value : Values) {
-            Out.push_back({Value.x, Value.y});
+            Out.PushBack({Value.x, Value.y});
         }
         return Out;
     };
-    nlohmann::json Out = {
+    core::Json Out = {
         {"positions_m", Points(Trajectory.PositionsM)},
         {"directions", Points(Trajectory.Directions)},
     };
@@ -1359,11 +1359,11 @@ nlohmann::json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
     return Out;
 }
 
-nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
+core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
     if (!std::isfinite(Breakdown.Total())) {
         return nullptr;
     }
-    return nlohmann::json{
+    return core::Json{
         {"total", Breakdown.Total()},
         {"foot_position", Breakdown.FootPosition},
         {"foot_velocity", Breakdown.FootVelocity},
@@ -1378,9 +1378,9 @@ nlohmann::json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
 
 }  // namespace
 
-nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
+core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!Impl || !TargetWorld.IsAlive(Entity)) {
-        return nlohmann::json{
+        return core::Json{
             {"subsystem", "plana::anim::AnimationEngine"},
             {"alive", false},
         };
@@ -1404,7 +1404,7 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         return (EntityName != nullptr) ? EntityName->Name : std::string{};
     };
 
-    nlohmann::json Out{
+    core::Json Out{
         {"subsystem", "plana::anim::AnimationEngine"},
         {"uuid", TargetWorld.GetUuid(Entity).ToString()},
         {"name", ReadEntityName(Entity)},
@@ -1460,11 +1460,11 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
             {"max_ik_error_m", EffectiveState->MmdStats.MaxIkErrorM},
         };
 
-        nlohmann::json BlendArray = nlohmann::json::array();
+        core::Json BlendArray = core::Json::MakeArray();
         const usize BlendCount =
             std::min(EffectiveState->LastBlendWeights2D.size(), EffectiveState->LastBlendClips2D.size());
         for (usize Index = 0; Index < BlendCount; ++Index) {
-            BlendArray.push_back({
+            BlendArray.PushBack({
                 {"clip", EffectiveState->LastBlendClips2D[Index]},
                 {"weight", EffectiveState->LastBlendWeights2D[Index]},
             });
@@ -1473,7 +1473,7 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
 
         if (EffectiveState->Avatar) {
             const std::span<const core::Mat4> ModelMatrices = FindModelSpaceMatrices(TargetWorld, Entity);
-            nlohmann::json MappedBones = nlohmann::json::object();
+            core::Json MappedBones = core::Json::MakeObject();
             for (usize BIndex = 0; BIndex < EffectiveState->Avatar->Bones.size(); ++BIndex) {
                 const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIndex];
                 if (Mapping.JointIndex >= 0) {
@@ -1496,10 +1496,10 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
             };
         }
 
-        nlohmann::json RetargetArray = nlohmann::json::array();
+        core::Json RetargetArray = core::Json::MakeArray();
         for (const auto& [ClipKey, Slot] : EffectiveState->GraphClipLeases) {
             if (Slot.CachedRigPair) {
-                RetargetArray.push_back({
+                RetargetArray.PushBack({
                     {"clip", ClipKey},
                     {"source_skeleton", Slot.SourceSkeletonPath},
                     {"hips_height_scale", Slot.CachedRigPair->HipsHeightScale},
@@ -1509,9 +1509,9 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         }
         Out["retarget_bindings"] = std::move(RetargetArray);
 
-        nlohmann::json MorphArray = nlohmann::json::array();
+        core::Json MorphArray = core::Json::MakeArray();
         for (const ActiveMorphWeightEntry& Morph : FindActiveMorphWeights(TargetWorld, StateEntity)) {
-            MorphArray.push_back({
+            MorphArray.PushBack({
                 {"mesh", Morph.MeshLogicalPath},
                 {"name", Morph.MorphTargetName},
                 {"index", Morph.MorphTargetIndex},

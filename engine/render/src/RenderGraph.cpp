@@ -1,11 +1,11 @@
 #include "plana/render/RenderGraph.h"
 
 #include <algorithm>
-#include <nlohmann/json.hpp>
 #include <queue>
 
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Profiler.h"
 
 namespace plana::render {
@@ -815,39 +815,39 @@ rhi::ResourceState RenderGraph::GetFinalTextureState(RenderGraphTextureHandle Ha
     return Textures[Handle.Index].FinalState;
 }
 
-nlohmann::json RenderGraph::Inspect() const {
-    nlohmann::json ScheduledJson = nlohmann::json::array();
+core::Json RenderGraph::Inspect() const {
+    core::Json ScheduledJson = core::Json::MakeArray();
     for (u32 PassIndex : ScheduledPassOrder) {
         const PassNode& Pass = Passes[PassIndex];
-        nlohmann::json BarriersJson = nlohmann::json::array();
+        core::Json BarriersJson = core::Json::MakeArray();
         for (const rhi::TextureBarrier& Barrier : Pass.SynthesizedTextureBarriers) {
-            BarriersJson.push_back({
+            BarriersJson.PushBack({
                 {"kind", "texture"},
                 {"before", core::EnumName(Barrier.Before)},
                 {"after", core::EnumName(Barrier.After)},
             });
         }
         for (const rhi::BufferBarrier& Barrier : Pass.SynthesizedBufferBarriers) {
-            BarriersJson.push_back({
+            BarriersJson.PushBack({
                 {"kind", "buffer"},
                 {"before", core::EnumName(Barrier.Before)},
                 {"after", core::EnumName(Barrier.After)},
             });
         }
-        ScheduledJson.push_back({
+        ScheduledJson.PushBack({
             {"name", Pass.Name},
             {"barriers", BarriersJson},
         });
     }
 
-    nlohmann::json CulledJson = nlohmann::json::array();
+    core::Json CulledJson = core::Json::MakeArray();
     for (const PassNode& Pass : Passes) {
         if (Pass.Culled) {
-            CulledJson.push_back(Pass.Name);
+            CulledJson.PushBack(Pass.Name);
         }
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::render::RenderGraph"},
         {"compiled", Compiled},
         {"declared_passes", Passes.size()},
