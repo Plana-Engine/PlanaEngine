@@ -426,24 +426,26 @@ TEST_CASE(
     )
                       .value("isError", true));
 
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      4,
-                      "entity_spawn",
-                      {
-                          {"name", "RedBox"},
-                          {"components",
-                           {
-                               {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                               {"StaticMesh",
-                                {{"mesh_asset_path", "engine://primitives/box"},
-                                 {"material_override_path", "engine://materials/checker"},
-                                 {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
-                               {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.2, 0.0}}, {"enabled", true}}},
-                           }},
-                      }
-    )
-                      .value("isError", true));
+    REQUIRE_FALSE(
+        CallMcpTool(
+            Mcp,
+            4,
+            "entity_spawn",
+            {
+                {"name", "RedBox"},
+                {"components",
+                 {
+                     {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
+                     {"StaticMesh",
+                      {{"mesh_asset_path", "engine://primitives/box"},
+                       {"material_override_path", "engine://materials/checker"},
+                       {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                     {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}, {"enabled", true}}},
+                 }},
+            }
+        )
+            .value("isError", true)
+    );
 
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,
@@ -1519,7 +1521,7 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
                {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-                 {"KinematicMotion", {{"angular_velocity_rad", {0.0, 1.5, 0.0}}}}}}}}},
+                 {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}}}}}}},
             {{"method", "sim_step"},
              {"params", {{"frames", 20}, {"inputs", {{{"move_axis", {0.5, 1.0}}, {"repeat", 20}}}}}}},
             {{"method", "entity_patch"},
