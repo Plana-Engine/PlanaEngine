@@ -3,11 +3,11 @@
 // Member definitions of world::TuningStore. Include only from the .cpp that explicitly instantiates a store.
 
 #include <format>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Reflection.h"
 #include "plana/platform/FileSystem.h"
@@ -22,15 +22,15 @@ void TuningStore<Params>::ResetDefaults() {
 }
 
 template <typename Params>
-nlohmann::json TuningStore<Params>::ToJson() const {
-    return nlohmann::json{
+core::Json TuningStore<Params>::ToJson() const {
+    return core::Json{
         {"schema_version", 1},
         {std::string(ParamsType::DomainKey()), ParamsType::DescribeType().SerializeToJson(&Values)},
     };
 }
 
 template <typename Params>
-bool TuningStore<Params>::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
+bool TuningStore<Params>::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
     const std::string_view DomainKey = ParamsType::DomainKey();
     core::JsonObjectReader Reader(RootJson, std::format("{} tuning", DomainKey));
     i64 SchemaVersion = 1;
@@ -54,8 +54,8 @@ bool TuningStore<Params>::LoadFromJson(const nlohmann::json& RootJson, std::stri
 }
 
 template <typename Params>
-bool TuningStore<Params>::PatchFromJson(const nlohmann::json& FieldPatch, std::string& OutError) {
-    if (!FieldPatch.is_object()) {
+bool TuningStore<Params>::PatchFromJson(const core::Json& FieldPatch, std::string& OutError) {
+    if (!FieldPatch.IsObject()) {
         OutError = std::format("{} tuning patch must be a JSON object of fields", ParamsType::DomainKey());
         return false;
     }
@@ -79,11 +79,12 @@ bool TuningStore<Params>::LoadFromFile(
         OutError = std::format("tuning file not found: '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-    if (Parsed.is_discarded()) {
+    std::optional<core::Json> ParsedText = core::Json::Parse(RawText);
+    if (!ParsedText.has_value()) {
         OutError = std::format("invalid JSON in tuning file '{}'", LogicalOrPhysicalPath);
         return false;
     }
+    const core::Json& Parsed = *ParsedText;
     return LoadFromJson(Parsed, OutError);
 }
 
@@ -101,8 +102,8 @@ bool TuningStore<Params>::SaveToFile(
 }
 
 template <typename Params>
-nlohmann::json TuningStore<Params>::Inspect() const {
-    return nlohmann::json{
+core::Json TuningStore<Params>::Inspect() const {
+    return core::Json{
         {"revision", Revision},
         {"config", ToJson()},
     };

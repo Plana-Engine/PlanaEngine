@@ -62,12 +62,12 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     agent::AgentDispatcher Dispatcher(Engine);
 
-    const auto Call = [&Dispatcher](const char* Method, nlohmann::json Params) {
+    const auto Call = [&Dispatcher](const char* Method, const nlohmann::json& Params) {
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", Method},
-            {"params", std::move(Params)},
+            {"params", Params},
         });
     };
 

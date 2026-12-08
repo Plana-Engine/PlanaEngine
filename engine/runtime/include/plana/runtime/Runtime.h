@@ -3,13 +3,13 @@
 #include <array>
 #include <functional>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
@@ -361,11 +361,11 @@ public:
     // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
     // or the engine quits; to keep it, add the reported cook_json_rule to the model's `.cook.json` and recook.
     // Target is a material logical path (`<model>/mat_<n>`) or a cooked model name (every material its meshes use).
-    [[nodiscard]] bool InspectMaterials(std::string_view Target, nlohmann::json& OutResult, std::string& OutError);
+    [[nodiscard]] bool InspectMaterials(std::string_view Target, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool PatchMaterial(
         std::string_view MaterialPath,
-        const nlohmann::json& Fields,
-        nlohmann::json& OutResult,
+        const core::Json& Fields,
+        core::Json& OutResult,
         std::string& OutError
     );
     // Drops the override of one material, or of every material when MaterialPath is empty; returns how many.
@@ -373,8 +373,8 @@ public:
     // Every live override as {material path: values in the rule vocabulary}, and putting such a set back in place of
     // all current overrides (undo of an AI chat turn). Restore fails on a material that no longer exists, after
     // restoring the rest.
-    [[nodiscard]] nlohmann::json CaptureMaterialOverrides() const;
-    [[nodiscard]] bool RestoreMaterialOverrides(const nlohmann::json& Overrides, std::string& OutError);
+    [[nodiscard]] core::Json CaptureMaterialOverrides() const;
+    [[nodiscard]] bool RestoreMaterialOverrides(const core::Json& Overrides, std::string& OutError);
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
@@ -419,23 +419,19 @@ public:
 
     // IncludeGpu = false skips the GPU section and its Device::WaitIdle, so a recorder can sample a live window
     // run without stalling the frame it measures.
-    [[nodiscard]] nlohmann::json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
+    [[nodiscard]] core::Json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
     // times and "engine" / "render" Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
-    [[nodiscard]] nlohmann::json BuildCaptureMetadata();
+    [[nodiscard]] core::Json BuildCaptureMetadata();
     // Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
     // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
     // scene_save. OutResult lists what was restored and warnings for what could not be.
-    [[nodiscard]] bool ApplyCaptureView(
-        const nlohmann::json& Metadata,
-        nlohmann::json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool ApplyCaptureView(const core::Json& Metadata, core::Json& OutResult, std::string& OutError);
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
     // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.
-    [[nodiscard]] bool BuildInputRecording(nlohmann::json& OutRecording, std::string& OutError);
+    [[nodiscard]] bool BuildInputRecording(core::Json& OutRecording, std::string& OutError);
     // Puts the recording's start state back (tuning, the scene with its unsaved changes as they were, tick number,
     // world seed; current unsaved scene changes are dropped like scene_reload) and from the next frame feeds the
     // recorded ticks instead of live input. Ticks before the last WatchLastSec run fast without sound (a negative
@@ -443,16 +439,16 @@ public:
     // pauses and InspectReplay reports whether the state matches the recording's end. OutResult: tick counts and
     // warnings (e.g. changes made during the recording that a replay does not repeat).
     [[nodiscard]] bool StartReplay(
-        const nlohmann::json& Recording,
+        const core::Json& Recording,
         f64 WatchLastSec,
-        nlohmann::json& OutResult,
+        core::Json& OutResult,
         std::string& OutError
     );
     // Stops feeding recorded input; live input drives the following ticks.
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
     // {"phase": "idle" | "playing" | "finished" | "stopped", "tick", "tick_count", "result": {...}}.
-    [[nodiscard]] nlohmann::json InspectReplay() const;
+    [[nodiscard]] core::Json InspectReplay() const;
     // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose and every game resource's
     // Inspectable fields, without what changes per
     // rendered frame instead of per tick (components written by RenderSync systems, FreeFlyCamera viewers).
@@ -460,15 +456,15 @@ public:
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
     // Names InspectSubsystem accepts, in the order the agent `subsystem_inspect` tool lists them.
     [[nodiscard]] static std::span<const std::string_view> GetSubsystemNames() noexcept;
     // One subsystem's Inspect() JSON by name (see GetSubsystemNames): "audio" adds the world::AudioClock resource,
     // "game" is the attached IGameModule name, scene requirement and its Inspect() game-rule state. False for an
     // unknown name. Tools inspect subsystems through this instead of linking the subsystem modules.
-    [[nodiscard]] bool InspectSubsystem(std::string_view Name, nlohmann::json& OutResult) const;
+    [[nodiscard]] bool InspectSubsystem(std::string_view Name, core::Json& OutResult) const;
     // One entity's engine-owned state: {"physics": ..., "anim": ...} (agent `entity_inspect`).
-    [[nodiscard]] nlohmann::json InspectEntityEngineState(world::EntityId Entity) const;
+    [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
     // For editing tools that set an entity's Transform as scene data (agent entity_patch, undo): when physics moves
     // Entity, the body follows the edit (physics::FollowEditedTransform).
     void FollowEditedTransform(world::EntityId Entity);
@@ -495,9 +491,9 @@ private:
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void InvokeStage(world::SystemStage Stage, const FrameContext& Context);
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
-    [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
+    [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     // Inspect "ticks": ticks per frame, tick CPU time against its budget, dropped simulation time (RuntimeStats).
-    [[nodiscard]] nlohmann::json BuildTickStatsJson() const;
+    [[nodiscard]] core::Json BuildTickStatsJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
     // Counts time the fixed stepper dropped (more ticks owed than RuntimeConfig::MaxTicksPerFrame); warns once.
     void RecordDroppedSimTime(f64 DroppedSec);
@@ -533,7 +529,7 @@ private:
     // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
     [[nodiscard]] bool LoadSceneJson(
         std::string_view LogicalPath,
-        const nlohmann::json& Root,
+        const core::Json& Root,
         std::string Text,
         std::string& OutError
     );

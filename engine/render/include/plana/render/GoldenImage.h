@@ -1,11 +1,11 @@
 #pragma once
 
 #include <filesystem>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::render {
@@ -37,7 +37,7 @@ struct ImageDiffResult {
     u8 MaxChannelDelta = 255;
     f64 DifferingPixelRatio = 1.0;
 
-    [[nodiscard]] nlohmann::json ToJson() const;
+    [[nodiscard]] core::Json ToJson() const;
 };
 
 // PNG text chunk (iTXt keyword) holding the capture metadata JSON (Runtime::BuildCaptureMetadata) that lets an agent
