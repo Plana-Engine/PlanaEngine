@@ -62,6 +62,7 @@ add_executable(plana_tests
     physics/TestHumanoidIk.cpp
     physics/TestRagdoll.cpp
     gameplay/TestGameModuleGuardrails.cpp
+    gameplay/TestGameResources.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
     anim/TestLocomotionQuality.cpp
