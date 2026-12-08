@@ -2,7 +2,6 @@
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
-#include <unordered_set>
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
@@ -410,7 +409,7 @@ void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity) {
     if (!Entity.IsValid()) {
         return;
     }
-    const auto Found = Sim.RagdollsByEntity.find(Entity.Pack64());
+    const auto Found = Sim.RagdollsByEntity.find(Entity);
     if (Found == Sim.RagdollsByEntity.end()) {
         return;
     }
@@ -422,14 +421,8 @@ void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity) {
 }
 
 void DestroyAllTrackedRagdolls(JoltSimulationState& Sim) {
-    std::vector<u64> Keys;
-    Keys.reserve(Sim.RagdollsByEntity.size());
-    for (const auto& [Key, _] : Sim.RagdollsByEntity) {
-        Keys.push_back(Key);
-    }
-    std::ranges::sort(Keys);
-    for (const u64 Key : Keys) {
-        DestroyTrackedRagdoll(Sim, world::EntityId::Unpack64(Key));
+    while (!Sim.RagdollsByEntity.empty()) {
+        DestroyTrackedRagdoll(Sim, Sim.RagdollsByEntity.begin()->first);
     }
     Sim.NextRagdollGroupId = 1u;
 }
@@ -721,7 +714,7 @@ bool PhysicsWorld::ActivateRagdoll(
 
     Record->Settings = std::move(Settings);
     Record->RagdollInstance = std::move(Instance);
-    Sim.RagdollsByEntity.emplace(EntityKey, std::move(Record));
+    Sim.RagdollsByEntity.emplace(Entity, std::move(Record));
 
     if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite, Entity)) {
         RagdollRun->State = RagdollState::ActivePhysics;
@@ -738,7 +731,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         return false;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    const auto Found = Sim.RagdollsByEntity.find(Entity.Pack64());
+    const auto Found = Sim.RagdollsByEntity.find(Entity);
     if (Found == Sim.RagdollsByEntity.end() || Found->second == nullptr || Found->second->RagdollInstance == nullptr) {
         return false;
     }
@@ -818,7 +811,7 @@ std::span<const RagdollLimbPose> PhysicsWorld::FindRagdollLimbPoses(world::Entit
     if (!IsInitialized() || !Entity.IsValid()) {
         return {};
     }
-    const auto Found = Impl->Sim->RagdollsByEntity.find(Entity.Pack64());
+    const auto Found = Impl->Sim->RagdollsByEntity.find(Entity);
     if (Found == Impl->Sim->RagdollsByEntity.end() || Found->second == nullptr) {
         return {};
     }
@@ -833,21 +826,18 @@ void SyncRagdollsFromWorld(
     f64 FixedDeltaSec
 ) {
     const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
-    std::unordered_set<u64> Recovers;
+    std::set<world::EntityId> Recovers;
     for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
-        Recovers.insert(TargetWorld.Resolve(Recover.Target).Pack64());
+        Recovers.insert(TargetWorld.Resolve(Recover.Target));
     }
-    std::vector<u64> StaleKeys;
-    for (const auto& [Key, _] : Sim.RagdollsByEntity) {
-        const world::EntityId Entity = world::EntityId::Unpack64(Key);
+    std::vector<world::EntityId> Stale;
+    for (const auto& [Entity, _] : Sim.RagdollsByEntity) {
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
         if (!TargetWorld.IsAlive(Entity) || Ragdoll == nullptr || !Ragdoll->Enabled) {
-            StaleKeys.push_back(Key);
+            Stale.push_back(Entity);
         }
     }
-    std::ranges::sort(StaleKeys);
-    for (const u64 Key : StaleKeys) {
-        const world::EntityId Entity = world::EntityId::Unpack64(Key);
+    for (const world::EntityId Entity : Stale) {
         DestroyTrackedRagdoll(Sim, Entity);
         if (TargetWorld.IsAlive(Entity)) {
             if (auto* RagdollRun =
@@ -903,7 +893,7 @@ void SyncRagdollsFromWorld(
                 }
                 return;
             }
-            const auto ActiveIt = Sim.RagdollsByEntity.find(Entity.Pack64());
+            const auto ActiveIt = Sim.RagdollsByEntity.find(Entity);
             if (ActiveIt != Sim.RagdollsByEntity.end() && ActiveIt->second != nullptr) {
                 TrackedRagdollRecord& Record = *ActiveIt->second;
                 if (Record.AppliedTuningRevision != StoreRevision || Record.ProfileName != Ragdoll.TuningProfile) {
@@ -936,7 +926,7 @@ void SyncRagdollsFromWorld(
                         Instance.Activate();
                     }
                 }
-                if (Recovers.contains(Entity.Pack64())) {
+                if (Recovers.contains(Entity)) {
                     (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
                 }
             } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
@@ -976,16 +966,15 @@ void SyncRagdollsToWorld(
     const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
-    std::vector<u64> SortedKeys;
+    std::vector<world::EntityId> SortedKeys;
     SortedKeys.reserve(Sim.RagdollsByEntity.size());
     for (const auto& [Key, _] : Sim.RagdollsByEntity) {
         SortedKeys.push_back(Key);
     }
-    std::ranges::sort(SortedKeys);
 
     std::vector<world::EntityId> PendingRecoveries;
 
-    for (const u64 Key : SortedKeys) {
+    for (const world::EntityId Key : SortedKeys) {
         auto Found = Sim.RagdollsByEntity.find(Key);
         if (Found == Sim.RagdollsByEntity.end() || Found->second == nullptr ||
             Found->second->RagdollInstance == nullptr) {
@@ -1135,16 +1124,9 @@ void EmitRagdollDebugDraw(
     }
     const f64 MaxDistanceSquared = Settings.MaxDistance * Settings.MaxDistance;
 
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.RagdollsByEntity.size());
-    for (const auto& [Key, _] : Sim.RagdollsByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
     const core::Vec4 LimbColor{1.0f, 0.38f, 0.22f, 1.0f};
-    for (const u64 Key : SortedKeys) {
-        const TrackedRagdollRecord& Record = *Sim.RagdollsByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.RagdollsByEntity) {
+        const TrackedRagdollRecord& Record = *RecordPtr;
         if (Record.LimbPoses[0].WorldPosition.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared) {
             continue;
         }
@@ -1167,15 +1149,8 @@ void EmitRagdollDebugDraw(
 
 nlohmann::json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
     nlohmann::json Array = nlohmann::json::array();
-    std::vector<u64> SortedKeys;
-    SortedKeys.reserve(Sim.RagdollsByEntity.size());
-    for (const auto& [Key, _] : Sim.RagdollsByEntity) {
-        SortedKeys.push_back(Key);
-    }
-    std::ranges::sort(SortedKeys);
-
-    for (const u64 Key : SortedKeys) {
-        const TrackedRagdollRecord& Record = *Sim.RagdollsByEntity.at(Key);
+    for (const auto& [Entity, RecordPtr] : Sim.RagdollsByEntity) {
+        const TrackedRagdollRecord& Record = *RecordPtr;
         std::string_view StateString = "ActivePhysics";
         f32 ActiveSec = 0.0f;
         f32 SettledSec = 0.0f;
