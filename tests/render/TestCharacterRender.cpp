@@ -244,7 +244,7 @@ TEST_CASE(
     // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
     REQUIRE(ShowcaseCamera.IsValid());
-    Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera);
+    REQUIRE(Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
