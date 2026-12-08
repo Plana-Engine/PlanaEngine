@@ -516,7 +516,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
-    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec);
+    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec, Self->Config.MaxTicksPerFrame);
     Self->Stepper.Reset();
     Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSec);
     Self->WallTimer.Reset();
@@ -871,9 +871,13 @@ bool Runtime::StepFrame() {
     const f64 SlowMotion = std::min(1.0, Self->PlaySpeed);
     const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec * FastForward);
     const u32 TickCount = Replaying ? GetReplayTicksThisFrame(StepResult.Ticks) : StepResult.Ticks;
+    RecordDroppedSimTime(StepResult.DroppedSec);
+    const bool IsTimedFrame = Self->Stats.FramesExecuted + 1u > Self->Config.TimingWarmupFrames;
+    u32 TicksRun = 0;
     f64 TickGameTimeSec = 0.0;
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
+        const core::Timer TickTimer;
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed. A paused
         // replay runs no tick at all: its ticks are the recorded ones.
         const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
@@ -983,7 +987,11 @@ bool Runtime::StepFrame() {
 
         Context.Input.ClearKeyTransitions();
         ++Self->Stats.SimTicksExecuted;
+        ++TicksRun;
+        RecordTickDuration(TickTimer.ElapsedMs(), IsTimedFrame);
     }
+    Self->Stats.LastFrameTicks = TicksRun;
+    Self->Stats.MaxFrameTicks = std::max(Self->Stats.MaxFrameTicks, TicksRun);
 
     FinishReplayIfDone();
 
@@ -1035,7 +1043,6 @@ bool Runtime::StepFrame() {
 
     const f64 FrameWallMs = StepWallTimer.ElapsedMs();
     ++Self->Stats.FramesExecuted;
-    const bool IsTimedFrame = Self->Stats.FramesExecuted > Self->Config.TimingWarmupFrames;
     Self->Stats.LastFrameTimeMs = FrameWallMs;
     if (IsTimedFrame) {
         ++Self->Stats.TimedFrames;
@@ -1054,6 +1061,50 @@ bool Runtime::StepFrame() {
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
     PLANA_PROFILE_FRAME();
     return !Self->PlatformLayer.ShouldQuit();
+}
+
+nlohmann::json Runtime::BuildTickStatsJson() const {
+    return nlohmann::json{
+        {"last_frame_ticks", Self->Stats.LastFrameTicks},
+        {"max_frame_ticks", Self->Stats.MaxFrameTicks},
+        {"max_ticks_per_frame", Self->Config.MaxTicksPerFrame},
+        {"last_tick_ms", Self->Stats.LastTickTimeMs},
+        {"avg_tick_ms", Self->Stats.AverageTickTimeMs},
+        {"max_tick_ms", Self->Stats.MaxTickTimeMs},
+        {"timed_ticks", Self->Stats.TimedTicks},
+        {"tick_budget_ms", Self->Config.FixedTimestepSec * 1000.0},
+        {"dropped_sim_time_sec", Self->Stats.DroppedSimTimeSec},
+        {"frames_with_dropped_sim_time", Self->Stats.FramesWithDroppedSimTime},
+    };
+}
+
+void Runtime::RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept {
+    RuntimeStats& Stats = Self->Stats;
+    Stats.LastTickTimeMs = TickMs;
+    if (!IsTimedFrame) {
+        return;
+    }
+    ++Stats.TimedTicks;
+    Stats.TotalTickTimeMs += TickMs;
+    Stats.MaxTickTimeMs = std::max(Stats.MaxTickTimeMs, TickMs);
+    Stats.AverageTickTimeMs = Stats.TotalTickTimeMs / static_cast<f64>(Stats.TimedTicks);
+}
+
+void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
+    if (!(DroppedSec > 0.0)) {
+        return;
+    }
+    if (Self->Stats.FramesWithDroppedSimTime == 0u) {
+        PLANA_LOG_WARN(
+            Runtime,
+            "Simulation fell behind: a frame owed more than {} fixed ticks, so {:.1f} ms of game time was dropped and "
+            "the game plays slower than real time while this lasts (logged once; Inspect stats.ticks)",
+            Self->Config.MaxTicksPerFrame,
+            DroppedSec * 1000.0
+        );
+    }
+    Self->Stats.DroppedSimTimeSec += DroppedSec;
+    ++Self->Stats.FramesWithDroppedSimTime;
 }
 
 void Runtime::RecordTransformInterpolation() {
@@ -1226,6 +1277,7 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
              {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"warmup_frames", Self->Config.TimingWarmupFrames},
          }},
+        {"ticks", BuildTickStatsJson()},
         {"cpu_stages_ms", std::move(CpuStagesJson)},
         {"gpu", std::move(GpuJson)},
         {"assets",
@@ -1250,6 +1302,8 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
 
     if (ResetPeaks) {
         Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
+        Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
+        Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
         for (StageTimingStats& Timing : Self->Stats.StageTimings) {
             Timing.MaxMs = Timing.LastMs;
         }
@@ -1291,6 +1345,7 @@ nlohmann::json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
              {"cpu_stages_ms", BuildCpuStageTimingsJson()},
+             {"ticks", BuildTickStatsJson()},
          }},
         {"job_system", Self->Jobs.Inspect()},
         {"platform", Self->PlatformLayer.Inspect()},

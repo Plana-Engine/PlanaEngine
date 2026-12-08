@@ -47,9 +47,13 @@ TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral 
     REQUIRE(Result2.Alpha == Catch::Approx(0.0).margin(1e-6));
     REQUIRE(Stepper.GetTotalTicks() == 1);
 
+    REQUIRE(Result2.DroppedSec == 0.0);
+
     const auto Result3 = Stepper.Advance(1.0);
     REQUIRE(Result3.Ticks == 4);
     REQUIRE(Stepper.GetTotalTicks() == 5);
+    // Owed 1 s, kept 4 ticks: the rest is reported as dropped.
+    REQUIRE(Result3.DroppedSec == Catch::Approx(1.0 - (4.0 / 60.0)).margin(1e-9));
 }
 
 TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core][log][assert]") {

@@ -43,7 +43,9 @@ FixedStepResult FixedTimestepStepper::Advance(f64 FrameDeltaSec) noexcept {
     }
 
     const f64 MaxAccumulated = StepSec * static_cast<f64>(MaxTicksPerFrame);
+    f64 DroppedSec = 0.0;
     if (AccumulatorSec > MaxAccumulated) {
+        DroppedSec = AccumulatorSec - MaxAccumulated;
         AccumulatorSec = MaxAccumulated;
     }
 
@@ -58,7 +60,7 @@ FixedStepResult FixedTimestepStepper::Advance(f64 FrameDeltaSec) noexcept {
     }
 
     const f64 Alpha = std::clamp(AccumulatorSec / StepSec, 0.0, 1.0);
-    return FixedStepResult{.Ticks = Ticks, .Alpha = Alpha};
+    return FixedStepResult{.Ticks = Ticks, .Alpha = Alpha, .DroppedSec = DroppedSec};
 }
 
 }  // namespace plana::core
