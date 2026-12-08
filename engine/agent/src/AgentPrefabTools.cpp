@@ -1,8 +1,10 @@
 // Agent prefab tools: prefab.spawn places a whole prefab instance in the live world, checked first, all or nothing.
-// prefab.thumbnail renders one prefab framed by the active camera into a PNG.
+// prefab.thumbnail renders one prefab framed by the active camera into a PNG. prefab.create saves an entity and its
+// children as a new prefab file and turns them into an instance of it.
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <limits>
 #include <memory>
@@ -16,15 +18,18 @@
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonRead.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -291,6 +296,111 @@ bool AgentDispatcher::HandlePrefabThumbnail(
         {"height", Image.Height},
         {"bounds_min", {Box.Min.x, Box.Min.y, Box.Min.z}},
         {"bounds_max", {Box.Max.x, Box.Max.y, Box.Max.z}},
+    };
+    return true;
+}
+
+bool AgentDispatcher::HandlePrefabCreate(
+    const nlohmann::json& Params,
+    nlohmann::json& OutResult,
+    std::string& OutError
+) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    const std::string PathText = core::JsonStringOr(Params, "path", "");
+    core::Uuid RootUuid{};
+    if (!core::Uuid::TryParse(core::JsonStringOr(Params, "uuid", ""), RootUuid) || !RootUuid.IsValid()) {
+        OutError = "'uuid' must be the uuid of the entity to save as a prefab (with its children)";
+        return false;
+    }
+    if (const std::string Problem = world::CheckPrefabPathForm(PathText); !Problem.empty()) {
+        OutError = Problem;
+        return false;
+    }
+    const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
+    if (!WorldRef.IsAlive(Root)) {
+        OutError = std::format("no entity has uuid {}", RootUuid.ToString());
+        return false;
+    }
+    const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(PathText);
+    if (Physical.empty()) {
+        OutError = std::format("'{}' is not inside a writable VFS mount", PathText);
+        return false;
+    }
+    std::error_code FileError;
+    if (std::filesystem::exists(platform::Utf8ToPath(Physical), FileError)) {
+        OutError = std::format(
+            "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
+            PathText
+        );
+        return false;
+    }
+    nlohmann::json Prefab;
+    if (!world::BuildPrefabFromEntities(WorldRef, Root, Prefab, OutError)) {
+        return false;
+    }
+
+    // The instance that replaces the selection keeps its uuid, name, placement and parent.
+    world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PathText), .RootUuid = RootUuid};
+    if (const auto* const Placement = WorldRef.TryGet<world::TransformComponent>(Root)) {
+        Spawn.Options.Position = Placement->Position;
+        Spawn.Options.Rotation = Placement->Rotation;
+        Spawn.Options.Scale = Placement->Scale;
+    }
+    if (const auto* const Parent = WorldRef.TryGet<world::ChildOfComponent>(Root)) {
+        Spawn.Options.Parent = Parent->Parent;
+    }
+    if (const auto* const Name = WorldRef.TryGet<world::NameComponent>(Root)) {
+        Spawn.Options.Name = Name->Name;
+    }
+
+    if (UndoJournal != nullptr) {
+        UndoJournal->BeforePrefabFileWrite(Physical);
+    }
+    if (!TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab))) {
+        OutError = std::format("could not write '{}'", PathText);
+        return false;
+    }
+    // The file must read back as a valid prefab before the selection becomes an instance of it.
+    std::string ReadError;
+    if (WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, ReadError) == nullptr) {
+        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
+        OutError = std::format("the new prefab does not read back, so nothing changed: {}", ReadError);
+        return false;
+    }
+
+    const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
+    for (const world::EntityId Entity : Selection) {
+        if (UndoJournal != nullptr) {
+            UndoJournal->BeforeEntityDestroyed(WorldRef, Entity);
+        }
+        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Entity));
+    }
+    (void)WorldRef.Despawn(Root);
+    if (!world::SpawnPrefabNow(WorldRef, Spawn, OutError)) {
+        OutError = std::format(
+            "'{}' was written but the instance could not replace the selection (undo the reply to get it back): {}",
+            PathText,
+            OutError
+        );
+        return false;
+    }
+    const world::EntityId Instance = WorldRef.FindEntityByUuid(RootUuid);
+    WorldRef.SyncTransforms();
+    // The scene keeps the instance root only; loading brings in the rest from the new file.
+    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Instance);
+    if (UndoJournal != nullptr) {
+        UndoJournal->AfterEntitySpawned(WorldRef, Instance);
+    }
+
+    nlohmann::json EntityUuids = nlohmann::json::array({RootUuid.ToString()});
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Instance)) {
+        EntityUuids.push_back(Member.ToString());
+    }
+    PLANA_LOG_INFO(Agent, "Saved {} entities as prefab '{}'", Selection.size(), PathText);
+    OutResult = nlohmann::json{
+        {"prefab", PathText},
+        {"uuid", RootUuid.ToString()},
+        {"entity_uuids", std::move(EntityUuids)},
     };
     return true;
 }
