@@ -1,11 +1,15 @@
 #include "plana/agent/AgentUndoJournal.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,9 +17,11 @@
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
+#include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
@@ -49,10 +55,13 @@ struct TurnRecord {
     std::vector<EntityBefore> Entities;  // first touch order
     std::map<std::string, nlohmann::json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
     std::optional<nlohmann::json> MaterialsBefore;
+    // Physical path -> file content before the turn (nullopt: the file did not exist).
+    std::map<std::string, std::optional<std::string>, std::less<>> PrefabFilesBefore;
     bool SceneReplaced = false;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
-        return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && !SceneReplaced;
+        return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && PrefabFilesBefore.empty() &&
+            !SceneReplaced;
     }
 };
 
@@ -68,6 +77,29 @@ struct TurnRecord {
         return nlohmann::json{};
     }
     return Value;
+}
+
+// The whole file, or nullopt when it cannot be opened (it does not exist).
+std::optional<std::string> ReadWholeFile(const std::string& Path) {
+    std::ifstream Stream(platform::Utf8ToPath(Path), std::ios::binary);
+    if (!Stream) {
+        return std::nullopt;
+    }
+    return std::string(std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>());
+}
+
+// Puts Path back as it was: the old content, or no file.
+bool RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
+    const std::filesystem::path Physical = platform::Utf8ToPath(Path);
+    if (Before.has_value()) {
+        return platform::WriteFileAtomic(
+            Physical,
+            std::span<const u8>(reinterpret_cast<const u8*>(Before->data()), Before->size())
+        );
+    }
+    std::error_code Error;
+    std::filesystem::remove(Physical, Error);
+    return !std::filesystem::exists(Physical, Error);
 }
 
 }  // namespace
@@ -215,6 +247,13 @@ void AgentUndoJournal::AfterEntitySpawned(const world::World& SourceWorld, world
     }
 }
 
+void AgentUndoJournal::BeforePrefabFileWrite(const std::string& PhysicalPath) {
+    if (!Impl->Current.has_value() || Impl->Current->PrefabFilesBefore.contains(PhysicalPath)) {
+        return;
+    }
+    Impl->Current->PrefabFilesBefore.emplace(PhysicalPath, ReadWholeFile(PhysicalPath));
+}
+
 void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, std::string_view Domain) {
     if (!Impl->Current.has_value() || Impl->Current->TuningBefore.contains(Domain)) {
         return;
@@ -255,6 +294,7 @@ AgentUndoTurnSummary AgentUndoJournal::GetLastTurnSummary() const {
         .EntityCount = static_cast<u32>(Turn.Entities.size()),
         .TuningDomainCount = static_cast<u32>(Turn.TuningBefore.size()),
         .ChangedMaterials = Turn.MaterialsBefore.has_value(),
+        .PrefabFileCount = static_cast<u32>(Turn.PrefabFilesBefore.size()),
         .SceneReplaced = Turn.SceneReplaced,
     };
 }
@@ -353,6 +393,14 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     Impl->Turns.pop_back();
 
     world::World& TargetWorld = TargetRuntime.GetWorld();
+    // An entity the turn destroyed and brought back under the same uuid (prefab.create turns the selection into an
+    // instance) goes first, with what came with it, so its old self and children can come back.
+    for (const EntityBefore& Before : Turn.Entities) {
+        const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
+        if (Before.Existed && !Before.Destroyed.is_null() && TargetWorld.IsAlive(Replacement)) {
+            (void)TargetWorld.Despawn(Replacement);
+        }
+    }
     // Newest first: each record holds the values from before the turn, so the order only matters for messages.
     for (const EntityBefore& Before : std::views::reverse(Turn.Entities)) {
         RestoreEntity(TargetWorld, Before, Result);
@@ -388,6 +436,18 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
         if (!Result.MaterialsRestored) {
             Result.Problems.push_back(std::format("Materials: {}", Error));
         }
+    }
+
+    for (const auto& [Path, Before] : Turn.PrefabFilesBefore) {
+        if (RestoreFile(Path, Before)) {
+            ++Result.PrefabFilesRestored;
+        } else {
+            Result.Problems.push_back(std::format("Prefab file '{}' could not be put back", Path));
+        }
+    }
+    if (!Turn.PrefabFilesBefore.empty()) {
+        // Spawns read the files again as they are now.
+        TargetWorld.GetPrefabs().Clear();
     }
     return Result;
 }

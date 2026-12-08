@@ -1373,7 +1373,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 EditTools.push_back(Specification.RpcMethod);
             }
         }
-        CHECK(EditTools == std::vector<std::string>{"entity.spawn", "prefab.spawn", "entity.patch"});
+        CHECK(EditTools == std::vector<std::string>{"entity.spawn", "prefab.spawn", "prefab.create", "entity.patch"});
 
         // MCP tool names are the RPC method with its first '.' written as '_'; tools/call relies on that.
         for (const plana::agent::AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
