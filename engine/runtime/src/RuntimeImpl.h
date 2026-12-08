@@ -112,6 +112,8 @@ struct Runtime::Impl {
     };
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
+    // Input of the other player slots for the next tick (SubmitPlayerInput); slot 0 stays unused.
+    gameplay::PlayerInputs SubmittedPlayerInputs;
     InputLatch Latch;
     // Look input (InputActionMap::ResolveLookDelta units) the next tick will take: the latched mouse and the right
     // stick for the part of the tick already elapsed. The first-person camera drawn between ticks turns by it.

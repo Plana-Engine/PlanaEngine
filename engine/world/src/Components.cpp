@@ -148,6 +148,7 @@ const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
             "StaticMesh",
             "Static mesh renderer (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>)"
         )
+            .Requires<TransformComponent>()
             .Field(
                 "MeshAssetPath",
                 &StaticMeshComponent::MeshAssetPath,
@@ -260,6 +261,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             "Camera",
             "A view into the world; the lens is in Projection, Exposure, DepthOfField"
         )
+            .Requires<TransformComponent>()
             .Field(
                 "IsActive",
                 &CameraComponent::IsActive,
@@ -285,6 +287,7 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
 const core::TypeDescriptor& ProjectionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ProjectionComponent>("Projection", "Perspective projection of a camera")
+            .Requires<CameraComponent>()
             .Field(
                 "FovYDeg",
                 &ProjectionComponent::FovYDeg,
@@ -317,6 +320,7 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
     constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ExposureComponent>("Exposure", "Physical exposure of a camera")
+            .Requires<CameraComponent>()
             .Field(
                 "Ev100",
                 &ExposureComponent::Ev100,
@@ -333,6 +337,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
     constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldComponent>("DepthOfField", "Thin-lens focus of a camera for Bokeh depth of field")
+            .Requires<CameraComponent>()
             .EnumField(
                 "FocusMode",
                 &DepthOfFieldComponent::FocusMode,
@@ -401,6 +406,7 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
             "FreeFlyCamera",
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
+            .Requires<CameraComponent>()
             .Field(
                 "Enabled",
                 &FreeFlyCameraComponent::Enabled,
@@ -474,6 +480,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
 const core::TypeDescriptor& PointLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
+            .Requires<TransformComponent>()
             .Field("Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .AtLeast(0.0)
@@ -517,6 +524,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             "ReflectionProbe",
             "Axis-aligned box that lights its inside with cubemaps captured at the entity position"
         )
+            .Requires<TransformComponent>()
             .Field("Enabled", &ReflectionProbeComponent::Enabled, core::FieldFlags::Default, "Probe is used")
             .Field(
                 "HalfExtentsM",
@@ -555,6 +563,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
 const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's forward (local -Z)")
+            .Requires<TransformComponent>()
             .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field("Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .AtLeast(0.0)
@@ -620,6 +629,7 @@ const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
                                                         "KinematicMotion",
                                                         "Deterministic fixed-timestep linear and angular motion"
     )
+                                                        .Requires<TransformComponent>()
                                                         .Field(
                                                             "LinearVelocity",
                                                             &KinematicMotionComponent::LinearVelocity,
@@ -708,6 +718,7 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             "bursts "
             "requested by game code. Particles are visual only and are not entities"
         )
+            .Requires<TransformComponent>()
             .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")
             .Field(
                 "EffectPath",

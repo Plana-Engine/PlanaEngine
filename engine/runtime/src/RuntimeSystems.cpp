@@ -21,6 +21,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Player.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/RagdollComponents.h"
@@ -45,9 +46,9 @@ const world::FixedTime& TickTime(const world::World& ActiveWorld) {
     return *Time;
 }
 
-const platform::ResolvedInputActions& TickInput(const world::World& ActiveWorld) {
-    const auto* const Input = ActiveWorld.TryGetResource<platform::ResolvedInputActions>();
-    PLANA_ASSERT(Input != nullptr, "ResolvedInputActions is set at runtime initialization");
+const gameplay::PlayerInputs& TickInput(const world::World& ActiveWorld) {
+    const auto* const Input = ActiveWorld.TryGetResource<gameplay::PlayerInputs>();
+    PLANA_ASSERT(Input != nullptr, "PlayerInputs is set at runtime initialization");
     return *Input;
 }
 
@@ -282,8 +283,9 @@ bool Runtime::RegisterEngineSystems() {
             world::NameComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RigidBodyRuntimeComponent,
+            gameplay::PlayerComponent,
             world::FixedTime,
-            platform::ResolvedInputActions>(),
+            gameplay::PlayerInputs>(),
         .Writes = world::Access<
             world::TransformComponent,
             world::CameraComponent,
@@ -295,7 +297,7 @@ bool Runtime::RegisterEngineSystems() {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,
                 Self->Physics,
-                TickInput(Self->ActiveWorld).LookDelta,
+                TickInput(Self->ActiveWorld),
                 static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec)
             );
             Self->ActiveWorld.SyncTransforms();
@@ -421,9 +423,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<world::DepthOfFieldComponent>(),
         .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(
-                RuntimeWrite
-            );
+            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>(RuntimeWrite);
         },
     });
 

@@ -21,6 +21,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
@@ -35,6 +36,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
+    gameplay::RegisterPlayerComponents(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -90,6 +92,14 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
     Self->SimulationInputSuppressed = Suppressed;
+}
+
+bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions) {
+    if (Slot == 0u || Slot >= gameplay::MaxPlayerSlots) {
+        return false;
+    }
+    Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    return true;
 }
 
 void Runtime::SetSimulationPaused(bool Paused) noexcept {
@@ -412,7 +422,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             }
         );
         Self->ActiveWorld.SetResource(world::FrameTime{});
-        Self->ActiveWorld.SetResource(platform::ResolvedInputActions{});
+        Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
             if (!Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill, AudioError)) {
@@ -578,7 +588,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
-    (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
+    (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     ReleaseTimelines();
@@ -628,7 +638,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
-    (void)Self->ActiveWorld.RemoveResource<platform::ResolvedInputActions>();
+    (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     Self->Animation.ResetState();
     Self->Particles.Clear();
@@ -930,12 +940,23 @@ bool Runtime::StepFrame() {
         RecordTickInput(TickInput, EffectiveSimDeltaSec);
         TickGameTimeSec += EffectiveSimDeltaSec;
 
+#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+        // Every edit path refuses an entity without the components its components require; this catches the C++ code
+        // (tests, engine modules) that puts entities together directly.
+        if (const std::string Missing = Self->ActiveWorld.RecheckRequiredComponents(); !Missing.empty()) {
+            PLANA_ASSERT(false, "entities lack required components:\n{}", Missing);
+        }
+#endif
         // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
         RecordRenderInterpolation();
         // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
         // resources (plana/world/Time.h).
         Self->ActiveWorld.ClearMessages();
-        Self->ActiveWorld.SetResource(std::move(TickInput));
+        // Slot 0 is this machine's input (the only slot replays record and read); the other slots take what
+        // SubmitPlayerInput gave for this tick, then empty.
+        gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
+        TickPlayerInputs.Slots[0] = std::move(TickInput);
+        Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
         Self->ActiveWorld.SetResource(
             world::FixedTime{
                 .Tick = Context.SimTick,

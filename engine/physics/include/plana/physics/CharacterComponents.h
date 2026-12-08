@@ -120,6 +120,7 @@ struct CharacterControllerComponent {
 // buffered jump or a crouch. Physics adds it to every character; others read it.
 struct CharacterControllerRuntimeComponent {
     using WriteKey = PhysicsWriteKey;
+    using RuntimeOf = CharacterControllerComponent;
 
     CharacterMovementState State = CharacterMovementState::Grounded;
     core::Vec3 Velocity{0.0f, 0.0f, 0.0f};

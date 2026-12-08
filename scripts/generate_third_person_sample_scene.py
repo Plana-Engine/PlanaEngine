@@ -28,6 +28,7 @@ from sample_scene_parts import (  # noqa: E402
     checker_ground,
     dynamic_box,
     hull_collider,
+    player,
     rotation_y,
     solid_box,
     static_mesh,
@@ -454,6 +455,7 @@ def main():
     entities += build_ledge_row(new_uuid)
     entities += build_drop_platforms(new_uuid)
     entities += build_steep_slope(new_uuid)
+    entities.append(player(0, "00000000-0000-4000-8000-000000000a00", new_uuid()))
     scene = {
         "entities": entities,
         "required_game_module": "third_person_sample",

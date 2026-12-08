@@ -252,6 +252,12 @@ public:
     // Platform::InjectInput (AI agent, tests) still reaches the game.
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
 
+    // The named actions and axes the player in Slot (gameplay::PlayerComponent.Slot, 1 to MaxPlayerSlots - 1) holds
+    // for the next fixed tick only (another pad, the network, an agent); a slot given nothing reads as all released.
+    // Slot 0 is this machine's own input and is evaluated from the keyboard, mouse and pad. Returns false for slot 0
+    // or a slot past MaxPlayerSlots.
+    [[nodiscard]] bool SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions);
+
     // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
     // that snaps to its target at dt 0; tests/runtime/TestSimulationStep.cpp). Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;

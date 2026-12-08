@@ -2,6 +2,8 @@
 
 #include <array>
 
+#include "plana/world/Components.h"
+
 namespace plana::physics {
 
 const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
@@ -9,6 +11,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
 
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RigidBodyComponent>("RigidBody", "Jolt double-precision rigid body simulation component")
+            .Requires<ColliderComponent, world::TransformComponent>()
             .MarkRootOnly()
             .EnumField(
                 "MotionKind",
@@ -84,6 +87,7 @@ const core::TypeDescriptor& LockedAxesComponent::DescribeType() {
             "LockedAxes",
             "Axes a RigidBody's body may not move or turn along (without it every axis is free)"
         )
+            .Requires<RigidBodyComponent>()
             .Field(
                 "LockTranslationX",
                 &LockedAxesComponent::LockTranslationX,
@@ -154,6 +158,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             "Collider",
             "Collision shape, SurfaceType material tag, and trigger sensor settings"
         )
+            .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .EnumField("Shape", &ColliderComponent::Shape, core::FieldFlags::Default, "Geometric collision shape")
             .Field(

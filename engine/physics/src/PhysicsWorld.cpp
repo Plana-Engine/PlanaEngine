@@ -727,9 +727,9 @@ namespace {
 // Every character and ragdoll carries what physics produces for it in a *RuntimeComponent that only physics
 // writes (AGENTS.md rule `write-owner`).
 void MatchRuntimeComponents(world::World& TargetWorld) {
-    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent, RigidBodyComponent>(PhysicsWrite);
-    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent, CharacterControllerComponent>(PhysicsWrite);
-    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite);
+    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent>(PhysicsWrite);
+    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent>(PhysicsWrite);
+    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent>(PhysicsWrite);
 }
 
 // TeleportRequest and SetVelocityRequest, last one per entity, in entity order.

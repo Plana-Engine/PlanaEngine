@@ -393,12 +393,29 @@ if(DEFINED CLANG_FORMAT_EXE AND EXISTS "${CLANG_FORMAT_EXE}" AND ALL_CODE_FILES 
             "(${CLANG_FORMAT_VERSION}). Install clang-format 22.1.3 and reconfigure with -DPLANA_CLANG_FORMAT_EXE=<path>.")
         return()
     endif()
-    execute_process(
-        COMMAND "${CLANG_FORMAT_EXE}" --dry-run --Werror ${ALL_CODE_FILES}
-        WORKING_DIRECTORY "${SOURCE_ROOT}"
-        RESULT_VARIABLE FORMAT_RESULT
-    )
-    if(NOT FORMAT_RESULT EQUAL 0)
+    # In batches: all files on one command line pass the Windows limit of 32767 characters, and clang-format then
+    # never runs.
+    set(FORMAT_FAILED FALSE)
+    set(FORMAT_BATCH "")
+    list(LENGTH ALL_CODE_FILES FORMAT_FILE_COUNT)
+    set(FORMAT_FILE_INDEX 0)
+    foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+        list(APPEND FORMAT_BATCH "${FILE_PATH}")
+        math(EXPR FORMAT_FILE_INDEX "${FORMAT_FILE_INDEX} + 1")
+        list(LENGTH FORMAT_BATCH FORMAT_BATCH_SIZE)
+        if(FORMAT_BATCH_SIZE EQUAL 100 OR FORMAT_FILE_INDEX EQUAL FORMAT_FILE_COUNT)
+            execute_process(
+                COMMAND "${CLANG_FORMAT_EXE}" --dry-run --Werror ${FORMAT_BATCH}
+                WORKING_DIRECTORY "${SOURCE_ROOT}"
+                RESULT_VARIABLE FORMAT_RESULT
+            )
+            if(NOT FORMAT_RESULT EQUAL 0)
+                set(FORMAT_FAILED TRUE)
+            endif()
+            set(FORMAT_BATCH "")
+        endif()
+    endforeach()
+    if(FORMAT_FAILED)
         message(FATAL_ERROR
             "clang-format style violation(s) detected (AGENTS.md rule `mechanical-formatting`). Run scripts/format.sh "
             "(or scripts/format.ps1); never format C++ by hand.")

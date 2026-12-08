@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <format>
 #include <functional>
 #include <span>
@@ -14,6 +15,7 @@
 #include "plana/core/Random.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
@@ -32,7 +34,7 @@ class TuningDomainRegistry;
 namespace plana::gameplay {
 
 // The part of InputActionMap game code may use: register its own contexts and pick the active one. Input is read
-// only through GameWorld::GetResolvedInputActions(); loading or saving bindings and evaluating frames stay with the
+// only through GameWorld::GetPlayerInput(); loading or saving bindings and evaluating frames stay with the
 // engine.
 class GameInputContexts {
 public:
@@ -147,7 +149,7 @@ public:
     GameWorld(
         world::World& InTarget,
         const world::FixedTime& InTime,
-        const platform::ResolvedInputActions& InInput,
+        const PlayerInputs& InInput,
         const GamePhysics& InPhysics
     ) noexcept
         : Target(&InTarget)
@@ -159,9 +161,13 @@ public:
     [[nodiscard]] const world::FixedTime& GetFixedTime() const noexcept {
         return *TimeView;
     }
-    // This tick's input as named actions and axes (no raw keys; ARCHITECTURE.md 3.5).
-    [[nodiscard]] const platform::ResolvedInputActions& GetResolvedInputActions() const noexcept {
-        return *InputView;
+    // This tick's input of one player as named actions and axes (no raw keys; ARCHITECTURE.md 3.5). List
+    // PlayerComponent in Reads to find the player: the one whose Controlled is the character, or every player.
+    [[nodiscard]] const platform::ResolvedInputActions& GetPlayerInput(const PlayerComponent& Player) const noexcept
+        requires CanRead<PlayerComponent>
+    {
+        PLANA_VERIFY(Player.Slot < MaxPlayerSlots, "Player.Slot is below MaxPlayerSlots");
+        return InputView->Slots[std::min(Player.Slot, MaxPlayerSlots - 1)];
     }
     [[nodiscard]] const GamePhysics& GetGamePhysics() const noexcept {
         return *PhysicsView;
@@ -207,17 +213,8 @@ public:
         return Target->template TryGet<ComponentType>(Entity);
     }
 
-    template <typename ComponentType, typename... Args>
-        requires CanWrite<ComponentType>
-    ComponentType& AddOrReplace(world::EntityId Entity, Args&&... InArgs) {
-        return Target->template AddOrReplace<ComponentType>(Entity, std::forward<Args>(InArgs)...);
-    }
-
-    template <typename ComponentType>
-        requires CanWrite<ComponentType>
-    [[nodiscard]] bool Remove(world::EntityId Entity) {
-        return Target->template Remove<ComponentType>(Entity);
-    }
+    // No AddOrReplace / Remove: a game changes which components an entity has only by spawning prefabs
+    // (GetCommands().SpawnPrefab), whose required components are checked when the prefab loads.
 
     // Every entity holding all ComponentTypes, in ascending EntityId order: Function(EntityId, Access<Types>...).
     // Entities cannot be created or destroyed inside (queue them, or collect and create after the loop).
@@ -270,7 +267,7 @@ public:
 private:
     world::World* Target = nullptr;
     const world::FixedTime* TimeView = nullptr;
-    const platform::ResolvedInputActions* InputView = nullptr;
+    const PlayerInputs* InputView = nullptr;
     const GamePhysics* PhysicsView = nullptr;
 };
 
@@ -324,7 +321,7 @@ public:
             [Body = std::move(Run)](
                 world::World& Target,
                 const world::FixedTime& Time,
-                const platform::ResolvedInputActions& Input,
+                const PlayerInputs& Input,
                 const GamePhysics& Physics
             ) {
                 GameWorldType View(Target, Time, Input, Physics);
@@ -347,8 +344,8 @@ private:
         }
     };
 
-    using ErasedRun = std::function<
-        void(world::World&, const world::FixedTime&, const platform::ResolvedInputActions&, const GamePhysics&)>;
+    using ErasedRun =
+        std::function<void(world::World&, const world::FixedTime&, const PlayerInputs&, const GamePhysics&)>;
     [[nodiscard]] bool AddErased(
         GameSystemDescription Description,
         const world::SystemAccess& ReadNames,

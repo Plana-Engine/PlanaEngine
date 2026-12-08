@@ -925,6 +925,13 @@ bool AgentDispatcher::HandleEntitySpawn(const core::Json& Params, core::Json& Ou
     if (!ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt, OutError)) {
         return false;
     }
+    OutError = WorldRef.FindMissingRequiredComponents(
+        world::EntityId{},
+        SpawnComponents != nullptr ? core::Json(*SpawnComponents) : core::Json{}
+    );
+    if (!OutError.empty()) {
+        return false;
+    }
 
     // Phase 2: Commit validated entity creation and component state. An entity made by editing gets a random Uuid
     // (not the game's seeded sequence), so scenes edited in different sessions never share Uuids.
@@ -1056,6 +1063,14 @@ bool AgentDispatcher::HandleEntityPatch(const core::Json& Params, core::Json& Ou
     }
 
     if (!ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt, OutError)) {
+        return false;
+    }
+    OutError = WorldRef.FindMissingRequiredComponents(
+        Target,
+        ComponentPatch != nullptr ? core::Json(*ComponentPatch) : core::Json{},
+        RemoveNames
+    );
+    if (!OutError.empty()) {
         return false;
     }
 

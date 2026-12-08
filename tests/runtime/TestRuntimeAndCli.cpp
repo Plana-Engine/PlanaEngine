@@ -24,6 +24,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Player.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
@@ -344,7 +345,8 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
-using ProbeWorld = plana::gameplay::GameWorld<plana::gameplay::Reads<>, plana::gameplay::Writes<>>;
+using ProbeWorld =
+    plana::gameplay::GameWorld<plana::gameplay::Reads<plana::gameplay::PlayerComponent>, plana::gameplay::Writes<>>;
 
 // Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
@@ -379,7 +381,9 @@ public:
                     const plana::world::FixedTime& Time = World.GetFixedTime();
                     Ran.push_back(Name);
                     LastSimTick = Time.Tick;
-                    SawResolvedInput = SawResolvedInput || !World.GetResolvedInputActions().ActiveContext.empty();
+                    // The scene has no Player entity: a default one reads slot 0, this machine's input.
+                    SawResolvedInput = SawResolvedInput ||
+                        !World.GetPlayerInput(plana::gameplay::PlayerComponent{}).ActiveContext.empty();
                     AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
@@ -424,7 +428,7 @@ static_assert(!CanEditCharacterTuning<plana::gameplay::GamePhysics>);
 static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
 
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
-// mutable, anything else (and adding a Reads type, or naming entities without Writes<Name>) does not compile.
+// mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.
 using ReadTransformWorld = plana::gameplay::GameWorld<
     plana::gameplay::Reads<plana::world::TransformComponent>,
     plana::gameplay::Writes<plana::world::CameraComponent>>;
@@ -442,7 +446,8 @@ static_assert(std::is_same_v<
               decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>({})),
               plana::world::CameraComponent*>);
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
-static_assert(CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
+// Nor add or remove components: which components an entity has comes from its prefab.
+static_assert(!CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
 // Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
@@ -559,7 +564,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
-    CHECK(EngineRuntime.GetWorld().HasResource<plana::platform::ResolvedInputActions>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());
 
     const plana::core::Json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].AsBool().value_or(false));
@@ -918,7 +923,7 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     // Before the first tick: the step, deterministic, and the input resource exists too.
     CHECK(Fixed().StepSec == Step);
     CHECK(Fixed().Deterministic);
-    CHECK(ReadWorld.HasResource<plana::platform::ResolvedInputActions>());
+    CHECK(ReadWorld.HasResource<plana::gameplay::PlayerInputs>());
 
     // Normal speed: one tick per frame at the full step, in real time.
     REQUIRE(EngineRuntime.StepFrame());
