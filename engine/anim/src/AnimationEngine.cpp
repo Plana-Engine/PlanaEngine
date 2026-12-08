@@ -850,7 +850,7 @@ void AnimationEngine::PrepareStage(
             MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
     }
-    TargetWorld.MatchRuntimeComponents<SkeletalMeshRuntimeComponent, SkeletalMeshComponent>(AnimationWrite);
+    TargetWorld.MatchRuntimeComponents<SkeletalMeshRuntimeComponent>(AnimationWrite);
     // Caches of entities that are gone or lost their SkeletalMesh.
     std::erase_if(Impl->CachesByEntity, [&](const auto& Entry) {
         return !TargetWorld.Has<SkeletalMeshComponent>(Entry.first);

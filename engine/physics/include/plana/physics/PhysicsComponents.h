@@ -47,6 +47,7 @@ struct PhysicsWriteKey;
 // every rigid body; others read it and send a SetVelocityRequest to change it.
 struct RigidBodyRuntimeComponent {
     using WriteKey = PhysicsWriteKey;
+    using RuntimeOf = RigidBodyComponent;
 
     // World space.
     core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};

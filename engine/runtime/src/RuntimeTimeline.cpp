@@ -74,7 +74,7 @@ void Runtime::StepTimelines() {
         }
     }
 
-    World.MatchRuntimeComponents<world::TimelineRuntimeComponent, world::TimelineComponent>(RuntimeWrite);
+    World.MatchRuntimeComponents<world::TimelineRuntimeComponent>(RuntimeWrite);
     std::as_const(World).Each<world::TimelineComponent>([&](world::EntityId Entity,
                                                             const world::TimelineComponent& Timeline) {
         auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(RuntimeWrite, Entity);

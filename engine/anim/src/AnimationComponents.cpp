@@ -16,6 +16,7 @@ const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
             "SkeletalMesh",
             "Cooked skinned mesh, humanoid avatar, and master-pose component"
         )
+            .Requires<world::TransformComponent>()
             .Field(
                 "MeshAssetPath",
                 &SkeletalMeshComponent::MeshAssetPath,
@@ -77,6 +78,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             "Animator",
             "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
         )
+            .Requires<SkeletalMeshComponent>()
             .MarkRootOnly()
             .EnumField(
                 "Mode",
@@ -167,6 +169,7 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
             "FootPlacement",
             "Physics-raycast foot placement IK with pelvis height compensation"
         )
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field(
                 "Enabled",
                 &FootPlacementComponent::Enabled,
@@ -295,6 +298,7 @@ const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field(
                 "Enabled",
                 &LookAtIkComponent::Enabled,
@@ -329,6 +333,7 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
 
     static const core::TypeDescriptor Description =
         core::TypeBuilder<HandIkComponent>("HandIk", "Two-bone left / right hand IK toward model-space targets")
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &HandIkComponent::Enabled, core::FieldFlags::Default, "Apply 2-bone left/right hand IK")
             .Field(
                 "LeftTargetModel",
@@ -365,6 +370,7 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
             "Expression",
             "VRM / Humanoid facial morph target preset weights & auto-blink"
         )
+            .Requires<SkeletalMeshComponent>()
             .Field(
                 "Happy",
                 &ExpressionComponent::Happy,
@@ -420,6 +426,7 @@ const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
             "SocketAttachment",
             "Binds entity Transform to a named Bone Socket on a humanoid"
         )
+            .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .Field(
                 "Enabled",
@@ -467,6 +474,7 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
             "SpringBone",
             "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
         )
+            .Requires<SkeletalMeshComponent>()
             .Field(
                 "Enabled",
                 &SpringBoneComponent::Enabled,

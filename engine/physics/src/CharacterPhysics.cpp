@@ -127,6 +127,7 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             "CharacterController",
             "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"
         )
+            .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
@@ -539,10 +540,7 @@ void StepCharacters(
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent, CharacterControllerComponent>(
-            PhysicsWrite,
-            Record.Entity
-        );
+        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled || Record.Character == nullptr) {
             continue;
         }
