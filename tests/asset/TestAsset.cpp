@@ -656,17 +656,26 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     Jobs.Shutdown();
 
-    // The load slot fails instead of staying Loading, and nothing is left pending.
-    const plana::asset::MeshLease Mesh = Assets.LoadMeshAsync("engine://meshes/refused");
-    REQUIRE(Mesh.IsValid());
-    CHECK(Assets.GetMeshState(Mesh) == plana::asset::AssetLoadState::Failed);
-    CHECK(Assets.GetPendingAsyncCount() == 0u);
+    // Every kind's load slot fails instead of staying Loading, and nothing is left pending.
+    const auto CheckRefusedLoad = [&Assets](auto LoadAsync, auto GetState) {
+        CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
+        const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
+        REQUIRE(Lease.IsValid());
+        CHECK((Assets.*GetState)(Lease.Get()) == plana::asset::AssetLoadState::Failed);
+        CHECK(Assets.GetPendingAsyncCount() == 0u);
+    };
+    using plana::asset::AssetManager;
+    CheckRefusedLoad(&AssetManager::LoadMeshAsync, &AssetManager::GetMeshState);
+    CheckRefusedLoad(&AssetManager::LoadTextureAsync, &AssetManager::GetTextureState);
+    CheckRefusedLoad(&AssetManager::LoadMaterialAsync, &AssetManager::GetMaterialState);
+    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync, &AssetManager::GetSkeletonState);
+    CheckRefusedLoad(&AssetManager::LoadAnimationAsync, &AssetManager::GetAnimationState);
 
     // The chunk read reports a failed result to its callback at once.
     bool CallbackRan = false;
     plana::asset::ChunkReadResult Chunk{.Success = true};
     const plana::core::JobHandle ChunkJob = Assets.ReadChunkAsync(
-        "engine://meshes/refused",
+        "engine://refused/asset",
         16,
         8,
         [&CallbackRan, &Chunk](plana::asset::ChunkReadResult&& Result) {
@@ -679,11 +688,11 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     CHECK_FALSE(Chunk.Success);
     CHECK(Chunk.OffsetBytes == 16u);
     CHECK(Assets.GetPendingAsyncCount() == 0u);
-    CHECK(RefusedDispatches == 2u);
+    CHECK(RefusedDispatches == 6u);
 
     // Shutdown returns instead of waiting for loads that never started; later requests are refused.
     Assets.Shutdown();
-    CHECK_FALSE(Assets.LoadMeshAsync("engine://meshes/refused").IsValid());
+    CHECK_FALSE(Assets.LoadMeshAsync("engine://refused/asset").IsValid());
     Vfs.Shutdown();
 }
 
