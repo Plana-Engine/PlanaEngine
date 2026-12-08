@@ -115,7 +115,7 @@ TEST_CASE(
     REQUIRE(Bravo.IsValid());
 
     const auto VerifyElbowLimitsAndProneSupine = [&](world::EntityId Entity, f64 BaseX) {
-        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Entity);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Entity);
         REQUIRE(Avatar != nullptr);
         const f32 MaxElbowRad = core::ToRadians(QuickRecover.ElbowMaxBendDeg).Value;
         const core::Quat InverseLUpperT =
@@ -560,8 +560,8 @@ TEST_CASE(
             CHECK(FootA->PelvisHeightOffsetM == FootB->PelvisHeightOffsetM);
         }
 
-        const auto SkinA = EngineA.GetAnimationEngine().FindSkinningPalette(EntityA);
-        const auto SkinB = EngineB.GetAnimationEngine().FindSkinningPalette(EntityB);
+        const auto SkinA = plana::anim::FindSkinningPalette(EngineA.GetWorld(), EntityA);
+        const auto SkinB = plana::anim::FindSkinningPalette(EngineB.GetWorld(), EntityB);
         REQUIRE(SkinA.size() == SkinB.size());
         for (usize JIndex = 0; JIndex < SkinA.size(); ++JIndex) {
             for (plana::i32 Column = 0; Column < 4; ++Column) {

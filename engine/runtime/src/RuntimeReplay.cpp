@@ -93,7 +93,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
         }
         const std::string Text = EntityJson.dump();
         Hash = HashBytes(Hash, Text.data(), Text.size());
-        const std::span<const core::Mat4> Pose = Self->Animation.FindModelSpaceMatrices(Entity);
+        const std::span<const core::Mat4> Pose = anim::FindModelSpaceMatrices(SimWorld, Entity);
         if (!Pose.empty()) {
             Hash = HashBytes(Hash, Pose.data(), Pose.size_bytes());
         }

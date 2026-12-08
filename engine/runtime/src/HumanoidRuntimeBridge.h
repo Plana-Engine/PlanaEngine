@@ -24,11 +24,7 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld);
 // SystemStage::PrePhysics: Takes RagdollActivateRequest (from game systems, DevTools or agent RPC): activates the
 // 11-limb Jolt Ragdoll with the impulse, or pushes one already active. Deciding when a hit should knock a character
 // down is game logic (e.g. a car hitting a pedestrian), not the engine's.
-void ActivateRequestedRagdolls(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
-    const anim::AnimationEngine& Animation
-);
+void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld& Physics);
 
 // SystemStage::PostPhysics: Syncs Character/Ragdoll states to Animator, transfers active ragdoll
 // limb world poses, and solves physics-raycast Foot Placement IK.
@@ -43,10 +39,6 @@ void SyncPostPhysicsHumanoidState(
 );
 
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
-void EmitHumanoidSkeletonDebugDraw(
-    world::World& ActiveWorld,
-    const anim::AnimationEngine& Animation,
-    asset::AssetManager& Assets
-);
+void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets);
 
 }  // namespace plana::runtime

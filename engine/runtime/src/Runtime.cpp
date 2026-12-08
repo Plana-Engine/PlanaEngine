@@ -38,7 +38,6 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
 Runtime::Runtime()
     : Self(std::make_unique<Impl>()) {
     RegisterEngineComponents(Self->ActiveWorld);
-    Self->Animation.BindWorldLifecycle(Self->ActiveWorld);
 }
 
 gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {

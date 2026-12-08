@@ -12,7 +12,7 @@ void ExtractRootMotion(
     bool& RootLooping
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
@@ -131,7 +131,7 @@ void ExtractRootMotion(
 // automatic action-change reset and one-shot completion.
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const std::string& Action = Run.TargetUpperBodyAction;
@@ -296,7 +296,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         Run.Locomotion,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         WorkerScratch().VisitState
     );
 }
@@ -329,7 +329,7 @@ void ApplyFootLockStep(EvaluationWorkItem& Item) {
         Run.Locomotion,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         WorkerScratch().VisitState
     );
 }
@@ -460,7 +460,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
             *Item.Skeleton,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
-            Item.State->SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             WorkerScratch().VisitState
         );
         OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
@@ -505,7 +505,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         *Item.Skeleton,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         TwoBoneIkTarget{
             .Enabled = true,
             .RootJointIndex = Leg.Thigh,
@@ -529,7 +529,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 // Runs as the adjust stage (RunAdjustStage, PoseEvaluation.cpp).
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
@@ -551,7 +551,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
         Skeleton,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
-        State.SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
     if (Item.Crouch != nullptr && Item.Crouch->Enabled) {
@@ -563,7 +563,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             Run.Locomotion,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
-            State.SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
     }
@@ -577,7 +577,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             Run.Locomotion,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
-            State.SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
     }
@@ -596,7 +596,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 // Look-At IK (LookAtIkComponent) and generic 2-bone hand IK (HandIkComponent).
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
@@ -619,7 +619,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
             Skeleton,
             Run.LocalPoses,
             Run.ModelSpaceMatrices,
-            State.SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             LookAtIkTarget{
                 .Enabled = true,
                 .UpperChestJointIndex = State.Joints.UpperChest,
@@ -651,7 +651,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                 Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
-                State.SkinningMatrices,
+                Item.MeshRun->SkinningMatrices,
                 TwoBoneIkTarget{
                     .Enabled = true,
                     .RootJointIndex = State.Joints.LeftUpperArm,
@@ -669,7 +669,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                 Skeleton,
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
-                State.SkinningMatrices,
+                Item.MeshRun->SkinningMatrices,
                 TwoBoneIkTarget{
                     .Enabled = true,
                     .RootJointIndex = State.Joints.RightUpperArm,

@@ -39,8 +39,9 @@ bool Runtime::ComputeCameraFocusTargetDistance(
 
     core::WorldPosition64 FocusPoint = TargetTransform->Position;
     // Humanoids focus on the face center (head joint lifted by the Toon face-center height).
-    if (const asset::HumanoidAvatarData* Avatar = Self->Animation.FindEntityAvatar(Target); Avatar != nullptr) {
-        const auto ModelMatrices = Self->Animation.FindModelSpaceMatrices(Target);
+    if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(Self->ActiveWorld, Target);
+        Avatar != nullptr) {
+        const auto ModelMatrices = anim::FindModelSpaceMatrices(Self->ActiveWorld, Target);
         const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
         if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMatrices.size())) {
             const core::Mat4 EntityMatrix =

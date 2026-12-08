@@ -140,13 +140,18 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
         .After = {"runtime.root_motion_handoff"},
-        .Reads = world::Access<world::TransformComponent, physics::CharacterControllerComponent>(),
+        .Reads = world::Access<
+            world::TransformComponent,
+            physics::CharacterControllerComponent,
+            anim::SkeletalMeshComponent,
+            anim::SkeletalMeshRuntimeComponent,
+            anim::AnimatorRuntimeComponent>(),
         .Writes = world::Access<
             physics::RagdollComponent,
             physics::RagdollRuntimeComponent,
             physics::CharacterControllerRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
-            ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics, Self->Animation);
+            ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics);
         },
     });
     // KinematicMotion moves transforms before physics reads them, so a Kinematic RigidBody it drives reaches Jolt
@@ -244,6 +249,7 @@ bool Runtime::RegisterEngineSystems() {
             physics::RagdollComponent,
             physics::RagdollRuntimeComponent,
             anim::SkeletalMeshComponent,
+            anim::SkeletalMeshRuntimeComponent,
             world::GlobalTransformComponent,
             anim::AnimatorComponent,
             anim::FootPlacementComponent,
@@ -329,7 +335,7 @@ bool Runtime::RegisterEngineSystems() {
             .Name = std::string(Stage.SystemName),
             .Stage = world::SystemStage::Animation,
             .Reads = AnimationItemReads,
-            .Writes = world::Access<anim::AnimatorRuntimeComponent>(),
+            .Writes = world::Access<anim::AnimatorRuntimeComponent, anim::SkeletalMeshRuntimeComponent>(),
         };
         if (Stage.Stage != anim::AnimationStage::Prepare) {
             Description.After = {
@@ -431,6 +437,8 @@ bool Runtime::RegisterEngineSystems() {
             world::GlobalTransformComponent,
             world::CameraComponent,
             world::DepthOfFieldComponent,
+            anim::SkeletalMeshComponent,
+            anim::SkeletalMeshRuntimeComponent,
             anim::AnimatorRuntimeComponent,
             world::FrameTime>(),
         .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
@@ -478,6 +486,7 @@ bool Runtime::RegisterEngineSystems() {
             world::SpotLightComponent,
             world::ReflectionProbeComponent,
             physics::RagdollRuntimeComponent,
+            anim::SkeletalMeshRuntimeComponent,
             anim::AnimatorRuntimeComponent,
             anim::FootPlacementRuntimeComponent,
             world::FrameTime>(),
