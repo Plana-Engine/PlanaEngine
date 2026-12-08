@@ -32,9 +32,17 @@ void RemapEntityLinks(
     const std::map<std::string, std::string, std::less<>>& Renamed,
     std::string& OutOutside
 ) {
-    if (Value.IsObject() || Value.IsArray()) {
+    if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
             RemapEntityLinks(Child, Source, Renamed, OutOutside);
+        }
+        return;
+    }
+    if (Value.IsObject()) {
+        for (const auto& [Key, Unused] : Value.Members()) {
+            if (core::Json* const Child = Value.Find(Key)) {
+                RemapEntityLinks(*Child, Source, Renamed, OutOutside);
+            }
         }
         return;
     }
@@ -64,9 +72,17 @@ std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
 
 // Replaces every string in Value that is a key of Renamed with its value.
 void RenameStrings(core::Json& Value, const std::map<std::string, std::string, std::less<>>& Renamed) {
-    if (Value.IsObject() || Value.IsArray()) {
+    if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
             RenameStrings(Child, Renamed);
+        }
+        return;
+    }
+    if (Value.IsObject()) {
+        for (const auto& [Key, Unused] : Value.Members()) {
+            if (core::Json* const Child = Value.Find(Key)) {
+                RenameStrings(*Child, Renamed);
+            }
         }
         return;
     }
