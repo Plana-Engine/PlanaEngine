@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <nlohmann/json.hpp>
+
+#include "plana/core/Json.h"
 
 namespace plana::world {
 
@@ -169,8 +170,8 @@ void DebugDrawBuffer::Clear() noexcept {
     Lines.clear();
 }
 
-nlohmann::json DebugDrawBuffer::Inspect() const {
-    return nlohmann::json{
+core::Json DebugDrawBuffer::Inspect() const {
+    return core::Json{
         {"subsystem", "plana::world::DebugDrawBuffer"},
         {"active_line_count", Lines.size()},
         {"total_lines_submitted", TotalLinesSubmitted},

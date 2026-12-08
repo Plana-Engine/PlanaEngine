@@ -4,13 +4,13 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -63,7 +63,7 @@ struct PrefabEntity {
     core::Uuid LocalParentUuid{};
     std::string Name;
     std::string Tag;
-    nlohmann::json Components = nlohmann::json::object();
+    core::Json Components = core::Json::MakeObject();
 };
 
 // A checked prefab file: everything a spawn needs, so a spawn that starts never fails halfway.
@@ -89,7 +89,7 @@ struct PrefabTemplate {
 [[nodiscard]] bool ReadPrefabJson(
     const World& ComponentSource,
     const PrefabPath& Path,
-    const nlohmann::json& RootJson,
+    const core::Json& RootJson,
     PrefabTemplate& OutTemplate,
     std::string& OutError
 );
@@ -117,7 +117,7 @@ struct PrefabTemplate {
 
 // The entity entries (scene file form, same order as Template.Entities) of one instance whose root has
 // InstanceRootUuid: uuids, ChildOf parents and every entity link inside the prefab turned into instance Uuids.
-[[nodiscard]] nlohmann::json MakePrefabInstanceEntities(
+[[nodiscard]] core::Json MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid
@@ -203,12 +203,7 @@ public:
     // default), added or dropped components, added or dropped entities. Runtime state the file does not name and each
     // root's placement and name stay; entities gameplay removed stay removed. A file that fails the checks changes
     // nothing and the old version stays cached.
-    [[nodiscard]] bool Reload(
-        World& Target,
-        const PrefabPath& Path,
-        const nlohmann::json& RootJson,
-        std::string& OutError
-    );
+    [[nodiscard]] bool Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson, std::string& OutError);
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Templates.contains(Path);
     }
@@ -254,11 +249,11 @@ template <>
 struct FieldCodec<world::PrefabPath> {
     static constexpr FieldKind Kind = FieldKind::String;
 
-    [[nodiscard]] static nlohmann::json ToJson(const world::PrefabPath& Value) {
+    [[nodiscard]] static core::Json ToJson(const world::PrefabPath& Value) {
         return Value.GetPath();
     }
 
-    [[nodiscard]] static bool FromJson(const nlohmann::json& Json, world::PrefabPath& OutValue, std::string& OutError);
+    [[nodiscard]] static bool FromJson(const core::Json& Json, world::PrefabPath& OutValue, std::string& OutError);
 };
 
 }  // namespace plana::core

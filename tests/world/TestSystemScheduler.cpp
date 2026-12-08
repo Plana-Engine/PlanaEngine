@@ -122,7 +122,7 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         SystemContext Context{};
         CHECK_FALSE(Scheduler.RunStage(SystemStage::Input, Context));
         CHECK(Log.empty());
-        CHECK(Scheduler.Inspect()["build_error"].get<std::string>().find("a.typo") != std::string::npos);
+        CHECK(Scheduler.Inspect().StringOr("build_error").find("a.typo") != std::string::npos);
     }
 
     SECTION("cross-stage contradictions fail the build") {
@@ -258,7 +258,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
-    CHECK(TargetWorld.Inspect()["resource_count"].get<plana::usize>() == 2);  // StepClock and FixedTime
+    CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 2u);  // StepClock and FixedTime
     CHECK(TargetWorld.RemoveResource<StepClock>());
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);

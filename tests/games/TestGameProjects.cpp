@@ -106,7 +106,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     // Engine-only scenes keep the header absent so existing scene files do not churn on save.
     world::World EngineOnly;
     EngineOnly.SetSceneName("engine_only");
-    CHECK_FALSE(world::SceneSerializer::SaveToJson(EngineOnly).contains("required_game_module"));
+    CHECK_FALSE(world::SceneSerializer::SaveToJson(EngineOnly).Contains("required_game_module"));
 
     nlohmann::json Bad = Saved;
     Bad["required_game_module"] = 42;

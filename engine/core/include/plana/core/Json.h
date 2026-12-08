@@ -133,6 +133,7 @@ public:
     }
     // The element Index of an array, or nullptr (also for non-arrays).
     [[nodiscard]] const Json* Element(usize Index) const noexcept;
+    [[nodiscard]] Json* Element(usize Index) noexcept;
     // The elements of an array; empty for any other value.
     [[nodiscard]] std::span<const Json> Elements() const noexcept;
     [[nodiscard]] std::span<Json> Elements() noexcept;
@@ -143,16 +144,27 @@ public:
     [[nodiscard]] usize Size() const noexcept;
     // True for null, an empty array or an empty object, and also for an empty string.
     [[nodiscard]] bool IsEmpty() const noexcept;
+    // The string member Key of an object, or DefaultValue when it is missing or not a string.
+    [[nodiscard]] std::string StringOr(std::string_view Key, std::string_view DefaultValue = {}) const;
 
     // The member Key, inserted as null when missing. A null value becomes an empty object first; any other
     // non-object value is replaced by an empty object (an assert in debug builds: writing a key into a number or
     // array is a bug).
     Json& operator[](std::string_view Key);
+    // The member Key of an object, or a null value when it is missing (also for non-objects).
+    [[nodiscard]] const Json& operator[](std::string_view Key) const noexcept;
+    // The element Index of an array, or a null value when it is out of range (also for non-arrays).
+    [[nodiscard]] const Json& operator[](usize Index) const noexcept;
+    // The element Index, growing the array with nulls when it is shorter. A null value becomes an empty array first;
+    // any other non-array value is replaced by an empty array (an assert in debug builds).
+    Json& operator[](usize Index);
     // Appends Element. A null value becomes an empty array first; any other non-array value is replaced by an empty
     // array (an assert in debug builds).
     void PushBack(Json Element);
     // Removes the member Key of an object; false when there was none.
     [[nodiscard]] bool Erase(std::string_view Key);
+    // Removes the element Index of an array; false when there was none.
+    [[nodiscard]] bool EraseElement(usize Index);
     // RFC 7386 merge patch: Patch's members replace or (when null) remove members here, recursively; a Patch that is
     // not an object replaces this value.
     void MergePatch(const Json& Patch);

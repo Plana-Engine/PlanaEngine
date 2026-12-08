@@ -6,11 +6,11 @@
 #include <algorithm>
 #include <exception>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <utility>
 #include <vector>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ProfileTuningStore.h"
 
@@ -19,17 +19,13 @@ namespace plana::world {
 namespace profile_tuning_detail {
 
 template <typename Traits>
-[[nodiscard]] nlohmann::json SerializeProfile(const typename Traits::Params& Profile) {
+[[nodiscard]] core::Json SerializeProfile(const typename Traits::Params& Profile) {
     return Traits::Params::DescribeType().SerializeToJson(&Profile);
 }
 
 // Patches then validates a staged copy, so `InOutProfile` only changes on success.
 template <typename Traits>
-[[nodiscard]] bool PatchProfile(
-    typename Traits::Params& InOutProfile,
-    const nlohmann::json& Patch,
-    std::string& OutError
-) {
+[[nodiscard]] bool PatchProfile(typename Traits::Params& InOutProfile, const core::Json& Patch, std::string& OutError) {
     typename Traits::Params Staged = InOutProfile;
     if (!Traits::Params::DescribeType().PatchFromJson(&Staged, Patch, OutError)) {
         return false;
@@ -86,7 +82,7 @@ void ProfileTuningStore<Traits>::SetProfile(std::string ProfileName, const Param
 }
 
 template <typename Traits>
-nlohmann::json ProfileTuningStore<Traits>::ToJson() const {
+core::Json ProfileTuningStore<Traits>::ToJson() const {
     std::vector<std::string> SortedNames;
     SortedNames.reserve(Profiles.size());
     for (const auto& [Name, _] : Profiles) {
@@ -94,11 +90,11 @@ nlohmann::json ProfileTuningStore<Traits>::ToJson() const {
     }
     std::ranges::sort(SortedNames);
 
-    nlohmann::json ProfilesJson = nlohmann::json::object();
+    core::Json ProfilesJson = core::Json::MakeObject();
     for (const std::string& Name : SortedNames) {
         ProfilesJson[Name] = profile_tuning_detail::SerializeProfile<Traits>(Profiles.at(Name));
     }
-    return nlohmann::json{
+    return core::Json{
         {"schema_version", Traits::Policy.SchemaVersion},
         {"default_profile", DefaultProfileName},
         {"profiles", std::move(ProfilesJson)},
@@ -106,7 +102,7 @@ nlohmann::json ProfileTuningStore<Traits>::ToJson() const {
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::LoadFromJson(const nlohmann::json& RootJson, std::string& OutError) {
+bool ProfileTuningStore<Traits>::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
     ProfileTuningFile File;
     if (!ReadProfileTuningFile(RootJson, Traits::Policy, Traits::DomainKey(), File, OutError)) {
         return false;
@@ -140,12 +136,12 @@ bool ProfileTuningStore<Traits>::LoadFromJson(const nlohmann::json& RootJson, st
 
 template <typename Traits>
 bool ProfileTuningStore<Traits>::PatchFromJson(
-    const nlohmann::json& FieldPatch,
+    const core::Json& FieldPatch,
     std::string& OutError,
     std::string_view ProfileName
 ) {
     const std::string_view Label = Traits::DomainKey();
-    if (!FieldPatch.is_object()) {
+    if (!FieldPatch.IsObject()) {
         OutError = std::format("{} patch must be a JSON object of fields", Label);
         return false;
     }
@@ -176,11 +172,12 @@ bool ProfileTuningStore<Traits>::LoadFromFile(
         OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-    if (Parsed.is_discarded()) {
+    std::optional<core::Json> ParsedText = core::Json::Parse(RawText);
+    if (!ParsedText.has_value()) {
         OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
         return false;
     }
+    const core::Json& Parsed = *ParsedText;
     return LoadFromJson(Parsed, OutError);
 }
 
@@ -199,8 +196,8 @@ bool ProfileTuningStore<Traits>::SaveToFile(
 }
 
 template <typename Traits>
-nlohmann::json ProfileTuningStore<Traits>::Inspect() const {
-    return nlohmann::json{
+core::Json ProfileTuningStore<Traits>::Inspect() const {
+    return core::Json{
         {"revision", Revision},
         {"default_profile", DefaultProfileName},
         {"profile_count", Profiles.size()},
