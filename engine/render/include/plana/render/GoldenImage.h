@@ -41,7 +41,7 @@ struct ImageDiffResult {
 };
 
 // PNG text chunk (iTXt keyword) holding the capture metadata JSON (Runtime::BuildCaptureMetadata) that lets an agent
-// restore the captured view (agent `capture.restore`). Details: ARCHITECTURE 3.6 (Capture Metadata).
+// restore the captured view (agent `capture_restore`). Details: ARCHITECTURE 3.6 (Capture Metadata).
 inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
 
 // Encodes Image as PNG; a non-empty CaptureMetadataText is stored uncompressed in the `plana_capture` iTXt chunk.

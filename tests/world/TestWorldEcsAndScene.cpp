@@ -639,8 +639,8 @@ TEST_CASE(
         CHECK(VisitedPairs == 2u);
     }
 
-    // 2. Live world.query exposes Inspectable telemetry & readOnly schema metadata, while
-    //    entity.patch and SceneSerializer reject read-only/transient field writes atomically.
+    // 2. Live world_query exposes Inspectable telemetry & readOnly schema metadata, while
+    //    entity_patch and SceneSerializer reject read-only/transient field writes atomically.
     {
         plana::runtime::Runtime Engine;
         plana::runtime::RuntimeConfig Config{};
@@ -653,7 +653,7 @@ TEST_CASE(
         const nlohmann::json SpawnResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "entity.spawn"},
+            {"method", "entity_spawn"},
             {"params",
              {
                  {"name", "GuardrailTestActor"},
@@ -671,7 +671,7 @@ TEST_CASE(
         const nlohmann::json QueryResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 2},
-            {"method", "world.query"},
+            {"method", "world_query"},
             {"params", {{"name", "GuardrailTestActor"}, {"include_schemas", true}}},
         });
         REQUIRE(QueryResponse.contains("result"));
@@ -687,11 +687,11 @@ TEST_CASE(
         CHECK(Schemas["CharacterController"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
-        // Attempting to patch read-only telemetry via entity.patch must fail transactionally!
+        // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
         const nlohmann::json BadTelemetryPatch = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 3},
-            {"method", "entity.patch"},
+            {"method", "entity_patch"},
             {"params",
              {
                  {"name", "GuardrailTestActor"},

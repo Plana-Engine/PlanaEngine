@@ -268,7 +268,7 @@ struct RenderScene {
     std::vector<RenderParticleEmitter> ParticleEmitters;
     f32 ParticleDeltaSec = 0.0f;
     u64 ParticleFrameSerial = 0;
-    // Live material look overrides (agent material.patch); null when there are none.
+    // Live material look overrides (agent material_patch); null when there are none.
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 

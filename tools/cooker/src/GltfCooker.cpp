@@ -1450,7 +1450,7 @@ private:
         std::array<u64, 2>& OutHash
     );
     // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
-    // exactly (case-insensitive; what material.get reports as source_name). Look fields use the shared
+    // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 

@@ -34,17 +34,17 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         const nlohmann::json Response = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "subsystem.inspect"},
+            {"method", "subsystem_inspect"},
             {"params", {{"subsystem", Subsystem}}},
         });
         REQUIRE(Response.contains("result"));
     }
 
-    // 2. Multi-domain tuning.get & tuning.patch + transactional rollback.
+    // 2. Multi-domain tuning_inspect & tuning_patch + transactional rollback.
     const nlohmann::json AllTuning = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "tuning.get"},
+        {"method", "tuning_inspect"},
         {"params", {{"domain", "all"}}},
     });
     REQUIRE(AllTuning.contains("result"));
@@ -57,7 +57,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     const nlohmann::json BadCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 5.0f}}}}},
     });
     CHECK(BadCharacterPatch.contains("error"));
@@ -65,7 +65,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     const nlohmann::json GoodCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 46.0f}}}}},
     });
     REQUIRE(GoodCharacterPatch.contains("result"));
@@ -91,7 +91,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         const nlohmann::json Refused = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 6},
-            {"method", "tuning.patch"},
+            {"method", "tuning_patch"},
             {"params", RefusedParams},
         });
         INFO(RefusedParams.dump());
@@ -105,7 +105,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         const nlohmann::json Accepted = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 7},
-            {"method", "tuning.patch"},
+            {"method", "tuning_patch"},
             {"params", AcceptedParams},
         });
         INFO(AcceptedParams.dump());
@@ -115,14 +115,14 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         Engine.GetPhysics().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value == Catch::Approx(46.0f)
     );
 
-    // 3. Scripted sim.step with 'repeat': the player walks forward after a short wait.
+    // 3. Scripted sim_step with 'repeat': the player walks forward after a short wait.
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
     const core::WorldPosition64 StartPosition = Engine.GetWorld().TryGet<world::TransformComponent>(Hero)->Position;
     const nlohmann::json StepResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 5},
-        {"method", "sim.step"},
+        {"method", "sim_step"},
         {"params",
          {
              {"frames", 120},
@@ -166,7 +166,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     };
 
     // Game-rule state is visible before playing.
-    const nlohmann::json Game = Call("subsystem.inspect", {{"subsystem", "game"}});
+    const nlohmann::json Game = Call("subsystem_inspect", {{"subsystem", "game"}});
     REQUIRE(Game.contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
     REQUIRE(Game["result"]["state"]["runners"].size() >= 1u);
@@ -180,16 +180,16 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
 
     // Bad requests fail before any frame runs.
     const nlohmann::json UnknownAction =
-        Call("sim.step", {{"frames", 10}, {"inputs", nlohmann::json::array({{{"actions", {"teleport"}}}})}});
+        Call("sim_step", {{"frames", 10}, {"inputs", nlohmann::json::array({{{"actions", {"teleport"}}}})}});
     REQUIRE(UnknownAction.contains("error"));
     CHECK(UnknownAction["error"]["message"].get<std::string>().find("interact") != std::string::npos);
-    const nlohmann::json BadObserve = Call("sim.step", {{"frames", 10}, {"observe", {{"score", true}}}});
+    const nlohmann::json BadObserve = Call("sim_step", {{"frames", 10}, {"observe", {{"score", true}}}});
     CHECK(BadObserve.contains("error"));
     CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
 
     // Jump by action name and walk, observing the result in the same call.
     const nlohmann::json Step = Call(
-        "sim.step",
+        "sim_step",
         {
             {"frames", 120},
             {"inputs",

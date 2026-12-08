@@ -172,7 +172,7 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
     const nlohmann::json Request{
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.thumbnail"},
+        {"method", "prefab_thumbnail"},
         {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "captures/" + ImagePath.filename().string()}}},
     };
     platform::ProcessLaunchRequest Launch{
@@ -365,7 +365,7 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const world::PrefabPath& Prefab, 
     const nlohmann::json Response = Dispatcher->ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.spawn"},
+        {"method", "prefab_spawn"},
         {"params", {{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}}},
     });
     if (const nlohmann::json* const Error = core::JsonFind(Response, "error"); Error != nullptr) {
