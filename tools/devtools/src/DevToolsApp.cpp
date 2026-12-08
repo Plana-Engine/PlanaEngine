@@ -1940,6 +1940,16 @@ usize DevToolsSession::CountShownPrefabThumbnails() const noexcept {
     return (Impl && Impl->ContentBrowser != nullptr) ? Impl->ContentBrowser->CountShownThumbnails() : 0u;
 }
 
+void DevToolsSession::BringContentBrowserToFront() noexcept {
+    if (Impl && Impl->ContentBrowser != nullptr) {
+        Impl->ContentBrowser->BringToFront();
+    }
+}
+
+bool DevToolsSession::IsContentBrowserShown() const noexcept {
+    return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->IsShowingContents();
+}
+
 bool DevToolsSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
