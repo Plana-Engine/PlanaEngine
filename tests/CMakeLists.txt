@@ -80,7 +80,9 @@ add_executable(plana_tests
     runtime/TestRuntimeAndCli.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
+    runtime/TestTickBudget.cpp
     runtime/TestTimeline.cpp
+    runtime/TestTwoRuntimes.cpp
     runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
     agent/TestAgentPrefab.cpp

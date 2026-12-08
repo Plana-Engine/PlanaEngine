@@ -21,8 +21,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<TransformInterpolationComponent>();
-    RegisterComponent<TransformInterpolationRuntimeComponent>();
+    RegisterComponent<RenderInterpolationComponent>();
+    RegisterComponent<RenderInterpolationRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();

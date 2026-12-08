@@ -46,7 +46,7 @@ struct FrameTime {
     // stepping). Visual-only motion between ticks (particles) advances by this.
     f64 GameDeltaSec = 0.0;
     // Where this frame falls between the previous fixed tick (0) and the latest one (1): render extraction draws
-    // GlobalTransforms and the camera blended from TransformInterpolationRuntimeComponent by it. 1 (the latest tick
+    // GlobalTransforms and the camera blended from RenderInterpolationRuntimeComponent by it. 1 (the latest tick
     // as is) while paused, during a replay, and on the deterministic clock with one tick per frame.
     f64 InterpolationAlpha = 1.0;
 };

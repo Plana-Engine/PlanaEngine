@@ -36,6 +36,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/devtools/SceneHandoff.h"
@@ -610,10 +611,10 @@ struct DevToolsSession::ImplState {
     void RecordInspectorEdit(
         world::EntityId Entity,
         const std::string& ComponentName,
-        const nlohmann::json& Before,
-        const nlohmann::json& After
+        const core::Json& Before,
+        const core::Json& After
     ) {
-        if (RuntimePtr == nullptr || !After.is_object()) {
+        if (RuntimePtr == nullptr || !After.IsObject()) {
             return;
         }
         world::World& WorldRef = RuntimePtr->GetWorld();
@@ -622,8 +623,9 @@ struct DevToolsSession::ImplState {
             return;
         }
         std::vector<std::string> ChangedFields;
-        for (const auto& [FieldName, Value] : After.items()) {
-            if (!Before.is_object() || !Before.contains(FieldName) || Before[FieldName] != Value) {
+        for (const auto& [FieldName, Value] : After.Members()) {
+            const core::Json* const Previous = Before.Find(FieldName);
+            if (Previous == nullptr || *Previous != Value) {
                 ChangedFields.push_back(FieldName);
             }
         }
@@ -1283,10 +1285,10 @@ struct DevToolsSession::ImplState {
                     // Engine state of one module (an OwnedComponent) is shown by Inspect, not edited here.
                     void* RawComponent = Pool->HasWriteOwner() ? nullptr : Pool->GetRaw(SelectedEntity);
                     if (RawComponent != nullptr) {
-                        nlohmann::json Before;
+                        core::Json Before;
                         const bool HasBefore = Pool->SerializeEntityJson(SelectedEntity, Before);
                         if (DrawReflectedStructFields(*ComponentDescription, RawComponent) && HasBefore) {
-                            nlohmann::json After;
+                            core::Json After;
                             if (Pool->SerializeEntityJson(SelectedEntity, After)) {
                                 RecordInspectorEdit(SelectedEntity, ComponentDescription->Name, Before, After);
                             }

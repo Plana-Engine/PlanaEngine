@@ -101,6 +101,10 @@ struct RuntimeConfig {
     bool EnableVSync = true;
     platform::WindowDescription Window{};
     f64 FixedTimestepSec = 1.0 / 60.0;
+    // Most fixed ticks one frame runs to catch up after a slow frame (Godot max_physics_steps_per_frame, Unity Maximum
+    // Allowed Timestep). Time owed beyond it is dropped: the game plays slower than real time instead of falling
+    // further behind (RuntimeStats::DroppedSimTimeSec).
+    u32 MaxTicksPerFrame = 8;
     u64 RandomSeed = DefaultRandomSeed;
     u32 WorkerThreads = 0;
     u64 MaxFrames = 0;
@@ -113,6 +117,11 @@ struct RuntimeConfig {
     // Another value is a virtual display rate (1/144: a 144 Hz screen over 60 Hz ticks), so headless tests see frames
     // between ticks and the render interpolation that blends them.
     f64 DeterministicFrameDeltaSec = 0.0;
+
+    // Seconds one frame advances on the deterministic clock (DeterministicFrameDeltaSec, or the fixed step).
+    [[nodiscard]] f64 GetDeterministicFrameSec() const noexcept {
+        return DeterministicFrameDeltaSec > 0.0 ? DeterministicFrameDeltaSec : FixedTimestepSec;
+    }
     // Every rendered frame waits for the GPU and copies its image to the readback buffer, so a caller can save each
     // presented frame (offline movie output) without rendering it a second time. Off: only captures read back.
     bool EnableFrameReadback = false;
@@ -190,6 +199,21 @@ struct RuntimeStats {
     // uncapped runs; with FIFO vsync the frame loop blocks in bursts (~3 refreshes every third frame) while the
     // display still updates every refresh, so a window run counts display misses from frames vs elapsed time instead.
     u64 LongFrames = 0;
+    // Fixed ticks the latest frame ran, and the most any frame ran (0 on frames between ticks, above 1 while catching
+    // up).
+    u32 LastFrameTicks = 0;
+    u32 MaxFrameTicks = 0;
+    // CPU wall time of one fixed tick (every stage from Input to Animation), over the ticks of TimedFrames; its budget
+    // is FixedTimestepSec. A tick slower than that cannot keep up, however fast rendering is.
+    f64 LastTickTimeMs = 0.0;
+    f64 AverageTickTimeMs = 0.0;
+    f64 MaxTickTimeMs = 0.0;
+    u64 TimedTicks = 0;
+    f64 TotalTickTimeMs = 0.0;
+    // Simulation time thrown away because a frame owed more than RuntimeConfig::MaxTicksPerFrame ticks, and how many
+    // frames did that: while it grows, the game plays slower than real time. Running counters (take deltas).
+    f64 DroppedSimTimeSec = 0.0;
+    u64 FramesWithDroppedSimTime = 0;
     u64 HotReloadEventsApplied = 0;
     u64 ShaderHotReloadsApplied = 0;
     std::array<StageTimingStats, static_cast<usize>(world::SystemStage::Count)> StageTimings{};
@@ -461,13 +485,18 @@ private:
     void InvokeStage(world::SystemStage Stage, const FrameContext& Context);
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
+    // Inspect "ticks": ticks per frame, tick CPU time against its budget, dropped simulation time (RuntimeStats).
+    [[nodiscard]] core::Json BuildTickStatsJson() const;
+    void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
+    // Counts time the fixed stepper dropped (more ticks owed than RuntimeConfig::MaxTicksPerFrame); warns once.
+    void RecordDroppedSimTime(f64 DroppedSec);
     // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene, so every
     // reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
-    // TransformInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
-    void RecordTransformInterpolation();
+    // RenderInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
+    void RecordRenderInterpolation();
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     // Moves the active camera when it has a FreeFlyCameraComponent and the free camera is enabled.
