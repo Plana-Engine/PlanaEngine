@@ -37,10 +37,10 @@ struct Tower {
 
 TEST_CASE("Save as prefab writes the selection with new uuids and links inside it", "[world][prefab]") {
     Tower Scene;
-    nlohmann::json Prefab;
+    plana::core::Json Prefab;
     std::string Error;
     REQUIRE(plana::world::BuildPrefabFromEntities(Scene.Target, Scene.Root, Prefab, Error));
-    REQUIRE(Prefab["entities"].size() == 2u);
+    REQUIRE(Prefab["entities"].Size() == 2u);
     const nlohmann::json& RootEntry = Prefab["entities"][0];
     const nlohmann::json& LensEntry = Prefab["entities"][1];
     CHECK(RootEntry["name"] == "Tower");
@@ -58,7 +58,7 @@ TEST_CASE("Save as prefab refuses links out of the selection", "[world][prefab]"
     const plana::world::EntityId Outside = Scene.Target.Spawn("Beacon");
     Scene.Target.AddOrReplace<plana::world::DepthOfFieldComponent>(Scene.Lens).FocusTarget =
         Scene.Target.MakeRef(Outside);
-    nlohmann::json Prefab;
+    plana::core::Json Prefab;
     std::string Error;
     CHECK_FALSE(plana::world::BuildPrefabFromEntities(Scene.Target, Scene.Root, Prefab, Error));
     CHECK_THAT(Error, ContainsSubstring("outside the selection"));

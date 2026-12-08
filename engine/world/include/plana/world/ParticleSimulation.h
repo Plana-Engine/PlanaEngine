@@ -2,11 +2,11 @@
 
 #include <map>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -143,7 +143,7 @@ public:
         return FrameSerial;
     }
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     void ResolveInstance(ParticleEffectInstance& Instance, std::shared_ptr<const ParticleEffectDescription> Source);

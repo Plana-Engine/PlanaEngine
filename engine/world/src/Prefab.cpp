@@ -8,7 +8,6 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
-#include "plana/core/JsonRead.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/SceneSerializer.h"
@@ -34,8 +33,8 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
 // Calls Visit(ComponentName, FieldKey, Value) for every set entity link (Uuid field) in Components.
 template <typename VisitFunction>
-void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Components, VisitFunction&& Visit) {
-    for (const auto& [ComponentName, Payload] : Components.items()) {
+void ForEachEntityLink(const World& ComponentSource, const core::Json& Components, VisitFunction&& Visit) {
+    for (const auto& [ComponentName, Payload] : Components.Members()) {
         const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
         if (Pool == nullptr) {
             continue;
@@ -44,8 +43,8 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
             if (Field.Kind != core::FieldKind::Uuid) {
                 continue;
             }
-            const nlohmann::json* Value = core::JsonFind(Payload, Field.JsonKey);
-            const std::string* Text = Value != nullptr ? core::JsonAsString(*Value) : nullptr;
+            const core::Json* Value = Payload.Find(Field.JsonKey);
+            const std::string* Text = Value != nullptr ? Value->AsString() : nullptr;
             core::Uuid Linked{};
             if (Text != nullptr && core::Uuid::TryParse(*Text, Linked) && Linked.IsValid()) {
                 Visit(ComponentName, Field.JsonKey, Linked);
@@ -77,7 +76,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
 }
 
 [[nodiscard]] bool ReadEntities(
-    const nlohmann::json& RootJson,
+    const core::Json& RootJson,
     std::vector<PrefabEntity>& OutEntities,
     std::string& OutRequiredGameModule,
     std::string& OutError
@@ -113,7 +112,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
 }
 
 [[nodiscard]] bool CheckComponents(const World& ComponentSource, const PrefabEntity& Entity, std::string& OutError) {
-    if (Entity.Components.contains(PrefabComponentName)) {
+    if (Entity.Components.Contains(PrefabComponentName)) {
         OutError = std::format(
             "{} holds a Prefab component; prefabs do not nest yet, put the parts in this prefab instead",
             DescribeEntity(Entity)
@@ -144,9 +143,9 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
     }
     const PrefabEntity* Root = nullptr;
     for (PrefabEntity& Entity : Entities) {
-        const nlohmann::json* ChildOf = core::JsonFind(Entity.Components, ChildOfComponentName);
-        const nlohmann::json* Parent = ChildOf != nullptr ? core::JsonFind(*ChildOf, ChildOfParentKey) : nullptr;
-        const std::string* ParentText = Parent != nullptr ? core::JsonAsString(*Parent) : nullptr;
+        const core::Json* ChildOf = Entity.Components.Find(ChildOfComponentName);
+        const core::Json* Parent = ChildOf != nullptr ? ChildOf->Find(ChildOfParentKey) : nullptr;
+        const std::string* ParentText = Parent != nullptr ? Parent->AsString() : nullptr;
         if (ParentText != nullptr) {
             // ValidateEntityComponentsJson already checked the uuid form.
             (void)core::Uuid::TryParse(*ParentText, Entity.LocalParentUuid);
@@ -200,7 +199,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
         LocalUuids.insert(Entity.LocalUuid);
     }
     for (const PrefabEntity& Entity : Entities) {
-        for (const auto& [ComponentName, Payload] : Entity.Components.items()) {
+        for (const auto& [ComponentName, Payload] : Entity.Components.Members()) {
             (void)Payload;
             const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
             if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly && Entity.LocalParentUuid.IsValid()) {
@@ -212,7 +211,7 @@ void ForEachEntityLink(const World& ComponentSource, const nlohmann::json& Compo
                 return false;
             }
         }
-        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, &Entity.Components);
+        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, Entity.Components);
             !Missing.empty()) {
             OutError = std::format("{}: {}", DescribeEntity(Entity), Missing);
             return false;
@@ -281,7 +280,7 @@ std::string CheckPrefabPathForm(std::string_view Path) {
 bool ReadPrefabJson(
     const World& ComponentSource,
     const PrefabPath& Path,
-    const nlohmann::json& RootJson,
+    const core::Json& RootJson,
     PrefabTemplate& OutTemplate,
     std::string& OutError
 ) {
@@ -324,11 +323,12 @@ bool ReadPrefabFile(
         );
         return false;
     }
-    const nlohmann::json RootJson = nlohmann::json::parse(Text, nullptr, false);
-    if (RootJson.is_discarded()) {
+    std::optional<core::Json> ParsedRootJson = core::Json::Parse(Text);
+    if (!ParsedRootJson.has_value()) {
         OutError = std::format("prefab '{}' is not valid JSON", Path.GetPath());
         return false;
     }
+    const core::Json& RootJson = *ParsedRootJson;
     std::string Error;
     if (!ReadPrefabJson(ComponentSource, Path, RootJson, OutTemplate, Error)) {
         OutError = std::format("prefab '{}': {}", Path.GetPath(), Error);
@@ -350,14 +350,14 @@ core::Uuid MakePrefabInstanceUuid(
     );
 }
 
-nlohmann::json MakePrefabInstanceEntities(
+core::Json MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid
 ) {
-    nlohmann::json Entries = nlohmann::json::array();
+    core::Json Entries = core::Json::MakeArray();
     for (const PrefabEntity& Entity : Template.Entities) {
-        nlohmann::json Components = Entity.Components;
+        core::Json Components = Entity.Components;
         ForEachEntityLink(
             ComponentSource,
             Entity.Components,
@@ -366,8 +366,8 @@ nlohmann::json MakePrefabInstanceEntities(
                     MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
             }
         );
-        Entries.push_back(
-            nlohmann::json{
+        Entries.PushBack(
+            core::Json{
                 {"uuid", MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid).ToString()},
                 {"name", Entity.Name},
                 {"tag", Entity.Tag},
@@ -446,16 +446,16 @@ namespace {
 [[nodiscard]] bool CreateInstanceEntity(
     World& Target,
     const PrefabTemplate& Template,
-    const nlohmann::json& Entries,
+    const core::Json& Entries,
     usize Index,
     const std::string& Name,
     std::vector<EntityId>& Created,
     std::string& OutError
 ) {
     const PrefabEntity& Entity = Template.Entities[Index];
-    const nlohmann::json* Entry = core::JsonElement(Entries, Index);
+    const core::Json* Entry = Entries.Element(Index);
     core::Uuid InstanceUuid;
-    (void)core::Uuid::TryParse(Entry != nullptr ? core::JsonStringOr(*Entry, "uuid", "") : "", InstanceUuid);
+    (void)core::Uuid::TryParse(Entry != nullptr ? Entry->StringOr("uuid", "") : "", InstanceUuid);
     const EntityId Spawned = Target.SpawnWithUuid(Name, InstanceUuid);
     if (!Spawned.IsValid()) {
         OutError = std::format("prefab '{}': could not create {}", Template.Path.GetPath(), DescribeEntity(Entity));
@@ -467,7 +467,7 @@ namespace {
         EntityName.Name = Name;
         EntityName.Tag = Entity.Tag;
     }
-    const nlohmann::json* Components = Entry != nullptr ? core::JsonFind(*Entry, "components") : nullptr;
+    const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
     std::string ComponentError;
     if (Components == nullptr ||
         !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
@@ -497,7 +497,7 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
         OutError = std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), OutError);
         return false;
     }
-    const nlohmann::json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
+    const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
     const auto RollBack = [&Target, &Created]() {
@@ -553,16 +553,16 @@ bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError) {
     if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, RootUuid, OutError, 1u)) {
         return false;
     }
-    const nlohmann::json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
+    const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
     // The root's own values come from the prefab; its placement and parent stay as the scene wrote them.
-    const nlohmann::json* const RootEntry = core::JsonElement(Entries, 0);
-    const nlohmann::json* const RootFound = RootEntry != nullptr ? core::JsonFind(*RootEntry, "components") : nullptr;
-    nlohmann::json RootComponents = RootFound != nullptr ? *RootFound : nlohmann::json::object();
-    RootComponents.erase("ChildOf");
-    if (nlohmann::json* const Transform = RootComponents.contains("Transform") ? &RootComponents["Transform"] : nullptr;
-        Transform != nullptr && Transform->is_object()) {
+    const core::Json* const RootEntry = Entries.Element(0);
+    const core::Json* const RootFound = RootEntry != nullptr ? RootEntry->Find("components") : nullptr;
+    core::Json RootComponents = RootFound != nullptr ? *RootFound : core::Json::MakeObject();
+    (void)RootComponents.Erase("ChildOf");
+    if (core::Json* const Transform = RootComponents.Contains("Transform") ? &RootComponents["Transform"] : nullptr;
+        Transform != nullptr && Transform->IsObject()) {
         for (const char* const Key : {"position", "rotation", "scale"}) {
-            Transform->erase(Key);
+            (void)Transform->Erase(Key);
         }
     }
     std::string ComponentError;
@@ -625,11 +625,11 @@ EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Opt
 namespace plana::core {
 
 bool FieldCodec<world::PrefabPath>::FromJson(
-    const nlohmann::json& Json,
+    const core::Json& Json,
     world::PrefabPath& OutValue,
     std::string& OutError
 ) {
-    const std::string* Text = JsonAsString(Json);
+    const std::string* Text = Json.AsString();
     if (Text == nullptr) {
         OutError = "expected a prefab path string";
         return false;

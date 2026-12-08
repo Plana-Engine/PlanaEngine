@@ -23,6 +23,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Player.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
@@ -343,7 +344,8 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
-using ProbeWorld = plana::gameplay::GameWorld<plana::gameplay::Reads<>, plana::gameplay::Writes<>>;
+using ProbeWorld =
+    plana::gameplay::GameWorld<plana::gameplay::Reads<plana::gameplay::PlayerComponent>, plana::gameplay::Writes<>>;
 
 // Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
@@ -378,7 +380,9 @@ public:
                     const plana::world::FixedTime& Time = World.GetFixedTime();
                     Ran.push_back(Name);
                     LastSimTick = Time.Tick;
-                    SawResolvedInput = SawResolvedInput || !World.GetResolvedInputActions().ActiveContext.empty();
+                    // The scene has no Player entity: a default one reads slot 0, this machine's input.
+                    SawResolvedInput = SawResolvedInput ||
+                        !World.GetPlayerInput(plana::gameplay::PlayerComponent{}).ActiveContext.empty();
                     AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
@@ -557,7 +561,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
-    CHECK(EngineRuntime.GetWorld().HasResource<plana::platform::ResolvedInputActions>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());
 
     const nlohmann::json SystemsJson = EngineRuntime.Inspect()["systems"];
     CHECK(SystemsJson["built"].get<bool>());
@@ -916,7 +920,7 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     // Before the first tick: the step, deterministic, and the input resource exists too.
     CHECK(Fixed().StepSec == Step);
     CHECK(Fixed().Deterministic);
-    CHECK(ReadWorld.HasResource<plana::platform::ResolvedInputActions>());
+    CHECK(ReadWorld.HasResource<plana::gameplay::PlayerInputs>());
 
     // Normal speed: one tick per frame at the full step, in real time.
     REQUIRE(EngineRuntime.StepFrame());

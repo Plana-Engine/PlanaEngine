@@ -1500,6 +1500,16 @@
           "scale": [4.0, 2.0, 2.0]
         }
       }
+    },
+    {
+      "name": "PlayerSlot0",
+      "uuid": "77f01ce3-03ff-59e1-ac68-dba3deefd8c0",
+      "components": {
+        "Player": {
+          "controlled": "4519d8fb-3943-5830-aed9-3a59072f0f97",
+          "slot": 0
+        }
+      }
     }
   ]
 }

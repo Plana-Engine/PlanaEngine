@@ -308,7 +308,7 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
     REQUIRE(CameraTransform != nullptr);
     CHECK(Near(CameraTransform->GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
     CHECK(
-        plana::world::SceneSerializer::SaveToJson(SceneWorld).at("schema_version") ==
+        plana::world::SceneSerializer::SaveToJson(SceneWorld).Find("schema_version")->AsI32() ==
         plana::world::SceneSerializer::CurrentSchemaVersion
     );
 }
@@ -548,7 +548,8 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     nlohmann::json EditedScene = SavedScene;
     EditedScene["entities"][0]["components"]["QuestMarker"].erase("trigger_radius");
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
-    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Error, &SavedScene));
+    const plana::core::Json SavedSceneJson = SavedScene;
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Error, &SavedSceneJson));
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
@@ -847,7 +848,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         REQUIRE(ClonedPool != nullptr);
         REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
 
-        nlohmann::json DefaultSerialized;
+        plana::core::Json DefaultSerialized;
         REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
         std::string ValidateError;
         CHECK(ClonedPool->ValidatePatchJson(
@@ -872,7 +873,10 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
     std::string LoadError;
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(ReloadedWorld, FullScene, LoadError));
-    CHECK(plana::world::SceneSerializer::SaveToJson(ReloadedWorld).dump(2) == FullScene.dump(2));
+    CHECK(
+        plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::SaveToJson(ReloadedWorld)) ==
+        plana::core::ToCanonicalJsonText(FullScene)
+    );
 
     Engine.Shutdown();
 }
@@ -1195,13 +1199,13 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
 
     world::World TestWorld;
     const nlohmann::json LensOnly = nlohmann::json::parse(R"({"Projection": {}, "Exposure": {}})");
-    const std::string Missing = TestWorld.FindMissingRequiredComponents(world::EntityId{}, &LensOnly);
+    const std::string Missing = TestWorld.FindMissingRequiredComponents(world::EntityId{}, LensOnly);
     CHECK(Missing.find("Projection needs Camera") != std::string::npos);
     CHECK(Missing.find("Exposure needs Camera") != std::string::npos);
 
     const nlohmann::json FullCamera =
         nlohmann::json::parse(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
-    CHECK(TestWorld.FindMissingRequiredComponents(world::EntityId{}, &FullCamera).empty());
+    CHECK(TestWorld.FindMissingRequiredComponents(world::EntityId{}, FullCamera).empty());
 
     // Removing a component another one needs is refused too.
     const world::EntityId Camera = TestWorld.Spawn("Camera");
@@ -1210,11 +1214,11 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     CHECK(TestWorld.FindMissingRequiredComponents(Camera).empty());
     const std::vector<std::string> RemoveTransform{"Transform"};
     CHECK(
-        TestWorld.FindMissingRequiredComponents(Camera, nullptr, RemoveTransform).find("Camera needs Transform") !=
+        TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveTransform).find("Camera needs Transform") !=
         std::string::npos
     );
     const std::vector<std::string> RemoveBoth{"Transform", "Camera"};
-    CHECK(TestWorld.FindMissingRequiredComponents(Camera, nullptr, RemoveBoth).empty());
+    CHECK(TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveBoth).empty());
 
     // C++ code that puts an entity together directly is caught by the per-tick recheck, once per change.
     CHECK(TestWorld.RecheckRequiredComponents().empty());

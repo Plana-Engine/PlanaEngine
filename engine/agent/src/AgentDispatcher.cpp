@@ -941,7 +941,10 @@ bool AgentDispatcher::HandleEntitySpawn(
     if (!ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt, OutError)) {
         return false;
     }
-    OutError = WorldRef.FindMissingRequiredComponents(world::EntityId{}, SpawnComponents);
+    OutError = WorldRef.FindMissingRequiredComponents(
+        world::EntityId{},
+        SpawnComponents != nullptr ? core::Json(*SpawnComponents) : core::Json{}
+    );
     if (!OutError.empty()) {
         return false;
     }
@@ -1086,7 +1089,11 @@ bool AgentDispatcher::HandleEntityPatch(
     if (!ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt, OutError)) {
         return false;
     }
-    OutError = WorldRef.FindMissingRequiredComponents(Target, ComponentPatch, RemoveNames);
+    OutError = WorldRef.FindMissingRequiredComponents(
+        Target,
+        ComponentPatch != nullptr ? core::Json(*ComponentPatch) : core::Json{},
+        RemoveNames
+    );
     if (!OutError.empty()) {
         return false;
     }
