@@ -70,8 +70,8 @@ bool GameSystemRegistrar::AddErased(
     if (EngineDescription.Stage == world::SystemStage::PrePhysics) {
         EngineDescription.Before.emplace_back("world.apply_commands");
     }
-    // Every game system gets the tick's time and input (GameWorld::GetFixedTime / GetResolvedInputActions).
-    EngineDescription.Reads = ReadNames.With(world::Access<world::FixedTime, platform::ResolvedInputActions>());
+    // Every game system gets the tick's time and input (GameWorld::GetFixedTime / GetPlayerInput).
+    EngineDescription.Reads = ReadNames.With(world::Access<world::FixedTime, PlayerInputs>());
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
         if (RunContext.TargetWorld == nullptr) {
@@ -80,7 +80,7 @@ bool GameSystemRegistrar::AddErased(
         const world::World& ReadWorld = *RunContext.TargetWorld;
         const auto* const Context = ReadWorld.TryGetResource<GameModuleContext>();
         const auto* const Time = ReadWorld.TryGetResource<world::FixedTime>();
-        const auto* const Input = ReadWorld.TryGetResource<platform::ResolvedInputActions>();
+        const auto* const Input = ReadWorld.TryGetResource<PlayerInputs>();
         if (Context == nullptr || Time == nullptr || Input == nullptr || !Context->Physics.IsValid() ||
             Time->IsPaused()) {
             return;
