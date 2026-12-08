@@ -270,9 +270,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -322,9 +319,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -374,9 +368,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -426,9 +417,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -478,9 +466,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -530,9 +515,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -582,9 +564,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -634,9 +613,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -686,9 +662,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -738,9 +711,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -790,9 +760,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -842,9 +809,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -894,9 +858,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -946,9 +907,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -998,9 +956,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1050,9 +1005,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1102,9 +1054,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1154,9 +1103,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1206,9 +1152,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1258,9 +1201,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1310,9 +1250,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1362,9 +1299,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1414,9 +1348,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1466,9 +1397,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1518,9 +1446,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1570,9 +1495,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1622,9 +1544,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1674,9 +1593,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1726,9 +1642,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1778,9 +1691,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1830,9 +1740,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1882,9 +1789,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1934,9 +1838,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -1986,9 +1887,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2038,9 +1936,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2090,9 +1985,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2142,9 +2034,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2194,9 +2083,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2246,9 +2132,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
@@ -2298,9 +2181,6 @@
           "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
           "layer": "DynamicProp",
           "linear_damping": 0.08,
-          "lock_rotation_x": false,
-          "lock_rotation_y": false,
-          "lock_rotation_z": false,
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },

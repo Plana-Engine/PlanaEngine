@@ -55,24 +55,6 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "Enable LinearCast CCD to prevent high-speed tunneling"
             )
             .Field(
-                "LockRotationX",
-                &RigidBodyComponent::LockRotationX,
-                core::FieldFlags::Default,
-                "Lock X-axis rotation degree of freedom"
-            )
-            .Field(
-                "LockRotationY",
-                &RigidBodyComponent::LockRotationY,
-                core::FieldFlags::Default,
-                "Lock Y-axis rotation degree of freedom"
-            )
-            .Field(
-                "LockRotationZ",
-                &RigidBodyComponent::LockRotationZ,
-                core::FieldFlags::Default,
-                "Lock Z-axis rotation degree of freedom"
-            )
-            .Field(
                 "InitialLinearVelocityMps",
                 &RigidBodyComponent::InitialLinearVelocityMps,
                 core::FieldFlags::Default,
@@ -91,6 +73,52 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 &RigidBodyComponent::Enabled,
                 ReplicatedDefault,
                 "Whether this rigid body participates in physics simulation"
+            )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& LockedAxesComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<LockedAxesComponent>(
+            "LockedAxes",
+            "Axes a RigidBody's body may not move or turn along (without it every axis is free)"
+        )
+            .Field(
+                "LockTranslationX",
+                &LockedAxesComponent::LockTranslationX,
+                core::FieldFlags::Default,
+                "Keep the body from moving along world X"
+            )
+            .Field(
+                "LockTranslationY",
+                &LockedAxesComponent::LockTranslationY,
+                core::FieldFlags::Default,
+                "Keep the body from moving along world Y"
+            )
+            .Field(
+                "LockTranslationZ",
+                &LockedAxesComponent::LockTranslationZ,
+                core::FieldFlags::Default,
+                "Keep the body from moving along world Z"
+            )
+            .Field(
+                "LockRotationX",
+                &LockedAxesComponent::LockRotationX,
+                core::FieldFlags::Default,
+                "Keep the body from turning about world X"
+            )
+            .Field(
+                "LockRotationY",
+                &LockedAxesComponent::LockRotationY,
+                core::FieldFlags::Default,
+                "Keep the body from turning about world Y"
+            )
+            .Field(
+                "LockRotationZ",
+                &LockedAxesComponent::LockRotationZ,
+                core::FieldFlags::Default,
+                "Keep the body from turning about world Z"
             )
             .Build();
     return Descriptor;

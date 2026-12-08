@@ -153,9 +153,6 @@ def dynamic_body(mass_kg, angular_damping=0.15, linear_damping=0.08):
         "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
         "layer": "DynamicProp",
         "linear_damping": linear_damping,
-        "lock_rotation_x": False,
-        "lock_rotation_y": False,
-        "lock_rotation_z": False,
         "mass_kg": mass_kg,
         "motion_kind": "Dynamic",
     }
