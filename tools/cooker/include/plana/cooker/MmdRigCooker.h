@@ -1,10 +1,10 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <unordered_map>
 
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/Json.h"
 
 namespace plana::cooker {
 
@@ -13,7 +13,7 @@ namespace plana::cooker {
 // to skeleton joints through NodeToJoint). Bones without a joint are left out; an IK chain or append bone that
 // references one is dropped. A glTF without `extras.mmd` leaves OutRig empty and succeeds.
 [[nodiscard]] bool BuildMmdRigFromGltfExtras(
-    const nlohmann::json& GltfJson,
+    const core::Json& GltfJson,
     const std::unordered_map<usize, u32>& NodeToJoint,
     asset::MmdRigData& OutRig,
     std::string& OutError

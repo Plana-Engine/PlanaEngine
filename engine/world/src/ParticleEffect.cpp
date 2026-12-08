@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 
@@ -43,11 +43,11 @@ struct ParseContext {
 // Every key of Object must be one of Allowed.
 bool CheckKeys(
     ParseContext& Context,
-    const nlohmann::json& Object,
+    const core::Json& Object,
     std::string_view Where,
     std::span<const std::string_view> Allowed
 ) {
-    for (const auto& [Key, Value] : Object.items()) {
+    for (const auto& [Key, Value] : Object.Members()) {
         if (std::ranges::find(Allowed, std::string_view(Key)) == Allowed.end()) {
             return Context.Fail(
                 std::format("{}.{}", Where, Key),
@@ -58,36 +58,36 @@ bool CheckKeys(
     return true;
 }
 
-bool ReadNumber(ParseContext& Context, const nlohmann::json& Value, std::string_view Where, f32& Out) {
-    if (!Value.is_number()) {
+bool ReadNumber(ParseContext& Context, const core::Json& Value, std::string_view Where, f32& Out) {
+    if (!Value.IsNumber()) {
         return Context.Fail(Where, "expected a number");
     }
-    Out = Value.get<f32>();
+    Out = Value.AsF32().value_or(0.0f);
     return true;
 }
 
-bool ReadColor(ParseContext& Context, const nlohmann::json& Value, std::string_view Where, core::Vec4& Out) {
-    if (!Value.is_array() || Value.size() != 4u) {
+bool ReadColor(ParseContext& Context, const core::Json& Value, std::string_view Where, core::Vec4& Out) {
+    if (!Value.IsArray() || Value.Size() != 4u) {
         return Context.Fail(Where, "expected a linear RGBA color [r, g, b, a]");
     }
     for (usize Index = 0; Index < 4u; ++Index) {
-        if (!Value[Index].is_number()) {
+        if (!Value[Index].IsNumber()) {
             return Context.Fail(Where, "expected a linear RGBA color [r, g, b, a]");
         }
-        Out[static_cast<glm::length_t>(Index)] = Value[Index].get<f32>();
+        Out[static_cast<glm::length_t>(Index)] = Value[Index].AsF32().value_or(0.0f);
     }
     return true;
 }
 
-bool ReadVector3(ParseContext& Context, const nlohmann::json& Value, std::string_view Where, core::Vec3& Out) {
-    if (!Value.is_array() || Value.size() != 3u) {
+bool ReadVector3(ParseContext& Context, const core::Json& Value, std::string_view Where, core::Vec3& Out) {
+    if (!Value.IsArray() || Value.Size() != 3u) {
         return Context.Fail(Where, "expected [x, y, z]");
     }
     for (usize Index = 0; Index < 3u; ++Index) {
-        if (!Value[Index].is_number()) {
+        if (!Value[Index].IsNumber()) {
             return Context.Fail(Where, "expected [x, y, z]");
         }
-        Out[static_cast<glm::length_t>(Index)] = Value[Index].get<f32>();
+        Out[static_cast<glm::length_t>(Index)] = Value[Index].AsF32().value_or(0.0f);
     }
     return true;
 }
@@ -95,16 +95,16 @@ bool ReadVector3(ParseContext& Context, const nlohmann::json& Value, std::string
 // `{"parameter": "name"}`: checks the parameter exists with the expected size and records where it goes.
 bool BindParameter(
     ParseContext& Context,
-    const nlohmann::json& Value,
+    const core::Json& Value,
     std::string_view Where,
     u32 ExpectedSize,
     Binder Apply
 ) {
     static constexpr std::array<std::string_view, 1> Keys = {"parameter"};
-    if (!CheckKeys(Context, Value, Where, Keys) || !Value.contains("parameter") || !Value["parameter"].is_string()) {
+    if (!CheckKeys(Context, Value, Where, Keys) || !Value.Contains("parameter") || !Value["parameter"].IsString()) {
         return Context.Fail(Where, R"(expected {"parameter": "name"})");
     }
-    const std::string Name = Value["parameter"].get<std::string>();
+    const std::string Name = *Value["parameter"].AsString();
     const auto Found = Context.Effect.Parameters.find(Name);
     if (Found == Context.Effect.Parameters.end()) {
         return Context.Fail(Where, std::format(R"(no parameter '{}' in "parameters")", Name));
@@ -133,12 +133,12 @@ bool BindParameter(
 // A number, or `{"parameter": name}` (a number parameter).
 bool ReadScalar(
     ParseContext& Context,
-    const nlohmann::json& Value,
+    const core::Json& Value,
     std::string_view Where,
     f32 ParticleEmitterDescription::* Field,
     ParticleEmitterDescription& Emitter
 ) {
-    if (Value.is_object()) {
+    if (Value.IsObject()) {
         return BindParameter(
             Context,
             Value,
@@ -155,15 +155,15 @@ bool ReadScalar(
 // A number, `{"random": [min, max]}` or `{"parameter": name}`: drawn once per particle at spawn.
 bool ReadRange(
     ParseContext& Context,
-    const nlohmann::json& Value,
+    const core::Json& Value,
     std::string_view Where,
     ParticleRange ParticleEmitterDescription::* Field,
     ParticleEmitterDescription& Emitter
 ) {
-    if (Value.is_object() && Value.contains("random")) {
+    if (Value.IsObject() && Value.Contains("random")) {
         static constexpr std::array<std::string_view, 1> Keys = {"random"};
-        const nlohmann::json& Bounds = Value["random"];
-        if (!CheckKeys(Context, Value, Where, Keys) || !Bounds.is_array() || Bounds.size() != 2u) {
+        const core::Json& Bounds = Value["random"];
+        if (!CheckKeys(Context, Value, Where, Keys) || !Bounds.IsArray() || Bounds.Size() != 2u) {
             return Context.Fail(Where, R"(expected {"random": [min, max]})");
         }
         ParticleRange Range{};
@@ -177,7 +177,7 @@ bool ReadRange(
         Emitter.*Field = Range;
         return true;
     }
-    if (Value.is_object()) {
+    if (Value.IsObject()) {
         return BindParameter(
             Context,
             Value,
@@ -188,10 +188,10 @@ bool ReadRange(
             }
         );
     }
-    if (!Value.is_number()) {
+    if (!Value.IsNumber()) {
         return Context.Fail(Where, R"(expected a number, {"random": [min, max]} or {"parameter": "name"})");
     }
-    const f32 Constant = Value.get<f32>();
+    const f32 Constant = Value.AsF32().value_or(0.0f);
     Emitter.*Field = ParticleRange{.Min = Constant, .Max = Constant};
     return true;
 }
@@ -199,20 +199,20 @@ bool ReadRange(
 // A color, `{"random": [color, color]}` or `{"parameter": name}`.
 bool ReadColorRange(
     ParseContext& Context,
-    const nlohmann::json& Value,
+    const core::Json& Value,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
-    if (Value.is_object() && Value.contains("random")) {
+    if (Value.IsObject() && Value.Contains("random")) {
         static constexpr std::array<std::string_view, 1> Keys = {"random"};
-        const nlohmann::json& Bounds = Value["random"];
-        if (!CheckKeys(Context, Value, Where, Keys) || !Bounds.is_array() || Bounds.size() != 2u) {
+        const core::Json& Bounds = Value["random"];
+        if (!CheckKeys(Context, Value, Where, Keys) || !Bounds.IsArray() || Bounds.Size() != 2u) {
             return Context.Fail(Where, R"(expected {"random": [color, color]})");
         }
         return ReadColor(Context, Bounds[0], std::format("{}.random[0]", Where), Emitter.Color.Min) &&
             ReadColor(Context, Bounds[1], std::format("{}.random[1]", Where), Emitter.Color.Max);
     }
-    if (Value.is_object()) {
+    if (Value.IsObject()) {
         return BindParameter(
             Context,
             Value,
@@ -235,20 +235,20 @@ bool ReadColorRange(
 template <typename KeyType, typename ReadKeyValue>
 bool ReadKeys(
     ParseContext& Context,
-    const nlohmann::json& Keys,
+    const core::Json& Keys,
     std::string_view Where,
     std::vector<KeyType>& Out,
     ReadKeyValue ReadValue
 ) {
-    if (!Keys.is_array() || Keys.empty() || Keys.size() > ParticleCurveMaxKeys) {
+    if (!Keys.IsArray() || Keys.IsEmpty() || Keys.Size() > ParticleCurveMaxKeys) {
         return Context.Fail(Where, std::format("expected 1 to {} keys [life_fraction, value]", ParticleCurveMaxKeys));
     }
     Out.clear();
-    for (usize Index = 0; Index < Keys.size(); ++Index) {
+    for (usize Index = 0; Index < Keys.Size(); ++Index) {
         const std::string KeyWhere = std::format("{}[{}]", Where, Index);
-        const nlohmann::json& Key = Keys[Index];
+        const core::Json& Key = Keys[Index];
         KeyType Parsed{};
-        if (!Key.is_array() || Key.size() != 2u || !ReadNumber(Context, Key[0], KeyWhere, Parsed.LifeFraction) ||
+        if (!Key.IsArray() || Key.Size() != 2u || !ReadNumber(Context, Key[0], KeyWhere, Parsed.LifeFraction) ||
             !ReadValue(Key[1], KeyWhere, Parsed)) {
             return Context.Fail(KeyWhere, "expected [life_fraction, value]");
         }
@@ -262,13 +262,13 @@ bool ReadKeys(
 }
 
 // A number (a constant multiplier) or `{"over_life": [[life_fraction, value], ...]}`.
-bool ReadCurve(ParseContext& Context, const nlohmann::json& Value, std::string_view Where, ParticleCurve& Out) {
-    if (Value.is_number()) {
-        Out.Keys = {ParticleCurveKey{.LifeFraction = 0.0f, .Value = Value.get<f32>()}};
+bool ReadCurve(ParseContext& Context, const core::Json& Value, std::string_view Where, ParticleCurve& Out) {
+    if (Value.IsNumber()) {
+        Out.Keys = {ParticleCurveKey{.LifeFraction = 0.0f, .Value = Value.AsF32().value_or(0.0f)}};
         return true;
     }
     static constexpr std::array<std::string_view, 1> Keys = {"over_life"};
-    if (!Value.is_object() || !Value.contains("over_life") || !CheckKeys(Context, Value, Where, Keys)) {
+    if (!Value.IsObject() || !Value.Contains("over_life") || !CheckKeys(Context, Value, Where, Keys)) {
         return Context.Fail(Where, R"(expected a number or {"over_life": [[life_fraction, value], ...]})");
     }
     return ReadKeys(
@@ -276,15 +276,15 @@ bool ReadCurve(ParseContext& Context, const nlohmann::json& Value, std::string_v
         Value["over_life"],
         std::format("{}.over_life", Where),
         Out.Keys,
-        [&Context](const nlohmann::json& KeyValue, std::string_view KeyWhere, ParticleCurveKey& Key) {
+        [&Context](const core::Json& KeyValue, std::string_view KeyWhere, ParticleCurveKey& Key) {
             return ReadNumber(Context, KeyValue, KeyWhere, Key.Value);
         }
     );
 }
 
 // A color (a constant multiplier) or `{"gradient": [[life_fraction, color], ...]}`.
-bool ReadGradient(ParseContext& Context, const nlohmann::json& Value, std::string_view Where, ParticleGradient& Out) {
-    if (Value.is_array()) {
+bool ReadGradient(ParseContext& Context, const core::Json& Value, std::string_view Where, ParticleGradient& Out) {
+    if (Value.IsArray()) {
         core::Vec4 Constant{};
         if (!ReadColor(Context, Value, Where, Constant)) {
             return false;
@@ -293,7 +293,7 @@ bool ReadGradient(ParseContext& Context, const nlohmann::json& Value, std::strin
         return true;
     }
     static constexpr std::array<std::string_view, 1> Keys = {"gradient"};
-    if (!Value.is_object() || !Value.contains("gradient") || !CheckKeys(Context, Value, Where, Keys)) {
+    if (!Value.IsObject() || !Value.Contains("gradient") || !CheckKeys(Context, Value, Where, Keys)) {
         return Context.Fail(Where, R"(expected a color or {"gradient": [[life_fraction, color], ...]})");
     }
     return ReadKeys(
@@ -301,7 +301,7 @@ bool ReadGradient(ParseContext& Context, const nlohmann::json& Value, std::strin
         Value["gradient"],
         std::format("{}.gradient", Where),
         Out.Keys,
-        [&Context](const nlohmann::json& KeyValue, std::string_view KeyWhere, ParticleGradientKey& Key) {
+        [&Context](const core::Json& KeyValue, std::string_view KeyWhere, ParticleGradientKey& Key) {
             return ReadColor(Context, KeyValue, KeyWhere, Key.Color);
         }
     );
@@ -310,7 +310,7 @@ bool ReadGradient(ParseContext& Context, const nlohmann::json& Value, std::strin
 // The fields of one module: every key but "type" must be listed, and every listed key present.
 bool ReadModuleFields(
     ParseContext& Context,
-    const nlohmann::json& Module,
+    const core::Json& Module,
     std::string_view Where,
     std::span<const std::string_view> Fields
 ) {
@@ -320,7 +320,7 @@ bool ReadModuleFields(
         return false;
     }
     for (const std::string_view Field : Fields) {
-        if (!Module.contains(Field)) {
+        if (!Module.Contains(Field)) {
             return Context.Fail(Where, std::format(R"(missing "{}")", Field));
         }
     }
@@ -329,16 +329,16 @@ bool ReadModuleFields(
 
 bool ReadSpawn(
     ParseContext& Context,
-    const nlohmann::json& Spawn,
+    const core::Json& Spawn,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
     static constexpr std::array<std::string_view, 4> Keys =
         {"rate_per_sec", "burst_count", "burst_interval_sec", "duration_sec"};
-    if (!Spawn.is_object() || !CheckKeys(Context, Spawn, Where, Keys)) {
+    if (!Spawn.IsObject() || !CheckKeys(Context, Spawn, Where, Keys)) {
         return Context.Fail(Where, R"(expected {"rate_per_sec", "burst_count", "burst_interval_sec", "duration_sec"})");
     }
-    if (Spawn.contains("rate_per_sec") &&
+    if (Spawn.Contains("rate_per_sec") &&
         !ReadScalar(
             Context,
             Spawn["rate_per_sec"],
@@ -348,17 +348,17 @@ bool ReadSpawn(
         )) {
         return false;
     }
-    if (Spawn.contains("burst_count")) {
-        if (!Spawn["burst_count"].is_number_integer() || Spawn["burst_count"].get<i64>() < 0) {
+    if (Spawn.Contains("burst_count")) {
+        if (!Spawn["burst_count"].IsInteger() || Spawn["burst_count"].AsI64().value_or(0) < 0) {
             return Context.Fail(std::format("{}.burst_count", Where), "expected a whole number >= 0");
         }
-        Emitter.BurstCount = Spawn["burst_count"].get<u32>();
+        Emitter.BurstCount = Spawn["burst_count"].AsU32().value_or(0);
     }
-    if (Spawn.contains("duration_sec") &&
+    if (Spawn.Contains("duration_sec") &&
         !ReadNumber(Context, Spawn["duration_sec"], std::format("{}.duration_sec", Where), Emitter.DurationSec)) {
         return false;
     }
-    if (Spawn.contains("burst_interval_sec") &&
+    if (Spawn.Contains("burst_interval_sec") &&
         !ReadNumber(
             Context,
             Spawn["burst_interval_sec"],
@@ -375,7 +375,7 @@ bool ReadSpawn(
 
 bool ReadStartModule(
     ParseContext& Context,
-    const nlohmann::json& Module,
+    const core::Json& Module,
     std::string_view Type,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
@@ -447,7 +447,7 @@ bool ReadStartModule(
 
 bool ReadUpdateModule(
     ParseContext& Context,
-    const nlohmann::json& Module,
+    const core::Json& Module,
     std::string_view Type,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
@@ -516,22 +516,22 @@ bool ReadUpdateModule(
 template <typename ReadModule>
 bool ReadStage(
     ParseContext& Context,
-    const nlohmann::json& Stage,
+    const core::Json& Stage,
     std::string_view Where,
     ParticleEmitterDescription& Emitter,
     ReadModule Read
 ) {
-    if (!Stage.is_array()) {
+    if (!Stage.IsArray()) {
         return Context.Fail(Where, R"(expected a list of modules [{"type": ...}, ...])");
     }
     std::vector<std::string> Seen;
-    for (usize Index = 0; Index < Stage.size(); ++Index) {
+    for (usize Index = 0; Index < Stage.Size(); ++Index) {
         const std::string ModuleWhere = std::format("{}[{}]", Where, Index);
-        const nlohmann::json& Module = Stage[Index];
-        if (!Module.is_object() || !Module.contains("type") || !Module["type"].is_string()) {
+        const core::Json& Module = Stage[Index];
+        if (!Module.IsObject() || !Module.Contains("type") || !Module["type"].IsString()) {
             return Context.Fail(ModuleWhere, R"(expected a module {"type": ...})");
         }
-        const std::string Type = Module["type"].get<std::string>();
+        const std::string Type = *Module["type"].AsString();
         if (std::ranges::find(Seen, Type) != Seen.end()) {
             return Context.Fail(ModuleWhere, std::format("module '{}' is listed twice", Type));
         }
@@ -546,7 +546,7 @@ bool ReadStage(
 // `"flipbook": {"columns", "rows", "frames_per_sec", "random_start_frame"}`.
 bool ReadFlipbook(
     ParseContext& Context,
-    const nlohmann::json& Flipbook,
+    const core::Json& Flipbook,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
@@ -556,26 +556,27 @@ bool ReadFlipbook(
         "frames_per_sec",
         "random_start_frame",
     };
-    if (!Flipbook.is_object() || !CheckKeys(Context, Flipbook, Where, Keys)) {
+    if (!Flipbook.IsObject() || !CheckKeys(Context, Flipbook, Where, Keys)) {
         return Context.Fail(Where, R"(expected {"columns", "rows", "frames_per_sec", "random_start_frame"})");
     }
     for (const auto& [Key, Field] : {
              std::pair{"columns", &ParticleEmitterDescription::FlipbookColumns},
              std::pair{"rows", &ParticleEmitterDescription::FlipbookRows},
          }) {
-        if (!Flipbook.contains(Key)) {
+        if (!Flipbook.Contains(Key)) {
             return Context.Fail(Where, std::format(R"(missing "{}")", Key));
         }
-        const nlohmann::json& Count = Flipbook[Key];
-        if (!Count.is_number_integer() || Count.get<i64>() < 1 || Count.get<i64>() > ParticleFlipbookMaxSide) {
+        const core::Json& Count = Flipbook[Key];
+        if (!Count.IsInteger() || Count.AsI64().value_or(0) < 1 ||
+            Count.AsI64().value_or(0) > ParticleFlipbookMaxSide) {
             return Context.Fail(
                 std::format("{}.{}", Where, Key),
                 std::format("expected a whole number from 1 to {}", ParticleFlipbookMaxSide)
             );
         }
-        Emitter.*Field = Count.get<u32>();
+        Emitter.*Field = Count.AsU32().value_or(0);
     }
-    if (Flipbook.contains("frames_per_sec")) {
+    if (Flipbook.Contains("frames_per_sec")) {
         if (!ReadNumber(
                 Context,
                 Flipbook["frames_per_sec"],
@@ -588,11 +589,11 @@ bool ReadFlipbook(
             return Context.Fail(std::format("{}.frames_per_sec", Where), "expected >= 0");
         }
     }
-    if (Flipbook.contains("random_start_frame")) {
-        if (!Flipbook["random_start_frame"].is_boolean()) {
+    if (Flipbook.Contains("random_start_frame")) {
+        if (!Flipbook["random_start_frame"].IsBool()) {
             return Context.Fail(std::format("{}.random_start_frame", Where), "expected true or false");
         }
-        Emitter.FlipbookRandomStartFrame = Flipbook["random_start_frame"].get<bool>();
+        Emitter.FlipbookRandomStartFrame = Flipbook["random_start_frame"].AsBool().value_or(false);
     }
     return true;
 }
@@ -600,23 +601,23 @@ bool ReadFlipbook(
 // A cooked asset key of a Mesh emitter's `render` (`mesh`, `material`).
 bool ReadAssetKey(
     ParseContext& Context,
-    const nlohmann::json& Render,
+    const core::Json& Render,
     std::string_view Where,
     std::string_view Key,
     std::string_view Example,
     std::string& OutKey
 ) {
-    if (!Render[Key].is_string() || Render[Key].get<std::string>().empty()) {
+    if (!Render[Key].IsString() || Render[Key].AsString()->empty()) {
         return Context.Fail(std::format("{}.{}", Where, Key), std::format(R"(expected a key such as "{}")", Example));
     }
-    OutKey = Render[Key].get<std::string>();
+    OutKey = *Render[Key].AsString();
     return true;
 }
 
 // The Mesh renderer: `mesh` and an optional `material`, and none of the keys of the camera-facing renderers.
 bool ReadMeshRender(
     ParseContext& Context,
-    const nlohmann::json& Render,
+    const core::Json& Render,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
@@ -628,26 +629,26 @@ bool ReadMeshRender(
           std::string_view{"flipbook"},
           std::string_view{"velocity_stretch_sec"},
           std::string_view{"sort_priority"}}) {
-        if (Render.contains(FacingOnly)) {
+        if (Render.Contains(FacingOnly)) {
             return Context.Fail(
                 std::format("{}.{}", Where, FacingOnly),
                 "applies to a Sprite or a Ribbon, not a Mesh (the mesh's material sets its look)"
             );
         }
     }
-    if (!Render.contains("mesh")) {
+    if (!Render.Contains("mesh")) {
         return Context.Fail(Where, R"(a Mesh needs "mesh")");
     }
     if (!ReadAssetKey(Context, Render, Where, "mesh", "engine://primitives/box", Emitter.MeshPath)) {
         return false;
     }
-    return !Render.contains("material") ||
+    return !Render.Contains("material") ||
         ReadAssetKey(Context, Render, Where, "material", "engine://materials/checker", Emitter.MaterialPath);
 }
 
 bool ReadRender(
     ParseContext& Context,
-    const nlohmann::json& Render,
+    const core::Json& Render,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
@@ -663,34 +664,34 @@ bool ReadRender(
         "mesh",
         "material",
     };
-    if (!Render.is_object() || !CheckKeys(Context, Render, Where, Keys)) {
+    if (!Render.IsObject() || !CheckKeys(Context, Render, Where, Keys)) {
         return Context.Fail(Where, R"(expected {"type": "Sprite", "Ribbon" or "Mesh", ...})");
     }
-    if (Render.contains("type") && Render["type"] == "Sprite") {
+    if (Render.Contains("type") && Render["type"] == "Sprite") {
         Emitter.Renderer = ParticleRendererType::Sprite;
-    } else if (Render.contains("type") && Render["type"] == "Ribbon") {
+    } else if (Render.Contains("type") && Render["type"] == "Ribbon") {
         Emitter.Renderer = ParticleRendererType::Ribbon;
-    } else if (Render.contains("type") && Render["type"] == "Mesh") {
+    } else if (Render.Contains("type") && Render["type"] == "Mesh") {
         Emitter.Renderer = ParticleRendererType::Mesh;
         return ReadMeshRender(Context, Render, Where, Emitter);
     } else {
         return Context.Fail(std::format("{}.type", Where), "unknown renderer (known: Sprite, Ribbon, Mesh)");
     }
     for (const std::string_view MeshOnly : {std::string_view{"mesh"}, std::string_view{"material"}}) {
-        if (Render.contains(MeshOnly)) {
+        if (Render.Contains(MeshOnly)) {
             return Context.Fail(std::format("{}.{}", Where, MeshOnly), "applies to a Mesh only");
         }
     }
     if (Emitter.Renderer == ParticleRendererType::Ribbon) {
         for (const std::string_view SpriteOnly :
              {std::string_view{"flipbook"}, std::string_view{"velocity_stretch_sec"}}) {
-            if (Render.contains(SpriteOnly)) {
+            if (Render.Contains(SpriteOnly)) {
                 return Context.Fail(std::format("{}.{}", Where, SpriteOnly), "applies to a Sprite, not a Ribbon");
             }
         }
     }
-    if (Render.contains("blend_mode")) {
-        const nlohmann::json& Mode = Render["blend_mode"];
+    if (Render.Contains("blend_mode")) {
+        const core::Json& Mode = Render["blend_mode"];
         if (Mode == "Additive") {
             Emitter.BlendMode = ParticleBlendMode::Additive;
         } else if (Mode == "AlphaBlend") {
@@ -699,8 +700,8 @@ bool ReadRender(
             return Context.Fail(std::format("{}.blend_mode", Where), R"(expected "Additive" or "AlphaBlend")");
         }
     }
-    if (Render.contains("lighting")) {
-        const nlohmann::json& Lighting = Render["lighting"];
+    if (Render.Contains("lighting")) {
+        const core::Json& Lighting = Render["lighting"];
         if (Lighting == "Unlit") {
             Emitter.Lighting = ParticleLighting::Unlit;
         } else if (Lighting == "Lit") {
@@ -709,7 +710,7 @@ bool ReadRender(
             return Context.Fail(std::format("{}.lighting", Where), R"(expected "Unlit" or "Lit")");
         }
     }
-    if (Render.contains("emissive_nits") &&
+    if (Render.Contains("emissive_nits") &&
         !ReadScalar(
             Context,
             Render["emissive_nits"],
@@ -719,16 +720,16 @@ bool ReadRender(
         )) {
         return false;
     }
-    if (Render.contains("texture")) {
-        if (!Render["texture"].is_string() || Render["texture"].get<std::string>().empty()) {
+    if (Render.Contains("texture")) {
+        if (!Render["texture"].IsString() || Render["texture"].AsString()->empty()) {
             return Context.Fail(
                 std::format("{}.texture", Where),
                 R"(expected a cooked texture key such as "engine://particles/textures/smoke_puff")"
             );
         }
-        Emitter.TexturePath = Render["texture"].get<std::string>();
+        Emitter.TexturePath = *Render["texture"].AsString();
     }
-    if (Render.contains("flipbook")) {
+    if (Render.Contains("flipbook")) {
         if (Emitter.TexturePath.empty()) {
             return Context.Fail(std::format("{}.flipbook", Where), R"(needs a "texture")");
         }
@@ -736,7 +737,7 @@ bool ReadRender(
             return false;
         }
     }
-    if (Render.contains("velocity_stretch_sec")) {
+    if (Render.Contains("velocity_stretch_sec")) {
         if (!ReadScalar(
                 Context,
                 Render["velocity_stretch_sec"],
@@ -750,47 +751,47 @@ bool ReadRender(
             return Context.Fail(std::format("{}.velocity_stretch_sec", Where), "expected >= 0");
         }
     }
-    if (Render.contains("sort_priority")) {
-        if (!Render["sort_priority"].is_number_integer()) {
+    if (Render.Contains("sort_priority")) {
+        if (!Render["sort_priority"].IsInteger()) {
             return Context.Fail(std::format("{}.sort_priority", Where), "expected a whole number");
         }
-        Emitter.SortPriority = Render["sort_priority"].get<i32>();
+        Emitter.SortPriority = Render["sort_priority"].AsI32().value_or(0);
     }
     return true;
 }
 
 bool ReadEmitter(
     ParseContext& Context,
-    const nlohmann::json& Value,
+    const core::Json& Value,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
     static constexpr std::array<std::string_view, 6> Keys =
         {"name", "max_particles", "spawn", "init", "update", "render"};
-    if (!Value.is_object() || !CheckKeys(Context, Value, Where, Keys)) {
+    if (!Value.IsObject() || !CheckKeys(Context, Value, Where, Keys)) {
         return Context.Fail(Where, "expected an emitter object");
     }
-    if (!Value.contains("name") || !Value["name"].is_string() || Value["name"].get<std::string>().empty()) {
+    if (!Value.Contains("name") || !Value["name"].IsString() || Value["name"].AsString()->empty()) {
         return Context.Fail(std::format("{}.name", Where), "expected a non-empty name");
     }
-    Emitter.Name = Value["name"].get<std::string>();
-    if (Value.contains("max_particles")) {
-        if (!Value["max_particles"].is_number_integer() || Value["max_particles"].get<i64>() < 1 ||
-            Value["max_particles"].get<i64>() > static_cast<i64>(ParticleEmitterMaxParticles)) {
+    Emitter.Name = *Value["name"].AsString();
+    if (Value.Contains("max_particles")) {
+        if (!Value["max_particles"].IsInteger() || Value["max_particles"].AsI64().value_or(0) < 1 ||
+            Value["max_particles"].AsI64().value_or(0) > static_cast<i64>(ParticleEmitterMaxParticles)) {
             return Context.Fail(
                 std::format("{}.max_particles", Where),
                 std::format("expected a whole number from 1 to {}", ParticleEmitterMaxParticles)
             );
         }
-        Emitter.MaxParticles = Value["max_particles"].get<u32>();
+        Emitter.MaxParticles = Value["max_particles"].AsU32().value_or(0);
     }
-    if (!Value.contains("render")) {
+    if (!Value.Contains("render")) {
         return Context.Fail(Where, R"(missing "render")");
     }
-    if (!((!Value.contains("spawn") || ReadSpawn(Context, Value["spawn"], std::format("{}.spawn", Where), Emitter)) &&
-          (!Value.contains("init") ||
+    if (!((!Value.Contains("spawn") || ReadSpawn(Context, Value["spawn"], std::format("{}.spawn", Where), Emitter)) &&
+          (!Value.Contains("init") ||
            ReadStage(Context, Value["init"], std::format("{}.init", Where), Emitter, ReadStartModule)) &&
-          (!Value.contains("update") ||
+          (!Value.Contains("update") ||
            ReadStage(Context, Value["update"], std::format("{}.update", Where), Emitter, ReadUpdateModule)) &&
           ReadRender(Context, Value["render"], std::format("{}.render", Where), Emitter))) {
         return false;
@@ -802,9 +803,9 @@ bool ReadEmitter(
         );
     }
     // Mesh particles move before the opaque passes draw the depth they would collide with.
-    if (Emitter.Renderer == ParticleRendererType::Mesh && Value.contains("update")) {
-        for (usize Index = 0; Index < Value["update"].size(); ++Index) {
-            if (Value["update"][Index].value("type", std::string{}) == "DepthCollision") {
+    if (Emitter.Renderer == ParticleRendererType::Mesh && Value.Contains("update")) {
+        for (usize Index = 0; Index < Value["update"].Size(); ++Index) {
+            if (Value["update"][Index].StringOr("type") == "DepthCollision") {
                 return Context.Fail(
                     std::format("{}.update[{}].type", Where, Index),
                     "DepthCollision does not apply to a Mesh"
@@ -813,9 +814,9 @@ bool ReadEmitter(
         }
     }
     // A ribbon point has no angle of its own: the strip turns with the path.
-    if (Emitter.Renderer == ParticleRendererType::Ribbon && Value.contains("init")) {
-        for (usize Index = 0; Index < Value["init"].size(); ++Index) {
-            if (Value["init"][Index].value("type", std::string{}) == "Rotation") {
+    if (Emitter.Renderer == ParticleRendererType::Ribbon && Value.Contains("init")) {
+        for (usize Index = 0; Index < Value["init"].Size(); ++Index) {
+            if (Value["init"][Index].StringOr("type") == "Rotation") {
                 return Context.Fail(
                     std::format("{}.init[{}].type", Where, Index),
                     "Rotation does not apply to a Ribbon"
@@ -826,15 +827,16 @@ bool ReadEmitter(
     return true;
 }
 
-bool ReadParameters(ParseContext& Context, const nlohmann::json& Parameters) {
-    if (!Parameters.is_object()) {
+bool ReadParameters(ParseContext& Context, const core::Json& Parameters) {
+    if (!Parameters.IsObject()) {
         return Context.Fail("parameters", R"(expected {"name": number or [r, g, b, a], ...})");
     }
-    for (const auto& [Name, Value] : Parameters.items()) {
+    for (const auto& [Name, Value] : Parameters.Members()) {
         const std::string Where = std::format("parameters.{}", Name);
         ParticleParameterValue Parameter{};
-        if (Value.is_number()) {
-            Parameter = ParticleParameterValue{.Value = core::Vec4{Value.get<f32>(), 0.0f, 0.0f, 0.0f}, .Size = 1u};
+        if (Value.IsNumber()) {
+            Parameter =
+                ParticleParameterValue{.Value = core::Vec4{Value.AsF32().value_or(0.0f), 0.0f, 0.0f, 0.0f}, .Size = 1u};
         } else if (!ReadColor(Context, Value, Where, Parameter.Value)) {
             return Context.Fail(Where, "expected a number or a color [r, g, b, a]");
         } else {
@@ -909,7 +911,7 @@ std::vector<ParticleEmitterDescription> ParticleEffectDescription::ResolveEmitte
 }
 
 bool ParseParticleEffect(
-    const nlohmann::json& Root,
+    const core::Json& Root,
     std::string_view Path,
     ParticleEffectDescription& OutEffect,
     std::string& OutError
@@ -918,21 +920,21 @@ bool ParseParticleEffect(
     Effect.Path = std::string(Path);
     ParseContext Context{.Effect = Effect};
     static constexpr std::array<std::string_view, 3> Keys = {"schema_version", "parameters", "emitters"};
-    bool Valid = Root.is_object() || Context.Fail("(root)", "expected an object");
+    bool Valid = Root.IsObject() || Context.Fail("(root)", "expected an object");
     Valid = Valid && CheckKeys(Context, Root, "(root)", Keys);
-    if (Valid && (!Root.contains("schema_version") || Root["schema_version"] != ParticleEffectSchemaVersion)) {
+    if (Valid && (!Root.Contains("schema_version") || Root["schema_version"] != ParticleEffectSchemaVersion)) {
         Valid = Context.Fail("schema_version", std::format("expected {}", ParticleEffectSchemaVersion));
     }
-    if (Valid && Root.contains("parameters")) {
+    if (Valid && Root.Contains("parameters")) {
         Valid = ReadParameters(Context, Root["parameters"]);
     }
-    if (Valid && (!Root.contains("emitters") || !Root["emitters"].is_array() || Root["emitters"].empty())) {
+    if (Valid && (!Root.Contains("emitters") || !Root["emitters"].IsArray() || Root["emitters"].IsEmpty())) {
         Valid = Context.Fail("emitters", "expected a list of at least one emitter");
     }
     if (Valid) {
-        const nlohmann::json& Emitters = Root["emitters"];
-        Effect.Emitters.resize(Emitters.size());
-        for (usize Index = 0; Valid && Index < Emitters.size(); ++Index) {
+        const core::Json& Emitters = Root["emitters"];
+        Effect.Emitters.resize(Emitters.Size());
+        for (usize Index = 0; Valid && Index < Emitters.Size(); ++Index) {
             Context.EmitterIndex = Index;
             Valid = ReadEmitter(Context, Emitters[Index], std::format("emitters[{}]", Index), Effect.Emitters[Index]);
             for (usize Other = 0; Valid && Other < Index; ++Other) {
@@ -962,12 +964,13 @@ std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std:
         return nullptr;
     }
     NewlyReadPaths.emplace_back(Path);
-    const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false, true);
-    if (Root.is_discarded()) {
+    std::optional<core::Json> ParsedRoot = core::Json::Parse(Text);
+    if (!ParsedRoot.has_value()) {
         Loaded.Error = "malformed JSON";
         PLANA_LOG_WARN(World, "Particle effect '{}' is not valid JSON", Path);
         return nullptr;
     }
+    const core::Json& Root = *ParsedRoot;
     auto Effect = std::make_shared<ParticleEffectDescription>();
     if (!ParseParticleEffect(Root, Path, *Effect, Loaded.Error)) {
         PLANA_LOG_WARN(World, "Particle effect '{}' is invalid: {}", Path, Loaded.Error);
@@ -977,7 +980,7 @@ std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std:
     return Loaded.Effect;
 }
 
-bool ParticleEffectLibrary::LoadFromJson(std::string_view Path, const nlohmann::json& Root, std::string& OutError) {
+bool ParticleEffectLibrary::LoadFromJson(std::string_view Path, const core::Json& Root, std::string& OutError) {
     auto Effect = std::make_shared<ParticleEffectDescription>();
     if (!ParseParticleEffect(Root, Path, *Effect, OutError)) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
@@ -1004,21 +1007,21 @@ void ParticleEffectLibrary::Clear() {
     NewlyReadPaths.clear();
 }
 
-nlohmann::json ParticleEffectLibrary::Inspect() const {
-    nlohmann::json Effects = nlohmann::json::array();
+core::Json ParticleEffectLibrary::Inspect() const {
+    core::Json Effects = core::Json::MakeArray();
     for (const auto& [Path, Loaded] : Entries) {
-        nlohmann::json EffectJson = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
+        core::Json EffectJson = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
         if (!Loaded.Error.empty()) {
             EffectJson["error"] = Loaded.Error;
         }
         if (Loaded.Effect != nullptr) {
-            nlohmann::json Names = nlohmann::json::array();
+            core::Json Names = core::Json::MakeArray();
             for (const ParticleEmitterDescription& Emitter : Loaded.Effect->Emitters) {
-                Names.push_back(Emitter.Name);
+                Names.PushBack(Emitter.Name);
             }
             EffectJson["emitters"] = std::move(Names);
         }
-        Effects.push_back(std::move(EffectJson));
+        Effects.PushBack(std::move(EffectJson));
     }
     return Effects;
 }

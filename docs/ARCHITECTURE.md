@@ -341,6 +341,10 @@ Scheduled M13–M25 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   그 밖에 쓰기 열쇠가 없는 컴포넌트는 게임만 씁니다.
   플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`).
   캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
+- **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
+  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 `GameWorld`의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
+  반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
+  `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.
   계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다.
   요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`world::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).

@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -24,6 +24,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
 
@@ -419,6 +420,62 @@ public:
         return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
     }
 
+    // --- Game resources ---
+    // Game-wide simulation state (plana/world/GameResource.h). The game module registers each type once, in
+    // IGameModule::OnRegisterComponents; registering it again only puts it back to its default. Unlike the engine
+    // resources above, Clear() (scene load) resets it to its default like entities.
+    template <GameResource ResourceType>
+    void RegisterGameResource() {
+        const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
+        PLANA_ASSERT(
+            Descriptor.Name == std::string_view(ResourceType::ResourceName),
+            "a game resource's ResourceName and reflected type name must be the same string"
+        );
+        SetResource(ResourceType{});
+        const std::type_index Key(typeid(ResourceType));
+        for (const GameResourceSlot& Slot : GameResources) {
+            PLANA_ASSERT(
+                Slot.Type == Key || Slot.Descriptor->Name != Descriptor.Name,
+                "two game resources share one name"
+            );
+            if (Slot.Type == Key) {
+                return;
+            }
+        }
+        GameResources.push_back(
+            GameResourceSlot{
+                .Type = Key,
+                .Descriptor = &Descriptor,
+                .Find = [](const World& Source) -> const void* {
+                    return Source.TryGetResource<ResourceType>();
+                },
+                .Reset =
+                    [](World& Target) {
+                        Target.SetResource(ResourceType{});
+                    },
+            }
+        );
+    }
+
+    template <typename ResourceType>
+    [[nodiscard]] bool IsGameResource() const noexcept {
+        const std::type_index Key(typeid(ResourceType));
+        return std::ranges::any_of(GameResources, [&Key](const GameResourceSlot& Slot) {
+            return Slot.Type == Key;
+        });
+    }
+
+    // Registered game resources in registration order.
+    [[nodiscard]] std::span<const GameResourceSlot> GetGameResources() const noexcept {
+        return GameResources;
+    }
+
+    // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by RequiredFlag
+    // (Inspect, fingerprints).
+    [[nodiscard]] core::Json SerializeGameResources(
+        core::FieldFlags RequiredFlag = core::FieldFlags::Inspectable
+    ) const;
+
     // --- Requests ---
     // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect
     // once, burst an emitter, start a roll. Every request type is reflected (static DescribeType, entity targets as
@@ -449,7 +506,7 @@ public:
 
     // Sends a registered request type from its reflected JSON fields (agents, DevTools); false with OutError for an
     // unknown type name or a field the type rejects.
-    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const nlohmann::json& Fields, std::string& OutError);
+    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const core::Json& Fields, std::string& OutError);
 
     // Descriptors of every registered request type, sorted by name.
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
@@ -521,19 +578,19 @@ public:
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRegisteredComponents() const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
-    [[nodiscard]] nlohmann::json SerializeEntity(
+    [[nodiscard]] core::Json SerializeEntity(
         EntityId Entity,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const;
     [[nodiscard]] bool ValidateEntityComponentsJson(
         EntityId Entity,
-        const nlohmann::json& ComponentsJson,
+        const core::Json& ComponentsJson,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const;
     [[nodiscard]] bool ApplyEntityComponentsJson(
         EntityId Entity,
-        const nlohmann::json& ComponentsJson,
+        const core::Json& ComponentsJson,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     );
@@ -569,7 +626,7 @@ public:
         return DebugDraws;
     }
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     friend class Commands;
@@ -719,6 +776,7 @@ private:
     std::unordered_map<std::string, usize> PoolsByName;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+    std::vector<GameResourceSlot> GameResources;
 
     struct IRequestQueue {
         explicit IRequestQueue(const core::TypeDescriptor& InDescriptor) noexcept
@@ -728,7 +786,7 @@ private:
         virtual void Clear() noexcept = 0;
         // Removes the oldest Count requests.
         virtual void DropOldest(usize Count) noexcept = 0;
-        [[nodiscard]] virtual bool PushJson(const nlohmann::json& Fields, std::string& OutError) = 0;
+        [[nodiscard]] virtual bool PushJson(const core::Json& Fields, std::string& OutError) = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         // Requests (at the front) that were already pending at the last tick end.
         usize CarriedCount = 0;
@@ -751,7 +809,7 @@ private:
                 Pending.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Pending.size()))
             );
         }
-        [[nodiscard]] bool PushJson(const nlohmann::json& Fields, std::string& OutError) override {
+        [[nodiscard]] bool PushJson(const core::Json& Fields, std::string& OutError) override {
             RequestType Request{};
             if (!Descriptor->PatchFromJson(&Request, Fields, OutError)) {
                 return false;

@@ -1,12 +1,12 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -73,7 +73,7 @@ struct VrmRawSpringBoneData {
 // A glTF without either extension gives empty data. A wrong type in the parts read fails with OutError naming the
 // JSON path; Out is then left empty.
 [[nodiscard]] bool ExtractVrmSpringBones(
-    const nlohmann::json& RawGltfJson,
+    const core::Json& RawGltfJson,
     VrmRawSpringBoneData& Out,
     std::string& OutError
 );

@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "plana/core/JsonRead.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -28,18 +27,26 @@ namespace {
 // Replaces every string in Value that names an entity: one in Renamed becomes its new uuid; another live entity is a
 // link out of the selection and is reported in OutOutside.
 void RemapEntityLinks(
-    nlohmann::json& Value,
+    core::Json& Value,
     const World& Source,
     const std::map<std::string, std::string, std::less<>>& Renamed,
     std::string& OutOutside
 ) {
-    if (Value.is_object() || Value.is_array()) {
-        for (nlohmann::json& Child : Value) {
+    if (Value.IsArray()) {
+        for (core::Json& Child : Value.Elements()) {
             RemapEntityLinks(Child, Source, Renamed, OutOutside);
         }
         return;
     }
-    const std::string* const Text = core::JsonAsString(Value);
+    if (Value.IsObject()) {
+        for (const auto& [Key, Unused] : Value.Members()) {
+            if (core::Json* const Child = Value.Find(Key)) {
+                RemapEntityLinks(*Child, Source, Renamed, OutOutside);
+            }
+        }
+        return;
+    }
+    const std::string* const Text = Value.AsString();
     core::Uuid Id{};
     if (Text == nullptr || !core::Uuid::TryParse(*Text, Id) || !Id.IsValid()) {
         return;
@@ -64,14 +71,22 @@ std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
 }
 
 // Replaces every string in Value that is a key of Renamed with its value.
-void RenameStrings(nlohmann::json& Value, const std::map<std::string, std::string, std::less<>>& Renamed) {
-    if (Value.is_object() || Value.is_array()) {
-        for (nlohmann::json& Child : Value) {
+void RenameStrings(core::Json& Value, const std::map<std::string, std::string, std::less<>>& Renamed) {
+    if (Value.IsArray()) {
+        for (core::Json& Child : Value.Elements()) {
             RenameStrings(Child, Renamed);
         }
         return;
     }
-    const std::string* const Text = core::JsonAsString(Value);
+    if (Value.IsObject()) {
+        for (const auto& [Key, Unused] : Value.Members()) {
+            if (core::Json* const Child = Value.Find(Key)) {
+                RenameStrings(*Child, Renamed);
+            }
+        }
+        return;
+    }
+    const std::string* const Text = Value.AsString();
     if (Text == nullptr) {
         return;
     }
@@ -93,7 +108,7 @@ struct InstanceEntity {
 }
 
 [[nodiscard]] bool HasEdits(const SceneEditSet::EntityEdits& Edits) {
-    return Edits.Spawned || Edits.Destroyed || !Edits.Header.empty() || !Edits.ChangedFields.empty() ||
+    return Edits.Spawned || Edits.Destroyed || !Edits.Header.IsEmpty() || !Edits.ChangedFields.empty() ||
         !Edits.RemovedComponents.empty();
 }
 
@@ -109,9 +124,9 @@ void SplitRootEdits(
     if (Recorded.Spawned) {
         // A root spawned since the scene was loaded keeps its whole scene entry in Header; fields recorded for it
         // later went in there too.
-        if (const nlohmann::json* const Components = core::JsonFind(Recorded.Header, "components")) {
-            nlohmann::json Kept = nlohmann::json::object();
-            for (const auto& [Component, Fields] : Components->items()) {
+        if (const core::Json* const Components = Recorded.Header.Find("components")) {
+            core::Json Kept = core::Json::MakeObject();
+            for (const auto& [Component, Fields] : Components->Members()) {
                 if (IsInstanceRootComponent(Component)) {
                     Kept[Component] = Fields;
                 } else {
@@ -131,23 +146,22 @@ void SplitRootEdits(
 }
 
 // Removes from File every entity whose ChildOf parent chain reaches one of Removed (local uuid strings).
-void EraseDescendants(nlohmann::json& File, std::set<std::string, std::less<>> Removed) {
-    nlohmann::json* const Entries = File.is_object() ? &File["entities"] : nullptr;
-    if (Entries == nullptr || !Entries->is_array() || Removed.empty()) {
+void EraseDescendants(core::Json& File, std::set<std::string, std::less<>> Removed) {
+    core::Json* const Entries = File.IsObject() ? &File["entities"] : nullptr;
+    if (Entries == nullptr || !Entries->IsArray() || Removed.empty()) {
         return;
     }
     bool Changed = true;
     while (Changed) {
         Changed = false;
-        for (usize Index = 0; Index < Entries->size(); ++Index) {
-            const nlohmann::json& Entry = (*Entries)[Index];
-            const nlohmann::json* const Components = core::JsonFind(Entry, "components");
-            const nlohmann::json* const ChildOf =
-                Components != nullptr ? core::JsonFind(*Components, "ChildOf") : nullptr;
-            const std::string Parent = ChildOf != nullptr ? core::JsonStringOr(*ChildOf, "parent") : std::string{};
+        for (usize Index = 0; Index < Entries->Size(); ++Index) {
+            const core::Json& Entry = *Entries->Element(Index);
+            const core::Json* const Components = Entry.Find("components");
+            const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
+            const std::string Parent = ChildOf != nullptr ? ChildOf->StringOr("parent") : std::string{};
             if (!Parent.empty() && Removed.contains(Parent)) {
-                Removed.insert(core::JsonStringOr(Entry, "uuid"));
-                Entries->erase(Index);
+                Removed.insert(Entry.StringOr("uuid"));
+                (void)Entries->EraseElement(Index);
                 Changed = true;
                 break;
             }
@@ -189,7 +203,7 @@ void IndexInstances(
 
 }  // namespace
 
-bool BuildPrefabFromEntities(const World& Source, EntityId Root, nlohmann::json& OutPrefab, std::string& OutError) {
+bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& OutPrefab, std::string& OutError) {
     if (!Source.IsAlive(Root)) {
         OutError = "the entity to save as a prefab does not exist";
         return false;
@@ -209,17 +223,17 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, nlohmann::json&
         Renamed.emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
     }
 
-    nlohmann::json Entries = nlohmann::json::array();
+    core::Json Entries = core::Json::MakeArray();
     for (const EntityId Entity : Entities) {
-        const nlohmann::json Full = Source.SerializeEntity(Entity);
-        const nlohmann::json* const Components = core::JsonFind(Full, "components");
-        nlohmann::json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
-                                                    : nlohmann::json::object();
+        const core::Json Full = Source.SerializeEntity(Entity);
+        const core::Json* const Components = Full.Find("components");
+        core::Json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
+                                                : core::Json::MakeObject();
         if (Entity == Root) {
             // The instance brings its own placement and parent.
-            Kept.erase("ChildOf");
-            if (Kept.contains("Transform")) {
-                Kept["Transform"] = nlohmann::json::object();
+            (void)Kept.Erase("ChildOf");
+            if (Kept.Contains("Transform")) {
+                Kept["Transform"] = core::Json::MakeObject();
             }
         }
         std::string Outside;
@@ -232,17 +246,17 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, nlohmann::json&
             );
             return false;
         }
-        Entries.push_back(
-            nlohmann::json{
+        Entries.PushBack(
+            core::Json{
                 {"uuid", Renamed.at(Source.GetUuid(Entity).ToString())},
-                {"name", core::JsonStringOr(Full, "name")},
-                {"tag", core::JsonStringOr(Full, "tag")},
+                {"name", Full.StringOr("name")},
+                {"tag", Full.StringOr("tag")},
                 {"components", std::move(Kept)},
             }
         );
     }
 
-    OutPrefab = nlohmann::json{
+    OutPrefab = core::Json{
         {"schema_version", SceneSerializer::CurrentSchemaVersion},
         {"entities", std::move(Entries)},
     };
@@ -326,11 +340,12 @@ bool TakePrefabPatchBacks(
             OutError = std::format("prefab file '{}' cannot be read, so its instance edits cannot be saved", Path);
             return false;
         }
-        nlohmann::json File = nlohmann::json::parse(Text, nullptr, false);
-        if (File.is_discarded() || !File.is_object()) {
+        std::optional<core::Json> ParsedFile = core::Json::Parse(Text);
+        if (!ParsedFile.has_value() || !ParsedFile->IsObject()) {
             OutError = std::format("prefab file '{}' is not valid JSON; fix it before saving its instance edits", Path);
             return false;
         }
+        core::Json& File = *ParsedFile;
         for (const auto& [RootUuid, InstanceEdits] : ByInstance) {
             std::vector<core::Uuid> Missing;
             InstanceEdits.ApplyTo(File, Missing);

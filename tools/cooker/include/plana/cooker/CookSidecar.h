@@ -1,10 +1,11 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "plana/core/Json.h"
 
 namespace plana::cooker {
 
@@ -18,7 +19,7 @@ struct CookSidecarMaterialRule {
     std::string Ramp;
     std::string MatCap;
     // The rule's look fields in the asset::ApplyMaterialRuleFields vocabulary.
-    nlohmann::json LookFields = nlohmann::json::object();
+    core::Json LookFields = core::Json::MakeObject();
 };
 
 // `<model>.cook.json`: per-material Toon role / texture overrides and outline options that glTF / VRM cannot express.

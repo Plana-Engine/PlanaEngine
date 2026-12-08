@@ -97,7 +97,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         plana::physics::CharacterTuningStore Reloaded;
         REQUIRE(Reloaded.LoadFromJson(Saved, Error));
         CHECK(Reloaded.ToJson() == Saved);
-        CHECK(Reloaded.Inspect().at("profile_count") == 2);
+        CHECK(Reloaded.Inspect().Find("profile_count")->AsI32() == 2);
     }
 }
 
@@ -105,7 +105,7 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
     plana::gameplay::CameraTuningStore Store;
     std::string Error;
 
-    CHECK(Store.ToJson().at("schema_version") == 2);
+    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 2);
     REQUIRE(Store.LoadFromJson(json{{"schema_version", 7}}, Error));
     CHECK(Store.HasProfile("default"));
     CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 0}}, Error));

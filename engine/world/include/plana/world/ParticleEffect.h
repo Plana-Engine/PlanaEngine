@@ -3,13 +3,13 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/core/Angle.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -215,7 +215,7 @@ struct ParticleEffectDescription {
 // Parses a `.particle.json` document. On failure OutError names the JSON path of the first problem
 // (`emitters[1].init[0].type: unknown module 'Spin' (known: ...)`).
 [[nodiscard]] bool ParseParticleEffect(
-    const nlohmann::json& Root,
+    const core::Json& Root,
     std::string_view Path,
     ParticleEffectDescription& OutEffect,
     std::string& OutError
@@ -233,12 +233,12 @@ public:
     [[nodiscard]] std::shared_ptr<const ParticleEffectDescription> Get(std::string_view Path);
     // Replaces (or adds) the effect at Path from a parsed document: hot reload and tests. On failure the previous
     // effect stays.
-    [[nodiscard]] bool LoadFromJson(std::string_view Path, const nlohmann::json& Root, std::string& OutError);
+    [[nodiscard]] bool LoadFromJson(std::string_view Path, const core::Json& Root, std::string& OutError);
     [[nodiscard]] bool Contains(std::string_view Path) const;
     // Paths read from files since the last call (the runtime watches them for hot reload).
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths();
     void Clear();
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct Entry {
