@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -16,6 +17,9 @@
 namespace plana::asset {
 
 class AssetManager;
+
+// Shared by an AssetManager and its leases; Shutdown clears it while leases on other threads may read it.
+using AssetManagerToken = std::atomic<AssetManager*>;
 
 // The one way to hold an asset: AssetManager's Load*/RegisterMemory* return a lease, which keeps the asset's
 // reference while it lives. Copying retains, Reset()/destruction releases, and it becomes a no-op if the
@@ -63,11 +67,11 @@ public:
 private:
     friend class AssetManager;
     // Takes over a reference AssetManager already counted for this handle.
-    AssetLease(std::weak_ptr<AssetManager*> InManagerToken, HandleType InHandle) noexcept
+    AssetLease(std::weak_ptr<AssetManagerToken> InManagerToken, HandleType InHandle) noexcept
         : ManagerToken(std::move(InManagerToken))
         , Handle(InHandle) {}
 
-    std::weak_ptr<AssetManager*> ManagerToken;
+    std::weak_ptr<AssetManagerToken> ManagerToken;
     HandleType Handle{};
 };
 
