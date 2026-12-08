@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestRuntimeConfig.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
@@ -261,6 +262,22 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         CheckForward(Captured.Camera.Forward, ForwardOf(Look.YawDeg, Look.PitchDeg));
     }
     CHECK(FramesWithoutTick > 8u);
+
+    // A held right stick turns the drawn view on every frame, ticks or not, always the same way.
+    std::vector<f32> DrawnYawRad;
+    for (u64 Frame = 0; Frame < 12u; ++Frame) {
+        platform::InputFrame Input{};
+        Input.HasGamepadAnalog = true;
+        Input.RawRightStick = core::Vec2{0.8f, 0.0f};
+        Engine.GetPlatform().InjectInput(Input);
+        REQUIRE(Engine.StepFrame());
+        const core::Vec3 Forward = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}).Camera.Forward;
+        DrawnYawRad.push_back(core::YawOf(Forward));
+    }
+    for (usize Index = 1; Index < DrawnYawRad.size(); ++Index) {
+        INFO("frame " << Index);
+        CHECK(DrawnYawRad[Index] < DrawnYawRad[Index - 1]);
+    }
     Engine.Shutdown();
 }
 
@@ -330,5 +347,66 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     }
     CHECK(FramesWithoutTick > 8u);
     Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Frames between ticks draw a skinned pose blended between the last two ticks",
+    "[runtime][render_interpolation]"
+) {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
+        "plana-render-interpolation-pose",
+        PLANA_TEST_SCENE_DIR "/character_closeup.scene.json"
+    );
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrames(6) == 6);
+    const world::World& World = Engine.GetWorld();
+
+    // A frame without a tick, so it is drawn between the previous and the latest tick.
+    for (u64 Guard = 0; Guard < 4u; ++Guard) {
+        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        REQUIRE(Engine.StepFrame());
+        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+            break;
+        }
+    }
+    const auto* Time = World.TryGetResource<world::FrameTime>();
+    REQUIRE(Time != nullptr);
+    REQUIRE(Time->InterpolationAlpha < 1.0);
+    const auto Alpha = static_cast<f32>(Time->InterpolationAlpha);
+
+    const render::RenderScene Drawn =
+        Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
+    const render::RenderScene Latest = Engine.BuildWorldRenderScene({.WaitForAssets = true});
+    usize CheckedJoints = 0;
+    usize MovedJoints = 0;
+    World.Each<anim::SkeletalMeshRuntimeComponent>([&](world::EntityId Entity,
+                                                       const anim::SkeletalMeshRuntimeComponent& Pose) {
+        const auto* Previous = World.TryGet<world::RenderInterpolationRuntimeComponent>(Entity);
+        const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
+        const render::RenderObject* LatestObject = FindObject(Latest, Entity);
+        if (Pose.UsesMasterPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||
+            !DrawnObject->HasSkinning || Previous->SkinningMatrices.size() != Pose.SkinningMatrices.size()) {
+            return;
+        }
+        for (usize Joint = 0; Joint < Pose.SkinningMatrices.size(); ++Joint) {
+            const core::Mat4& Before = Previous->SkinningMatrices[Joint];
+            const core::Mat4& After = Pose.SkinningMatrices[Joint];
+            const core::Mat4& DrawnJoint = Drawn.BoneMatrices[DrawnObject->BonePaletteOffset + Joint];
+            // Captures and one-tick frames show the latest pose; the blend puts each joint between the two.
+            CHECK(Latest.BoneMatrices[LatestObject->BonePaletteOffset + Joint] == After);
+            const core::Vec4 Expected = glm::mix(Before[3], After[3], Alpha);
+            CHECK(DrawnJoint[3].x == Catch::Approx(Expected.x).margin(1.0e-4));
+            CHECK(DrawnJoint[3].y == Catch::Approx(Expected.y).margin(1.0e-4));
+            CHECK(DrawnJoint[3].z == Catch::Approx(Expected.z).margin(1.0e-4));
+            MovedJoints += glm::length(core::Vec3(After[3] - Before[3])) > 1.0e-5f ? 1u : 0u;
+            ++CheckedJoints;
+        }
+    });
+    CHECK(CheckedJoints > 0u);
+    CHECK(MovedJoints > 0u);
+
     Engine.Shutdown();
 }

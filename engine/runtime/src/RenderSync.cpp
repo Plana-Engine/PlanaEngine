@@ -481,7 +481,6 @@ struct SharedBonePaletteSlice {
     u32 Count = 0;
 };
 
-// Appends OwnerEntity's skinning palette to the scene once; MasterPose parts reuse the owner's slice.
 // A to B by Alpha for one skinning matrix: rotation slerped, translation and per-axis scale lerped. A mirrored or
 // degenerate matrix (no clean rotation to slerp) is lerped per element.
 core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
@@ -544,6 +543,7 @@ std::span<const core::Mat4> ResolveDrawPalette(
     return Scratch;
 }
 
+// Appends OwnerEntity's skinning palette to the scene once; MasterPose parts reuse the owner's slice.
 SharedBonePaletteSlice AcquireSharedPalette(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
