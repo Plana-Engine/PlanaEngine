@@ -265,9 +265,14 @@ TEST_CASE("plana::devtools viewport focus: game input only after a viewport clic
     // DevTools opens with the input in DevTools, like an editor before the first click on the game view.
     REQUIRE_FALSE(Session.IsViewportFocused());
 
+    // A headless platform never locks the mouse, so the UI keeps it even while the game has the focus.
+    REQUIRE_FALSE(Engine.GetPlatform().IsMouseLocked());
+    REQUIRE(Session.IsUiMouseEnabled());
+
     Session.FocusViewport();
     REQUIRE(Engine.StepFrames(1) == 1);
     REQUIRE(Session.IsViewportFocused());
+    REQUIRE(Session.IsUiMouseEnabled());
 
     Session.InjectReleaseViewportFocusKey();
     REQUIRE(Engine.StepFrames(2) == 2);

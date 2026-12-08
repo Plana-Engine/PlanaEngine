@@ -31,23 +31,36 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
     return std::format("entity '{}' ({})", Entity.Name, Entity.LocalUuid.ToString());
 }
 
-// Calls Visit(ComponentName, FieldKey, Value) for every set entity link (Uuid field) in Components.
-template <typename VisitFunction>
-void ForEachEntityLink(const World& ComponentSource, const core::Json& Components, VisitFunction&& Visit) {
-    for (const auto& [ComponentName, Payload] : Components.Members()) {
+// Calls Visit(ComponentName, FieldLabel, Linked, Slot) for every set entity link in Components: a Uuid field
+// (FieldLabel "target") or each element of a list of them ("targets[2]"). Slot is the JSON string holding the link,
+// writable when Components is.
+template <typename JsonType, typename VisitFunction>
+void ForEachEntityLink(const World& ComponentSource, JsonType& Components, VisitFunction&& Visit) {
+    for (const auto& [ComponentName, Unused] : std::as_const(Components).Members()) {
         const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
-        if (Pool == nullptr) {
+        auto* const Payload = Components.Find(ComponentName);
+        if (Pool == nullptr || Payload == nullptr) {
             continue;
         }
-        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
-            if (Field.Kind != core::FieldKind::Uuid) {
-                continue;
-            }
-            const core::Json* Value = Payload.Find(Field.JsonKey);
-            const std::string* Text = Value != nullptr ? Value->AsString() : nullptr;
+        const auto VisitSlot = [&](std::string_view FieldLabel, JsonType& Slot) {
+            const std::string* Text = Slot.AsString();
             core::Uuid Linked{};
             if (Text != nullptr && core::Uuid::TryParse(*Text, Linked) && Linked.IsValid()) {
-                Visit(ComponentName, Field.JsonKey, Linked);
+                Visit(ComponentName, FieldLabel, Linked, Slot);
+            }
+        };
+        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
+            auto* const Value = Payload->Find(Field.JsonKey);
+            if (Value == nullptr) {
+                continue;
+            }
+            if (Field.Kind == core::FieldKind::Uuid) {
+                VisitSlot(Field.JsonKey, *Value);
+            } else if (Field.Kind == core::FieldKind::Array && Field.ElementKind == core::FieldKind::Uuid) {
+                usize Index = 0;
+                for (JsonType& Element : Value->Elements()) {
+                    VisitSlot(std::format("{}[{}]", Field.JsonKey, Index++), Element);
+                }
             }
         }
     }
@@ -219,7 +232,10 @@ void ForEachEntityLink(const World& ComponentSource, const core::Json& Component
         ForEachEntityLink(
             ComponentSource,
             Entity.Components,
-            [&](std::string_view ComponentName, std::string_view FieldKey, const core::Uuid& Linked) {
+            [&](std::string_view ComponentName,
+                std::string_view FieldKey,
+                const core::Uuid& Linked,
+                const core::Json& /*Slot*/) {
                 if (OutError.empty() && !LocalUuids.contains(Linked)) {
                     OutError = std::format(
                         "{}: {}.{} names {}, which is not an entity of this prefab (a prefab links only its own "
@@ -360,10 +376,12 @@ core::Json MakePrefabInstanceEntities(
         core::Json Components = Entity.Components;
         ForEachEntityLink(
             ComponentSource,
-            Entity.Components,
-            [&](std::string_view ComponentName, std::string_view FieldKey, const core::Uuid& Linked) {
-                Components[std::string(ComponentName)][std::string(FieldKey)] =
-                    MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
+            Components,
+            [&](std::string_view /*ComponentName*/,
+                std::string_view /*FieldLabel*/,
+                const core::Uuid& Linked,
+                core::Json& Slot) {
+                Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
             }
         );
         Entries.PushBack(

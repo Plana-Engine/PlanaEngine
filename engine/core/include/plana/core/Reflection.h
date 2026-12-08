@@ -60,6 +60,8 @@ enum class FieldKind : u8 {
     WorldPosition64 = 12,
     Uuid = 13,
     Enum = 14,
+    // A list (std::vector) of one of the kinds above; FieldDescriptor::ElementKind names which.
+    Array = 15,
 };
 
 struct EnumEntry {
@@ -455,6 +457,44 @@ struct FieldCodec<Uuid> {
 // "chassis_mass_kg", "RampSkin.ShadowTint" -> "ramp_skin_shadow_tint").
 [[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
 
+// A list field: std::vector of a type that has a FieldCodec (not of another list), written as a JSON array. Reading
+// is all or nothing: one bad element leaves the field as it was and names the element's index.
+template <typename ElementType>
+struct FieldCodec<std::vector<ElementType>> {
+    static constexpr FieldKind Kind = FieldKind::Array;
+    static constexpr FieldKind ElementKind = FieldCodec<ElementType>::Kind;
+    static_assert(ElementKind != FieldKind::Array, "a list field holds single values, not lists");
+
+    [[nodiscard]] static Json ToJson(const std::vector<ElementType>& Value) {
+        Json Result = Json::MakeArray();
+        for (const ElementType& Element : Value) {
+            Result.PushBack(FieldCodec<ElementType>::ToJson(Element));
+        }
+        return Result;
+    }
+
+    [[nodiscard]] static bool FromJson(const Json& Value, std::vector<ElementType>& OutValue, std::string& OutError) {
+        if (!Value.IsArray()) {
+            OutError = "expected an array";
+            return false;
+        }
+        const std::span<const Json> Elements = Value.Elements();
+        std::vector<ElementType> Parsed;
+        Parsed.reserve(Elements.size());
+        for (usize Index = 0; Index < Elements.size(); ++Index) {
+            ElementType Element{};
+            std::string ElementError;
+            if (!FieldCodec<ElementType>::FromJson(Elements[Index], Element, ElementError)) {
+                OutError = std::format("element {}: {}", Index, ElementError);
+                return false;
+            }
+            Parsed.push_back(std::move(Element));
+        }
+        OutValue = std::move(Parsed);
+        return true;
+    }
+};
+
 struct FieldDescriptor {
     // Derived from CppName by JsonKeyFromCppName.
     std::string JsonKey;
@@ -463,6 +503,8 @@ struct FieldDescriptor {
     std::string CppName;
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
+    // The kind of each element when Kind is Array (unused otherwise).
+    FieldKind ElementKind = FieldKind::Int32;
     FieldFlags Flags = FieldFlags::Default;
     std::vector<EnumEntry> EnumOptions;
     // Allowed values of a number field, or of every component of a vector field (TypeBuilder::Range / AtLeast).
@@ -720,6 +762,9 @@ private:
         NewField.CppName = std::string(CppName);
         NewField.Description = std::string(Description);
         NewField.Kind = FieldCodec<MemberType>::Kind;
+        if constexpr (FieldCodec<MemberType>::Kind == FieldKind::Array) {
+            NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
+        }
         NewField.Flags = Flags;
         return NewField;
     }
