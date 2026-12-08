@@ -24,6 +24,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
 
@@ -427,6 +428,62 @@ public:
         return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
     }
 
+    // --- Game resources ---
+    // Game-wide simulation state (plana/world/GameResource.h). The game module registers each type once, in
+    // IGameModule::OnRegisterComponents; registering it again only puts it back to its default. Unlike the engine
+    // resources above, Clear() (scene load) resets it to its default like entities.
+    template <GameResource ResourceType>
+    void RegisterGameResource() {
+        const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
+        PLANA_ASSERT(
+            Descriptor.Name == std::string_view(ResourceType::ResourceName),
+            "a game resource's ResourceName and reflected type name must be the same string"
+        );
+        SetResource(ResourceType{});
+        const std::type_index Key(typeid(ResourceType));
+        for (const GameResourceSlot& Slot : GameResources) {
+            PLANA_ASSERT(
+                Slot.Type == Key || Slot.Descriptor->Name != Descriptor.Name,
+                "two game resources share one name"
+            );
+            if (Slot.Type == Key) {
+                return;
+            }
+        }
+        GameResources.push_back(
+            GameResourceSlot{
+                .Type = Key,
+                .Descriptor = &Descriptor,
+                .Find = [](const World& Source) -> const void* {
+                    return Source.TryGetResource<ResourceType>();
+                },
+                .Reset =
+                    [](World& Target) {
+                        Target.SetResource(ResourceType{});
+                    },
+            }
+        );
+    }
+
+    template <typename ResourceType>
+    [[nodiscard]] bool IsGameResource() const noexcept {
+        const std::type_index Key(typeid(ResourceType));
+        return std::ranges::any_of(GameResources, [&Key](const GameResourceSlot& Slot) {
+            return Slot.Type == Key;
+        });
+    }
+
+    // Registered game resources in registration order.
+    [[nodiscard]] std::span<const GameResourceSlot> GetGameResources() const noexcept {
+        return GameResources;
+    }
+
+    // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by RequiredFlag
+    // (Inspect, fingerprints).
+    [[nodiscard]] core::Json SerializeGameResources(
+        core::FieldFlags RequiredFlag = core::FieldFlags::Inspectable
+    ) const;
+
     // --- Requests ---
     // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect
     // once, burst an emitter, start a roll. Every request type is reflected (static DescribeType, entity targets as
@@ -746,6 +803,7 @@ private:
     std::unordered_map<std::string, usize> PoolsByName;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+    std::vector<GameResourceSlot> GameResources;
 
     struct IRequestQueue {
         explicit IRequestQueue(const core::TypeDescriptor& InDescriptor) noexcept

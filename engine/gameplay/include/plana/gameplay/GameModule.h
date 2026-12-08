@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Assert.h"
 #include "plana/core/Json.h"
 #include "plana/core/Random.h"
 #include "plana/core/Types.h"
@@ -19,6 +20,7 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
@@ -127,6 +129,11 @@ class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
         "Writes<> lists engine state one module owns (a *RuntimeComponent); read it from Reads<> and send its module "
         "a request instead (AGENTS.md rule `write-owner`)"
     );
+    static_assert(
+        ((!world::NamedResource<WriteTypes> || world::GameResource<WriteTypes>) && ...),
+        "Writes<> lists an engine World resource; a game writes only its own game resources "
+        "(plana/world/GameResource.h, registered with World::RegisterGameResource)"
+    );
 
 public:
     template <typename ComponentType>
@@ -211,6 +218,23 @@ public:
         Target->template Each<ComponentTypes...>([&Function](world::EntityId Entity, ComponentTypes&... Components) {
             Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
         });
+    }
+
+    // --- Resources ---
+    // A World resource the system declares: its game resources (plana/world/GameResource.h; Writes<> to change one)
+    // and engine resources it may read (Reads<world::ActiveCamera>). Game-wide state lives here, never in IGameModule
+    // members, so Inspect, saves and rewinds see it.
+    template <world::NamedResource ResourceType>
+        requires CanRead<ResourceType>
+    [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
+        auto* const Found = Target->template TryGetResource<ResourceType>();
+        PLANA_VERIFY(
+            Found != nullptr && (!CanWrite<ResourceType> || Target->template IsGameResource<ResourceType>()),
+            "resource '{}' is not in this World: register a game resource in IGameModule::OnRegisterComponents "
+            "(World::RegisterGameResource)",
+            ResourceType::ResourceName
+        );
+        return *Found;
     }
 
     // --- Messages ---

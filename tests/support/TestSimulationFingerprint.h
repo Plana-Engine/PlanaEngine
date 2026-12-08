@@ -18,9 +18,9 @@
 
 namespace plana::test {
 
-// Every reflected Inspectable field of every live entity (persistent fields and derived telemetry such as
-// velocities and animator state) plus each entity's evaluated model-space pose, which carries the hidden
-// animation and SpringBone state. nlohmann prints floats as shortest round-trip text, so equal strings mean
+// Every reflected Inspectable field of every live entity and of every game resource (persistent fields and derived
+// telemetry such as velocities and animator state) plus each entity's evaluated model-space pose, which carries the
+// hidden animation and SpringBone state. nlohmann prints floats as shortest round-trip text, so equal strings mean
 // bit-equal values.
 [[nodiscard]] inline std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
     const world::World& SimWorld = Engine.GetWorld();
@@ -35,7 +35,11 @@ namespace plana::test {
         }
         Entities.push_back(std::move(EntityJson));
     }
-    return Entities.dump();
+    const nlohmann::json State{
+        {"entities", std::move(Entities)},
+        {"game_resources", SimWorld.SerializeGameResources()},
+    };
+    return State.dump();
 }
 
 // Checks two fingerprints are equal; on a difference the failure shows the first differing entities and fields as a
