@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,6 +10,7 @@
 #include <vector>
 
 #include "plana/cooker/SourceConventions.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::cooker {
@@ -256,7 +256,7 @@ asset::SpringBoneJointDescription MakeJointDescription(
 
 }  // namespace
 
-bool ExtractVrmSpringBones(const nlohmann::json& RawGltfJson, VrmRawSpringBoneData& Out, std::string& OutError) {
+bool ExtractVrmSpringBones(const core::Json& RawGltfJson, VrmRawSpringBoneData& Out, std::string& OutError) {
     Out = VrmRawSpringBoneData{};
     OutError.clear();
     // glTF and its VRM extensions carry many keys the cooker does not use.

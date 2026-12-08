@@ -1,7 +1,6 @@
 #include "plana/cooker/MmdRigCooker.h"
 
 #include <algorithm>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
@@ -9,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::cooker {
@@ -187,7 +187,7 @@ asset::MmdRigData BuildRig(const MmdSource& Source, const std::unordered_map<usi
 }  // namespace
 
 bool BuildMmdRigFromGltfExtras(
-    const nlohmann::json& GltfJson,
+    const core::Json& GltfJson,
     const std::unordered_map<usize, u32>& NodeToJoint,
     asset::MmdRigData& OutRig,
     std::string& OutError

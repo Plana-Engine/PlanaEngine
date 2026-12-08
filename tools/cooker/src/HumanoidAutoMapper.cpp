@@ -4,13 +4,13 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 
@@ -68,8 +68,8 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
 
 }  // namespace
 
-bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann::json& OutJson) {
-    OutJson = nlohmann::json::object();
+bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, core::Json& OutJson) {
+    OutJson = core::Json::MakeObject();
     std::ifstream In(FilePath, std::ios::binary | std::ios::ate);
     if (!In.is_open()) {
         return false;
@@ -91,8 +91,8 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
                 if (!In) {
                     return false;
                 }
-                OutJson = nlohmann::json::parse(JsonString, nullptr, false, true);
-                return OutJson.is_object();
+                OutJson = core::Json::Parse(JsonString).value_or(core::Json());
+                return OutJson.IsObject();
             }
             return false;
         }
@@ -104,8 +104,8 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann:
     if (!In) {
         return false;
     }
-    OutJson = nlohmann::json::parse(Text, nullptr, false, true);
-    return OutJson.is_object();
+    OutJson = core::Json::Parse(Text).value_or(core::Json());
+    return OutJson.IsObject();
 }
 
 namespace {
@@ -369,7 +369,7 @@ void ReadVrm0(core::JsonObjectReader& Reader, VrmExtractedMetadata& Meta) {
 
 }  // namespace
 
-bool ExtractVrmAndMorphMetadata(const nlohmann::json& RawGltfJson, VrmExtractedMetadata& Out, std::string& OutError) {
+bool ExtractVrmAndMorphMetadata(const core::Json& RawGltfJson, VrmExtractedMetadata& Out, std::string& OutError) {
     Out = VrmExtractedMetadata{};
     OutError.clear();
     // glTF and its VRM extensions carry many keys the cooker does not use.

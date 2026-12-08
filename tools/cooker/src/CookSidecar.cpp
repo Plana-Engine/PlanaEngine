@@ -31,12 +31,12 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
 }  // namespace
 
 bool ParseCookSidecar(std::string_view Text, CookSidecar& Out, std::string& OutError) {
-    const nlohmann::json Root = nlohmann::json::parse(Text, nullptr, false);
-    if (Root.is_discarded()) {
+    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    if (!Root.has_value()) {
         OutError = "not valid JSON";
         return false;
     }
-    core::JsonObjectReader Reader(Root, "cook sidecar");
+    core::JsonObjectReader Reader(*Root, "cook sidecar");
     CookSidecar Parsed;
     Reader.Read("outline_normals", Parsed.OutlineNormals);
     // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.

@@ -38,7 +38,6 @@
 #include <iterator>
 #include <limits>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <unordered_map>
 
 #include "CookerFiles.h"
@@ -52,6 +51,7 @@
 #include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 
@@ -976,7 +976,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
 
     std::string MaterialJsonString;
     if (!Input.MaterialSlotPaths.empty()) {
-        const nlohmann::json MaterialSlotArray = Input.MaterialSlotPaths;
+        const core::Json MaterialSlotArray = Input.MaterialSlotPaths;
         MaterialJsonString = core::ToCompactJsonText(MaterialSlotArray);
     }
 
@@ -1098,7 +1098,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
 MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, const core::Uuid& SourceHash) {
     MaterialCookResult Result{};
 
-    nlohmann::json MetaJson{
+    core::Json MetaJson{
         {"source_name", Material.SourceName},
         {"albedo_path", Material.AlbedoTexturePath},
         {"normal_path", Material.NormalTexturePath},
@@ -1235,7 +1235,7 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
     Hdr.TotalTimeFloatCount = static_cast<u32>(Animation.KeyframeTimes.size());
     Hdr.TotalValueFloatCount = static_cast<u32>(Animation.KeyframeValues.size());
 
-    nlohmann::json MetaJson{{"clip_name", Animation.ClipName}};
+    core::Json MetaJson{{"clip_name", Animation.ClipName}};
     if (!Animation.SourceAvatarPath.empty()) {
         MetaJson["source_avatar"] = Animation.SourceAvatarPath;
     }
@@ -1246,7 +1246,7 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
 
     std::string NamesText;
     if (!Animation.ChannelTargetNames.empty()) {
-        const nlohmann::json NamesArray = Animation.ChannelTargetNames;
+        const core::Json NamesArray = Animation.ChannelTargetNames;
         NamesText = core::ToCompactJsonText(NamesArray);
     }
 
@@ -1327,7 +1327,7 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
 namespace {
 
 // A model whose VRM or morph metadata has a wrong type still cooks, without that metadata.
-VrmExtractedMetadata ReadVrmMetadataOrWarn(const nlohmann::json& RawGltfJson) {
+VrmExtractedMetadata ReadVrmMetadataOrWarn(const core::Json& RawGltfJson) {
     VrmExtractedMetadata Meta;
     std::string Error;
     if (!ExtractVrmAndMorphMetadata(RawGltfJson, Meta, Error)) {
@@ -1411,7 +1411,7 @@ class GltfCookJob {
 public:
     GltfCookJob(
         const fastgltf::Asset& InGltf,
-        nlohmann::json InRawGltfJson,
+        core::Json InRawGltfJson,
         std::filesystem::path InGltfPath,
         std::filesystem::path InBaseDirectory,
         std::filesystem::path InOutputDirectory,
@@ -1519,7 +1519,7 @@ private:
     bool WriteModelEntryAndManifest();
 
     const fastgltf::Asset& Gltf;
-    const nlohmann::json RawGltfJson;
+    const core::Json RawGltfJson;
     const VrmExtractedMetadata VrmMeta;
     const std::filesystem::path GltfPath;
     const std::filesystem::path BaseDirectory;
@@ -1545,7 +1545,7 @@ private:
 
     // Existing manifest, loaded for deterministic merging & incremental skip check.
     std::filesystem::path ManifestFile;
-    nlohmann::json ManifestJson;
+    core::Json ManifestJson;
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
     std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTextureCache;
@@ -1570,7 +1570,7 @@ private:
 
 GltfCookJob::GltfCookJob(
     const fastgltf::Asset& InGltf,
-    nlohmann::json InRawGltfJson,
+    core::Json InRawGltfJson,
     std::filesystem::path InGltfPath,
     std::filesystem::path InBaseDirectory,
     std::filesystem::path InOutputDirectory,
@@ -3100,15 +3100,15 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
         }
     }
 
-    nlohmann::json NodesJson = nlohmann::json::array();
+    core::Json NodesJson = core::Json::MakeArray();
     for (const asset::CookedModelNodeDescription& Node : Summary.ModelPrefab.Nodes) {
-        nlohmann::json MaterialJsonArray = nlohmann::json::array();
+        core::Json MaterialJsonArray = core::Json::MakeArray();
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
                 MaterialJsonArray.push_back(Node.LocalToModel[Column][Row]);
             }
         }
-        nlohmann::json NodeObject{
+        core::Json NodeObject{
             {"name", Node.Name},
             {"mesh", Node.MeshLogicalPath},
             {"matrix", std::move(MaterialJsonArray)},
@@ -3118,7 +3118,7 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
         }
         NodesJson.push_back(std::move(NodeObject));
     }
-    nlohmann::json ModelEntryJson{
+    core::Json ModelEntryJson{
         {"nodes", std::move(NodesJson)},
     };
     if (!Summary.ModelPrefab.SkeletonLogicalPath.empty()) {
@@ -3188,7 +3188,7 @@ GltfCookSummary CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
-    nlohmann::json RawGltfJson = nlohmann::json::object();
+    core::Json RawGltfJson = core::Json::MakeObject();
     (void)ExtractRawGltfJsonFromFile(GltfPath, RawGltfJson);
 
     GltfCookJob Job(Gltf, std::move(RawGltfJson), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
