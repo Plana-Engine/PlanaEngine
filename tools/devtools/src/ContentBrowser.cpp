@@ -3,16 +3,29 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <vector>
 
+#include "ImGuiTextureId.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonRead.h"
+#include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/Process.h"
+#include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace plana::devtools {
 
@@ -23,6 +36,10 @@ constexpr f32 TileSize = 96.0f;
 // Where a drop that hits nothing places the prefab, along the view ray.
 constexpr f64 MissDistanceM = 10.0;
 constexpr f64 DropRayLengthM = 500.0;
+constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
+constexpr std::string_view ThumbnailFolder = "captures/thumbnails";
+constexpr u32 ThumbnailPixels = 128;
+constexpr f32 TileLabelHeight = 18.0f;
 
 // "game://prefabs/props/lamp.prefab.json" -> "lamp".
 [[nodiscard]] std::string TileLabel(const world::PrefabPath& Prefab) {
@@ -36,17 +53,215 @@ constexpr f64 DropRayLengthM = 500.0;
     return std::string(Name);
 }
 
+// "lamp-<path hash>-": every thumbnail of one prefab file starts with this, whatever its content.
+[[nodiscard]] std::string ThumbnailPrefix(const world::PrefabPath& Prefab) {
+    return std::format("{}-{:08x}-", TileLabel(Prefab), core::HashString64(Prefab.GetPath()) & 0xFFFFFFFFULL);
+}
+
+// The value after --content-root in this program's own arguments, so the render process sees the same content.
+[[nodiscard]] std::string ForwardedContentRoot() {
+    const std::vector<std::string> Arguments = platform::GetCurrentProcessArguments();
+    for (usize Index = 0; Index + 1u < Arguments.size(); ++Index) {
+        if (Arguments[Index] == "--content-root") {
+            return Arguments[Index + 1u];
+        }
+    }
+    return {};
+}
+
+// Deletes older thumbnails of the same prefab file (other content hashes) next to KeepPath.
+void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_view Prefix) {
+    std::error_code Error;
+    for (const std::filesystem::directory_entry& Entry :
+         std::filesystem::directory_iterator(KeepPath.parent_path(), Error)) {
+        const std::string Name = Entry.path().filename().string();
+        if (Name.starts_with(Prefix) && Entry.path() != KeepPath) {
+            std::filesystem::remove(Entry.path(), Error);
+        }
+    }
+}
+
 }  // namespace
 
-ContentBrowserPanel::ContentBrowserPanel(runtime::Runtime& InRuntime)
+ContentBrowserPanel::ContentBrowserPanel(runtime::Runtime& InRuntime, rhi::SamplerHandle InThumbnailSampler)
     : RuntimePtr(&InRuntime)
+    , ThumbnailSampler(InThumbnailSampler)
     , Dispatcher(std::make_unique<agent::AgentDispatcher>(InRuntime)) {}
 
-ContentBrowserPanel::~ContentBrowserPanel() = default;
+ContentBrowserPanel::~ContentBrowserPanel() {
+    RenderProcess.reset();
+    for (auto& [Path, Entry] : Thumbnails) {
+        ReleaseThumbnail(Entry);
+    }
+}
 
 void ContentBrowserPanel::Refresh() {
     Prefabs = world::ListPrefabPaths(RuntimePtr->GetVfs());
     Listed = true;
+
+    // Each prefab's thumbnail file is named by its content hash; a changed prefab gets a new file and a new render.
+    std::map<std::string, Thumbnail, std::less<>> Previous = std::move(Thumbnails);
+    Thumbnails.clear();
+    world::World& WorldRef = RuntimePtr->GetWorld();
+    for (const world::PrefabPath& Prefab : Prefabs) {
+        Thumbnail Entry;
+        std::string Error;
+        if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab, Error)) {
+            const std::string Logical =
+                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), Template->ContentHash);
+            Entry.ImagePath = RuntimePtr->GetVfs().ResolveMountedWritePath(Logical);
+        }
+        if (Entry.ImagePath.empty()) {
+            Entry.State = ThumbnailState::Failed;
+        } else if (
+            const auto Found = Previous.find(Prefab.GetPath());
+            Found != Previous.end() && Found->second.ImagePath == Entry.ImagePath
+        ) {
+            Entry = std::move(Found->second);
+            Previous.erase(Found);
+        }
+        Thumbnails.emplace(Prefab.GetPath(), std::move(Entry));
+    }
+    for (auto& [Path, Entry] : Previous) {
+        ReleaseThumbnail(Entry);
+    }
+}
+
+void ContentBrowserPanel::UpdateThumbnails() {
+    if (RenderProcess != nullptr) {
+        const std::optional<i32> ExitCode = RenderProcess->GetExitCode();
+        if (!ExitCode.has_value()) {
+            return;
+        }
+        const std::vector<std::string> ErrorLines = RenderProcess->TakeErrorLines();
+        RenderProcess.reset();
+        if (const auto Found = Thumbnails.find(RenderingPrefab); Found != Thumbnails.end()) {
+            Thumbnail& Entry = Found->second;
+            std::error_code Error;
+            if (*ExitCode == 0 && std::filesystem::exists(Entry.ImagePath, Error)) {
+                RemoveOlderThumbnails(Entry.ImagePath, ThumbnailPrefix(world::PrefabPath(RenderingPrefab)));
+                Entry.State = ThumbnailState::Waiting;
+            } else {
+                Entry.State = ThumbnailState::Failed;
+                PLANA_LOG_WARN(
+                    DevTools,
+                    "Thumbnail of '{}' was not rendered (exit code {}): {}",
+                    RenderingPrefab,
+                    *ExitCode,
+                    ErrorLines.empty() ? std::string("no error output") : ErrorLines.back()
+                );
+            }
+        }
+        RenderingPrefab.clear();
+    }
+
+    for (auto& [Path, Entry] : Thumbnails) {
+        if (Entry.State != ThumbnailState::Waiting) {
+            continue;
+        }
+        std::error_code Error;
+        if (std::filesystem::exists(Entry.ImagePath, Error)) {
+            Entry.State = UploadThumbnail(Entry) ? ThumbnailState::Ready : ThumbnailState::Failed;
+            continue;
+        }
+        StartThumbnailRender(world::PrefabPath(Path), Entry);
+        return;
+    }
+}
+
+void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, Thumbnail& Entry) {
+    const std::filesystem::path ImagePath(Entry.ImagePath);
+    std::error_code DirectoryError;
+    std::filesystem::create_directories(ImagePath.parent_path(), DirectoryError);
+
+    // The render process writes into its own 'captures' mount, pointed at the thumbnail folder.
+    const nlohmann::json Request{
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "prefab.thumbnail"},
+        {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "captures/" + ImagePath.filename().string()}}},
+    };
+    platform::ProcessLaunchRequest Launch{
+        .ExecutablePath = platform::GetCurrentExecutablePath(),
+        .Arguments = {
+            "--headless",
+            "--render",
+            "--no-validation",
+            "--no-hot-reload",
+            "--scene",
+            std::string(ThumbnailStageScene),
+            "--width",
+            std::to_string(ThumbnailPixels),
+            "--height",
+            std::to_string(ThumbnailPixels),
+            "--capture-dir",
+            ImagePath.parent_path().string(),
+            "--rpc",
+            core::ToCompactJsonText(Request),
+        },
+    };
+    if (const std::string ContentRoot = ForwardedContentRoot(); !ContentRoot.empty()) {
+        Launch.Arguments.emplace_back("--content-root");
+        Launch.Arguments.push_back(ContentRoot);
+    }
+    RenderProcess = std::make_unique<platform::ChildProcess>();
+    std::string Error;
+    if (!RenderProcess->Start(Launch, {}, Error)) {
+        PLANA_LOG_WARN(DevTools, "Cannot start the thumbnail render for '{}': {}", Prefab.GetPath(), Error);
+        RenderProcess.reset();
+        Entry.State = ThumbnailState::Failed;
+        return;
+    }
+    RenderProcess->CloseInput();
+    Entry.State = ThumbnailState::Rendering;
+    RenderingPrefab = Prefab.GetPath();
+}
+
+bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
+    render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+    render::ImageRgba8 Image{};
+    if (TargetRenderer == nullptr || !ThumbnailSampler.IsValid() || !render::LoadPng(Entry.ImagePath, Image) ||
+        !Image.IsValid()) {
+        return false;
+    }
+    rhi::Device& Device = TargetRenderer->GetDevice();
+    Entry.Texture = Device.CreateTexture(
+        rhi::TextureDescription{
+            .Width = Image.Width,
+            .Height = Image.Height,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = "PrefabThumbnail",
+        }
+    );
+    if (!Entry.Texture.IsValid() ||
+        !Device.UploadTextureData(
+            Entry.Texture,
+            Image.Pixels.data(),
+            Image.Pixels.size(),
+            rhi::ResourceState::ShaderRead
+        )) {
+        ReleaseThumbnail(Entry);
+        return false;
+    }
+    Entry.BindlessIndex = Device.RegisterBindlessTexture(Entry.Texture, ThumbnailSampler);
+    return Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex;
+}
+
+void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
+    render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
+    if (TargetRenderer == nullptr) {
+        return;
+    }
+    rhi::Device& Device = TargetRenderer->GetDevice();
+    if (Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
+        Device.UnregisterBindlessTexture(Entry.BindlessIndex);
+        Entry.BindlessIndex = rhi::Device::InvalidBindlessIndex;
+    }
+    if (Entry.Texture.IsValid()) {
+        Device.DestroyTexture(Entry.Texture);
+        Entry.Texture = {};
+    }
 }
 
 void ContentBrowserPanel::Draw(bool* Open) {
@@ -57,6 +272,7 @@ void ContentBrowserPanel::Draw(bool* Open) {
         if (!Listed) {
             Refresh();
         }
+        UpdateThumbnails();
         if (ImGui::Button("Refresh")) {
             Refresh();
         }
@@ -75,15 +291,30 @@ void ContentBrowserPanel::Draw(bool* Open) {
                 ImGui::SameLine();
             }
             ImGui::PushID(Prefab.GetPath().c_str());
-            (void)ImGui::Button(TileLabel(Prefab).c_str(), ImVec2{TileSize, TileSize});
+            const std::string Label = TileLabel(Prefab);
+            const auto Found = Thumbnails.find(Prefab.GetPath());
+            const Thumbnail* const Entry = Found != Thumbnails.end() ? &Found->second : nullptr;
+            ImGui::BeginGroup();
+            if (Entry != nullptr && Entry->State == ThumbnailState::Ready) {
+                (void)ImGui::ImageButton(
+                    "tile",
+                    EncodeBindlessTextureId(Entry->BindlessIndex),
+                    ImVec2{TileSize, TileSize - TileLabelHeight}
+                );
+            } else {
+                const bool Rendering = Entry != nullptr && Entry->State == ThumbnailState::Rendering;
+                (void)ImGui::Button(Rendering ? "..." : "?", ImVec2{TileSize, TileSize - TileLabelHeight});
+            }
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("%s", Prefab.GetPath().c_str());
             }
             if (ImGui::BeginDragDropSource()) {
                 (void)ImGui::SetDragDropPayload(PrefabPayloadType, Prefab.GetPath().data(), Prefab.GetPath().size());
-                ImGui::TextUnformatted(TileLabel(Prefab).c_str());
+                ImGui::TextUnformatted(Label.c_str());
                 ImGui::EndDragDropSource();
             }
+            ImGui::TextUnformatted(Label.c_str());
+            ImGui::EndGroup();
             ImGui::PopID();
         }
         if (!StatusLine.empty()) {
