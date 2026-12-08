@@ -5,7 +5,6 @@
 #include <format>
 #include <fstream>
 #include <iostream>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/launch/Launch.h"
@@ -61,26 +61,27 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
     if (RawResponse.empty()) {
         return true;
     }
-    const nlohmann::json Response = nlohmann::json::parse(RawResponse, nullptr, false);
-    if (Response.is_discarded()) {
+    std::optional<core::Json> ParsedResponse = core::Json::Parse(RawResponse);
+    if (!ParsedResponse.has_value()) {
         return false;
     }
-    const auto CheckSingle = [](const nlohmann::json& Item) -> bool {
-        if (!Item.is_object()) {
+    const core::Json& Response = *ParsedResponse;
+    const auto CheckSingle = [](const core::Json& Item) -> bool {
+        if (!Item.IsObject()) {
             return false;
         }
-        if (Item.contains("error")) {
+        if (Item.Contains("error")) {
             return false;
         }
-        if (Item.contains("result") && Item["result"].is_object() && Item["result"].contains("golden_diff") &&
-            Item["result"]["golden_diff"].is_object()) {
-            return Item["result"]["golden_diff"].value("passed", true);
+        if (Item.Contains("result") && Item["result"].IsObject() && Item["result"].Contains("golden_diff") &&
+            Item["result"]["golden_diff"].IsObject()) {
+            return Item["result"]["golden_diff"]["passed"].AsBool().value_or(true);
         }
         return true;
     };
 
-    if (Response.is_array()) {
-        for (const auto& Entry : Response) {
+    if (Response.IsArray()) {
+        for (const core::Json& Entry : Response.Elements()) {
             if (!CheckSingle(Entry)) {
                 return false;
             }
@@ -281,7 +282,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         }
     }
 
-    nlohmann::json InspectJson;
+    core::Json InspectJson;
     if (Parsed.Options.PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
         if (IpcServer != nullptr) {
@@ -353,10 +354,10 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
     if (Parsed.Options.PrintInspectJson) {
-        if (InspectJson.empty()) {
+        if (InspectJson.IsEmpty()) {
             InspectJson = EngineRuntime.Inspect();
         }
-        std::cout << InspectJson.dump(2) << '\n';
+        std::cout << core::ToCanonicalJsonText(InspectJson) << '\n';
     }
 
     if (IpcServer != nullptr) {
