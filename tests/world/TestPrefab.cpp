@@ -59,6 +59,7 @@ struct WatchListComponent {
 // A gun: the root, a barrel child and a sight on the barrel; children come first in the file on purpose.
 [[nodiscard]] nlohmann::json MakeGunPrefab() {
     nlohmann::json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
+    Sight["components"]["Camera"] = nlohmann::json::object();
     Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
     return {
         {"schema_version", 5},
@@ -337,6 +338,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
         .Name = "Gun7",
     };
     Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
+        .SetRootComponent(plana::world::CameraComponent{})  // Projection needs a camera
         .SetRootComponent(plana::world::KinematicMotionComponent{});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());

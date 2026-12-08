@@ -50,6 +50,7 @@ struct TimelineComponent {
 // `write-owner`).
 struct TimelineRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = TimelineComponent;
 
     f32 TimeSec = 0.0f;
     // Longest of the clips and the music's end in timeline time (music length minus AudioOffsetSec).

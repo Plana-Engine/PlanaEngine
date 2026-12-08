@@ -238,7 +238,7 @@ void SolveFootPlacement(
         physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
 
-    ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent, anim::FootPlacementComponent>(RuntimeWrite);
+    ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent>(RuntimeWrite);
     std::as_const(ActiveWorld)
         .Each<world::TransformComponent, anim::FootPlacementComponent>([&](world::EntityId Entity,
                                                                            const world::TransformComponent& Transform,

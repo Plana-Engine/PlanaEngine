@@ -427,7 +427,7 @@ static_assert(!CanEditCharacterTuning<plana::gameplay::GamePhysics>);
 static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
 
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
-// mutable, anything else (and adding a Reads type, or naming entities without Writes<Name>) does not compile.
+// mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.
 using ReadTransformWorld = plana::gameplay::GameWorld<
     plana::gameplay::Reads<plana::world::TransformComponent>,
     plana::gameplay::Writes<plana::world::CameraComponent>>;
@@ -445,7 +445,8 @@ static_assert(std::is_same_v<
               decltype(std::declval<ReadTransformWorld&>().TryGet<plana::world::CameraComponent>({})),
               plana::world::CameraComponent*>);
 static_assert(!CanTryGet<ReadTransformWorld, plana::world::NameComponent>);
-static_assert(CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
+// Nor add or remove components: which components an entity has comes from its prefab.
+static_assert(!CanAddComponent<ReadTransformWorld, plana::world::CameraComponent>);
 static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformComponent>);
 // Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
