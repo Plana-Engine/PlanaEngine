@@ -6,7 +6,6 @@
 #include <bit>
 #include <cmath>
 #include <format>
-#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <utility>
@@ -14,6 +13,7 @@
 
 #include "RuntimeImpl.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -206,12 +206,7 @@ bool Runtime::BuildInputRecording(core::Json& OutRecording, std::string& OutErro
     return true;
 }
 
-bool Runtime::StartReplay(
-    const core::Json& Recording,
-    f64 WatchLastSec,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::Json& OutResult, std::string& OutError) {
     if (!Recording.IsObject()) {
         OutError = "replay file: must be a JSON object";
         return false;

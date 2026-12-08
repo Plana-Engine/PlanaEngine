@@ -4,9 +4,10 @@
 // ignored. Supports the JSON Schema subset the tool catalog uses: type (name or list), enum, minimum, maximum,
 // properties, required, additionalProperties (false or a schema), items, minItems and maxItems.
 
-#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
+
+#include "plana/core/Json.h"
 
 namespace plana::agent {
 

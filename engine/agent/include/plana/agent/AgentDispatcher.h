@@ -1,10 +1,10 @@
 #pragma once
 
-#include "plana/core/Json.h"
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::runtime {
@@ -78,63 +78,19 @@ private:
     [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view Name);
 
     [[nodiscard]] bool HandleWorldQuery(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSubsystemInspect(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleEntityInspect(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleEntitySpawn(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleEntityDespawn(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleSubsystemInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleEntityInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleEntitySpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleEntityDespawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     // AgentPrefabTools.cpp
-    [[nodiscard]] bool HandlePrefabSpawn(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandlePrefabCreate(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandlePrefabThumbnail(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleEntityPatch(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandlePrefabSpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandlePrefabCreate(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandlePrefabThumbnail(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleEntityPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSimStep(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleRenderCapture(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleCaptureRead(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleCaptureRestore(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleRenderCapture(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleCaptureRead(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleCaptureRestore(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     // Reads the capture metadata JSON of the PNG named by Params["path"] (logical VFS path).
     [[nodiscard]] bool ReadCaptureMetadataParam(
         const core::Json& Params,
@@ -148,34 +104,14 @@ private:
     );
     [[nodiscard]] bool HandleSceneLoad(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSceneSave(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSceneReload(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleSceneReload(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSceneClear(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleTuningGet(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleTuningPatch(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleTuningPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleLogRead(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleWorldSendRequest(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleLogSetLevel(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleSimSetSpeed(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleWorldSendRequest(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleLogSetLevel(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] bool HandleSimSetSpeed(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleDebugDraw(const core::Json& Params, core::Json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleMaterial(
         std::string_view Action,

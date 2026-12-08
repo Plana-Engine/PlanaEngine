@@ -3,13 +3,13 @@
 #include <array>
 #include <functional>
 #include <memory>
-#include "plana/core/Json.h"
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
@@ -390,11 +390,7 @@ public:
     // Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
     // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
     // scene_save. OutResult lists what was restored and warnings for what could not be.
-    [[nodiscard]] bool ApplyCaptureView(
-        const core::Json& Metadata,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool ApplyCaptureView(const core::Json& Metadata, core::Json& OutResult, std::string& OutError);
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
     // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.

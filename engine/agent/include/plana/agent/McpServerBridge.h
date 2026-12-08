@@ -1,10 +1,10 @@
 #pragma once
 
 #include <iosfwd>
-#include "plana/core/Json.h"
 #include <vector>
 
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {

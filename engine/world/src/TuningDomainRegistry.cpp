@@ -56,11 +56,7 @@ bool TuningDomainRegistry::HasDomain(std::string_view Name) const {
     return Find(Name) != nullptr;
 }
 
-bool TuningDomainRegistry::InspectDomain(
-    std::string_view Name,
-    core::Json& OutResult,
-    std::string& OutError
-) const {
+bool TuningDomainRegistry::InspectDomain(std::string_view Name, core::Json& OutResult, std::string& OutError) const {
     if (Name == "all") {
         OutResult = InspectAll();
         return true;

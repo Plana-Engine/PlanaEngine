@@ -8,7 +8,6 @@
 #include <format>
 #include <limits>
 #include <memory>
-#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <utility>
@@ -19,6 +18,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
@@ -139,11 +139,7 @@ WorldBox ComputeVisibleBounds(
 
 }  // namespace
 
-bool AgentDispatcher::HandlePrefabSpawn(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandlePrefabSpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     const core::Json* const PrefabParam = Params.Find("prefab");
@@ -220,11 +216,7 @@ bool AgentDispatcher::HandlePrefabSpawn(
     return true;
 }
 
-bool AgentDispatcher::HandlePrefabThumbnail(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string PrefabText = Params.StringOr("prefab", "");
     const std::string OutputPath = Params.StringOr("output_path", "");
@@ -299,11 +291,7 @@ bool AgentDispatcher::HandlePrefabThumbnail(
     return true;
 }
 
-bool AgentDispatcher::HandlePrefabCreate(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandlePrefabCreate(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string PathText = Params.StringOr("path", "");
     core::Uuid RootUuid{};

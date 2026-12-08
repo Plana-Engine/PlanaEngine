@@ -3,11 +3,13 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 
 #if !defined(PLANA_HEADLESS_ONLY)
 
@@ -79,8 +81,8 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
 
     const auto GraphJson = Engine.GetRenderer()->GetLastRenderGraph().Inspect();
     bool FoundSelectionOutlinePass = false;
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.value("name", std::string{}) == "SelectionOutlinePass") {
+    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
+        if (PassEntry.StringOr("name") == "SelectionOutlinePass") {
             FoundSelectionOutlinePass = true;
             break;
         }
@@ -378,16 +380,16 @@ std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std:
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath(Stem);
     std::filesystem::remove_all(Directory);
     std::filesystem::create_directories(Directory);
-    const nlohmann::json Agents = {
+    const plana::core::Json Agents = {
         {"agents",
-         nlohmann::json::array(
+         plana::core::Json::MakeArray(
              {{{"id", "claude"},
                {"display_name", "Test Agent"},
-               {"commands", nlohmann::json::array({Command})},
+               {"commands", plana::core::Json::MakeArray({Command})},
                {"setup_hint", "Install the test agent."}}}
          )},
     };
-    std::ofstream(Directory / "agents.json") << Agents.dump();
+    std::ofstream(Directory / "agents.json") << plana::core::ToCompactJsonText(Agents);
     return Directory;
 }
 
@@ -478,18 +480,18 @@ TEST_CASE(
 TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows it on the tile", "[devtools][prefab]") {
     const plana::test::ScopedTemporaryDirectory GameRoot("plana_devtools_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
-    const nlohmann::json Prefab = {
+    const plana::core::Json Prefab = {
         {"schema_version", 5},
         {"entities",
-         nlohmann::json::array({{
+         plana::core::Json::MakeArray({{
              {"uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
              {"name", "Crate"},
              {"components",
-              {{"Transform", nlohmann::json::object()},
+              {{"Transform", plana::core::Json::MakeObject()},
                {"StaticMesh", {{"mesh_asset_path", "engine://primitives/box"}, {"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
          }})},
     };
-    std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << Prefab.dump(2);
+    std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << plana::core::ToCanonicalJsonText(Prefab);
 
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-devtools-thumbnail-test";

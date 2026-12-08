@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include "plana/core/Json.h"
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -13,6 +12,7 @@
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/Process.h"
 
@@ -564,12 +564,7 @@ struct AiChatSession::ImplState {
         }
     }
 
-    void ApplyNewSessionResponse(
-        bool Failed,
-        i32 ErrorCode,
-        const std::string& ErrorText,
-        const core::Json& Result
-    ) {
+    void ApplyNewSessionResponse(bool Failed, i32 ErrorCode, const std::string& ErrorText, const core::Json& Result) {
         if (Failed && ErrorCode == AuthRequiredErrorCode && !LoginTried && !LoginMethodIds.empty()) {
             LoginTried = true;
             SendRequest(

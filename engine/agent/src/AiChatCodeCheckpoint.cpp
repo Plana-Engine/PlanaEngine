@@ -7,7 +7,6 @@
 #include <format>
 #include <fstream>
 #include <map>
-#include "plana/core/Json.h"
 #include <optional>
 #include <set>
 #include <sstream>
@@ -15,6 +14,7 @@
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 

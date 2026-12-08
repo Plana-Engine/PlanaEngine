@@ -75,8 +75,12 @@ namespace {
             }
         }
     }
-    OutError =
-        std::format("{} must be of type {} (got {})", Path, core::ToCompactJsonText(AllowedTypes), SchemaTypeName(Value));
+    OutError = std::format(
+        "{} must be of type {} (got {})",
+        Path,
+        core::ToCompactJsonText(AllowedTypes),
+        SchemaTypeName(Value)
+    );
     return false;
 }
 
@@ -96,8 +100,7 @@ namespace {
 ) {
     static const core::Json NoProperties = core::Json::MakeObject();
     const auto PropertiesIt = Schema.Find("properties");
-    const core::Json& Properties =
-        (PropertiesIt != nullptr && PropertiesIt->IsObject()) ? *PropertiesIt : NoProperties;
+    const core::Json& Properties = (PropertiesIt != nullptr && PropertiesIt->IsObject()) ? *PropertiesIt : NoProperties;
     const auto AdditionalIt = Schema.Find("additionalProperties");
 
     if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
@@ -234,8 +237,7 @@ void CloseObjectSchemas(core::Json& Schema) {
     if (!Schema.IsObject()) {
         return;
     }
-    if (const auto PropertiesIt = Schema.Find("properties");
-        PropertiesIt != nullptr && PropertiesIt->IsObject()) {
+    if (const auto PropertiesIt = Schema.Find("properties"); PropertiesIt != nullptr && PropertiesIt->IsObject()) {
         for (const auto& [Key, Unused] : PropertiesIt->Members()) {
             if (core::Json* Property = PropertiesIt->Find(Key)) {
                 CloseObjectSchemas(*Property);

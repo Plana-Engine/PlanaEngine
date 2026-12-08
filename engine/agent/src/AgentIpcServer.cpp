@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <future>
 #include <mutex>
-#include "plana/core/Json.h"
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,6 +19,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 
@@ -107,8 +107,8 @@ AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view Expected
     }
     const core::Json& Request = *ParsedRequest;
     const core::Json Id = Request.Contains("id") ? Request["id"] : core::Json(nullptr);
-    const bool IsAuthCall = Request.Contains("method") && Request["method"].IsString() &&
-        *Request["method"].AsString() == AgentAuthMethod;
+    const bool IsAuthCall =
+        Request.Contains("method") && Request["method"].IsString() && *Request["method"].AsString() == AgentAuthMethod;
     if (!IsAuthCall) {
         OutResponse = MakeAuthErrorResponse(Id, "authentication required: send agent.auth with the token first");
         return AuthOutcome::Rejected;

@@ -6,13 +6,13 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
-#include "plana/core/CanonicalJson.h"
-#include "plana/core/Json.h"
 #include <thread>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/rhi/Device.h"

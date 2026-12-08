@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <format>
 #include <iterator>
-#include "plana/core/Json.h"
 #include <optional>
 #include <thread>
 #include <vector>
@@ -14,6 +13,7 @@
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"

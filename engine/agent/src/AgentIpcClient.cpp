@@ -97,8 +97,8 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
     core::Json Response;
     std::string Error;
     const bool Sent = Call(AgentAuthMethod, core::Json{{"token", Token}}, Response, Error);
-    const bool Accepted = Sent && Response.IsObject() && Response.Contains("result") &&
-        Response["result"].IsObject() && Response["result"]["authenticated"].AsBool().value_or(false);
+    const bool Accepted = Sent && Response.IsObject() && Response.Contains("result") && Response["result"].IsObject() &&
+        Response["result"]["authenticated"].AsBool().value_or(false);
     if (!Accepted) {
         Disconnect();
         Impl->LastError = Sent && Response.Contains("error")

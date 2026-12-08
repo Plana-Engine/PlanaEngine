@@ -5,12 +5,12 @@
 // Consecutive ticks with the same input and time are stored once with a count, in memory and in the file.
 // File format and replay rules: ARCHITECTURE 3.6 (Input Replay).
 
-#include "plana/core/Json.h"
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"

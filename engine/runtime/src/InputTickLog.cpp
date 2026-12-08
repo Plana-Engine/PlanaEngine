@@ -6,8 +6,9 @@
 #include <array>
 #include <bit>
 #include <format>
-#include "plana/core/Json.h"
 #include <string_view>
+
+#include "plana/core/Json.h"
 
 namespace plana::runtime {
 
@@ -281,7 +282,8 @@ bool InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std
             }
         }
         const bool CountIsPositive = Entry.Contains("count") && Entry["count"].IsInteger() &&
-            (Entry["count"].IsInteger() ? Entry["count"].AsU64().value_or(0) > 0u : Entry["count"].AsI64().value_or(0) > 0);
+            (Entry["count"].IsInteger() ? Entry["count"].AsU64().value_or(0) > 0u
+                                        : Entry["count"].AsI64().value_or(0) > 0);
         if (!CountIsPositive) {
             return Fail("count", "must be a whole number of ticks, at least 1");
         }

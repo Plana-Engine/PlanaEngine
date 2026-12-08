@@ -832,11 +832,7 @@ bool AgentDispatcher::HandleWorldQuery(const core::Json& Params, core::Json& Out
     return true;
 }
 
-bool AgentDispatcher::HandleSubsystemInspect(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleSubsystemInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     std::string Target = "all";
     if (Params.Contains("subsystem") && !Params["subsystem"].IsNull()) {
         if (!ReadOptionalString(Params, "subsystem", "all", Target, OutError)) {
@@ -861,11 +857,7 @@ bool AgentDispatcher::HandleSubsystemInspect(
     return false;
 }
 
-bool AgentDispatcher::HandleEntityInspect(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleEntityInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     world::EntityId TargetEntity{};
     if (!ResolveTargetEntity(WorldRef, Params, TargetEntity, OutError)) {
@@ -883,17 +875,12 @@ bool AgentDispatcher::HandleEntityInspect(
     return true;
 }
 
-bool AgentDispatcher::HandleEntitySpawn(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleEntitySpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     core::Uuid ExplicitUuid{};
     if (Params.Contains("uuid") && !Params["uuid"].IsNull()) {
-        if (!Params["uuid"].IsString() ||
-            !core::Uuid::TryParse(*Params["uuid"].AsString(), ExplicitUuid) ||
+        if (!Params["uuid"].IsString() || !core::Uuid::TryParse(*Params["uuid"].AsString(), ExplicitUuid) ||
             !ExplicitUuid.IsValid()) {
             OutError = "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)";
             return false;
@@ -989,11 +976,7 @@ bool AgentDispatcher::HandleEntitySpawn(
     return true;
 }
 
-bool AgentDispatcher::HandleEntityDespawn(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleEntityDespawn(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     world::EntityId Target{};
     if (!ResolveTargetEntity(WorldRef, Params, Target, OutError)) {
@@ -1017,11 +1000,7 @@ bool AgentDispatcher::HandleEntityDespawn(
     return true;
 }
 
-bool AgentDispatcher::HandleEntityPatch(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleEntityPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     world::EntityId Target{};
     if (!ResolveTargetEntity(WorldRef, Params, Target, OutError)) {
@@ -1296,7 +1275,8 @@ bool AgentDispatcher::HandleSimStep(const core::Json& Params, core::Json& OutRes
                         return false;
                     }
                     std::string Context;
-                    if (!Actions.ApplyAxisToFrame(AxisName, AxisValue.AsF32().value_or(0.0f), Frame, Context, OutError)) {
+                    if (!Actions
+                             .ApplyAxisToFrame(AxisName, AxisValue.AsF32().value_or(0.0f), Frame, Context, OutError)) {
                         OutError = std::format("inputs.axes: {}", OutError);
                         return false;
                     }
@@ -1459,11 +1439,7 @@ core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
     return Out;
 }
 
-bool AgentDispatcher::HandleRenderCapture(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleRenderCapture(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     if (!TargetRuntime.IsGraphicsActive()) {
         OutError = "GPU rendering is inactive on this Runtime instance (start with --render or --window)";
         return false;
@@ -1514,8 +1490,7 @@ bool AgentDispatcher::HandleRenderCapture(
     std::string ResolvedOutputPath;
     if (Params.Contains("output_path") && Params["output_path"].IsString() &&
         !Params["output_path"].AsString()->empty()) {
-        ResolvedOutputPath =
-            ResolveAgentWritePath(TargetRuntime, *Params["output_path"].AsString(), OutError);
+        ResolvedOutputPath = ResolveAgentWritePath(TargetRuntime, *Params["output_path"].AsString(), OutError);
         if (ResolvedOutputPath.empty()) {
             return false;
         }
@@ -1560,11 +1535,7 @@ bool AgentDispatcher::HandleRenderCapture(
             !Params["diff_output_path"].AsString()->empty();
         std::string DiffPath;
         if (WantDiffImage) {
-            DiffPath = ResolveAgentWritePath(
-                TargetRuntime,
-                *Params["diff_output_path"].AsString(),
-                OutError
-            );
+            DiffPath = ResolveAgentWritePath(TargetRuntime, *Params["diff_output_path"].AsString(), OutError);
             if (DiffPath.empty()) {
                 return false;
             }
@@ -1598,11 +1569,7 @@ bool AgentDispatcher::HandleRenderCapture(
     return true;
 }
 
-bool AgentDispatcher::HandleCaptureRead(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleCaptureRead(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     core::Json Metadata;
     if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
         return false;
@@ -1611,11 +1578,7 @@ bool AgentDispatcher::HandleCaptureRead(
     return true;
 }
 
-bool AgentDispatcher::HandleCaptureRestore(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleCaptureRestore(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     core::Json Metadata;
     if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
         return false;
@@ -1779,9 +1742,7 @@ bool AgentDispatcher::HandleSceneSave(const core::Json& Params, core::Json& OutR
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
-        PrefabsJson.PushBack(
-            core::Json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}}
-        );
+        PrefabsJson.PushBack(core::Json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}});
     }
     core::Json SkippedJson = core::Json::MakeArray();
     for (const core::Uuid& Id : Skipped) {
@@ -1797,11 +1758,7 @@ bool AgentDispatcher::HandleSceneSave(const core::Json& Params, core::Json& OutR
     return true;
 }
 
-bool AgentDispatcher::HandleSceneReload(
-    const core::Json& /*Params*/,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/, core::Json& OutResult, std::string& OutError) {
     // Copy: LoadScene replaces the loaded path it is read from.
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
@@ -1846,8 +1803,8 @@ bool AgentDispatcher::HandleTimeline(
     world::World& WorldRef = TargetRuntime.GetWorld();
     // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};
-    const bool Explicit = (Params.Contains("uuid") && !Params["uuid"].IsNull()) ||
-        (Params.Contains("name") && !Params["name"].IsNull());
+    const bool Explicit =
+        (Params.Contains("uuid") && !Params["uuid"].IsNull()) || (Params.Contains("name") && !Params["name"].IsNull());
     if (Explicit) {
         if (!ResolveTargetEntity(WorldRef, Params, Entity, OutError)) {
             return false;
@@ -1946,11 +1903,7 @@ bool AgentDispatcher::HandleTuningGet(const core::Json& Params, core::Json& OutR
     return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, OutResult, OutError);
 }
 
-bool AgentDispatcher::HandleTuningPatch(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleTuningPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing 'domain' or a missing
     // or non-object 'patch'.
     const std::string Domain = *Params["domain"].AsString();
@@ -2109,11 +2062,7 @@ bool AgentDispatcher::HandleLogRead(const core::Json& Params, core::Json& OutRes
     return true;
 }
 
-bool AgentDispatcher::HandleWorldSendRequest(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleWorldSendRequest(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::string TypeName;
     if (!ReadOptionalString(Params, "type", {}, TypeName, OutError)) {
@@ -2132,11 +2081,7 @@ bool AgentDispatcher::HandleWorldSendRequest(
     return true;
 }
 
-bool AgentDispatcher::HandleLogSetLevel(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleLogSetLevel(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     std::string LevelName;
     std::optional<core::LogCategory> OnlyCategory;
     if (!ReadOptionalString(Params, "level", {}, LevelName, OutError) ||
@@ -2157,11 +2102,7 @@ bool AgentDispatcher::HandleLogSetLevel(
     return true;
 }
 
-bool AgentDispatcher::HandleSimSetSpeed(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleSimSetSpeed(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     if (!Params.Contains("speed")) {
         OutError = std::format(
             "sim_set_speed needs speed ({} to {}; 1 = normal, 0.25 = quarter speed, 2 = double)",

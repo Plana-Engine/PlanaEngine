@@ -5,10 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include "plana/core/Json.h"
 #include <span>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 namespace plana::render {
