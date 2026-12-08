@@ -208,6 +208,25 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
+    def test_moves_axis_locks_to_locked_axes(self):
+        scene = {
+            "schema_version": 4,
+            "entities": [
+                {"components": {"RigidBody": {"mass_kg": 2.0, "lock_rotation_x": True, "lock_rotation_z": False}}},
+                {"components": {"RigidBody": {"lock_rotation_y": False}}},
+            ],
+        }
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        locked, free = (entity["components"] for entity in scene["entities"])
+        self.assertEqual(locked["RigidBody"], {"mass_kg": 2.0})
+        self.assertEqual(locked["LockedAxes"], {"lock_rotation_x": True})
+        self.assertEqual(free, {"RigidBody": {}})
+        before = json.dumps(scene, sort_keys=True)
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
 
 if __name__ == "__main__":
     unittest.main()
