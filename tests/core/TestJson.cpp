@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "plana/core/CanonicalJson.h"
@@ -231,4 +232,26 @@ TEST_CASE("Json member references stay valid while other members are added", "[c
     CHECK(Mesh == "mesh");
     CHECK(Assets["a_alias"] == "mesh");
     CHECK(Assets.Size() == 27u);
+}
+
+namespace {
+
+// Value is an rvalue when ValueType is Json (a temporary) and an lvalue when it is Json& or const Json&.
+template <typename ValueType>
+concept HasElementsView = requires(ValueType&& Value) { std::forward<ValueType>(Value).Elements(); };
+template <typename ValueType>
+concept HasMembersView = requires(ValueType&& Value) { std::forward<ValueType>(Value).Members(); };
+
+}  // namespace
+
+TEST_CASE("Json views refuse temporaries, so a range-for never reads a destroyed value", "[core]") {
+    STATIC_CHECK_FALSE(HasElementsView<Json>);
+    STATIC_CHECK_FALSE(HasElementsView<const Json>);
+    STATIC_CHECK_FALSE(HasMembersView<Json>);
+    STATIC_CHECK(HasElementsView<Json&>);
+    STATIC_CHECK(HasElementsView<const Json&>);
+    STATIC_CHECK(HasMembersView<const Json&>);
+
+    const Json Named = Json::MakeArray({1, 2});
+    CHECK(Named.Elements().size() == 2u);
 }
