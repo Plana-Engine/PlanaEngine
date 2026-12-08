@@ -448,8 +448,7 @@ TEST_CASE(
                      {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}, {"enabled", true}}},
                  }},
             }
-        )
-            ["isError"]
+        )["isError"]
             .AsBool()
             .value_or(true)
     );
