@@ -32,9 +32,10 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debug
 ```
 
-### Machines That Cannot Build (Cloud Sessions)
-```bash
-scripts/quick_check.sh   # run before pushing: format + clang-tidy (custom checks too) on files changed vs origin/main; installs pinned tools on first run
+### Before a Pull Request
+```powershell
+# PC: merge origin/main, format, windows-debug build, clang-tidy on changed files, full test suite; PASS/FAIL per step
+powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 ```
 
 ### CMake Workflow (Inside Developer Shell / Linux)
@@ -126,14 +127,14 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   CI runs no jobs on a draft; once the pull request is ready, CI runs clang-format, Linux headless-debug and headless-release on it, then the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
   A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
   A draft left unmarked never merges.
-  Run full builds and suites by pushing and reading CI; locally run only what the change touches.
+  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files, the full test suite); CI runs the rest.
   `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
   Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
   A PR fixing a bug an earlier PR introduced adds a `Fixes-regression-from: #N` line to its description (feeds `scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.
   Reports say which claims were measured and which are guesses, and runs are compared only with the same inputs (build, scene, content).
   `scripts/clean_build.py` lists leftover worktrees and leftovers under `build/` and `scratch/` (remove them by hand after checking the list); `--remove-finished-worktrees`, which PC sessions run at start (`.claude/settings.json`, `.codex/hooks.json` and `.gemini/settings.json` hooks, kept identical), removes clean worktrees whose branch merged and those branches, never unpushed branches; `--remove-empty-dirs` removes empty folders outside `.git` and git-ignored folders.
   On a PC, run git from the repository root in the forms `.claude/settings.json` pre-allows (`git fetch --prune`, `git worktree remove`, `git branch -d`), not `git -C <path>`.
-  Checked part: `scripts/clean_build.py --warn` (launcher header, end of `scripts/quick_check.sh`) warns when finished worktrees or 5 GB of leftovers pile up.
+  Checked part: `scripts/clean_build.py --warn` (launcher header, end of `scripts/pre_pr_check.ps1`) warns when finished worktrees or 5 GB of leftovers pile up.
 
 ### 3.2 Checked: Know These Before Designing
 
@@ -185,5 +186,5 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 
 ### 3.3 Left to the Style Tools
 
-Run `scripts/format.sh` before committing and `scripts/quick_check.sh` before pushing; CI runs the rest.
+Run `scripts/format.ps1` before committing and `scripts/pre_pr_check.ps1` before pushing; CI runs the rest.
 These rules live in their checks, and each failure names the rule and how to fix it: `mechanical-formatting` (`scripts/format.sh --check`, CTest `plana_coding_style_check`), `auto-when-obvious` (clang-tidy `custom-explicit-numeric-type`), `no-milestone-labels` (`cmake/CheckArchitecture.cmake`), `doc-paths-exist` (CTest `plana_doc_paths_check`), `function-size` (clang-tidy `readability-function-size`, marker count in `cmake/CheckArchitecture.cmake`).
