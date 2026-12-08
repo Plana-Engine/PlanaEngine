@@ -430,7 +430,7 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
     };
 
     Journal.BeginTurn(Engine);
-    // The bulb moves up; the root (an instance) gets a new component that links to its bulb, and moves itself.
+    // The bulb moves up.
     const nlohmann::json Patched = Request(
         "entity.patch",
         {{"uuid", FirstBulb}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}}
@@ -439,15 +439,18 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
     CHECK(Patched["result"]["prefab_instance"]["prefab"] == "game://prefabs/lamp.prefab.json");
     CHECK(Patched["result"]["prefab_instance"]["live_instances"] == 2);
     CHECK(Patched["result"]["prefab_instance"]["root_uuid"] == FirstRoot);
-    REQUIRE(Request(
+    CHECK(SecondBulbHeight() == 1.0);
+
+    SECTION("the prefab takes the edits, every instance follows, the scene keeps only the root's placement") {
+        // The root (an instance) gets a new component that links to its bulb, and moves itself.
+        REQUIRE(
+            Request(
                 "entity.patch",
                 {{"uuid", FirstRoot},
                  {"components",
                   {{"DepthOfField", {{"focus_target", FirstBulb}}}, {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
-    ).contains("result"));
-    CHECK(SecondBulbHeight() == 1.0);
-
-    SECTION("the prefab takes the edits, every instance follows, the scene keeps only the root's placement") {
+            ).contains("result")
+        );
         const nlohmann::json Saved = Request("scene.save", {{"path", "game://scenes/lamps.scene.json"}});
         REQUIRE(Journal.EndTurn());
         REQUIRE(Saved.contains("result"));
