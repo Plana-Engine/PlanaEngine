@@ -134,7 +134,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
     u32& OutMouseLockCount
 ) {
     u32 ActiveCount = 0;
-    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent, FirstPersonCameraComponent>(GameplayWrite);
+    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent>(GameplayWrite);
     const world::World& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
@@ -347,7 +347,7 @@ bool CameraRigEngine::Step(
     for (const CameraAimRequest& Aim : TargetWorld.TakeRequests<CameraAimRequest>()) {
         Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
     }
-    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
+    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent>(GameplayWrite);
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,

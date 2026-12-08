@@ -172,6 +172,7 @@ struct FootPlacementComponent {
 // and is its only writer (AGENTS.md rule `write-owner`); anim reads it.
 struct FootPlacementRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = FootPlacementComponent;
 
     bool Active = false;
     f32 Weight = 0.0f;

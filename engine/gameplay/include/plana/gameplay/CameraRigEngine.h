@@ -104,6 +104,7 @@ struct GameplayWriteKey;
 // adds it and is its only writer (AGENTS.md rule `write-owner`).
 struct ThirdPersonCameraRuntimeComponent {
     using WriteKey = GameplayWriteKey;
+    using RuntimeOf = ThirdPersonCameraComponent;
 
     // Look direction (positive pitch looks down), turned by the look input, auto-align and CameraAimRequest.
     core::Degrees OrbitYawDeg{0.0f};
@@ -147,6 +148,7 @@ struct FirstPersonCameraComponent {
 // direction, turned by the look input and CameraAimRequest. Positive pitch looks down.
 struct FirstPersonCameraRuntimeComponent {
     using WriteKey = GameplayWriteKey;
+    using RuntimeOf = FirstPersonCameraComponent;
 
     core::Degrees YawDeg{0.0f};
     core::Degrees PitchDeg{0.0f};

@@ -237,6 +237,13 @@ public:
             !PoolsByName.contains(Descriptor.Name),
             "Duplicate component descriptor name registered under a different C++ type"
         );
+        // Every `<Name>Runtime` declares the game component it follows, and only those do (AGENTS.md rule
+        // `write-owner`).
+        PLANA_ASSERT(
+            Descriptor.Name.ends_with("Runtime") == RuntimeComponent<ComponentType>,
+            "component '{}': a name ending in Runtime and `using RuntimeOf = <Name>Component;` go together",
+            Descriptor.Name
+        );
 
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
@@ -341,12 +348,13 @@ public:
         requires OwnedComponent<ComponentType>
     [[nodiscard]] bool Remove(EntityId Entity) = delete;
 
-    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding InputType gets a
-    // RuntimeType with default values, and a RuntimeType whose InputType is gone is removed. The owning module calls
-    // it once per tick before its systems write RuntimeType.
-    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
-        requires OwnedComponent<RuntimeType>
+    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding
+    // RuntimeType::RuntimeOf gets a RuntimeType with default values, and a RuntimeType whose game component is gone is
+    // removed. The owning module calls it once per tick before its systems write RuntimeType.
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
     void MatchRuntimeComponents(const typename RuntimeType::WriteKey& Key) {
+        using InputType = typename RuntimeType::RuntimeOf;
         const World& ReadWorld = *this;
         std::vector<EntityId> Missing;
         ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
@@ -368,12 +376,12 @@ public:
         }
     }
 
-    // The writable RuntimeType of an entity holding InputType (added when MatchRuntimeComponents has not run yet), or
-    // nullptr without InputType. The pointer is valid until the next add or remove of a RuntimeType.
-    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
-        requires OwnedComponent<RuntimeType>
+    // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (added when MatchRuntimeComponents has not
+    // run yet), or nullptr without it. The pointer is valid until the next add or remove of a RuntimeType.
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
     [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& Key, EntityId Entity) {
-        if (!Has<InputType>(Entity)) {
+        if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
             return nullptr;
         }
         return &GetOrAdd<RuntimeType>(Key, Entity);

@@ -421,9 +421,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<world::DepthOfFieldComponent>(),
         .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(
-                RuntimeWrite
-            );
+            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>(RuntimeWrite);
         },
     });
 
