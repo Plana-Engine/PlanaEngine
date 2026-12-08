@@ -54,6 +54,16 @@ def write_scene(path, scene):
     write_canonical(Path(path), assign_entity_uuids(scene))
 
 
+def player(slot, controlled_uuid, placeholder_uuid=ZERO_UUID):
+    """A person playing (the Player component): input slot `slot` steers the entity `controlled_uuid`. The name is
+    PlayerSlot<slot>, so a scene holds one per slot."""
+    return {
+        "name": f"PlayerSlot{slot}",
+        "uuid": placeholder_uuid,
+        "components": {"Player": {"controlled": controlled_uuid, "slot": slot}},
+    }
+
+
 def stable_uuid(base, index):
     """A placeholder uuid a scene script uses to link entities before write_scene names them."""
     return f"00000000-0000-4000-8000-{base + index:012x}"

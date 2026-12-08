@@ -334,7 +334,7 @@ bool AgentDispatcher::HandlePrefabCreate(
         );
         return false;
     }
-    nlohmann::json Prefab;
+    core::Json Prefab;
     if (!world::BuildPrefabFromEntities(WorldRef, Root, Prefab, OutError)) {
         return false;
     }

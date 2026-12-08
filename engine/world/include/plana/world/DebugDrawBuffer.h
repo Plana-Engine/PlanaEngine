@@ -1,9 +1,9 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -67,7 +67,7 @@ public:
         return Lines.size();
     }
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     std::vector<DebugLineCommand> Lines;

@@ -66,22 +66,22 @@ public:
     virtual void* EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual bool ValidatePatchJson(
         EntityId Entity,
-        const nlohmann::json& Json,
+        const core::Json& Json,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const = 0;
     [[nodiscard]] virtual bool PatchOrEmplaceJson(
         EntityId Entity,
-        const nlohmann::json& Json,
+        const core::Json& Json,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) = 0;
     [[nodiscard]] virtual bool SerializeEntityJson(
         EntityId Entity,
-        nlohmann::json& OutJson,
+        core::Json& OutJson,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const = 0;
-    [[nodiscard]] virtual nlohmann::json SerializeDefaultJson() const = 0;
+    [[nodiscard]] virtual core::Json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
     [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
@@ -199,7 +199,7 @@ public:
 
     [[nodiscard]] bool ValidatePatchJson(
         EntityId Entity,
-        const nlohmann::json& Json,
+        const core::Json& Json,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const override {
@@ -209,7 +209,7 @@ public:
 
     [[nodiscard]] bool PatchOrEmplaceJson(
         EntityId Entity,
-        const nlohmann::json& Json,
+        const core::Json& Json,
         std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) override {
@@ -232,7 +232,7 @@ public:
 
     [[nodiscard]] bool SerializeEntityJson(
         EntityId Entity,
-        nlohmann::json& OutJson,
+        core::Json& OutJson,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const override {
         const ComponentType* Existing = TryGet(Entity);
@@ -243,7 +243,7 @@ public:
         return true;
     }
 
-    [[nodiscard]] nlohmann::json SerializeDefaultJson() const override {
+    [[nodiscard]] core::Json SerializeDefaultJson() const override {
         const ComponentType DefaultValue{};
         return Descriptor.SerializeToJson(&DefaultValue);
     }

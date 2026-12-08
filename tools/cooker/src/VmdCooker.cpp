@@ -11,7 +11,6 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -25,6 +24,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/SourceConventions.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
 
@@ -536,7 +536,7 @@ struct BindModelSource {
     std::vector<RigMorph> Morphs;
 };
 
-[[nodiscard]] bool ReadBindModelSource(const nlohmann::json& Gltf, BindModelSource& Out, std::string& OutError) {
+[[nodiscard]] bool ReadBindModelSource(const core::Json& Gltf, BindModelSource& Out, std::string& OutError) {
     core::JsonObjectReader Root(Gltf, "model", core::JsonObjectReader::UnknownKeys::Allow);
     Root.ReadArray("nodes", Out.Nodes, [](core::JsonObjectReader& Node, GltfNode& Parsed) {
         Node.Read("name", Parsed.Name);
@@ -570,8 +570,8 @@ struct BindModelSource {
 }
 
 [[nodiscard]] bool BindModel(std::string_view GltfJson, ModelBinding& Out, std::string& OutError) {
-    const nlohmann::json Gltf = nlohmann::json::parse(GltfJson, nullptr, false);
-    if (!Gltf.is_object()) {
+    const core::Json Gltf = core::Json::Parse(GltfJson).value_or(core::Json());
+    if (!Gltf.IsObject()) {
         OutError = "model is not valid glTF JSON";
         return false;
     }

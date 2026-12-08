@@ -11,6 +11,7 @@
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/Player.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
@@ -219,6 +220,8 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
 
     const f32 Sensitivity =
@@ -293,6 +296,8 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     bool Moving = true;
     const u64 MoveHook = Engine.RegisterStageCallback(
         world::SystemStage::PrePhysics,

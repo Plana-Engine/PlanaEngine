@@ -759,10 +759,10 @@ TEST_CASE(
     CHECK_FALSE(Carried->LocalPoses.empty());
 
     // The runtime component is visible to inspection but never written to a scene file.
-    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Inspectable)["components"].contains(
+    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Inspectable)["components"].Contains(
         "AnimatorRuntime"
     ));
-    CHECK_FALSE(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Serializable)["components"].contains(
+    CHECK_FALSE(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Serializable)["components"].Contains(
         "AnimatorRuntime"
     ));
 

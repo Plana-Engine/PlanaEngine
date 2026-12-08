@@ -1,13 +1,13 @@
 #pragma once
 
 #include <map>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
@@ -27,9 +27,9 @@ public:
         bool Spawned = false;
         bool Destroyed = false;
         // Spawned: the whole scene entry. Otherwise: "name"/"tag" when changed.
-        nlohmann::json Header = nlohmann::json::object();
+        core::Json Header = core::Json::MakeObject();
         // Component -> changed fields (entities that are not spawned; a spawned one keeps them in Header).
-        std::map<std::string, nlohmann::json> ChangedFields;
+        std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
     };
 
@@ -74,10 +74,10 @@ public:
     // Applies every change to a parsed .scene.json (entities matched by "uuid"). An edited entity that is
     // neither in the file nor spawned through this set (e.g. spawned by a game system) is left out and
     // listed in OutSkipped.
-    void ApplyTo(nlohmann::json& SceneRoot, std::vector<core::Uuid>& OutSkipped) const;
+    void ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSkipped) const;
 
     // {"entities": [{"uuid", "spawned", "destroyed", "components": [...], "removed_components": [...]}]}
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
 private:
     std::map<core::Uuid, EntityEdits> Entities;

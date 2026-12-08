@@ -2,50 +2,50 @@
 
 #include <format>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 namespace plana::world {
 
 bool ReadProfileTuningFile(
-    const nlohmann::json& RootJson,
+    const core::Json& RootJson,
     const ProfileTuningPolicy& Policy,
     std::string_view Label,
     ProfileTuningFile& OutFile,
     std::string& OutError
 ) {
-    if (!RootJson.is_object()) {
+    if (!RootJson.IsObject()) {
         OutError = std::format("{} root must be a JSON object", Label);
         return false;
     }
     ProfileTuningFile File;
-    for (const auto& [Key, Value] : RootJson.items()) {
+    for (const auto& [Key, Value] : RootJson.Members()) {
         if (Key == "schema_version") {
-            if (!Value.is_number_integer()) {
+            if (!Value.IsInteger()) {
                 OutError = "schema_version must be an integer";
                 return false;
             }
-            const i32 Version = Value.get<i32>();
+            const i32 Version = Value.AsI32().value_or(0);
             if (Policy.StrictSchemaVersion ? (Version != Policy.SchemaVersion) : (Version < 1)) {
                 OutError = std::format("unsupported {} schema_version {}", Label, Version);
                 return false;
             }
         } else if (Key == "default_profile") {
-            if (!Value.is_string() || Value.get_ref<const std::string&>().empty()) {
+            if (!Value.IsString() || Value.AsString()->empty()) {
                 OutError = "default_profile must be a non-empty string";
                 return false;
             }
-            File.DefaultProfile = Value.get<std::string>();
+            File.DefaultProfile = *Value.AsString();
         } else if (Key == "profiles") {
-            if (!Value.is_object()) {
+            if (!Value.IsObject()) {
                 OutError = "'profiles' must be a JSON object";
                 return false;
             }
-            for (const auto& [ProfileName, ProfileFields] : Value.items()) {
+            for (const auto& [ProfileName, ProfileFields] : Value.Members()) {
                 File.Profiles.emplace_back(ProfileName, &ProfileFields);
             }
         } else {
