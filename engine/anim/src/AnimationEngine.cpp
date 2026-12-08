@@ -1,5 +1,6 @@
 #include "plana/anim/AnimationEngine.h"
 
+#include <map>
 #include <utility>
 
 #include "AnimationEvaluation.h"
@@ -19,13 +20,13 @@ namespace {
                                             : static_cast<AnimationStage>(static_cast<u32>(Stage) - 1u);
 }
 
-// This tick's animation requests, the last one per entity (keyed by EntityId::Pack64).
+// This tick's animation requests, the last one per entity.
 struct TickRequests {
-    std::unordered_map<u64, AnimationExternalDriveRequest> Drives;
-    std::unordered_map<u64, std::string> Actions;
-    std::unordered_map<u64, AnimationUpperBodyActionRequest> UpperBodyActions;
-    std::unordered_map<u64, LocomotionAnimationState> Postures;
-    std::unordered_map<u64, AnimationMovementRequest> Movements;
+    std::map<world::EntityId, AnimationExternalDriveRequest> Drives;
+    std::map<world::EntityId, std::string> Actions;
+    std::map<world::EntityId, AnimationUpperBodyActionRequest> UpperBodyActions;
+    std::map<world::EntityId, LocomotionAnimationState> Postures;
+    std::map<world::EntityId, AnimationMovementRequest> Movements;
 };
 
 TickRequests TakeTickRequests(world::World& TargetWorld) {
@@ -33,23 +34,23 @@ TickRequests TakeTickRequests(world::World& TargetWorld) {
     // External clock drives of this tick, the last one per entity. Every step takes them (a paused tick too, which the
     // driver also sends for), so none waits for a later step.
     for (AnimationExternalDriveRequest& Drive : TargetWorld.TakeRequests<AnimationExternalDriveRequest>()) {
-        const u64 Key = TargetWorld.Resolve(Drive.Target).Pack64();
+        const world::EntityId Key = TargetWorld.Resolve(Drive.Target);
         Out.Drives.insert_or_assign(Key, std::move(Drive));
     }
     // One-shot actions of this tick, the last one per entity.
     for (AnimationActionRequest& Action : TargetWorld.TakeRequests<AnimationActionRequest>()) {
-        Out.Actions.insert_or_assign(TargetWorld.Resolve(Action.Target).Pack64(), std::move(Action.StateName));
+        Out.Actions.insert_or_assign(TargetWorld.Resolve(Action.Target), std::move(Action.StateName));
     }
     for (AnimationUpperBodyActionRequest& Action : TargetWorld.TakeRequests<AnimationUpperBodyActionRequest>()) {
-        const u64 Key = TargetWorld.Resolve(Action.Target).Pack64();
+        const world::EntityId Key = TargetWorld.Resolve(Action.Target);
         Out.UpperBodyActions.insert_or_assign(Key, std::move(Action));
     }
     // Physics posture and movement of this tick, the last one per entity.
     for (const AnimationPostureRequest& Posture : TargetWorld.TakeRequests<AnimationPostureRequest>()) {
-        Out.Postures.insert_or_assign(TargetWorld.Resolve(Posture.Target).Pack64(), Posture.Posture);
+        Out.Postures.insert_or_assign(TargetWorld.Resolve(Posture.Target), Posture.Posture);
     }
     for (const AnimationMovementRequest& Movement : TargetWorld.TakeRequests<AnimationMovementRequest>()) {
-        const u64 Key = TargetWorld.Resolve(Movement.Target).Pack64();
+        const world::EntityId Key = TargetWorld.Resolve(Movement.Target);
         Out.Movements.insert_or_assign(Key, Movement);
     }
     return Out;
@@ -63,10 +64,10 @@ bool ApplyTickRequests(
     bool Advancing,
     AnimatorRuntimeComponent& Run
 ) {
-    if (const auto Posture = Requests.Postures.find(Entity.Pack64()); Posture != Requests.Postures.end()) {
+    if (const auto Posture = Requests.Postures.find(Entity); Posture != Requests.Postures.end()) {
         Run.LocomotionState = Posture->second;
     }
-    if (const auto Movement = Requests.Movements.find(Entity.Pack64()); Movement != Requests.Movements.end()) {
+    if (const auto Movement = Requests.Movements.find(Entity); Movement != Requests.Movements.end()) {
         Run.LocalMoveVelocityMps = Movement->second.LocalMoveVelocityMps;
         Run.LocomotionSpeedMps = Movement->second.LocomotionSpeedMps;
         Run.LocalMoveInput = Movement->second.LocalMoveInput;
@@ -78,7 +79,7 @@ bool ApplyTickRequests(
     // to the Animator's clip for one frame.
     bool ExternalDrive = false;
     if (Animator != nullptr) {
-        const auto Sent = Requests.Drives.find(Entity.Pack64());
+        const auto Sent = Requests.Drives.find(Entity);
         if (Sent != Requests.Drives.end()) {
             Run.ExternalClipPath = std::move(Sent->second.ClipPath);
             Run.ExternalTimeSec = Sent->second.TimeSec;
@@ -92,12 +93,11 @@ bool ApplyTickRequests(
         }
         ExternalDrive = DriveSent || Run.ExternalDriveApplied;
 
-        if (const auto Action = Requests.Actions.find(Entity.Pack64()); Action != Requests.Actions.end()) {
+        if (const auto Action = Requests.Actions.find(Entity); Action != Requests.Actions.end()) {
             Run.ActionRestart = Action->second == Run.ActionStateName;
             Run.ActionStateName = std::move(Action->second);
         }
-        if (const auto Upper = Requests.UpperBodyActions.find(Entity.Pack64());
-            Upper != Requests.UpperBodyActions.end()) {
+        if (const auto Upper = Requests.UpperBodyActions.find(Entity); Upper != Requests.UpperBodyActions.end()) {
             Run.UpperBodyActionName = std::move(Upper->second.ActionName);
             Run.UpperBodyActionWeight = Upper->second.Weight;
             Run.UpperBodyTimeSec = 0.0f;
@@ -111,11 +111,13 @@ bool ApplyTickRequests(
 }  // namespace
 
 struct AnimationEngine::ImplState {
-    world::WorldLifecycleSubscription WorldDestroyedSub;
-    std::unordered_map<u64, EntityAnimationRuntimeState> RuntimeStates;
-    // World whose AnimationRuntimeComponents the Find*() queries read (the one last stepped or bound).
+    // Rebuildable per-entity caches (asset leases, joint indices, rigs, scratch), keyed by the SkeletalMesh entity they
+    // were made for. The prepare stage drops the entries whose entity or SkeletalMesh is gone (no despawn hook), and
+    // dropping them all never changes the result: what the next tick reads back is in AnimatorRuntimeComponent, what
+    // other modules read is in SkeletalMeshRuntimeComponent.
+    std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
+    // World the stages of this tick run on (set by the prepare stage).
     world::World* PoseWorld = nullptr;
-    asset::AssetManager* PoseAssets = nullptr;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     AnimationGraphStore Graphs;
     SpringBoneTuningStore SpringTuning;
@@ -128,7 +130,7 @@ struct AnimationEngine::ImplState {
     std::vector<EvaluationWorkItem> WorkItems;
     // Motion matching databases by skeleton, avatar, graph profile and graph revision (rebuildable cache).
     std::unordered_map<std::string, std::shared_ptr<const MotionDatabase>> MotionDatabases;
-    std::vector<u64> RequiredPoseEntities;
+    std::vector<world::EntityId> RequiredPoseEntities;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
@@ -260,7 +262,7 @@ struct AnimationEngine::ImplState {
 
     void ResolveTurnAround(
         asset::AssetManager& Assets,
-        EntityAnimationRuntimeState& State,
+        EntityAnimationCache& State,
         EvaluationWorkItem& Item,
         const asset::SkeletonAssetData& Skeleton,
         bool WaitIfLoading
@@ -284,7 +286,7 @@ struct AnimationEngine::ImplState {
     // Resolves the profile's motion matching clips and finds (or builds, once every clip is loaded) the database.
     void ResolveMotionMatching(
         asset::AssetManager& Assets,
-        EntityAnimationRuntimeState& State,
+        EntityAnimationCache& State,
         EvaluationWorkItem& Item,
         const asset::SkeletonAssetData& Skeleton,
         bool WaitIfLoading
@@ -358,7 +360,7 @@ struct AnimationEngine::ImplState {
             if (SkeletonMesh.Visible && SkeletonMesh.MasterPose.IsSet()) {
                 const world::EntityId MasterEntity = TargetWorld.Resolve(SkeletonMesh.MasterPose);
                 if (MasterEntity.IsValid() && MasterEntity != Entity) {
-                    RequiredPoseEntities.push_back(MasterEntity.Pack64());
+                    RequiredPoseEntities.push_back(MasterEntity);
                 }
             }
         });
@@ -369,7 +371,7 @@ struct AnimationEngine::ImplState {
             }
             const world::EntityId HostEntity = TargetWorld.Resolve(SocketComponent.Target);
             if (HostEntity.IsValid() && HostEntity != AttachEntity) {
-                RequiredPoseEntities.push_back(HostEntity.Pack64());
+                RequiredPoseEntities.push_back(HostEntity);
             }
         });
         std::ranges::sort(RequiredPoseEntities);
@@ -380,7 +382,7 @@ struct AnimationEngine::ImplState {
     bool PrepareSpringRig(
         const SpringBoneComponent* SpringComponent,
         const asset::SkeletonAssetPtr& SkeletonPtr,
-        EntityAnimationRuntimeState& State,
+        EntityAnimationCache& State,
         AnimatorRuntimeComponent& Run
     ) {
         const bool SpringActive = SpringComponent != nullptr && SpringComponent->Enabled &&
@@ -473,7 +475,7 @@ struct AnimationEngine::ImplState {
     // turn-around and state clips, and the upper-body layer.
     void ResolveAnimatorClips(
         asset::AssetManager& Assets,
-        EntityAnimationRuntimeState& State,
+        EntityAnimationCache& State,
         EvaluationWorkItem& Item,
         const asset::SkeletonAssetPtr& SkeletonPtr,
         const AnimatorRuntimeComponent& Run,
@@ -598,23 +600,28 @@ struct AnimationEngine::ImplState {
             return;
         }
         const world::EntityId Entity = Item.Entity;
-        const auto StateIt = RuntimeStates.find(Entity.Pack64());
+        const auto StateIt = CachesByEntity.find(Entity);
         auto* const Mesh = TargetWorld.IsAlive(Entity) ? TargetWorld.TryGet<SkeletalMeshComponent>(Entity) : nullptr;
         auto* const Carried =
             Mesh != nullptr ? TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity) : nullptr;
+        auto* const MeshRun =
+            Mesh != nullptr ? TargetWorld.TryGet<SkeletalMeshRuntimeComponent>(AnimationWrite, Entity) : nullptr;
         AnimatorComponent* Animator = nullptr;
-        if (Carried != nullptr && StateIt != RuntimeStates.end() && Item.Animator != nullptr) {
+        if (Carried != nullptr && StateIt != CachesByEntity.end() && Item.Animator != nullptr) {
             Animator =
                 Item.ExternalDrive ? &StateIt->second.DrivenAnimator : TargetWorld.TryGet<AnimatorComponent>(Entity);
         }
-        if (Carried == nullptr || StateIt == RuntimeStates.end() || (Item.Animator != nullptr && Animator == nullptr)) {
+        if (Carried == nullptr || MeshRun == nullptr || StateIt == CachesByEntity.end() ||
+            (Item.Animator != nullptr && Animator == nullptr)) {
             Item.Gone = true;
             Item.State = nullptr;
             Item.Carried = nullptr;
+            Item.MeshRun = nullptr;
             return;
         }
         Item.State = &StateIt->second;
         Item.Carried = Carried;
+        Item.MeshRun = MeshRun;
         Item.SkeletonMesh = Mesh;
         Item.Animator = Animator;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
@@ -632,17 +639,17 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    [[nodiscard]] const EntityAnimationRuntimeState* FindResolvedState(world::EntityId Entity) const noexcept {
+    [[nodiscard]] const EntityAnimationCache* FindResolvedState(world::EntityId Entity) const noexcept {
         if (!Entity.IsValid()) {
             return nullptr;
         }
-        const auto Found = RuntimeStates.find(Entity.Pack64());
-        if (Found == RuntimeStates.end()) {
+        const auto Found = CachesByEntity.find(Entity);
+        if (Found == CachesByEntity.end()) {
             return nullptr;
         }
         if (Found->second.MasterPoseEntity.IsValid() && Found->second.MasterPoseEntity != Entity) {
-            const auto MasterIt = RuntimeStates.find(Found->second.MasterPoseEntity.Pack64());
-            if (MasterIt != RuntimeStates.end()) {
+            const auto MasterIt = CachesByEntity.find(Found->second.MasterPoseEntity);
+            if (MasterIt != CachesByEntity.end()) {
                 return &MasterIt->second;
             }
         }
@@ -655,8 +662,7 @@ AnimationEngine::AnimationEngine()
 
 AnimationEngine::~AnimationEngine() {
     if (Impl) {
-        Impl->WorldDestroyedSub.Reset();
-        Impl->RuntimeStates.clear();
+        Impl->CachesByEntity.clear();
     }
 }
 
@@ -676,6 +682,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
     TargetWorld.RegisterComponent<AnimatorRuntimeComponent>();
+    TargetWorld.RegisterComponent<SkeletalMeshRuntimeComponent>();
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
@@ -683,23 +690,9 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationMovementRequest>();
 }
 
-void AnimationEngine::BindWorldLifecycle(world::World& TargetWorld) {
-    if (!Impl) {
-        return;
-    }
-    Impl->PoseWorld = &TargetWorld;
-    Impl->WorldDestroyedSub = TargetWorld.AddDespawnHook(
-        [this](world::World& /*SourceWorld*/, world::EntityId DestroyedEntity, const core::Uuid& /*Id*/) {
-            if (Impl) {
-                Impl->RuntimeStates.erase(DestroyedEntity.Pack64());
-            }
-        }
-    );
-}
-
 void AnimationEngine::ResetCaches() {
     if (Impl) {
-        Impl->RuntimeStates.clear();
+        Impl->CachesByEntity.clear();
         Impl->RigPairs.clear();
         Impl->MotionDatabases.clear();
         Impl->WorkItems.clear();
@@ -838,7 +831,6 @@ void AnimationEngine::PrepareStage(
     Impl->StepDeltaSec = DeltaSec;
 
     Impl->PoseWorld = &TargetWorld;
-    Impl->PoseAssets = &Assets;
     Impl->WorkItems.clear();
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;
@@ -858,6 +850,11 @@ void AnimationEngine::PrepareStage(
             MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
         );
     }
+    TargetWorld.MatchRuntimeComponents<SkeletalMeshRuntimeComponent, SkeletalMeshComponent>(AnimationWrite);
+    // Caches of entities that are gone or lost their SkeletalMesh.
+    std::erase_if(Impl->CachesByEntity, [&](const auto& Entry) {
+        return !TargetWorld.Has<SkeletalMeshComponent>(Entry.first);
+    });
 
     // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
     if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
@@ -872,7 +869,7 @@ void AnimationEngine::PrepareStage(
     TickRequests Requests = TakeTickRequests(TargetWorld);
 
     TargetWorld.Each<SkeletalMeshComponent>([&](world::EntityId Entity, SkeletalMeshComponent& SkeletonMesh) {
-        EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
+        EntityAnimationCache& State = Impl->CachesByEntity[Entity];
         auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
         auto* const CarriedPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
         if (CarriedPtr == nullptr) {
@@ -880,6 +877,8 @@ void AnimationEngine::PrepareStage(
         }
         AnimatorRuntimeComponent& Run = *CarriedPtr;
         const bool ExternalDrive = ApplyTickRequests(Requests, Entity, Animator, Advancing, Run);
+        SkeletalMeshRuntimeComponent& MeshRun =
+            *TargetWorld.TryGet<SkeletalMeshRuntimeComponent>(AnimationWrite, Entity);
 
         // Zero-Copy MasterPose follower entities reuse their master entity's evaluated pose when
         // skeletons are content-hash compatible!
@@ -900,13 +899,15 @@ void AnimationEngine::PrepareStage(
                 }
                 if (CompatibleMaster) {
                     State.MasterPoseEntity = MasterEntity;
+                    MeshRun = SkeletalMeshRuntimeComponent{.UsesMasterPose = true};
                     return;
                 }
             }
         }
         State.MasterPoseEntity = {};
+        MeshRun.UsesMasterPose = false;
 
-        const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity.Pack64());
+        const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity);
         if ((!SkeletonMesh.Visible && !RequiredByFollower) || SkeletonMesh.SkeletonAssetPath.empty()) {
             return;
         }
@@ -937,6 +938,7 @@ void AnimationEngine::PrepareStage(
             State.Avatar = Assets.FindOrLoadAvatar(DesiredAvatarKey);
             State.Joints.Resolved = false;
         }
+        MeshRun.Avatar = State.Avatar;
         if (!State.Joints.Resolved) {
             CacheHumanoidJointIndices(*SkeletonPtr, State.Avatar.get(), State.Joints);
             // The cached clip-start yaw was measured against the previous Hips joint / T-pose.
@@ -989,6 +991,7 @@ void AnimationEngine::PrepareStage(
         }
         Item.State = &State;
         Item.Carried = &Run;
+        Item.MeshRun = &MeshRun;
         Item.Skeleton = SkeletonPtr;
         if (SpringActive && !State.SpringRig.SimJoints.empty()) {
             Item.SpringComponent = SpringComponent;
@@ -1020,7 +1023,7 @@ void AnimationEngine::FinishStage(world::World& TargetWorld, asset::AssetManager
         if (Item.Gone || !Evaluated) {
             continue;
         }
-        TotalJoints += static_cast<u32>(Item.State->SkinningMatrices.size());
+        TotalJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.size());
         for (const AnimationNotifyMessage& Notify : Item.State->LocalNotifies) {
             TargetWorld.WriteMessage(Notify);
         }
@@ -1041,9 +1044,9 @@ void AnimationEngine::FinishStage(world::World& TargetWorld, asset::AssetManager
                 return;
             }
 
-            const EntityAnimationRuntimeState* HostState = Impl->FindResolvedState(HostEntity);
+            const EntityAnimationCache* HostState = Impl->FindResolvedState(HostEntity);
             const auto* HostTransform = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
-            const std::span<const core::Mat4> HostModelMatrices = FindModelSpaceMatrices(HostEntity);
+            const std::span<const core::Mat4> HostModelMatrices = FindModelSpaceMatrices(TargetWorld, HostEntity);
             if (HostState == nullptr || HostTransform == nullptr || HostModelMatrices.empty()) {
                 return;
             }
@@ -1117,7 +1120,7 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
 
     Impl->PoseWorld = &TargetWorld;
-    EntityAnimationRuntimeState& State = Impl->RuntimeStates[Entity.Pack64()];
+    EntityAnimationCache& State = Impl->CachesByEntity[Entity];
     if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
         TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
             AnimationWrite,
@@ -1126,6 +1129,7 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         );
     }
     AnimatorRuntimeComponent& Run = *TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
+    auto& MeshRun = TargetWorld.GetOrAdd<SkeletalMeshRuntimeComponent>(AnimationWrite, Entity);
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
@@ -1144,7 +1148,7 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         InitializeBindPose(*SkeletonPtr, Run.LocalPoses);
     }
     Run.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
-    State.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
 
     // Map WorldPosition64 ragdoll limb poses into character model space relative to Transform.
     const core::Quat InverseEntityRotation = glm::inverse(Transform->Rotation);
@@ -1202,7 +1206,8 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         } else {
             Run.ModelSpaceMatrices[JIndex] = ParentModel * Run.LocalPoses[JIndex].ToMatrix();
         }
-        State.SkinningMatrices[JIndex] = Run.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
+        MeshRun.SkinningMatrices[JIndex] =
+            Run.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
         Visited[JIndex] = 2u;
     };
 
@@ -1220,91 +1225,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     Run.ActionStateName.clear();
 }
 
-std::span<const core::Mat4> AnimationEngine::FindSkinningPalette(world::EntityId Entity) const noexcept {
-    if (!Impl) {
-        return {};
-    }
-    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const core::Mat4>(State->SkinningMatrices) : std::span<const core::Mat4>{};
-}
-
-std::span<const core::Mat4> AnimationEngine::FindModelSpaceMatrices(world::EntityId Entity) const noexcept {
-    if (!Impl) {
-        return {};
-    }
-    if (Impl->PoseWorld == nullptr || !Entity.IsValid() || !Impl->PoseWorld->IsAlive(Entity)) {
-        return {};
-    }
-    world::World& PoseWorld = *Impl->PoseWorld;
-    // Followers read their master's pose. The cached link is used when present; after ResetCaches() the
-    // SkeletalMesh master reference resolves it, so callers before the next Step still see the carried pose.
-    world::EntityId Owner = Entity;
-    if (const auto Found = Impl->RuntimeStates.find(Entity.Pack64()); Found != Impl->RuntimeStates.end()) {
-        if (Found->second.MasterPoseEntity.IsValid()) {
-            Owner = Found->second.MasterPoseEntity;
-        }
-    } else if (
-        const auto* SkeletonMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkeletonMesh != nullptr && SkeletonMesh->MasterPose.IsSet()
-    ) {
-        if (const world::EntityId MasterEntity = PoseWorld.Resolve(SkeletonMesh->MasterPose); MasterEntity.IsValid()) {
-            Owner = MasterEntity;
-        }
-    }
-    const auto* Run = PoseWorld.TryGet<AnimatorRuntimeComponent>(Owner);
-    return (Run != nullptr) ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
-}
-
-const asset::HumanoidAvatarData* AnimationEngine::FindEntityAvatar(world::EntityId Entity) const noexcept {
-    if (!Impl) {
-        return nullptr;
-    }
-    if (const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity); State != nullptr) {
-        return State->Avatar ? State->Avatar.get() : nullptr;
-    }
-    // No cached entry (after ResetCaches(), before the next Step): resolve from the SkeletalMesh so runtime systems
-    // that run before the animation systems see the same avatar. The AssetManager avatar cache owns the returned data.
-    if (Impl->PoseWorld == nullptr || Impl->PoseAssets == nullptr || !Entity.IsValid() ||
-        !Impl->PoseWorld->IsAlive(Entity)) {
-        return nullptr;
-    }
-    world::World& PoseWorld = *Impl->PoseWorld;
-    world::EntityId Owner = Entity;
-    if (const auto* SkeletonMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Entity);
-        SkeletonMesh != nullptr && SkeletonMesh->MasterPose.IsSet()) {
-        if (const world::EntityId MasterEntity = PoseWorld.Resolve(SkeletonMesh->MasterPose); MasterEntity.IsValid()) {
-            Owner = MasterEntity;
-        }
-    }
-    const auto* OwnerMesh = PoseWorld.TryGet<SkeletalMeshComponent>(Owner);
-    if (OwnerMesh == nullptr || OwnerMesh->SkeletonAssetPath.empty()) {
-        return nullptr;
-    }
-    const std::string& Key =
-        OwnerMesh->AvatarAssetPath.empty() ? OwnerMesh->SkeletonAssetPath : OwnerMesh->AvatarAssetPath;
-    return Impl->PoseAssets->FindOrLoadAvatar(Key).get();
-}
-
-std::span<const ActiveMorphWeightEntry> AnimationEngine::FindActiveMorphWeights(world::EntityId Entity) const noexcept {
-    if (!Impl) {
-        return {};
-    }
-    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const ActiveMorphWeightEntry>(State->ActiveMorphWeights)
-                              : std::span<const ActiveMorphWeightEntry>{};
-}
-
-std::span<const ActiveMorphWeightEntry> AnimationEngine::FindPreviousMorphWeights(
-    world::EntityId Entity
-) const noexcept {
-    if (!Impl) {
-        return {};
-    }
-    const EntityAnimationRuntimeState* State = Impl->FindResolvedState(Entity);
-    return (State != nullptr) ? std::span<const ActiveMorphWeightEntry>(State->PreviousMorphWeights)
-                              : std::span<const ActiveMorphWeightEntry>{};
-}
-
 RootMotionDelta AnimationEngine::ConsumeRootMotionDelta(world::World& TargetWorld, world::EntityId Entity) noexcept {
     auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
     if (Run == nullptr) {
@@ -1319,7 +1239,7 @@ nlohmann::json AnimationEngine::Inspect() const {
     return nlohmann::json{
         {"subsystem", "plana::anim::AnimationEngine"},
         {"steps_executed", Impl ? Impl->StepsExecuted : 0ULL},
-        {"tracked_entities", Impl ? Impl->RuntimeStates.size() : 0ULL},
+        {"tracked_entities", Impl ? Impl->CachesByEntity.size() : 0ULL},
         {"cached_retarget_pairs", Impl ? Impl->RigPairs.size() : 0ULL},
         {"last_evaluated_entities", Impl ? Impl->LastEvaluatedEntities : 0u},
         {"last_throttled_entities", Impl ? Impl->LastThrottledEntities : 0u},
@@ -1410,17 +1330,18 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         };
     }
 
-    const EntityAnimationRuntimeState* DirectState = nullptr;
-    if (const auto It = Impl->RuntimeStates.find(Entity.Pack64()); It != Impl->RuntimeStates.end()) {
+    const EntityAnimationCache* DirectState = nullptr;
+    if (const auto It = Impl->CachesByEntity.find(Entity); It != Impl->CachesByEntity.end()) {
         DirectState = &It->second;
     }
-    const EntityAnimationRuntimeState* EffectiveState = Impl->FindResolvedState(Entity);
+    const EntityAnimationCache* EffectiveState = Impl->FindResolvedState(Entity);
     // Master-pose followers report the master's carried state, like their evaluated pose.
     const world::EntityId StateEntity =
         (DirectState != nullptr && DirectState->MasterPoseEntity.IsValid() && EffectiveState != DirectState)
         ? DirectState->MasterPoseEntity
         : Entity;
     const auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(StateEntity);
+    const auto* MeshRun = TargetWorld.TryGet<SkeletalMeshRuntimeComponent>(StateEntity);
 
     const auto ReadEntityName = [&](world::EntityId Id) -> std::string {
         const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Id);
@@ -1453,7 +1374,7 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
-        Out["evaluated_joint_count"] = EffectiveState->SkinningMatrices.size();
+        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
         Out["inertialization_active"] = Run->Inertialization.Active;
         AdjustmentsToJson(*Run, Out);
         const MotionMatchingState& Motion = Run->MotionMatching;
@@ -1495,7 +1416,7 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         Out["blend_space_2d"] = std::move(BlendArray);
 
         if (EffectiveState->Avatar) {
-            const std::span<const core::Mat4> ModelMatrices = FindModelSpaceMatrices(Entity);
+            const std::span<const core::Mat4> ModelMatrices = FindModelSpaceMatrices(TargetWorld, Entity);
             nlohmann::json MappedBones = nlohmann::json::object();
             for (usize BIndex = 0; BIndex < EffectiveState->Avatar->Bones.size(); ++BIndex) {
                 const asset::HumanoidBoneMapping& Mapping = EffectiveState->Avatar->Bones[BIndex];
@@ -1533,7 +1454,7 @@ nlohmann::json AnimationEngine::InspectEntity(const world::World& TargetWorld, w
         Out["retarget_bindings"] = std::move(RetargetArray);
 
         nlohmann::json MorphArray = nlohmann::json::array();
-        for (const ActiveMorphWeightEntry& Morph : EffectiveState->ActiveMorphWeights) {
+        for (const ActiveMorphWeightEntry& Morph : FindActiveMorphWeights(TargetWorld, StateEntity)) {
             MorphArray.push_back({
                 {"mesh", Morph.MeshLogicalPath},
                 {"name", Morph.MorphTargetName},

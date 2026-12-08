@@ -4,6 +4,7 @@
 #include <span>
 
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 
 namespace plana::anim {
 
@@ -546,6 +547,73 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
     return Description;
+}
+
+const core::TypeDescriptor& SkeletalMeshRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<SkeletalMeshRuntimeComponent>(
+            "SkeletalMeshRuntime",
+            "What the animation shows this tick (runtime only, added by anim.prepare): skinning matrices, morph "
+            "weights, avatar"
+        )
+            .MarkRuntimeOnly()
+            .Field("UsesMasterPose", &SkeletalMeshRuntimeComponent::UsesMasterPose, core::FieldFlags::Inspectable)
+            .Build();
+    return Description;
+}
+
+world::EntityId FindPoseOwner(const world::World& World, world::EntityId Entity) noexcept {
+    const auto* Shown = World.TryGet<SkeletalMeshRuntimeComponent>(Entity);
+    const auto* Mesh = World.TryGet<SkeletalMeshComponent>(Entity);
+    if (Shown == nullptr || Mesh == nullptr || !Shown->UsesMasterPose) {
+        return Entity;
+    }
+    const world::EntityId Master = World.Resolve(Mesh->MasterPose);
+    return Master.IsValid() ? Master : Entity;
+}
+
+namespace {
+
+[[nodiscard]] const SkeletalMeshRuntimeComponent* FindShownPose(
+    const world::World& World,
+    world::EntityId Entity
+) noexcept {
+    return World.TryGet<SkeletalMeshRuntimeComponent>(FindPoseOwner(World, Entity));
+}
+
+}  // namespace
+
+std::span<const core::Mat4> FindSkinningPalette(const world::World& World, world::EntityId Entity) noexcept {
+    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
+}
+
+std::span<const core::Mat4> FindModelSpaceMatrices(const world::World& World, world::EntityId Entity) noexcept {
+    const auto* Run = World.TryGet<AnimatorRuntimeComponent>(FindPoseOwner(World, Entity));
+    return Run != nullptr ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
+}
+
+const asset::HumanoidAvatarData* FindEntityAvatar(const world::World& World, world::EntityId Entity) noexcept {
+    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    return Shown != nullptr ? Shown->Avatar.get() : nullptr;
+}
+
+std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(
+    const world::World& World,
+    world::EntityId Entity
+) noexcept {
+    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->MorphWeights)
+                            : std::span<const ActiveMorphWeightEntry>{};
+}
+
+std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
+    const world::World& World,
+    world::EntityId Entity
+) noexcept {
+    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->PreviousMorphWeights)
+                            : std::span<const ActiveMorphWeightEntry>{};
 }
 
 void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run) {

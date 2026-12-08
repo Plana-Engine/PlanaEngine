@@ -12,6 +12,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/HumanoidRetargeter.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
@@ -44,7 +45,8 @@ struct AnimationLodThrottleConfig {
 
 // The animation of a tick runs as these systems, in this order (each its own scheduler system, so Inspect shows its
 // time and DevTools can turn one off: without anim.adjust the base pose is shown as sampled):
-// prepare: takes the animation requests, adds missing AnimatorRuntimeComponents, resolves assets, picks the entities
+// prepare: takes the animation requests, adds missing AnimatorRuntime and SkeletalMeshRuntime components, resolves
+// assets, picks the entities
 //          evaluated this tick (distance throttling);
 // state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
 // trajectory: predicts the path of characters that use motion matching (AnimatorRuntimeComponent::Trajectory);
@@ -91,9 +93,8 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    void BindWorldLifecycle(world::World& TargetWorld);
-    // Drops the per-entity caches (asset leases, rigs, skinning matrices). Everything the next evaluation
-    // reads back lives in AnimatorRuntimeComponent, so this never changes the animation result.
+    // Drops the per-entity caches (asset leases, rigs, scratch). Everything the next evaluation reads back lives in
+    // AnimatorRuntimeComponent, so this never changes the animation result.
     void ResetCaches();
     // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
@@ -138,15 +139,6 @@ public:
         std::span<const RagdollLimbWorldPose> LimbPoses,
         bool WaitForAssets = false
     );
-
-    [[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(world::EntityId Entity) const noexcept;
-    [[nodiscard]] std::span<const core::Mat4> FindModelSpaceMatrices(world::EntityId Entity) const noexcept;
-    [[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(world::EntityId Entity) const noexcept;
-
-    [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(world::EntityId Entity) const noexcept;
-    [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
-        world::EntityId Entity
-    ) const noexcept;
 
     // Consumes and clears the latest extracted Root Motion delta for an entity (AnimatorRuntimeComponent).
     [[nodiscard]] static RootMotionDelta ConsumeRootMotionDelta(

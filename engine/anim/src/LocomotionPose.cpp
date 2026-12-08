@@ -24,7 +24,7 @@ void SampleMotionMatchingClip(
         Skeleton,
         OutPose,
         Scratch.SourceModelMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
     const MotionRoot Root = SampleMotionRoot(*Item.MotionDatabasePtr, static_cast<u32>(Source), TimeSec);
@@ -505,7 +505,7 @@ f32 SampleTurnAroundClip(
         Skeleton,
         OutPose,
         Scratch.SourceModelMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
     MotionRoot Root =
@@ -530,7 +530,7 @@ FootPoseFeature MeasureFootPose(
             *Item.Skeleton,
             Source,
             Scratch.SourceModelMatrices,
-            Item.State->SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
         const core::Vec3 Hips{Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)][3]};
@@ -867,7 +867,7 @@ std::array<bool, 2> FindClipContacts(
             *Item.Skeleton,
             Scratch.PoseA,
             Scratch.SourceModelMatrices,
-            Item.State->SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
         return std::array<core::Vec3, 2>{
@@ -933,7 +933,7 @@ void SampleAnimationGraphPose(
     bool& CheckStateOnFinish
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 

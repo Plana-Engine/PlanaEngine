@@ -1192,7 +1192,6 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
-    Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
@@ -1218,7 +1217,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
             Motion.LocomotionState = anim::LocomotionAnimationState::Jumping;
-            const auto Model = Animation.FindModelSpaceMatrices(Entity);
+            const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
             Before.assign(Model.begin(), Model.end());
         }
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
@@ -1226,7 +1225,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
         Result.AnyFootLocked =
             Result.AnyFootLocked || Run->Locomotion.LeftFoot.Locked || Run->Locomotion.RightFoot.Locked;
     }
-    const auto After = Animation.FindModelSpaceMatrices(Entity);
+    const auto After = plana::anim::FindModelSpaceMatrices(World, Entity);
     REQUIRE_FALSE(Before.empty());
     REQUIRE(After.size() == Before.size());
     for (usize Joint = 0; Joint < After.size(); ++Joint) {
@@ -1286,7 +1285,6 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
-    Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
@@ -1313,8 +1311,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
             Foot.RightFootTargetModel = core::Vec3{Right.x, SoleM, Right.z};
         }
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-        const auto Model = Animation.FindModelSpaceMatrices(Entity);
-        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
         REQUIRE(Avatar != nullptr);
         for (const asset::HumanoidBoneId Bone : {asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::RightFoot}) {
             const i32 Joint = Avatar->FindJointIndex(Bone);
@@ -1371,7 +1369,6 @@ TEST_CASE(
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
-    Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);

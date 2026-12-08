@@ -139,8 +139,8 @@ public:
 
     // World position of a humanoid bone after animation and IK, or nothing when the avatar does not map it.
     [[nodiscard]] std::optional<core::WorldPosition64> BoneWorldPosition(asset::HumanoidBoneId Bone) const {
-        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Player);
-        const auto ModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Player);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Player);
+        const auto ModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Player);
         const auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
         if (Avatar == nullptr || Transform == nullptr) {
             return std::nullopt;

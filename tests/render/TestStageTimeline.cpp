@@ -199,7 +199,7 @@ TEST_CASE(
         REQUIRE(Timeline.TimeSec == Catch::Approx(Expected).margin(1e-4));
         const core::Vec3 Camera = CameraPosition(Engine);
         REQUIRE((std::isfinite(Camera.x) && std::isfinite(Camera.y) && std::isfinite(Camera.z)));
-        REQUIRE(AllFinite(Engine.GetAnimationEngine().FindSkinningPalette(Heroine)));
+        REQUIRE(AllFinite(plana::anim::FindSkinningPalette(Engine.GetWorld(), Heroine)));
     }
     const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
     CHECK(Timeline.TimeSec == 240.0f);
@@ -208,7 +208,7 @@ TEST_CASE(
     const auto* Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
     REQUIRE(Clock != nullptr);
     CHECK(Timeline.AnchorClockFrames + (240ULL * 48000ULL) == Clock->Frames);
-    CHECK_FALSE(Engine.GetAnimationEngine().FindSkinningPalette(Heroine).empty());
+    CHECK_FALSE(plana::anim::FindSkinningPalette(Engine.GetWorld(), Heroine).empty());
 
     Engine.Shutdown();
 }
