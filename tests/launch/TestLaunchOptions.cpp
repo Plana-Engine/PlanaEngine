@@ -151,7 +151,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     }
 }
 
-TEST_CASE("--write-movie runs headless with rendering and a 15 s default", "[launch][movie]") {
+TEST_CASE("The write-movie option runs headless with rendering and a 15 s default", "[launch][movie]") {
     const plana::launch::ParseResult Default = Parse({"--write-movie", "scratch/video/clip"});
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
