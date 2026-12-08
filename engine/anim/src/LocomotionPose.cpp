@@ -272,7 +272,7 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
 }
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
-    if (!UsesMotionMatching(Item)) {
+    if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
         return;
     }
     const f32 SafeDeltaSec = Item.SafeDeltaSec;
@@ -711,6 +711,49 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
 
 }  // namespace
 
+// Hybrid source choice (MotionMatchingDescription::SteadyGaitBlend); see AnimationEvaluation.h.
+void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    MotionMatchingState& Motion = Run.MotionMatching;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    const bool Hybrid = UsesMotionMatching(Item) && Item.MotionSettings->SteadyGaitBlend &&
+        !Item.GraphSamples2D.empty() && Run.LocalPoses.size() == JointCount &&
+        Run.PreviousLocalPoses.size() == JointCount;
+    if (!Hybrid) {
+        Motion.SteadyGaitBlend = false;
+        Motion.SteadyGaitSec = 0.0f;
+        return;
+    }
+    if (SafeDeltaSec <= 0.0f || !Run.Trajectory.Predicted || Run.PendingInertialization) {
+        return;
+    }
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const bool RootOnCapsule = !Motion.HasRootFollow ||
+        (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
+         std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.25f);
+    const bool Steady = IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg)) && RootOnCapsule;
+    Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + SafeDeltaSec : 0.0f;
+    const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
+    if (WantBlend == Motion.SteadyGaitBlend) {
+        return;
+    }
+    // Fade over from the pose last shown.
+    Run.FrozenTransitionPose = Run.TransitionSourcePose();
+    Run.PendingInertialization = true;
+    ++Motion.SourceSwitchCount;
+    Motion.SteadyGaitBlend = WantBlend;
+    Motion.SteadyGaitSec = 0.0f;
+    // Either way the source starts fresh: motion matching searches anew, the blend space picks the cycle phase whose
+    // feet continue the pose shown.
+    Motion.Active = false;
+    Motion.HasRootFollow = false;
+    Motion.History = MotionRootHistory{};
+    if (WantBlend) {
+        Run.BlendWeights.clear();
+        MatchPhaseToShownPose(Item, SafeDeltaSec);
+    }
+}
+
 // Starts, advances and ends the turn-around clip; runs before the pose is sampled, so a change can snapshot the
 // pose last shown for the inertialized transition.
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -862,7 +905,10 @@ void SampleAnimationGraphPose(
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
-    } else if (Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr) {
+    } else if (
+        Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr &&
+        !Run.MotionMatching.SteadyGaitBlend
+    ) {
         SampleMotionMatchingPose(Item, SafeDeltaSec);
         return;
     }

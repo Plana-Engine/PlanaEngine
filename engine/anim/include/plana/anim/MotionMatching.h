@@ -230,6 +230,10 @@ struct MotionGaitQuery {
 // simply moves.
 [[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept;
 
+// The predicted path holds a steady gait: standing, or moving with no start or stop ahead while the facing and the
+// travel direction turn less than MaxTurnRad over the whole path.
+[[nodiscard]] bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept;
+
 // Labels every sample of a root path (SampleRateHz) with its MotionPhase.
 [[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz);
 
@@ -344,6 +348,12 @@ struct MotionMatchingState {
     // The offset fading in the pose inertialization comes from a jump (the upper body fades with
     // UpperBodyJumpHalfLifeSec).
     bool OwnsTransition = false;
+    // Hybrid (MotionMatchingDescription::SteadyGaitBlend): the blend space plays this steady stretch instead of the
+    // database, how long the gait has been steady while motion matching played, and how many times the source
+    // switched (each switch is a pose jump for the foot adjustments).
+    bool SteadyGaitBlend = false;
+    f32 SteadyGaitSec = 0.0f;
+    u32 SourceSwitchCount = 0;
     MotionCostBreakdown CurrentBreakdown{};
     MotionCostBreakdown BestBreakdown{};
 };
