@@ -3,10 +3,10 @@
 // Private state of plana::runtime::Runtime (PIMPL). Only the runtime's own sources include this.
 
 #include <array>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -66,6 +66,7 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
+    RenderTuningStore RenderTuning;
     ToonTuningStore ToonTuning;
     PostProcessTuningStore PostProcessTuning;
     EnvironmentTuningStore EnvironmentTuning;
@@ -131,7 +132,7 @@ struct Runtime::Impl {
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
 
-    // Per timeline entity (EntityId bits): loaded clips and the open music stream. A cache: dropping it only
+    // Per timeline entity: loaded clips and the open music stream. A cache: dropping it only
     // reloads the assets and reopens the stream at the timeline's current time.
     struct TimelineCacheEntry {
         std::string ClipPath;
@@ -143,7 +144,7 @@ struct Runtime::Impl {
         bool AudioFailed = false;
         bool StreamPlaying = false;
     };
-    std::unordered_map<u64, TimelineCacheEntry> Timelines;
+    std::map<world::EntityId, TimelineCacheEntry> Timelines;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.

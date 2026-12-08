@@ -76,12 +76,12 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.SetSimulationPaused(false);
 
     // Half simulation speed: half the frames per tick.
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams& Params) {
         Params.SimulationSpeedScale = 0.5;
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(ClockFrames(Engine) == 8800u + (4u * 400u));
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams& Params) {
         Params.SimulationSpeedScale = 1.0;
     });
 

@@ -49,8 +49,8 @@ inline constexpr u32 PassFlagWireframe = 8u;
 // Transparent draws after the fog apply pass: the surface fogs itself at its own depth (FogVolume.slang).
 inline constexpr u32 PassFlagApplyFog = 16u;
 
-// `GpuSceneGlobals::VisualizationMode` (VisualizationMode* in `PbrCommon.slang`). Values match
-// world::TuningVisualizationMode; RenderSync.cpp maps each one.
+// `GpuSceneGlobals::VisualizationMode` (VisualizationMode* in `PbrCommon.slang`). The enum
+// render::VisualizationMode (RenderSettings.h) names each value.
 inline constexpr u32 VisualizationModeLit = 0u;
 inline constexpr u32 VisualizationModeWorldNormal = 1u;
 inline constexpr u32 VisualizationModeOrmMaterial = 2u;

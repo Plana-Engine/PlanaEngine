@@ -15,8 +15,8 @@
 #include "plana/core/Log.h"
 #include "plana/platform/Process.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/EngineTuningStore.h"
 
 namespace plana::test {
 namespace {
@@ -97,8 +97,8 @@ std::filesystem::path GetGoldenDirectory() {
 }
 
 void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
-        Params.AntiAliasing = world::TuningAntiAliasingMode::None;
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.AntiAliasing = render::AntiAliasingMode::None;
     });
 }
 

@@ -145,7 +145,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
     SECTION("engine tuning") {
         plana::world::EngineTuningStore Store;
         REQUIRE(Store.LoadFromJson(json{{"schema_version", 1}, {"engine", {{"simulation_speed_scale", 0.5}}}}, Error));
-        CHECK(Store.GetEngineParams().SimulationSpeedScale == Approx(0.5f));
+        CHECK(Store.GetParams().SimulationSpeedScale == Approx(0.5f));
         CHECK_FALSE(Store.LoadFromJson(json::array(), Error));
         CHECK_FALSE(Store.LoadFromJson(json{{"schema_version", 2}}, Error));
         CHECK_FALSE(Store.LoadFromJson(json{{"custom", json::object()}}, Error));
@@ -153,7 +153,24 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         CHECK_FALSE(Store.PatchFromJson(json::array(), Error));
         CHECK_FALSE(Store.PatchFromJson(json{{"engine", {{"simulation_speed_scale", 1.0}}}}, Error));
         REQUIRE(Store.PatchFromJson(json{{"simulation_speed_scale", 2.0}}, Error));
-        CHECK(Store.GetEngineParams().SimulationSpeedScale == Approx(2.0f));
+        CHECK(Store.GetParams().SimulationSpeedScale == Approx(2.0f));
+
+        // Every change moves the revision forward, so readers caching on it see the change.
+        plana::u64 Revision = Store.GetRevision();
+        REQUIRE(Store.PatchFromJson(json{{"simulation_speed_scale", 3.0}}, Error));
+        CHECK(Store.GetRevision() > Revision);
+        Revision = Store.GetRevision();
+        Store.EditParams([](plana::world::EngineTuningParams& Params) {
+            Params.SimulationSpeedScale = 4.0;
+        });
+        CHECK(Store.GetRevision() > Revision);
+        Revision = Store.GetRevision();
+        REQUIRE(Store.LoadFromJson(json{{"schema_version", 1}}, Error));
+        CHECK(Store.GetRevision() > Revision);
+        Revision = Store.GetRevision();
+        Store.ResetDefaults();
+        CHECK(Store.GetRevision() > Revision);
+        CHECK(Store.GetParams().SimulationSpeedScale == Approx(1.0f));
     }
 
     SECTION("physics surfaces") {

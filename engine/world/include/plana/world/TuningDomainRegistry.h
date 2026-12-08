@@ -140,4 +140,51 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     Registry.RegisterDomain(std::move(Entry));
 }
 
+// Registers a one-struct store (world::TuningStore) under its params' DomainKey(). It has no profiles: a profile name
+// in a patch is an error.
+template <typename StoreType>
+void RegisterTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
+    using ParamsType = typename StoreType::ParamsType;
+    TuningDomainEntry Entry{};
+    Entry.Name = std::string(ParamsType::DomainKey());
+    Entry.DefaultExpanded = true;
+    Entry.InspectFunction = [&Store]() {
+        return Store.Inspect();
+    };
+    Entry.LoadFromJsonFunction = [&Store](const nlohmann::json& Root, std::string& OutError) {
+        return Store.LoadFromJson(Root, OutError);
+    };
+    Entry.PatchFromJsonFunction =
+        [&Store](const nlohmann::json& FieldPatch, std::string_view /*ProfileName*/, std::string& OutError) {
+            return Store.PatchFromJson(FieldPatch, OutError);
+        };
+    Entry.LoadFromFileFunction =
+        [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
+            return Store.LoadFromFile(Vfs, Path, OutError);
+        };
+    Entry.SaveToFileFunction =
+        [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
+            return Store.SaveToFile(Vfs, Path, OutError);
+        };
+    Entry.ResetToDefaultsFunction = [&Store]() {
+        Store.ResetDefaults();
+    };
+    Entry.GetRevisionFunction = [&Store]() {
+        return Store.GetRevision();
+    };
+    Entry.SnapshotFunction = [&Store]() {
+        return Store.ToJson();
+    };
+    Entry.ProfileTypeDescriptor = &ParamsType::DescribeType();
+    Entry.EditProfileFunction =
+        [&Store](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
+            bool Edited = false;
+            Store.EditParams([&](ParamsType& Params) {
+                Edited = EditCallback(&Params);
+            });
+            return Edited;
+        };
+    Registry.RegisterDomain(std::move(Entry));
+}
+
 }  // namespace plana::world

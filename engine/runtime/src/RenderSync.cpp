@@ -37,7 +37,7 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
-// The tuning -> render converters below have no `default:`, so -Wswitch fails the build when a tuning enum gains a
+// The world -> render converter below has no `default:`, so -Wswitch fails the build when the world enum gains a
 // value without a render mapping. The return after each switch only covers out-of-range values.
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
     switch (Override) {
@@ -53,92 +53,12 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
     return render::RenderShadingModelOverride::FromMaterial;
 }
 
-u32 ToRenderVisualizationMode(world::TuningVisualizationMode Mode) noexcept {
-    switch (Mode) {
-        case world::TuningVisualizationMode::Lit:
-            return render::interop::VisualizationModeLit;
-        case world::TuningVisualizationMode::WorldNormal:
-            return render::interop::VisualizationModeWorldNormal;
-        case world::TuningVisualizationMode::OrmMaterial:
-            return render::interop::VisualizationModeOrmMaterial;
-        case world::TuningVisualizationMode::CsmCascades:
-            return render::interop::VisualizationModeCsmCascades;
-        case world::TuningVisualizationMode::ScreenOcclusion:
-            return render::interop::VisualizationModeScreenOcclusion;
-        case world::TuningVisualizationMode::ToonRamp:
-            return render::interop::VisualizationModeToonRamp;
-        case world::TuningVisualizationMode::ToonShadow:
-            return render::interop::VisualizationModeToonShadow;
-        case world::TuningVisualizationMode::ToonFaceSdf:
-            return render::interop::VisualizationModeToonFaceSdf;
-        case world::TuningVisualizationMode::PartRole:
-            return render::interop::VisualizationModePartRole;
-        case world::TuningVisualizationMode::Unlit:
-            return render::interop::VisualizationModeUnlit;
-        case world::TuningVisualizationMode::BaseColor:
-            return render::interop::VisualizationModeBaseColor;
-        case world::TuningVisualizationMode::LightingOnly:
-            return render::interop::VisualizationModeLightingOnly;
-        case world::TuningVisualizationMode::DetailLighting:
-            return render::interop::VisualizationModeDetailLighting;
-        case world::TuningVisualizationMode::Roughness:
-            return render::interop::VisualizationModeRoughness;
-        case world::TuningVisualizationMode::Metallic:
-            return render::interop::VisualizationModeMetallic;
-        case world::TuningVisualizationMode::ShadingModel:
-            return render::interop::VisualizationModeShadingModel;
-        case world::TuningVisualizationMode::Wireframe:
-            return render::interop::VisualizationModeWireframe;
-        case world::TuningVisualizationMode::MeshLod:
-            return render::interop::VisualizationModeMeshLod;
-        case world::TuningVisualizationMode::SceneDepth:
-            return render::interop::VisualizationModeSceneDepth;
-        case world::TuningVisualizationMode::MotionVectors:
-            return render::interop::VisualizationModeMotionVectors;
-        case world::TuningVisualizationMode::LightComplexity:
-            return render::interop::VisualizationModeLightComplexity;
-    }
-    return render::interop::VisualizationModeLit;
-}
-
-render::ToneMapOperator ToRenderToneMapper(world::TuningToneMapOperator Mapper) noexcept {
-    switch (Mapper) {
-        case world::TuningToneMapOperator::Agx:
-            return render::ToneMapOperator::Agx;
-        case world::TuningToneMapOperator::Gt:
-            return render::ToneMapOperator::Gt;
-        case world::TuningToneMapOperator::Neutral:
-            return render::ToneMapOperator::Neutral;
-        case world::TuningToneMapOperator::AgxPunchy:
-            return render::ToneMapOperator::AgxPunchy;
-        case world::TuningToneMapOperator::Gt7:
-            return render::ToneMapOperator::Gt7;
-        case world::TuningToneMapOperator::TonyMcMapface:
-            return render::ToneMapOperator::TonyMcMapface;
-        case world::TuningToneMapOperator::Aces:
-            return render::ToneMapOperator::Aces;
-    }
-    return render::ToneMapOperator::Aces;
-}
-
-render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasingMode Mode) noexcept {
-    switch (Mode) {
-        case world::TuningAntiAliasingMode::None:
-            return render::AntiAliasingMode::None;
-        case world::TuningAntiAliasingMode::Taa:
-            return render::AntiAliasingMode::Taa;
-        case world::TuningAntiAliasingMode::Fxaa:
-            return render::AntiAliasingMode::Fxaa;
-    }
-    return render::AntiAliasingMode::Fxaa;
-}
-
 // What the render extraction stages below read and fill (Runtime::Impl itself is private to Runtime). Extraction
 // only reads the world; its debug-draw buffer is the one part it writes, so AppendDebugLines gets a mutable World.
 struct RenderExtractContext {
     const world::World& ActiveWorld;
     asset::AssetManager& Assets;
-    const world::EngineTuningParams& EngineParams;
+    const RenderTuningParams& RenderParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
 };
@@ -173,7 +93,7 @@ void ApplyTimelineSunKeys(
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
-    const world::EngineTuningParams& EngineParams = Context.EngineParams;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
 
     bool FoundSun = false;
     Context.ActiveWorld.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
@@ -194,9 +114,9 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         }
     });
 
-    Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(EngineParams.LocalShadowMaxLights, 0, 8));
+    Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(RenderParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
-        static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
+        static_cast<u32>(std::clamp(RenderParams.LocalShadowAtlasResolution, 512, 8192));
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
@@ -354,7 +274,7 @@ void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulatio
 // primitives became StaticMesh keys) and, unlike cooked meshes, never force the PBR pipeline on.
 void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
-    const world::EngineTuningParams& EngineParams = Context.EngineParams;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
     const bool WaitForAssets = Context.WaitForAssets;
     const auto PopulatePreviousTransform = [&](render::RenderObject& Object, u32 SubNodeIndex) {
         Motion.TrackObject(Object, SubNodeIndex);
@@ -416,8 +336,8 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
 
             Object.MaterialOverridePath = Mesh.MaterialOverridePath;
             Object.WaitForAssetLoad = WaitForAssets;
-            Object.LodBias = EngineParams.MeshLodBias;
-            Object.ForcedLodLevel = EngineParams.ForceMeshLod;
+            Object.LodBias = RenderParams.MeshLodBias;
+            Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
             const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
@@ -660,7 +580,7 @@ void AppendSkeletalMeshObjects(
     const anim::SkeletalMeshComponent& SkeletonMesh
 ) {
     render::RenderScene& Scene = Context.Scene;
-    const world::EngineTuningParams& EngineParams = Context.EngineParams;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
     const bool WaitForAssets = Context.WaitForAssets;
     const auto PopulatePreviousTransform = [&](render::RenderObject& Object, u32 SubNodeIndex) {
         Motion.TrackObject(Object, SubNodeIndex);
@@ -746,8 +666,8 @@ void AppendSkeletalMeshObjects(
         Object.CastShadows = SkeletonMesh.CastShadows;
         Object.WaitForAssetLoad = WaitForAssets;
         Object.BoundsRadiusOverride = RagdollBoundsOverride;
-        Object.LodBias = EngineParams.MeshLodBias;
-        Object.ForcedLodLevel = EngineParams.ForceMeshLod;
+        Object.LodBias = RenderParams.MeshLodBias;
+        Object.ForcedLodLevel = RenderParams.ForceMeshLod;
         Object.HasFaceFrame = HasFaceFrame;
         Object.FaceCenterWorld = FaceCenterWorld;
         Object.FaceForward = FaceForward;
@@ -822,24 +742,24 @@ void AppendDebugLines(
     const RenderExtractOptions& Options
 ) {
     render::RenderScene& Scene = Context.Scene;
-    const world::EngineTuningParams& EngineParams = Context.EngineParams;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
 
-    if (EngineParams.DrawPhysicsColliders || EngineParams.DrawPhysicsContacts || EngineParams.DrawPhysicsVelocities ||
-        EngineParams.DrawPhysicsConstraints) {
+    if (RenderParams.DrawPhysicsColliders || RenderParams.DrawPhysicsContacts || RenderParams.DrawPhysicsVelocities ||
+        RenderParams.DrawPhysicsConstraints) {
         physics::PhysicsDebugDrawSettings PhysicsDebug{};
-        PhysicsDebug.DrawColliders = EngineParams.DrawPhysicsColliders;
-        PhysicsDebug.DrawContacts = EngineParams.DrawPhysicsContacts;
-        PhysicsDebug.DrawVelocities = EngineParams.DrawPhysicsVelocities;
-        PhysicsDebug.DrawConstraints = EngineParams.DrawPhysicsConstraints;
+        PhysicsDebug.DrawColliders = RenderParams.DrawPhysicsColliders;
+        PhysicsDebug.DrawContacts = RenderParams.DrawPhysicsContacts;
+        PhysicsDebug.DrawVelocities = RenderParams.DrawPhysicsVelocities;
+        PhysicsDebug.DrawConstraints = RenderParams.DrawPhysicsConstraints;
         Physics
             .EmitDebugDraw(Context.ActiveWorld, DebugDrawWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysicsDebug);
     }
 
-    if (EngineParams.DrawHumanoidSkeleton) {
+    if (RenderParams.DrawHumanoidSkeleton) {
         EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Assets);
     }
 
-    if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
+    if (RenderParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
         world::DebugDrawBuffer TemporaryAxes;
         TemporaryAxes.AddWorldAxes(core::WorldPosition64{0.0, 0.05, 0.0}, 1.5f, true, 1);
         for (const world::DebugLineCommand& Command : TemporaryAxes.GetLines()) {
@@ -879,22 +799,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     PLANA_PROFILE_SCOPE("Runtime::BuildWorldRenderScene");
     Self->ActiveWorld.SyncTransforms();
 
-    const world::EngineTuningParams& EngineParams = Self->EngineTuning.GetEngineParams();
+    const RenderTuningParams& RenderParams = Self->RenderTuning.GetParams();
 
     render::RenderScene Scene{};
     Scene.FrameIndex = Self->Stats.FramesExecuted;
     Scene.SimTick = Self->Stats.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
-    Scene.PostProcess.ToneMapper = ToRenderToneMapper(EngineParams.ToneMapper);
-    Scene.PostProcess.AntiAliasing = ToRenderAntiAliasing(EngineParams.AntiAliasing);
-    Scene.PostProcess.AutoExposureEnabled = EngineParams.AutoExposureEnabled;
-    Scene.PostProcess.ExposureCompensationEv = EngineParams.ExposureCompensationEv;
-    Scene.PostProcess.AutoExposureMinCompensationEv = EngineParams.AutoExposureMinCompensationEv;
-    Scene.PostProcess.AutoExposureMaxCompensationEv = EngineParams.AutoExposureMaxCompensationEv;
-    Scene.PostProcess.AdaptationSpeed = EngineParams.ExposureAdaptationSpeed;
-    Scene.PostProcess.GpuCullingEnabled = EngineParams.GpuCullingEnabled;
-    Scene.PostProcess.OcclusionCullingEnabled = EngineParams.OcclusionCullingEnabled;
-    Scene.PostProcess.VisualizationMode = ToRenderVisualizationMode(EngineParams.VisualizationMode);
+    RenderParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = Self->MaterialOverrides;
 
     if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {
@@ -907,7 +818,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     RenderExtractContext Context{
         .ActiveWorld = Self->ActiveWorld,
         .Assets = Self->Assets,
-        .EngineParams = EngineParams,
+        .RenderParams = RenderParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
     };
@@ -956,8 +867,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, Self->Particles, Exposure);
 
-    Scene.Environment.IblIntensity =
-        world::EnvironmentComponent{}.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
+    Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
     std::string ToonProfileName;
     std::string PostProcessProfileName;
@@ -971,7 +881,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
             Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
             Scene.Environment.GroundColor = Environment.GroundColor;
-            Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
+            Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
             FoundEnvironment = true;
         }
     });

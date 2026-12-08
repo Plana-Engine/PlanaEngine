@@ -13,10 +13,6 @@ namespace plana::platform {
 class InputActionMap;
 }
 
-namespace plana::world {
-class EngineTuningStore;
-}
-
 namespace plana::devtools {
 
 // A key plus the modifiers that must be held with it. The menu labels and the Shortcuts window spell it with

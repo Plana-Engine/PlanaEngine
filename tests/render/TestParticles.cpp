@@ -25,9 +25,9 @@
 #include "plana/render/Renderer.h"
 #include "plana/render/TransparentOrder.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/ParticleEffect.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/World.h"
@@ -941,7 +941,7 @@ template <typename ModuleType>
         if (!Session.Initialized) {
             return std::nullopt;
         }
-        Session.Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Session.Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
             Params.AutoExposureEnabled = false;
         });
         Session.SetAllEffectsEnabled(WithParticles);
@@ -1567,7 +1567,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         if (!Engine.Initialize(Config)) {
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle depth collision test");
         }
-        Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+        Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
             Params.AutoExposureEnabled = false;
         });
         // Two seconds: the first sparks have landed, bounced and come to rest.

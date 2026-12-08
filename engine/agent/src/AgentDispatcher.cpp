@@ -25,10 +25,10 @@
 #include "plana/platform/FileWatcher.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TimelineComponent.h"
@@ -407,17 +407,17 @@ std::string ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_vi
     return Physical;
 }
 
-// render_capture `visualization_mode`: switches the engine Tuning mode for one capture and puts the previous mode
+// render_capture `visualization_mode`: switches the "render" Tuning mode for one capture and puts the previous mode
 // back when the capture is done (also on failure), so the capture is live-only like the rest of render_capture.
 class ScopedVisualizationMode final {
 public:
-    explicit ScopedVisualizationMode(world::EngineTuningStore& InTuning)
+    explicit ScopedVisualizationMode(runtime::RenderTuningStore& InTuning)
         : Tuning(InTuning) {}
     ScopedVisualizationMode(const ScopedVisualizationMode&) = delete;
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
-        if (Active && Tuning.GetEngineParams().VisualizationMode != Previous) {
-            Tuning.EditEngineParams([this](world::EngineTuningParams& Params) {
+        if (Active && Tuning.GetParams().VisualizationMode != Previous) {
+            Tuning.EditParams([this](runtime::RenderTuningParams& Params) {
                 Params.VisualizationMode = Previous;
             });
         }
@@ -428,7 +428,7 @@ public:
         if (!Params.contains("visualization_mode")) {
             return true;
         }
-        const world::TuningVisualizationMode Before = Tuning.GetEngineParams().VisualizationMode;
+        const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
         std::string PatchError;
         if (!Tuning.PatchFromJson(nlohmann::json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
             OutError = std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames());
@@ -443,7 +443,7 @@ private:
     static std::string ListModeNames() {
         std::string Names;
         if (const core::FieldDescriptor* Field =
-                world::EngineTuningParams::DescribeType().FindField("visualization_mode")) {
+                runtime::RenderTuningParams::DescribeType().FindField("visualization_mode")) {
             for (const core::EnumEntry& Option : Field->EnumOptions) {
                 Names += Names.empty() ? Option.Name : ", " + Option.Name;
             }
@@ -451,8 +451,8 @@ private:
         return Names;
     }
 
-    world::EngineTuningStore& Tuning;
-    world::TuningVisualizationMode Previous = world::TuningVisualizationMode::Lit;
+    runtime::RenderTuningStore& Tuning;
+    render::VisualizationMode Previous = render::VisualizationMode::Lit;
     bool Active = false;
 };
 
@@ -1466,7 +1466,7 @@ bool AgentDispatcher::HandleRenderCapture(
         return false;
     }
 
-    ScopedVisualizationMode CaptureMode(TargetRuntime.GetEngineTuning());
+    ScopedVisualizationMode CaptureMode(TargetRuntime.GetRenderTuning());
     if (!CaptureMode.Apply(Params, OutError)) {
         return false;
     }
@@ -1529,7 +1529,7 @@ bool AgentDispatcher::HandleRenderCapture(
         {"non_background_pixels", NonBackgroundPixels},
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
-        {"visualization_mode", TargetRuntime.GetEngineTuning().ToJson()["engine"]["visualization_mode"]},
+        {"visualization_mode", TargetRuntime.GetRenderTuning().ToJson()["render"]["visualization_mode"]},
     };
 
     if (Params.contains("golden_path") && Params["golden_path"].is_string() &&
@@ -1936,8 +1936,8 @@ bool AgentDispatcher::HandleTimeline(
 }
 
 bool AgentDispatcher::HandleTuningGet(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError) {
-    std::string Domain = "engine";
-    if (!ReadOptionalString(Params, "domain", "engine", Domain, OutError)) {
+    std::string Domain = "all";
+    if (!ReadOptionalString(Params, "domain", "all", Domain, OutError)) {
         return false;
     }
     return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, OutResult, OutError);
@@ -1948,8 +1948,9 @@ bool AgentDispatcher::HandleTuningPatch(
     nlohmann::json& OutResult,
     std::string& OutError
 ) {
-    // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing or non-object 'patch'.
-    const std::string Domain = Params.value("domain", std::string("engine"));
+    // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing 'domain' or a missing
+    // or non-object 'patch'.
+    const std::string Domain = Params["domain"].get<std::string>();
     const std::string ProfileName = Params.value("profile", std::string());
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
@@ -2603,8 +2604,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
                            "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
                            "CsmCascades, ScreenOcclusion, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
-                           "tuning_inspect engine visualization_mode description). To keep a mode on, "
-                           "tuning_patch engine {\"visualization_mode\": ...}. The PNG metadata records the mode",
+                           "tuning_inspect render visualization_mode description). To keep a mode on, "
+                           "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -2632,8 +2633,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             .Name = "capture_read",
             .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
                            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
-                           "timeline times, engine Tuning (tone_mapper, visualization_mode, ...). path is a logical "
-                           "VFS path such as 'captures/<name>.png'",
+                           "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
+                           "logical VFS path such as 'captures/<name>.png'",
             .InputSchema = CapturePathSchema,
         }
     );
@@ -2643,12 +2644,13 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "capture_restore",
-            .Description = "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
-                           "loaded one), applies its engine Tuning, seeks its timelines to the captured time "
-                           "(paused) and moves the camera there; then render_capture shows the same view. Live only "
-                           "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
-                           "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
-                           "and same_config in the reply before comparing pixels",
+            .Description =
+                "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
+                "loaded one), applies its engine and render Tuning, seeks its timelines to the captured time "
+                "(paused) and moves the camera there; then render_capture shows the same view. Live only "
+                "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
+                "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
+                "and same_config in the reply before comparing pixels",
             .InputSchema = RestoreSchema,
         }
     );
@@ -2781,7 +2783,8 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "tuning_inspect",
-            .Description = "Read current tuning parameters for any registered tuning domain or 'all'",
+            .Description = "Read current tuning parameters of one registered tuning domain, or of every domain ('all', "
+                           "the default)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"domain", {{"type", "string"}}}}},
@@ -2800,13 +2803,15 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 {"type", "object"},
                 {"properties",
                  {
-                     {"domain", {{"type", "string"}, {"description", "Tuning domain (default engine)"}}},
+                     {"domain",
+                      {{"type", "string"},
+                       {"description", "Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)"}}},
                      {"patch",
                       {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
                      {"profile",
                       {{"type", "string"}, {"description", "Profile to patch; leave out for the default profile"}}},
                  }},
-                {"required", {"patch"}},
+                {"required", {"domain", "patch"}},
                 {"additionalProperties", false},
             },
         }

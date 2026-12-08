@@ -1,4 +1,5 @@
-// Built-in Tuning domains (engine, physics, anim, toon, post-process, ...) registered with the TuningDomainRegistry.
+// Built-in Tuning domains (engine, render, physics, anim, toon, post-process, ...) registered with the
+// TuningDomainRegistry.
 
 #include <algorithm>
 #include <chrono>
@@ -23,49 +24,8 @@ namespace plana::runtime {
 void Runtime::RegisterCoreTuningDomains() {
     Self->TuningRegistry.Clear();
 
-    {
-        world::TuningDomainEntry EngineEntry{};
-        EngineEntry.Name = "engine";
-        EngineEntry.DefaultExpanded = true;
-        EngineEntry.InspectFunction = [this]() {
-            return Self->EngineTuning.Inspect();
-        };
-        EngineEntry.LoadFromJsonFunction = [this](const nlohmann::json& Root, std::string& OutError) {
-            return Self->EngineTuning.LoadFromJson(Root, OutError);
-        };
-        EngineEntry.PatchFromJsonFunction =
-            [this](const nlohmann::json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
-                return Self->EngineTuning.PatchFromJson(Patch, OutError);
-            };
-        EngineEntry.LoadFromFileFunction =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->EngineTuning.LoadFromFile(VfsRef, Path, OutError);
-            };
-        EngineEntry.SaveToFileFunction =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path, std::string& OutError) {
-                return Self->EngineTuning.SaveToFile(VfsRef, Path, OutError);
-            };
-        EngineEntry.ResetToDefaultsFunction = [this]() {
-            std::string IgnoredError;
-            (void)Self->EngineTuning.LoadFromJson(nlohmann::json::object(), IgnoredError);
-        };
-        EngineEntry.GetRevisionFunction = [this]() {
-            return Self->EngineTuning.GetRevision();
-        };
-        EngineEntry.SnapshotFunction = [this]() {
-            return Self->EngineTuning.ToJson();
-        };
-        EngineEntry.ProfileTypeDescriptor = &world::EngineTuningParams::DescribeType();
-        EngineEntry.EditProfileFunction =
-            [this](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
-                bool Edited = false;
-                Self->EngineTuning.EditEngineParams([&](world::EngineTuningParams& Params) {
-                    Edited = EditCallback(&Params);
-                });
-                return Edited;
-            };
-        Self->TuningRegistry.RegisterDomain(std::move(EngineEntry));
-    }
+    world::RegisterTuningDomain(Self->TuningRegistry, Self->EngineTuning);
+    world::RegisterTuningDomain(Self->TuningRegistry, Self->RenderTuning);
 
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());

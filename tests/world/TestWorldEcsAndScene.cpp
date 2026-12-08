@@ -219,7 +219,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
-    REQUIRE(EngineRuntime.GetEngineTuning().GetEngineParams().SimulationSpeedScale == Catch::Approx(3.5));
+    REQUIRE(EngineRuntime.GetEngineTuning().GetParams().SimulationSpeedScale == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -408,15 +408,7 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
     // Transform keeps the parent-relative value; only GlobalTransform is the world pose.
     REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(4.0));
 
-    // Cascading Commands.Despawn inside a despawn hook must not invalidate the pending despawns
-    const plana::world::WorldLifecycleSubscription CascadeSubscription =
-        TestWorld.AddDespawnHook([&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
-            if (Destroyed == Root) {
-                TestWorld.GetCommands().Despawn(Child1);
-                TestWorld.GetCommands().Despawn(Child2);
-                TestWorld.GetCommands().Despawn(Child3);
-            }
-        });
+    // Despawning the root despawns the whole chain.
     TestWorld.GetCommands().Despawn(Root);
     TestWorld.ApplyCommands();
     REQUIRE(TestWorld.GetAliveEntityCount() == 0);
@@ -445,15 +437,10 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
     const std::vector<plana::world::EntityId> Subtree = TestWorld.CollectWithDescendants(Root);
     REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
 
-    std::vector<plana::world::EntityId> DestroyedOrder;
-    const plana::world::WorldLifecycleSubscription Subscription =
-        TestWorld.AddDespawnHook([&](plana::world::World&, plana::world::EntityId Destroyed, const plana::core::Uuid&) {
-            DestroyedOrder.push_back(Destroyed);
-        });
-
     SECTION("Despawn") {
         REQUIRE(TestWorld.Despawn(Child));
-        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Child, Grandchild});
+        REQUIRE_FALSE(TestWorld.IsAlive(Child));
+        REQUIRE_FALSE(TestWorld.IsAlive(Grandchild));
         REQUIRE(TestWorld.IsAlive(Root));
         REQUIRE(TestWorld.IsAlive(Sibling));
 
@@ -470,8 +457,9 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
         TestWorld.GetCommands().Despawn(Root);
         TestWorld.GetCommands().Despawn(Grandchild);  // already in Root's subtree: destroyed once
         TestWorld.ApplyCommands();
-        // Queued entities first (ascending), then the descendants they bring.
-        REQUIRE(DestroyedOrder == std::vector<plana::world::EntityId>{Root, Grandchild, Child, Sibling});
+        for (const plana::world::EntityId Entity : Subtree) {
+            REQUIRE_FALSE(TestWorld.IsAlive(Entity));
+        }
 
         // Unrelated hierarchies stay.
         CHECK(TestWorld.IsAlive(OtherRoot));
@@ -1045,6 +1033,13 @@ TEST_CASE(
                 CheckSameTuningValues(
                     plana::world::EngineTuningStore{}.ToJson().at("engine"),
                     Store.ToJson().at("engine")
+                );
+            } else if (FileName == "render.json") {
+                plana::runtime::RenderTuningStore Store;
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CheckSameTuningValues(
+                    plana::runtime::RenderTuningStore{}.ToJson().at("render"),
+                    Store.ToJson().at("render")
                 );
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);

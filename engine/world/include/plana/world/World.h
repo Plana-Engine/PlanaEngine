@@ -31,8 +31,6 @@ namespace plana::world {
 
 class World;
 
-using LifecycleHookId = u64;
-
 // Collects the component types touched through World while it is attached (World::SetAccessRecorder).
 // SystemScheduler attaches one around each system when its access check is on, then compares the
 // result with the system's declared Reads/Writes. Typed and by-name pool lookups are recorded as touched;
@@ -92,48 +90,6 @@ private:
     bool StructuralChange = false;
 };
 
-// RAII subscription token that deterministically unregisters an entity lifecycle callback from
-// World regardless of whether the subscriber or the World is destroyed first.
-class WorldLifecycleSubscription {
-public:
-    WorldLifecycleSubscription() = default;
-    WorldLifecycleSubscription(std::weak_ptr<World*> InWorldToken, LifecycleHookId InHookId) noexcept
-        : WorldToken(std::move(InWorldToken))
-        , HookId(InHookId) {}
-
-    ~WorldLifecycleSubscription() noexcept {
-        Reset();
-    }
-
-    WorldLifecycleSubscription(const WorldLifecycleSubscription&) = delete;
-    WorldLifecycleSubscription& operator=(const WorldLifecycleSubscription&) = delete;
-
-    WorldLifecycleSubscription(WorldLifecycleSubscription&& Other) noexcept
-        : WorldToken(std::move(Other.WorldToken))
-        , HookId(Other.HookId) {
-        Other.HookId = 0;
-    }
-
-    WorldLifecycleSubscription& operator=(WorldLifecycleSubscription&& Other) noexcept {
-        if (this != &Other) {
-            Reset();
-            WorldToken = std::move(Other.WorldToken);
-            HookId = Other.HookId;
-            Other.HookId = 0;
-        }
-        return *this;
-    }
-
-    void Reset() noexcept;
-    [[nodiscard]] bool IsActive() const noexcept {
-        return HookId != 0 && !WorldToken.expired();
-    }
-
-private:
-    std::weak_ptr<World*> WorldToken;
-    LifecycleHookId HookId = 0;
-};
-
 // Structural changes a system asks for while the world may be iterating (Bevy `Commands`, Unity
 // `EntityCommandBuffer`). They wait here until the next sync point, World::ApplyCommands, which applies them in
 // ascending EntityId order.
@@ -164,8 +120,6 @@ private:
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
 class World {
 public:
-    using WorldEntityCallback = std::function<void(World&, EntityId, const core::Uuid&)>;
-
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
     ~World() noexcept;
 
@@ -258,10 +212,6 @@ public:
     [[nodiscard]] const PrefabLibrary& GetPrefabs() const noexcept {
         return Prefabs;
     }
-
-    // Despawn hook: calls Callback after each entity is despawned, until the returned subscription is reset or
-    // destroyed. Engine modules use it to drop their caches; game code detects changes by query instead.
-    [[nodiscard]] WorldLifecycleSubscription AddDespawnHook(WorldEntityCallback Callback);
 
     // --- Access Recording (SystemScheduler access check) ---
     // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
@@ -622,7 +572,6 @@ public:
     [[nodiscard]] nlohmann::json Inspect() const;
 
 private:
-    friend class WorldLifecycleSubscription;
     friend class Commands;
 
     // Appends to Entities (alive entities, no duplicates) every descendant not already in it, level by level.
@@ -686,8 +635,6 @@ private:
         const World& LockedWorld;
         std::span<const IComponentPool* const> LockedPools;
     };
-
-    void RemoveLifecycleHook(LifecycleHookId HookId) noexcept;
 
     template <ReflectableComponent ComponentType, typename... Args>
     ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
@@ -852,16 +799,8 @@ private:
     // See WriteMessage.
     std::unordered_map<std::type_index, std::unique_ptr<IMessageQueue>> MessageQueues;
 
-    struct LifecycleHookEntry {
-        LifecycleHookId Id = 0;
-        WorldEntityCallback Callback;
-    };
-
-    std::shared_ptr<World*> AliveToken;
-    LifecycleHookId NextHookId = 1;
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
-    std::vector<LifecycleHookEntry> OnDestroyedCallbacks;
     // Mutable so a const World can still guard its pools against structural changes while iterating them.
     mutable u32 IterationLockDepth = 0;
     WorldAccessRecorder* AccessRecorder = nullptr;
