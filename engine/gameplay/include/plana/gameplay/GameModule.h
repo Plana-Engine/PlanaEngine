@@ -236,7 +236,7 @@ public:
     template <world::NamedResource ResourceType>
         requires CanRead<ResourceType>
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
-        ResourceType* const Found = Target->template TryGetResource<ResourceType>();
+        auto* const Found = Target->template TryGetResource<ResourceType>();
         PLANA_VERIFY(
             Found != nullptr && (!CanWrite<ResourceType> || Target->template IsGameResource<ResourceType>()),
             "resource '{}' is not in this World: register a game resource in IGameModule::OnRegisterComponents "
