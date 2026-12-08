@@ -693,3 +693,67 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world axes", "[physics]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    Physics.BindWorldLifecycle(SimWorld);
+    Physics.SetGravity(core::Vec3{0.0f, -9.81f, 0.0f});
+
+    const auto SpawnBall = [&](const char* Name, f64 X) {
+        const world::EntityId Ball = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = core::WorldPosition64{X, 10.0, 0.0};
+        auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
+        RigidBody.LinearDamping = 0.0f;
+        RigidBody.AngularDamping = 0.0f;
+        RigidBody.InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
+        RigidBody.InitialAngularVelocityRad = core::Vec3{0.0f, 3.0f, 0.0f};
+        auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
+        Collider.Shape = physics::ColliderShapeKind::Sphere;
+        Collider.Radius = 0.25f;
+        return Ball;
+    };
+    const world::EntityId Free = SpawnBall("Free", 0.0);
+    const world::EntityId Locked = SpawnBall("Locked", 5.0);
+    auto& Axes = SimWorld.AddOrReplace<physics::LockedAxesComponent>(Locked);
+    Axes.LockTranslationY = true;
+    Axes.LockRotationY = true;
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTicks = [&](i32 Ticks) {
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
+            Physics.SyncFromWorld(SimWorld, DeltaSec);
+            Physics.Step(SimWorld, DeltaSec);
+            Physics.SyncToWorld(SimWorld);
+        }
+    };
+    StepTicks(30);
+
+    // Without LockedAxes the ball falls and spins; with Y locked it stays at its height and does not turn about Y,
+    // while it still moves along the free Z axis.
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y < 9.0);
+    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Free)->AngularVelocityRad.y > 1.0f);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Y == Catch::Approx(10.0).margin(1e-3));
+    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Locked)->AngularVelocityRad.y == Catch::Approx(0.0f));
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Z == Catch::Approx(1.0).margin(0.05));
+
+    // Adding LockedAxes to a live body locks it from the next step on.
+    SimWorld.AddOrReplace<physics::LockedAxesComponent>(Free).LockTranslationY = true;
+    StepTicks(1);
+    const f64 HeldY = SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y;
+    StepTicks(10);
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y == Catch::Approx(HeldY).margin(1e-3));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

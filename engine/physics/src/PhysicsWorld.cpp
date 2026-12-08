@@ -81,7 +81,11 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     return Hash;
 }
 
-[[nodiscard]] u64 ComputeBodySettingsHash(const RigidBodyComponent& Body, const ColliderComponent& Collider) noexcept {
+[[nodiscard]] u64 ComputeBodySettingsHash(
+    const RigidBodyComponent& Body,
+    const LockedAxesComponent& Locked,
+    const ColliderComponent& Collider
+) noexcept {
     u64 Hash = 14695981039346656037ULL;
     HashCombinePod(Hash, Body.MotionKind);
     HashCombinePod(Hash, Body.Layer);
@@ -91,9 +95,12 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     HashCombinePod(Hash, Body.GravityFactor);
     HashCombinePod(Hash, Body.AllowSleeping);
     HashCombinePod(Hash, Body.ContinuousCollisionDetection);
-    HashCombinePod(Hash, Body.LockRotationX);
-    HashCombinePod(Hash, Body.LockRotationY);
-    HashCombinePod(Hash, Body.LockRotationZ);
+    HashCombinePod(Hash, Locked.LockTranslationX);
+    HashCombinePod(Hash, Locked.LockTranslationY);
+    HashCombinePod(Hash, Locked.LockTranslationZ);
+    HashCombinePod(Hash, Locked.LockRotationX);
+    HashCombinePod(Hash, Locked.LockRotationY);
+    HashCombinePod(Hash, Locked.LockRotationZ);
     HashCombinePod(Hash, Collider.Surface);
     HashCombinePod(Hash, Collider.FrictionOverride);
     HashCombinePod(Hash, Collider.RestitutionOverride);
@@ -113,18 +120,20 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     return JPH::EMotionType::Static;
 }
 
-[[nodiscard]] JPH::EAllowedDOFs BuildAllowedDofs(const RigidBodyComponent& Body) noexcept {
-    JPH::EAllowedDOFs Dofs =
-        JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
-    if (!Body.LockRotationX) {
-        Dofs = Dofs | JPH::EAllowedDOFs::RotationX;
-    }
-    if (!Body.LockRotationY) {
-        Dofs = Dofs | JPH::EAllowedDOFs::RotationY;
-    }
-    if (!Body.LockRotationZ) {
-        Dofs = Dofs | JPH::EAllowedDOFs::RotationZ;
-    }
+// Jolt accepts every combination, all six locked included (the body then neither moves nor turns).
+[[nodiscard]] JPH::EAllowedDOFs BuildAllowedDofs(const LockedAxesComponent& Locked) noexcept {
+    JPH::EAllowedDOFs Dofs = JPH::EAllowedDOFs::None;
+    const auto AllowUnless = [&Dofs](bool IsLocked, JPH::EAllowedDOFs Axis) {
+        if (!IsLocked) {
+            Dofs = Dofs | Axis;
+        }
+    };
+    AllowUnless(Locked.LockTranslationX, JPH::EAllowedDOFs::TranslationX);
+    AllowUnless(Locked.LockTranslationY, JPH::EAllowedDOFs::TranslationY);
+    AllowUnless(Locked.LockTranslationZ, JPH::EAllowedDOFs::TranslationZ);
+    AllowUnless(Locked.LockRotationX, JPH::EAllowedDOFs::RotationX);
+    AllowUnless(Locked.LockRotationY, JPH::EAllowedDOFs::RotationY);
+    AllowUnless(Locked.LockRotationZ, JPH::EAllowedDOFs::RotationZ);
     return Dofs;
 }
 
@@ -575,6 +584,7 @@ PhysicsWorld::~PhysicsWorld() {
 void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RigidBodyComponent>();
     TargetWorld.RegisterComponent<RigidBodyRuntimeComponent>();
+    TargetWorld.RegisterComponent<LockedAxesComponent>();
     TargetWorld.RegisterComponent<ColliderComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
     TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
@@ -957,7 +967,13 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 (Collider.RestitutionOverride >= 0.0f) ? Collider.RestitutionOverride : SurfParams.Restitution;
 
             const u64 ShapeHash = ComputeColliderShapeHash(Collider, Transform.Scale);
-            const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Collider);
+            // Only a RigidBody's body takes LockedAxes; a collider alone is static anyway.
+            LockedAxesComponent Locked{};
+            if (const auto* LockedPtr = TargetWorld.TryGet<LockedAxesComponent>(Entity);
+                LockedPtr != nullptr && RigidBodyPtr != nullptr) {
+                Locked = *LockedPtr;
+            }
+            const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Locked, Collider);
 
             if (ExistingIt == Sim.BodiesByEntity.end()) {
                 bool UsedMesh = true;
@@ -982,7 +998,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection
                     ? JPH::EMotionQuality::LinearCast
                     : JPH::EMotionQuality::Discrete;
-                Settings.mAllowedDOFs = BuildAllowedDofs(EffectiveRigidBody);
+                Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
 
                 if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
                     Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
@@ -1050,7 +1066,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection
                     ? JPH::EMotionQuality::LinearCast
                     : JPH::EMotionQuality::Discrete;
-                Settings.mAllowedDOFs = BuildAllowedDofs(EffectiveRigidBody);
+                Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
                 if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
                     Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
                     Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
@@ -1115,10 +1131,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                         JPH::Body& JoltBody = Lock.GetBody();
                         JPH::MassProperties MassProps = JoltBody.GetShape()->GetMassProperties();
                         MassProps.ScaleToMass(EffectiveRigidBody.MassKg);
-                        JoltBody.GetMotionProperties()->SetMassProperties(
-                            BuildAllowedDofs(EffectiveRigidBody),
-                            MassProps
-                        );
+                        JoltBody.GetMotionProperties()->SetMassProperties(BuildAllowedDofs(Locked), MassProps);
                         JoltBody.GetMotionProperties()->SetLinearDamping(EffectiveRigidBody.LinearDamping);
                         JoltBody.GetMotionProperties()->SetAngularDamping(EffectiveRigidBody.AngularDamping);
                         JoltBody.SetAllowSleeping(EffectiveRigidBody.AllowSleeping);
