@@ -224,7 +224,7 @@ TEST_CASE(
         if (Object.HasSkinning && Object.HasFaceFrame) {
             FoundFaceFrame = true;
             CHECK(glm::length(Object.FaceForward) == Catch::Approx(1.0f).margin(0.05f));
-            CHECK(Object.FaceForward.z > 0.5f);  // Heroine faces +Z in the showcase.
+            CHECK(Object.FaceForward.z < -0.5f);  // Heroine faces -Z (core::Axis::Forward) in the showcase.
             CHECK(Object.FaceCenterWorld.Y > 1.0);
         }
     }

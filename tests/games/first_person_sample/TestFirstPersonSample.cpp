@@ -145,7 +145,7 @@ TEST_CASE(
     const auto* BallBody = World.TryGet<physics::RigidBodyComponent>(Ball);
     REQUIRE(BallBody != nullptr);
     CHECK(BallBody->ContinuousCollisionDetection);
-    CHECK(BallBody->InitialLinearVelocityMps.z > 1.0f);
+    CHECK(BallBody->InitialLinearVelocityMps.z < -1.0f);
 
     const nlohmann::json Flight = Session.Call("sim_step", {{"frames", 45}, {"observe", {{"game", true}}}});
     REQUIRE(Flight.contains("result"));
@@ -238,8 +238,9 @@ TEST_CASE(
     CHECK(std::abs(CameraTransform->Position.Y - (PlayerTransform->Position.Y + 1.6)) < 1e-3);
     const core::Vec3 Forward = CameraTransform->GetForward();
     const f32 YawRad = core::ToRadians(Look->YawDeg).Value;
-    CHECK(std::abs(Forward.x - std::sin(YawRad)) < 1e-3f);
-    CHECK(std::abs(Forward.z - std::cos(YawRad)) < 1e-3f);
+    const core::Vec3 ExpectedForward = core::YawForward(YawRad);
+    CHECK(std::abs(Forward.x - ExpectedForward.x) < 1e-3f);
+    CHECK(std::abs(Forward.z - ExpectedForward.z) < 1e-3f);
 
     // The game's input system (gameplay::ApplyPlayerCharacterInput) turns "forward" to the camera yaw on the next tick.
     REQUIRE(Session.Call("sim_step", {{"frames", 1}}).contains("result"));

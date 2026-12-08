@@ -1423,7 +1423,7 @@ public:
 
 private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
-    // Mixamo) remap into one skeleton and -Z facing models (VRM 0.x / -Z Mixamo) normalize to +Z forward.
+    // Mixamo) remap into one skeleton, and +Z facing models (glTF, VRM 1.0) turn to the engine's -Z forward.
     bool AnalyzeNodesAndSkins();
     bool SaveCookedContainer(
         const std::string& LogicalKey,
@@ -1536,7 +1536,7 @@ private:
     std::vector<i32> NodeToMeshIndex;
     std::vector<i32> MeshToSkinIndex;
     std::vector<core::Mat4> NodeGlobalBindMatrices;
-    bool NormalizeFromNegativeZ = false;
+    bool TurnedToEngineForward = false;
     core::Mat4 CoordinateFix{1.0f};
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
@@ -1657,9 +1657,10 @@ bool GltfCookJob::AnalyzeNodesAndSkins() {
         }
     }
 
-    NormalizeFromNegativeZ =
-        !Gltf.skins.empty() && ShouldNormalizeHumanoidFromNegativeZ(VrmMeta, NodeNames, NodeGlobalBindMatrices);
-    CoordinateFix = NormalizeFromNegativeZ ? conventions::TurnToPositiveZMatrix() : core::Mat4{1.0f};
+    // glTF models face +Z; only humanoids found facing -Z (VRM 0.x, some Mixamo exports) already face the engine's
+    // forward (AGENTS.md rule `axis-convention`).
+    TurnedToEngineForward = Gltf.skins.empty() || !HumanoidFacesNegativeZ(VrmMeta, NodeNames, NodeGlobalBindMatrices);
+    CoordinateFix = TurnedToEngineForward ? conventions::TurnToEngineForwardMatrix() : core::Mat4{1.0f};
 
     SkinJointRemap.assign(Gltf.skins.size(), std::vector<u16>{});
 
@@ -2346,9 +2347,9 @@ bool GltfCookJob::AppendPrimitive(
 
     GenerateMissingNormalsAndTangents(PrimitiveVertices, PrimitiveIndices, !HasNormals, !HasTangents);
 
-    if (NormalizeFromNegativeZ) {
+    if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {
-            const core::Vec3 Turned = conventions::TurnToPositiveZ(core::Vec3{Xyz[0], Xyz[1], Xyz[2]});
+            const core::Vec3 Turned = conventions::TurnToEngineForward(core::Vec3{Xyz[0], Xyz[1], Xyz[2]});
             Xyz[0] = Turned.x;
             Xyz[2] = Turned.z;
         };
@@ -2560,7 +2561,7 @@ void GltfCookJob::ReadPrimitiveMorphs(
     PMorph.TargetMajorDeltas.resize(MaxMorphTargets * PositionAccessor.count);
     const usize PrimitiveTargetCount = std::min(MaxMorphTargets, Primitive.targets.size());
     const auto ToEngineDelta = [this](glm::vec3 Value) noexcept -> std::array<f32, 3> {
-        const core::Vec3 Engine = NormalizeFromNegativeZ ? conventions::TurnToPositiveZ(Value) : Value;
+        const core::Vec3 Engine = TurnedToEngineForward ? conventions::TurnToEngineForward(Value) : Value;
         return {
             conventions::CanonicalZero(Engine.x),
             conventions::CanonicalZero(Engine.y),
@@ -2710,7 +2711,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             CookedMeshPaths,
             NodeToMeshIndex,
             CookedMeshMorphNames,
-            NormalizeFromNegativeZ,
+            TurnedToEngineForward,
             SidecarAvatar
         );
         // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics (a sidecar avatar
@@ -2722,7 +2723,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
                 PLANA_LOG_WARN(Cooker, "Spring bones skipped: {}", SpringBoneError);
             }
             CookedAvatar.SpringBones =
-                BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, NormalizeFromNegativeZ);
+                BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, TurnedToEngineForward);
         }
         if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
             HasCookedAvatar = true;
@@ -3053,7 +3054,7 @@ void GltfCookJob::BuildModelPrefab() {
                 !CookedSkinPaths[*Node.skinIndex].empty();
             NodeDescription.LocalToModel = IsSkinnedNode
                 ? core::Mat4{1.0f}
-                : (NormalizeFromNegativeZ ? (CoordinateFix * WorldMatrix * CoordinateFix) : WorldMatrix);
+                : (TurnedToEngineForward ? (CoordinateFix * WorldMatrix * CoordinateFix) : WorldMatrix);
             NodeDescription.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
             if (IsSkinnedNode) {
                 NodeDescription.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];

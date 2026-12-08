@@ -37,7 +37,7 @@ inline constexpr f32 GroundMaxSwingRad = 1.75f;
 
 // One tick of facing turn (radians about +Y) toward a target RemainingRad away: eases out near the target and never
 // turns faster than TurnRateRadPerSec, so a sharp reversal does not whip the body around within a few ticks. Take
-// RemainingRad as atan2(x, z) of the target direction in the character's own frame, as the animation does, so a turn
+// RemainingRad as core::YawOf of the target direction in the character's own frame, as the animation does, so a turn
 // of exactly 180 degrees goes the same way round in both.
 [[nodiscard]] f32 FacingTurnStepRad(f32 RemainingRad, f32 TurnRateRadPerSec, f32 DeltaSec);
 

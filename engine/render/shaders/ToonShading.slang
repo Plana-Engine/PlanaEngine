@@ -89,7 +89,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     // --- 1. Spherical normal correction: face parts shade like a smooth sphere around the head ---
     float3 N = S.N;
-    float3 FaceForward = float3(0.0, 0.0, 1.0);
+    // Engine axes (AGENTS.md rule `axis-convention`): forward -Z, right +X, up +Y.
+    float3 FaceForward = float3(0.0, 0.0, -1.0);
     float3 FaceRight = float3(1.0, 0.0, 0.0);
     if (HasFaceFrame) {
         FaceForward = normalize(Instance.FaceForward.xyz);
@@ -111,14 +112,15 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     // --- 2. Face SDF shadow: light azimuth around the head picks the shadow threshold ---
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
-        float3 FaceUp = normalize(cross(FaceForward, FaceRight));
+        float3 FaceUp = normalize(cross(FaceRight, FaceForward));
         float3 Lh = S.L - FaceUp * dot(S.L, FaceUp);
         float LhLength = length(Lh);
         if (LhLength > 1e-3) {
             Lh /= LhLength;
             float FdotL = dot(FaceForward, Lh);
             float RdotL = dot(FaceRight, Lh);
-            float2 SdfUv = (RdotL >= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
+            // The SDF texture is drawn lit from the face's left; light from the right samples it mirrored.
+            float2 SdfUv = (RdotL <= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
             float Sdf =
                 BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
                     .SampleLevel(SdfUv, 0.0)

@@ -105,7 +105,7 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
     REQUIRE(HeroA.IsValid());
     CHECK(
         WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
-            core::WorldPosition64{-0.82, 0.0, 0.0}
+            core::WorldPosition64{0.82, 0.0, 0.0}
         ) > 4.0
     );
 

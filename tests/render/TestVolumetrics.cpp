@@ -343,8 +343,8 @@ void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position
 TEST_CASE("Camera cut: the frame after a cut does not depend on the view before it", "[render][volumetrics][camera]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const core::WorldPosition64 StartView{0.0, 2.6, 7.2};
-    const core::WorldPosition64 CutView{2.4, 1.7, 5.2};
+    const core::WorldPosition64 StartView{0.0, 2.6, -7.2};
+    const core::WorldPosition64 CutView{-2.4, 1.7, -5.2};
 
     // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
     // moves to CutView (a hard cut when Cut is set) and captures the next frame.

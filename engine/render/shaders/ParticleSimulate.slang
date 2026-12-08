@@ -161,7 +161,8 @@ float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
     float CosTheta = 1.0 - NextRandom01(State) * (1.0 - CosHalfAngle);
     float SinTheta = sqrt(max(0.0, 1.0 - CosTheta * CosTheta));
     float Phi = NextRandom01(State) * 2.0 * Pi;
-    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    // A straight up or down axis measures Phi from world -X (the engine's left, AGENTS.md rule `axis-convention`).
+    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(-1.0, 0.0, 0.0);
     float3 Tangent = normalize(cross(Helper, Axis));
     float3 Bitangent = cross(Axis, Tangent);
     return Axis * CosTheta + Tangent * (SinTheta * cos(Phi)) + Bitangent * (SinTheta * sin(Phi));

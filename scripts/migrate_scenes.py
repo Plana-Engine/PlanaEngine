@@ -89,14 +89,14 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
-CURRENT_SCHEMA_VERSION = 4  # world::SceneSerializer::CurrentSchemaVersion
+CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
 LIGHT_COMPONENTS = ("DirectionalLight", "PointLight", "SpotLight", "Environment")
 
 
 def set_current_schema_version(scene: dict) -> None:
     """Brings a scene to the current schema_version one version at a time. No schema_version means v3 (written before
     v4). v1/v2 -> v3 changes nothing, but v1 cameras faced -Z and v1/v2 lights had unitless values: such scenes cannot
-    be converted and are reported. v3 -> v4: transform_local_only."""
+    be converted and are reported. v3 -> v4: transform_local_only. v4 -> v5: turn_to_negative_z_forward."""
     version = scene.get("schema_version", 3)
     if version == CURRENT_SCHEMA_VERSION:
         return
@@ -112,7 +112,9 @@ def set_current_schema_version(scene: dict) -> None:
                     raise ValueError(
                         f"schema_version {version} {light} has unitless values; recreate it in a current scene"
                     )
-    transform_local_only(scene)
+    if version < 4:
+        transform_local_only(scene)
+    turn_to_negative_z_forward(scene)
     scene["schema_version"] = CURRENT_SCHEMA_VERSION
 
 
@@ -141,6 +143,44 @@ def transform_local_only(scene: dict) -> None:
             transform["scale"] = [
                 value / divisor if divisor != 0.0 else value for value, divisor in zip(scale, parent_scale, strict=True)
             ]
+
+
+# Three-number fields that are not directions or places: they stay as they are when the scene turns.
+UNTURNED_VECTOR_WORDS = ("color", "radiance", "scale", "extents", "albedo", "tint")
+
+
+def turned_value(key: str, value):
+    """value turned 180 degrees about +Y when it is a place, direction or rotation: [x, y, z] -> [-x, y, -z] and a
+    quaternion [w, x, y, z] -> [w, -x, y, -z]; anything else as it is."""
+    if isinstance(value, dict):
+        return {child_key: turned_value(child_key, child) for child_key, child in value.items()}
+    if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
+        return [turned_value(key, item) for item in value]
+    numbers = isinstance(value, list) and all(
+        isinstance(item, (int, float)) and not isinstance(item, bool) for item in value
+    )
+    if not numbers or any(word in key for word in UNTURNED_VECTOR_WORDS):
+        return value
+
+    def negated(number):
+        return 0.0 - number if number != 0 else number
+
+    if len(value) == 3:
+        return [negated(value[0]), value[1], negated(value[2])]
+    if len(value) == 4 and "rotation" in key:
+        return [value[0], negated(value[1]), value[2], negated(value[3])]
+    return value
+
+
+def turn_to_negative_z_forward(scene: dict) -> None:
+    """v4 -> v5: entities, cameras and models faced +Z; now they face -Z (Bevy / Godot convention). The cooker turns
+    every model 180 degrees about +Y, so the scene turns the same way: places and directions [x, y, z] become
+    [-x, y, -z], rotations [w, x, y, z] become [w, -x, y, -z] (an unturned entity stays unturned and faces the other
+    way, like its model) and yaw angles keep their value. Colors, scales and box extents stay."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        for name, component in components.items():
+            components[name] = turned_value(name, component)
 
 
 # Scene fields that hold an asset key or a content path (snake_case of the reflected *Path fields).
@@ -423,7 +463,8 @@ def main(argv: list[str]) -> int:
     changed = 0
     for arg in argv:
         root = Path(arg)
-        for path in sorted(root.rglob("*.scene.json")) if root.is_dir() else [root]:
+        files = sorted([*root.rglob("*.scene.json"), *root.rglob("*.prefab.json")]) if root.is_dir() else [root]
+        for path in files:
             try:
                 if (migrate_generator if path.suffix == ".py" else migrate)(path, backup_directory):
                     print(f"migrated {path}")

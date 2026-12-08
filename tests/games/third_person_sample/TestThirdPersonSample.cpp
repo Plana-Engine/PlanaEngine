@@ -84,7 +84,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     REQUIRE(StartState["goals"].size() == 1u);
     CHECK(StartState["goals"][0] == "CourseGoal");
 
-    // Settle on the ground, then walk forward (+Z) while jumping up four 0.6 m risers.
+    // Settle on the ground, then walk forward (-Z) while jumping up four 0.6 m risers.
     const nlohmann::json Settle = Call("sim_step", {{"frames", 30}});
     REQUIRE(Settle.contains("result"));
 
@@ -105,8 +105,8 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     CHECK(Runner["finished"] == true);
     CHECK(Runner["finished_goal"] == "CourseGoal");
     CHECK(Runner["finished_sim_tick"].is_number_unsigned());
-    // Moving forward with the yaw-0 camera means +Z; the player ended past the first riser.
-    CHECK(Runner["position"][2].get<double>() > 4.0);
+    // Moving forward with the yaw-0 camera means -Z; the player ended past the first riser.
+    CHECK(Runner["position"][2].get<double>() < -4.0);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -127,7 +127,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
     const world::EntityId Rival = World.Spawn("RivalRunner");
-    World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{2.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{-2.0, 0.0, 0.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Rival);
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
@@ -143,8 +143,8 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
         Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Upright);
     };
 
-    // Put only the player on the goal platform (top 2.4 m, centered at z = 12 m).
-    MovePlayer(core::WorldPosition64{0.0, 2.45, 12.0});
+    // Put only the player on the goal platform (top 2.4 m, centered at z = -12 m).
+    MovePlayer(core::WorldPosition64{0.0, 2.45, -12.0});
     REQUIRE(Engine.StepFrames(5) == 5);
 
     const auto* PlayerRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Player);
@@ -216,9 +216,9 @@ TEST_CASE(
 
     // Up the stairs: the feet rise before they reach the edge of the next tread.
     const auto DeepestToeM = [&](const nlohmann::json& Actions) {
-        PlacePlayer(core::WorldPosition64{7.0, 0.0, 1.5});
+        PlacePlayer(core::WorldPosition64{-7.0, 0.0, -1.5});
         f64 DeepestM = 0.0;
-        for (plana::i32 Tick = 0; Tick < 400 && PlayerPosition().Z < 6.0; ++Tick) {
+        for (plana::i32 Tick = 0; Tick < 400 && PlayerPosition().Z > -6.0; ++Tick) {
             Step(1, 1.0f, Actions);
             const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Player);
             const auto Model = Engine.GetAnimationEngine().FindModelSpaceMatrices(Player);
@@ -226,8 +226,8 @@ TEST_CASE(
                  {asset::HumanoidBoneId::LeftToes, asset::HumanoidBoneId::RightToes}) {
                 const core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
                 const f64 ToeZ = PlayerPosition().Z + static_cast<f64>(Ball.z);
-                // Six treads of 0.2 m by 0.45 m from z = 3.
-                const f64 TreadM = std::clamp(std::floor((ToeZ - 3.0) / 0.45) + 1.0, 0.0, 6.0) * 0.2;
+                // Six treads of 0.2 m by 0.45 m from z = -3.
+                const f64 TreadM = std::clamp(std::floor((-3.0 - ToeZ) / 0.45) + 1.0, 0.0, 6.0) * 0.2;
                 DeepestM = std::max(DeepestM, TreadM - PlayerPosition().Y - static_cast<f64>(Ball.y));
             }
         }
@@ -241,7 +241,7 @@ TEST_CASE(
     CHECK(std::max({WalkingM, CrouchedM, SprintingM}) < 0.04);
 
     // Down the stairs: every tick looks like walking, and the hips never jerk from tread to tread.
-    PlacePlayer(core::WorldPosition64{7.0, 1.2, 8.0});
+    PlacePlayer(core::WorldPosition64{-7.0, 1.2, -8.0});
     const f64 TopM = PlayerPosition().Y;
     REQUIRE(TopM > 1.0);
     std::vector<f64> HipsM;
@@ -265,14 +265,14 @@ TEST_CASE(
     CHECK(LargestMps2 < 100.0);
 
     // Standing on the ramp does not creep downhill.
-    PlacePlayer(core::WorldPosition64{7.0, 0.62, 10.35});
+    PlacePlayer(core::WorldPosition64{-7.0, 0.62, -10.35});
     const f64 StandingZ = PlayerPosition().Z;
     Step(120, 0.0f);
     CHECK(PlayerPosition().Y > 0.3);
     CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
 
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
-    PlacePlayer(core::WorldPosition64{0.0, 0.0, 3.0});
+    PlacePlayer(core::WorldPosition64{0.0, 0.0, -3.0});
     Step(10, 1.0f);
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
@@ -285,7 +285,7 @@ TEST_CASE(
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
-    PlacePlayer(core::WorldPosition64{0.0, 2.4, 13.0});
+    PlacePlayer(core::WorldPosition64{0.0, 2.4, -13.0});
     plana::i32 Tick = 0;
     for (; Tick < 180 && PlayerState() != anim::LocomotionAnimationState::Jumping; ++Tick) {
         Step(1, 1.0f);

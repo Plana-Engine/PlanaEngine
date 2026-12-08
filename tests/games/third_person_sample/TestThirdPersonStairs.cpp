@@ -38,13 +38,13 @@ TEST_CASE(
     REQUIRE(Player.IsValid());
     REQUIRE(CameraEntity.IsValid());
 
-    // 1. Settle on foot, then walk up the 0.2 m stairs (x 7, first step at z 3.0, top 1.2 m) without jumping.
+    // 1. Settle on foot, then walk up the 0.2 m stairs (x -7, first step at z -3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
     CHECK(WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->IsGrounded);
     WorldRef.SendRequest(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Player),
-            .Position = core::WorldPosition64{7.0, 0.02, 1.8},
+            .Position = core::WorldPosition64{-7.0, 0.02, -1.8},
             .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
         }
     );
@@ -64,7 +64,7 @@ TEST_CASE(
     WorldRef.SendRequest(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Player),
-            .Position = core::WorldPosition64{0.0, 0.02, -8.0},
+            .Position = core::WorldPosition64{0.0, 0.02, 8.0},
             .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
         }
     );
@@ -88,13 +88,7 @@ TEST_CASE(
     // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDirection * CurrentArmLengthM.
     const f32 YawRad = core::ToRadians(CameraRigRun->OrbitYawDeg).Value;
     const f32 PitchRad = core::ToRadians(CameraRigRun->OrbitPitchDeg).Value;
-    const core::Vec3 LookDirection = glm::normalize(
-        core::Vec3{
-            std::sin(YawRad) * std::cos(PitchRad),
-            -std::sin(PitchRad),
-            std::cos(YawRad) * std::cos(PitchRad),
-        }
-    );
+    const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
     const core::WorldPosition64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
     const core::WorldPosition64 PivotPosition =
         CameraPosition.Translated(LookDirection * CameraRigRun->CurrentArmLengthM);
@@ -105,7 +99,7 @@ TEST_CASE(
     const world::EntityId CameraWall = WorldRef.Spawn("CameraOccluderWall");
     auto& CameraWallTransform = WorldRef.AddOrReplace<world::TransformComponent>(CameraWall);
     CameraWallTransform.Position = PivotPosition.Translated(-LookDirection * (DesiredArm * 0.45f));
-    CameraWallTransform.Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
+    CameraWallTransform.Rotation = glm::angleAxis(YawRad, core::Axis::Up);
     auto& CameraWallCollider = WorldRef.AddOrReplace<physics::ColliderComponent>(CameraWall);
     CameraWallCollider.Shape = physics::ColliderShapeKind::Box;
     CameraWallCollider.HalfExtents = core::Vec3{0.9f, 0.6f, 0.15f};

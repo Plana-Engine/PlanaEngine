@@ -1,6 +1,6 @@
 {
   "scene_name": "spot_shadow",
-  "schema_version": 4,
+  "schema_version": 5,
   "entities": [
     {
       "name": "MainCamera",
@@ -19,8 +19,8 @@
           "near_plane_m": 0.1
         },
         "Transform": {
-          "position": [0.0, 2.6, 7.2],
-          "rotation": [0.0, 0.0, 0.98901587, -0.14780942],
+          "position": [0.0, 2.6, -7.2],
+          "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -37,7 +37,7 @@
           "shadow_map_resolution": 1024,
           "shadow_max_distance": 40.0,
           "shadow_normal_bias": 0.02,
-          "sun_direction": [0.3, 0.85, 0.4]
+          "sun_direction": [-0.3, 0.85, -0.4]
         },
         "Environment": {
           "ground_color": [0.03, 0.03, 0.035],
@@ -85,7 +85,7 @@
           "wireframe_debug": false
         },
         "Transform": {
-          "position": [-0.6, 0.6, 0.0],
+          "position": [0.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.2, 1.2, 1.2]
         }
@@ -108,8 +108,8 @@
           "volumetric_scale": 1.0
         },
         "Transform": {
-          "position": [-3.5, 3.0, 0.0],
-          "rotation": [0.7071068, 0.3922323, 0.5883484, 0.0],
+          "position": [3.5, 3.0, 0.0],
+          "rotation": [0.7071068, -0.3922323, 0.5883484, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
       }

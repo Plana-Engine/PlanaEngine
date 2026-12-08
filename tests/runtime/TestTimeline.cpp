@@ -145,8 +145,7 @@ void SeekTimeline(runtime::Runtime& Engine, const Stage& S, f32 TimeSec) {
 }
 
 [[nodiscard]] core::Vec3 ExpectedOrbitPosition(f32 Yaw) {
-    return core::Vec3{0.0f, 1.0f, 0.0f} +
-        (glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * core::Vec3{0.0f, 0.0f, 3.0f});
+    return core::Vec3{0.0f, 1.0f, 0.0f} + (glm::angleAxis(Yaw, core::Axis::Up) * (core::Axis::Forward * 3.0f));
 }
 
 }  // namespace

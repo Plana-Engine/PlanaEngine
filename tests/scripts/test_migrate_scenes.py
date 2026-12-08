@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
 backup, current scenes stay untouched, asset keys gain their content root (scenes and scene generators), parented
-transforms become relative to the parent (schema_version 4), and the camera lens moves to its own components."""
+transforms become relative to the parent (schema_version 4), the world turns to face -Z (schema_version 5), and the
+camera lens moves to its own components."""
 
 import json
 import os
@@ -192,23 +193,23 @@ class MigrateScenesTest(unittest.TestCase):
         }
         for step in migrate_scenes.STEPS:
             step(scene)
-        self.assertEqual(scene["schema_version"], 4)
+        self.assertEqual(scene["schema_version"], migrate_scenes.CURRENT_SCHEMA_VERSION)
         root, child = (entity["components"]["Transform"] for entity in scene["entities"])
         self.assertEqual(
             root,
             {
-                "position": [10.0, 0.0, 0.0],
+                "position": [-10.0, 0.0, 0.0],
                 "rotation": [0.7071068, 0.0, 0.7071068, 0.0],
                 "scale": [2.0, 4.0, 1.0],
             },
         )
         # Position and rotation were already parent-relative in local_offset / local_rotation; the scale was a world
-        # scale, so it is divided by the parent's.
+        # scale, so it is divided by the parent's. Version 5 then turns the world to face -Z.
         self.assertEqual(
             child,
             {
-                "position": [0.0, 1.0, 0.5],
-                "rotation": [0.9659258, 0.258819, 0.0, 0.0],
+                "position": [0.0, 1.0, -0.5],
+                "rotation": [0.9659258, -0.258819, 0.0, 0.0],
                 "scale": [0.5, 0.5, 3.0],
             },
         )
@@ -220,9 +221,36 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
-    def test_moves_axis_locks_to_locked_axes(self):
+    def test_turns_v4_scenes_to_face_negative_z(self):
+        # Version 5 turns the whole world 180 degrees about +Y: points and directions become (-x, y, -z), rotations
+        # (w, x, y, z) become (w, -x, y, -z), so a yaw stays the same number. Colors, scales and extents keep theirs.
         scene = {
             "schema_version": 4,
+            "entities": [
+                {"components": {"Transform": {"position": [0.0, 1.5, 3.0], "rotation": [0.0, 0.0, 1.0, 0.0]}}},
+                {"components": {"CameraRig": {"eye_offset": [0.1, 1.6, 0.2], "start_yaw_deg": 30.0}}},
+                {"components": {"DirectionalLight": {"direction": [0.5, 0.7, 0.5], "color": [1.0, 0.9, 0.8]}}},
+                {"components": {"Collider": {"half_extents": [1.0, 2.0, 3.0], "local_rotation": [0.9, 0.1, 0.2, 0.3]}}},
+            ],
+        }
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["schema_version"], migrate_scenes.CURRENT_SCHEMA_VERSION)
+        camera, rig, sun, collider = (entity["components"] for entity in scene["entities"])
+        self.assertEqual(camera["Transform"], {"position": [0.0, 1.5, -3.0], "rotation": [0.0, 0.0, 1.0, 0.0]})
+        self.assertEqual(rig["CameraRig"], {"eye_offset": [-0.1, 1.6, -0.2], "start_yaw_deg": 30.0})
+        self.assertEqual(sun["DirectionalLight"], {"direction": [-0.5, 0.7, -0.5], "color": [1.0, 0.9, 0.8]})
+        self.assertEqual(
+            collider["Collider"], {"half_extents": [1.0, 2.0, 3.0], "local_rotation": [0.9, -0.1, 0.2, -0.3]}
+        )
+        before = json.dumps(scene, sort_keys=True)
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
+    def test_moves_axis_locks_to_locked_axes(self):
+        scene = {
+            "schema_version": 5,
             "entities": [
                 {"components": {"RigidBody": {"mass_kg": 2.0, "lock_rotation_x": True, "lock_rotation_z": False}}},
                 {"components": {"RigidBody": {"lock_rotation_y": False}}},

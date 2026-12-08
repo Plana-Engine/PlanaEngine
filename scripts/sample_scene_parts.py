@@ -1,6 +1,6 @@
 """Scene JSON building blocks shared by the sample game scene scripts (build_*_sample_scene.py).
 
-Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 4).
+Each function returns plain dicts in the scene file format (snake_case component fields, schema_version 5).
 """
 
 import math
@@ -98,7 +98,7 @@ def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
 
 
 def child_of(parent_uuid):
-    """ChildOf component: the entity's Transform is then relative to the parent (parent axes: +Z forward, -X right,
+    """ChildOf component: the entity's Transform is then relative to the parent (parent axes: -Z forward, +X right,
     +Y up; scale multiplies the parent's)."""
     return {"parent": parent_uuid}
 
@@ -200,7 +200,7 @@ def sun_and_sky(new_uuid):
                 "shadow_map_resolution": 1024,
                 "shadow_max_distance": 80.0,
                 "shadow_normal_bias": 0.025,
-                "sun_direction": [0.45, 0.78, -0.43],
+                "sun_direction": [-0.45, 0.78, 0.43],
             },
             "Environment": {
                 "ground_color": [0.16, 0.15, 0.14],
@@ -213,7 +213,7 @@ def sun_and_sky(new_uuid):
     }
 
 
-def checker_ground(new_uuid, center_z_m=10.0, size_m=80.0):
+def checker_ground(new_uuid, center_z_m=-10.0, size_m=80.0):
     """Flat checker ground; its box collider sits just below y = 0."""
     return {
         "name": "Ground",

@@ -4,7 +4,7 @@ namespace plana::anim {
 
 namespace {
 
-// Samples a motion matching database clip and moves its root to the model origin facing +Z (the capsule carries
+// Samples a motion matching database clip and moves its root to the model origin facing forward (the capsule carries
 // the travel).
 void SampleMotionMatchingClip(
     const EvaluationWorkItem& Item,
@@ -36,7 +36,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     LocomotionTrajectoryState& Motion = Item.Carried->Trajectory;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const core::Vec2 Velocity = Item.Carried->LocalMoveVelocityMps;
-    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
     if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
@@ -127,7 +127,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
-    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 EntityYawRad = core::YawOf(Forward);
     const core::Vec2 EntityPositionM{
         static_cast<f32>(Item.EntityWorldPosition.X),
@@ -212,7 +212,7 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     Motion.RootOffsetM *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
     Motion.RootYawOffsetRad *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
-    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     Motion.PreviousEntityPositionM =
         core::Vec2{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
     Motion.PreviousEntityYawRad = core::YawOf(Forward);
@@ -229,7 +229,7 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 // Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
 void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
-    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     core::Vec2 PositionM{static_cast<f32>(Item.EntityWorldPosition.X), static_cast<f32>(Item.EntityWorldPosition.Z)};
     f32 YawRad = core::YawOf(Forward);
     if (Motion.HasRootFollow) {
@@ -590,7 +590,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
         }
     }
     if (Best.Active) {
-        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
         Best.StartYawRad = core::YawOf(Forward);
         Best.TurnYawRad = TurnRad;
         Run.TurnAround = Best;
@@ -647,9 +647,9 @@ namespace {
 core::Vec2 BlendSpaceVelocity(const AnimatorRuntimeComponent& Run) {
     const core::Vec2& VelocityMps = Run.LocalMoveVelocityMps;
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Run.LocomotionSpeedMps > 0.02f) {
-        return {0.0f, Run.LocomotionSpeedMps};
+        return core::YawForwardXz(0.0f) * Run.LocomotionSpeedMps;
     }
-    return glm::length(Run.LocalMoveInput) > 0.05f ? core::Vec2{0.0f, glm::length(VelocityMps)} : VelocityMps;
+    return glm::length(Run.LocalMoveInput) > 0.05f ? core::YawForwardXz(0.0f) * glm::length(VelocityMps) : VelocityMps;
 }
 
 }  // namespace
@@ -704,10 +704,12 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
         if (Standing) {
             const core::Vec2& Intent = Item.Carried->LocalMoveInput;
-            const usize Outer = Intent.x > 0.0f ? 0u : 1u;
+            // Foot 0 is the left foot; [x, z] x is the character's right (core::Axis::Right).
+            const usize Outer = Intent.x < 0.0f ? 0u : 1u;
             // A start that turns steps out with the foot on that side, so the legs do not cross.
             if (std::abs(RemainingTurnRad(Intent)) > TurningStartRad &&
-                Candidate.VelocitiesMps[Outer].z <= Candidate.VelocitiesMps[1u - Outer].z) {
+                glm::dot(Candidate.VelocitiesMps[Outer], core::Axis::Forward) <=
+                    glm::dot(Candidate.VelocitiesMps[1u - Outer], core::Axis::Forward)) {
                 continue;
             }
             Candidate.VelocitiesMps = Shown.VelocitiesMps;
@@ -815,7 +817,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const bool WasActive = Run.TurnAround.Active;
     Run.TurnAround.ElapsedSec += SafeDeltaSec;
     if (WasActive) {
-        const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
         const f32 GoalErrorRad = core::WrapSignedRad(
             core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
@@ -909,7 +911,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 NowYaw = SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
     const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
     const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
-    const core::Vec3 Forward = Item.EntityWorldRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.Carried->LocalPoses, Scratch);
     Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);

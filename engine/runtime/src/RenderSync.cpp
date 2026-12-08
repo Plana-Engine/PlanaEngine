@@ -532,7 +532,7 @@ bool ResolveSkinnedPoseOwner(
 }
 
 // Head frame for ToonFace SDF shadows / spherical normals / eye see-through: humanoid head bone model matrix
-// (+Z = face forward, +X = face right) lifted to the face center. Leaves the outputs unchanged without a head.
+// (core::Axis: face forward, right, up) lifted to the face center. Leaves the outputs unchanged without a head.
 void ComputeFaceFrame(
     RenderExtractContext& Context,
     const ToonTuningParams& ToonParams,
@@ -551,9 +551,8 @@ void ComputeFaceFrame(
             const core::Mat4 EntityMatrix =
                 glm::mat4_cast(EffectiveTransform->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTransform->Scale);
             const core::Mat4 HeadMatrix = EntityMatrix * ModelMatrices[static_cast<usize>(HeadJoint)];
-            // Head joint axes are rig specific (VRM 0.x joints keep their -Z facing local frame),
-            // so rotate the character-space bind axes (+Z forward, +X right, +Y up) by the
-            // head's rotation delta from its bind pose instead of reading joint axes directly.
+            // Head joint axes are rig specific, so rotate the character-space bind axes (core::Axis forward,
+            // right, up) by the head's rotation delta from its bind pose instead of reading joint axes directly.
             const core::Mat3 BindRotation =
                 glm::mat3_cast(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation);
             core::Mat3 CurrentRotation{HeadMatrix};
@@ -563,7 +562,7 @@ void ComputeFaceFrame(
                     (ColumnLength > 1e-6f) ? (CurrentRotation[Column] / ColumnLength) : core::Mat3{1.0f}[Column];
             }
             const core::Mat3 BindToCurrent = CurrentRotation * glm::transpose(BindRotation);
-            const core::Vec3 HeadUp = BindToCurrent * core::Vec3{0.0f, 1.0f, 0.0f};
+            const core::Vec3 HeadUp = BindToCurrent * core::Axis::Up;
             const f32 UpLength = glm::length(HeadUp);
             const f32 ScaleY = std::max(std::abs(EffectiveTransform->Scale.y), 1e-4f);
             if (UpLength > 1e-6f) {
@@ -573,8 +572,8 @@ void ComputeFaceFrame(
                 FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
                 FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
                 FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
-                FaceForward = BindToCurrent * core::Vec3{0.0f, 0.0f, 1.0f};
-                FaceRight = BindToCurrent * core::Vec3{1.0f, 0.0f, 0.0f};
+                FaceForward = BindToCurrent * core::Axis::Forward;
+                FaceRight = BindToCurrent * core::Axis::Right;
                 FaceRadius = ToonParams.Shading.FaceRadiusM * ScaleY;
                 HasFaceFrame = true;
             }
@@ -715,8 +714,8 @@ void AppendSkeletalMeshObjects(
 
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{};
-    core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
-    core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
+    core::Vec3 FaceForward = core::Axis::Forward;
+    core::Vec3 FaceRight = core::Axis::Right;
     f32 FaceRadius = ToonParams.Shading.FaceRadiusM;
     ComputeFaceFrame(
         Context,

@@ -54,8 +54,8 @@ struct AnimatorRuntimeComponent {
     f32 UpperBodyTimeSec = 0.0f;
 
     // The character's movement this tick, copied from its CharacterController by runtime.humanoid_post_physics:
-    // planar speed, character-local velocity [LeftMps (+X), ForwardMps (+Z)] driving the 2D blend space (right is
-    // -X), the direction it is asked to go (length 0 = no input, up to 1) and the ground rules its mover follows (zero
+    // planar speed, character-local velocity [x, z] driving the 2D blend space (core::Axis: forward -Z, right +X),
+    // the direction it is asked to go (length 0 = no input, up to 1) and the ground rules its mover follows (zero
     // when nothing moves it by them; motion matching steps them forward to predict the path).
     f32 LocomotionSpeedMps = 0.0f;
     core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};

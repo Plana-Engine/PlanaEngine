@@ -50,7 +50,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
     // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
-    WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPosition64{-3.2, 0.38, -1.0};
+    WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPosition64{3.2, 0.38, 1.0};
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
     CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
@@ -72,26 +72,26 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         const core::Mat4& HeadMatrix =
             Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero)[static_cast<usize>(HeadIndex)];
         const core::Quat HeadRotation = glm::normalize(glm::quat_cast(core::Mat3{HeadMatrix}));
-        return glm::normalize((HeadRotation * InverseHeadTPose) * core::Vec3{0.0f, 0.0f, 1.0f});
+        return glm::normalize((HeadRotation * InverseHeadTPose) * core::Axis::Forward);
     };
 
     HeroLookAt->Enabled = true;
     HeroLookAt->Weight = 1.0f;
-    HeroLookAt->TargetWorld = core::WorldPosition64{2.5, 1.50, 2.0};
+    HeroLookAt->TargetWorld = core::WorldPosition64{-2.5, 1.50, -2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardLeft = EvaluateHeadGazeDirection();
 
-    HeroLookAt->TargetWorld = core::WorldPosition64{-3.5, 1.50, 2.0};
+    HeroLookAt->TargetWorld = core::WorldPosition64{3.5, 1.50, -2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardRight = EvaluateHeadGazeDirection();
-    CHECK(HeadForwardLeft.x > 0.15f);
-    CHECK(HeadForwardRight.x < -0.15f);
+    CHECK(HeadForwardLeft.x < -0.15f);
+    CHECK(HeadForwardRight.x > 0.15f);
 
-    // Target directly behind character (-Z) must clamp cleanly without twisting head 180 degrees!
-    HeroLookAt->TargetWorld = core::WorldPosition64{-0.4, 1.50, -5.0};
+    // Target directly behind character (+Z) must clamp cleanly without twisting head 180 degrees!
+    HeroLookAt->TargetWorld = core::WorldPosition64{0.4, 1.50, 5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardClamped = EvaluateHeadGazeDirection();
-    CHECK(HeadForwardClamped.z > -0.35f);
+    CHECK(HeadForwardClamped.z < 0.35f);
 
     // Pre-rotated animated head pose in SolveLookAtIk must converge accurately onto target yaw
     // without overshooting, and NaN target inputs must be rejected cleanly!
@@ -126,13 +126,13 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
             anim::LookAtIkTarget{
                 .Enabled = true,
                 .HeadJointIndex = 0,
-                .TargetModelPosition = core::Vec3{2.0f * std::sin(DesiredYaw), 1.5f, 2.0f * std::cos(DesiredYaw)},
+                .TargetModelPosition = core::Vec3{-2.0f * std::sin(DesiredYaw), 1.5f, -2.0f * std::cos(DesiredYaw)},
                 .Weight = 1.0f,
             }
         );
         CHECK(Solved);
-        const core::Vec3 AimForward = Poses[0].Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
-        CHECK(std::atan2(AimForward.x, AimForward.z) == Catch::Approx(DesiredYaw).margin(1e-3f));
+        const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
+        CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
 
         // NaN target position must return false without corrupting Poses!
         const bool SolvedNan = anim::SolveLookAtIk(
@@ -143,7 +143,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
             anim::LookAtIkTarget{
                 .Enabled = true,
                 .HeadJointIndex = 0,
-                .TargetModelPosition = core::Vec3{std::numeric_limits<f32>::quiet_NaN(), 1.5f, 2.0f},
+                .TargetModelPosition = core::Vec3{std::numeric_limits<f32>::quiet_NaN(), 1.5f, -2.0f},
                 .Weight = 1.0f,
             }
         );
@@ -168,8 +168,8 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     HeroLookAt->Enabled = false;
     HeroHand->Enabled = true;
     HeroHand->Weight = 1.0f;
-    HeroHand->LeftTargetModel = core::Vec3{0.18f, 1.02f, 0.42f};
-    HeroHand->RightTargetModel = core::Vec3{-0.18f, 1.02f, 0.42f};
+    HeroHand->LeftTargetModel = core::Vec3{-0.18f, 1.02f, -0.42f};
+    HeroHand->RightTargetModel = core::Vec3{0.18f, 1.02f, -0.42f};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec2 LowHandHeights = EvaluateHandHeights();
 

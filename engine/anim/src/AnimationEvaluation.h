@@ -296,7 +296,7 @@ core::Vec3 ModelDeltaToJointLocalDelta(
 core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept;
 
 // Extracts pitch-invariant horizontal yaw (rad) of Hips in canonical character space using the
-// lateral (+X) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
+// lateral (core::Axis::Right) axis so full 360-degree forward/backward somersaults never trigger 180-deg yaw flips.
 f32 ExtractHipsYawFromPose(
     const asset::SkeletonAssetData& Skeleton,
     i32 HipsJointIndex,

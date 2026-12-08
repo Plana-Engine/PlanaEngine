@@ -40,10 +40,10 @@ struct RagdollPartBlueprint {
     core::Vec3 DefaultEndModel{0.0f, 1.16f, 0.0f};
     f32 MassFraction = 0.10f;
     LimbConstraintKind ConstraintKind = LimbConstraintKind::None;
-    core::Vec3 ParentTPoseAxis{0.0f, 1.0f, 0.0f};
-    core::Vec3 ParentTPoseSecondaryAxis{0.0f, 0.0f, 1.0f};
-    core::Vec3 ChildTPoseAxis{0.0f, 1.0f, 0.0f};
-    core::Vec3 ChildTPoseSecondaryAxis{0.0f, 0.0f, 1.0f};
+    core::Vec3 ParentTPoseAxis = core::Axis::Up;
+    core::Vec3 ParentTPoseSecondaryAxis = core::Axis::Forward;
+    core::Vec3 ChildTPoseAxis = core::Axis::Up;
+    core::Vec3 ChildTPoseSecondaryAxis = core::Axis::Forward;
 };
 
 // Anatomical neutral shoulder cone axis (~40 deg downward A-pose from horizontal T-pose) so
@@ -51,6 +51,7 @@ struct RagdollPartBlueprint {
 constexpr f32 ShoulderNeutralCos = 0.76604444f;
 constexpr f32 ShoulderNeutralSin = -0.64278761f;
 
+// Model-space T-pose values (AGENTS.md rule `axis-convention`): the character faces -Z, so its left side is -X.
 constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints = {{
     RagdollPartBlueprint{
         .Name = "Hips",
@@ -74,9 +75,9 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .MassFraction = 0.26f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "Head",
@@ -89,9 +90,9 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .MassFraction = 0.08f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "LeftUpperArm",
@@ -99,14 +100,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::LeftUpperArm,
         .FallbackBone = asset::HumanoidBoneId::LeftUpperArm,
         .EndBone = asset::HumanoidBoneId::LeftLowerArm,
-        .DefaultStartModel = core::Vec3{0.18f, 1.44f, 0.0f},
-        .DefaultEndModel = core::Vec3{0.46f, 1.44f, 0.0f},
+        .DefaultStartModel = core::Vec3{-0.18f, 1.44f, 0.0f},
+        .DefaultEndModel = core::Vec3{-0.46f, 1.44f, 0.0f},
         .MassFraction = 0.05f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
-        .ChildTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseAxis = core::Vec3{-ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "LeftLowerArm",
@@ -114,14 +115,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::LeftLowerArm,
         .FallbackBone = asset::HumanoidBoneId::LeftLowerArm,
         .EndBone = asset::HumanoidBoneId::LeftHand,
-        .DefaultStartModel = core::Vec3{0.46f, 1.44f, 0.0f},
-        .DefaultEndModel = core::Vec3{0.72f, 1.44f, 0.0f},
+        .DefaultStartModel = core::Vec3{-0.46f, 1.44f, 0.0f},
+        .DefaultEndModel = core::Vec3{-0.72f, 1.44f, 0.0f},
         .MassFraction = 0.03f,
         .ConstraintKind = LimbConstraintKind::HingeLeftElbow,
         .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
     },
     RagdollPartBlueprint{
         .Name = "RightUpperArm",
@@ -129,14 +130,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::RightUpperArm,
         .FallbackBone = asset::HumanoidBoneId::RightUpperArm,
         .EndBone = asset::HumanoidBoneId::RightLowerArm,
-        .DefaultStartModel = core::Vec3{-0.18f, 1.44f, 0.0f},
-        .DefaultEndModel = core::Vec3{-0.46f, 1.44f, 0.0f},
+        .DefaultStartModel = core::Vec3{0.18f, 1.44f, 0.0f},
+        .DefaultEndModel = core::Vec3{0.46f, 1.44f, 0.0f},
         .MassFraction = 0.05f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
-        .ParentTPoseAxis = core::Vec3{-ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
-        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseAxis = core::Vec3{ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
+        .ChildTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "RightLowerArm",
@@ -144,14 +145,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::RightLowerArm,
         .FallbackBone = asset::HumanoidBoneId::RightLowerArm,
         .EndBone = asset::HumanoidBoneId::RightHand,
-        .DefaultStartModel = core::Vec3{-0.46f, 1.44f, 0.0f},
-        .DefaultEndModel = core::Vec3{-0.72f, 1.44f, 0.0f},
+        .DefaultStartModel = core::Vec3{0.46f, 1.44f, 0.0f},
+        .DefaultEndModel = core::Vec3{0.72f, 1.44f, 0.0f},
         .MassFraction = 0.03f,
         .ConstraintKind = LimbConstraintKind::HingeRightElbow,
         .ParentTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, 1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{1.0f, 0.0f, 0.0f},
     },
     RagdollPartBlueprint{
         .Name = "LeftUpperLeg",
@@ -159,14 +160,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::LeftUpperLeg,
         .FallbackBone = asset::HumanoidBoneId::LeftUpperLeg,
         .EndBone = asset::HumanoidBoneId::LeftLowerLeg,
-        .DefaultStartModel = core::Vec3{0.10f, 0.92f, 0.0f},
-        .DefaultEndModel = core::Vec3{0.10f, 0.50f, 0.0f},
+        .DefaultStartModel = core::Vec3{-0.10f, 0.92f, 0.0f},
+        .DefaultEndModel = core::Vec3{-0.10f, 0.50f, 0.0f},
         .MassFraction = 0.09f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "LeftLowerLeg",
@@ -174,13 +175,13 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::LeftLowerLeg,
         .FallbackBone = asset::HumanoidBoneId::LeftLowerLeg,
         .EndBone = asset::HumanoidBoneId::LeftFoot,
-        .DefaultStartModel = core::Vec3{0.10f, 0.50f, 0.0f},
-        .DefaultEndModel = core::Vec3{0.10f, 0.08f, 0.0f},
+        .DefaultStartModel = core::Vec3{-0.10f, 0.50f, 0.0f},
+        .DefaultEndModel = core::Vec3{-0.10f, 0.08f, 0.0f},
         .MassFraction = 0.06f,
         .ConstraintKind = LimbConstraintKind::HingeKnee,
-        .ParentTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ParentTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
         .ParentTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
         .ChildTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
     },
     RagdollPartBlueprint{
@@ -189,14 +190,14 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::RightUpperLeg,
         .FallbackBone = asset::HumanoidBoneId::RightUpperLeg,
         .EndBone = asset::HumanoidBoneId::RightLowerLeg,
-        .DefaultStartModel = core::Vec3{-0.10f, 0.92f, 0.0f},
-        .DefaultEndModel = core::Vec3{-0.10f, 0.50f, 0.0f},
+        .DefaultStartModel = core::Vec3{0.10f, 0.92f, 0.0f},
+        .DefaultEndModel = core::Vec3{0.10f, 0.50f, 0.0f},
         .MassFraction = 0.09f,
         .ConstraintKind = LimbConstraintKind::SwingTwist,
         .ParentTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ParentTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
         .ChildTPoseAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, 1.0f},
+        .ChildTPoseSecondaryAxis = core::Vec3{0.0f, 0.0f, -1.0f},
     },
     RagdollPartBlueprint{
         .Name = "RightLowerLeg",
@@ -204,13 +205,13 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
         .Bone = asset::HumanoidBoneId::RightLowerLeg,
         .FallbackBone = asset::HumanoidBoneId::RightLowerLeg,
         .EndBone = asset::HumanoidBoneId::RightFoot,
-        .DefaultStartModel = core::Vec3{-0.10f, 0.50f, 0.0f},
-        .DefaultEndModel = core::Vec3{-0.10f, 0.08f, 0.0f},
+        .DefaultStartModel = core::Vec3{0.10f, 0.50f, 0.0f},
+        .DefaultEndModel = core::Vec3{0.10f, 0.08f, 0.0f},
         .MassFraction = 0.06f,
         .ConstraintKind = LimbConstraintKind::HingeKnee,
-        .ParentTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ParentTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
         .ParentTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
-        .ChildTPoseAxis = core::Vec3{1.0f, 0.0f, 0.0f},
+        .ChildTPoseAxis = core::Vec3{-1.0f, 0.0f, 0.0f},
         .ChildTPoseSecondaryAxis = core::Vec3{0.0f, -1.0f, 0.0f},
     },
 }};
@@ -282,8 +283,7 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     core::Vec3 Candidate = HintAxis - UnitPrimary * glm::dot(HintAxis, UnitPrimary);
     f32 LengthSquared = glm::dot(Candidate, Candidate);
     if (LengthSquared <= 1e-6f) {
-        const core::Vec3 Alt =
-            (std::abs(UnitPrimary.y) < 0.9f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{1.0f, 0.0f, 0.0f};
+        const core::Vec3 Alt = (std::abs(UnitPrimary.y) < 0.9f) ? core::Axis::Up : -core::Axis::Right;
         Candidate = glm::cross(UnitPrimary, Alt);
         LengthSquared = glm::dot(Candidate, Candidate);
     }
@@ -748,11 +748,11 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
     const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
     const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
 
-    // Convert raw pelvis joint rotation into canonical character space (+Z forward) via T-pose
+    // Convert raw pelvis joint rotation into canonical character space (core::Axis) via T-pose
     // calibration so prone/supine classification is invariant to rig bone roll or VRM 180Y root!
     const core::Quat PelvisCanonicalRotation =
         SafeNormalizeQuat(PelvisRotation * glm::inverse(Record.HipsTPoseModelRotation));
-    const core::Vec3 PelvisForwardWorld = PelvisCanonicalRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 PelvisForwardWorld = PelvisCanonicalRotation * core::Axis::Forward;
     const bool IsProneFaceDown = (PelvisForwardWorld.y < 0.0f);
 
     // Derive upright facing yaw from spine direction (or pelvis forward when vertical).
@@ -764,7 +764,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
     if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
         FacingXz = core::Vec2{PelvisForwardWorld.x, PelvisForwardWorld.z};
     }
-    const f32 UprightYaw = (glm::dot(FacingXz, FacingXz) > 1e-6f) ? std::atan2(FacingXz.x, FacingXz.y) : 0.0f;
+    const f32 UprightYaw = (glm::dot(FacingXz, FacingXz) > 1e-6f) ? core::YawOfXz(FacingXz) : 0.0f;
     const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Vec3{0.0f, 1.0f, 0.0f});
 
     // Snap upright root to supporting floor beneath settled pelvis.
@@ -1042,7 +1042,7 @@ void SyncRagdollsToWorld(
         const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
         const core::Quat PelvisCanonicalRotation =
             SafeNormalizeQuat(PelvisRotation * glm::inverse(Record.HipsTPoseModelRotation));
-        const core::Vec3 PelvisForward = PelvisCanonicalRotation * core::Vec3{0.0f, 0.0f, 1.0f};
+        const core::Vec3 PelvisForward = PelvisCanonicalRotation * core::Axis::Forward;
         const core::DVec3 SpineDelta = ChestPosition.OffsetFrom(PelvisPosition);
         core::Vec2 FacingXz{static_cast<f32>(SpineDelta.x), static_cast<f32>(SpineDelta.z)};
         if (PelvisForward.y >= 0.0f) {
@@ -1055,7 +1055,7 @@ void SyncRagdollsToWorld(
         if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
             Transform->Position = GroundedOrigin;
             if (glm::dot(FacingXz, FacingXz) > 1e-6f) {
-                const f32 Yaw = std::atan2(FacingXz.x, FacingXz.y);
+                const f32 Yaw = core::YawOfXz(FacingXz);
                 Transform->Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
             }
         }

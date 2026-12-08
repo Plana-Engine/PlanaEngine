@@ -24,15 +24,16 @@ def uuid(index):
 
 
 def look_at_quat(eye, target):
-    """Quaternion [w, x, y, z] turning an entity (+Z forward, +Y up, -X right; cameras included) toward target."""
+    """Quaternion [w, x, y, z] turning an entity (-Z forward, +Y up, +X right; cameras included) toward target."""
     forward = normalize([target[i] - eye[i] for i in range(3)])
-    left = normalize([forward[2], 0.0, -forward[0]])  # cross(up=(0,1,0), forward) = local +X
+    right = normalize([-forward[2], 0.0, forward[0]])  # cross(forward, up=(0,1,0)) = local +X
     up = [
-        forward[1] * left[2] - forward[2] * left[1],
-        forward[2] * left[0] - forward[0] * left[2],
-        forward[0] * left[1] - forward[1] * left[0],
+        right[1] * forward[2] - right[2] * forward[1],
+        right[2] * forward[0] - right[0] * forward[2],
+        right[0] * forward[1] - right[1] * forward[0],
     ]
-    m = [[left[0], up[0], forward[0]], [left[1], up[1], forward[1]], [left[2], up[2], forward[2]]]
+    back = [-forward[0], -forward[1], -forward[2]]  # local +Z
+    m = [[right[0], up[0], back[0]], [right[1], up[1], back[1]], [right[2], up[2], back[2]]]
     trace = m[0][0] + m[1][1] + m[2][2]
     if trace > 0.0:
         s = math.sqrt(trace + 1.0) * 2.0
@@ -46,7 +47,7 @@ def look_at_quat(eye, target):
     else:
         s = math.sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0
         quat = [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
-    return [round(c, 7) for c in quat]
+    return [round(c, 7) + 0.0 for c in quat]
 
 
 def transform(position, rotation=(1.0, 0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0)):
@@ -135,7 +136,7 @@ def build_scene(
             "tag": "",
             "components": {
                 "StaticMesh": primitive("box", [0.78, 0.72, 0.80, 1.0]),
-                "Transform": transform([0.0, 1.5, -1.6], scale=[6.0, 3.0, 0.12]),
+                "Transform": transform([0.0, 1.5, 1.6], scale=[6.0, 3.0, 0.12]),
             },
         },
         {
@@ -144,7 +145,7 @@ def build_scene(
             "tag": "",
             "components": {
                 "StaticMesh": primitive("box", [0.30, 0.30, 0.36, 1.0]),
-                "Transform": transform([0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
+                "Transform": transform([-0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
             },
         },
         {
@@ -161,7 +162,7 @@ def build_scene(
                     "uv_scale": [1.0, 1.0],
                     "visible": True,
                 },
-                "Transform": transform([0.42, 1.43, 0.0]),
+                "Transform": transform([-0.42, 1.43, 0.0]),
             },
         },
         {
@@ -198,11 +199,11 @@ def build_scene(
                     "gravity_scale": 1.0,
                     "drag_scale": 1.0,
                 },
-                "Transform": transform([-0.38, 0.0, 0.0]),
+                "Transform": transform([0.38, 0.0, 0.0]),
             },
         },
     ]
-    scene = {"schema_version": 4, "scene_name": name, "entities": entities}
+    scene = {"schema_version": 5, "scene_name": name, "entities": entities}
     path = os.path.join(SCENE_DIRECTORY, f"{name}.scene.json")
     write_scene(path, scene)
     print(f"[generate_character_closeup_scene] wrote {path}")
@@ -211,10 +212,10 @@ def build_scene(
 def main():
     build_scene(
         "character_closeup",
-        [-0.20, 1.38, 0.72],
-        [-0.38, 1.33, 0.02],
+        [0.20, 1.38, -0.72],
+        [0.38, 1.33, -0.02],
         30.0,
-        [0.55, 0.60, 0.58],
+        [-0.55, 0.60, -0.58],
         94500.0,
         "closeup",
         "character_closeup",

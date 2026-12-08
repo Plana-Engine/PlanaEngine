@@ -91,8 +91,8 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
             ++ActiveCount;
             OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
             const CameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
-            // Same look convention as the spring arm: +Z forward at yaw 0, screen-right = -X, positive pitch looks
-            // down.
+            // Same look convention as the spring arm (core::YawPitchForward): yaw 0 faces core::Axis::Forward, a
+            // positive yaw turns left, positive pitch looks down.
             if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
                 Look->YawDeg = core::WrapSigned(Aim->YawDeg);
                 Look->PitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
@@ -340,7 +340,7 @@ bool CameraRigEngine::Step(
                 RigRun.OrbitPitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
                 RigRun.ManualLookCooldownSec = Params.ManualLookCooldownSec;
             }
-            // Apply player orbit look delta (RH +Y up, +Z forward at Yaw=0, screen-right = -X).
+            // Apply player orbit look delta (core::YawPitchForward: mouse right lowers the yaw).
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
                 RigRun.OrbitYawDeg = core::WrapSigned(
                     RigRun.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit}
@@ -382,7 +382,7 @@ bool CameraRigEngine::Step(
 
             const f32 FocusSpeedMps = glm::length(FocusVelocity);
             const f32 FocusSpeedKmh = FocusSpeedMps * 3.6f;
-            const core::Vec3 FocusHeading = FocusTransform->Rotation * core::Vec3{0.0f, 0.0f, 1.0f};
+            const core::Vec3 FocusHeading = FocusTransform->Rotation * core::Axis::Forward;
             const f32 FocusForwardSpeedKmh = glm::dot(FocusVelocity, FocusHeading) * 3.6f;
 
             // Optional chase auto-align behind moving focus entity after manual-look cooldown.

@@ -71,7 +71,7 @@ constexpr std::array<std::string_view, 2> SideNames = {"left", "right"};
     return {Vector.x, 0.0, Vector.z};
 }
 
-// Angle in degrees from A to B seen from above, positive turning toward +X from +Z (counterclockwise from above).
+// Angle in degrees from A to B seen from above, positive for a left turn (-Z toward -X, counterclockwise from above).
 [[nodiscard]] f64 SignedYawDeg(const glm::dvec3& A, const glm::dvec3& B) {
     const f64 Cross = A.z * B.x - A.x * B.z;
     return glm::degrees(std::atan2(Cross, A.x * B.x + A.z * B.z));
@@ -113,8 +113,8 @@ struct BodyFrame {
     glm::dvec3 CapsuleVelocityMps{0.0};
     bool Grounded = false;
 
-    // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the +X side of a body
-    // facing +Z).
+    // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the -X side of a body
+    // facing -Z).
     [[nodiscard]] glm::dvec3 PelvisForward() const {
         const glm::dvec3 ToLeft = Flat(Legs[0].UpperLeg - Legs[1].UpperLeg);
         return glm::normalize(glm::cross(ToLeft, glm::dvec3{0.0, 1.0, 0.0}));
@@ -198,7 +198,7 @@ struct BodyFrame {
     return Body;
 }
 
-// Palm normal pointing out of the palm. In a T-pose the left fingers point +X with the index finger in front (+Z),
+// Palm normal pointing out of the palm. In a T-pose the left fingers point -X with the index finger in front (-Z),
 // so (fingers x index-to-little) points down out of the palm; the right hand is the mirror image, so the order flips.
 [[nodiscard]] glm::dvec3 PalmNormal(const PalmPoints& Palm, usize Side) {
     const glm::dvec3 Fingers = Palm.MiddleProximal - Palm.Hand;
@@ -391,7 +391,7 @@ private:
             if (Contacts[Side].Active && glm::length(KneeBend) >= MinKneeBendM) {
                 MaxKneeOffToeDeg = std::max(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward));
             }
-            // Toe-out turns the left foot toward +X (its outside) and the right foot toward -X.
+            // Toe-out turns the left foot toward its outside (-X when facing -Z) and the right foot toward +X.
             const f64 YawDeg = SignedYawDeg(Forward, FootForward);
             const f64 ToeOutDeg = Side == 0 ? YawDeg : -YawDeg;
             ToeOutSumDeg[Side] += ToeOutDeg;
@@ -614,7 +614,7 @@ void MeasureTurn(
     std::map<std::string, f64>& Metrics
 ) {
     ScenarioRun Run(Session, StandTicks);
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM + 10.0}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = Sprint});
     const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
     Metrics[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
@@ -625,27 +625,27 @@ void MeasureTurn(
 void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
     for (const bool Sprint : {false, true}) {
         ScenarioRun Run(Session);
-        Run.Start(glm::dvec3{StairsXM, 0.05, 1.0}, 0.0f);
-        Run.HoldUntilZ({.MoveAxis = StickForward, .Sprint = Sprint}, 7.0, true, 600);
+        Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f);
+        Run.HoldUntilZ({.MoveAxis = StickForward, .Sprint = Sprint}, -7.0, false, 600);
         REQUIRE(Session.PlayerTransform().Position.Y > StairsLandingTopM - 0.1);
         Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Sprint ? "stairs_up_sprint" : "stairs_up_walk", Metrics);
     }
     ScenarioRun Run(Session);
-    Run.Start(glm::dvec3{StairsXM, StairsLandingTopM + 0.05, 7.0}, 180.0f);
-    Run.HoldUntilZ({.MoveAxis = StickForward}, 1.0, false, 600);
+    Run.Start(glm::dvec3{StairsXM, StairsLandingTopM + 0.05, -7.0}, 180.0f);
+    Run.HoldUntilZ({.MoveAxis = StickForward}, -1.0, true, 600);
     Run.Measure(1, Rest, {}).Report("stairs_down_walk", Metrics);
 }
 
 // Walks up the 20 degree slope to its platform and back down.
 void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
     ScenarioRun Up(Session);
-    Up.Start(glm::dvec3{SlopeXM, 0.05, 6.0}, 0.0f);
-    Up.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM + 0.5, true, 600);
+    Up.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
+    Up.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
     Up.Measure(1, Rest, {}).Report("slope20_up_walk", Metrics);
 
     ScenarioRun Down(Session);
-    Down.Start(glm::dvec3{SlopeXM, SlopeTopM + 0.05, SlopeTopZM + 1.5}, 180.0f);
-    Down.HoldUntilZ({.MoveAxis = StickForward}, 6.0, false, 600);
+    Down.Start(glm::dvec3{SlopeXM, SlopeTopM + 0.05, SlopeTopZM - 1.5}, 180.0f);
+    Down.HoldUntilZ({.MoveAxis = StickForward}, -6.0, true, 600);
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Metrics);
 }
 

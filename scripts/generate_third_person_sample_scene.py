@@ -2,7 +2,7 @@
 """Generates the Third Person Sample course scene (games/third_person_sample/content/scenes/).
 
 The player, the standard mannequin (ual_mannequin: Quaternius UAL1, playing the mpfb2_human clips through
-humanoid retargeting), starts at the origin facing +Z, behind a spring-arm camera. Straight ahead is a staircase of
+humanoid retargeting), starts at the origin facing -Z, behind a spring-arm camera. Straight ahead is a staircase of
 0.6 m risers up to the goal platform; to the left are stairs and a ramp, then a slope station of 10, 20 and 30 degree
 ramps for checking foot placement IK on sloped ground; to the right pushable crates and a low arch that pulls the
 camera in. Further left are a row of ledges at and around the step-up limit, drop platforms of 1, 2 and 3 m and a
@@ -44,7 +44,7 @@ SCENE_PATH = os.path.join(ROOT, "games", "third_person_sample", "content", "scen
 RISER_M = 0.6
 TREAD_M = 2.0
 RISER_COUNT = 4
-FIRST_RISER_Z_M = 4.0
+FIRST_RISER_Z_M = -4.0
 COURSE_WIDTH_M = 3.0
 GOAL_PLATFORM_DEPTH_M = 4.0
 
@@ -59,7 +59,7 @@ def build_environment(new_uuid, player_uuid):
                 "Camera": {"is_active": True},
                 "Exposure": {"ev100": 14.5},
                 "Projection": {"far_plane_m": 600.0, "fov_y_deg": 58.0, "near_plane_m": 0.1},
-                # Yaw 0 puts the camera behind the player, so "forward" walks toward +Z (the riser course).
+                # Yaw 0 puts the camera behind the player, so "forward" walks toward -Z (the riser course).
                 "ThirdPersonCamera": {
                     "enabled": True,
                     "lock_mouse": True,
@@ -68,7 +68,7 @@ def build_environment(new_uuid, player_uuid):
                     "target": player_uuid,
                     "tuning_profile": "default",
                 },
-                "Transform": transform((0.0, 2.6, -3.6)),
+                "Transform": transform((0.0, 2.6, 3.6)),
             },
         },
         sun_and_sky(new_uuid),
@@ -165,19 +165,19 @@ def build_riser_course(new_uuid):
     entities = []
     for index in range(RISER_COUNT):
         top_m = RISER_M * (index + 1)
-        start_z = FIRST_RISER_Z_M + TREAD_M * index
+        start_z = FIRST_RISER_Z_M - TREAD_M * index
         is_goal = index == RISER_COUNT - 1
         depth_m = GOAL_PLATFORM_DEPTH_M if is_goal else TREAD_M
         name = "GoalPlatform" if is_goal else f"Riser{index + 1}"
         tint = ACCENT_BLUE if index % 2 == 0 else GRAY_LIGHT
         entities.append(
             solid_box(
-                new_uuid, name, (0.0, top_m * 0.5, start_z + depth_m * 0.5), (COURSE_WIDTH_M, top_m, depth_m), tint
+                new_uuid, name, (0.0, top_m * 0.5, start_z - depth_m * 0.5), (COURSE_WIDTH_M, top_m, depth_m), tint
             )
         )
 
     goal_top_m = RISER_M * RISER_COUNT
-    goal_center_z = FIRST_RISER_Z_M + TREAD_M * (RISER_COUNT - 1) + GOAL_PLATFORM_DEPTH_M * 0.5
+    goal_center_z = FIRST_RISER_Z_M - TREAD_M * (RISER_COUNT - 1) - GOAL_PLATFORM_DEPTH_M * 0.5
     entities.append(
         {
             "name": "CourseGoal",
@@ -215,34 +215,34 @@ def build_side_stations(new_uuid):
     # Left: stairs that the character walks up without jumping (0.2 m steps), then a ramp back down.
     step_rise_m = 0.2
     step_run_m = 0.45
-    stairs_x_m = 7.0
+    stairs_x_m = -7.0
     for index in range(6):
         top_m = step_rise_m * (index + 1)
         entities.append(
             solid_box(
                 new_uuid,
                 f"Stair{index + 1}",
-                (stairs_x_m, top_m * 0.5, 3.0 + step_run_m * (index + 0.5)),
+                (stairs_x_m, top_m * 0.5, -3.0 - step_run_m * (index + 0.5)),
                 (3.0, top_m, step_run_m),
                 GRAY_LIGHT,
             )
         )
     landing_top_m = step_rise_m * 6
-    landing_start_z = 3.0 + step_run_m * 6
+    landing_start_z = -3.0 - step_run_m * 6
     entities.append(
         solid_box(
             new_uuid,
             "StairLanding",
-            (stairs_x_m, landing_top_m * 0.5, landing_start_z + 1.5),
+            (stairs_x_m, landing_top_m * 0.5, landing_start_z - 1.5),
             (3.0, landing_top_m, 3.0),
             ACCENT_BLUE,
         )
     )
-    # 20 degree ramp from the landing down to the ground (+Z side). The ramp primitive rises toward its local +Z,
-    # so it is turned 180 degrees to descend toward world +Z.
+    # 20 degree ramp from the landing down to the ground (-Z side). The ramp primitive rises toward its local -Z,
+    # so it is turned 180 degrees to descend toward world -Z.
     ramp_angle_deg = 20.0
     ramp_run_m = landing_top_m / math.tan(math.radians(ramp_angle_deg))
-    ramp_center_z = landing_start_z + 3.0 + ramp_run_m * 0.5
+    ramp_center_z = landing_start_z - 3.0 - ramp_run_m * 0.5
     entities.append(
         {
             "name": "Ramp",
@@ -261,42 +261,42 @@ def build_side_stations(new_uuid):
     )
 
     # Right: crates the character can push, and a low arch that makes the camera pull in.
-    crate_x_m = -6.0
-    for index, (dx, dz) in enumerate(((0.0, 3.0), (1.1, 3.0), (0.55, 3.0))):
+    crate_x_m = 6.0
+    for index, (dx, dz) in enumerate(((0.0, -3.0), (-1.1, -3.0), (-0.55, -3.0))):
         y = 0.4 if index < 2 else 1.2
         entities.append(
             dynamic_box(new_uuid, f"Crate{index + 1}", (crate_x_m + dx, y, dz), (0.8, 0.8, 0.8), 18.0, ACCENT_ORANGE)
         )
-    arch_z_m = 9.0
+    arch_z_m = -9.0
     entities.append(
-        solid_box(new_uuid, "ArchLeftPillar", (crate_x_m + 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
+        solid_box(new_uuid, "ArchLeftPillar", (crate_x_m - 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
     )
     entities.append(
-        solid_box(new_uuid, "ArchRightPillar", (crate_x_m - 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
+        solid_box(new_uuid, "ArchRightPillar", (crate_x_m + 1.6, 1.1, arch_z_m), (0.5, 2.2, 0.5), GRAY_LIGHT)
     )
     entities.append(solid_box(new_uuid, "ArchBeam", (crate_x_m, 2.45, arch_z_m), (3.7, 0.5, 2.0), ACCENT_BLUE))
     # A long wall behind the arch for the camera to bump into.
-    entities.append(solid_box(new_uuid, "BackWall", (crate_x_m - 4.0, 1.5, 12.0), (0.5, 3.0, 12.0), GRAY_LIGHT))
+    entities.append(solid_box(new_uuid, "BackWall", (crate_x_m + 4.0, 1.5, -12.0), (0.5, 3.0, 12.0), GRAY_LIGHT))
     return entities
 
 
-# Slope station, left of the stairs: three side-by-side ramps that all rise toward +Z to one shared platform, so the
+# Slope station, left of the stairs: three side-by-side ramps that all rise toward -Z to one shared platform, so the
 # character can walk up one slope, cross the platform and come down another, or stand across a slope sideways.
 SLOPE_ANGLES_DEG = (10.0, 20.0, 30.0)
 SLOPE_WIDTH_M = 3.0
-SLOPE_FIRST_X_M = 12.0
+SLOPE_FIRST_X_M = -12.0
 SLOPE_TOP_M = 1.5
-SLOPE_TOP_Z_M = 12.0
+SLOPE_TOP_Z_M = -12.0
 SLOPE_PLATFORM_DEPTH_M = 3.0
 
 
 def slope_center_x_m(index):
-    return SLOPE_FIRST_X_M + SLOPE_WIDTH_M * index
+    return SLOPE_FIRST_X_M - SLOPE_WIDTH_M * index
 
 
 def slope_start_z_m(angle_deg):
     """Where a slope of angle_deg meets the ground (its top edge is at SLOPE_TOP_Z_M)."""
-    return SLOPE_TOP_Z_M - SLOPE_TOP_M / math.tan(math.radians(angle_deg))
+    return SLOPE_TOP_Z_M + SLOPE_TOP_M / math.tan(math.radians(angle_deg))
 
 
 def build_slope_station(new_uuid):
@@ -315,7 +315,7 @@ def build_slope_station(new_uuid):
                     # Checker squares of about 1 m along the slope make its angle easy to read on screen.
                     "StaticMesh": static_mesh("ramp", tint, (SLOPE_WIDTH_M, slope_length_m), checker=True),
                     "Transform": transform(
-                        (slope_center_x_m(index), SLOPE_TOP_M * 0.5, SLOPE_TOP_Z_M - run_m * 0.5),
+                        (slope_center_x_m(index), SLOPE_TOP_M * 0.5, SLOPE_TOP_Z_M + run_m * 0.5),
                         IDENTITY,
                         (SLOPE_WIDTH_M, SLOPE_TOP_M, run_m),
                     ),
@@ -328,9 +328,9 @@ def build_slope_station(new_uuid):
             new_uuid,
             "SlopePlatform",
             (
-                SLOPE_FIRST_X_M + SLOPE_WIDTH_M * (len(SLOPE_ANGLES_DEG) - 1) * 0.5,
+                SLOPE_FIRST_X_M - SLOPE_WIDTH_M * (len(SLOPE_ANGLES_DEG) - 1) * 0.5,
                 SLOPE_TOP_M * 0.5,
-                SLOPE_TOP_Z_M + SLOPE_PLATFORM_DEPTH_M * 0.5,
+                SLOPE_TOP_Z_M - SLOPE_PLATFORM_DEPTH_M * 0.5,
             ),
             (platform_width_m, SLOPE_TOP_M, SLOPE_PLATFORM_DEPTH_M),
             ACCENT_BLUE,
@@ -345,24 +345,24 @@ def build_slope_station(new_uuid):
 # round bottom of the capsule then rides up an edge about 0.1 m higher, so 0.45 m is still walked onto; 0.6 m (like the
 # risers) needs a jump.
 LEDGE_HEIGHTS_M = (0.3, 0.45, 0.6)
-LEDGE_FIRST_X_M = 23.0
+LEDGE_FIRST_X_M = -23.0
 LEDGE_SPACING_M = 2.0
-LEDGE_START_Z_M = 6.0
+LEDGE_START_Z_M = -6.0
 LEDGE_DEPTH_M = 2.0
-# Drop platforms: walk up a 25 degree ramp, cross the platform and walk off its +Z edge to land on the ground.
+# Drop platforms: walk up a 25 degree ramp, cross the platform and walk off its -Z edge to land on the ground.
 DROP_HEIGHTS_M = (1.0, 2.0, 3.0)
-DROP_FIRST_X_M = 31.0
+DROP_FIRST_X_M = -31.0
 DROP_SPACING_M = 3.0
 DROP_WIDTH_M = 2.4
 DROP_RAMP_ANGLE_DEG = 25.0
-DROP_PLATFORM_START_Z_M = 8.0
+DROP_PLATFORM_START_Z_M = -8.0
 DROP_PLATFORM_DEPTH_M = 2.0
 # A slope steeper than the walkable limit (max_slope_angle_deg 45), backed by a block of the same height.
 STEEP_SLOPE_ANGLE_DEG = 50.0
-STEEP_SLOPE_X_M = 25.0
+STEEP_SLOPE_X_M = -25.0
 STEEP_SLOPE_WIDTH_M = 4.0
 STEEP_SLOPE_HEIGHT_M = 2.0
-STEEP_SLOPE_START_Z_M = 12.0
+STEEP_SLOPE_START_Z_M = -12.0
 
 
 def ramp_entity(new_uuid, name, center, size, tint, checker_length_m):
@@ -382,9 +382,9 @@ def build_ledge_row(new_uuid):
     entities = []
     for index, height_m in enumerate(LEDGE_HEIGHTS_M):
         center = (
-            LEDGE_FIRST_X_M + LEDGE_SPACING_M * index,
+            LEDGE_FIRST_X_M - LEDGE_SPACING_M * index,
             height_m * 0.5,
-            LEDGE_START_Z_M + LEDGE_DEPTH_M * 0.5,
+            LEDGE_START_Z_M - LEDGE_DEPTH_M * 0.5,
         )
         tint = ACCENT_ORANGE if height_m > 0.5 else GRAY_LIGHT
         name = f"Ledge{round(height_m * 100)}Cm"
@@ -395,14 +395,14 @@ def build_ledge_row(new_uuid):
 def build_drop_platforms(new_uuid):
     entities = []
     for index, height_m in enumerate(DROP_HEIGHTS_M):
-        x_m = DROP_FIRST_X_M + DROP_SPACING_M * index
+        x_m = DROP_FIRST_X_M - DROP_SPACING_M * index
         run_m = height_m / math.tan(math.radians(DROP_RAMP_ANGLE_DEG))
         name = f"Drop{int(height_m)}M"
         entities.append(
             ramp_entity(
                 new_uuid,
                 f"{name}Ramp",
-                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M - run_m * 0.5),
+                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M + run_m * 0.5),
                 (DROP_WIDTH_M, height_m, run_m),
                 GRAY_LIGHT,
                 math.hypot(run_m, height_m),
@@ -412,7 +412,7 @@ def build_drop_platforms(new_uuid):
             solid_box(
                 new_uuid,
                 f"{name}Platform",
-                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M + DROP_PLATFORM_DEPTH_M * 0.5),
+                (x_m, height_m * 0.5, DROP_PLATFORM_START_Z_M - DROP_PLATFORM_DEPTH_M * 0.5),
                 (DROP_WIDTH_M, height_m, DROP_PLATFORM_DEPTH_M),
                 ACCENT_BLUE,
             )
@@ -422,12 +422,12 @@ def build_drop_platforms(new_uuid):
 
 def build_steep_slope(new_uuid):
     run_m = STEEP_SLOPE_HEIGHT_M / math.tan(math.radians(STEEP_SLOPE_ANGLE_DEG))
-    top_z_m = STEEP_SLOPE_START_Z_M + run_m
+    top_z_m = STEEP_SLOPE_START_Z_M - run_m
     return [
         ramp_entity(
             new_uuid,
             f"Steep{int(STEEP_SLOPE_ANGLE_DEG)}DegSlope",
-            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, STEEP_SLOPE_START_Z_M + run_m * 0.5),
+            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, STEEP_SLOPE_START_Z_M - run_m * 0.5),
             (STEEP_SLOPE_WIDTH_M, STEEP_SLOPE_HEIGHT_M, run_m),
             ACCENT_ORANGE,
             math.hypot(run_m, STEEP_SLOPE_HEIGHT_M),
@@ -435,7 +435,7 @@ def build_steep_slope(new_uuid):
         solid_box(
             new_uuid,
             "SteepSlopeBlock",
-            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, top_z_m + 1.0),
+            (STEEP_SLOPE_X_M, STEEP_SLOPE_HEIGHT_M * 0.5, top_z_m - 1.0),
             (STEEP_SLOPE_WIDTH_M, STEEP_SLOPE_HEIGHT_M, 2.0),
             GRAY_LIGHT,
         ),
@@ -458,7 +458,7 @@ def main():
         "entities": entities,
         "required_game_module": "third_person_sample",
         "scene_name": "third_person_sample",
-        "schema_version": 4,
+        "schema_version": 5,
     }
     os.makedirs(os.path.dirname(SCENE_PATH), exist_ok=True)
     write_scene(SCENE_PATH, scene)

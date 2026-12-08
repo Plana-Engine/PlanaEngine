@@ -26,9 +26,10 @@ using namespace plana;
 
 TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot distance", "[anim][turnaround]") {
     const f32 HalfPi = glm::half_pi<f32>();
-    CHECK(anim::RemainingTurnRad(core::Vec2{0.0f, 1.0f}) == Catch::Approx(0.0f).margin(1e-6f));
-    CHECK(anim::RemainingTurnRad(core::Vec2{1.0f, 0.0f}) == Catch::Approx(HalfPi));
-    CHECK(anim::RemainingTurnRad(core::Vec2{-1.0f, 0.0f}) == Catch::Approx(-HalfPi));
+    // Intent [x, z] in the character frame (forward -Z, right +X): a positive turn is a left turn.
+    CHECK(anim::RemainingTurnRad(core::Vec2{0.0f, -1.0f}) == Catch::Approx(0.0f).margin(1e-6f));
+    CHECK(anim::RemainingTurnRad(core::Vec2{-1.0f, 0.0f}) == Catch::Approx(HalfPi));
+    CHECK(anim::RemainingTurnRad(core::Vec2{1.0f, 0.0f}) == Catch::Approx(-HalfPi));
 
     // A clip that turned 200 degrees left reads as 200, not as 160 right.
     const f32 Turned = glm::radians(200.0f);
@@ -110,10 +111,11 @@ struct MannequinDriver {
             YawRad += std::clamp(GoalYaw - YawRad, -TurnStep, TurnStep);
         }
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
-        Transform->Rotation = glm::angleAxis(YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
-        Transform->Position = Transform->Position.Translated(core::Vec3{0.0f, 0.0f, SpeedZMps * TickSec});
-        const auto ToLocal = [&](f32 WorldZ) {
-            const core::Vec3 Local = glm::inverse(Transform->Rotation) * core::Vec3{0.0f, 0.0f, WorldZ};
+        // SpeedZMps runs along yaw 0's forward (world -Z); a negative speed runs back toward +Z.
+        Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up);
+        Transform->Position = Transform->Position.Translated(core::Axis::Forward * (SpeedZMps * TickSec));
+        const auto ToLocal = [&](f32 ForwardSpeed) {
+            const core::Vec3 Local = glm::inverse(Transform->Rotation) * (core::Axis::Forward * ForwardSpeed);
             return core::Vec2{Local.x, Local.z};
         };
         auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
@@ -134,7 +136,7 @@ struct MannequinDriver {
     f32 PelvisYawRad() const {
         const core::Vec3 ToLeft =
             BoneModel(asset::HumanoidBoneId::LeftUpperLeg) - BoneModel(asset::HumanoidBoneId::RightUpperLeg);
-        return YawRad + std::atan2(-ToLeft.z, ToLeft.x);
+        return YawRad + std::atan2(ToLeft.z, -ToLeft.x);  // Facing -Z, the left hip is on -X.
     }
 };
 

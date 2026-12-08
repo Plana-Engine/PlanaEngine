@@ -79,8 +79,8 @@ struct RenderObject {
     // see-through). Derived from the object transform when HasFaceFrame == false.
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{0.0, 0.0, 0.0};
-    core::Vec3 FaceForward{0.0f, 0.0f, 1.0f};
-    core::Vec3 FaceRight{1.0f, 0.0f, 0.0f};
+    core::Vec3 FaceForward = core::Axis::Forward;
+    core::Vec3 FaceRight = core::Axis::Right;
     f32 FaceRadius = 0.13f;
 
     // Subtracts CameraOrigin in float64 BEFORE converting translation to float32.
@@ -136,8 +136,8 @@ enum class RenderLocalLightType : u8 {
 struct RenderLocalLight {
     RenderLocalLightType Type = RenderLocalLightType::Point;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
-    // Unit world-space direction the spot light shines toward (entity local +Z).
-    core::Vec3 Direction{0.0f, 0.0f, 1.0f};
+    // Unit world-space direction the spot light shines toward (entity local -Z, core::Axis::Forward).
+    core::Vec3 Direction = core::Axis::Forward;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 Intensity = 1.0f;
     f32 RangeM = 8.0f;
@@ -168,7 +168,7 @@ struct RenderParticleEmitter {
     u32 SpawnSeed = 0;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     // Unit direction of the emission cone.
-    core::Vec3 Axis{0.0f, 0.0f, 1.0f};
+    core::Vec3 Axis = core::Axis::Forward;
     f32 ConeHalfAngleRadians = 0.0f;
     f32 SpawnSphereRadiusM = 0.0f;
     core::Vec2 SpeedMps{0.0f, 0.0f};

@@ -92,7 +92,7 @@ void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i
     }
 }
 
-// 12 particles per burst flying 4 m/s straight along +Z for 0.5 s.
+// 12 particles per burst flying 4 m/s straight along the identity forward (-Z) for 0.5 s.
 [[nodiscard]] nlohmann::json BurstOnlyEffect() {
     return OneEmitterEffect(
         {{"burst_count", 12}},
@@ -1484,7 +1484,7 @@ namespace {
           {"FreeFlyCamera", {{"enabled", true}}},
           {"Projection", {{"far_plane_m", 100.0}, {"fov_y_deg", 50.0}, {"near_plane_m", 0.1}}},
           {"Transform",
-           {{"position", {0.4, 2.2, 5.5}}, {"rotation", {0.0, 0.0, 0.9830, -0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},
+           {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {0.0, 0.0, 0.9830, 0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     Entities.push_back({
         {"name", "DuskSky"},
@@ -1498,7 +1498,7 @@ namespace {
             {"shadow_map_resolution", 2048},
             {"shadow_max_distance", 40.0},
             {"shadow_normal_bias", 0.02},
-            {"sun_direction", {-0.35, 0.5, -0.8}}}},
+            {"sun_direction", {0.35, 0.5, 0.8}}}},
           {"Environment",
            {{"ground_color", {0.03, 0.03, 0.035}},
             {"sky_horizon_color", {0.2, 0.16, 0.22}},
@@ -1509,7 +1509,7 @@ namespace {
         ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a03", "plane", {0.0f, 0.0f, 0.0f}, {20.0f, 1.0f, 20.0f})
     );
     Entities.push_back(
-        ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a04", "box", {1.3f, 0.4f, 0.0f}, {1.2f, 0.8f, 1.6f})
+        ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a04", "box", {-1.3f, 0.4f, 0.0f}, {1.2f, 0.8f, 1.6f})
     );
     Entities.push_back({
         {"name", "Sparks"},
@@ -1518,11 +1518,11 @@ namespace {
         {"components",
          {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
           {"Transform",
-           {{"position", {0.3, 1.6, 0.0}},
-            {"rotation", {0.7071068, -0.7071068, 0.0, 0.0}},
+           {{"position", {-0.3, 1.6, 0.0}},
+            {"rotation", {0.7071068, 0.7071068, 0.0, 0.0}},
             {"scale", {1.0, 1.0, 1.0}}}}}},
     });
-    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 4}, {"entities", std::move(Entities)}};
+    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
 }
 
 // Pixels whose red channel is above Threshold (the sparks against the dusk set), from row FirstRow down.

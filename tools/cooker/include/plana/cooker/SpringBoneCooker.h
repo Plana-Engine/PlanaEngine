@@ -79,14 +79,14 @@ struct VrmRawSpringBoneData {
 );
 
 // Resolves raw node indices against the cooked unified skeleton and produces the normalized
-// `.avatar.json` SpringBone description (joints referenced by skeleton joint name). World-space gravity
-// directions follow the same -Z -> +Z facing normalization (180 degrees around +Y) as the cooked meshes;
-// joint-local collider offsets are invariant under that normalization.
+// `.avatar.json` SpringBone description (joints referenced by skeleton joint name). When the cooker turns the model
+// to face the engine's forward (TurnedToEngineForward, 180 degrees around +Y), model-space gravity directions turn
+// with it; joint-local collider offsets are invariant under that turn.
 [[nodiscard]] asset::SpringBoneSetDescription BuildCookedSpringBones(
     const VrmRawSpringBoneData& Raw,
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
-    bool NormalizedFromNegativeZ
+    bool TurnedToEngineForward
 );
 
 }  // namespace plana::cooker
