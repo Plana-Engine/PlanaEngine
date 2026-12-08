@@ -6,7 +6,6 @@
 #include <map>
 #include <span>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 #include "RuntimeWriteKey.h"
@@ -83,7 +82,7 @@ struct CharacterMotion {
     anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
     f32 LocomotionSpeedMps = 0.0f;
 };
-using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
+using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
 
 [[nodiscard]] anim::LocomotionAnimationState RagdollPosture(const physics::RagdollRuntimeComponent& RagdollRun) {
     if (RagdollRun.IsPhysicsActive()) {
@@ -149,8 +148,7 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
             }
             // Otherwise on the ground, or moved by game code (ExternalControl): the Animator's CustomStateName
             // and actions decide what plays.
-            Sent[Entity.Pack64()] =
-                CharacterMotion{.Posture = Posture, .LocomotionSpeedMps = Movement.LocomotionSpeedMps};
+            Sent[Entity] = CharacterMotion{.Posture = Posture, .LocomotionSpeedMps = Movement.LocomotionSpeedMps};
             ActiveWorld.SendRequest(Movement);
             ActiveWorld.SendRequest(
                 anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
@@ -166,7 +164,7 @@ using CharacterMotions = std::unordered_map<u64, CharacterMotion>;
             }
             const anim::LocomotionAnimationState Posture = RagdollPosture(RagdollRun);
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
-            Sent[Entity.Pack64()] = CharacterMotion{
+            Sent[Entity] = CharacterMotion{
                 .Posture = Posture,
                 .LocomotionSpeedMps = Run != nullptr ? Run->LocomotionSpeedMps : 0.0f,
             };
@@ -272,7 +270,7 @@ void SolveFootPlacement(
             const bool ExternallyControlled = (Character != nullptr && Character->ExternalControlActive) ||
                 (CharacterRun != nullptr && CharacterRun->State == physics::CharacterMovementState::ExternalControl);
             // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
-            const auto Motion = Motions.find(Entity.Pack64());
+            const auto Motion = Motions.find(Entity);
             const anim::LocomotionAnimationState Posture =
                 Motion != Motions.end() ? Motion->second.Posture : Run->LocomotionState;
             const f32 LocomotionSpeedMps =

@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <numbers>
-#include <unordered_map>
-#include <unordered_set>
+#include <set>
 #include <utility>
 
 #include "RuntimeImpl.h"
@@ -52,7 +52,7 @@ void Runtime::StepTimelines() {
     world::World& World = Self->ActiveWorld;
     const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
     const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-    std::unordered_set<u64> Alive;
+    std::set<world::EntityId> Alive;
 
     const auto LoadClip = [&](const std::string& Path, asset::AnimationLease& Lease) -> asset::AnimationAssetPtr {
         if (Path.empty()) {
@@ -67,10 +67,10 @@ void Runtime::StepTimelines() {
         return Self->Assets.GetAnimationEngine(Lease);
     };
 
-    std::unordered_map<u64, f32> Seeks;
+    std::map<world::EntityId, f32> Seeks;
     for (const world::TimelineSeekRequest& Seek : World.TakeRequests<world::TimelineSeekRequest>()) {
         if (std::isfinite(Seek.TimeSec) && Seek.TimeSec >= 0.0f) {
-            Seeks.insert_or_assign(World.Resolve(Seek.Target).Pack64(), Seek.TimeSec);
+            Seeks.insert_or_assign(World.Resolve(Seek.Target), Seek.TimeSec);
         }
     }
 
@@ -82,9 +82,8 @@ void Runtime::StepTimelines() {
             return;
         }
         world::TimelineRuntimeComponent& TimelineRun = *TimelineRunPtr;
-        const u64 Key = Entity.Pack64();
-        Alive.insert(Key);
-        Runtime::Impl::TimelineCacheEntry& Cache = Self->Timelines[Key];
+        Alive.insert(Entity);
+        Runtime::Impl::TimelineCacheEntry& Cache = Self->Timelines[Entity];
         if (Cache.ClipPath != Timeline.ClipPath) {
             Cache.ClipPath = Timeline.ClipPath;
             Cache.Clip.Reset();
@@ -156,12 +155,12 @@ void Runtime::StepTimelines() {
             (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Self->Audio.IsInitialized());
         const f32 PreviousTime = TimelineRun.TimeSec;
         bool Discontinuity = false;
-        if (Seeks.contains(Key)) {
+        if (Seeks.contains(Entity)) {
             TimelineRun.AtEnd = false;
         }
         // The game's Playing, unless playback already reached the end.
         bool Playing = Timeline.Playing && !TimelineRun.AtEnd;
-        if (const auto Seek = Seeks.find(Key); Seek != Seeks.end()) {
+        if (const auto Seek = Seeks.find(Entity); Seek != Seeks.end()) {
             TimelineRun.AnchorTimeSec = static_cast<f64>(Seek->second);
             TimelineRun.AnchorClockFrames = ClockFrames;
             TimelineRun.Anchored = true;

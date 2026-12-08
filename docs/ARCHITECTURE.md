@@ -181,7 +181,7 @@ flowchart TD
 - **실용적 하이브리드 ECS** `[완료 M2]`: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS로 관리합니다. Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 트리·그래프·서비스인 것은 각 서브시스템의 자료구조를 씁니다.
 - **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다. 월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다. 파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)도 지금 `plana::world`에 있습니다.
 - **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다. `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다. 엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 순서는 `After`/`Before`로만 정하며 건드리는 컴포넌트를 `Reads`/`Writes`로 선언합니다(AGENTS.md 규칙 `scheduled-systems`). 어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
-- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트). 서브시스템 표에는 버려도 결과가 같은 캐시만 둡니다. 엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
+- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트). 서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다. 다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkeletalMeshRuntime`)에 둡니다. 엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다. 쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다. 컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
   - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다. 틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
@@ -189,7 +189,7 @@ flowchart TD
   - **디스폰**: 대상과 모든 자손(`ChildOf` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
   - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다. `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
   - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다. 컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.
-  - **알림**: 게임 코드용 훅·옵저버는 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다. 엔진 모듈만 캐시 정리에 디스폰 훅(`World::AddDespawnHook`)을 씁니다.
+  - **알림**: 훅·옵저버는 게임 코드에도 엔진 모듈에도 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다. 엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `RenderSync` 단계에서 `RenderScene`과 함께 추출합니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
