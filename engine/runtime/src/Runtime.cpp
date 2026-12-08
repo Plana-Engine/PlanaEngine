@@ -13,6 +13,7 @@
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -516,7 +517,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
-    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec);
+    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec, Self->Config.MaxTicksPerFrame);
     Self->Stepper.Reset();
     Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSec);
     Self->WallTimer.Reset();
@@ -780,8 +781,7 @@ bool Runtime::StepFrame() {
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
     if (UseDeterministicDelta) {
-        FrameDeltaSec = Self->Config.DeterministicFrameDeltaSec > 0.0 ? Self->Config.DeterministicFrameDeltaSec
-                                                                      : Self->Config.FixedTimestepSec;
+        FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {
         // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
         FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
@@ -871,9 +871,13 @@ bool Runtime::StepFrame() {
     const f64 SlowMotion = std::min(1.0, Self->PlaySpeed);
     const core::FixedStepResult StepResult = Self->Stepper.Advance(FrameDeltaSec * FastForward);
     const u32 TickCount = Replaying ? GetReplayTicksThisFrame(StepResult.Ticks) : StepResult.Ticks;
+    RecordDroppedSimTime(StepResult.DroppedSec);
+    const bool IsTimedFrame = Self->Stats.FramesExecuted + 1u > Self->Config.TimingWarmupFrames;
+    u32 TicksRun = 0;
     f64 TickGameTimeSec = 0.0;
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
+        const core::Timer TickTimer;
         // A paused tick runs every system with zero dt; a requested single step runs at normal speed. A paused
         // replay runs no tick at all: its ticks are the recorded ones.
         const bool SteppingWhilePaused = Self->SimulationPaused && Self->PendingSimulationSteps > 0;
@@ -927,7 +931,7 @@ bool Runtime::StepFrame() {
         TickGameTimeSec += EffectiveSimDeltaSec;
 
         // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
-        RecordTransformInterpolation();
+        RecordRenderInterpolation();
         // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
         // resources (plana/world/Time.h).
         Self->ActiveWorld.ClearMessages();
@@ -983,7 +987,11 @@ bool Runtime::StepFrame() {
 
         Context.Input.ClearKeyTransitions();
         ++Self->Stats.SimTicksExecuted;
+        ++TicksRun;
+        RecordTickDuration(TickTimer.ElapsedMs(), IsTimedFrame);
     }
+    Self->Stats.LastFrameTicks = TicksRun;
+    Self->Stats.MaxFrameTicks = std::max(Self->Stats.MaxFrameTicks, TicksRun);
 
     FinishReplayIfDone();
 
@@ -1005,6 +1013,17 @@ bool Runtime::StepFrame() {
             .InterpolationAlpha = InterpolationAlpha,
         }
     );
+
+    // Look input no tick has taken yet, for the first-person camera drawn this frame: the latched mouse, and the right
+    // stick held for the elapsed part of the next tick (zero when the frame shows the latest tick).
+    Self->PendingRigLook = core::Vec2{0.0f, 0.0f};
+    if (InterpolationAlpha < 1.0) {
+        platform::InputFrame LookInput = Context.Input;
+        LookInput.LookDelta = Self->Latch.RigLookDelta;
+        LookInput.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec * InterpolationAlpha);
+        LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
+        Self->PendingRigLook = Self->InputActions.ResolveLookDelta(LookInput);
+    }
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;
@@ -1035,7 +1054,6 @@ bool Runtime::StepFrame() {
 
     const f64 FrameWallMs = StepWallTimer.ElapsedMs();
     ++Self->Stats.FramesExecuted;
-    const bool IsTimedFrame = Self->Stats.FramesExecuted > Self->Config.TimingWarmupFrames;
     Self->Stats.LastFrameTimeMs = FrameWallMs;
     if (IsTimedFrame) {
         ++Self->Stats.TimedFrames;
@@ -1056,24 +1074,68 @@ bool Runtime::StepFrame() {
     return !Self->PlatformLayer.ShouldQuit();
 }
 
-void Runtime::RecordTransformInterpolation() {
+nlohmann::json Runtime::BuildTickStatsJson() const {
+    return nlohmann::json{
+        {"last_frame_ticks", Self->Stats.LastFrameTicks},
+        {"max_frame_ticks", Self->Stats.MaxFrameTicks},
+        {"max_ticks_per_frame", Self->Config.MaxTicksPerFrame},
+        {"last_tick_ms", Self->Stats.LastTickTimeMs},
+        {"avg_tick_ms", Self->Stats.AverageTickTimeMs},
+        {"max_tick_ms", Self->Stats.MaxTickTimeMs},
+        {"timed_ticks", Self->Stats.TimedTicks},
+        {"tick_budget_ms", Self->Config.FixedTimestepSec * 1000.0},
+        {"dropped_sim_time_sec", Self->Stats.DroppedSimTimeSec},
+        {"frames_with_dropped_sim_time", Self->Stats.FramesWithDroppedSimTime},
+    };
+}
+
+void Runtime::RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept {
+    RuntimeStats& Stats = Self->Stats;
+    Stats.LastTickTimeMs = TickMs;
+    if (!IsTimedFrame) {
+        return;
+    }
+    ++Stats.TimedTicks;
+    Stats.TotalTickTimeMs += TickMs;
+    Stats.MaxTickTimeMs = std::max(Stats.MaxTickTimeMs, TickMs);
+    Stats.AverageTickTimeMs = Stats.TotalTickTimeMs / static_cast<f64>(Stats.TimedTicks);
+}
+
+void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
+    if (!(DroppedSec > 0.0)) {
+        return;
+    }
+    if (Self->Stats.FramesWithDroppedSimTime == 0u) {
+        PLANA_LOG_WARN(
+            Runtime,
+            "Simulation fell behind: a frame owed more than {} fixed ticks, so {:.1f} ms of game time was dropped and "
+            "the game plays slower than real time while this lasts (logged once; Inspect stats.ticks)",
+            Self->Config.MaxTicksPerFrame,
+            DroppedSec * 1000.0
+        );
+    }
+    Self->Stats.DroppedSimTimeSec += DroppedSec;
+    ++Self->Stats.FramesWithDroppedSimTime;
+}
+
+void Runtime::RecordRenderInterpolation() {
     world::World& World = Self->ActiveWorld;
     World.SyncTransforms();
     std::vector<world::EntityId> Missing;
     std::as_const(World).Each<world::GlobalTransformComponent>(
         [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
-            if (!World.Has<world::TransformInterpolationRuntimeComponent>(Entity)) {
+            if (!World.Has<world::RenderInterpolationRuntimeComponent>(Entity)) {
                 Missing.push_back(Entity);
             }
         }
     );
     for (const world::EntityId Entity : Missing) {
-        (void)World.AddOrReplace<world::TransformInterpolationRuntimeComponent>(RuntimeWrite, Entity);
+        (void)World.AddOrReplace<world::RenderInterpolationRuntimeComponent>(RuntimeWrite, Entity);
     }
     const u64 Tick = Self->Stats.SimTicksExecuted;
-    World.Each<world::TransformInterpolationRuntimeComponent>(
+    World.Each<world::RenderInterpolationRuntimeComponent>(
         RuntimeWrite,
-        [&](world::EntityId Entity, world::TransformInterpolationRuntimeComponent& Previous) {
+        [&](world::EntityId Entity, world::RenderInterpolationRuntimeComponent& Previous) {
             const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
             if (Current == nullptr) {
                 // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.
@@ -1081,14 +1143,19 @@ void Runtime::RecordTransformInterpolation() {
                 return;
             }
             const auto* Camera = std::as_const(World).TryGet<world::CameraComponent>(Entity);
-            Previous = world::TransformInterpolationRuntimeComponent{
-                .Position = Current->Position,
-                .Rotation = Current->Rotation,
-                .Scale = Current->Scale,
-                .TeleportSerial = Current->TeleportSerial,
-                .CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u,
-                .Tick = Tick,
-            };
+            Previous.Position = Current->Position;
+            Previous.Rotation = Current->Rotation;
+            Previous.Scale = Current->Scale;
+            Previous.TeleportSerial = Current->TeleportSerial;
+            Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
+            Previous.Tick = Tick;
+            // A MasterPose follower shows its master's pose, which the master's own record holds.
+            const auto* Shown = std::as_const(World).TryGet<anim::SkeletalMeshRuntimeComponent>(Entity);
+            if (Shown != nullptr && !Shown->UsesMasterPose) {
+                Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());
+            } else {
+                Previous.SkinningMatrices.clear();
+            }
         }
     );
 }
@@ -1226,6 +1293,7 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
              {"long_frame_threshold_ms", GetLongFrameThresholdMs()},
              {"warmup_frames", Self->Config.TimingWarmupFrames},
          }},
+        {"ticks", BuildTickStatsJson()},
         {"cpu_stages_ms", std::move(CpuStagesJson)},
         {"gpu", std::move(GpuJson)},
         {"assets",
@@ -1250,6 +1318,8 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
 
     if (ResetPeaks) {
         Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
+        Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
+        Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
         for (StageTimingStats& Timing : Self->Stats.StageTimings) {
             Timing.MaxMs = Timing.LastMs;
         }
@@ -1291,6 +1361,7 @@ nlohmann::json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
              {"cpu_stages_ms", BuildCpuStageTimingsJson()},
+             {"ticks", BuildTickStatsJson()},
          }},
         {"job_system", Self->Jobs.Inspect()},
         {"platform", Self->PlatformLayer.Inspect()},

@@ -8,6 +8,7 @@
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -75,10 +76,10 @@ f64 FrameInterpolationAlpha(const world::World& ActiveWorld) {
 }
 
 // The pose Entity is drawn at: its GlobalTransform blended from where it was when the latest tick started
-// (TransformInterpolationRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
+// (RenderInterpolationRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
 // The tick pose as is when the frame shows the latest tick, when the entity has no record from right before that tick
 // (spawned by it, restored world), when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick, or
-// when its TransformInterpolation is off.
+// when its RenderInterpolation is off.
 world::GlobalTransformComponent ResolveDrawTransform(
     const RenderExtractContext& Context,
     world::EntityId Entity,
@@ -87,11 +88,11 @@ world::GlobalTransformComponent ResolveDrawTransform(
     if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
         return Current;
     }
-    if (const auto* Mode = Context.ActiveWorld.TryGet<world::TransformInterpolationComponent>(Entity);
+    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(Entity);
         Mode != nullptr && !Mode->Enabled) {
         return Current;
     }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::TransformInterpolationRuntimeComponent>(Entity);
+    const auto* Previous = Context.ActiveWorld.TryGet<world::RenderInterpolationRuntimeComponent>(Entity);
     if (Previous == nullptr || Previous->Tick != Context.LatestTick - 1u ||
         Previous->TeleportSerial != Current.TeleportSerial) {
         return Current;
@@ -106,6 +107,62 @@ world::GlobalTransformComponent ResolveDrawTransform(
     Drawn.Rotation = core::SlerpShortest(Previous->Rotation, Current.Rotation, static_cast<f32>(Alpha));
     Drawn.Scale = glm::mix(Previous->Scale, Current.Scale, static_cast<f32>(Alpha));
     return Drawn;
+}
+
+// A first-person camera drawn between ticks looks where the look input no tick has taken yet already turned it
+// (PendingLook, mouse and stick), so turning the view waits for no tick; the tick that takes the input turns the rig
+// the same way. Its position still blends (ResolveDrawTransform). nullopt (draw the blended rotation) for any other
+// camera, when the frame shows the latest tick, or when the camera's RenderInterpolation is off.
+std::optional<core::Quat> ResolveFirstPersonDrawLook(
+    const RenderExtractContext& Context,
+    const gameplay::CameraRigEngine& CameraRig,
+    const core::Vec2& PendingLook,
+    world::EntityId CameraEntity,
+    const world::GlobalTransformComponent& TickTransform
+) {
+    if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
+        return std::nullopt;
+    }
+    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(CameraEntity);
+        Mode != nullptr && !Mode->Enabled) {
+        return std::nullopt;
+    }
+    const auto* Local = Context.ActiveWorld.TryGet<world::TransformComponent>(CameraEntity);
+    const std::optional<core::Quat> Turned =
+        CameraRig.ResolveFirstPersonLook(Context.ActiveWorld, CameraEntity, PendingLook);
+    if (Local == nullptr || !Turned.has_value()) {
+        return std::nullopt;
+    }
+    // The rig turns the local rotation; a parent's rotation (ChildOf) stays as the tick has it.
+    return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
+}
+
+// A spring-arm camera drawn between ticks orbits by the look input no tick has taken yet, around its focus as drawn
+// this frame, with the arm swept against walls again (gameplay::CameraRigEngine::ResolveThirdPersonView). nullopt in
+// the same cases as ResolveFirstPersonDrawLook. When simulation and rendering run on separate threads (ROADMAP "CPU
+// 프레임 병렬화"), this sweep must not query the physics world the simulation thread is changing.
+std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
+    const RenderExtractContext& Context,
+    const gameplay::CameraRigEngine& CameraRig,
+    const physics::PhysicsWorld& Physics,
+    const core::Vec2& PendingLook,
+    world::EntityId CameraEntity
+) {
+    if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
+        return std::nullopt;
+    }
+    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(CameraEntity);
+        Mode != nullptr && !Mode->Enabled) {
+        return std::nullopt;
+    }
+    const world::EntityId Focus = CameraRig.FindThirdPersonFocus(Context.ActiveWorld, CameraEntity);
+    const auto* FocusTick = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Focus);
+    if (FocusTick == nullptr) {
+        return std::nullopt;
+    }
+    const core::DVec3 FocusDrawOffset =
+        ResolveDrawTransform(Context, Focus, *FocusTick).Position.OffsetFrom(FocusTick->Position);
+    return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, FocusDrawOffset);
 }
 
 // The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
@@ -424,6 +481,68 @@ struct SharedBonePaletteSlice {
     u32 Count = 0;
 };
 
+// A to B by Alpha for one skinning matrix: rotation slerped, translation and per-axis scale lerped. A mirrored or
+// degenerate matrix (no clean rotation to slerp) is lerped per element.
+core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
+    const core::Vec3 ScaleA{
+        glm::length(core::Vec3(A[0])),
+        glm::length(core::Vec3(A[1])),
+        glm::length(core::Vec3(A[2]))
+    };
+    const core::Vec3 ScaleB{
+        glm::length(core::Vec3(B[0])),
+        glm::length(core::Vec3(B[1])),
+        glm::length(core::Vec3(B[2]))
+    };
+    constexpr f32 MinScale = 1.0e-6f;
+    const bool Degenerate = glm::any(glm::lessThan(glm::min(ScaleA, ScaleB), core::Vec3{MinScale}));
+    if (Degenerate || glm::determinant(core::Mat3(A)) < 0.0f || glm::determinant(core::Mat3(B)) < 0.0f) {
+        return A + (B - A) * Alpha;
+    }
+    const core::Quat RotationA = glm::quat_cast(
+        core::Mat3{core::Vec3(A[0]) / ScaleA.x, core::Vec3(A[1]) / ScaleA.y, core::Vec3(A[2]) / ScaleA.z}
+    );
+    const core::Quat RotationB = glm::quat_cast(
+        core::Mat3{core::Vec3(B[0]) / ScaleB.x, core::Vec3(B[1]) / ScaleB.y, core::Vec3(B[2]) / ScaleB.z}
+    );
+    const core::Vec3 Scale = glm::mix(ScaleA, ScaleB, Alpha);
+    core::Mat4 Blended = glm::mat4_cast(core::SlerpShortest(RotationA, RotationB, Alpha));
+    Blended[0] *= Scale.x;
+    Blended[1] *= Scale.y;
+    Blended[2] *= Scale.z;
+    Blended[3] = glm::mix(A[3], B[3], Alpha);
+    return Blended;
+}
+
+// The skinning palette PoseOwner is drawn with: blended from the palette recorded when the latest tick started
+// (RenderInterpolationRuntimeComponent) by InterpolationAlpha, into Scratch; the latest palette as is in the cases
+// ResolveDrawTransform lists (teleports aside: a jump moves the body, not the pose) or when the joint count changed.
+std::span<const core::Mat4> ResolveDrawPalette(
+    const RenderExtractContext& Context,
+    world::EntityId PoseOwner,
+    std::span<const core::Mat4> Current,
+    std::vector<core::Mat4>& Scratch
+) {
+    if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u || Current.empty()) {
+        return Current;
+    }
+    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(PoseOwner);
+        Mode != nullptr && !Mode->Enabled) {
+        return Current;
+    }
+    const auto* Previous = Context.ActiveWorld.TryGet<world::RenderInterpolationRuntimeComponent>(PoseOwner);
+    if (Previous == nullptr || Previous->Tick != Context.LatestTick - 1u ||
+        Previous->SkinningMatrices.size() != Current.size()) {
+        return Current;
+    }
+    const auto Alpha = static_cast<f32>(std::max(Context.InterpolationAlpha, 0.0));
+    Scratch.resize(Current.size());
+    for (usize Joint = 0; Joint < Current.size(); ++Joint) {
+        Scratch[Joint] = BlendSkinningMatrix(Previous->SkinningMatrices[Joint], Current[Joint], Alpha);
+    }
+    return Scratch;
+}
+
 // Appends OwnerEntity's skinning palette to the scene once; MasterPose parts reuse the owner's slice.
 SharedBonePaletteSlice AcquireSharedPalette(
     RenderExtractContext& Context,
@@ -438,7 +557,13 @@ SharedBonePaletteSlice AcquireSharedPalette(
         return Found->second;
     }
     SharedBonePaletteSlice Slice{};
-    const auto Palette = anim::FindSkinningPalette(Context.ActiveWorld, OwnerEntity);
+    std::vector<core::Mat4> BlendedPalette;
+    const std::span<const core::Mat4> Palette = ResolveDrawPalette(
+        Context,
+        OwnerEntity,
+        anim::FindSkinningPalette(Context.ActiveWorld, OwnerEntity),
+        BlendedPalette
+    );
     if (!Palette.empty()) {
         Slice.HasPalette = true;
         Slice.Offset = static_cast<u32>(Scene.BoneMatrices.size());
@@ -890,9 +1015,29 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         const bool DeterministicClock = Self->Config.DeterministicClock && Self->Config.Mode == RuntimeMode::Headless;
         const bool CameraMovesPerFrame =
             !DeterministicClock && Self->FreeCameraEnabled && FreeFly != nullptr && FreeFly->Enabled;
-        const world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
+        world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
             ? *CameraTickTransform
             : ResolveDrawTransform(Context, CameraEntity, *CameraTickTransform);
+        if (const std::optional<gameplay::CameraRigView> View = CameraMovesPerFrame ? std::nullopt
+                                                                                    : ResolveThirdPersonDrawView(
+                                                                                          Context,
+                                                                                          Self->CameraRig,
+                                                                                          Self->Physics,
+                                                                                          Self->PendingRigLook,
+                                                                                          CameraEntity
+                                                                                      )) {
+            DrawnCameraTransform.Position = View->Position;
+            DrawnCameraTransform.Rotation = View->Rotation;
+        } else if (!CameraMovesPerFrame) {
+            DrawnCameraTransform.Rotation = ResolveFirstPersonDrawLook(
+                                                Context,
+                                                Self->CameraRig,
+                                                Self->PendingRigLook,
+                                                CameraEntity,
+                                                *CameraTickTransform
+            )
+                                                .value_or(DrawnCameraTransform.Rotation);
+        }
         const world::GlobalTransformComponent* const CameraTransform = &DrawnCameraTransform;
         const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
         const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};

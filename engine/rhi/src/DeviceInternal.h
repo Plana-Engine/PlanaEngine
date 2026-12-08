@@ -375,4 +375,18 @@ struct DeviceImplState {
 
 struct Device::ImplState : DeviceImplState {};
 
+// Shared by the Device*.cpp files, which split Device by responsibility.
+[[nodiscard]] VkCompareOp ToVkCompareOp(CompareOp Op) noexcept;
+[[nodiscard]] VkStencilOp ToVkStencilOp(StencilOp Op) noexcept;
+[[nodiscard]] VkCullModeFlags ToVkCullMode(CullMode Mode) noexcept;
+[[nodiscard]] VkPrimitiveTopology ToVkTopology(PrimitiveTopology Topology) noexcept;
+[[nodiscard]] VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept;
+[[nodiscard]] VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept;
+
+void DestroySwapchainResources(DeviceImplState& State);
+[[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
+
+void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry);
+u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll);
+
 }  // namespace plana::rhi
