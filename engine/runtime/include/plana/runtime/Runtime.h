@@ -117,6 +117,11 @@ struct RuntimeConfig {
     // Another value is a virtual display rate (1/144: a 144 Hz screen over 60 Hz ticks), so headless tests see frames
     // between ticks and the render interpolation that blends them.
     f64 DeterministicFrameDeltaSec = 0.0;
+
+    // Seconds one frame advances on the deterministic clock (DeterministicFrameDeltaSec, or the fixed step).
+    [[nodiscard]] f64 GetDeterministicFrameSec() const noexcept {
+        return DeterministicFrameDeltaSec > 0.0 ? DeterministicFrameDeltaSec : FixedTimestepSec;
+    }
     // Every rendered frame waits for the GPU and copies its image to the readback buffer, so a caller can save each
     // presented frame (offline movie output) without rendering it a second time. Off: only captures read back.
     bool EnableFrameReadback = false;
@@ -442,7 +447,8 @@ public:
     [[nodiscard]] bool IsReplayActive() const noexcept;
     // {"phase": "idle" | "playing" | "finished" | "stopped", "tick", "tick_count", "result": {...}}.
     [[nodiscard]] nlohmann::json InspectReplay() const;
-    // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose, without what changes per
+    // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose and every game resource's
+    // Inspectable fields, without what changes per
     // rendered frame instead of per tick (components written by RenderSync systems, FreeFlyCamera viewers).
     // Equal hashes mean the same simulation state within one build and platform.
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
@@ -494,8 +500,8 @@ private:
     // reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
-    // TransformInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
-    void RecordTransformInterpolation();
+    // RenderInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
+    void RecordRenderInterpolation();
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     // Moves the active camera when it has a FreeFlyCameraComponent and the free camera is enabled.

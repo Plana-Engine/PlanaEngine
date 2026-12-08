@@ -113,6 +113,9 @@ struct Runtime::Impl {
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
     InputLatch Latch;
+    // Look input (InputActionMap::ResolveLookDelta units) the next tick will take: the latched mouse and the right
+    // stick for the part of the tick already elapsed. The first-person camera drawn between ticks turns by it.
+    core::Vec2 PendingRigLook{0.0f, 0.0f};
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     bool SimulationInputSuppressed = false;

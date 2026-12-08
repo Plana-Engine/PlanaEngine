@@ -4,13 +4,13 @@
 // asset_manifest.json they are listed in, plus the small path / name rules every cooker uses.
 
 #include <filesystem>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/AsciiText.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
@@ -59,13 +59,13 @@ enum class CookedFileWrite : u8 {
 
 // The manifest at ManifestFile ({"schema_version", "assets", "models"}), keeping the existing "assets" and "models"
 // entries. An empty manifest when the file is missing or unreadable.
-[[nodiscard]] nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile);
+[[nodiscard]] core::Json LoadManifest(const std::filesystem::path& ManifestFile);
 
 // One "assets" entry: {"cooked_path", "content_hash", "kind"}.
-[[nodiscard]] nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
+[[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
 // Writes the manifest as canonical JSON (atomic).
-[[nodiscard]] bool WriteManifest(const std::filesystem::path& ManifestFile, const nlohmann::json& Manifest);
+[[nodiscard]] bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
 
 struct CookedFileResult {
     bool Success = false;

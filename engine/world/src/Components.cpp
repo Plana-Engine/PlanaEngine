@@ -108,15 +108,15 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& TransformInterpolationComponent::DescribeType() {
+const core::TypeDescriptor& RenderInterpolationComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TransformInterpolationComponent>(
-            "TransformInterpolation",
+        core::TypeBuilder<RenderInterpolationComponent>(
+            "RenderInterpolation",
             "Frames rendered between fixed ticks draw the entity blended between ticks (on without this component)"
         )
             .Field(
                 "Enabled",
-                &TransformInterpolationComponent::Enabled,
+                &RenderInterpolationComponent::Enabled,
                 core::FieldFlags::Default,
                 "Off for something moved every rendered frame instead of in ticks: drawn where it is"
             )
@@ -124,20 +124,20 @@ const core::TypeDescriptor& TransformInterpolationComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& TransformInterpolationRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& RenderInterpolationRuntimeComponent::DescribeType() {
     constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TransformInterpolationRuntimeComponent>(
-            "TransformInterpolationRuntime",
+        core::TypeBuilder<RenderInterpolationRuntimeComponent>(
+            "RenderInterpolationRuntime",
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("Position", &TransformInterpolationRuntimeComponent::Position, Telemetry)
-            .Field("Rotation", &TransformInterpolationRuntimeComponent::Rotation, Telemetry)
-            .Field("Scale", &TransformInterpolationRuntimeComponent::Scale, Telemetry)
-            .Field("TeleportSerial", &TransformInterpolationRuntimeComponent::TeleportSerial, Telemetry)
-            .Field("CameraCutSerial", &TransformInterpolationRuntimeComponent::CameraCutSerial, Telemetry)
-            .Field("Tick", &TransformInterpolationRuntimeComponent::Tick, Telemetry)
+            .Field("Position", &RenderInterpolationRuntimeComponent::Position, Telemetry)
+            .Field("Rotation", &RenderInterpolationRuntimeComponent::Rotation, Telemetry)
+            .Field("Scale", &RenderInterpolationRuntimeComponent::Scale, Telemetry)
+            .Field("TeleportSerial", &RenderInterpolationRuntimeComponent::TeleportSerial, Telemetry)
+            .Field("CameraCutSerial", &RenderInterpolationRuntimeComponent::CameraCutSerial, Telemetry)
+            .Field("Tick", &RenderInterpolationRuntimeComponent::Tick, Telemetry)
             .Build();
     return Description;
 }

@@ -39,7 +39,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
         nlohmann::json Components = nlohmann::json::object();
         for (const std::string_view ComponentName : CameraViewComponents) {
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentName);
-            nlohmann::json ComponentJson;
+            core::Json ComponentJson;
             if (Pool != nullptr && Pool->SerializeEntityJson(Camera, ComponentJson, core::FieldFlags::Serializable)) {
                 Components[std::string{ComponentName}] = std::move(ComponentJson);
             }

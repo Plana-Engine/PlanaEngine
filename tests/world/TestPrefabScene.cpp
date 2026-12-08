@@ -155,7 +155,8 @@ TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[
     const nlohmann::json Second = MakeScene(
         {MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0), MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0)}
     );
-    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Second, Error, &First));
+    const plana::core::Json PreviousFirst = First;
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Second, Error, &PreviousFirst));
     CHECK(World.GetAliveEntityCount() == 4u);
     CHECK(Content.Barrel(FirstRootUuid).IsValid());
     CHECK(Content.Barrel(SecondRootUuid).IsValid());
@@ -163,7 +164,8 @@ TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[
 
     // Removing a root from the file removes its whole instance.
     const nlohmann::json Third = MakeScene({MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0)});
-    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Third, Error, &Second));
+    const plana::core::Json PreviousSecond = Second;
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Third, Error, &PreviousSecond));
     CHECK(World.GetAliveEntityCount() == 2u);
     CHECK_FALSE(Content.Barrel(FirstRootUuid).IsValid());
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -164,6 +165,12 @@ struct CameraAimRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where a rig places its camera for one drawn frame (CameraRigEngine::ResolveThirdPersonView).
+struct CameraRigView {
+    core::WorldPosition64 Position{};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
 // Instance-owned 3rd-Person Spring-Arm Camera Rig supporting Jolt sphere-sweep wall avoidance,
 // smooth named profile transitions, optional focus-entity tracking, and speed-linked dynamic FOV.
 class CameraRigEngine {
@@ -185,6 +192,31 @@ public:
         const core::Vec2& LookDelta,
         f32 DeltaSec
     );
+
+    // The local rotation an enabled first-person rig on CameraEntity would have after its last Step turned it by
+    // PendingLookDelta more (look input no tick has taken yet), for the camera drawn between ticks; nullopt for any
+    // other camera. Reads the world only.
+    [[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
+        const world::World& SourceWorld,
+        world::EntityId CameraEntity,
+        const core::Vec2& PendingLookDelta
+    ) const;
+
+    // Where an enabled spring arm on CameraEntity would place the camera after its last Step turned it by
+    // PendingLookDelta more and its focus moved by FocusDrawOffset (the focus as drawn between ticks minus its tick
+    // place), sweeping the arm against walls again; nullopt for any other camera or one under a parent. Reads only.
+    [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
+        const world::World& SourceWorld,
+        const physics::PhysicsWorld& Physics,
+        world::EntityId CameraEntity,
+        const core::Vec2& PendingLookDelta,
+        const core::DVec3& FocusDrawOffset
+    ) const;
+    // The entity a spring arm on CameraEntity orbits (its Focus, else its Target); invalid for any other camera.
+    [[nodiscard]] world::EntityId FindThirdPersonFocus(
+        const world::World& SourceWorld,
+        world::EntityId CameraEntity
+    ) const;
 
     // True when a rig updated by the last Step asked for the mouse to be locked (LockMouse).
     [[nodiscard]] bool WantsMouseLock() const noexcept {

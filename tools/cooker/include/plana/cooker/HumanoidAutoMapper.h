@@ -2,7 +2,6 @@
 
 #include <array>
 #include <filesystem>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -11,6 +10,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::cooker {
@@ -57,13 +57,13 @@ struct VrmExtractedMetadata {
     }
 };
 
-[[nodiscard]] bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, nlohmann::json& OutJson);
+[[nodiscard]] bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, core::Json& OutJson);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
 // bones and expressions of VRM 1.0 (`extensions.VRMC_vrm`) or VRM 0.x (`extensions.VRM`). A wrong type in the parts
 // read fails with OutError naming the JSON path; Out is then left empty.
 [[nodiscard]] bool ExtractVrmAndMorphMetadata(
-    const nlohmann::json& RawGltfJson,
+    const core::Json& RawGltfJson,
     VrmExtractedMetadata& Out,
     std::string& OutError
 );

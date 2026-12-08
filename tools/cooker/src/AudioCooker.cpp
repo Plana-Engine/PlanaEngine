@@ -10,11 +10,11 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <nlohmann/json.hpp>
 
 #include "CookerFiles.h"
 #include "StbVorbisBackend.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/Json.h"
 
 namespace plana::cooker {
 

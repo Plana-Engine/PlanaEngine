@@ -3,11 +3,12 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
-#include <nlohmann/json.hpp>
+#include <iterator>
 #include <string>
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::cooker {
@@ -60,11 +61,11 @@ std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirector
     return OutputDirectory / "asset_manifest.json";
 }
 
-nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
-    nlohmann::json Manifest{
+core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
+    core::Json Manifest{
         {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", nlohmann::json::object()},
-        {"models", nlohmann::json::object()},
+        {"assets", core::Json::MakeObject()},
+        {"models", core::Json::MakeObject()},
     };
     std::error_code Ec;
     if (!std::filesystem::exists(ManifestFile, Ec)) {
@@ -74,26 +75,27 @@ nlohmann::json LoadManifest(const std::filesystem::path& ManifestFile) {
     if (!Existing.is_open()) {
         return Manifest;
     }
-    const nlohmann::json Parsed = nlohmann::json::parse(Existing, nullptr, false);
+    const std::string ExistingText{std::istreambuf_iterator<char>(Existing), std::istreambuf_iterator<char>()};
+    const core::Json Parsed = core::Json::Parse(ExistingText).value_or(core::Json());
     // A manifest of another version (keys without engine:// / game://) is dropped: its assets are cooked again.
     // A broken or foreign file is dropped the same way.
     core::JsonObjectReader Reader(Parsed, "asset manifest");
     u32 SchemaVersion = 0;
-    nlohmann::json Assets = nlohmann::json::object();
-    nlohmann::json Models = nlohmann::json::object();
+    core::Json Assets = core::Json::MakeObject();
+    core::Json Models = core::Json::MakeObject();
     Reader.Read("schema_version", SchemaVersion);
     Reader.ReadRaw("assets", Assets);
     Reader.ReadRaw("models", Models);
     std::string Error;
-    if (Reader.Finish(Error) && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.is_object() &&
-        Models.is_object()) {
+    if (Reader.Finish(Error) && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.IsObject() &&
+        Models.IsObject()) {
         Manifest["assets"] = std::move(Assets);
         Manifest["models"] = std::move(Models);
     }
     return Manifest;
 }
 
-nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind) {
+core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind) {
     return {
         {"cooked_path", "cooked/" + CookedFileName(ContentHash)},
         {"content_hash", ContentHash.ToString()},
@@ -101,7 +103,7 @@ nlohmann::json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKin
     };
 }
 
-bool WriteManifest(const std::filesystem::path& ManifestFile, const nlohmann::json& Manifest) {
+bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
     const std::string Text = core::ToCanonicalJsonText(Manifest);
     return WriteFileAtomic(ManifestFile, std::span(reinterpret_cast<const u8*>(Text.data()), Text.size()));
 }
@@ -126,7 +128,7 @@ CookedFileResult WriteCookedAsset(
 
     const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
     Result.ManifestPath = PathToUtf8(ManifestFile);
-    nlohmann::json Manifest = LoadManifest(ManifestFile);
+    core::Json Manifest = LoadManifest(ManifestFile);
     Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
     if (!WriteManifest(ManifestFile, Manifest)) {
         Result.ErrorMessage = "failed writing manifest: " + Result.ManifestPath;

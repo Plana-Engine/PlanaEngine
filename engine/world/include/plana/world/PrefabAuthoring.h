@@ -1,9 +1,9 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
@@ -25,7 +25,7 @@ class World;
 [[nodiscard]] bool BuildPrefabFromEntities(
     const World& Source,
     EntityId Root,
-    nlohmann::json& OutPrefab,
+    core::Json& OutPrefab,
     std::string& OutError
 );
 
@@ -45,7 +45,7 @@ struct PrefabInstanceInfo {
 struct PrefabPatchBack {
     PrefabPath Prefab;
     // The whole file with the edits in, checked like any prefab file.
-    nlohmann::json NewFile;
+    core::Json NewFile;
     // Live instances of the prefab (all of them take the change through hot reload).
     usize InstanceCount = 0;
 };

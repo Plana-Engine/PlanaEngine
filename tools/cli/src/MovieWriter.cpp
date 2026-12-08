@@ -139,6 +139,11 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     SampleRate = Audio.GetSampleRate();
     Channels = audio::DefaultChannels;
     Audio.EnableOutputRing(SampleRate * MovieAudioRingSec);
+    AudioFramesTaken = 0;
+    WrittenAudioFrames = 0;
+    AudioLagFrames = Config.GetDeterministicFrameSec() == Config.FixedTimestepSec
+        ? 0u
+        : static_cast<u64>(std::ceil(Config.FixedTimestepSec * SampleRate));
     return true;
 }
 
@@ -174,14 +179,20 @@ bool MovieRecorder::CaptureNewFrames() {
 
     // Exactly one frame's worth of audio per video frame: paused or slow-motion ticks mix less, and the pull fills
     // the rest with silence, so sound never drifts against the picture.
-    const f64 FrameDurationSec = Engine->GetConfig().FixedTimestepSec;
+    // With a frame rate other than the tick rate (--frame-rate), ticks mix a whole tick of sound on the frames they
+    // run, so the sound may trail the frames by up to one tick before silence fills the gap.
+    const f64 FrameDurationSec = Engine->GetConfig().GetDeterministicFrameSec();
     const u64 FrameNumber = FramesWritten + FramesDropped;
-    const auto AudioFrames = static_cast<u32>(
-        AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate) -
-        AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate)
-    );
-    FrameAudio.assign(static_cast<usize>(AudioFrames) * Channels, 0.0f);
-    (void)Engine->GetAudioEngine().PullOutputFrames(AudioFrames, FrameAudio);
+    const u64 Target = AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate);
+    const u64 Floor = Target > AudioLagFrames ? Target - AudioLagFrames : 0u;
+    const u64 Wanted = Target > AudioFramesTaken ? Target - AudioFramesTaken : 0u;
+    u64 Take = std::min(Wanted, Engine->GetAudioEngine().GetOutputBufferedFrames());
+    if (AudioFramesTaken + Take < Floor) {
+        Take = Floor - AudioFramesTaken;
+    }
+    FrameAudio.assign(static_cast<usize>(Take) * Channels, 0.0f);
+    (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
+    AudioFramesTaken += Take;
     if (Paused) {
         ++FramesDropped;
         return true;
@@ -206,6 +217,7 @@ bool MovieRecorder::CaptureNewFrames() {
         return Fail(std::format("Saving '{}' failed", FramePath.string()));
     }
     AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
+    WrittenAudioFrames += Target - AudioFramesBefore(FrameNumber, FrameDurationSec, SampleRate);
     ++FramesWritten;
     return true;
 }
@@ -213,8 +225,18 @@ bool MovieRecorder::CaptureNewFrames() {
 MovieWriteResult MovieRecorder::Finish() {
     MovieWriteResult Result{};
     Result.FramesWritten = FramesWritten;
-    const f64 FrameDurationSec = Engine != nullptr ? Engine->GetConfig().FixedTimestepSec : 0.0;
+    const f64 FrameDurationSec = Engine != nullptr ? Engine->GetConfig().GetDeterministicFrameSec() : 0.0;
     const bool WasRecording = Engine != nullptr;
+    if (WasRecording && Error.empty()) {
+        // The sound that trailed the last frames (see CaptureNewFrames), then silence: exactly as long as the frames.
+        const usize Wanted = static_cast<usize>(WrittenAudioFrames) * Channels;
+        if (AudioSamples.size() < Wanted) {
+            FrameAudio.assign(Wanted - AudioSamples.size(), 0.0f);
+            (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(FrameAudio.size() / Channels), FrameAudio);
+            AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
+        }
+        AudioSamples.resize(Wanted);
+    }
     StopAudio();
     if (!Error.empty() || !WasRecording) {
         Result.ErrorMessage = Error.empty() ? "The movie recording never started" : Error;

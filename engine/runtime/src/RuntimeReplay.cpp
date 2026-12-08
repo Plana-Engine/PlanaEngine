@@ -98,6 +98,10 @@ std::string Runtime::ComputeSimulationStateHash() const {
             Hash = HashBytes(Hash, Pose.data(), Pose.size_bytes());
         }
     }
+    if (!SimWorld.GetGameResources().empty()) {
+        const std::string GameResourcesText = core::ToCompactJsonText(SimWorld.SerializeGameResources());
+        Hash = HashBytes(Hash, GameResourcesText.data(), GameResourcesText.size());
+    }
     return std::format("fnv1a64:{:016x}", Hash);
 }
 
@@ -118,7 +122,9 @@ void Runtime::BeginInputRecording() {
         }
     }
     std::vector<core::Uuid> Skipped;
-    Self->SceneEdits.ApplyTo(Recording.StartScene, Skipped);
+    core::Json StartScene = Recording.StartScene;
+    Self->SceneEdits.ApplyTo(StartScene, Skipped);
+    Recording.StartScene = StartScene;
     Recording.Tuning = nlohmann::json::object();
     Recording.TuningRevisions.clear();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {

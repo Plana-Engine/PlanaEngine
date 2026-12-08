@@ -1,6 +1,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -21,9 +22,9 @@ TEST_CASE("Json builds objects and arrays like nlohmann and keeps members sorted
     Entry["hidden"] = true;
     Entry["count"] = 3;
     REQUIRE(Entry.Size() == 5u);
-    CHECK(Entry.Members()[0].Key == "count");
-    CHECK(Entry.Members()[1].Key == "hidden");
-    CHECK(Entry.Members()[4].Key == "tags");
+    CHECK(std::next(Entry.Members().begin(), 0)->first == "count");
+    CHECK(std::next(Entry.Members().begin(), 1)->first == "hidden");
+    CHECK(std::next(Entry.Members().begin(), 4)->first == "tags");
 
     // Braces holding [string, value] pairs make an object; anything else an array.
     CHECK(Json{1, 2, 3}.IsArray());
@@ -103,7 +104,7 @@ TEST_CASE("Json readers check the type and never insert", "[core]") {
     REQUIRE(Mutable.Find("small") != nullptr);
     *Mutable.Find("small") = 8;
     Mutable.Find("list")->Elements()[0] = "first";
-    Mutable.Members()[0].Value = false;
+    Mutable["big"] = false;
     CHECK(Mutable.Find("small")->AsI32() == 8);
     CHECK(*Mutable.Find("list")->Element(0)->AsString() == "first");
     CHECK(Mutable.Find("big")->AsBool() == false);
@@ -131,7 +132,7 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     REQUIRE(ParsedText.has_value());
     const Json Document = ParsedText.value_or(Json());
     const Json* Parsed = &Document;
-    CHECK(Parsed->Members()[0].Key == "a");
+    CHECK(Parsed->Members().begin()->first == "a");
     CHECK(Parsed->Find("b")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed->Find("b")->Element(1)->GetKind() == Json::Kind::Integer);
     CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Number);
@@ -189,4 +190,45 @@ TEST_CASE("Json converts to and from nlohmann while modules move over", "[core]"
     CHECK(Nan.is_number_float());
     const Json Discarded = nlohmann::json::parse("{", nullptr, false);
     CHECK(Discarded.IsNull());
+}
+
+TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
+    const Json Object{{"name", "Chisa"}, {"count", 3}, {"list", Json::MakeArray({10, 20})}};
+    CHECK(Object["name"] == "Chisa");
+    CHECK(Object["missing"].IsNull());
+    CHECK(Object["list"][1] == 20);
+    CHECK(Object["list"][5].IsNull());
+    CHECK(Object[0].IsNull());
+    CHECK(Object.StringOr("name") == "Chisa");
+    CHECK(Object.StringOr("count", "none") == "none");
+    CHECK(Object.StringOr("missing").empty());
+
+    Json List;
+    List[2] = "c";
+    REQUIRE(List.IsArray());
+    CHECK(List.Size() == 3u);
+    CHECK(List[0].IsNull());
+    List[0] = "a";
+    REQUIRE(List.Element(0) != nullptr);
+    *List.Element(1) = "b";
+    CHECK(List == Json::MakeArray({"a", "b", "c"}));
+    CHECK(List.Element(3) == nullptr);
+    CHECK(List.EraseElement(1));
+    CHECK_FALSE(List.EraseElement(5));
+    CHECK(List == Json::MakeArray({"a", "c"}));
+    Json Text("x");
+    CHECK(Text.Element(0) == nullptr);
+    CHECK_FALSE(Text.EraseElement(0));
+}
+
+TEST_CASE("Json member references stay valid while other members are added", "[core]") {
+    Json Assets = Json::MakeObject();
+    Assets["m"] = "mesh";
+    const Json& Mesh = Assets["m"];
+    for (char Letter = 'a'; Letter <= 'z'; ++Letter) {
+        Assets[std::string(1, Letter) + "_alias"] = Assets["m"];
+    }
+    CHECK(Mesh == "mesh");
+    CHECK(Assets["a_alias"] == "mesh");
+    CHECK(Assets.Size() == 27u);
 }

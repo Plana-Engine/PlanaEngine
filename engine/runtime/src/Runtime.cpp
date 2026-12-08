@@ -13,6 +13,7 @@
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -780,8 +781,7 @@ bool Runtime::StepFrame() {
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
     if (UseDeterministicDelta) {
-        FrameDeltaSec = Self->Config.DeterministicFrameDeltaSec > 0.0 ? Self->Config.DeterministicFrameDeltaSec
-                                                                      : Self->Config.FixedTimestepSec;
+        FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {
         // Vsync blocks the loop in bursts while the display shows every frame for one refresh.
         FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
@@ -931,7 +931,7 @@ bool Runtime::StepFrame() {
         TickGameTimeSec += EffectiveSimDeltaSec;
 
         // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
-        RecordTransformInterpolation();
+        RecordRenderInterpolation();
         // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
         // resources (plana/world/Time.h).
         Self->ActiveWorld.ClearMessages();
@@ -1013,6 +1013,17 @@ bool Runtime::StepFrame() {
             .InterpolationAlpha = InterpolationAlpha,
         }
     );
+
+    // Look input no tick has taken yet, for the first-person camera drawn this frame: the latched mouse, and the right
+    // stick held for the elapsed part of the next tick (zero when the frame shows the latest tick).
+    Self->PendingRigLook = core::Vec2{0.0f, 0.0f};
+    if (InterpolationAlpha < 1.0) {
+        platform::InputFrame LookInput = Context.Input;
+        LookInput.LookDelta = Self->Latch.RigLookDelta;
+        LookInput.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec * InterpolationAlpha);
+        LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
+        Self->PendingRigLook = Self->InputActions.ResolveLookDelta(LookInput);
+    }
 
     // 3. Render extraction & submission pipeline
     Context.SimTick = Self->Stats.SimTicksExecuted;
@@ -1107,24 +1118,24 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
     ++Self->Stats.FramesWithDroppedSimTime;
 }
 
-void Runtime::RecordTransformInterpolation() {
+void Runtime::RecordRenderInterpolation() {
     world::World& World = Self->ActiveWorld;
     World.SyncTransforms();
     std::vector<world::EntityId> Missing;
     std::as_const(World).Each<world::GlobalTransformComponent>(
         [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
-            if (!World.Has<world::TransformInterpolationRuntimeComponent>(Entity)) {
+            if (!World.Has<world::RenderInterpolationRuntimeComponent>(Entity)) {
                 Missing.push_back(Entity);
             }
         }
     );
     for (const world::EntityId Entity : Missing) {
-        (void)World.AddOrReplace<world::TransformInterpolationRuntimeComponent>(RuntimeWrite, Entity);
+        (void)World.AddOrReplace<world::RenderInterpolationRuntimeComponent>(RuntimeWrite, Entity);
     }
     const u64 Tick = Self->Stats.SimTicksExecuted;
-    World.Each<world::TransformInterpolationRuntimeComponent>(
+    World.Each<world::RenderInterpolationRuntimeComponent>(
         RuntimeWrite,
-        [&](world::EntityId Entity, world::TransformInterpolationRuntimeComponent& Previous) {
+        [&](world::EntityId Entity, world::RenderInterpolationRuntimeComponent& Previous) {
             const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
             if (Current == nullptr) {
                 // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.
@@ -1132,14 +1143,19 @@ void Runtime::RecordTransformInterpolation() {
                 return;
             }
             const auto* Camera = std::as_const(World).TryGet<world::CameraComponent>(Entity);
-            Previous = world::TransformInterpolationRuntimeComponent{
-                .Position = Current->Position,
-                .Rotation = Current->Rotation,
-                .Scale = Current->Scale,
-                .TeleportSerial = Current->TeleportSerial,
-                .CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u,
-                .Tick = Tick,
-            };
+            Previous.Position = Current->Position;
+            Previous.Rotation = Current->Rotation;
+            Previous.Scale = Current->Scale;
+            Previous.TeleportSerial = Current->TeleportSerial;
+            Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
+            Previous.Tick = Tick;
+            // A MasterPose follower shows its master's pose, which the master's own record holds.
+            const auto* Shown = std::as_const(World).TryGet<anim::SkeletalMeshRuntimeComponent>(Entity);
+            if (Shown != nullptr && !Shown->UsesMasterPose) {
+                Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());
+            } else {
+                Previous.SkinningMatrices.clear();
+            }
         }
     );
 }

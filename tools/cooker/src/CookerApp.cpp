@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
-#include <nlohmann/json.hpp>
 #include <vector>
 
 #include "CookerFiles.h"
@@ -13,6 +12,8 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VmdCooker.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
 namespace plana::cooker {
@@ -126,7 +127,7 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         return 1;
     }
     if (Options.PrintJson) {
-        const nlohmann::json Report{
+        const core::Json Report{
             {"ok", true},
             {"texture_key", Image.LogicalKey},
             {"cooked_path", Image.CookedRelativePath},
@@ -135,7 +136,7 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
             {"skipped_up_to_date", Image.SkippedUpToDate},
             {"manifest_path", Image.ManifestPath},
         };
-        std::cout << Report.dump(2) << "\n";
+        std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
             Cooker,
@@ -189,7 +190,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             return 1;
         }
         if (Parsed.Options.PrintJson) {
-            const nlohmann::json Report{
+            const core::Json Report{
                 {"ok", true},
                 {"audio_key", Audio.LogicalKey},
                 {"cooked_path", Audio.CookedRelativePath},
@@ -198,7 +199,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
                 {"skipped_up_to_date", Audio.SkippedUpToDate},
                 {"manifest_path", Audio.ManifestPath},
             };
-            std::cout << Report.dump(2) << "\n";
+            std::cout << core::ToCanonicalJsonText(Report);
         } else {
             PLANA_LOG_INFO(
                 Cooker,
@@ -233,7 +234,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             return 1;
         }
         if (Parsed.Options.PrintJson) {
-            const nlohmann::json Report{
+            const core::Json Report{
                 {"ok", true},
                 {"motion_key", Motion.LogicalKey},
                 {"cooked_path", Motion.CookedRelativePath},
@@ -250,7 +251,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
                 {"skipped_up_to_date", Motion.SkippedUpToDate},
                 {"manifest_path", Motion.ManifestPath},
             };
-            std::cout << Report.dump(2) << "\n";
+            std::cout << core::ToCanonicalJsonText(Report);
         } else {
             PLANA_LOG_INFO(
                 Cooker,
@@ -335,7 +336,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
 
     if (Parsed.Options.PrintJson) {
-        const nlohmann::json Report{
+        const core::Json Report{
             {"ok", true},
             {"files_processed", GltfFiles.size()},
             {"meshes_cooked", TotalMeshes},
@@ -346,7 +347,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             {"skipped_up_to_date", TotalSkipped},
             {"manifest_path", LastManifest},
         };
-        std::cout << Report.dump(2) << "\n";
+        std::cout << core::ToCanonicalJsonText(Report);
     } else {
         PLANA_LOG_INFO(
             Cooker,
