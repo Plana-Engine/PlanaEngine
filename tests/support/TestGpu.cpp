@@ -104,8 +104,10 @@ void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
 
 render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {
     render::GoldenDiffThresholds Thresholds{};
-    Thresholds.MaxRmse = SoftwareRasterizer ? 0.0 : 0.03;
-    Thresholds.MinSsim = SoftwareRasterizer ? 0.999999999 : 0.94;
+    // Measured on Lavapipe: anti-aliasing-off frames are bit-identical run to run in one build; a debug build against
+    // the release-made goldens differs by up to RMSE 0.0018 / SSIM 0.99996 (the two builds round floats differently).
+    Thresholds.MaxRmse = SoftwareRasterizer ? 0.004 : 0.03;
+    Thresholds.MinSsim = SoftwareRasterizer ? 0.999 : 0.94;
     return Thresholds;
 }
 
