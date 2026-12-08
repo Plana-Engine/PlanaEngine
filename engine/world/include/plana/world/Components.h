@@ -84,6 +84,15 @@ struct TransformComponent {
         Rotation = glm::normalize(glm::quat_cast(core::Mat3{Right, Up, -Forward}));
     }
 
+    // Bumped by MarkTeleported() when the entity jumps instead of moving (respawn, teleport; physics TeleportRequest
+    // bumps it). A frame drawn between fixed ticks then shows the new place at once instead of sliding there (render
+    // interpolation, TransformInterpolationRuntimeComponent). Never saved.
+    u32 TeleportSerial = 0;
+
+    void MarkTeleported() noexcept {
+        ++TeleportSerial;
+    }
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -101,6 +110,8 @@ struct GlobalTransformComponent {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // Sum of the TeleportSerial of the entity's Transform and every parent's: a parent's jump is the child's too.
+    u32 TeleportSerial = 0;
 
     // Same axes as TransformComponent (core::Axis).
     [[nodiscard]] core::Vec3 GetForward() const noexcept {
@@ -112,6 +123,37 @@ struct GlobalTransformComponent {
     [[nodiscard]] core::Vec3 GetRight() const noexcept {
         return glm::normalize(Rotation * core::Axis::Right);
     }
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Render interpolation of an entity (Godot physics_interpolation_mode, Bevy TransformInterpolation): frames rendered
+// between fixed ticks (a 120/144 Hz screen over 60 Hz ticks) draw it blended between the previous and the latest tick.
+// Optional: an entity without it is interpolated. Turn it off for something moved every rendered frame instead of in
+// ticks, which must be drawn where it is.
+struct TransformInterpolationComponent {
+    bool Enabled = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// An entity's GlobalTransform when the latest fixed tick started. A frame rendered between ticks blends it with the
+// current GlobalTransform by FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on
+// every entity with a GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`).
+// Simulation, physics, picking and raycasts use the tick state (GlobalTransform), never the blended pose.
+struct TransformInterpolationRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // GlobalTransform::TeleportSerial then: a jump during the tick draws the new place without blending.
+    u32 TeleportSerial = 0;
+    // CameraComponent::CutSerial then (0 without a Camera): a camera cut during the tick snaps the view.
+    u32 CameraCutSerial = 0;
+    // RuntimeStats::SimTicksExecuted when recorded. Only a record taken right before the latest tick is blended, so an
+    // entity spawned by the tick or a restored world draws its current pose.
+    u64 Tick = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

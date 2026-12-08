@@ -23,6 +23,7 @@
 #include "plana/world/LightUnits.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/Time.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::runtime {
@@ -61,7 +62,51 @@ struct RenderExtractContext {
     const RenderTuningParams& RenderParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
+    // FrameTime::InterpolationAlpha for the per-frame extraction, 1 (the latest tick as is) otherwise.
+    f64 InterpolationAlpha = 1.0;
+    // RuntimeStats::SimTicksExecuted: the tick the world state is from.
+    u64 LatestTick = 0;
 };
+
+// FrameTime::InterpolationAlpha of the frame being rendered (1 before the first frame sets it).
+f64 FrameInterpolationAlpha(const world::World& ActiveWorld) {
+    const auto* Time = ActiveWorld.TryGetResource<world::FrameTime>();
+    return Time != nullptr ? Time->InterpolationAlpha : 1.0;
+}
+
+// The pose Entity is drawn at: its GlobalTransform blended from where it was when the latest tick started
+// (TransformInterpolationRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
+// The tick pose as is when the frame shows the latest tick, when the entity has no record from right before that tick
+// (spawned by it, restored world), when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick, or
+// when its TransformInterpolation is off.
+world::GlobalTransformComponent ResolveDrawTransform(
+    const RenderExtractContext& Context,
+    world::EntityId Entity,
+    const world::GlobalTransformComponent& Current
+) {
+    if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
+        return Current;
+    }
+    if (const auto* Mode = Context.ActiveWorld.TryGet<world::TransformInterpolationComponent>(Entity);
+        Mode != nullptr && !Mode->Enabled) {
+        return Current;
+    }
+    const auto* Previous = Context.ActiveWorld.TryGet<world::TransformInterpolationRuntimeComponent>(Entity);
+    if (Previous == nullptr || Previous->Tick != Context.LatestTick - 1u ||
+        Previous->TeleportSerial != Current.TeleportSerial) {
+        return Current;
+    }
+    if (const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(Entity);
+        Camera != nullptr && Camera->CutSerial != Previous->CameraCutSerial) {
+        return Current;
+    }
+    const f64 Alpha = std::max(Context.InterpolationAlpha, 0.0);
+    world::GlobalTransformComponent Drawn = Current;
+    Drawn.Position = Previous->Position.Translated(Current.Position.OffsetFrom(Previous->Position) * Alpha);
+    Drawn.Rotation = core::SlerpShortest(Previous->Rotation, Current.Rotation, static_cast<f32>(Alpha));
+    Drawn.Scale = glm::mix(Previous->Scale, Current.Scale, static_cast<f32>(Alpha));
+    return Drawn;
+}
 
 // The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
 // DirectionalLight's own values. Several timelines on one light: the last in entity order wins.
@@ -119,11 +164,12 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         static_cast<u32>(std::clamp(RenderParams.LocalShadowAtlasResolution, 512, 8192));
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& Transform,
+            const world::GlobalTransformComponent& TickTransform,
             const world::PointLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
+            const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Point,
@@ -144,11 +190,12 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::SpotLightComponent>(
         [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& Transform,
+            const world::GlobalTransformComponent& TickTransform,
             const world::SpotLightComponent& Light) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
+            const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
             const f32 Outer =
                 core::ToRadians(std::clamp(Light.OuterConeDeg, core::Degrees{0.5f}, core::Degrees{89.0f})).Value;
             const f32 Inner = std::min(core::ToRadians(std::max(Light.InnerConeDeg, core::Degrees{0.0f})).Value, Outer);
@@ -283,11 +330,12 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
     std::vector<render::RenderObject> CookedMeshObjects;
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::StaticMeshComponent>(
         [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& Transform,
+            const world::GlobalTransformComponent& TickTransform,
             const world::StaticMeshComponent& Mesh) {
             if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
                 return;
             }
+            const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
 
             if (Mesh.WireframeDebug) {
                 world::DebugDrawBuffer TemporaryWire;
@@ -599,6 +647,10 @@ void AppendSkeletalMeshObjects(
     if (!ResolveSkinnedPoseOwner(Context, Entity, SkeletonMesh, PoseOwner, EffectiveTransform)) {
         return;
     }
+    // The skeleton pose itself stays the latest tick's; only where the mesh is placed is blended between ticks.
+    const world::GlobalTransformComponent DrawnTransform =
+        ResolveDrawTransform(Context, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
+    EffectiveTransform = &DrawnTransform;
 
     const SharedBonePaletteSlice SharedPalette =
         AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, PoseOwner);
@@ -821,15 +873,27 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         .RenderParams = RenderParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
+        .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(Self->ActiveWorld) : 1.0,
+        .LatestTick = Self->Stats.SimTicksExecuted,
     };
 
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
     const world::EntityId CameraEntity = UpdateActiveCamera();
-    const auto* CameraTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
+    const auto* CameraTickTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
-    if (CameraTransform != nullptr && Camera != nullptr) {
+    if (CameraTickTransform != nullptr && Camera != nullptr) {
+        // The free-fly camera moves every frame on the wall clock (not in ticks) outside the deterministic clock, so it
+        // is drawn where it is.
+        const auto* FreeFly = Context.ActiveWorld.TryGet<world::FreeFlyCameraComponent>(CameraEntity);
+        const bool DeterministicClock = Self->Config.DeterministicClock && Self->Config.Mode == RuntimeMode::Headless;
+        const bool CameraMovesPerFrame =
+            !DeterministicClock && Self->FreeCameraEnabled && FreeFly != nullptr && FreeFly->Enabled;
+        const world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
+            ? *CameraTickTransform
+            : ResolveDrawTransform(Context, CameraEntity, *CameraTickTransform);
+        const world::GlobalTransformComponent* const CameraTransform = &DrawnCameraTransform;
         const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
         const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
         Scene.CameraCutKey = MakeCameraCutKey(CameraEntity, Camera->CutSerial);

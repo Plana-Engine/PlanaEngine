@@ -778,6 +778,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
         if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
             Transform->Position = Request.Position;
             Transform->Rotation = Rotation;
+            Transform->MarkTeleported();
         }
     }
     for (const auto& [Entity, Request] : Velocities) {

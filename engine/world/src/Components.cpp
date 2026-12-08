@@ -51,6 +51,12 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 ReplicatedDefault,
                 "Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one"
             )
+            .Field(
+                "TeleportSerial",
+                &TransformComponent::TeleportSerial,
+                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once"
+            )
             .Build();
     return Description;
 }
@@ -92,6 +98,46 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
                 core::FieldFlags::Inspectable,
                 "World scale [x, y, z] (per-axis product with the parents')"
             )
+            .Field(
+                "TeleportSerial",
+                &GlobalTransformComponent::TeleportSerial,
+                core::FieldFlags::Inspectable,
+                "Sum of the Transform TeleportSerial of the entity and its parents"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TransformInterpolationComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TransformInterpolationComponent>(
+            "TransformInterpolation",
+            "Frames rendered between fixed ticks draw the entity blended between ticks (on without this component)"
+        )
+            .Field(
+                "Enabled",
+                &TransformInterpolationComponent::Enabled,
+                core::FieldFlags::Default,
+                "Off for something moved every rendered frame instead of in ticks: drawn where it is"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TransformInterpolationRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TransformInterpolationRuntimeComponent>(
+            "TransformInterpolationRuntime",
+            "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Field("Position", &TransformInterpolationRuntimeComponent::Position, Telemetry)
+            .Field("Rotation", &TransformInterpolationRuntimeComponent::Rotation, Telemetry)
+            .Field("Scale", &TransformInterpolationRuntimeComponent::Scale, Telemetry)
+            .Field("TeleportSerial", &TransformInterpolationRuntimeComponent::TeleportSerial, Telemetry)
+            .Field("CameraCutSerial", &TransformInterpolationRuntimeComponent::CameraCutSerial, Telemetry)
+            .Field("Tick", &TransformInterpolationRuntimeComponent::Tick, Telemetry)
             .Build();
     return Description;
 }
