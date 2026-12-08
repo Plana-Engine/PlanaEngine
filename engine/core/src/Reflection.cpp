@@ -4,12 +4,11 @@
 
 namespace plana::core {
 
-Json FieldDescriptor::BuildJsonSchema() const {
-    Json Schema = Json::MakeObject();
-    if (!Description.empty()) {
-        Schema["description"] = Description;
-    }
+namespace {
 
+// The JSON schema of one value of Kind (ElementKind and EnumOptions only where Kind needs them).
+[[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions) {
+    Json Schema = Json::MakeObject();
     switch (Kind) {
         case FieldKind::Bool:
             Schema["type"] = "boolean";
@@ -63,28 +62,16 @@ Json FieldDescriptor::BuildJsonSchema() const {
             Schema["enum"] = std::move(EnumValues);
             break;
         }
+        case FieldKind::Array:
+            Schema["type"] = "array";
+            Schema["items"] = BuildKindSchema(ElementKind, FieldKind::Int32, EnumOptions);
+            break;
     }
 
-    if (HasRange()) {
-        Json& Target = (Schema["type"] == "array") ? Schema["items"] : Schema;
-        if (Minimum.has_value()) {
-            Target["minimum"] = *Minimum;
-        }
-        if (Maximum.has_value()) {
-            Target["maximum"] = *Maximum;
-        }
-    }
-    if (Step > 0.0) {
-        Schema["x_step"] = Step;
-    }
-    Schema["readOnly"] = !HasFieldFlag(Flags, FieldFlags::LiveTunable);
-    Schema["x_serializable"] = HasFieldFlag(Flags, FieldFlags::Serializable);
-    Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
-    Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
     return Schema;
 }
 
-bool FieldDescriptor::SupportsRange() const noexcept {
+[[nodiscard]] bool KindSupportsRange(FieldKind Kind, FieldKind ElementKind) noexcept {
     switch (Kind) {
         case FieldKind::Int32:
         case FieldKind::UInt32:
@@ -103,8 +90,46 @@ bool FieldDescriptor::SupportsRange() const noexcept {
         case FieldKind::Uuid:
         case FieldKind::Enum:
             return false;
+        case FieldKind::Array:
+            return ElementKind != FieldKind::Array && KindSupportsRange(ElementKind, FieldKind::Int32);
     }
     return false;
+}
+
+}  // namespace
+
+Json FieldDescriptor::BuildJsonSchema() const {
+    Json Schema = BuildKindSchema(Kind, ElementKind, EnumOptions);
+    if (!Description.empty()) {
+        Schema["description"] = Description;
+    }
+
+    if (HasRange()) {
+        // The numbers themselves: the field, a vector's items, or a list's items (or their items, for a list of
+        // vectors).
+        Json* Target = &Schema;
+        while ((*Target)["type"] == "array") {
+            Target = &(*Target)["items"];
+        }
+        if (Minimum.has_value()) {
+            (*Target)["minimum"] = *Minimum;
+        }
+        if (Maximum.has_value()) {
+            (*Target)["maximum"] = *Maximum;
+        }
+    }
+    if (Step > 0.0) {
+        Schema["x_step"] = Step;
+    }
+    Schema["readOnly"] = !HasFieldFlag(Flags, FieldFlags::LiveTunable);
+    Schema["x_serializable"] = HasFieldFlag(Flags, FieldFlags::Serializable);
+    Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
+    Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
+    return Schema;
+}
+
+bool FieldDescriptor::SupportsRange() const noexcept {
+    return KindSupportsRange(Kind, ElementKind);
 }
 
 bool FieldDescriptor::CheckLimits(
@@ -134,8 +159,9 @@ bool FieldDescriptor::CheckLimits(
         return true;
     };
     if (Value.IsArray()) {
+        // A vector's numbers, a list's values, or a list of vectors.
         for (const Json& Item : Value.Elements()) {
-            if (!CheckOne(Item)) {
+            if (Item.IsArray() ? !CheckLimits(Min, Max, Item, OutError) : !CheckOne(Item)) {
                 return false;
             }
         }

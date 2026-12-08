@@ -416,3 +416,86 @@ TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflectio
     );
     CHECK(Error.find("allowed range is 0 to 90") != std::string::npos);
 }
+
+namespace {
+
+// A list of each element family: integers, vectors with a range, strings and Uuids (what EntityRef lists write).
+struct ListProbe {
+    std::vector<plana::u32> Counts;
+    std::vector<plana::core::Vec3> PointsM;
+    std::vector<std::string> Names;
+    std::vector<plana::core::Uuid> Links;
+};
+
+const plana::core::TypeDescriptor& DescribeListProbe() {
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<ListProbe>("ListProbe")
+                                                              .Field("Counts", &ListProbe::Counts)
+                                                              .AtMost(10.0)
+                                                              .Field("PointsM", &ListProbe::PointsM)
+                                                              .AtLeast(0.0)
+                                                              .Field("Names", &ListProbe::Names)
+                                                              .Field("Links", &ListProbe::Links)
+                                                              .Build();
+    return Descriptor;
+}
+
+}  // namespace
+
+TEST_CASE("List fields round-trip, reject a bad element whole, and describe their elements", "[core][reflection]") {
+    using plana::core::FieldKind;
+    using plana::core::Json;
+    const plana::core::TypeDescriptor& Description = DescribeListProbe();
+    const plana::core::Uuid Link = plana::core::Uuid::FromName("list-probe-link");
+
+    ListProbe Probe{};
+    Json Patch = Json::MakeObject();
+    Patch["counts"] = Json::MakeArray({1, 2, 3});
+    Patch["points_m"] = Json::MakeArray({Json::MakeArray({0.0, 1.0, 2.0}), Json::MakeArray({3.0, 4.0, 5.0})});
+    Patch["names"] = Json::MakeArray({"door_a", "door_b"});
+    Patch["links"] = Json::MakeArray({Link.ToString()});
+    std::string Error;
+    REQUIRE(Description.PatchFromJson(&Probe, Patch, Error));
+    CHECK(Probe.Counts == std::vector<plana::u32>{1u, 2u, 3u});
+    REQUIRE(Probe.PointsM.size() == 2u);
+    CHECK(Probe.PointsM[1] == plana::core::Vec3{3.0f, 4.0f, 5.0f});
+    CHECK(Probe.Names == std::vector<std::string>{"door_a", "door_b"});
+    REQUIRE(Probe.Links.size() == 1u);
+    CHECK(Probe.Links[0] == Link);
+
+    // Writing back gives the same JSON.
+    Json Serialized = Description.SerializeToJson(&Probe);
+    CHECK(Serialized["counts"] == Patch["counts"]);
+    CHECK(Serialized["names"] == Patch["names"]);
+    CHECK(Serialized["links"] == Patch["links"]);
+
+    // One bad element rejects the whole list and names its index; the field keeps its old value.
+    const plana::core::FieldDescriptor* Names = Description.FindField("names");
+    REQUIRE(Names != nullptr);
+    CHECK_FALSE(Names->WriteJson(&Probe, Json::MakeArray({"ok", 7}), Error));
+    CHECK(Error.starts_with("element 1:"));
+    CHECK(Probe.Names.size() == 2u);
+    CHECK_FALSE(Names->WriteJson(&Probe, Json(std::string("not a list")), Error));
+    CHECK(Error == "expected an array");
+
+    // Ranges apply to every number of every element, vectors included.
+    CHECK_FALSE(Description.FindField("counts")->WriteJson(&Probe, Json::MakeArray({1, 11}), Error));
+    CHECK_FALSE(Description.FindField("points_m")
+                    ->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}), Error));
+    CHECK(Probe.PointsM.size() == 2u);
+
+    // An empty list is a valid value.
+    REQUIRE(Names->WriteJson(&Probe, Json::MakeArray(), Error));
+    CHECK(Probe.Names.empty());
+
+    // The descriptor and schema say what each element is.
+    CHECK(Names->Kind == FieldKind::Array);
+    CHECK(Names->ElementKind == FieldKind::String);
+    CHECK(Description.FindField("points_m")->ElementKind == FieldKind::Vector3);
+    Json Schema = Description.BuildJsonSchema();
+    CHECK(Schema["properties"]["names"]["type"] == "array");
+    CHECK(Schema["properties"]["names"]["items"]["type"] == "string");
+    CHECK(Schema["properties"]["links"]["items"]["format"] == "uuid");
+    CHECK(Schema["properties"]["counts"]["items"]["maximum"] == 10.0);
+    CHECK(Schema["properties"]["points_m"]["items"]["maxItems"] == 3);
+    CHECK(Schema["properties"]["points_m"]["items"]["items"]["minimum"] == 0.0);
+}
