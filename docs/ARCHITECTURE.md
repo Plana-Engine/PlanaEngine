@@ -390,6 +390,8 @@ Scheduled M13–M25 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
        한 `Uuid`는 한 엔티티이고, 만든 곳마다 `Uuid` 규칙이 하나입니다(편집 = OS 난수, 실행 중 생성 = 시드 수열, 씬 생성 스크립트 = 씬·엔티티 이름의 UUID v5, 프리팹 인스턴스 안 = `Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`(M12)).
     3. **플레이어 입력은 명령으로 받습니다**: 게임플레이는 틱마다 고정된 `InputFrame`을 `InputActionMap`으로 푼 이름 있는 액션·축만 읽습니다.
        게임 모듈은 원본 키를 볼 수 없고, 싱글플레이·리플레이·AI 에이전트·네트워크 입력이 같은 경로를 탑니다.
+       플레이하는 사람은 언리얼 PlayerController처럼 `Player` 엔티티(입력 슬롯 + 지금 조종하는 엔티티 `controlled`)이고, 게임은 입력을 플레이어마다 `GameWorld::GetPlayerInput(Player)`로 읽습니다.
+       슬롯 0은 이 기기의 입력(리플레이가 기록하는 유일한 슬롯), 나머지 슬롯은 `Runtime::SubmitPlayerInput`으로 받습니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령/쿼리 프로토콜** `[완료 M2]`: JSON-RPC 2.0 명령(`world_query`, `subsystem_inspect`, `entity_*`, `prefab_*`, `sim_*`, `scene_*`, `tuning_*`, `material_*`, `render_capture`, `capture_*`, `replay_*`, `timeline_*`, `log_*`, `engine_*`)을 둡니다.
