@@ -511,6 +511,25 @@ std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajec
     return std::nullopt;
 }
 
+bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept {
+    constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
+    const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory);
+    if (Phase.has_value()) {
+        return *Phase == MotionPhase::Idle;
+    }
+    const f32 MinCos = std::cos(MaxTurnRad);
+    // Facing: the character faces +Z now.
+    for (const core::Vec2& Direction : Trajectory.Directions) {
+        if (Direction.y < MinCos * glm::length(Direction)) {
+            return false;
+        }
+    }
+    // Travel: the first segment against the last.
+    const core::Vec2 FirstM = Trajectory.PositionsM[0];
+    const core::Vec2 LastM = Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1];
+    return glm::dot(FirstM, LastM) >= MinCos * glm::length(FirstM) * glm::length(LastM);
+}
+
 MotionTrajectoryQuery PredictMotionTrajectory(
     const core::Vec2& CurrentVelocityMps,
     const core::Vec2& DesiredVelocityMps,

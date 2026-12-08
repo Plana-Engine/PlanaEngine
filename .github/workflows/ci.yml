@@ -747,6 +747,9 @@ jobs:
             python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
             python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
           fi
+          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/hybrid_o3de/movie.json" ]; then
+            python3 -B scripts/encode_movie.py "$root/motion/default" "$root/motion/hybrid_o3de" --crf 23 --output "$out/motion_hybrid_compare.mp4"
+          fi
           if [ -f "$root/stage_timeline/movie.json" ]; then
             python3 -B scripts/encode_movie.py "$root/stage_timeline" --crf 23 --output "$out/stage_timeline.mp4"
           fi
