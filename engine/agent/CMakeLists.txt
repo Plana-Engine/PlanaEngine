@@ -27,10 +27,7 @@ target_link_libraries(plana_agent
         plana::platform
         plana::world
     PRIVATE
-        plana::rhi
         plana::render
-        plana::physics
-        plana::anim
         plana::gameplay
         plana::runtime
 )
