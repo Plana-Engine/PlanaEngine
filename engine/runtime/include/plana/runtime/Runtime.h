@@ -39,7 +39,7 @@ class SceneEditSet;
 class EngineTuningStore;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
-struct CameraComponent;
+struct DepthOfFieldComponent;
 }  // namespace plana::world
 
 namespace plana::physics {
@@ -374,8 +374,8 @@ public:
     // run without stalling the frame it measures.
     [[nodiscard]] nlohmann::json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
-    // loaded scene, frame and tick, the active camera's Transform/Camera, timeline times and engine Tuning.
-    // Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
+    // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
+    // times and engine Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
     [[nodiscard]] nlohmann::json BuildCaptureMetadata();
     // Puts a captured view back on the scene that is already loaded: engine Tuning, timeline times (seeked and
     // paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for scene.save.
@@ -407,12 +407,10 @@ public:
     // {"phase": "idle" | "playing" | "finished" | "stopped", "tick", "tick_count", "result": {...}}.
     [[nodiscard]] nlohmann::json InspectReplay() const;
     // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose, without what changes per
-    // rendered frame instead of per tick (components written by RenderSync systems, the "FreeCamera" viewer).
+    // rendered frame instead of per tick (components written by RenderSync systems, FreeFlyCamera viewers).
     // Equal hashes mean the same simulation state within one build and platform.
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
-    // The camera the renderer uses: the first Primary camera, else the first camera (invalid when there is none).
-    [[nodiscard]] world::EntityId FindActiveCamera();
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] nlohmann::json Inspect() const;
     // AudioEngine::Inspect() plus the world::AudioClock resource (agent "audio" target).
@@ -443,6 +441,11 @@ private:
     void InvokeStage(FrameStage Stage, const FrameContext& Context);
     void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
+    // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
+    // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene, so every
+    // reader of the resource sees the camera as it is now.
+    world::EntityId UpdateActiveCamera();
+    // Moves the active camera when it has a FreeFlyCameraComponent and the free camera is enabled.
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     // Window mode: locks the mouse on a click in the view while an active camera rig asks for it (LockMouse) and
     // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
@@ -451,10 +454,11 @@ private:
     // Resolves the view-axis distance to a TrackTarget camera's focus entity (humanoids: face center).
     [[nodiscard]] bool ComputeCameraFocusTargetDistance(
         const world::GlobalTransformComponent& CameraTransform,
-        const world::CameraComponent& Camera,
+        const world::DepthOfFieldComponent& Lens,
         f32& OutDistanceM
     ) const;
-    // Advances every camera's smoothed CurrentFocusDistanceM once per frame before RenderSync.
+    // `runtime.camera_focus`: advances every DepthOfFieldRuntimeComponent's smoothed focus distance once per frame
+    // before RenderSync (a camera cut snaps it).
     void UpdateCameraFocus(f32 DeltaSec);
     // `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
     // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.

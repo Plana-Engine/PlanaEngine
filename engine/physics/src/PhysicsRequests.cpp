@@ -69,4 +69,34 @@ const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& TeleportRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<TeleportRequest>("TeleportRequest", "Puts an entity physics moves at a new place, stopped")
+            .Field("Target", &TeleportRequest::Target, core::FieldFlags::Default, "Body or character entity")
+            .Field("Position", &TeleportRequest::Position, core::FieldFlags::Default, "New world position")
+            .Field("Rotation", &TeleportRequest::Rotation, core::FieldFlags::Default, "New world rotation")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SetVelocityRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SetVelocityRequest>("SetVelocityRequest", "Sets the velocity of a dynamic body")
+            .Field("Target", &SetVelocityRequest::Target, core::FieldFlags::Default, "Body entity")
+            .Field(
+                "LinearVelocityMps",
+                &SetVelocityRequest::LinearVelocityMps,
+                core::FieldFlags::Default,
+                "World-space linear velocity"
+            )
+            .Field(
+                "AngularVelocityRad",
+                &SetVelocityRequest::AngularVelocityRad,
+                core::FieldFlags::Default,
+                "World-space angular velocity"
+            )
+            .Build();
+    return Descriptor;
+}
+
 }  // namespace plana::physics

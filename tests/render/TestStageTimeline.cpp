@@ -158,19 +158,19 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     const core::Vec3 ExpectedClose = OrbitPosition({0.0f, 1.45f, 0.0f}, {-0.03f, 0.35f, 0.0f}, 2.8f);
     INFO("close shot camera " << Close.x << ", " << Close.y << ", " << Close.z);
     CHECK(glm::distance(Close, ExpectedClose) < 2e-3f);
-    const auto* Camera = Engine.GetWorld().TryGet<world::CameraComponent>(FindNamed(Engine, "TimelineCamera"));
-    REQUIRE(Camera != nullptr);
-    CHECK(Camera->FovYDegrees.Value == Catch::Approx(30.0f).margin(1e-3f));
+    const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(FindNamed(Engine, "TimelineCamera"));
+    REQUIRE(Projection != nullptr);
+    CHECK(Projection->FovYDeg.Value == Catch::Approx(30.0f).margin(1e-3f));
 
     // Moon light keys: pink at 20 s.
     REQUIRE(Engine.StepFrames(600) == 600ULL);
     CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 2u);
-    const auto* Moon = Engine.GetWorld().TryGet<world::DirectionalLightComponent>(FindNamed(Engine, "NightSky"));
-    REQUIRE(Moon != nullptr);
-    CHECK(Moon->Color.x == Catch::Approx(0.85f).margin(1e-3f));
-    CHECK(Moon->Color.y == Catch::Approx(0.5f).margin(1e-3f));
-    CHECK(Moon->Color.z == Catch::Approx(0.75f).margin(1e-3f));
+    REQUIRE(GetTimelineRun(Engine).SunColorKeyed);
+    const core::Vec3 Moon = GetTimelineRun(Engine).SunColor;
+    CHECK(Moon.x == Catch::Approx(0.85f).margin(1e-3f));
+    CHECK(Moon.y == Catch::Approx(0.5f).margin(1e-3f));
+    CHECK(Moon.z == Catch::Approx(0.75f).margin(1e-3f));
 
     Engine.Shutdown();
 }

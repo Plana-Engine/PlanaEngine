@@ -67,13 +67,9 @@ def build_camera(camera_uuid):
         "tag": "PlayerCamera",
         "uuid": camera_uuid,
         "components": {
-            "Camera": {
-                "exposure_ev100": 14.5,
-                "far_plane": 600.0,
-                "fov_y_degrees": 75.0,
-                "near_plane": 0.05,
-                "primary": True,
-            },
+            "Camera": {"is_active": True},
+            "Exposure": {"ev100": 14.5},
+            "Projection": {"far_plane_m": 600.0, "fov_y_deg": 75.0, "near_plane_m": 0.05},
             # Yaw 0 looks toward +Z (the block stacks); the "first_person" profile allows looking almost straight
             # up and down.
             "FirstPersonCamera": {

@@ -49,9 +49,9 @@ namespace {
 ) {
     u32 ActiveCount = 0;
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
-        [&](world::EntityId /*CameraEntity*/,
+        [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
-            world::CameraComponent& Camera,
+            const world::CameraComponent& /*Camera*/,
             FirstPersonCameraComponent& Rig) {
             if (!Rig.Enabled) {
                 return;
@@ -85,7 +85,9 @@ namespace {
             const f32 YawRad = core::ToRadians(Rig.YawDeg).Value;
             const f32 PitchRad = core::ToRadians(Rig.PitchDeg).Value;
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
-            Camera.FovYDegrees = Params.BaseFovDeg;
+            if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
+                Projection->FovYDeg = Params.BaseFovDeg;
+            }
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
             CameraTransform.SetLookAt(CameraTransform.Position.Translated(LookDirection));
         }
@@ -234,7 +236,7 @@ bool CameraRigSystem::Step(
     TargetWorld.EachDeterministic<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
-            world::CameraComponent& Camera,
+            const world::CameraComponent& /*Camera*/,
             ThirdPersonCameraComponent& Rig) {
             auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
             if (!Rig.Enabled || RigRunPtr == nullptr) {
@@ -302,10 +304,10 @@ bool CameraRigSystem::Step(
                 }
             }
 
-            // Read focus entity linear velocity generically from RigidBody or CharacterControllerRuntime.
+            // Read focus entity linear velocity generically from RigidBodyRuntime or CharacterControllerRuntime.
             core::Vec3 FocusVelocity{0.0f, 0.0f, 0.0f};
-            if (const auto* RigidBody = TargetWorld.TryGet<physics::RigidBodyComponent>(ActiveFocusEntity)) {
-                FocusVelocity = RigidBody->LinearVelocity;
+            if (const auto* BodyRun = TargetWorld.TryGet<physics::RigidBodyRuntimeComponent>(ActiveFocusEntity)) {
+                FocusVelocity = BodyRun->LinearVelocityMps;
             } else if (
                 const auto* FocusCharacter =
                     TargetWorld.TryGet<physics::CharacterControllerRuntimeComponent>(ActiveFocusEntity)
@@ -377,7 +379,9 @@ bool CameraRigSystem::Step(
             const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
             // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
             const f32 FovAlpha = (SafeDeltaSec > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDeltaSec)) : 0.0f;
-            Camera.FovYDegrees = core::Lerp(Camera.FovYDegrees, TargetFovDeg, FovAlpha);
+            if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
+                Projection->FovYDeg = core::Lerp(Projection->FovYDeg, TargetFovDeg, FovAlpha);
+            }
 
             CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);
             CameraTransform.SetLookAt(PivotWorld);

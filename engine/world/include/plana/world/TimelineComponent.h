@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
@@ -63,6 +64,12 @@ struct TimelineRuntimeComponent {
     u32 SeekCount = 0;
     bool ClipReady = false;
     bool AudioReady = false;
+    // The light keys sampled this tick (DirectionalLight.color / .sun_direction channels) for the Light entity;
+    // the renderer shines them instead of that DirectionalLight's own Color / SunDirection.
+    bool SunColorKeyed = false;
+    core::Vec3 SunColor{0.0f, 0.0f, 0.0f};
+    bool SunDirectionKeyed = false;
+    core::Vec3 SunDirection{0.0f, 1.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

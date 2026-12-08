@@ -56,13 +56,9 @@ def build_environment(new_uuid, player_uuid):
             "tag": "PlayerCamera",
             "uuid": new_uuid(),
             "components": {
-                "Camera": {
-                    "exposure_ev100": 14.5,
-                    "far_plane": 600.0,
-                    "fov_y_degrees": 58.0,
-                    "near_plane": 0.1,
-                    "primary": True,
-                },
+                "Camera": {"is_active": True},
+                "Exposure": {"ev100": 14.5},
+                "Projection": {"far_plane_m": 600.0, "fov_y_deg": 58.0, "near_plane_m": 0.1},
                 # Yaw 0 puts the camera behind the player, so "forward" walks toward +Z (the riser course).
                 "ThirdPersonCamera": {
                     "enabled": True,

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -140,11 +141,6 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     const core::Quat NormalizedB = SafeNormalizeQuat(RotationB);
     const f32 DotValue = std::abs(glm::dot(NormalizedA, NormalizedB));
     return DotValue < 0.999995f;
-}
-
-[[nodiscard]] bool Vec3Differs(const core::Vec3& VectorA, const core::Vec3& VectorB) noexcept {
-    const core::Vec3 Diff = VectorA - VectorB;
-    return glm::dot(Diff, Diff) > 1e-8f;
 }
 
 // Collision geometry of a ConvexHull / StaticTriangleMesh collider, unscaled.
@@ -578,6 +574,7 @@ PhysicsWorld::~PhysicsWorld() {
 
 void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RigidBodyComponent>();
+    TargetWorld.RegisterComponent<RigidBodyRuntimeComponent>();
     TargetWorld.RegisterComponent<ColliderComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
     TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
@@ -589,6 +586,8 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<RagdollActivateRequest>();
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
+    TargetWorld.RegisterRequest<TeleportRequest>();
+    TargetWorld.RegisterRequest<SetVelocityRequest>();
 }
 
 void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
@@ -761,11 +760,119 @@ namespace {
 // Every character and ragdoll carries what physics produces for it in a *RuntimeComponent that only physics
 // writes (AGENTS.md rule `write-owner`).
 void MatchRuntimeComponents(world::World& TargetWorld) {
+    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent, RigidBodyComponent>(PhysicsWrite);
     TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent, CharacterControllerComponent>(PhysicsWrite);
     TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent, RagdollComponent>(PhysicsWrite);
 }
 
+// TeleportRequest and SetVelocityRequest, last one per entity, in entity order.
+void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& TargetWorld) {
+    std::map<world::EntityId, TeleportRequest> Teleports;
+    for (TeleportRequest& Request : TargetWorld.TakeRequests<TeleportRequest>()) {
+        if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
+            Teleports.insert_or_assign(Entity, Request);
+        }
+    }
+    std::map<world::EntityId, SetVelocityRequest> Velocities;
+    for (SetVelocityRequest& Request : TargetWorld.TakeRequests<SetVelocityRequest>()) {
+        if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
+            Velocities.insert_or_assign(Entity, Request);
+        }
+    }
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    for (const auto& [Entity, Request] : Teleports) {
+        const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
+        if (!TransformMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
+            PLANA_LOG_WARN(
+                Physics,
+                "TeleportRequest: entity {} is not a dynamic body or a character physics moves (an active ragdoll "
+                "cannot be teleported); whoever moves it writes its Transform",
+                Entity.Pack64()
+            );
+            continue;
+        }
+        const core::Quat Rotation = SafeNormalizeQuat(Request.Rotation);
+        if (Sim.CharactersByEntity.contains(Entity.Pack64())) {
+            TeleportTrackedCharacter(Sim, Entity, Request.Position, Rotation);
+        } else if (const auto Body = Sim.BodiesByEntity.find(Entity.Pack64()); Body != Sim.BodiesByEntity.end()) {
+            BodyInterface.SetPositionAndRotation(
+                Body->second.BodyId,
+                ToJoltRVec3(Request.Position),
+                ToJoltQuat(Rotation),
+                JPH::EActivation::Activate
+            );
+            BodyInterface.SetLinearAndAngularVelocity(Body->second.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+            Body->second.LastPosition = Request.Position;
+            Body->second.LastRotation = Rotation;
+            if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+                *BodyRun = RigidBodyRuntimeComponent{};
+            }
+        }
+        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+            Transform->Position = Request.Position;
+            Transform->Rotation = Rotation;
+        }
+    }
+    for (const auto& [Entity, Request] : Velocities) {
+        const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
+        const auto Body = Sim.BodiesByEntity.find(Entity.Pack64());
+        if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
+            Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
+            PLANA_LOG_WARN(
+                Physics,
+                "SetVelocityRequest: entity {} has no dynamic rigid body (a kinematic body's velocity comes from how "
+                "it "
+                "moves; a character's from its CharacterController)",
+                Entity.Pack64()
+            );
+            continue;
+        }
+        BodyInterface.SetLinearAndAngularVelocity(
+            Body->second.BodyId,
+            ToJoltVec3(Request.LinearVelocityMps),
+            ToJoltVec3(Request.AngularVelocityRad)
+        );
+        BodyInterface.ActivateBody(Body->second.BodyId);
+        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+            BodyRun->LinearVelocityMps = Request.LinearVelocityMps;
+            BodyRun->AngularVelocityRad = Request.AngularVelocityRad;
+        }
+    }
+}
+
 }  // namespace
+
+bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity) {
+    if (const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity)) {
+        if (Character->Enabled && !Character->ExternalControlActive) {
+            return true;
+        }
+    }
+    if (const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity)) {
+        if (RagdollRun->IsPhysicsActive()) {
+            return true;
+        }
+    }
+    const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
+    const auto* Collider = TargetWorld.TryGet<ColliderComponent>(Entity);
+    return RigidBody != nullptr && RigidBody->Enabled && RigidBody->MotionKind == BodyMotionKind::Dynamic &&
+        Collider != nullptr && Collider->Enabled;
+}
+
+void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
+    if (!TransformMovedByPhysics(TargetWorld, Entity)) {
+        return;
+    }
+    if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+        TargetWorld.SendRequest(
+            TeleportRequest{
+                .Target = TargetWorld.MakeRef(Entity),
+                .Position = Transform->Position,
+                .Rotation = Transform->Rotation,
+            }
+        );
+    }
+}
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
@@ -837,8 +944,6 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
             } else {
                 EffectiveRigidBody.MotionKind = BodyMotionKind::Static;
                 EffectiveRigidBody.Layer = Collider.IsTrigger ? PhysicsLayer::TriggerSensor : PhysicsLayer::StaticWorld;
-                EffectiveRigidBody.LinearVelocity = core::Vec3{0.0f, 0.0f, 0.0f};
-                EffectiveRigidBody.AngularVelocityRad = core::Vec3{0.0f, 0.0f, 0.0f};
             }
             if (Collider.IsTrigger) {
                 EffectiveRigidBody.Layer = PhysicsLayer::TriggerSensor;
@@ -882,8 +987,8 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
                     Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
                     Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
-                    Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.LinearVelocity);
-                    Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.AngularVelocityRad);
+                    Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.InitialLinearVelocityMps);
+                    Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.InitialAngularVelocityRad);
                 }
 
                 const JPH::EActivation Activation = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
@@ -908,8 +1013,6 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                             .LastPosition = Transform.Position,
                             .LastRotation = SafeNormalizeQuat(Transform.Rotation),
                             .LastScale = Transform.Scale,
-                            .LastLinearVelocity = EffectiveRigidBody.LinearVelocity,
-                            .LastAngularVelocity = EffectiveRigidBody.AngularVelocityRad,
                         }
                     );
                     AddedNewBodies = true;
@@ -951,8 +1054,11 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
                     Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
                     Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
-                    Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.LinearVelocity);
-                    Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.AngularVelocityRad);
+                    // A rebuilt body keeps the velocity it had.
+                    if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
+                        Settings.mLinearVelocity = ToJoltVec3(BodyRun->LinearVelocityMps);
+                        Settings.mAngularVelocity = ToJoltVec3(BodyRun->AngularVelocityRad);
+                    }
                 }
                 const JPH::BodyID RebuiltId = BodyInterface.CreateAndAddBody(
                     Settings,
@@ -977,8 +1083,6 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                             .LastPosition = Transform.Position,
                             .LastRotation = SafeNormalizeQuat(Transform.Rotation),
                             .LastScale = Transform.Scale,
-                            .LastLinearVelocity = EffectiveRigidBody.LinearVelocity,
-                            .LastAngularVelocity = EffectiveRigidBody.AngularVelocityRad,
                         }
                     );
                 }
@@ -1026,7 +1130,10 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 Record.RestitutionOverride = Collider.RestitutionOverride;
             }
 
-            if (TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
+            // Physics owns a dynamic body's Transform (a TeleportRequest moves it); a static or kinematic body follows
+            // the Transform its owner writes.
+            if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
+                TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
                 if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
                     BodyInterface.MoveKinematic(
                         Record.BodyId,
@@ -1048,20 +1155,6 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 Record.LastPosition = Transform.Position;
                 Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
             }
-
-            if (RigidBodyPtr != nullptr && EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
-                if (Vec3Differs(RigidBodyPtr->LinearVelocity, Record.LastLinearVelocity) ||
-                    Vec3Differs(RigidBodyPtr->AngularVelocityRad, Record.LastAngularVelocity)) {
-                    BodyInterface.SetLinearAndAngularVelocity(
-                        Record.BodyId,
-                        ToJoltVec3(RigidBodyPtr->LinearVelocity),
-                        ToJoltVec3(RigidBodyPtr->AngularVelocityRad)
-                    );
-                    BodyInterface.ActivateBody(Record.BodyId);
-                    Record.LastLinearVelocity = RigidBodyPtr->LinearVelocity;
-                    Record.LastAngularVelocity = RigidBodyPtr->AngularVelocityRad;
-                }
-            }
         }
     );
 
@@ -1069,6 +1162,9 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
         Sim.JoltSystem.OptimizeBroadPhase();
     }
     Sim.AppliedSurfaceRevision = Impl->Surfaces.GetRevision();
+
+    // After the bodies exist, so a body spawned earlier this tick can be teleported too.
+    ApplyTeleportAndVelocityRequests(Sim, TargetWorld);
 }
 
 void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
@@ -1134,27 +1230,29 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
             continue;
         }
 
-        JPH::RVec3 JoltPosition{};
-        JPH::Quat JoltRotation{};
-        BodyInterface.GetPositionAndRotation(Record.BodyId, JoltPosition, JoltRotation);
-        const core::WorldPosition64 NewPosition = FromJoltRVec3(JoltPosition);
-        const core::Quat NewRotation = FromJoltQuat(JoltRotation);
-
-        if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-            Transform->Position = NewPosition;
-            Transform->Rotation = NewRotation;
+        // Physics owns a dynamic body's Transform; a kinematic body's belongs to whoever moves it.
+        if (Record.MotionKind == BodyMotionKind::Dynamic) {
+            JPH::RVec3 JoltPosition{};
+            JPH::Quat JoltRotation{};
+            BodyInterface.GetPositionAndRotation(Record.BodyId, JoltPosition, JoltRotation);
+            const core::WorldPosition64 NewPosition = FromJoltRVec3(JoltPosition);
+            const core::Quat NewRotation = FromJoltQuat(JoltRotation);
+            if (auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+                Transform->Position = NewPosition;
+                Transform->Rotation = NewRotation;
+            }
+            Record.LastPosition = NewPosition;
+            Record.LastRotation = NewRotation;
         }
-        Record.LastPosition = NewPosition;
-        Record.LastRotation = NewRotation;
 
-        if (auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
-            const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
-            const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
-            RigidBody->LinearVelocity = LinearVelocity;
-            RigidBody->AngularVelocityRad = AngularVelocity;
-            Record.LastLinearVelocity = LinearVelocity;
-            Record.LastAngularVelocity = AngularVelocity;
+        const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
+        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
+        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+            BodyRun->LinearVelocityMps = LinearVelocity;
+            BodyRun->AngularVelocityRad = AngularVelocity;
         }
+        Record.LastLinearVelocity = LinearVelocity;
+        Record.LastAngularVelocity = AngularVelocity;
     }
 }
 
@@ -1668,11 +1766,12 @@ void PhysicsWorld::EmitDebugDraw(
                 }
             }
 
-            if (Settings.DrawVelocities && RigidBody != nullptr &&
-                glm::dot(RigidBody->LinearVelocity, RigidBody->LinearVelocity) > 0.01f) {
+            const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
+            if (Settings.DrawVelocities && BodyRun != nullptr &&
+                glm::dot(BodyRun->LinearVelocityMps, BodyRun->LinearVelocityMps) > 0.01f) {
                 OutDebugDraw.AddLine(
                     ShapeCenter,
-                    ShapeCenter.Translated(RigidBody->LinearVelocity * 0.25f),
+                    ShapeCenter.Translated(BodyRun->LinearVelocityMps * 0.25f),
                     core::Vec4{1.0f, 0.35f, 0.20f, 1.0f},
                     true,
                     1

@@ -23,6 +23,7 @@
 #include "plana/world/LightUnits.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TimelineComponent.h"
 
 namespace plana::runtime {
 
@@ -143,8 +144,33 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
 };
 
-// Sun (first directional light with a direction), local point / spot lights pre-exposed with Exposure, and enabled
-// reflection probes.
+// The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
+// DirectionalLight's own values. Several timelines on one light: the last in entity order wins.
+void ApplyTimelineSunKeys(
+    const world::World& ActiveWorld,
+    world::EntityId Light,
+    core::Vec3& InOutSunDirection,
+    core::Vec3& InOutColor
+) {
+    ActiveWorld.EachDeterministic<world::TimelineComponent, world::TimelineRuntimeComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::TimelineComponent& Timeline,
+            const world::TimelineRuntimeComponent& TimelineRun) {
+            if (ActiveWorld.Resolve(Timeline.Light) != Light) {
+                return;
+            }
+            if (TimelineRun.SunColorKeyed) {
+                InOutColor = TimelineRun.SunColor;
+            }
+            if (TimelineRun.SunDirectionKeyed) {
+                InOutSunDirection = TimelineRun.SunDirection;
+            }
+        }
+    );
+}
+
+// Sun (first directional light with a direction, with the light keys a timeline sampled for it this tick), local
+// point / spot lights pre-exposed with Exposure, and enabled reflection probes.
 // Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
@@ -152,10 +178,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
 
     bool FoundSun = false;
     Context.ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
-        [&](world::EntityId /*Entity*/, const world::DirectionalLightComponent& Light) {
-            if (!FoundSun && glm::dot(Light.SunDirection, Light.SunDirection) > 1e-8f) {
-                Scene.SunDirection = glm::normalize(Light.SunDirection);
-                Scene.Environment.SunColor = Light.Color;
+        [&](world::EntityId Entity, const world::DirectionalLightComponent& Light) {
+            core::Vec3 SunDirection = Light.SunDirection;
+            core::Vec3 SunColor = Light.Color;
+            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
+            if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
+                Scene.SunDirection = glm::normalize(SunDirection);
+                Scene.Environment.SunColor = SunColor;
                 Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
                 Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
@@ -886,50 +915,46 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         .Scene = Scene,
     };
 
-    bool FoundPrimaryCamera = false;
-    bool FoundAnyCamera = false;
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
-    // here, so the renderer receives display-range values (no camera = the CameraComponent default EV100).
-    Scene.PostProcess.CameraExposureEv100 = world::CameraComponent{}.ExposureEv100;
-    f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& Transform,
-            const world::CameraComponent& Camera) {
-            if (FoundPrimaryCamera) {
-                return;
-            }
-            if (Camera.Primary || !FoundAnyCamera) {
-                Scene.CameraCutKey = MakeCameraCutKey(Entity, Camera.CutSerial);
-                Scene.Camera.WorldOrigin = Transform.Position;
-                Scene.Camera.Forward = Transform.GetForward();
-                Scene.Camera.Up = Transform.GetUp();
-                Scene.Camera.FovYRadians = core::ToRadians(Camera.FovYDegrees).Value;
-                Scene.Camera.NearPlane = Camera.NearPlane;
-                Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Camera.FarPlane);
+    // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
+    Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
+    const world::EntityId CameraEntity = UpdateActiveCamera();
+    const auto* CameraTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
+    const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
+    if (CameraTransform != nullptr && Camera != nullptr) {
+        const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
+        const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
+        Scene.CameraCutKey = MakeCameraCutKey(CameraEntity, Camera->CutSerial);
+        Scene.Camera.WorldOrigin = CameraTransform->Position;
+        Scene.Camera.Forward = CameraTransform->GetForward();
+        Scene.Camera.Up = CameraTransform->GetUp();
+        Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
+        Scene.Camera.NearPlane = Projection.NearPlaneM;
+        Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 
-                // Lens / focus: smoothed tracking distance when evaluated, else the raw target or
-                // manual distance (first frame, direct captures).
-                f32 FocusDistance = Camera.FocusDistanceM;
-                if (Camera.FocusMode == world::CameraFocusMode::TrackTarget) {
-                    if (Camera.CurrentFocusDistanceM > 0.0f) {
-                        FocusDistance = Camera.CurrentFocusDistanceM;
-                    } else {
-                        (void)ComputeCameraFocusTargetDistance(Transform, Camera, FocusDistance);
-                    }
-                }
-                Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
-                Scene.PostProcess.DepthOfField.ApertureFStop = Camera.ApertureFStop;
-                Scene.PostProcess.DepthOfField.SensorHeightMm = Camera.SensorHeightMm;
-                Scene.PostProcess.CameraExposureEv100 = Camera.ExposureEv100;
-                Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
-                FoundAnyCamera = true;
-                if (Camera.Primary) {
-                    FoundPrimaryCamera = true;
+        // Lens / focus: the smoothed runtime.camera_focus distance when evaluated, else the raw target or manual
+        // distance (first frame, direct captures).
+        if (const auto* Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(CameraEntity);
+            Lens != nullptr) {
+            f32 FocusDistance = Lens->FocusDistanceM;
+            if (Lens->FocusMode == world::CameraFocusMode::TrackTarget) {
+                const auto* Focus = Context.ActiveWorld.TryGet<world::DepthOfFieldRuntimeComponent>(CameraEntity);
+                if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
+                    FocusDistance = Focus->FocusDistanceM;
+                } else {
+                    (void)ComputeCameraFocusTargetDistance(*CameraTransform, *Lens, FocusDistance);
                 }
             }
+            Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
+            Scene.PostProcess.DepthOfField.ApertureFStop = Lens->ApertureFStop;
+            Scene.PostProcess.DepthOfField.SensorHeightMm = Lens->SensorHeightMm;
         }
-    );
+        if (const auto* CameraExposure = Context.ActiveWorld.TryGet<world::ExposureComponent>(CameraEntity);
+            CameraExposure != nullptr) {
+            Scene.PostProcess.CameraExposureEv100 = CameraExposure->Ev100;
+        }
+    }
+    const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, Self->Particles, Exposure);

@@ -49,6 +49,7 @@ add_executable(plana_tests
     world/TestLightUnits.cpp
     world/TestPrefab.cpp
     world/TestPrefabHotReload.cpp
+    world/TestPrefabScene.cpp
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp

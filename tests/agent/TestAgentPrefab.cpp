@@ -15,6 +15,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
@@ -106,8 +107,8 @@ TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns wi
     const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
     REQUIRE(BulbParent != nullptr);
     CHECK(BulbParent->Parent.Id == RootUuid);
-    // Both entities are authored edits, so scene.save writes the instance.
-    CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
+    // Only the instance root is an authored spawn: the scene file lists roots, loading brings in the rest.
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
 
     SECTION("the same root uuid twice spawns nothing") {
         const nlohmann::json Again =
@@ -229,7 +230,7 @@ TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as
     agent::AgentDispatcher Dispatcher(Engine);
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
-    const world::EntityId Camera = Engine.FindActiveCamera();
+    const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
     const core::WorldPosition64 CameraBefore = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
 

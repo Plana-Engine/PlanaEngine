@@ -318,7 +318,7 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
 
 namespace {
 
-// Moves the primary camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
+// Moves every camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position, bool Cut) {
     Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {

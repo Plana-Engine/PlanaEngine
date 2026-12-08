@@ -52,11 +52,11 @@ constexpr std::array<std::string_view, 4> Shots = {"Shot_Full", "Shot_Face", "Sh
     return PixelCount > 0 ? Sum / static_cast<f64>(PixelCount) : 0.0;
 }
 
-void MakePrimary(world::World& World, std::string_view Shot) {
+void MakeActive(world::World& World, std::string_view Shot) {
     for (const std::string_view Name : Shots) {
         auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
         REQUIRE(Camera != nullptr);
-        Camera->Primary = (Name == Shot);
+        Camera->IsActive = (Name == Shot);
     }
 }
 
@@ -74,20 +74,20 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             REQUIRE(Engine.StepFrames(2) == 2ULL);
             world::World& World = Engine.GetWorld();
 
-            // Exactly one primary camera (Shot_Full), so opening the scene in a window starts on the full shot.
-            u32 PrimaryCount = 0;
+            // Exactly one active camera (Shot_Full), so opening the scene in a window starts on the full shot.
+            u32 ActiveCount = 0;
             for (const std::string_view Name : Shots) {
                 const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
                 REQUIRE(Camera != nullptr);
-                PrimaryCount += Camera->Primary ? 1u : 0u;
+                ActiveCount += Camera->IsActive ? 1u : 0u;
             }
-            CHECK(PrimaryCount == 1u);
+            CHECK(ActiveCount == 1u);
             CHECK(World.FindEntityByName("LookDevKit").IsValid());
             CHECK(World.FindEntityByName("Character").IsValid());
 
             for (const std::string_view Shot : Shots) {
                 INFO("Shot " << Shot);
-                MakePrimary(World, Shot);
+                MakeActive(World, Shot);
                 render::ImageRgba8 Image{};
                 REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
                 // Neither black nor blown out: the preset's EV100 matches its key light
@@ -123,7 +123,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             if (!Engine.Initialize(MakeLookDevConfig(Item.Preset, 320, 240))) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev goldens");
             }
-            MakePrimary(Engine.GetWorld(), Item.Shot);
+            MakeActive(Engine.GetWorld(), Item.Shot);
             // Fixed tick count: the idle pose and SpringBone state are deterministic, TAA / AO history settles.
             REQUIRE(Engine.StepFrames(8) == 8ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();

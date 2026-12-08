@@ -12,6 +12,7 @@
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
@@ -22,10 +23,10 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
@@ -83,7 +84,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "audio.update",
         .Stage = world::SystemStage::Input,
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::FixedTime>(),
         .Writes = world::Access<world::AudioClock>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -115,40 +115,14 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
-        .Before = {"runtime.player_character_input"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
         .Writes = world::Access<
             world::TimelineRuntimeComponent,
             world::TransformComponent,
             world::CameraComponent,
-            world::DirectionalLightComponent>(),
+            world::ProjectionComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             StepTimelines();
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "runtime.player_character_input",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<platform::ResolvedInputActions>(),
-        .Writes = world::Access<physics::CharacterControllerComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            const platform::ResolvedInputActions& Resolved = TickInput(Self->ActiveWorld);
-            Self->ActiveWorld.EachDeterministic<physics::CharacterControllerComponent>(
-                [&](world::EntityId Entity, physics::CharacterControllerComponent& Character) {
-                    if (!Character.Enabled || !Character.PlayerControlled) {
-                        return;
-                    }
-                    Character.MoveInput = Resolved.MoveVector;
-                    Character.SprintHeld = Resolved.IsActionDown("sprint");
-                    Character.CrouchHeld = Resolved.IsActionDown("crouch");
-                    Character.JumpHeld = Resolved.IsActionDown("jump");
-                    if (Resolved.WasActionPressed("jump")) {
-                        Self->ActiveWorld.SendRequest(
-                            physics::CharacterJumpRequest{.Target = Self->ActiveWorld.MakeRef(Entity)}
-                        );
-                    }
-                }
-            );
         },
     });
 
@@ -208,7 +182,11 @@ bool Runtime::RegisterEngineSystems() {
             physics::CharacterControllerComponent,
             physics::RagdollComponent,
             world::FixedTime>(),
-        .Writes = world::Access<physics::CharacterControllerRuntimeComponent, physics::RagdollRuntimeComponent>(),
+        .Writes = world::Access<
+            world::TransformComponent,
+            physics::RigidBodyRuntimeComponent,
+            physics::CharacterControllerRuntimeComponent,
+            physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->Physics.SyncFromWorld(Self->ActiveWorld, TickTime(Self->ActiveWorld).DeltaSec);
         },
@@ -237,7 +215,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<physics::CharacterControllerComponent, physics::RagdollComponent>(),
         .Writes = world::Access<
             world::TransformComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RagdollRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -297,12 +275,13 @@ bool Runtime::RegisterEngineSystems() {
             world::NameComponent,
             physics::CharacterControllerComponent,
             physics::CharacterControllerRuntimeComponent,
-            physics::RigidBodyComponent,
+            physics::RigidBodyRuntimeComponent,
             world::FixedTime,
             platform::ResolvedInputActions>(),
         .Writes = world::Access<
             world::TransformComponent,
             world::CameraComponent,
+            world::ProjectionComponent,
             world::GlobalTransformComponent,
             gameplay::ThirdPersonCameraRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
@@ -362,24 +341,17 @@ bool Runtime::RegisterEngineSystems() {
                     world::Access<
                         world::TransformComponent,
                         world::GlobalTransformComponent,
-                        world::CameraComponent,
+                        world::ActiveCamera,
                         anim::SocketAttachmentComponent>()
                 );
                 Description.Run = [this, RunAnimationStage](world::SystemContext& /*Context*/) {
                     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-                    bool FoundViewer = false;
-                    Self->ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::CameraComponent>(
-                        [&](world::EntityId /*CameraEntity*/,
-                            const world::GlobalTransformComponent& CameraTransform,
-                            const world::CameraComponent& CameraComponent) {
-                            if (!FoundViewer || CameraComponent.Primary) {
-                                ViewerPosition = CameraTransform.Position;
-                                if (CameraComponent.Primary) {
-                                    FoundViewer = true;
-                                }
-                            }
-                        }
-                    );
+                    const world::World& ReadWorld = Self->ActiveWorld;
+                    const auto* CameraTransform =
+                        ReadWorld.TryGet<world::GlobalTransformComponent>(world::ActiveCameraOf(ReadWorld));
+                    if (CameraTransform != nullptr) {
+                        ViewerPosition = CameraTransform->Position;
+                    }
                     Self->Animation.SetViewerWorldPosition(ViewerPosition);
                     const world::EngineTuningParams& EngParams = Self->EngineTuning.GetEngineParams();
                     Self->Animation.SetLodThrottleConfig(
@@ -434,14 +406,33 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
+    // The focus pull state of every DepthOfField camera, added in the fixed tick because a per-frame stage may not add
+    // components; runtime.camera_focus updates it every rendered frame.
+    Add(world::SystemDescription{
+        .Name = "runtime.camera_lens",
+        .Stage = world::SystemStage::Input,
+        .Reads = world::Access<world::DepthOfFieldComponent>(),
+        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
+        .Run = [this](world::SystemContext& /*Context*/) {
+            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent, world::DepthOfFieldComponent>(
+                RuntimeWrite
+            );
+        },
+    });
+
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.
     Add(world::SystemDescription{
         .Name = "runtime.camera_focus",
         .Stage = world::SystemStage::RenderSync,
-        .Reads = world::Access<world::GlobalTransformComponent, anim::AnimatorRuntimeComponent, world::FrameTime>(),
-        .Writes = world::Access<world::CameraComponent>(),
+        .Reads = world::Access<
+            world::GlobalTransformComponent,
+            world::CameraComponent,
+            world::DepthOfFieldComponent,
+            anim::AnimatorRuntimeComponent,
+            world::FrameTime>(),
+        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             UpdateCameraFocus(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec));
         },
@@ -472,9 +463,15 @@ bool Runtime::RegisterEngineSystems() {
             world::ChildOfComponent,
             world::GlobalTransformComponent,
             world::CameraComponent,
+            world::ProjectionComponent,
+            world::ExposureComponent,
+            world::DepthOfFieldComponent,
+            world::DepthOfFieldRuntimeComponent,
             world::StaticMeshComponent,
             anim::SkeletalMeshComponent,
             world::DirectionalLightComponent,
+            world::TimelineComponent,
+            world::TimelineRuntimeComponent,
             world::EnvironmentComponent,
             world::PointLightComponent,
             world::SpotLightComponent,
@@ -483,7 +480,7 @@ bool Runtime::RegisterEngineSystems() {
             anim::AnimatorRuntimeComponent,
             anim::FootPlacementRuntimeComponent,
             world::FrameTime>(),
-        .Writes = world::Access<world::GlobalTransformComponent>(),
+        .Writes = world::Access<world::GlobalTransformComponent, world::ActiveCamera>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
