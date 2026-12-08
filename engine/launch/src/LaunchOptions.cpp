@@ -96,7 +96,7 @@ bool ReadScene(LaunchOptions& Options, std::string_view Value, std::string& OutE
 using enum LaunchFlagGroup;
 
 // The option table: the one definition of every command-line option, in --help order.
-constexpr std::array<LaunchFlag, 31> LaunchFlagTable = {
+constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
     LaunchFlag{
         .Name = "--window",
         .ValueName = "",
@@ -263,6 +263,18 @@ constexpr std::array<LaunchFlag, 31> LaunchFlagTable = {
         .Apply =
             [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
                 return ReadNumber("--warmup-frames", Value, Options.WarmupFrames, OutError);
+            },
+    },
+    LaunchFlag{
+        .Name = "--frame-rate",
+        .ValueName = "<HZ>",
+        .Help = "Headless frames per second on the deterministic clock (default: the 60 Hz tick rate).\n"
+                "Another rate draws frames between ticks interpolated; --write-movie plays at it",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = true,
+        .Apply =
+            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+                return ReadPositiveNumber("--frame-rate", Value, Options.FrameRateHz, OutError);
             },
     },
     LaunchFlag{
@@ -504,6 +516,10 @@ bool ResolveOptions(LaunchOptions& Options, std::string& OutError) {
     if (WritesImages) {
         Options.Render = true;
     }
+    if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
+        OutError = "--frame-rate sets the headless deterministic clock; a window follows the display";
+        return false;
+    }
     if (!Options.MovieDirectory.empty()) {
         if (Options.Mode != runtime::RuntimeMode::Headless || Options.RunMcpStdio) {
             OutError = "--write-movie runs headless; drop --window, --devtools and --mcp";
@@ -673,6 +689,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, gameplay
     // extends a bounded run.
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;
+    Config.DeterministicFrameDeltaSec = Options.FrameRateHz > 0u ? 1.0 / static_cast<f64>(Options.FrameRateHz) : 0.0;
     Config.GameModule = GameModule;
     Config.EnableFrameReadback = !Options.MovieDirectory.empty();
     return Config;
