@@ -97,6 +97,10 @@ std::string Runtime::ComputeSimulationStateHash() const {
             Hash = HashBytes(Hash, Pose.data(), Pose.size_bytes());
         }
     }
+    if (!SimWorld.GetGameResources().empty()) {
+        const std::string GameResourcesText = core::ToCompactJsonText(SimWorld.SerializeGameResources());
+        Hash = HashBytes(Hash, GameResourcesText.data(), GameResourcesText.size());
+    }
     return std::format("fnv1a64:{:016x}", Hash);
 }
 

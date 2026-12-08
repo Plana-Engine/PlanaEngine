@@ -75,6 +75,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
             {"state", core::Json::MakeObject()},
+            {"resources", Self->ActiveWorld.SerializeGameResources()},
         };
         if (Module != nullptr && Self->Initialized) {
             OutResult["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));

@@ -443,7 +443,8 @@ public:
     [[nodiscard]] bool IsReplayActive() const noexcept;
     // {"phase": "idle" | "playing" | "finished" | "stopped", "tick", "tick_count", "result": {...}}.
     [[nodiscard]] core::Json InspectReplay() const;
-    // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose, without what changes per
+    // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose and every game resource's
+    // Inspectable fields, without what changes per
     // rendered frame instead of per tick (components written by RenderSync systems, FreeFlyCamera viewers).
     // Equal hashes mean the same simulation state within one build and platform.
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
