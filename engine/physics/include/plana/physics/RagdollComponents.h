@@ -109,6 +109,7 @@ struct RagdollComponent {
 // The ragdoll simulation of a RagdollComponent entity (runtime only, never saved). Physics adds it; others read it.
 struct RagdollRuntimeComponent {
     using WriteKey = PhysicsWriteKey;
+    using RuntimeOf = RagdollComponent;
 
     RagdollState State = RagdollState::Inactive;
     f32 ActiveTimerSec = 0.0f;

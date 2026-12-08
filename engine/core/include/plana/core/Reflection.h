@@ -547,6 +547,10 @@ public:
     // Root-only component: its systems write the entity's world pose into TransformComponent (physics bodies, bone
     // sockets), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
     bool RootOnly = false;
+    // Components this one does nothing without (TypeBuilder::Requires), by type name. Nothing adds them for you: scene
+    // and prefab loads, agent / DevTools edits and spawns refuse an entity that holds this component without them
+    // (World::FindMissingRequiredComponents), and removing one of them while this stays is refused the same way.
+    std::vector<std::string> RequiredComponents;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
@@ -592,6 +596,13 @@ public:
 
     TypeBuilder& MarkRootOnly() {
         Descriptor.RootOnly = true;
+        return *this;
+    }
+
+    // The components an entity holding this one must also hold (see TypeDescriptor::RequiredComponents).
+    template <typename... RequiredTypes>
+    TypeBuilder& Requires() {
+        (Descriptor.RequiredComponents.push_back(RequiredTypes::DescribeType().Name), ...);
         return *this;
     }
 

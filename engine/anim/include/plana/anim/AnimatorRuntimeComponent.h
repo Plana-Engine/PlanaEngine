@@ -28,6 +28,7 @@ struct AnimationWriteKey;
 struct AnimatorRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`); other modules send it requests.
     using WriteKey = AnimationWriteKey;
+    using RuntimeOf = SkeletalMeshComponent;
 
     // Posture the character's physics puts it in (written by runtime.humanoid_post_physics from its CharacterController
     // or Ragdoll; Grounded without either): Grounded, Jumping, Ragdoll, GetUpFront or GetUpBack.

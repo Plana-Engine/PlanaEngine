@@ -7,6 +7,7 @@
 #include <numbers>
 #include <utility>
 
+#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/Inertialization.h"
 #include "plana/anim/TwoBoneIk.h"
 
@@ -946,6 +947,7 @@ void ApplyFootLock(
 const core::TypeDescriptor& FootLockComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::Default, "Lock planted feet")
             .Field(
                 "BallContactHeightM",
@@ -999,6 +1001,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
             "LocomotionLean",
             "Tilts the spine into the character's horizontal acceleration and into the hill it climbs"
         )
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &LocomotionLeanComponent::Enabled, core::FieldFlags::Default, "Lean into acceleration")
             .Field(
                 "LeanDegPerMps2",
@@ -1045,6 +1048,7 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
 const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<CrouchPoseComponent>("CrouchPose", "Crouches over bent knees on top of any grounded clip")
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &CrouchPoseComponent::Enabled, core::FieldFlags::Default, "Show the crouch")
             .Field("HipsDropM", &CrouchPoseComponent::HipsDropM, core::FieldFlags::Default, "How far the hips sink")
             .Field(
@@ -1081,6 +1085,7 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
             "LandingAbsorption",
             "Sinks the hips into the knees after a fall and springs them back up"
         )
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &LandingAbsorptionComponent::Enabled, core::FieldFlags::Default, "Absorb landings")
             .Field(
                 "FallSpeedFraction",
@@ -1133,6 +1138,7 @@ const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
             "StrideWarping",
             "Scales the stride along the travel direction to the character's real speed"
         )
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
             .Field("Enabled", &StrideWarpingComponent::Enabled, core::FieldFlags::Default, "Warp the stride")
             .Field(
                 "MinStrideRatio",

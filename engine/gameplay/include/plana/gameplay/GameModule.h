@@ -213,17 +213,8 @@ public:
         return Target->template TryGet<ComponentType>(Entity);
     }
 
-    template <typename ComponentType, typename... Args>
-        requires CanWrite<ComponentType>
-    ComponentType& AddOrReplace(world::EntityId Entity, Args&&... InArgs) {
-        return Target->template AddOrReplace<ComponentType>(Entity, std::forward<Args>(InArgs)...);
-    }
-
-    template <typename ComponentType>
-        requires CanWrite<ComponentType>
-    [[nodiscard]] bool Remove(world::EntityId Entity) {
-        return Target->template Remove<ComponentType>(Entity);
-    }
+    // No AddOrReplace / Remove: a game changes which components an entity has only by spawning prefabs
+    // (GetCommands().SpawnPrefab), whose required components are checked when the prefab loads.
 
     // Every entity holding all ComponentTypes, in ascending EntityId order: Function(EntityId, Access<Types>...).
     // Entities cannot be created or destroyed inside (queue them, or collect and create after the loop).

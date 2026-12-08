@@ -53,7 +53,7 @@ TEST_CASE(
     CHECK(anim::FindSkinningPalette(World, Follower).data() == MasterRun->SkinningMatrices.data());
     CHECK(anim::FindEntityAvatar(World, Follower) == MasterRun->Avatar.get());
     CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == MasterRun->SkinningMatrices.size());
-    CHECK(Animation.Inspect().value("tracked_entities", 0ULL) == 3ULL);
+    CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
 
     // Dropping the caches keeps what other modules read: it lives on the entity.
     Animation.ResetCaches();
@@ -62,11 +62,11 @@ TEST_CASE(
 
     // A despawned entity and one that lost its SkeletalMesh leave the caches on the next prepare stage.
     Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-    CHECK(Animation.Inspect().value("tracked_entities", 0ULL) == 3ULL);
+    CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
     REQUIRE(World.Despawn(Extra));
     REQUIRE(World.Remove<anim::SkeletalMeshComponent>(Follower));
     Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-    CHECK(Animation.Inspect().value("tracked_entities", 0ULL) == 1ULL);
+    CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 1ULL);
     CHECK_FALSE(World.Has<anim::SkeletalMeshRuntimeComponent>(Follower));
     CHECK(anim::FindPoseOwner(World, Follower) == Follower);
     CHECK(anim::FindSkinningPalette(World, Follower).empty());

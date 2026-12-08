@@ -2,7 +2,6 @@
 
 #include <array>
 #include <memory>
-#include <nlohmann/json_fwd.hpp>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/world/World.h"
 
@@ -146,8 +146,8 @@ public:
         world::EntityId Entity
     ) noexcept;
 
-    [[nodiscard]] nlohmann::json Inspect() const;
-    [[nodiscard]] nlohmann::json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
+    [[nodiscard]] core::Json Inspect() const;
+    [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
     void PrepareStage(world::World& TargetWorld, asset::AssetManager& Assets, f32 DeltaSec, bool WaitForAssets);

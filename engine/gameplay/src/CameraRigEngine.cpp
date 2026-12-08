@@ -153,7 +153,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
     u32& OutMouseLockCount
 ) {
     u32 ActiveCount = 0;
-    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent, FirstPersonCameraComponent>(GameplayWrite);
+    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent>(GameplayWrite);
     const world::World& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
@@ -239,6 +239,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             "ThirdPersonCamera",
             "3rd-person spring-arm orbit & profile-blending chase camera controller."
         )
+            .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &ThirdPersonCameraComponent::Enabled)
             .Field(
@@ -300,6 +301,7 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             "FirstPersonCamera",
             "First-person camera at the target character's eyes, turned by the look input."
         )
+            .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &FirstPersonCameraComponent::Enabled)
             .Field(
@@ -364,7 +366,7 @@ bool CameraRigEngine::Step(
     for (const CameraAimRequest& Aim : TargetWorld.TakeRequests<CameraAimRequest>()) {
         Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
     }
-    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent, ThirdPersonCameraComponent>(GameplayWrite);
+    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent>(GameplayWrite);
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
