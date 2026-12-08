@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/ParticleSimulation.h"
@@ -21,8 +21,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<NameComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<TransformInterpolationComponent>();
-    RegisterComponent<TransformInterpolationRuntimeComponent>();
+    RegisterComponent<RenderInterpolationComponent>();
+    RegisterComponent<RenderInterpolationRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<StaticMeshComponent>();
     RegisterComponent<EnvironmentComponent>();
@@ -227,12 +227,15 @@ void World::Clear() {
         Queue->Clear();
     }
     ClearMessages();
+    for (const GameResourceSlot& Slot : GameResources) {
+        Slot.Reset(*this);
+    }
     DebugDraws.Clear();
     AliveCount = 0;
     NextUuidCounter = 0;
 }
 
-bool World::SendRequestJson(std::string_view TypeName, const nlohmann::json& Fields, std::string& OutError) {
+bool World::SendRequestJson(std::string_view TypeName, const core::Json& Fields, std::string& OutError) {
     const auto Found = RequestQueuesByName.find(std::string(TypeName));
     if (Found == RequestQueuesByName.end()) {
         OutError = std::format("Unknown request type '{}'", TypeName);
@@ -470,12 +473,12 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     }
 }
 
-nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag) const {
+core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag) const {
     if (!IsAlive(Entity)) {
-        return nlohmann::json{};
+        return core::Json{};
     }
 
-    nlohmann::json ComponentsObject = nlohmann::json::object();
+    core::Json ComponentsObject = core::Json::MakeObject();
     const auto SortedDescriptors = GetRegisteredComponents();
     for (const core::TypeDescriptor* Description : SortedDescriptors) {
         if (Description->Name == "Name" ||
@@ -483,7 +486,7 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
             continue;
         }
         const IComponentPool* Pool = FindPoolByName(Description->Name);
-        nlohmann::json ComponentJson;
+        core::Json ComponentJson;
         if (Pool != nullptr && Pool->SerializeEntityJson(Entity, ComponentJson, RequiredFlag)) {
             ComponentsObject[Description->Name] = std::move(ComponentJson);
         }
@@ -496,7 +499,7 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
         TagString = EntityName->Tag;
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"uuid", Slots[Entity.Index].Id.ToString()},
         {"name", std::move(NameString)},
         {"tag", std::move(TagString)},
@@ -506,7 +509,7 @@ nlohmann::json World::SerializeEntity(EntityId Entity, core::FieldFlags Required
 
 bool World::ValidateEntityComponentsJson(
     EntityId Entity,
-    const nlohmann::json& ComponentsJson,
+    const core::Json& ComponentsJson,
     std::string& OutError,
     core::FieldFlags RequiredFlag
 ) const {
@@ -514,12 +517,12 @@ bool World::ValidateEntityComponentsJson(
         OutError = "target entity is not alive";
         return false;
     }
-    if (!ComponentsJson.is_object()) {
+    if (!ComponentsJson.IsObject()) {
         OutError = "'components' must be a JSON object";
         return false;
     }
 
-    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.items()) {
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
         const IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
             OutError = std::format("unknown component type '{}'", ComponentName);
@@ -541,7 +544,7 @@ bool World::ValidateEntityComponentsJson(
 
 bool World::ApplyEntityComponentsJson(
     EntityId Entity,
-    const nlohmann::json& ComponentsJson,
+    const core::Json& ComponentsJson,
     std::string& OutError,
     core::FieldFlags RequiredFlag
 ) {
@@ -555,7 +558,7 @@ bool World::ApplyEntityComponentsJson(
     }
 
     // Phase 2: Commit validated components.
-    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.items()) {
+    for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
         IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
             return false;
@@ -746,13 +749,13 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     return {};
 }
 
-nlohmann::json World::Inspect() const {
-    nlohmann::json PoolStats = nlohmann::json::object();
+core::Json World::Inspect() const {
+    core::Json PoolStats = core::Json::MakeObject();
     for (const auto& Pool : Pools) {
         PoolStats[Pool->GetTypeDescriptor().Name] = Pool->Size();
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::world::World"},
         {"scene_name", SceneName},
         {"required_game_module", RequiredGameModule},

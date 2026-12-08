@@ -76,8 +76,8 @@ bool JsonObjectReader::Has(std::string_view Key) const {
 
 std::vector<std::string> JsonObjectReader::Keys() const {
     std::vector<std::string> Result;
-    for (const JsonMember& Member : Object.Members()) {
-        Result.push_back(Member.Key);
+    for (const auto& [Key, Value] : Object.Members()) {
+        Result.push_back(Key);
     }
     return Result;
 }

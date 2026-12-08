@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <format>
-#include <nlohmann/json.hpp>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
 #include "plana/core/Timer.h"
@@ -45,10 +45,10 @@ constexpr usize StageCount = static_cast<usize>(SystemStage::Count);
     return static_cast<usize>(Stage) < StageCount;
 }
 
-[[nodiscard]] nlohmann::json ToJsonArray(const std::vector<std::string>& Values) {
-    nlohmann::json Array = nlohmann::json::array();
+[[nodiscard]] core::Json ToJsonArray(const std::vector<std::string>& Values) {
+    core::Json Array = core::Json::MakeArray();
     for (const std::string& Value : Values) {
-        Array.push_back(Value);
+        Array.PushBack(Value);
     }
     return Array;
 }
@@ -466,8 +466,8 @@ std::vector<std::string> SystemScheduler::GetStageWrites(SystemStage Stage) cons
     return Writes;
 }
 
-nlohmann::json SystemScheduler::Inspect() const {
-    nlohmann::json Stages = nlohmann::json::object();
+core::Json SystemScheduler::Inspect() const {
+    core::Json Stages = core::Json::MakeObject();
     for (usize StageIndex = 0; StageIndex < StageCount; ++StageIndex) {
         const auto Stage = static_cast<SystemStage>(StageIndex);
         // Built: resolved order. Not built: registration order (the error says why).
@@ -482,11 +482,11 @@ nlohmann::json SystemScheduler::Inspect() const {
             }
         }
 
-        nlohmann::json StageSystems = nlohmann::json::array();
+        core::Json StageSystems = core::Json::MakeArray();
         for (const usize Index : Indices) {
             const SystemEntry& Entry = Systems[Index];
-            StageSystems.push_back(
-                nlohmann::json{
+            StageSystems.PushBack(
+                core::Json{
                     {"name", Entry.Description.Name},
                     {"enabled", Entry.Enabled},
                     {"after", ToJsonArray(Entry.Description.After)},
@@ -504,13 +504,13 @@ nlohmann::json SystemScheduler::Inspect() const {
         Stages[SystemStageToString(Stage)] = std::move(StageSystems);
     }
 
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::world::SystemScheduler"},
         {"built", !Dirty},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
         {"access_check", AccessCheckEnabled},
-        {"tie_order_seed", TieOrderSeed.has_value() ? nlohmann::json(*TieOrderSeed) : nlohmann::json(nullptr)},
+        {"tie_order_seed", TieOrderSeed.has_value() ? core::Json(*TieOrderSeed) : core::Json(nullptr)},
         {"stages", std::move(Stages)},
     };
 }

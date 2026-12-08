@@ -1,13 +1,13 @@
 #pragma once
 
 #include <functional>
-#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/Message.h"
@@ -189,7 +189,7 @@ public:
     [[nodiscard]] std::vector<std::string> GetStageWrites(SystemStage Stage) const;
 
     // Schedule per stage with each system's constraints, access declarations and timings.
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] core::Json Inspect() const;
 
     // Access check: while on, RunStage records every component a system touches through its World
     // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes, components
