@@ -691,7 +691,7 @@ jobs:
         run: |
           cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset headless-shipping
-          for game in first_person_sample third_person_sample; do
+          for game in plana_first_person_sample plana_third_person_sample; do
             "build/headless-shipping/bin/$game" --frames 2 --no-hot-reload
             if "build/headless-shipping/bin/$game" --rpc '{}' 2> /dev/null; then
               echo "::error::$game (shipping) accepted the development option --rpc"
