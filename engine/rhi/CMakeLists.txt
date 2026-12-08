@@ -1,6 +1,13 @@
 add_library(plana_rhi STATIC
     src/CommandList.cpp
     src/Device.cpp
+    src/DeviceBindless.cpp
+    src/DeviceDeferredDeletion.cpp
+    src/DeviceFormats.cpp
+    src/DeviceFrame.cpp
+    src/DevicePipelines.cpp
+    src/DeviceResources.cpp
+    src/DeviceSwapchain.cpp
     src/ShaderCompiler.cpp
     src/VmaUsage.cpp
 )
