@@ -37,7 +37,6 @@ std::span<const std::string_view> Runtime::GetSubsystemNames() noexcept {
     return SubsystemNames;
 }
 
-// NOLINTNEXTLINE(readability-function-size): one flat branch per subsystem name.
 bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult) const {
     if (Name == "world") {
         OutResult = Self->ActiveWorld.Inspect();
