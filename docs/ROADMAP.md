@@ -20,12 +20,12 @@ flowchart TB
     end
     subgraph Stage3["게임 루프 기반"]
         direction LR
-        M13["M13<br/>상호작용·게임 흐름"] --> M14["M14<br/>게임 오디오"] --> M15["M15<br/>추적자 AI"] & M16["M16<br/>게임 UI"]
-        M15 & M16 --> M17["M17<br/>세이브"] --> M18["M18<br/>어둠 연출"] --> M19["M19<br/>AI 플레이테스트"] --> M20["M20<br/>배포 패키징"] --> S3(["Stage 3<br/>공포 샘플"])
+        M13["M13<br/>Interaction & Game Flow"] --> M14["M14<br/>Game Audio"] --> M15["M15<br/>NPC AI"] & M16["M16<br/>Runtime UI"]
+        M15 & M16 --> M17["M17<br/>Save System"] --> M18["M18<br/>Post Process"] --> M19["M19<br/>AI Playtest"] --> M20["M20<br/>Packaging"] --> S3(["Stage 3<br/>공포 샘플"])
     end
     subgraph Tools["편집 도구"]
         direction LR
-        M21["M21<br/>편집 명령·Fast Restart·되감기"] --> M22["M22<br/>Editor"]
+        M21["M21<br/>Edit Commands & Fast Restart"] --> M22["M22<br/>Editor"]
     end
     subgraph Stage4["멀티플레이·전투"]
         direction LR
@@ -33,7 +33,7 @@ flowchart TB
     end
     subgraph Stage5["오픈월드"]
         direction LR
-        M25["M25<br/>Vehicles"] --> M26["M26<br/>Streaming"] --> M27["M27<br/>Atmosphere & Time of Day"] --> M28["M28<br/>Living Open-World"] --> S5(["Stage 5<br/>오픈월드 게임"])
+        M25["M25<br/>Vehicles"] --> M26["M26<br/>Streaming"] --> M27["M27<br/>Atmosphere & Time of Day"] --> M28["M28<br/>Living Open World"] --> S5(["Stage 5<br/>오픈월드 게임"])
     end
     Done --> Stage2 --> Stage3 --> Tools --> Stage4 --> Stage5
 
@@ -45,7 +45,7 @@ flowchart TB
 
 - **마일스톤은 엔진 기능 하나 (확정)**: 마일스톤 하나는 엔진 기능 하나이고, 그 기능의 범위·완료 조건·후보를 모두 그 마일스톤 절에만 적습니다.
   번호는 만드는 순서이고, 서로 기다리지 않는 마일스톤은 동시에 진행합니다(M15와 M16).
-  같은 기능을 나중에 크게 넓히는 일은 그때의 새 마일스톤으로 둡니다(게임 UI는 M16, DevTools를 그 UI로 옮기는 일은 M22).
+  같은 기능을 나중에 크게 넓히는 일은 그때의 새 마일스톤으로 둡니다(Runtime UI는 M16, DevTools를 그 UI로 옮기는 일은 M22).
 - **Stage 게임은 엔진 검증 샘플 (확정)**: Stage 게임은 앞선 마일스톤을 함께 써 보는 샘플이고, 게임 자체의 분량과 완성도는 목표가 아닙니다.
   Stage 절에는 샘플의 구성, 마일스톤을 쓰는 순서, 검증 항목만 적고, 레벨·퍼즐·분량 같은 콘텐츠 작업은 마일스톤에 적지 않습니다.
   마일스톤 완료 조건은 그 묶음의 Stage 샘플에서 기능이 동작하고 자동 테스트가 CI에서 통과하는 것입니다.
@@ -115,7 +115,7 @@ flowchart TB
 
 ---
 
-## M9: Play-time Development (플레이하며 개발하기, 주 작업 방식)
+## M9: Play-time Development
 **목표**: 게임을 플레이하다가 멈추지 않고 그 자리에서 고치며 개발합니다. 중심은 DevTools를 열면 바로 AI와 연결되어 떠 있는 AI 채팅 창이고, AI가 실행 중인 게임을 보고 고치며(월드 편집·튜닝·캡처), 필요하면 C++ 코드를 고쳐 다시 빌드한 뒤 같은 대화로 이어서 작업합니다. 사람이 코드를 직접 고치지 않는다는 전제(ARCHITECTURE 1장)를 사용자 화면까지 끌어오며, Stage 2 샘플을 이 방식으로 만들며 다듬습니다.
 
 - **AI 채팅 (확정)**
@@ -142,7 +142,7 @@ flowchart TB
 
 ---
 
-## M10: Locomotion Animation (표준 휴머노이드 로코모션 품질)
+## M10: Locomotion Animation
 **목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다. 경계는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
 
 - **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0, O3DE MotionMatching Gem 샘플 Apache-2.0 OR MIT). LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
@@ -156,7 +156,7 @@ flowchart TB
 
 ---
 
-## M11: Particle System (파티클 시스템, 완료)
+## M11: Particle System (완료)
 **목표**: 현대적 파티클 시스템을 갖춥니다. 이펙트 파일 형식, GPU 시뮬레이션·정렬, 텍스처·조명·반투명 정렬·안개를 갖춰 게임과 샘플이 이펙트를 쓰고, 이펙트가 쌓여도 형식을 바꾸지 않습니다. 구조는 ARCHITECTURE의 "파티클"에, 다른 엔진 조사는 [docs/research/PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)에 있습니다.
 
 - **이펙트 파일 (확정)**: 이펙트는 콘텐츠 루트 `particles/` 폴더의 `.particle.json` 파일입니다. 이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다. 노드 그래프와 식 언어는 두지 않습니다.
@@ -168,7 +168,7 @@ flowchart TB
 
 ---
 
-## M12: Prefabs (프리팹, `plana::world`, `plana::runtime`, `plana::agent`)
+## M12: Prefabs (`plana::world`, `plana::runtime`, `plana::agent`)
 **목표**: 게임이 실행 중에 만드는 물체(총알·캐릭터·총기)를 C++ 코드에 값을 적어 만들지 않고, **`.prefab.json` 프리팹을 `Commands.SpawnPrefab` 하나로 띄우는 방식**으로 만듭니다. 씬 로드·게임 스폰·에이전트 스폰(이후 M26 셀 스트리밍)이 같은 스폰 경로를 쓰고, Stage 2 샘플의 총알·캐릭터·총기를 프리팹으로 바꿔 검증합니다. 개발은 플레이하며 하므로(M9), 프리팹 만들기·고치기도 게임을 멈추지 않고 합니다.
 
 - **설계 결정 (확정)**: 아래는 코드 전에 정한 규칙입니다.
@@ -224,7 +224,7 @@ flowchart TB
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱. 씬은 `scripts/generate_first_person_sample_scene.py`·`scripts/generate_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임. 블럭 더미 크기는 이 값으로 정합니다.
-- **미룬 것 (확정)**: 조준점은 UI라서 M16 게임 UI 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M14 게임 오디오 때 넣습니다.
+- **미룬 것 (확정)**: 조준점은 UI라서 M16 Runtime UI 위에서 넣습니다(임시 2D 오버레이는 만들지 않음). 발사·충돌 효과음은 게임용 단발 사운드 API와 함께 M14 게임 오디오 때 넣습니다.
 - **검증 항목**
   - 실행기에서 두 샘플을 Debug 빌드로 열어 기준 PC 60 FPS 유지, Release Headless 1080p 성능 게이트 통과, 같은 벤치마크에서 VRAM 사용량을 재 최소 사양 8GB 예산과 비교
   - AI 직접 플레이: 에이전트가 MCP `sim_step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
@@ -235,11 +235,11 @@ flowchart TB
 
 ---
 
-## M13: Interaction & Game Flow (상호작용·게임 흐름, `plana::gameplay`)
+## M13: Interaction & Game Flow (`plana::gameplay`)
 **목표**: 플레이어가 바라보는 물건을 이름 있는 액션 하나로 다루고, 메뉴 → 플레이 → 끝 → 다시 하기를 게임 흐름 상태 하나로 관리하며, 게임 규칙 사건을 메시지로 주고받습니다.
 
 - **상호작용**: 플레이어가 바라보는 물건(문·서랍·스위치·주울 아이템)을 찾아 상호작용 안내 문구와 함께 내놓고, 이름 있는 액션 하나로 실행합니다.
-  대상 찾기(시선 레이캐스트·거리)는 엔진에, 열쇠가 맞는지 같은 규칙은 게임 모듈에 두고, 안내 문구 표시는 M16 게임 UI가 합니다.
+  대상 찾기(시선 레이캐스트·거리)는 엔진에, 열쇠가 맞는지 같은 규칙은 게임 모듈에 두고, 안내 문구 표시는 M16 Runtime UI가 합니다.
   문은 물리 경첩 또는 애니메이션으로 열리고 NPC 길찾기에 반영됩니다(M15).
 - **게임 흐름 상태**: 게임 모듈이 상태 열거형 하나(예: 메뉴·플레이·게임 오버)를 선언하고, 게임 시스템은 "이 상태에서만 실행"을, 엔티티는 "이 상태를 벗어나면 삭제" 표시를 가질 수 있습니다.
   상태 진입·종료 훅이 있고, 상태는 고정 틱에서만 바뀌며 `Inspect()`와 세이브(M17)에 들어갑니다.
@@ -253,7 +253,7 @@ flowchart TB
 
 ---
 
-## M14: Game Audio (게임 오디오, `plana::audio`)
+## M14: Game Audio (`plana::audio`)
 **목표**: 효과음, 3D 음향, 사운드 큐, 벽 차폐, 방별 잔향, 환경음을 갖춥니다.
 도시 규모 음원 관리·도플러·오디오 스트리밍은 M26·M28에서 합니다.
 
@@ -271,8 +271,9 @@ flowchart TB
 
 ---
 
-## M15: Chaser NPC AI (추적자 NPC AI, `plana::ai`, `plana::physics`)
-**목표**: 건물 한 채 규모에서 플레이어를 찾고, 쫓고, 숨으면 놓치는 NPC AI를 만듭니다.
+## M15: NPC AI (`plana::ai`, `plana::physics`)
+**목표**: NPC가 길을 찾고, 시야와 소리로 대상을 감지하며, 데이터로 정한 행동을 고정 틱에서 결정적으로 실행합니다.
+첫 사용처는 Stage 3 공포 샘플의 추적자(찾고, 쫓고, 숨으면 놓침)입니다.
 소리 감지가 M14 효과음 요청을 쓰므로 그 뒤에 합니다.
 
 - **길찾기**: 정적 NavMesh 경로 탐색(닫힌 문을 열고 지나가기 포함).
@@ -293,7 +294,7 @@ flowchart TB
 
 ---
 
-## M16: Game UI (게임 UI, `plana::ui`)
+## M16: Runtime UI (`plana::ui`)
 **목표**: 게임의 메뉴·HUD·안내 화면을 **자체 ECS UI**로 만듭니다.
 같은 UI가 M22에서 DevTools도 그리므로, 게임과 편집 도구가 UI 코드 하나를 씁니다.
 
@@ -322,7 +323,7 @@ flowchart TB
 
 ---
 
-## M17: Save & Checkpoints (세이브·체크포인트, `plana::gameplay`)
+## M17: Save System (`plana::gameplay`)
 **목표**: 게임 진행을 세이브 슬롯과 체크포인트에 저장하고 불러오며, 플레이어 쪽 파일이 엔진 버전이 바뀌어도 읽히게 합니다.
 
 - **게임 모듈 상태 훅**: `IGameModule::SaveState()`/`LoadState()` JSON 훅(타이틀 상태 + 현재 씬 ID).
@@ -337,10 +338,10 @@ flowchart TB
 
 ---
 
-## M18: Darkness & Horror Look (어둠 연출, `plana::render`)
-**목표**: 어두운 실내를 손전등으로 탐색하는 장면을 렌더 기능으로 표현합니다.
+## M18: Post Process (`plana::render`)
+**목표**: 씬별 룩 프로필로 고르는 후처리를 넓힙니다.
+첫 사용처는 어두운 실내를 손전등으로 탐색하는 Stage 3 공포 샘플입니다.
 
-- **조명 연출**: 깜빡이는 조명(광원 세기 곡선), 손전등 스포트 그림자.
 - **어두운 곳 노출**: 자동 노출이 어두운 실내에서 장면을 밝혀 버리지 않도록 노출 범위와 적응 속도를 룩 프로필로 정합니다.
 - **화면 효과**: 필름 그레인, 비네트(씬별 룩 프로필 `Tuning`).
 - 셰이더 변경은 전후 이미지를 나란히 놓고 확인합니다.
@@ -350,7 +351,7 @@ flowchart TB
 
 ---
 
-## M19: AI Playtest & Crash Repro (AI 자동 플레이테스트·크래시 재현, `plana::agent`, `plana::runtime`, `scripts`)
+## M19: AI Playtest (`plana::agent`, `plana::runtime`, `scripts`)
 **목표**: 사람이 보지 않는 동안 AI가 게임을 처음부터 끝까지 플레이해 고친 결과를 스스로 확인하고, 크래시를 같은 입력으로 다시 일으킵니다.
 조작감·재미처럼 판단이 필요한 것은 사용자의 게임플레이 피드백으로 정합니다.
 
@@ -363,7 +364,7 @@ flowchart TB
 
 ---
 
-## M20: Packaging & Shipping Build (배포 패키징, `plana::platform`, `plana::launch`, `tools/cooker`, `scripts`)
+## M20: Packaging (`plana::platform`, `plana::launch`, `tools/cooker`, `scripts`)
 **목표**: 개발 도구 없이 단독 실행되는 배포 패키지(`.pak`·오프라인 `.spv`·`PLANA_SHIPPING`)를 만듭니다.
 
 - **먼저 들어간 것**
@@ -398,13 +399,13 @@ flowchart TB
 - **진행 순서 (확정)**
   1. 뼈대: 위 구성을 내장 도형·프리팹과 게임 코드로 만들고 곧장 다가오는 임시 추적자를 둡니다.
      에이전트가 `sim_step`만으로 탈출하는 테스트를 넣고, `PLANA_SHIPPING` CI 빌드에 넣습니다.
-  2. M13 상호작용·게임 흐름
-  3. M14 효과음·3D 음향·사운드 큐
-  4. M15 추적자 AI와 M16 게임 UI를 동시에
-  5. M17 세이브·체크포인트
-  6. 방을 늘려 M14 차폐·잔향·환경음과 M18 어둠 연출
-  7. M19 AI 플레이테스트·크래시 재현
-  8. M20 배포 패키징
+  2. M13 Interaction & Game Flow
+  3. M14 Game Audio의 효과음·3D 음향·사운드 큐
+  4. M15 NPC AI(추적자)와 M16 Runtime UI를 동시에
+  5. M17 Save System
+  6. 방을 늘려 M14 차폐·잔향·환경음과 M18 Post Process
+  7. M19 AI Playtest
+  8. M20 Packaging
 - **막힘 목록**: 진행 중 엔진에 없어 막힌 것은 목록에 적고, 지금 마일스톤 범위면 넣고 아니면 Stage 3 뒤 재계획 후보로 둡니다.
 - **엔진과 게임의 경계**: 상호작용 대상 찾기·흐름 상태·효과음·UI 시스템·NavMesh·감지·세이브 틀·후처리는 엔진에, 열쇠 규칙·메모 내용·화면 파일·추적자 행동 데이터와 수치·숨는 곳 규칙·레벨은 게임에 둡니다.
   게임이 애니메이션을 바꿀 때는 ARCHITECTURE 3.5 "게임 → 엔진 명령"대로 컴포넌트 필드와 요청으로 보냅니다.
@@ -416,7 +417,7 @@ flowchart TB
 
 ---
 
-## M21: Edit Commands, Fast Restart & Rewind (편집 명령 층·Fast Restart·되감기, `plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
+## M21: Edit Commands & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
 **목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, C++ 재빌드 뒤에도 멈춘 자리에서 이어 플레이하며, 시뮬레이션을 과거 틱으로 되감습니다.
 
 - **편집 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M22에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
@@ -468,7 +469,7 @@ flowchart TB
 
 ---
 
-## M22: Editor (DevTools & Editing Workflow, `plana::ui`, `plana::devtools`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
+## M22: Editor (`plana::ui`, `plana::devtools`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
 **목표**: **사람(DevTools)과 AI(MCP 에이전트)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로**를 완성하고, DevTools를 M16 `plana::ui`로 옮겨 Editor로 바꿉니다.
 범위는 Stage 2·3 샘플을 만들며 겪은 편집 불편 목록으로 Stage 3 종료 재계획 때 확정합니다.
 
@@ -525,7 +526,7 @@ flowchart TB
 
 ---
 
-## M24: Combat Foundation (전투 기반, `plana::gameplay`, `plana::anim`, `plana::ai`, `plana::net`)
+## M24: Combat (`plana::gameplay`, `plana::anim`, `plana::ai`, `plana::net`)
 **목표**: Stage 4 코옵 전투 게임에 필요한 장르 중립 전투 기반을 M23 멀티플레이 위에서 만듭니다. 처음부터 서버 권위로 만들어, 싱글 전투를 나중에 멀티플레이로 옮기는 일이 없게 합니다.
 
 - **핵심 산출물**
@@ -554,7 +555,7 @@ flowchart TB
 
 ---
 
-## M25: Vehicles (차량, `plana::physics`, `plana::gameplay`)
+## M25: Vehicles (`plana::physics`, `plana::gameplay`)
 **목표**: 오픈월드 이동과 교통(M28)이 쓰는 차량을 엔진에 넣습니다. 차량은 처음부터 M23 복제·예측 위에서 만듭니다. M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 
 - **핵심 산출물**
@@ -570,7 +571,7 @@ flowchart TB
 
 ---
 
-## M26: Open-World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::ai`)
+## M26: Open World Streaming (`plana::world`, `plana::asset`, `plana::render`, `plana::ai`)
 **목표**: Stage 1~2에서 다듬은 캐릭터·프리팹 자산을 수 km² 규모의 심리스(Seamless) 오픈월드로 확장
 
 - **핵심 산출물**
@@ -604,7 +605,7 @@ flowchart TB
 
 ---
 
-## M27: Urban Atmosphere & Time of Day (`plana::render`)
+## M27: Atmosphere & Time of Day (`plana::render`)
 **목표**: 시간대·대기·반사 표현을 도시 규모로 확장하고, 그 위에서 Toon 캐릭터 라이팅이 시간대에 맞게 따라가도록 함
 
 - **핵심 산출물**
@@ -627,7 +628,7 @@ flowchart TB
 
 ---
 
-## M28: Living Open-World (`plana::ai`, `plana::render`, `plana::gameplay`, `plana::audio`)
+## M28: Living Open World (`plana::ai`, `plana::render`, `plana::gameplay`, `plana::audio`)
 **목표**: 대규모 보행자 군중·교통 AI와 날씨/물리 VFX, 범용 세이브 시스템을 통합해 Stage 5 오픈월드 게임을 만들 수 있는 엔진 기능을 완성하고, 도시 버티컬 슬라이스(`games/mini_city`)로 검증
 
 - **핵심 산출물**: 네 부분은 서로 기다리지 않고 따로 진행하며, 부분마다 완료 조건이 있습니다.
