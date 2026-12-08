@@ -349,3 +349,5 @@ BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath) {
     }
     return Mesh;
 }
+
+}  // namespace plana::asset
