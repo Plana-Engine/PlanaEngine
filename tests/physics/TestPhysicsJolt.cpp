@@ -403,7 +403,7 @@ TEST_CASE(
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
     // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
-    CHECK(Physics.Inspect()["tracked_characters"].get<u64>() == 0u);
+    CHECK(Physics.Inspect().Find("tracked_characters")->AsU64() == 0u);
     CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);

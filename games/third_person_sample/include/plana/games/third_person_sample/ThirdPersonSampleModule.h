@@ -1,9 +1,9 @@
 #pragma once
 
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/GameModule.h"
@@ -44,7 +44,7 @@ public:
     void OnRegisterComponents(world::World& TargetWorld) override;
     [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     // Each runner: position, movement state and course result (finished, on which tick, at which goal).
-    [[nodiscard]] nlohmann::json Inspect(const world::World& WorldRef) const override;
+    [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;
 };
 
 }  // namespace plana::games::third_person_sample

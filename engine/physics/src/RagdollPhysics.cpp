@@ -1,12 +1,12 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <utility>
 
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/CharacterComponents.h"
@@ -1147,8 +1147,8 @@ void EmitRagdollDebugDraw(
     }
 }
 
-nlohmann::json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
-    nlohmann::json Array = nlohmann::json::array();
+core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
+    core::Json Array = core::Json::MakeArray();
     for (const auto& [Entity, RecordPtr] : Sim.RagdollsByEntity) {
         const TrackedRagdollRecord& Record = *RecordPtr;
         std::string_view StateString = "ActivePhysics";
@@ -1161,7 +1161,7 @@ nlohmann::json InspectRagdolls(const JoltSimulationState& Sim, const world::Worl
                 SettledSec = Component->SettledTimerSec;
             }
         }
-        Array.push_back({
+        Array.PushBack({
             {"entity_index", Record.Entity.Index},
             {"profile", Record.ProfileName},
             {"group_id", Record.GroupId},
