@@ -13,7 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <span>
 #include <string>
 #include <unordered_map>

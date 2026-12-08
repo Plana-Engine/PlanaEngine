@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <numbers>
 #include <utility>
 
@@ -14,8 +14,8 @@ namespace {
 
 // ---- Tuning JSON ----------------------------------------------------------------------------------
 
-nlohmann::json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
-    return nlohmann::json{
+core::Json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
+    return core::Json{
         {"schema_version", 1},
         {"enabled", Params.Enabled},
         {"solver",
@@ -54,7 +54,7 @@ nlohmann::json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
 }
 
 bool ReadFloatField(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const char* Section,
     const char* Key,
     f32 MinValue,
@@ -62,15 +62,15 @@ bool ReadFloatField(
     f32& InOutValue,
     std::string& OutError
 ) {
-    const auto It = Object.find(Key);
-    if (It == Object.end()) {
+    const auto It = Object.Find(Key);
+    if (It == nullptr) {
         return true;
     }
-    if (!It->is_number()) {
+    if (!It->IsNumber()) {
         OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be a number";
         return false;
     }
-    const auto Value = static_cast<f32>(It->get<f64>());
+    const auto Value = static_cast<f32>(It->AsF64().value_or(0.0));
     if (!std::isfinite(Value)) {
         OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be finite";
         return false;
@@ -80,7 +80,7 @@ bool ReadFloatField(
 }
 
 bool ReadUintField(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const char* Section,
     const char* Key,
     u32 MinValue,
@@ -88,54 +88,54 @@ bool ReadUintField(
     u32& InOutValue,
     std::string& OutError
 ) {
-    const auto It = Object.find(Key);
-    if (It == Object.end()) {
+    const auto It = Object.Find(Key);
+    if (It == nullptr) {
         return true;
     }
-    if (!It->is_number_integer()) {
+    if (!It->IsInteger()) {
         OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be an integer";
         return false;
     }
-    const i64 Value = It->get<i64>();
+    const i64 Value = It->AsI64().value_or(0);
     InOutValue = static_cast<u32>(std::clamp<i64>(Value, static_cast<i64>(MinValue), static_cast<i64>(MaxValue)));
     return true;
 }
 
 bool FindSection(
-    const nlohmann::json& Root,
+    const core::Json& Root,
     const char* Key,
-    const nlohmann::json*& OutSection,
+    const core::Json*& OutSection,
     std::string& OutError
 ) {
     OutSection = nullptr;
-    const auto It = Root.find(Key);
-    if (It == Root.end()) {
+    const auto It = Root.Find(Key);
+    if (It == nullptr) {
         return true;
     }
-    if (!It->is_object()) {
+    if (!It->IsObject()) {
         OutError = std::string("spring_bone: '") + Key + "' must be an object";
         return false;
     }
-    OutSection = &*It;
+    OutSection = It;
     return true;
 }
 
-bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& OutParams, std::string& OutError) {
-    if (!Root.is_object()) {
+bool ParseParamsFromJson(const core::Json& Root, SpringBoneTuningParams& OutParams, std::string& OutError) {
+    if (!Root.IsObject()) {
         OutError = "spring_bone: root must be a JSON object";
         return false;
     }
     SpringBoneTuningParams Parsed{};
 
-    if (const auto It = Root.find("enabled"); It != Root.end()) {
-        if (!It->is_boolean()) {
+    if (const auto It = Root.Find("enabled"); It != nullptr) {
+        if (!It->IsBool()) {
             OutError = "spring_bone: 'enabled' must be a boolean";
             return false;
         }
-        Parsed.Enabled = It->get<bool>();
+        Parsed.Enabled = It->AsBool().value_or(false);
     }
 
-    const nlohmann::json* Section = nullptr;
+    const core::Json* Section = nullptr;
     if (!FindSection(Root, "solver", Section, OutError)) {
         return false;
     }
@@ -200,16 +200,16 @@ bool ParseParamsFromJson(const nlohmann::json& Root, SpringBoneTuningParams& Out
         return false;
     }
     if (Section != nullptr) {
-        if (const auto DirectionIt = Section->find("direction"); DirectionIt != Section->end()) {
-            if (!DirectionIt->is_array() || DirectionIt->size() != 3u || !(*DirectionIt)[0].is_number() ||
-                !(*DirectionIt)[1].is_number() || !(*DirectionIt)[2].is_number()) {
+        if (const auto DirectionIt = Section->Find("direction"); DirectionIt != nullptr) {
+            if (!DirectionIt->IsArray() || DirectionIt->Size() != 3u || !(*DirectionIt)[0].IsNumber() ||
+                !(*DirectionIt)[1].IsNumber() || !(*DirectionIt)[2].IsNumber()) {
                 OutError = "spring_bone: 'wind.direction' must be an array of 3 numbers";
                 return false;
             }
             const core::Vec3 Direction{
-                static_cast<f32>((*DirectionIt)[0].get<f64>()),
-                static_cast<f32>((*DirectionIt)[1].get<f64>()),
-                static_cast<f32>((*DirectionIt)[2].get<f64>()),
+                static_cast<f32>((*DirectionIt)[0].AsF64().value_or(0.0)),
+                static_cast<f32>((*DirectionIt)[1].AsF64().value_or(0.0)),
+                static_cast<f32>((*DirectionIt)[2].AsF64().value_or(0.0)),
             };
             if (!std::isfinite(Direction.x) || !std::isfinite(Direction.y) || !std::isfinite(Direction.z)) {
                 OutError = "spring_bone: 'wind.direction' must be finite";
@@ -436,12 +436,12 @@ bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
 }
 
 bool SpringBoneTuningStore::LoadFromJsonString(std::string_view JsonText) {
-    const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
+    const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
     std::string Error;
     return LoadFromJson(Root, Error);
 }
 
-bool SpringBoneTuningStore::LoadFromJson(const nlohmann::json& Root, std::string& OutError) {
+bool SpringBoneTuningStore::LoadFromJson(const core::Json& Root, std::string& OutError) {
     SpringBoneTuningParams Parsed{};
     if (!ParseParamsFromJson(Root, Parsed, OutError)) {
         return false;
@@ -456,13 +456,13 @@ bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::st
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
 
-bool SpringBoneTuningStore::PatchFromJson(const nlohmann::json& Patch, std::string& OutError) {
-    if (!Patch.is_object()) {
+bool SpringBoneTuningStore::PatchFromJson(const core::Json& Patch, std::string& OutError) {
+    if (!Patch.IsObject()) {
         OutError = "spring_bone: patch must be a JSON object";
         return false;
     }
-    nlohmann::json Merged = SerializeParamsToJson(Params);
-    Merged.merge_patch(Patch);
+    core::Json Merged = SerializeParamsToJson(Params);
+    Merged.MergePatch(Patch);
     SpringBoneTuningParams Parsed{};
     if (!ParseParamsFromJson(Merged, Parsed, OutError)) {
         return false;
@@ -477,8 +477,8 @@ void SpringBoneTuningStore::ResetDefaults() {
     ++Revision;
 }
 
-nlohmann::json SpringBoneTuningStore::Inspect() const {
-    nlohmann::json Out = SerializeParamsToJson(Params);
+core::Json SpringBoneTuningStore::Inspect() const {
+    core::Json Out = SerializeParamsToJson(Params);
     Out["revision"] = Revision;
     return Out;
 }
