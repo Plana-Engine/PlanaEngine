@@ -20,7 +20,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
-// An offscreen capture (`render.capture` -> Runtime::RenderAndCaptureOffscreen) and render
+// An offscreen capture (`render_capture` -> Runtime::RenderAndCaptureOffscreen) and render
 // extraction only read the world. A run that captures every few frames must end in the bit-identical simulation
 // state of a run that never captures. Written before the Runtime was split into files so the split is checked against
 // it. The stage scene (stage_timeline) also runs its timeline, which keys the camera and moon light.

@@ -41,7 +41,7 @@ struct MovieWriteResult {
 };
 
 // Saves the frames a runtime renders, whoever steps it: WriteMovie below, or a test or tool that steps through
-// `sim.step` and calls CaptureNewFrames from a frame boundary hook (Runtime::RegisterFrameBoundaryHook) and once more
+// `sim_step` and calls CaptureNewFrames from a frame boundary hook (Runtime::RegisterFrameBoundaryHook) and once more
 // after its last step. Needs an initialized runtime with graphics active, the Headless mode, the deterministic clock
 // and RuntimeConfig::EnableFrameReadback (else every frame would render twice).
 class MovieRecorder final {

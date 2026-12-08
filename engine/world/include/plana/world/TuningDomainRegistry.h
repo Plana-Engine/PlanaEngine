@@ -50,7 +50,7 @@ struct TuningDomainEntry {
 };
 
 // Instance-owned registry of declarative JSON tuning domains shared across Runtime Hot Reload,
-// Agent JSON-RPC/MCP (tuning.get / tuning.patch), DevTools, and IGameModule content modules.
+// Agent JSON-RPC/MCP (tuning_inspect / tuning_patch), DevTools, and IGameModule content modules.
 class TuningDomainRegistry {
 public:
     TuningDomainRegistry() = default;

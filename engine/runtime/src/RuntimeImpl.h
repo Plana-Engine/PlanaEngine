@@ -77,7 +77,7 @@ struct Runtime::Impl {
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
-    // Authored changes since the scene was loaded (agent entity.spawn / entity.patch); SaveScene writes them.
+    // Authored changes since the scene was loaded (agent entity_spawn / entity_patch); SaveScene writes them.
     world::SceneEditSet SceneEdits;
 
     std::unique_ptr<render::Renderer> RendererLayer;

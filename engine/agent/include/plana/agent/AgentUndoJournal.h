@@ -24,7 +24,7 @@ struct AgentUndoTurnSummary {
     u32 EntityCount = 0;
     u32 TuningDomainCount = 0;
     bool ChangedMaterials = false;
-    // Prefab files the turn wrote (prefab.create).
+    // Prefab files the turn wrote (prefab_create).
     u32 PrefabFileCount = 0;
     // A scene was loaded, reloaded or cleared during the turn: its entity changes cannot be undone.
     bool SceneReplaced = false;
@@ -52,7 +52,7 @@ struct AgentUndoResult {
 // Records the world changes agent commands make, grouped into turns, so the DevTools AI chat can undo one AI reply
 // (AgentDispatcher::SetUndoJournal). Only changes the person would call edits are recorded: entity spawn / patch /
 // destroy (the fields the command named), live tuning patches, material overrides and prefab files written. Simulation
-// progress (sim.step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
+// progress (sim_step, timelines, physics moving things) is not an edit and stays. Undoing a turn also puts back the
 // unsaved scene change set (Runtime::GetSceneEdits) as it was when the turn began. Owner-thread only.
 class AgentUndoJournal {
 public:
@@ -87,7 +87,7 @@ public:
     void BeforeMaterialChange(const runtime::Runtime& SourceRuntime);
     // Before a prefab file is written: keeps its content (or that it did not exist) so undo can put it back.
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
-    // scene.load / scene.reload / scene.clear: the entities recorded so far are gone.
+    // scene_load / scene_reload / scene_clear: the entities recorded so far are gone.
     void NoteSceneReplaced();
 
     // Recorded turns that changed something, oldest first.

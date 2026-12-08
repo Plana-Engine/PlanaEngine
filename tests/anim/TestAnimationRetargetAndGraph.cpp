@@ -369,7 +369,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(60) == 60ULL);
     CHECK(HeroUpperBody().UpperBodyActionName.empty());
 
-    // 1d. Transient Foot IK telemetry fields must be Inspectable (visible in world.query) yet
+    // 1d. Transient Foot IK telemetry fields must be Inspectable (visible in world_query) yet
     // omitted from persistent Serializable scene output!
     const nlohmann::json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Serializable);
     REQUIRE(SavedHero.contains("components"));
@@ -385,32 +385,24 @@ TEST_CASE(
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].contains("FootPlacementRuntime"));
 
-    // 2. AgentDispatcher "ragdoll" and "animation_graph" live tuning domains + per-entity subsystem.inspect.
+    // 2. AgentDispatcher "ragdoll" and "animation_graph" live tuning domains + entity_inspect.
     agent::AgentDispatcher Dispatcher(Engine);
-    const nlohmann::json AnimationEntityInspect = Dispatcher.ExecuteRequest({
+    const nlohmann::json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 10},
-        {"method", "subsystem.inspect"},
-        {"params", {{"subsystem", "anim"}, {"name", "VrmHeroine"}}},
+        {"method", "entity_inspect"},
+        {"params", {{"name", "VrmHeroine"}}},
     });
-    REQUIRE(AnimationEntityInspect.contains("result"));
-    CHECK(AnimationEntityInspect["result"]["active_state"] == "Grounded");
-    CHECK(AnimationEntityInspect["result"].contains("blend_space_2d"));
-    CHECK(AnimationEntityInspect["result"].contains("avatar"));
-    CHECK(AnimationEntityInspect["result"].contains("retarget_bindings"));
-    CHECK(AnimationEntityInspect["result"].contains("active_morphs"));
-    CHECK(AnimationEntityInspect["result"].contains("ik_state"));
-
-    const nlohmann::json AllEntityInspect = Dispatcher.ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 11},
-        {"method", "subsystem.inspect"},
-        {"params", {{"subsystem", "all"}, {"name", "VrmHeroine"}}},
-    });
-    REQUIRE(AllEntityInspect.contains("result"));
-    CHECK(AllEntityInspect["result"].contains("world"));
-    CHECK(AllEntityInspect["result"].contains("physics"));
-    CHECK(AllEntityInspect["result"].contains("anim"));
+    REQUIRE(EntityInspect.contains("result"));
+    CHECK(EntityInspect["result"].contains("world"));
+    CHECK(EntityInspect["result"].contains("physics"));
+    const nlohmann::json& AnimationEntityInspect = EntityInspect["result"]["anim"];
+    CHECK(AnimationEntityInspect["active_state"] == "Grounded");
+    CHECK(AnimationEntityInspect.contains("blend_space_2d"));
+    CHECK(AnimationEntityInspect.contains("avatar"));
+    CHECK(AnimationEntityInspect.contains("retarget_bindings"));
+    CHECK(AnimationEntityInspect.contains("active_morphs"));
+    CHECK(AnimationEntityInspect.contains("ik_state"));
 
     // 3. Facial Expression & AutoBlink morph weights must remain active while Jolt Ragdoll is active!
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(Hero);
@@ -673,7 +665,7 @@ TEST_CASE(
     const nlohmann::json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "tuning.get"},
+        {"method", "tuning_inspect"},
         {"params", {{"domain", "all"}}},
     });
     REQUIRE(AllResponse.contains("result"));
@@ -683,7 +675,7 @@ TEST_CASE(
     const nlohmann::json BadRagdollPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", -20.0f}}}}},
     });
     CHECK(BadRagdollPatch.contains("error"));
@@ -691,7 +683,7 @@ TEST_CASE(
     const nlohmann::json GoodRagdollPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
     REQUIRE(GoodRagdollPatch.contains("result"));
@@ -700,7 +692,7 @@ TEST_CASE(
     const nlohmann::json GoodAnimationPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params",
          {{"domain", "animation_graph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
     });
