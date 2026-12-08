@@ -74,25 +74,6 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     State.SwapchainNeedsRecreate = true;
 }
 
-// An active frame ends without submitting: what it retired waits only for work already submitted.
-void RetireFrameResourcesAtSubmittedValue(DeviceImplState& State) {
-    for (DeferredDeletionEntry& Item : State.PendingDeletions) {
-        Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, State.NextTimelineValue);
-    }
-    for (DeferredBindlessFreeEntry& Item : State.PendingBindlessFrees) {
-        Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, State.NextTimelineValue);
-    }
-}
-
-// A failed queue submit leaves the fence it reset unsignaled, so a later wait on it would never end: the device stops
-// submitting, and BeginFrame and ImmediateSubmit return false from then on.
-void MarkDeviceLost(DeviceImplState& State, VkResult SubmitResult) {
-    if (!State.DeviceLost) {
-        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed (VkResult {}); no more submits", static_cast<i32>(SubmitResult));
-    }
-    State.DeviceLost = true;
-}
-
 }  // namespace
 
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
@@ -148,10 +129,11 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     Submit2.signalSemaphoreInfoCount = 1;
     Submit2.pSignalSemaphoreInfos = &SignalSubmit;
 
+    // A failed submit leaves the fence it reset unsignaled: the device is lost (DeviceLost) and submits no more work.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
-    const VkResult SubmitResult = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence);
-    if (SubmitResult != VK_SUCCESS) {
-        MarkDeviceLost(*Impl, SubmitResult);
+    Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
+    if (Impl->DeviceLost) {
+        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
         return false;
     }
     Impl->NextTimelineValue = SignalValue;
@@ -376,15 +358,14 @@ bool Device::EndFrame(CommandList& Command) {
     Submit2.signalSemaphoreInfoCount = static_cast<u32>(SignalSemaphores.size());
     Submit2.pSignalSemaphoreInfos = SignalSemaphores.data();
 
+    // A failed submit leaves the in-flight fence it reset unsignaled, so the next BeginFrame would wait on it forever:
+    // the device is lost (DeviceLost) and submits no more work. The acquired swapchain image is never presented.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
-    const VkResult SubmitResult = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence);
-    if (SubmitResult != VK_SUCCESS) {
-        MarkDeviceLost(*Impl, SubmitResult);
-        if (Impl->SwapchainImageAcquired) {
-            AbandonAcquiredSwapchainImage(*Impl, Frame);
-        }
+    Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS;
+    if (Impl->DeviceLost) {
+        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in EndFrame; the device submits no more work");
+        Impl->SwapchainImageAcquired = false;
         Impl->FrameActive = false;
-        RetireFrameResourcesAtSubmittedValue(*Impl);
         return false;
     }
     Impl->NextTimelineValue = TimelineValue;
@@ -443,7 +424,12 @@ void Device::CancelFrame() noexcept {
             AbandonAcquiredSwapchainImage(*Impl, Frame);
         }
         Impl->FrameActive = false;
-        RetireFrameResourcesAtSubmittedValue(*Impl);
+        for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
+            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->NextTimelineValue);
+        }
+        for (DeferredBindlessFreeEntry& Item : Impl->PendingBindlessFrees) {
+            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->NextTimelineValue);
+        }
     }
 }
 

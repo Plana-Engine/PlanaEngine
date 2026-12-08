@@ -287,7 +287,7 @@ struct DeviceImplState {
     bool SwapchainImageAcquired = false;
     bool FrameActive = false;
     bool SwapchainNeedsRecreate = false;
-    // Set when a queue submit fails: the fence it reset never signals, so frames and one-off submits stop.
+    // Set when a queue submit fails: the fence it reset never signals, so BeginFrame and ImmediateSubmit refuse.
     bool DeviceLost = false;
 
     f64 LastGpuFrameTimeMs = 0.0;
