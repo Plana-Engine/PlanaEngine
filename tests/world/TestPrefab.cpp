@@ -156,8 +156,8 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
 TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[world][prefab]") {
     SECTION("format") {
         nlohmann::json Prefab = MakeGunPrefab();
-        Prefab["schema_version"] = 3;
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("schema_version must be 4"));
+        Prefab["schema_version"] = 4;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("schema_version must be 5"));
         CHECK_THAT(ReadError({{"schema_version", 5}}), ContainsSubstring("entities"));
         CHECK_THAT(
             ReadError({{"schema_version", 5}, {"entities", nlohmann::json::array()}}),

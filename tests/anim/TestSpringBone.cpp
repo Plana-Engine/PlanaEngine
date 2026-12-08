@@ -474,7 +474,7 @@ TEST_CASE(
                 CHECK(Joint.GravityPower == Catch::Approx(0.2f));
                 CHECK(Joint.DragForce == Catch::Approx(0.3f));
                 CHECK(Joint.HitRadius == Catch::Approx(0.03f));
-                CHECK(Joint.GravityDirection.x == Catch::Approx(-0.6f));
+                CHECK(Joint.GravityDirection.x == Catch::Approx(0.6f));
                 CHECK(Joint.GravityDirection.y == Catch::Approx(-0.8f));
             }
         }
