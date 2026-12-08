@@ -1224,7 +1224,7 @@ bool AgentDispatcher::HandleEntityPatch(
     WorldRef.SyncTransforms();
     OutResult = WorldRef.SerializeEntity(Target, core::FieldFlags::Inspectable);
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
-        // Shown before saving: scene.save writes this edit into the prefab, which every live instance then takes.
+        // Shown before saving: scene_save writes this edit into the prefab, which every live instance then takes.
         OutResult["prefab_instance"] = nlohmann::json{
             {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
             {"prefab", Instance.Prefab.GetPath()},

@@ -388,7 +388,7 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     Engine.Shutdown();
 }
 
-TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab, for every instance", "[agent]") {
+TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab, for every instance", "[agent]") {
     using namespace plana;
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_patch_back");
@@ -432,7 +432,7 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
     Journal.BeginTurn(Engine);
     // The bulb moves up.
     const nlohmann::json Patched = Request(
-        "entity.patch",
+        "entity_patch",
         {{"uuid", FirstBulb}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}}
     );
     REQUIRE(Patched.contains("result"));
@@ -445,13 +445,13 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
         // The root (an instance) gets a new component that links to its bulb, and moves itself.
         REQUIRE(
             Request(
-                "entity.patch",
+                "entity_patch",
                 {{"uuid", FirstRoot},
                  {"components",
                   {{"DepthOfField", {{"focus_target", FirstBulb}}}, {"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}}
             ).contains("result")
         );
-        const nlohmann::json Saved = Request("scene.save", {{"path", "game://scenes/lamps.scene.json"}});
+        const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
         REQUIRE(Journal.EndTurn());
         REQUIRE(Saved.contains("result"));
         REQUIRE(Saved["result"]["prefabs"].size() == 1u);
@@ -482,8 +482,8 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
         CHECK(ReadJson(LampFile)["entities"][1]["components"]["Transform"]["position"][1] == 1.0);
     }
     SECTION("deleting a part removes it from the prefab and from every instance") {
-        REQUIRE(Request("entity.patch", {{"uuid", FirstBulb}, {"destroy", true}}).contains("result"));
-        REQUIRE(Request("scene.save", {{"path", "game://scenes/lamps.scene.json"}}).contains("result"));
+        REQUIRE(Request("entity_patch", {{"uuid", FirstBulb}, {"destroy", true}}).contains("result"));
+        REQUIRE(Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}}).contains("result"));
         REQUIRE(Journal.EndTurn());
         CHECK(ReadJson(LampFile)["entities"].size() == 1u);
         CHECK_FALSE(WorldRef.FindEntityByUuid(SecondBulbUuid).IsValid());
@@ -514,7 +514,7 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
             } else {
                 std::ofstream(LampFile) << Text;
             }
-            const nlohmann::json Saved = Request("scene.save", {{"path", "game://scenes/lamps.scene.json"}});
+            const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
             REQUIRE(Saved.contains("error"));
             CHECK(Saved["error"]["message"].get<std::string>().find("lamp.prefab.json") != std::string::npos);
         }
@@ -524,11 +524,11 @@ TEST_CASE("scene.save writes edits made inside a prefab instance into the prefab
     SECTION("a link out of the instance is refused and nothing is written") {
         const world::EntityId Outside = WorldRef.Spawn("Beacon");
         REQUIRE(Request(
-                    "entity.patch",
+                    "entity_patch",
                     {{"uuid", FirstBulb},
                      {"components", {{"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
         ).contains("result"));
-        const nlohmann::json Saved = Request("scene.save", {{"path", "game://scenes/lamps.scene.json"}});
+        const nlohmann::json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
         REQUIRE(Journal.EndTurn());
         REQUIRE(Saved.contains("error"));
         CHECK(Saved["error"]["message"].get<std::string>().find("lamp.prefab.json") != std::string::npos);
