@@ -199,7 +199,7 @@ bool BuildMmdRigFromGltfExtras(
     std::optional<MmdSource> Source;
     std::string MmdError;
     Gltf.ReadObject("extras", [&Source, &MmdError](core::JsonObjectReader& Extras) {
-        if (const nlohmann::json* Mmd = Extras.Find("mmd")) {
+        if (const core::Json* Mmd = Extras.Find("mmd")) {
             core::JsonObjectReader Reader(*Mmd, Extras.ChildPath("mmd"));
             ReadMmdSource(Reader, Source.emplace());
             (void)Reader.Finish(MmdError);

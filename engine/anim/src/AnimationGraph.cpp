@@ -63,12 +63,15 @@ bool ParseMotionMatching(
     core::JsonObjectReader Reader(Object, Path);
     MotionMatchingDescription Parsed{};
     Reader.Read("clips", Parsed.Clips);
-    if (const nlohmann::json* Variants = Reader.Find("variants")) {
-        if (!Variants->is_array()) {
+    if (const core::Json* Variants = Reader.Find("variants")) {
+        if (!Variants->IsArray()) {
             Reader.Fail("variants", "must be an array");
         } else {
-            for (usize Index = 0; Index < Variants->size(); ++Index) {
-                core::JsonObjectReader VariantReader((*Variants)[Index], std::format("{}.variants[{}]", Path, Index));
+            for (usize Index = 0; Index < Variants->Size(); ++Index) {
+                core::JsonObjectReader VariantReader(
+                    Variants->Elements()[Index],
+                    std::format("{}.variants[{}]", Path, Index)
+                );
                 MotionPlaybackVariant Variant{};
                 VariantReader.Read("time_scale", Variant.TimeScale);
                 VariantReader.Read("speed_scale", Variant.SpeedScale);
@@ -386,12 +389,12 @@ bool ParseProfileFromJson(
     if (Parsed.BlendWeightHalfLifeSec < 0.0f) {
         Reader.Fail("blend_weight_half_life_sec", "must be >= 0");
     }
-    const nlohmann::json* Samples = Reader.Find("locomotion_blend_space_2d");
-    const nlohmann::json* Notifies = Reader.Find("locomotion_notifies");
-    const nlohmann::json* States = Reader.Find("states");
-    const nlohmann::json* Layers = Reader.Find("upper_body_layers");
-    const nlohmann::json* MotionMatching = Reader.Find("motion_matching");
-    const nlohmann::json* TurnAround = Reader.Find("turn_around");
+    const core::Json* Samples = Reader.Find("locomotion_blend_space_2d");
+    const core::Json* Notifies = Reader.Find("locomotion_notifies");
+    const core::Json* States = Reader.Find("states");
+    const core::Json* Layers = Reader.Find("upper_body_layers");
+    const core::Json* MotionMatching = Reader.Find("motion_matching");
+    const core::Json* TurnAround = Reader.Find("turn_around");
     if (!Reader.Finish(OutError)) {
         return false;
     }
@@ -454,8 +457,8 @@ bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::str
     }
     std::string StagedDefault = "default";
     Reader.Read("default_profile", StagedDefault);
-    const nlohmann::json* ProfilesObject = Reader.Find("profiles");
-    if (ProfilesObject == nullptr || !ProfilesObject->is_object() || ProfilesObject->empty()) {
+    const core::Json* ProfilesObject = Reader.Find("profiles");
+    if (ProfilesObject == nullptr || !ProfilesObject->IsObject() || ProfilesObject->Size() == 0) {
         Reader.Fail("profiles", "must be an object with at least one profile");
     }
     if (!Reader.Finish(OutError)) {
@@ -463,7 +466,7 @@ bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::str
     }
 
     std::unordered_map<std::string, AnimationGraphProfile> Staged;
-    for (const auto& [Key, Value] : ProfilesObject->items()) {
+    for (const auto& [Key, Value] : ProfilesObject->Members()) {
         AnimationGraphProfile Profile{};
         if (!ParseProfileFromJson(Key, Value, Profile, OutError)) {
             return false;

@@ -14,7 +14,7 @@
 //   });
 //   if (!Reader.Finish(OutError)) { return false; }   // "turn_around: unknown key 'duraton_sec' (known: ...)"
 
-#include <nlohmann/json.hpp>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -39,6 +40,10 @@ public:
     };
 
     // Path names the object in error messages ("profiles.default.states.jump").
+    JsonObjectReader(const Json& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject);
+    // The reader keeps a reference to the object: a temporary would dangle.
+    JsonObjectReader(Json&& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject) = delete;
+    // Transitional while modules move off nlohmann: reads a converted copy of InObject.
     JsonObjectReader(
         const nlohmann::json& InObject,
         std::string InPath,
@@ -92,7 +97,7 @@ public:
     // when Key is absent. The child's errors become this reader's.
     template <typename ParseFunction>
     void ReadObject(std::string_view Key, ParseFunction&& Parse) {
-        if (const nlohmann::json* Value = TakeObject(Key)) {
+        if (const Json* Value = TakeObject(Key)) {
             JsonObjectReader Child(*Value, ChildPath(Key), Unknown);
             std::forward<ParseFunction>(Parse)(Child);
             Absorb(Child);
@@ -103,10 +108,10 @@ public:
     // InOutValue is replaced only when every element parsed.
     template <typename ElementType, typename ParseFunction>
     void ReadArray(std::string_view Key, std::vector<ElementType>& InOutValue, ParseFunction&& Parse) {
-        if (const nlohmann::json* Value = TakeArray(Key)) {
+        if (const Json* Value = TakeArray(Key)) {
             std::vector<ElementType> Parsed;
-            Parsed.reserve(Value->size());
-            for (const nlohmann::json& Element : *Value) {
+            Parsed.reserve(Value->Size());
+            for (const Json& Element : Value->Elements()) {
                 JsonObjectReader Item(Element, ElementPath(Key, Parsed.size()), Unknown);
                 Parse(Item, Parsed.emplace_back());
                 Absorb(Item);
@@ -120,6 +125,8 @@ public:
 
     // A copy of Key's value as it is, for data kept and written back without being understood (scene fields of
     // unknown components, extension blocks). Absent keys leave OutValue unchanged.
+    void ReadRaw(std::string_view Key, Json& OutValue);
+    // Transitional while modules move off nlohmann.
     void ReadRaw(std::string_view Key, nlohmann::json& OutValue);
 
     // True when the object holds Key (does not mark it as read).
@@ -140,7 +147,7 @@ public:
     }
 
     // The raw value of Key for nested parsing (marked as read), or null when the key is absent.
-    [[nodiscard]] const nlohmann::json* Find(std::string_view Key);
+    [[nodiscard]] const Json* Find(std::string_view Key);
 
     // Records an error for Key (the first error wins); use it for checks the typed Read calls cannot express.
     void Fail(std::string_view Key, std::string_view Message);
@@ -156,10 +163,10 @@ public:
     [[nodiscard]] bool Finish(std::string& OutError);
 
 private:
-    [[nodiscard]] const nlohmann::json* Take(std::string_view Key);
+    [[nodiscard]] const Json* Take(std::string_view Key);
     [[nodiscard]] const std::string* TakeString(std::string_view Key);
-    [[nodiscard]] const nlohmann::json* TakeObject(std::string_view Key);
-    [[nodiscard]] const nlohmann::json* TakeArray(std::string_view Key);
+    [[nodiscard]] const Json* TakeObject(std::string_view Key);
+    [[nodiscard]] const Json* TakeArray(std::string_view Key);
     // Copies Child's first error (unknown keys included) into this reader.
     void Absorb(JsonObjectReader& Child);
     void FailUnknownName(std::string_view Key, std::string_view Name, std::span<const std::string_view> Known);
@@ -174,7 +181,11 @@ private:
         return Names;
     }
 
-    const nlohmann::json& Object;
+    JsonObjectReader(std::shared_ptr<const Json> InOwned, std::string InPath, UnknownKeys InUnknownKeys);
+
+    // Holds the converted copy for the transitional nlohmann constructor; null otherwise.
+    std::shared_ptr<const Json> Owned;
+    const Json& Object;
     std::string Path;
     UnknownKeys Unknown = UnknownKeys::Reject;
     std::vector<std::string> ReadKeys;

@@ -1,9 +1,11 @@
 #include "plana/core/Reflection.h"
 
+#include "plana/core/CanonicalJson.h"
+
 namespace plana::core {
 
-nlohmann::json FieldDescriptor::BuildJsonSchema() const {
-    nlohmann::json Schema = nlohmann::json::object();
+Json FieldDescriptor::BuildJsonSchema() const {
+    Json Schema = Json::MakeObject();
     if (!Description.empty()) {
         Schema["description"] = Description;
     }
@@ -34,29 +36,29 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
             break;
         case FieldKind::Vector2:
             Schema["type"] = "array";
-            Schema["items"] = {{"type", "number"}};
+            Schema["items"] = Json{{"type", "number"}};
             Schema["minItems"] = 2;
             Schema["maxItems"] = 2;
             break;
         case FieldKind::Vector3:
         case FieldKind::WorldPosition64:
             Schema["type"] = "array";
-            Schema["items"] = {{"type", "number"}};
+            Schema["items"] = Json{{"type", "number"}};
             Schema["minItems"] = 3;
             Schema["maxItems"] = 3;
             break;
         case FieldKind::Vector4:
         case FieldKind::Quaternion:
             Schema["type"] = "array";
-            Schema["items"] = {{"type", "number"}};
+            Schema["items"] = Json{{"type", "number"}};
             Schema["minItems"] = 4;
             Schema["maxItems"] = 4;
             break;
         case FieldKind::Enum: {
             Schema["type"] = "string";
-            nlohmann::json EnumValues = nlohmann::json::array();
+            Json EnumValues = Json::MakeArray();
             for (const EnumEntry& Option : EnumOptions) {
-                EnumValues.push_back(Option.Name);
+                EnumValues.PushBack(Option.Name);
             }
             Schema["enum"] = std::move(EnumValues);
             break;
@@ -64,7 +66,7 @@ nlohmann::json FieldDescriptor::BuildJsonSchema() const {
     }
 
     if (HasRange()) {
-        nlohmann::json& Target = (Schema["type"] == "array") ? Schema["items"] : Schema;
+        Json& Target = (Schema["type"] == "array") ? Schema["items"] : Schema;
         if (Minimum.has_value()) {
             Target["minimum"] = *Minimum;
         }
@@ -108,7 +110,7 @@ bool FieldDescriptor::SupportsRange() const noexcept {
 bool FieldDescriptor::CheckLimits(
     std::optional<f64> Min,
     std::optional<f64> Max,
-    const nlohmann::json& Json,
+    const Json& Value,
     std::string& OutError
 ) {
     const auto Describe = [&Min, &Max]() {
@@ -120,26 +122,61 @@ bool FieldDescriptor::CheckLimits(
         }
         return std::format("allowed values are {} or less", *Max);
     };
-    const auto CheckOne = [&](const nlohmann::json& Value) {
-        if (!Value.is_number()) {
-            return true;  // the field codec reports the wrong type
+    const auto CheckOne = [&](const Json& Item) {
+        const std::optional<f64> Number = Item.AsF64();
+        if (!Number) {
+            return true;  // the field codec reports the wrong type or a non-finite number
         }
-        const f64 Number = Value.get<f64>();
-        if ((Min.has_value() && !(Number >= *Min)) || (Max.has_value() && !(Number <= *Max))) {
-            OutError = std::format("value {} is out of range: {}", Value.dump(), Describe());
+        if ((Min.has_value() && !(*Number >= *Min)) || (Max.has_value() && !(*Number <= *Max))) {
+            OutError = std::format("value {} is out of range: {}", ToCompactJsonText(Item), Describe());
             return false;
         }
         return true;
     };
-    if (Json.is_array()) {
-        for (const nlohmann::json& Item : Json) {
+    if (Value.IsArray()) {
+        for (const Json& Item : Value.Elements()) {
             if (!CheckOne(Item)) {
                 return false;
             }
         }
         return true;
     }
-    return CheckOne(Json);
+    return CheckOne(Value);
+}
+
+namespace {
+
+template <typename NumberType>
+[[nodiscard]] NumberArrayRead ReadNumbers(const Json& Value, std::span<NumberType> Out) {
+    const std::span<const Json> Elements = Value.Elements();
+    if (!Value.IsArray() || Elements.size() != Out.size()) {
+        return NumberArrayRead::WrongShape;
+    }
+    bool AllFinite = true;
+    for (usize Index = 0; Index < Out.size(); ++Index) {
+        if (!Elements[Index].IsNumber()) {
+            return NumberArrayRead::WrongShape;
+        }
+        std::optional<NumberType> Number;
+        if constexpr (std::is_same_v<NumberType, f32>) {
+            Number = Elements[Index].AsF32();
+        } else {
+            Number = Elements[Index].AsF64();
+        }
+        AllFinite = AllFinite && Number.has_value();
+        Out[Index] = Number.value_or(NumberType{});
+    }
+    return AllFinite ? NumberArrayRead::Ok : NumberArrayRead::NotFinite;
+}
+
+}  // namespace
+
+NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out) {
+    return ReadNumbers(Value, Out);
+}
+
+NumberArrayRead ReadNumberArray(const Json& Value, std::span<f64> Out) {
+    return ReadNumbers(Value, Out);
 }
 
 std::string JsonKeyFromCppName(std::string_view CppName) {
@@ -180,8 +217,8 @@ const FieldDescriptor* TypeDescriptor::FindField(std::string_view JsonKey) const
     return nullptr;
 }
 
-nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags RequiredFlag) const {
-    nlohmann::json Result = nlohmann::json::object();
+Json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags RequiredFlag) const {
+    Json Result = Json::MakeObject();
     for (const FieldDescriptor& Field : Fields) {
         if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field.Flags, RequiredFlag)) {
             continue;
@@ -193,7 +230,7 @@ nlohmann::json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags 
 
 bool TypeDescriptor::PatchFromJson(
     void* Instance,
-    const nlohmann::json& PatchJson,
+    const Json& PatchJson,
     std::string& OutError,
     FieldFlags RequiredFlag
 ) const {
@@ -201,7 +238,7 @@ bool TypeDescriptor::PatchFromJson(
         OutError = std::format("{}: null target instance", Name);
         return false;
     }
-    if (!PatchJson.is_object()) {
+    if (!PatchJson.IsObject()) {
         OutError = std::format("{}: expected JSON object", Name);
         return false;
     }
@@ -209,12 +246,12 @@ bool TypeDescriptor::PatchFromJson(
     struct ResolvedFieldWrite {
         const FieldDescriptor* Field = nullptr;
         std::string_view Key;
-        const nlohmann::json* Value = nullptr;
+        const Json* Value = nullptr;
     };
 
     std::vector<ResolvedFieldWrite> Writes;
-    Writes.reserve(PatchJson.size());
-    for (const auto& [Key, Value] : PatchJson.items()) {
+    Writes.reserve(PatchJson.Size());
+    for (const auto& [Key, Value] : PatchJson.Members()) {
         const FieldDescriptor* Field = FindField(Key);
         if (Field == nullptr) {
             OutError = std::format("{}: unknown field '{}'", Name, Key);
@@ -256,13 +293,13 @@ bool TypeDescriptor::PatchFromJson(
     return ApplyWrites(Instance);
 }
 
-nlohmann::json TypeDescriptor::BuildJsonSchema() const {
-    nlohmann::json Properties = nlohmann::json::object();
+Json TypeDescriptor::BuildJsonSchema() const {
+    Json Properties = Json::MakeObject();
     for (const FieldDescriptor& Field : Fields) {
         Properties[Field.JsonKey] = Field.BuildJsonSchema();
     }
 
-    nlohmann::json Schema{
+    Json Schema{
         {"type", "object"},
         {"title", Name},
         {"additionalProperties", false},
