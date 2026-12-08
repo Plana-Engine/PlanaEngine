@@ -2,12 +2,12 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -149,9 +149,9 @@ TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "
     runtime::PostProcessTuningStore Post;
     std::string Error;
     REQUIRE(Post.LoadFromJson(
-        nlohmann::json{
+        core::Json{
             {"profiles",
-             {{"default", nlohmann::json::object()},
+             {{"default", core::Json::MakeObject()},
               {"dreamy",
                {{"bloom_enabled", true},
                 {"bloom_diffusion_strength", 0.4},
@@ -167,6 +167,6 @@ TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "
     CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
     CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);
 
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_diffusion_strength", 1.5}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(nlohmann::json{{"bloom_diffusion_scatter_fraction", -0.1}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_strength", 1.5}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}, Error));
 }

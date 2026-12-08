@@ -1,8 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -41,13 +41,13 @@ TEST_CASE("Save as prefab writes the selection with new uuids and links inside i
     std::string Error;
     REQUIRE(plana::world::BuildPrefabFromEntities(Scene.Target, Scene.Root, Prefab, Error));
     REQUIRE(Prefab["entities"].Size() == 2u);
-    const nlohmann::json& RootEntry = Prefab["entities"][0];
-    const nlohmann::json& LensEntry = Prefab["entities"][1];
+    const plana::core::Json& RootEntry = Prefab["entities"][0];
+    const plana::core::Json& LensEntry = Prefab["entities"][1];
     CHECK(RootEntry["name"] == "Tower");
     CHECK(RootEntry["uuid"] != Scene.Target.GetUuid(Scene.Root).ToString());
     // The root's placement belongs to each instance.
-    CHECK(RootEntry["components"]["Transform"].empty());
-    CHECK_FALSE(RootEntry["components"].contains("ChildOf"));
+    CHECK(RootEntry["components"]["Transform"].IsEmpty());
+    CHECK_FALSE(RootEntry["components"].Contains("ChildOf"));
     CHECK(LensEntry["components"]["ChildOf"]["parent"] == RootEntry["uuid"]);
     CHECK(LensEntry["components"]["DepthOfField"]["focus_target"] == RootEntry["uuid"]);
     CHECK(LensEntry["components"]["Transform"]["position"][1] == 3.0);

@@ -3,11 +3,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
@@ -40,7 +41,7 @@ TEST_CASE("Light units: EV100 exposure and lumen conversions", "[world][lights]"
 TEST_CASE("Light units: the old unitless light fields are gone", "[world][scene][lights]") {
     world::World SceneWorld;
     std::string Error;
-    const nlohmann::json OldField = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
+    const core::Json OldField = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d004", "name": "Lamp",
          "components": {"PointLight": {"intensity": 10.0}}}]})");
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, OldField, Error));

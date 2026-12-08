@@ -1,7 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +11,7 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestSimulationFingerprint.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Platform.h"

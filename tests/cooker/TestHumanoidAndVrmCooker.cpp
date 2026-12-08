@@ -6,7 +6,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -17,11 +16,14 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #endif
@@ -239,7 +241,7 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
     const Slice MorphTimeSlice = PushSlice(MorphKeyTimes.data(), sizeof(MorphKeyTimes));
     const Slice MorphWeightSlice = PushSlice(MorphKeyWeights.data(), sizeof(MorphKeyWeights));
 
-    nlohmann::json NodesJson = nlohmann::json::array();
+    core::Json NodesJson = core::Json::MakeArray();
     std::vector<std::vector<plana::i32>> Children(JointCount);
     for (usize Index = 0; Index < JointCount; ++Index) {
         if (AllBones[Index].ParentIndex >= 0) {
@@ -247,27 +249,27 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         }
     }
     for (usize Index = 0; Index < JointCount; ++Index) {
-        nlohmann::json Node = {
+        core::Json Node = {
             {"name", AllBones[Index].NodeName},
             {"translation", AllBones[Index].LocalTranslation},
         };
         if (!Children[Index].empty()) {
             Node["children"] = Children[Index];
         }
-        NodesJson.push_back(std::move(Node));
+        NodesJson.PushBack(std::move(Node));
     }
     const auto MeshNodeIndex = static_cast<plana::i32>(JointCount);
-    NodesJson.push_back({
+    NodesJson.PushBack({
         {"name", "BodyMesh"},
         {"mesh", 0},
         {"skin", 0},
     });
 
     std::vector<plana::i32> JointIndices(JointCount);
-    nlohmann::json HumanBonesJson = nlohmann::json::array();
+    core::Json HumanBonesJson = core::Json::MakeArray();
     for (usize Index = 0; Index < JointCount; ++Index) {
         JointIndices[Index] = static_cast<plana::i32>(Index);
-        HumanBonesJson.push_back({
+        HumanBonesJson.PushBack({
             {"bone", AllBones[Index].Vrm0BoneName},
             {"node", static_cast<plana::i32>(Index)},
             {"useDefaultValues", true},
@@ -286,16 +288,16 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         MorphTimeSlice,
         MorphWeightSlice,
     };
-    nlohmann::json BufferViewsJson = nlohmann::json::array();
+    core::Json BufferViewsJson = core::Json::MakeArray();
     for (const Slice& S : Views) {
-        BufferViewsJson.push_back({
+        BufferViewsJson.PushBack({
             {"buffer", 0},
             {"byteOffset", S.Offset},
             {"byteLength", S.Length},
         });
     }
 
-    nlohmann::json AccessorsJson = nlohmann::json::array({
+    core::Json AccessorsJson = core::Json::MakeArray({
         {{"bufferView", 0},
          {"componentType", 5126},
          {"count", 4},
@@ -325,15 +327,15 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
         {{"bufferView", 9}, {"componentType", 5126}, {"count", 3}, {"type", "SCALAR"}},
     });
 
-    nlohmann::json GltfJson = {
+    core::Json GltfJson = {
         {"asset", {{"version", "2.0"}, {"generator", "PlanaSyntheticVrm0"}}},
         {"extensionsUsed", {"VRM"}},
         {"scene", 0},
-        {"scenes", nlohmann::json::array({{{"nodes", {0, MeshNodeIndex}}}})},
+        {"scenes", core::Json::MakeArray({{{"nodes", {0, MeshNodeIndex}}}})},
         {"nodes", std::move(NodesJson)},
-        {"skins", nlohmann::json::array({{{"inverseBindMatrices", 5}, {"skeleton", 0}, {"joints", JointIndices}}})},
+        {"skins", core::Json::MakeArray({{{"inverseBindMatrices", 5}, {"skeleton", 0}, {"joints", JointIndices}}})},
         {"materials",
-         nlohmann::json::array(
+         core::Json::MakeArray(
              {{{"name", "FaceMToonMaterial"},
                {"pbrMetallicRoughness",
                 {{"baseColorFactor", {0.95f, 0.85f, 0.80f, 1.0f}},
@@ -341,25 +343,25 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
                  {"roughnessFactor", 0.9f}}}}}
          )},
         {"meshes",
-         nlohmann::json::array(
+         core::Json::MakeArray(
              {{{"name", "HeadMesh"},
                {"primitives",
-                nlohmann::json::array(
+                core::Json::MakeArray(
                     {{{"attributes", {{"POSITION", 0}, {"NORMAL", 1}, {"JOINTS_0", 2}, {"WEIGHTS_0", 3}}},
                       {"indices", 4},
                       {"material", 0},
-                      {"targets", nlohmann::json::array({{{"POSITION", 6}}})}}}
+                      {"targets", core::Json::MakeArray({{{"POSITION", 6}}})}}}
                 )},
-               {"extras", {{"targetNames", nlohmann::json::array({"FaceSmile"})}}}}}
+               {"extras", {{"targetNames", core::Json::MakeArray({"FaceSmile"})}}}}}
          )},
         {"animations",
-         nlohmann::json::array(
+         core::Json::MakeArray(
              {{{"name", "FaceSmilePulse"},
-               {"samplers", nlohmann::json::array({{{"input", 7}, {"output", 8}, {"interpolation", "LINEAR"}}})},
+               {"samplers", core::Json::MakeArray({{{"input", 7}, {"output", 8}, {"interpolation", "LINEAR"}}})},
                {"channels",
-                nlohmann::json::array({{{"sampler", 0}, {"target", {{"node", MeshNodeIndex}, {"path", "weights"}}}}})}}}
+                core::Json::MakeArray({{{"sampler", 0}, {"target", {{"node", MeshNodeIndex}, {"path", "weights"}}}}})}}}
          )},
-        {"buffers", nlohmann::json::array({{{"byteLength", BinaryChunk.size()}}})},
+        {"buffers", core::Json::MakeArray({{{"byteLength", BinaryChunk.size()}}})},
         {"bufferViews", std::move(BufferViewsJson)},
         {"accessors", std::move(AccessorsJson)},
         {"extensions",
@@ -367,18 +369,18 @@ void AppendAligned(std::vector<plana::u8>& Buffer, const void* Data, plana::usiz
            {{"exporterVersion", "UniVRM-0.99"},
             {"specVersion", "0.0"},
             {"humanoid", {{"humanBones", std::move(HumanBonesJson)}}},
-            {"materialProperties", nlohmann::json::array({{{"name", "FaceMToonMaterial"}, {"shader", "VRM/MToon"}}})},
+            {"materialProperties", core::Json::MakeArray({{{"name", "FaceMToonMaterial"}, {"shader", "VRM/MToon"}}})},
             {"blendShapeMaster",
              {{"blendShapeGroups",
-               nlohmann::json::array(
+               core::Json::MakeArray(
                    {{{"name", "Joy"},
                      {"presetName", "joy"},
                      {"isBinary", false},
-                     {"binds", nlohmann::json::array({{{"mesh", 0}, {"index", 0}, {"weight", 100.0f}}})}}}
+                     {"binds", core::Json::MakeArray({{{"mesh", 0}, {"index", 0}, {"weight", 100.0f}}})}}}
                )}}}}}}},
     };
 
-    const std::string JsonString = GltfJson.dump();
+    const std::string JsonString = core::ToCompactJsonText(GltfJson);
     std::vector<u8> JsonChunk;
     AppendAligned(JsonChunk, JsonString.data(), JsonString.size(), 0x20u);
 
@@ -811,10 +813,11 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     // Collision capsule (default character tuning profile): covers the mannequin with at most 0.15 m above its head.
     std::string TuningText;
     REQUIRE(Vfs.ReadText("engine://config/character.json", TuningText));
-    const nlohmann::json Tuning = nlohmann::json::parse(TuningText);
-    const nlohmann::json& Profile = Tuning.at("profiles").at(Tuning.at("default_profile").get<std::string>());
-    const f32 CapsuleHeightM =
-        2.0f * (Profile.at("capsule_radius_m").get<f32>() + Profile.at("standing_capsule_half_height_m").get<f32>());
+    const core::Json Tuning = plana::test::ParseJsonText(TuningText);
+    const core::Json& Profile = Tuning["profiles"][Tuning.StringOr("default_profile")];
+    const f32 CapsuleHeightM = 2.0f *
+        (Profile["capsule_radius_m"].AsF32().value_or(0.0f) +
+         Profile["standing_capsule_half_height_m"].AsF32().value_or(0.0f));
     CHECK(CapsuleHeightM >= HeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 

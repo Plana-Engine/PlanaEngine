@@ -5,7 +5,6 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,11 +17,14 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MaterialRule.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #endif
@@ -54,7 +56,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
 
     REQUIRE(
         plana::asset::ApplyMaterialRuleFields(
-            nlohmann::json{
+            plana::core::Json{
                 {"match", "ignored by the rule fields"},
                 {"shading_model", "toon"},
                 {"role", "hair"},
@@ -77,7 +79,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 
     // Describe -> apply reproduces the same values.
-    const nlohmann::json Described = plana::asset::DescribeMaterialRuleFields(Description);
+    const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
     MaterialBinaryDescription Copy{};
@@ -87,19 +89,19 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     // A malformed value fails and leaves the desc untouched.
     const plana::asset::MaterialPartRole RoleBefore = Description.PartRole;
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"role", "Cloth"}, {"outline", 1}}, Description, Error)
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description, Error)
     );
     CHECK_FALSE(Error.empty());
     CHECK(Description.PartRole == RoleBefore);
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(
-            nlohmann::json{{"toon_params", nlohmann::json::array()}},
+            plana::core::Json{{"toon_params", plana::core::Json::MakeArray()}},
             Description,
             Error
         )
     );
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(nlohmann::json{{"shading_model", "Hologram"}}, Description, Error)
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description, Error)
     );
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
@@ -324,13 +326,13 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     // Assets load by key only; each crafted file gets an engine:// key in the manifest.
-    nlohmann::json TestManifest = {
+    plana::core::Json TestManifest = {
         {"schema_version", plana::asset::AssetManifestSchemaVersion},
-        {"assets", nlohmann::json::object()},
+        {"assets", plana::core::Json::MakeObject()},
     };
     const auto RouteCookedFile = [&](const std::string& Key, const std::string& CookedPath) {
         TestManifest["assets"][Key] = {{"cooked_path", CookedPath}};
-        REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", TestManifest.dump(2)));
+        REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCanonicalJsonText(TestManifest)));
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     };
 
@@ -642,7 +644,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const nlohmann::json Manifest = nlohmann::json::parse(R"({
+    const plana::core::Json Manifest = plana::test::ParseJsonText(R"({
         "schema_version": 2,
         "assets": {
             "engine://models/kit/mesh0": {"cooked_path": "cooked/mesh0.passet", "content_hash": "h", "kind": "Mesh"},
@@ -661,7 +663,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
         }
     })");
     REQUIRE(Manifest["schema_version"] == plana::asset::AssetManifestSchemaVersion);
-    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", Manifest.dump()));
+    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Manifest)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
     CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
@@ -679,23 +681,34 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK(Kit->Nodes[1].LocalToModel == plana::core::Mat4{1.0f});
 
     // A malformed manifest is rejected as a whole and the loaded routes stay.
-    const auto RejectsManifest = [&](std::string_view Pointer, const nlohmann::json& Value) {
-        nlohmann::json Broken = Manifest;
-        Broken[nlohmann::json::json_pointer(std::string(Pointer))] = Value;
-        REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", Broken.dump()));
+    const auto RejectsManifest = [&](std::string_view Pointer, const plana::core::Json& Value) {
+        plana::core::Json Broken = Manifest;
+        // Pointer is a JSON Pointer (RFC 6901): "/a/0/b", with "~1" for '/' and "~0" for '~' inside a key.
+        plana::core::Json* Target = &Broken;
+        for (plana::usize Start = 1; Start <= Pointer.size();) {
+            const plana::usize End = std::min(Pointer.find('/', Start), Pointer.size());
+            std::string Token(Pointer.substr(Start, End - Start));
+            for (plana::usize Tilde = Token.find('~'); Tilde != std::string::npos; Tilde = Token.find('~', Tilde + 1)) {
+                Token.replace(Tilde, 2, Token[Tilde + 1] == '1' ? "/" : "~");
+            }
+            Target = Target->IsArray() ? &(*Target)[static_cast<plana::usize>(std::stoull(Token))] : &(*Target)[Token];
+            Start = End + 1;
+        }
+        *Target = Value;
+        REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(Broken)));
         return !Assets.ReloadManifest("cooked/broken_manifest.json");
     };
     const plana::test::ScopedConsoleSilence Silence;
     CHECK(RejectsManifest("/schema_version", 1));
     CHECK(RejectsManifest("/schema_version", "2"));
-    CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes/0/matrix", nlohmann::json::array({1, 0, 0})));
+    CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes/0/matrix", plana::core::Json::MakeArray({1, 0, 0})));
     CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes/0/colour", "red"));
     CHECK(RejectsManifest("/models/engine:~1~1models~1kit/nodes", 3));
     CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh0/cooked_path", 7));
-    CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh2", nlohmann::json::object({{"kind", "Mesh"}})));
-    nlohmann::json NoNodes = Manifest;
-    NoNodes["models"]["engine://models/kit"].erase("nodes");
-    REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", NoNodes.dump()));
+    CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh2", plana::core::Json{{"kind", "Mesh"}}));
+    plana::core::Json NoNodes = Manifest;
+    REQUIRE(NoNodes["models"]["engine://models/kit"].Erase("nodes"));
+    REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(NoNodes)));
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
 

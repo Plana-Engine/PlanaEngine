@@ -21,7 +21,6 @@
 #include <iostream>
 #include <iterator>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -32,12 +31,14 @@
 
 #include "AnimationWriteKey.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/platform/Process.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
@@ -205,23 +206,24 @@ struct BodyFrame {
     if (const auto Found = Names.find(Key); Found != Names.end()) {
         return Found->second;
     }
-    const nlohmann::json Animation =
+    const core::Json Animation =
         Session.Engine.GetAnimationEngine().InspectEntity(Session.Engine.GetWorld(), Session.Player);
-    std::string Clip = Animation.value("active_clip", std::string{});
-    const nlohmann::json& Motion = Animation.value("motion_matching", nlohmann::json::object());
-    if (!Motion.value("active", false)) {
+    std::string Clip = Animation.StringOr("active_clip");
+    if (!Animation["motion_matching"]["active"].AsBool().value_or(false)) {
         f64 HeaviestWeight = 0.0;
-        for (const nlohmann::json& Entry : Animation.value("blend_space_2d", nlohmann::json::array())) {
-            const f64 Weight = Entry.value("weight", 0.0);
-            if (Weight > HeaviestWeight) {
-                HeaviestWeight = Weight;
-                Clip = Entry.value("clip", std::string{});
+        if (const core::Json* const Blend = Animation.Find("blend_space_2d"); Blend != nullptr && Blend->IsArray()) {
+            for (const core::Json& Entry : Blend->Elements()) {
+                const f64 Weight = Entry["weight"].AsF64().value_or(0.0);
+                if (Weight > HeaviestWeight) {
+                    HeaviestWeight = Weight;
+                    Clip = Entry.StringOr("clip");
+                }
             }
         }
     }
-    const std::string State = Animation.value("active_custom_state", std::string{});
+    const std::string State = Animation.StringOr("active_custom_state");
     std::string Name =
-        std::format("{}: {}", State.empty() ? Animation.value("active_state", std::string{}) : State, Clip);
+        std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
     Names.emplace(Key, Name);
     return Name;
 }
@@ -866,16 +868,15 @@ struct Tolerance {
     return std::round(Value * 1000.0) / 1000.0;
 }
 
-[[nodiscard]] nlohmann::json ReadBaseline(const std::filesystem::path& Path) {
-    std::ifstream File(Path);
-    if (!File) {
-        return nlohmann::json::object();
+[[nodiscard]] core::Json ReadBaseline(const std::filesystem::path& Path) {
+    if (!std::filesystem::is_regular_file(Path)) {
+        return core::Json::MakeObject();
     }
-    return nlohmann::json::parse(File, nullptr, false);
+    return test::ReadJsonFile(Path);
 }
 
 void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string, f64>& Metrics) {
-    nlohmann::json Values = nlohmann::json::object();
+    core::Json Values = core::Json::MakeObject();
     for (const auto& [Name, Value] : Metrics) {
         Values[Name] = Rounded(Value);
     }
@@ -905,11 +906,11 @@ void WriteResultFile(const MotionQualitySetup& Setup, const MotionResults& Resul
     if (Directory.empty()) {
         return;
     }
-    nlohmann::json Values = nlohmann::json::object();
+    core::Json Values = core::Json::MakeObject();
     for (const auto& [Name, Value] : Results.Values) {
         Values[Name] = Rounded(Value);
     }
-    nlohmann::json Moments = nlohmann::json::object();
+    core::Json Moments = core::Json::MakeObject();
     for (const auto& [Name, Moment] : Results.Worst) {
         Moments[Name] = {
             {"value", Rounded(Moment.Value)},
@@ -960,19 +961,20 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
         WriteBaseline(BaselinePath, Metrics);
         WARN("recorded motion quality baselines in " << BaselinePath.string());
     }
-    const nlohmann::json Baseline = ReadBaseline(BaselinePath).value("metrics", nlohmann::json::object());
+    const core::Json BaselineFile = ReadBaseline(BaselinePath);
+    const core::Json& Baseline = BaselineFile["metrics"];
 
     std::ostringstream Table;
     Table << "### Motion quality (Third Person Sample)\n\n"
           << "| metric | baseline | now | limit | | worst moment |\n|---|---:|---:|---:|---|---|\n";
     std::vector<std::string> Failures;
     for (const auto& [Name, Value] : Metrics) {
-        if (!Baseline.contains(Name)) {
+        if (!Baseline.Contains(Name)) {
             Table << std::format("| {} | none | {:.3f} | | NEW | {} |\n", Name, Value, DescribeMoment(Results, Name));
             Failures.push_back(std::format("{} = {:.3f} has no baseline", Name, Value));
             continue;
         }
-        const f64 BaselineValue = Baseline[Name].get<f64>();
+        const f64 BaselineValue = Baseline[Name].AsF64().value_or(0.0);
         const Tolerance Allowed = ToleranceFor(Name);
         const f64 Limit = BaselineValue + std::abs(BaselineValue) * Allowed.Share + Allowed.Fixed;
         const f64 Better = BaselineValue - std::abs(BaselineValue) * Allowed.Share - Allowed.Fixed;
@@ -995,7 +997,7 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
             DescribeMoment(Results, Name)
         );
     }
-    for (const auto& [Name, Value] : Baseline.items()) {
+    for (const auto& [Name, Value] : Baseline.Members()) {
         if (!Metrics.contains(Name)) {
             Failures.push_back(std::format("baseline {} is no longer measured", Name));
         }

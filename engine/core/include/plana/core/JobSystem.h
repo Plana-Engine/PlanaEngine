@@ -7,12 +7,12 @@
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <nlohmann/json_fwd.hpp>
 #include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -90,7 +90,7 @@ public:
     void Wait(const JobHandle& Handle);
     void WaitIdle();
 
-    [[nodiscard]] nlohmann::json Inspect() const;
+    [[nodiscard]] Json Inspect() const;
 
 private:
     struct JobItem {
