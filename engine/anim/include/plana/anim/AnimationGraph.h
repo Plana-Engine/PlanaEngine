@@ -110,11 +110,12 @@ struct MotionMatchingDescription {
     // Hybrid (off = motion matching plays all of Grounded): once the predicted path has held a steady gait for
     // SteadyGaitHoldSec (no start or stop ahead, facing and travel turning less than SteadyGaitTurnDeg, the shown
     // root within SteadyGaitRootOffsetM of the capsule), the profile's 2D blend space plays; motion matching plays the
-    // starts, stops and turns. Each switch fades over (inertialization).
+    // starts, stops and turns. Each switch fades over (inertialization); the shown root's offset from the capsule
+    // fades out under the blend space. The root may also be turned at most half of SteadyGaitTurnDeg.
     bool SteadyGaitBlend = false;
     f32 SteadyGaitHoldSec = 0.3f;
     f32 SteadyGaitTurnDeg = 20.0f;
-    f32 SteadyGaitRootOffsetM = 0.05f;
+    f32 SteadyGaitRootOffsetM = 0.15f;
     MotionFeatureWeights Weights{};
 
     [[nodiscard]] bool IsEnabled() const noexcept {
