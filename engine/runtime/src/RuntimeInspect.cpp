@@ -57,7 +57,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult)
     } else if (Name == "watcher") {
         OutResult = Self->Watcher.Inspect();
     } else if (Name == "tuning") {
-        OutResult = Self->EngineTuning.Inspect();
+        OutResult = Self->TuningRegistry.InspectAll();
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
     } else if (Name == "physics") {

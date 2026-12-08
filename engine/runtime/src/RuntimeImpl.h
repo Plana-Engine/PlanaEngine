@@ -66,6 +66,7 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
+    RenderTuningStore RenderTuning;
     ToonTuningStore ToonTuning;
     PostProcessTuningStore PostProcessTuning;
     EnvironmentTuningStore EnvironmentTuning;

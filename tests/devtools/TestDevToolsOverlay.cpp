@@ -95,12 +95,12 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
     // Pausing simulation via Runtime must not overwrite EngineTuningStore SimulationSpeedScale
-    Engine.GetEngineTuning().EditEngineParams([](plana::world::EngineTuningParams& Params) {
+    Engine.GetEngineTuning().EditParams([](plana::world::EngineTuningParams& Params) {
         Params.SimulationSpeedScale = 1.25;
     });
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
-    REQUIRE(Engine.GetEngineTuning().GetEngineParams().SimulationSpeedScale == 1.25);
+    REQUIRE(Engine.GetEngineTuning().GetParams().SimulationSpeedScale == 1.25);
     Engine.SetSimulationPaused(false);
 
     // Verify >65,535 overlay vertices & negative scissor offsets render cleanly without wraparound

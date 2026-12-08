@@ -1,7 +1,9 @@
 #pragma once
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
-// local light and volumetric fog settings). The runtime fills them from the tuning profiles.
+// local light and volumetric fog settings). The runtime fills them from the tuning domains each frame: engine-wide
+// render settings ("render", runtime::RenderTuningParams) and the scene's look profiles ("post_process", "toon",
+// "environment"). Nothing else writes them.
 
 #include <array>
 #include <memory>
@@ -9,6 +11,7 @@
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -26,6 +29,33 @@ enum class AntiAliasingMode : u8 {
     None = 0,
     Fxaa = 1,
     Taa = 2,
+};
+
+// What the viewport shows instead of the final lit image (DevTools View menu, agent render_capture). Each value is
+// its GPU constant (interop::VisualizationMode*); append new modes.
+enum class VisualizationMode : u32 {
+    Lit = interop::VisualizationModeLit,
+    WorldNormal = interop::VisualizationModeWorldNormal,
+    OrmMaterial = interop::VisualizationModeOrmMaterial,
+    CsmCascades = interop::VisualizationModeCsmCascades,
+    // Screen-space occlusion: red = AO visibility, green = sun contact shadow visibility (black when both are off).
+    ScreenOcclusion = interop::VisualizationModeScreenOcclusion,
+    ToonRamp = interop::VisualizationModeToonRamp,
+    ToonShadow = interop::VisualizationModeToonShadow,
+    ToonFaceSdf = interop::VisualizationModeToonFaceSdf,
+    PartRole = interop::VisualizationModePartRole,
+    Unlit = interop::VisualizationModeUnlit,
+    BaseColor = interop::VisualizationModeBaseColor,
+    LightingOnly = interop::VisualizationModeLightingOnly,
+    DetailLighting = interop::VisualizationModeDetailLighting,
+    Roughness = interop::VisualizationModeRoughness,
+    Metallic = interop::VisualizationModeMetallic,
+    ShadingModel = interop::VisualizationModeShadingModel,
+    Wireframe = interop::VisualizationModeWireframe,
+    MeshLod = interop::VisualizationModeMeshLod,
+    SceneDepth = interop::VisualizationModeSceneDepth,
+    MotionVectors = interop::VisualizationModeMotionVectors,
+    LightComplexity = interop::VisualizationModeLightComplexity,
 };
 
 struct RenderEnvironmentSettings {
@@ -120,8 +150,9 @@ struct RenderPostProcessSettings {
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
     f32 CameraExposureEv100 = 0.0f;
-    // Stops on top of the camera's EV100 pre-exposure (positive = brighter). Manual mode applies it directly;
-    // auto mode adds it to the metered target and clamps the result to [Min, Max] stops.
+    // Stops on top of the camera's EV100 pre-exposure (positive = brighter), from the scene's post_process profile.
+    // Manual mode applies it directly; auto mode adds it to the metered target and clamps the result to [Min, Max]
+    // stops.
     f32 ExposureCompensationEv = 0.0f;
     // log2(0.15): auto exposure never darkens below 0.15x the camera exposure.
     f32 AutoExposureMinCompensationEv = -2.737f;
@@ -131,7 +162,8 @@ struct RenderPostProcessSettings {
     bool GpuCullingEnabled = true;
     // Two-phase depth pyramid occlusion culling of the main view (needs GPU culling; runs the depth prepass).
     bool OcclusionCullingEnabled = true;
-    u32 VisualizationMode = 0;
+    // A render::VisualizationMode value (interop::VisualizationMode*).
+    u32 VisualizationMode = interop::VisualizationModeLit;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderMotionBlurSettings MotionBlur{};
     RenderBloomSettings Bloom{};
@@ -238,7 +270,7 @@ struct RenderToonSettings {
     f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 
-// Local light settings (engine tuning).
+// Local light settings ("render" tuning domain).
 struct RenderLocalLightSettings {
     // CastShadows spot and point lights that get shadow atlas tiles, by priority (0 = no local shadows). A point
     // light takes six tiles; at most interop::LocalShadowViewCount tiles fit in one frame.

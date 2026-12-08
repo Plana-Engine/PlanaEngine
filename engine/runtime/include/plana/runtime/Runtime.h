@@ -37,7 +37,10 @@ namespace plana::world {
 class World;
 class SceneEditSet;
 struct PrefabPatchBack;
-class EngineTuningStore;
+template <typename Params>
+class TuningStore;
+struct EngineTuningParams;
+using EngineTuningStore = TuningStore<EngineTuningParams>;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
 struct DepthOfFieldComponent;
@@ -361,6 +364,8 @@ public:
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
+    [[nodiscard]] RenderTuningStore& GetRenderTuning() noexcept;
+    [[nodiscard]] const RenderTuningStore& GetRenderTuning() const noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
@@ -380,11 +385,11 @@ public:
     [[nodiscard]] nlohmann::json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
-    // times and engine Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
+    // times and "engine" / "render" Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
     [[nodiscard]] nlohmann::json BuildCaptureMetadata();
-    // Puts a captured view back on the scene that is already loaded: engine Tuning, timeline times (seeked and
-    // paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for scene_save.
-    // OutResult lists what was restored and warnings for what could not be.
+    // Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
+    // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
+    // scene_save. OutResult lists what was restored and warnings for what could not be.
     [[nodiscard]] bool ApplyCaptureView(
         const nlohmann::json& Metadata,
         nlohmann::json& OutResult,

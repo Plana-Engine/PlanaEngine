@@ -50,6 +50,7 @@
 #include "plana/render/OverlayTypes.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -1078,7 +1079,7 @@ struct DevToolsSession::ImplState {
             ImGui::EndMenu();
         }
 
-        DrawViewMenu(RuntimePtr->GetEngineTuning());
+        DrawViewMenu(RuntimePtr->GetRenderTuning());
 
         if (ImGui::BeginMenu("Panels")) {
             ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
@@ -1099,7 +1100,7 @@ struct DevToolsSession::ImplState {
 
         ImGui::Separator();
         ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
-        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetEngineTuning()); ModeBadge[0] != '\0') {
+        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetRenderTuning()); ModeBadge[0] != '\0') {
             ImGui::Separator();
             ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
         }
@@ -1510,7 +1511,7 @@ struct DevToolsSession::ImplState {
             }
         }
         if (!Io.WantTextInput) {
-            HandleViewHotkeys(RuntimePtr->GetEngineTuning());
+            HandleViewHotkeys(RuntimePtr->GetRenderTuning());
         }
         if (PendingInjectedKeyRelease.has_value()) {
             Io.AddKeyEvent(PendingInjectedKeyRelease->Key, false);

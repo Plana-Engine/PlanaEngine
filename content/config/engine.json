@@ -1,33 +1,12 @@
 {
   "schema_version": 1,
   "engine": {
-    "ambient_intensity": 1.0,
     "animation_lod_half_rate_distance_m": 28.0,
     "animation_lod_quarter_rate_distance_m": 55.0,
-    "anti_aliasing": "Fxaa",
-    "auto_exposure_enabled": true,
-    "auto_exposure_max_compensation_ev": 2.0,
-    "auto_exposure_min_compensation_ev": -2.737,
     "camera_look_sensitivity": 0.0025,
     "camera_move_speed": 8.0,
     "camera_sprint_multiplier": 2.5,
-    "draw_humanoid_skeleton": false,
-    "draw_physics_colliders": false,
-    "draw_physics_constraints": false,
-    "draw_physics_contacts": false,
-    "draw_physics_velocities": false,
-    "draw_world_origin_axes": false,
     "enable_animation_lod_throttling": true,
-    "exposure_adaptation_speed": 3.0,
-    "exposure_compensation_ev": 0.0,
-    "force_mesh_lod": -1,
-    "gpu_culling_enabled": true,
-    "local_shadow_atlas_resolution": 2048,
-    "local_shadow_max_lights": 8,
-    "mesh_lod_bias": 1.0,
-    "occlusion_culling_enabled": true,
-    "simulation_speed_scale": 1.0,
-    "tone_mapper": "Neutral",
-    "visualization_mode": "Lit"
+    "simulation_speed_scale": 1.0
   }
 }

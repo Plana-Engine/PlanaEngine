@@ -10,9 +10,9 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Look-dev scenes (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md): every lighting preset holds the same four shot
@@ -153,15 +153,13 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
 // the capture, so its history is the same every run.
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
     struct AntiAliasingShot {
-        world::TuningAntiAliasingMode Mode;
+        render::AntiAliasingMode Mode;
         std::string_view PassName;
         std::string_view Golden;
     };
     static constexpr std::array<AntiAliasingShot, 2> Goldens = {{
-        {.Mode = world::TuningAntiAliasingMode::Fxaa,
-         .PassName = "FxaaPass",
-         .Golden = "lookdev_day_full_fxaa_320x240.png"},
-        {.Mode = world::TuningAntiAliasingMode::Taa,
+        {.Mode = render::AntiAliasingMode::Fxaa, .PassName = "FxaaPass", .Golden = "lookdev_day_full_fxaa_320x240.png"},
+        {.Mode = render::AntiAliasingMode::Taa,
          .PassName = "TaaResolvePass",
          .Golden = "lookdev_day_full_taa_320x240.png"},
     }};
@@ -173,7 +171,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             if (!Engine.Initialize(MakeLookDevConfig("day", 320, 240))) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping anti-aliasing goldens");
             }
-            Engine.GetEngineTuning().EditEngineParams([&Item](world::EngineTuningParams& Params) {
+            Engine.GetRenderTuning().EditParams([&Item](runtime::RenderTuningParams& Params) {
                 Params.AntiAliasing = Item.Mode;
             });
             MakeActive(Engine.GetWorld(), "Shot_Full");

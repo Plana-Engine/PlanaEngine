@@ -9,6 +9,7 @@
 
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ProfileTuningStoreImpl.h"
+#include "plana/world/TuningStoreImpl.h"
 
 namespace plana::runtime {
 
@@ -60,6 +61,159 @@ namespace {
 // ------------------------------------------------------------------------------------------------
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+const core::TypeDescriptor& RenderTuningParams::DescribeType() {
+    using Self = RenderTuningParams;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "RenderTuningParams",
+            "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
+            "budget and viewport debug views."
+        )
+            .EnumField(
+                "ToneMapper",
+                &Self::ToneMapper,
+                core::FieldFlags::Default,
+                "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
+            )
+            .EnumField(
+                "AntiAliasing",
+                &Self::AntiAliasing,
+                core::FieldFlags::Default,
+                "Post-process anti-aliasing mode (None, Fxaa, Taa)"
+            )
+            .Field(
+                "AutoExposureEnabled",
+                &Self::AutoExposureEnabled,
+                core::FieldFlags::Default,
+                "Enable GPU luminance histogram auto-exposure"
+            )
+            .Field(
+                "AutoExposureMinCompensationEv",
+                &Self::AutoExposureMinCompensationEv,
+                core::FieldFlags::Default,
+                "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
+            )
+            .Field(
+                "AutoExposureMaxCompensationEv",
+                &Self::AutoExposureMaxCompensationEv,
+                core::FieldFlags::Default,
+                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest)"
+            )
+            .Field(
+                "ExposureAdaptationSpeed",
+                &Self::ExposureAdaptationSpeed,
+                core::FieldFlags::Default,
+                "Temporal auto-exposure adaptation rate"
+            )
+            .AtLeast(0.1)
+            .Field(
+                "GpuCullingEnabled",
+                &Self::GpuCullingEnabled,
+                core::FieldFlags::Default,
+                "Enable GPU compute frustum culling before indirect draw"
+            )
+            .Field(
+                "OcclusionCullingEnabled",
+                &Self::OcclusionCullingEnabled,
+                core::FieldFlags::Default,
+                "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
+                "and adds a depth prepass)"
+            )
+            .Field(
+                "MeshLodBias",
+                &Self::MeshLodBias,
+                core::FieldFlags::Default,
+                "Distance multiplier for automatic mesh LOD0..LOD3 selection"
+            )
+            .Field(
+                "ForceMeshLod",
+                &Self::ForceMeshLod,
+                core::FieldFlags::Default,
+                "Force mesh LOD level [0..3], or -1 for automatic distance selection"
+            )
+            .Field(
+                "LocalShadowMaxLights",
+                &Self::LocalShadowMaxLights,
+                core::FieldFlags::Default,
+                "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
+            )
+            .Field(
+                "LocalShadowAtlasResolution",
+                &Self::LocalShadowAtlasResolution,
+                core::FieldFlags::Default,
+                "Square spot light shadow atlas size in texels (512..8192)"
+            )
+            .EnumField(
+                "VisualizationMode",
+                &Self::VisualizationMode,
+                core::FieldFlags::Default,
+                "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
+                "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal "
+                "maps. "
+                "Raw data modes (no exposure, bloom, depth of field, fog or color grading): Unlit (base color + "
+                "emissive); BaseColor; WorldNormal; OrmMaterial (r=AO, g=roughness, b=metallic); Roughness; Metallic; "
+                "ShadingModel (gray Lit PBR, orange Toon, cyan Unlit); ScreenOcclusion (r=AO, g=contact shadow); "
+                "ToonRamp (Toon ramp coordinate after face SDF and shadows, black = not Toon); ToonShadow (black = "
+                "cast shadow, red = bangs shadow); ToonFaceSdf (gray = face SDF light, blue = spherical fallback "
+                "without an SDF texture); PartRole (peach Face, coral Skin, purple Hair, cyan Eye, yellow Brow, green "
+                "Cloth, blue Metal, gray None, near-black not Toon); Wireframe (triangle edges over dark surfaces); "
+                "MeshLod (white LOD0, green LOD1, yellow LOD2, red LOD3); SceneDepth (view distance, log scale: "
+                "white near, black at 1 km); MotionVectors (screen motion since last frame, hue = direction); "
+                "LightComplexity (local lights in the pixel's cluster: black 0, blue 1, green 2-3, yellow 4-7, red "
+                "8+)"
+            )
+            .Field(
+                "DrawWorldOriginAxes",
+                &Self::DrawWorldOriginAxes,
+                core::FieldFlags::Default,
+                "Automatically emit debug RGB axes at world origin (0,0,0)"
+            )
+            .Field(
+                "DrawPhysicsColliders",
+                &Self::DrawPhysicsColliders,
+                core::FieldFlags::Default,
+                "Emit Jolt collider wireframe debug lines"
+            )
+            .Field(
+                "DrawPhysicsContacts",
+                &Self::DrawPhysicsContacts,
+                core::FieldFlags::Default,
+                "Emit Jolt collision contact points and normals"
+            )
+            .Field(
+                "DrawPhysicsVelocities",
+                &Self::DrawPhysicsVelocities,
+                core::FieldFlags::Default,
+                "Emit linear velocity vectors for dynamic bodies and characters"
+            )
+            .Field(
+                "DrawPhysicsConstraints",
+                &Self::DrawPhysicsConstraints,
+                core::FieldFlags::Default,
+                "Emit physics constraint debug wireframes"
+            )
+            .Field(
+                "DrawHumanoidSkeleton",
+                &Self::DrawHumanoidSkeleton,
+                core::FieldFlags::Default,
+                "Emit humanoid skeleton joints and bone sockets as debug wireframes"
+            )
+            .Build();
+    return Descriptor;
+}
+
+void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+    Settings.ToneMapper = ToneMapper;
+    Settings.AntiAliasing = AntiAliasing;
+    Settings.AutoExposureEnabled = AutoExposureEnabled;
+    Settings.AutoExposureMinCompensationEv = AutoExposureMinCompensationEv;
+    Settings.AutoExposureMaxCompensationEv = AutoExposureMaxCompensationEv;
+    Settings.AdaptationSpeed = ExposureAdaptationSpeed;
+    Settings.GpuCullingEnabled = GpuCullingEnabled;
+    Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
+    Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
+}
+
 const core::TypeDescriptor& ToonTuningParams::DescribeType() {
     using Self = ToonTuningParams;
     static const core::TypeDescriptor Descriptor =
@@ -301,7 +455,7 @@ bool PostProcessTuningParams::Validate(const PostProcessTuningParams& Params, st
 }
 
 void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
-    Settings.ExposureCompensationEv += ExposureCompensationEv;
+    Settings.ExposureCompensationEv = ExposureCompensationEv;
 
     Settings.DepthOfField.Enabled = DofEnabled;
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
@@ -582,3 +736,4 @@ template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessTuningParams>>;
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;
+template class plana::world::TuningStore<plana::runtime::RenderTuningParams>;

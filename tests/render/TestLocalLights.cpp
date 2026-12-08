@@ -12,9 +12,9 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // Point / spot lights through clustered forward shading on the local_lights scene.
@@ -47,7 +47,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
     // Fixed exposure, so the lit / unlit captures compare radiance instead of the auto-exposure response.
-    Engine.GetEngineTuning().EditEngineParams([](world::EngineTuningParams& Params) {
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
