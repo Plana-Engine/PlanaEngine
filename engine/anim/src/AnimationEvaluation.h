@@ -24,6 +24,7 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/anim/MotionMatching.h"
+#include "plana/anim/SkeletalMeshRuntimeComponent.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"
@@ -95,17 +96,15 @@ struct CachedHumanoidJoints {
     i32 RightHand = -1;
 };
 
-// Per-entity rebuildable caches of AnimationEngine (asset leases, joint indices, skinning matrices, SpringBone rig,
-// last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's
-// AnimatorRuntimeComponent, so dropping this table (ResetState) never changes the animation result.
-struct EntityAnimationRuntimeState {
+// Per-entity rebuildable caches of AnimationEngine (asset leases, joint indices, SpringBone rig, scratch,
+// last-evaluation telemetry). Everything the next evaluation reads back lives in the entity's AnimatorRuntimeComponent
+// and what other modules read in its SkeletalMeshRuntimeComponent, so dropping this table (ResetState) never changes
+// the result.
+struct EntityAnimationCache {
     // This tick's evaluation copy of the Animator while an external clock drives it (AnimationExternalDriveRequest):
     // rebuilt from the component every tick, so evaluation never writes the authored fields.
     AnimatorComponent DrivenAnimator;
 
-    // Skinning matrices of the last evaluation for the renderer (model-space matrices and local poses are carried
-    // state in AnimatorRuntimeComponent).
-    std::vector<core::Mat4> SkinningMatrices;
     std::string LastActiveClipPath;
 
     // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
@@ -134,8 +133,6 @@ struct EntityAnimationRuntimeState {
     // Searchable frames of the motion matching database in use (0 = off or still loading).
     u32 MotionDatabaseFrames = 0;
 
-    std::vector<ActiveMorphWeightEntry> ActiveMorphWeights;
-    std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
     // Morph keys of the clips sampled this tick (pose stage), merged with the Expression presets in the finish stage.
     std::vector<ActiveMorphWeightEntry> ClipMorphs;
     std::vector<AnimationNotifyMessage> LocalNotifies;
@@ -183,10 +180,11 @@ struct EvaluationWorkItem {
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
-    // The component pointers above and Carried are bound again at the start of every stage (BindWorkItem): another
-    // system may add or remove components between two stages. Valid only while that stage runs.
-    EntityAnimationRuntimeState* State = nullptr;
+    // The component pointers above, Carried and MeshRun are bound again at the start of every stage (BindWorkItem):
+    // another system may add or remove components between two stages. Valid only while that stage runs.
+    EntityAnimationCache* State = nullptr;
     AnimatorRuntimeComponent* Carried = nullptr;
+    SkeletalMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     const AnimationGraphProfile* GraphProfile = nullptr;
 
@@ -386,7 +384,7 @@ void ReportMissingGraphProfile(
     const AnimationGraphStore& Graphs,
     const AnimatorComponent& Animator,
     world::EntityId Entity,
-    EntityAnimationRuntimeState& State
+    EntityAnimationCache& State
 );
 
 void CacheHumanoidJointIndices(

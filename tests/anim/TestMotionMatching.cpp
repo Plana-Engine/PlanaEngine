@@ -631,7 +631,6 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
-    Animation.BindWorldLifecycle(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
     World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
@@ -687,8 +686,8 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
             Result.StopBlendTicks += (TimeSec > 6.6f && TimeSec < 7.3f) ? 1 : 0;
         }
 
-        const auto Model = Animation.FindModelSpaceMatrices(Entity);
-        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+        const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
         REQUIRE(Avatar != nullptr);
         REQUIRE_FALSE(Model.empty());
         for (const core::Mat4& Matrix : Model) {
@@ -749,7 +748,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
     CHECK(Inspect.value("pose_output", nlohmann::json::object()).contains("captured_turn_lean"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
-    const auto Model = Animation.FindModelSpaceMatrices(Entity);
+    const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
     return Result;
 }

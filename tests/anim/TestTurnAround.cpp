@@ -91,7 +91,6 @@ struct MannequinDriver {
             );
         }
         anim::AnimationEngine::RegisterComponents(World);
-        Animation.BindWorldLifecycle(World);
         Entity = World.Spawn("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
@@ -127,9 +126,9 @@ struct MannequinDriver {
     }
 
     core::Vec3 BoneModel(asset::HumanoidBoneId Bone) const {
-        const i32 Joint = Animation.FindEntityAvatar(Entity)->FindJointIndex(Bone);
+        const i32 Joint = plana::anim::FindEntityAvatar(World, Entity)->FindJointIndex(Bone);
         REQUIRE(Joint >= 0);
-        return core::Vec3{Animation.FindModelSpaceMatrices(Entity)[static_cast<usize>(Joint)][3]};
+        return core::Vec3{plana::anim::FindModelSpaceMatrices(World, Entity)[static_cast<usize>(Joint)][3]};
     }
 
     // World yaw of the pelvis, from the line between the hip joints.

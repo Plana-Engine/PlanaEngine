@@ -322,7 +322,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
     );
     anim::AnimationEngine::RegisterComponents(World);
-    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId Player = World.Spawn("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
@@ -331,14 +330,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps = 0.0f;
 
     AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
-    const auto IdlePalette = AnimationEngine.FindSkinningPalette(Player);
+    const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
     AnimationEngine.Step(World, Assets, Jobs, 0.25f, true);
-    const auto RunPalette = AnimationEngine.FindSkinningPalette(Player);
+    const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(RunPalette.size() == JointCount);
     const core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
 
@@ -357,7 +356,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
-    const auto DrivePalette = AnimationEngine.FindSkinningPalette(Player);
+    const auto DrivePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(DrivePalette.size() == JointCount);
 
     // Verify analytic 2-Bone IK converges the left foot (thigh -> calf -> foot) onto target.
@@ -489,7 +488,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
     );
     anim::AnimationEngine::RegisterComponents(World);
-    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId Npc = World.Spawn("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
@@ -502,9 +500,11 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // retain asset handles inside AnimationEngine.
     AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() == 0u);
-    REQUIRE_FALSE(AnimationEngine.FindSkinningPalette(Npc).empty());
+    REQUIRE_FALSE(plana::anim::FindSkinningPalette(World, Npc).empty());
 
+    // The next prepare stage drops the caches of despawned entities, releasing their leases.
     REQUIRE(World.Despawn(Npc));
+    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 
@@ -617,7 +617,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
         );
         anim::AnimationEngine::RegisterComponents(World);
-        Animation.BindWorldLifecycle(World);
         const anim::AnimationLodThrottleConfig Throttle{
             .Enabled = true,
             .HalfRateDistanceM = 28.0f,
@@ -656,7 +655,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         world::World World;
         anim::AnimationEngine Animation;
         anim::AnimationEngine::RegisterComponents(World);
-        Animation.BindWorldLifecycle(World);
         const world::EntityId Statue = World.Spawn("BindPoseStatue");
         World.AddOrReplace<world::TransformComponent>(Statue);
         World.AddOrReplace<anim::SkeletalMeshComponent>(Statue).SkeletonAssetPath =
@@ -666,11 +664,11 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         Animation.RunStage(anim::AnimationStage::Prepare, World, Assets, Jobs, 1.0f / 60.0f, true);
         Animation.RunStage(anim::AnimationStage::Pose, World, Assets, Jobs, 1.0f / 60.0f, true);
         Animation.RunStage(anim::AnimationStage::Finish, World, Assets, Jobs, 1.0f / 60.0f, true);
-        CHECK(Animation.FindModelSpaceMatrices(Statue).empty());
+        CHECK(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
 
         // Every stage in order poses it (the bind pose: it has no Animator).
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-        CHECK_FALSE(Animation.FindModelSpaceMatrices(Statue).empty());
+        CHECK_FALSE(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
     }
 }
 
@@ -686,7 +684,6 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     world::World World;
     anim::AnimationEngine Animation;
     anim::AnimationEngine::RegisterComponents(World);
-    Animation.BindWorldLifecycle(World);
     const world::EntityId Face = World.Spawn("BlinkingFace");
     World.AddOrReplace<world::TransformComponent>(Face);
     World.AddOrReplace<anim::SkeletalMeshComponent>(Face).SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
@@ -697,7 +694,7 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
 
     const auto BlinkWeight = [&] {
         f32 Weight = 0.0f;
-        for (const anim::ActiveMorphWeightEntry& Entry : Animation.FindActiveMorphWeights(Face)) {
+        for (const anim::ActiveMorphWeightEntry& Entry : plana::anim::FindActiveMorphWeights(World, Face)) {
             Weight = std::max(Weight, Entry.Weight);
         }
         return Weight;

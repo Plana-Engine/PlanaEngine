@@ -772,7 +772,7 @@ void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string
     }
     std::ofstream File(Path, std::ios::binary | std::ios::trunc);
     REQUIRE(File);
-    File << core::ToCanonicalJsonText({{"metrics", std::move(Values)}});
+    File << core::ToCanonicalJsonText({{"metrics", Values}});
 }
 
 // Every number with its baseline as a Markdown table: printed, and added to the GitHub job summary in CI.

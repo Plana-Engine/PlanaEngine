@@ -80,7 +80,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     // 53-bone A-pose clips!
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
-    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId MpfbEntity = World.Spawn("MpfbRef");
     {
@@ -110,10 +109,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
 
-    const auto MpfbPalette = AnimationEngine.FindSkinningPalette(MpfbEntity);
-    const auto VroidPalette = AnimationEngine.FindSkinningPalette(VroidEntity);
-    const auto MpfbModel = AnimationEngine.FindModelSpaceMatrices(MpfbEntity);
-    const auto VroidModel = AnimationEngine.FindModelSpaceMatrices(VroidEntity);
+    const auto MpfbPalette = plana::anim::FindSkinningPalette(World, MpfbEntity);
+    const auto VroidPalette = plana::anim::FindSkinningPalette(World, VroidEntity);
+    const auto MpfbModel = plana::anim::FindModelSpaceMatrices(World, MpfbEntity);
+    const auto VroidModel = plana::anim::FindModelSpaceMatrices(World, VroidEntity);
     REQUIRE_FALSE(MpfbPalette.empty());
     REQUIRE_FALSE(VroidPalette.empty());
     REQUIRE_FALSE(MpfbModel.empty());
@@ -127,8 +126,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         }
     }
 
-    const asset::HumanoidAvatarData* MpfbAvatar = AnimationEngine.FindEntityAvatar(MpfbEntity);
-    const asset::HumanoidAvatarData* VroidAvatar = AnimationEngine.FindEntityAvatar(VroidEntity);
+    const asset::HumanoidAvatarData* MpfbAvatar = plana::anim::FindEntityAvatar(World, MpfbEntity);
+    const asset::HumanoidAvatarData* VroidAvatar = plana::anim::FindEntityAvatar(World, VroidEntity);
     REQUIRE(MpfbAvatar != nullptr);
     REQUIRE(VroidAvatar != nullptr);
 
@@ -224,13 +223,13 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(ChestIndex >= 0);
 
     const core::Vec3 BaseFootPosition{
-        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 BaseHandPosition{
-        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightHandIndex)][3]
     };
     const core::Quat BaseChestRotation =
-        glm::quat_cast(AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(ChestIndex)]);
 
     VroidAnimation->UpperBodyAction = "Wave";
     VroidAnimation->UpperBodyWeight = 1.0f;
@@ -238,10 +237,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 MaskedFootPosition{
-        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 MaskedHandPosition{
-        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightHandIndex)][3]
     };
     CHECK(glm::distance(BaseFootPosition, MaskedFootPosition) < 1e-4f);
     CHECK(glm::distance(BaseHandPosition, MaskedHandPosition) > 0.15f);
@@ -252,10 +251,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
 
     const core::Vec3 AdditiveFootPosition{
-        AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Quat AdditiveChestRotation =
-        glm::quat_cast(AnimationEngine.FindModelSpaceMatrices(VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(ChestIndex)]);
     CHECK(glm::distance(BaseFootPosition, AdditiveFootPosition) < 1e-4f);
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
@@ -328,11 +327,11 @@ TEST_CASE(
     const f64 EndZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
     CHECK(EndZ < StartZ - 1.2);
 
-    const asset::HumanoidAvatarData* HeroAvatar = Engine.GetAnimationEngine().FindEntityAvatar(Hero);
+    const asset::HumanoidAvatarData* HeroAvatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Hero);
     REQUIRE(HeroAvatar != nullptr);
     const i32 HipsIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::Hips);
     REQUIRE(HipsIndex >= 0);
-    const auto HeroModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Hero);
+    const auto HeroModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Hero);
     REQUIRE(std::cmp_less(HipsIndex, HeroModelMatrices.size()));
     CHECK(std::abs(HeroModelMatrices[static_cast<usize>(HipsIndex)][3].z) < 0.12f);
 
@@ -421,9 +420,9 @@ TEST_CASE(
     );
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     REQUIRE(WorldRef.TryGet<physics::RagdollRuntimeComponent>(Hero)->IsPhysicsActive());
-    const auto RagdollMorphs = Engine.GetAnimationEngine().FindActiveMorphWeights(Hero);
+    const auto RagdollMorphs = plana::anim::FindActiveMorphWeights(Engine.GetWorld(), Hero);
     CHECK_FALSE(RagdollMorphs.empty());
-    CHECK_FALSE(Engine.GetAnimationEngine().FindPreviousMorphWeights(Hero).empty());
+    CHECK_FALSE(plana::anim::FindPreviousMorphWeights(Engine.GetWorld(), Hero).empty());
 
     // 4. Verify Root-Motion YawDeltaRad extraction and parent scale/rotation Hips compensation!
     {
@@ -525,7 +524,7 @@ TEST_CASE(
         CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
         CHECK(std::abs(TurnForward.z) < 0.08f);
         // PelvisHeightOffsetM (-0.20m) under 0.01-scaled -90X root must place Pelvis at 0.94 - 0.20 = 0.74m!
-        const auto TurnModelMatrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(TurnEntity);
+        const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
         REQUIRE(TurnModelMatrices.size() == 2u);
         CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
         REQUIRE(WorldRef.Despawn(TurnEntity));
@@ -773,8 +772,8 @@ TEST_CASE(
     REQUIRE(Rebuilt.StepFrames(20) == 20ULL);
 
     const world::EntityId ReferenceHero = Reference.GetWorld().FindEntityByName("VrmHeroine");
-    const auto ReferenceMatrices = Reference.GetAnimationEngine().FindModelSpaceMatrices(ReferenceHero);
-    const auto RebuiltMatrices = Rebuilt.GetAnimationEngine().FindModelSpaceMatrices(RebuiltHero);
+    const auto ReferenceMatrices = plana::anim::FindModelSpaceMatrices(Reference.GetWorld(), ReferenceHero);
+    const auto RebuiltMatrices = plana::anim::FindModelSpaceMatrices(Rebuilt.GetWorld(), RebuiltHero);
     REQUIRE_FALSE(ReferenceMatrices.empty());
     REQUIRE(ReferenceMatrices.size() == RebuiltMatrices.size());
     f32 MaxDiff = 0.0f;

@@ -81,7 +81,7 @@ struct SimFingerprint {
     });
     TargetWorld.Each<plana::anim::AnimatorRuntimeComponent>(
         [&](plana::world::EntityId Entity, const plana::anim::AnimatorRuntimeComponent& AnimationState) {
-            const plana::asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Entity);
+            const plana::asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Entity);
             const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".AnimatorRuntime.";
             for (plana::usize Joint = 0; Joint < AnimationState.LocalPoses.size(); ++Joint) {
                 const plana::core::Quat& Rotation = AnimationState.LocalPoses[Joint].Rotation;

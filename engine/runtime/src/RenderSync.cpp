@@ -138,7 +138,6 @@ render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasingMode Mode
 struct RenderExtractContext {
     const world::World& ActiveWorld;
     asset::AssetManager& Assets;
-    anim::AnimationEngine& Animation;
     const world::EngineTuningParams& EngineParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
@@ -471,7 +470,7 @@ SharedBonePaletteSlice AcquireSharedPalette(
         return Found->second;
     }
     SharedBonePaletteSlice Slice{};
-    const auto Palette = Context.Animation.FindSkinningPalette(OwnerEntity);
+    const auto Palette = anim::FindSkinningPalette(Context.ActiveWorld, OwnerEntity);
     if (!Palette.empty()) {
         Slice.HasPalette = true;
         Slice.Offset = static_cast<u32>(Scene.BoneMatrices.size());
@@ -544,8 +543,9 @@ void ComputeFaceFrame(
     core::Vec3& FaceRight,
     f32& FaceRadius
 ) {
-    if (const asset::HumanoidAvatarData* Avatar = Context.Animation.FindEntityAvatar(PoseOwner); Avatar != nullptr) {
-        const auto ModelMatrices = Context.Animation.FindModelSpaceMatrices(PoseOwner);
+    if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(Context.ActiveWorld, PoseOwner);
+        Avatar != nullptr) {
+        const auto ModelMatrices = anim::FindModelSpaceMatrices(Context.ActiveWorld, PoseOwner);
         const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
         if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMatrices.size())) {
             const core::Mat4 EntityMatrix =
@@ -682,7 +682,7 @@ void AppendSkeletalMeshObjects(
 
     const SharedBonePaletteSlice SharedPalette =
         AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, PoseOwner);
-    const auto CurrentMorphs = Context.Animation.FindActiveMorphWeights(PoseOwner);
+    const auto CurrentMorphs = anim::FindActiveMorphWeights(Context.ActiveWorld, PoseOwner);
     const u64 PoseKey = PoseOwner.Pack64();
     const std::vector<render::MotionMorphWeight>* PreviousMorphHistory = Motion.FindPreviousMorphWeights(PoseKey);
     const bool HasPreviousMorphHistory = (PreviousMorphHistory != nullptr);
@@ -836,7 +836,7 @@ void AppendDebugLines(
     }
 
     if (EngineParams.DrawHumanoidSkeleton) {
-        EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Animation, Context.Assets);
+        EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Assets);
     }
 
     if (EngineParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
@@ -907,7 +907,6 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     RenderExtractContext Context{
         .ActiveWorld = Self->ActiveWorld,
         .Assets = Self->Assets,
-        .Animation = Self->Animation,
         .EngineParams = EngineParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,

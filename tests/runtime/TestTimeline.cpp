@@ -500,7 +500,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
 
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const auto HipsX = [&Engine, Dancer]() {
-        const auto Matrices = Engine.GetAnimationEngine().FindModelSpaceMatrices(Dancer);
+        const auto Matrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Dancer);
         REQUIRE(Matrices.size() == 2u);
         return Matrices[1][3].x;
     };

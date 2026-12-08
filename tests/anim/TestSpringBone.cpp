@@ -220,7 +220,7 @@ struct SolverHarness {
         Hash *= 0x100000001B3ULL;
     };
     for (const world::EntityId Entity : Engine.GetWorld().GetAliveEntitiesSorted()) {
-        const auto Palette = Engine.GetAnimationEngine().FindSkinningPalette(Entity);
+        const auto Palette = plana::anim::FindSkinningPalette(Engine.GetWorld(), Entity);
         Mix(static_cast<u32>(Palette.size()));
         for (const core::Mat4& Matrix : Palette) {
             for (i32 Column = 0; Column < 4; ++Column) {
@@ -1929,10 +1929,10 @@ TEST_CASE(
             MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
             MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
         }
-        const auto SkinA = EngineA.GetAnimationEngine().FindSkinningPalette(EntitiesA[Index]);
-        const auto SkinB = EngineB.GetAnimationEngine().FindSkinningPalette(EntitiesB[Index]);
-        const auto ModelA = EngineA.GetAnimationEngine().FindModelSpaceMatrices(EntitiesA[Index]);
-        const auto ModelB = EngineB.GetAnimationEngine().FindModelSpaceMatrices(EntitiesB[Index]);
+        const auto SkinA = plana::anim::FindSkinningPalette(EngineA.GetWorld(), EntitiesA[Index]);
+        const auto SkinB = plana::anim::FindSkinningPalette(EngineB.GetWorld(), EntitiesB[Index]);
+        const auto ModelA = plana::anim::FindModelSpaceMatrices(EngineA.GetWorld(), EntitiesA[Index]);
+        const auto ModelB = plana::anim::FindModelSpaceMatrices(EngineB.GetWorld(), EntitiesB[Index]);
         REQUIRE(SkinA.size() == SkinB.size());
         REQUIRE(ModelA.size() == ModelB.size());
         ComparedPalettes += SkinA.empty() ? 0u : 1u;

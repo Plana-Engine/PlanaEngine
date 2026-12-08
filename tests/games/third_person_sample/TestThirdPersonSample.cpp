@@ -220,8 +220,8 @@ TEST_CASE(
         f64 DeepestM = 0.0;
         for (plana::i32 Tick = 0; Tick < 400 && PlayerPosition().Z > -6.0; ++Tick) {
             Step(1, 1.0f, Actions);
-            const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Player);
-            const auto Model = Engine.GetAnimationEngine().FindModelSpaceMatrices(Player);
+            const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Player);
+            const auto Model = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Player);
             for (const asset::HumanoidBoneId Bone :
                  {asset::HumanoidBoneId::LeftToes, asset::HumanoidBoneId::RightToes}) {
                 const core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
@@ -249,10 +249,10 @@ TEST_CASE(
     for (plana::i32 Tick = 0; Tick < 330; ++Tick) {
         Step(1, -1.0f);
         AirborneTicks += PlayerState() == anim::LocomotionAnimationState::Grounded ? 0 : 1;
-        const asset::HumanoidAvatarData* Avatar = Engine.GetAnimationEngine().FindEntityAvatar(Player);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Player);
         REQUIRE(Avatar != nullptr);
         const i32 Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
-        const auto Model = Engine.GetAnimationEngine().FindModelSpaceMatrices(Player);
+        const auto Model = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Player);
         HipsM.push_back(PlayerPosition().Y + static_cast<f64>(Model[static_cast<usize>(Hips)][3].y));
     }
     CHECK(PlayerPosition().Y < 0.05);

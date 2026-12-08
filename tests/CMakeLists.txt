@@ -17,6 +17,7 @@ add_executable(plana_tests
     core/TestGroundMotion.cpp
     core/TestJobSystem.cpp
     core/TestJsonObjectReader.cpp
+    core/TestJson.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
     asset/TestAsset.cpp
@@ -66,6 +67,7 @@ add_executable(plana_tests
     anim/TestLocomotionQuality.cpp
     anim/TestMotionMatching.cpp
     anim/TestSpringBone.cpp
+    anim/TestSkeletalMeshRuntime.cpp
     anim/TestTurnAround.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp

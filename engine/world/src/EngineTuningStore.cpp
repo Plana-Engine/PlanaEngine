@@ -242,7 +242,7 @@ bool EngineTuningStore::LoadFromJson(const nlohmann::json& RootJson, std::string
         Reader.Fail("schema_version", "must be 1");
     }
     EngineTuningParams NextEngine{};
-    if (const nlohmann::json* Engine = Reader.Find("engine"); Engine != nullptr && !Reader.HasError()) {
+    if (const core::Json* Engine = Reader.Find("engine"); Engine != nullptr && !Reader.HasError()) {
         std::string EngineError;
         if (!EngineTuningParams::DescribeType()
                  .PatchFromJson(&NextEngine, *Engine, EngineError, core::FieldFlags::LiveTunable)) {

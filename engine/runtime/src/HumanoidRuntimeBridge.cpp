@@ -197,7 +197,7 @@ void SyncRagdollPoses(
                 if (LimbPoses.empty()) {
                     return;
                 }
-                const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
+                const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
                 std::array<anim::RagdollLimbWorldPose, physics::RagdollLimbCount> Converted{};
                 usize ValidCount = 0;
                 for (const physics::RagdollLimbPose& Source : LimbPoses) {
@@ -232,7 +232,6 @@ void SyncRagdollPoses(
 void SolveFootPlacement(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    const anim::AnimationEngine& Animation,
     const CharacterMotions& Motions,
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
@@ -286,8 +285,8 @@ void SolveFootPlacement(
                 LocomotionSpeedMps < MaxIkSpeed;
 
             if (GroundedEligible) {
-                const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
-                const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
+                const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
+                const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
                 core::Vec3 LeftFootXz{0.10f, 0.0f, 0.0f};
                 core::Vec3 RightFootXz{-0.10f, 0.0f, 0.0f};
                 if (Avatar != nullptr && !ModelMatrices.empty()) {
@@ -478,11 +477,7 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     );
 }
 
-void ActivateRequestedRagdolls(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
-    const anim::AnimationEngine& Animation
-) {
+void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld& Physics) {
     // In entity order (like every other physics pass), impulses of one entity summed.
     std::map<world::EntityId, core::Vec3> Impulses;
     for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
@@ -504,8 +499,8 @@ void ActivateRequestedRagdolls(
         if (const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity)) {
             InheritedVelocity = CharacterRun->Velocity;
         }
-        const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity);
-        const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
+        const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
+        const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
         (void)Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs);
     }
 }
@@ -522,14 +517,10 @@ void SyncPostPhysicsHumanoidState(
     PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
     const CharacterMotions Motions = SendCharacterMotion(ActiveWorld, Physics);
     SyncRagdollPoses(ActiveWorld, Physics, Animation, Assets, WaitForAssets);
-    SolveFootPlacement(ActiveWorld, Physics, Animation, Motions, StepDeltaSec, DrawHumanoidDebug);
+    SolveFootPlacement(ActiveWorld, Physics, Motions, StepDeltaSec, DrawHumanoidDebug);
 }
 
-void EmitHumanoidSkeletonDebugDraw(
-    world::World& ActiveWorld,
-    const anim::AnimationEngine& Animation,
-    asset::AssetManager& Assets
-) {
+void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets) {
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
     ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
@@ -538,7 +529,7 @@ void EmitHumanoidSkeletonDebugDraw(
             if (!SkeletonComponent.Visible) {
                 return;
             }
-            const auto ModelMatrices = Animation.FindModelSpaceMatrices(Entity);
+            const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
             if (ModelMatrices.empty()) {
                 return;
             }
@@ -564,7 +555,7 @@ void EmitHumanoidSkeletonDebugDraw(
                 }
             }
 
-            if (const asset::HumanoidAvatarData* Avatar = Animation.FindEntityAvatar(Entity)) {
+            if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity)) {
                 for (const asset::BoneSocketDescription& Socket : Avatar->Sockets) {
                     const i32 SocketJoint =
                         (Socket.JointIndex >= 0) ? Socket.JointIndex : Avatar->FindJointIndex(Socket.ParentBone);

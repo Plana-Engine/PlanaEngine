@@ -13,7 +13,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
         return;
     }
-    const EntityAnimationRuntimeState& State = *Item.State;
+    const EntityAnimationCache& State = *Item.State;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     std::vector<JointLocalTransform>& Poses = Item.Carried->LocalPoses;
     std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
@@ -32,7 +32,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
         Skeleton,
         Poses,
         Scratch.SourceModelMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
     // A model-space turn about +Y at each joint: Local' = inverse(Parent) * Twist * Parent * Local. Turns about the
@@ -105,7 +105,7 @@ void EvaluateAnimatedPose(
     f32 PreviousNormalizedPhase
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     AnimatorComponent& Animation = *Item.Animator;
@@ -213,7 +213,7 @@ void EvaluateAnimatedPose(
             Skeleton,
             Run.LocalPoses,
             Scratch.SourceModelMatrices,
-            State.SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
         const f32 Yaw = Item.RootYawOffsetRad;
@@ -325,7 +325,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
 }
 
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
@@ -358,7 +358,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
                 },
                 Run.LocalPoses,
                 Run.ModelSpaceMatrices,
-                State.SkinningMatrices,
+                Item.MeshRun->SkinningMatrices,
                 State.SpringRig,
                 Run.SpringSim
             );
@@ -368,13 +368,13 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
 
 // Merges animated MorphWeights channels with ExpressionComponent preset weights (and auto-blink).
 void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
     for (const ActiveMorphWeightEntry& ClipMorph : State.ClipMorphs) {
         AccumulateMorphWeight(
-            State.ActiveMorphWeights,
+            Item.MeshRun->MorphWeights,
             ClipMorph.MeshLogicalPath,
             ClipMorph.MorphTargetName,
             ClipMorph.MorphTargetIndex,
@@ -433,7 +433,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
                 }
                 for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
                     AccumulateMorphWeight(
-                        State.ActiveMorphWeights,
+                        Item.MeshRun->MorphWeights,
                         Bind.MeshLogicalPath,
                         Bind.MorphTargetName,
                         Bind.MorphTargetIndex,
@@ -442,7 +442,7 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
                 }
             } else {
                 // Direct morph-name fallback when mesh lacks explicit VRM expression bindings.
-                AccumulateMorphWeight(State.ActiveMorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
+                AccumulateMorphWeight(Item.MeshRun->MorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
             }
         }
     }
@@ -451,12 +451,12 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 }  // namespace
 
 void RunStateStage(EvaluationWorkItem& Item) {
-    EntityAnimationRuntimeState& State = *Item.State;
+    EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
 
     State.LocalNotifies.clear();
-    State.PreviousMorphWeights = State.ActiveMorphWeights;
-    State.ActiveMorphWeights.clear();
+    Item.MeshRun->PreviousMorphWeights = Item.MeshRun->MorphWeights;
+    Item.MeshRun->MorphWeights.clear();
     State.ClipMorphs.clear();
     Item.AnimatedPose = false;
     Item.MatricesCurrent = false;
@@ -490,7 +490,7 @@ void RunPoseStage(EvaluationWorkItem& Item) {
         Skeleton,
         Run.LocalPoses,
         Run.ModelSpaceMatrices,
-        Item.State->SkinningMatrices,
+        Item.MeshRun->SkinningMatrices,
         WorkerScratch().VisitState
     );
     Item.MatricesCurrent = true;
@@ -512,7 +512,7 @@ void RunFinishStage(EvaluationWorkItem& Item) {
             *Item.Skeleton,
             Item.Carried->LocalPoses,
             Item.Carried->ModelSpaceMatrices,
-            Item.State->SkinningMatrices,
+            Item.MeshRun->SkinningMatrices,
             WorkerScratch().VisitState
         );
         Item.MatricesCurrent = true;
@@ -527,7 +527,7 @@ void ReportMissingGraphProfile(
     const AnimationGraphStore& Graphs,
     const AnimatorComponent& Animator,
     world::EntityId Entity,
-    EntityAnimationRuntimeState& State
+    EntityAnimationCache& State
 ) {
     if (Animator.Mode != AnimationPlaybackMode::AnimationGraph || Graphs.HasProfile(Animator.AnimationGraphProfile)) {
         State.ReportedMissingProfile.clear();
