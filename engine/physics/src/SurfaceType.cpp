@@ -233,20 +233,20 @@ bool SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch, std::st
     }
     auto Staged = Entries;
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
-    for (const core::JsonMember& Member : SurfacePatch.Members()) {
-        const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(Member.Key);
+    for (const auto& [Key, Value] : SurfacePatch.Members()) {
+        const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(Key);
         if (!Type.has_value()) {
-            OutError = std::format("unknown SurfaceType '{}'", Member.Key);
+            OutError = std::format("unknown SurfaceType '{}'", Key);
             return false;
         }
-        if (!Member.Value.IsObject()) {
-            OutError = std::format("surface '{}' must be an object", Member.Key);
+        if (!Value.IsObject()) {
+            OutError = std::format("surface '{}' must be an object", Key);
             return false;
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(*Type)];
         std::string FieldError;
-        if (!Descriptor.PatchFromJson(&Candidate, Member.Value, FieldError, core::FieldFlags::LiveTunable)) {
-            OutError = std::format("surface '{}': {}", Member.Key, FieldError);
+        if (!Descriptor.PatchFromJson(&Candidate, Value, FieldError, core::FieldFlags::LiveTunable)) {
+            OutError = std::format("surface '{}': {}", Key, FieldError);
             return false;
         }
         Staged[static_cast<usize>(*Type)] = std::move(Candidate);
