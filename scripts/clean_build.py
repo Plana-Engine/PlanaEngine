@@ -19,7 +19,7 @@ Leftovers are:
     presets that no longer exist
   - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
     days (default 7)
-Never touched: build/quick_check/ (cloud check tools) and anything else under build/, which is listed as
+Never touched: build/quick_check/ (pinned check tools) and anything else under build/, which is listed as
 "not managed" so it stays visible. build/ holds builds only (preset folders, quick_check); worktrees go next to the
 repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied at any time.
 
