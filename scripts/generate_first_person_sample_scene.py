@@ -25,6 +25,7 @@ from sample_scene_parts import (  # noqa: E402
     dynamic_box,
     hull_collider,
     particle_effect,
+    player,
     rotation_x,
     solid_box,
     static_mesh,
@@ -240,6 +241,7 @@ def main():
     launcher["muzzle_flash"] = effects[0]["uuid"]
     launcher["impact_effect_path"] = IMPACT_DEBRIS_EFFECT
     entities += effects
+    entities.append(player(0, PLAYER_UUID, new_uuid()))
     scene = {
         "entities": entities,
         "required_game_module": "first_person_sample",
