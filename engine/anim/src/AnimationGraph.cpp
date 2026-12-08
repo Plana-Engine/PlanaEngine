@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
+#include "plana/core/Json.h"
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -14,12 +14,12 @@ namespace plana::anim {
 
 namespace {
 
-nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Description) {
-    nlohmann::json Variants = nlohmann::json::array();
+core::Json SerializeMotionMatching(const MotionMatchingDescription& Description) {
+    core::Json Variants = core::Json::MakeArray();
     for (const MotionPlaybackVariant& Variant : Description.Variants) {
-        Variants.push_back({{"time_scale", Variant.TimeScale}, {"speed_scale", Variant.SpeedScale}});
+        Variants.PushBack({{"time_scale", Variant.TimeScale}, {"speed_scale", Variant.SpeedScale}});
     }
-    return nlohmann::json{
+    return core::Json{
         {"clips", Description.Clips},
         {"variants", Variants},
         {"search_interval_sec", Description.SearchIntervalSec},
@@ -55,7 +55,7 @@ nlohmann::json SerializeMotionMatching(const MotionMatchingDescription& Descript
 }
 
 bool ParseMotionMatching(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const std::string& Path,
     MotionMatchingDescription& Out,
     std::string& OutError
@@ -130,7 +130,7 @@ bool ParseMotionMatching(
     return true;
 }
 
-nlohmann::json SerializeTurnAround(const TurnAroundDescription& Settings) {
+core::Json SerializeTurnAround(const TurnAroundDescription& Settings) {
     return {
         {"clips", Settings.Clips},
         {"run_clips", Settings.RunClips},
@@ -143,7 +143,7 @@ nlohmann::json SerializeTurnAround(const TurnAroundDescription& Settings) {
 }
 
 bool ParseTurnAround(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const std::string& Path,
     TurnAroundDescription& Out,
     std::string& OutError
@@ -176,19 +176,19 @@ bool ParseTurnAround(
     return true;
 }
 
-nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
-    nlohmann::json SamplesArray = nlohmann::json::array();
+core::Json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
+    core::Json SamplesArray = core::Json::MakeArray();
     for (const BlendSpaceSample2D& Sample : Profile.LocomotionSamples2D) {
-        SamplesArray.push_back({
+        SamplesArray.PushBack({
             {"clip", Sample.ClipPath},
             {"velocity", {Sample.VelocityLocal.x, Sample.VelocityLocal.y}},
             {"playback_scale", Sample.PlaybackScale},
         });
     }
 
-    nlohmann::json NotifiesArray = nlohmann::json::array();
+    core::Json NotifiesArray = core::Json::MakeArray();
     for (const AnimationNotifyTriggerDescription& Notify : Profile.LocomotionNotifies) {
-        nlohmann::json Entry = {
+        core::Json Entry = {
             {"event", Notify.EventName},
             {"phase", Notify.NormalizedPhase},
             {"min_speed_mps", Notify.MinSpeedMps},
@@ -196,12 +196,12 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         if (Notify.Foot != AnimationNotifyFoot::None) {
             Entry["foot"] = Notify.Foot == AnimationNotifyFoot::Left ? "left" : "right";
         }
-        NotifiesArray.push_back(std::move(Entry));
+        NotifiesArray.PushBack(std::move(Entry));
     }
 
-    nlohmann::json StatesObject = nlohmann::json::object();
+    core::Json StatesObject = core::Json::MakeObject();
     for (const auto& [StateKey, Description] : Profile.StateClips) {
-        nlohmann::json Entry = {
+        core::Json Entry = {
             {"clip", Description.ClipPath},
             {"looping", Description.Looping},
             {"extract_root_motion", Description.ExtractRootMotion},
@@ -219,7 +219,7 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         StatesObject[StateKey] = std::move(Entry);
     }
 
-    nlohmann::json LayersObject = nlohmann::json::object();
+    core::Json LayersObject = core::Json::MakeObject();
     for (const auto& [LayerKey, Description] : Profile.UpperBodyLayers) {
         LayersObject[LayerKey] = {
             {"clip", Description.ClipPath},
@@ -230,7 +230,7 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         };
     }
 
-    nlohmann::json Result{
+    core::Json Result{
         {"blend_weight_half_life_sec", Profile.BlendWeightHalfLifeSec},
         {"locomotion_blend_space_2d", std::move(SamplesArray)},
         {"locomotion_notifies", std::move(NotifiesArray)},
@@ -247,16 +247,16 @@ nlohmann::json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
 }
 
 bool ParseBlendSamples(
-    const nlohmann::json& Array,
+    const core::Json& Array,
     const std::string& Path,
     AnimationGraphProfile& Parsed,
     std::string& OutError
 ) {
-    if (!Array.is_array()) {
+    if (!Array.IsArray()) {
         OutError = std::format("{} must be an array", Path);
         return false;
     }
-    for (usize Index = 0; Index < Array.size(); ++Index) {
+    for (usize Index = 0; Index < Array.Size(); ++Index) {
         core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
         BlendSpaceSample2D Sample{};
         Reader.ReadRequired("clip", Sample.ClipPath);
@@ -271,16 +271,16 @@ bool ParseBlendSamples(
 }
 
 bool ParseNotifies(
-    const nlohmann::json& Array,
+    const core::Json& Array,
     const std::string& Path,
     AnimationGraphProfile& Parsed,
     std::string& OutError
 ) {
-    if (!Array.is_array()) {
+    if (!Array.IsArray()) {
         OutError = std::format("{} must be an array", Path);
         return false;
     }
-    for (usize Index = 0; Index < Array.size(); ++Index) {
+    for (usize Index = 0; Index < Array.Size(); ++Index) {
         core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
         AnimationNotifyTriggerDescription Notify{};
         Reader.ReadRequired("event", Notify.EventName);
@@ -310,16 +310,16 @@ bool ParseNotifies(
 }
 
 bool ParseStates(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const std::string& Path,
     AnimationGraphProfile& Parsed,
     std::string& OutError
 ) {
-    if (!Object.is_object()) {
+    if (!Object.IsObject()) {
         OutError = std::format("{} must be an object", Path);
         return false;
     }
-    for (const auto& [StateKey, StateValue] : Object.items()) {
+    for (const auto& [StateKey, StateValue] : Object.Members()) {
         core::JsonObjectReader Reader(StateValue, std::format("{}.{}", Path, StateKey));
         AnimationStateClipDescription Description{};
         Reader.ReadRequired("clip", Description.ClipPath);
@@ -341,16 +341,16 @@ bool ParseStates(
 }
 
 bool ParseUpperBodyLayers(
-    const nlohmann::json& Object,
+    const core::Json& Object,
     const std::string& Path,
     AnimationGraphProfile& Parsed,
     std::string& OutError
 ) {
-    if (!Object.is_object()) {
+    if (!Object.IsObject()) {
         OutError = std::format("{} must be an object", Path);
         return false;
     }
-    for (const auto& [LayerKey, LayerValue] : Object.items()) {
+    for (const auto& [LayerKey, LayerValue] : Object.Members()) {
         core::JsonObjectReader Reader(LayerValue, std::format("{}.{}", Path, LayerKey));
         AnimationUpperLayerDescription Description{};
         Description.Name = LayerKey;
@@ -376,7 +376,7 @@ bool ParseUpperBodyLayers(
 
 bool ParseProfileFromJson(
     std::string_view Name,
-    const nlohmann::json& Object,
+    const core::Json& Object,
     AnimationGraphProfile& OutProfile,
     std::string& OutError
 ) {
@@ -444,11 +444,12 @@ bool AnimationGraphStore::LoadFromFile(
 }
 
 bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::string& OutError) {
-    const nlohmann::json Root = nlohmann::json::parse(JsonText, nullptr, false, true);
-    if (Root.is_discarded()) {
+    std::optional<core::Json> ParsedRoot = core::Json::Parse(JsonText);
+    if (!ParsedRoot.has_value()) {
         OutError = "not valid JSON";
         return false;
     }
+    const core::Json& Root = *ParsedRoot;
     core::JsonObjectReader Reader(Root, "");
     i64 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);
@@ -483,12 +484,12 @@ bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::str
     return true;
 }
 
-nlohmann::json AnimationGraphStore::ToJson() const {
-    nlohmann::json ProfilesJson = nlohmann::json::object();
+core::Json AnimationGraphStore::ToJson() const {
+    core::Json ProfilesJson = core::Json::MakeObject();
     for (const auto& [Key, Profile] : Profiles) {
         ProfilesJson[Key] = SerializeProfileToJson(Profile);
     }
-    return nlohmann::json{
+    return core::Json{
         {"schema_version", 1},
         {"default_profile", DefaultProfileName},
         {"profiles", std::move(ProfilesJson)},
@@ -500,11 +501,11 @@ bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::stri
 }
 
 bool AnimationGraphStore::PatchFromJson(
-    const nlohmann::json& FieldPatch,
+    const core::Json& FieldPatch,
     std::string& OutError,
     std::string_view ProfileName
 ) {
-    if (!FieldPatch.is_object()) {
+    if (!FieldPatch.IsObject()) {
         OutError = "AnimationGraph patch must be a JSON object of profile fields";
         return false;
     }
@@ -514,8 +515,8 @@ bool AnimationGraphStore::PatchFromJson(
         OutError = std::format("AnimationGraph has no profile '{}'", TargetName);
         return false;
     }
-    nlohmann::json Merged = SerializeProfileToJson(Target->second);
-    Merged.merge_patch(FieldPatch);
+    core::Json Merged = SerializeProfileToJson(Target->second);
+    Merged.MergePatch(FieldPatch);
     AnimationGraphProfile Parsed{};
     if (!ParseProfileFromJson(TargetName, Merged, Parsed, OutError)) {
         return false;
@@ -551,8 +552,8 @@ bool AnimationGraphStore::HasProfile(std::string_view ProfileName) const noexcep
     });
 }
 
-nlohmann::json AnimationGraphStore::Inspect() const {
-    nlohmann::json Result = ToJson();
+core::Json AnimationGraphStore::Inspect() const {
+    core::Json Result = ToJson();
     Result["revision"] = Revision;
     return Result;
 }
