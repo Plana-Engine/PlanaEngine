@@ -21,7 +21,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -130,7 +130,7 @@ constexpr usize RibCJoint = 8;
     return Tuning;
 }
 
-// Standalone pose evaluation + solver driver (no AnimationSystem / Runtime).
+// Standalone pose evaluation + solver driver (no AnimationEngine / Runtime).
 struct SolverHarness {
     asset::SkeletonAssetData Skeleton = BuildTestSkeleton();
     std::vector<anim::JointLocalTransform> LocalPoses;
@@ -220,7 +220,7 @@ struct SolverHarness {
         Hash *= 0x100000001B3ULL;
     };
     for (const world::EntityId Entity : Engine.GetWorld().GetAliveEntitiesSorted()) {
-        const auto Palette = Engine.GetAnimation().FindSkinningPalette(Entity);
+        const auto Palette = Engine.GetAnimationEngine().FindSkinningPalette(Entity);
         Mix(static_cast<u32>(Palette.size()));
         for (const core::Mat4& Matrix : Palette) {
             for (i32 Column = 0; Column < 4; ++Column) {
@@ -1558,11 +1558,11 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
 
     // 1. Domain registered and the declarative config was loaded at startup.
-    REQUIRE(Engine.GetTuningRegistry().HasDomain("spring_bone"));
-    const world::TuningDomainEntry* Domain = Engine.GetTuningRegistry().Find("spring_bone");
+    REQUIRE(Engine.GetTuningDomainRegistry().HasDomain("spring_bone"));
+    const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("spring_bone");
     REQUIRE(Domain != nullptr);
     CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
-    const anim::SpringBoneTuningStore& Store = Engine.GetAnimation().GetSpringBoneTuning();
+    const anim::SpringBoneTuningStore& Store = Engine.GetAnimationEngine().GetSpringBoneTuning();
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
 
@@ -1601,7 +1601,7 @@ TEST_CASE(
     REQUIRE(GetResponse.contains("result"));
     CHECK(GetResponse["result"].dump().find("gust_amplitude") != std::string::npos);
 
-    CHECK(Engine.GetAnimation().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
+    CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
 
     // 3. Editing the file on disk is applied without restart.
     const u64 RevisionBeforeReload = Store.GetRevision();
@@ -1665,8 +1665,8 @@ TEST_CASE(
         for (i32 Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        OutAnimationInspect = Engine.GetAnimation().Inspect();
-        OutEntityInspect = Engine.GetAnimation().InspectEntity(W, Hero);
+        OutAnimationInspect = Engine.GetAnimationEngine().Inspect();
+        OutEntityInspect = Engine.GetAnimationEngine().InspectEntity(W, Hero);
         const u64 Hash = HashSkinningPalettes(Engine);
         Engine.Shutdown();
         return Hash;
@@ -1707,7 +1707,7 @@ TEST_CASE(
 
     // Scene opt-in JSON shape (what a .scene.json entity must carry).
     world::World Authoring(0x5B0BULL);
-    anim::AnimationSystem::RegisterComponents(Authoring);
+    anim::AnimationEngine::RegisterComponents(Authoring);
     const world::EntityId Entity = Authoring.Spawn("SpringAuthored");
     auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 1.5f;
@@ -1724,7 +1724,7 @@ TEST_CASE(
     CHECK(SpringJson["drag_scale"].get<f32>() == Catch::Approx(0.9f));
 
     world::World Reloaded(0x5B0BULL);
-    anim::AnimationSystem::RegisterComponents(Reloaded);
+    anim::AnimationEngine::RegisterComponents(Reloaded);
     std::string LoadError;
     REQUIRE(world::SceneSerializer::LoadFromJson(Reloaded, Saved, LoadError));
     const world::EntityId ReloadedEntity = Reloaded.FindEntityByName("SpringAuthored");
@@ -1754,7 +1754,7 @@ TEST_CASE(
 
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
         std::string PatchError;
-        REQUIRE(OutEngine.GetAnimation().GetSpringBoneTuning().PatchFromJson(
+        REQUIRE(OutEngine.GetAnimationEngine().GetSpringBoneTuning().PatchFromJson(
             nlohmann::json{
                 {"solver", {{"substeps", 3}, {"collision_iterations", 2}}},
                 {"wind",
@@ -1767,7 +1767,7 @@ TEST_CASE(
             PatchError
         ));
 
-        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysics().GetRagdollTuning();
+        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysicsWorld().GetRagdollTuning();
         physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default");
         DeterministicHeroProfile.MinActiveDurationSec = 0.45f;
         DeterministicHeroProfile.SettleRequiredDurationSec = 0.35f;
@@ -1875,7 +1875,7 @@ TEST_CASE(
             OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
             OutMaxSimulatedJoints = std::max(
                 OutMaxSimulatedJoints,
-                OutEngine.GetAnimation().Inspect()["spring_bones"]["last_simulated_joints"].get<u32>()
+                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].get<u32>()
             );
         }
     };
@@ -1895,11 +1895,11 @@ TEST_CASE(
     const world::World& WorldA = EngineA.GetWorld();
     const world::World& WorldB = EngineB.GetWorld();
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
-    const nlohmann::json HeroSpring = EngineA.GetAnimation().InspectEntity(WorldA, HeroA)["spring_bones"];
+    const nlohmann::json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
     CHECK(HeroSpring["simulating"] == true);
     CHECK(HeroSpring["reset_count"].get<u32>() >= 1u);  // ragdoll hand-off
     const nlohmann::json TeleportedSpring =
-        EngineA.GetAnimation().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
+        EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
     CHECK(TeleportedSpring["reset_count"].get<u32>() >= 1u);  // teleport
     CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
 
@@ -1929,10 +1929,10 @@ TEST_CASE(
             MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Y - TransformB->Position.Y));
             MaxPositionError = std::max(MaxPositionError, std::abs(TransformA->Position.Z - TransformB->Position.Z));
         }
-        const auto SkinA = EngineA.GetAnimation().FindSkinningPalette(EntitiesA[Index]);
-        const auto SkinB = EngineB.GetAnimation().FindSkinningPalette(EntitiesB[Index]);
-        const auto ModelA = EngineA.GetAnimation().FindModelSpaceMatrices(EntitiesA[Index]);
-        const auto ModelB = EngineB.GetAnimation().FindModelSpaceMatrices(EntitiesB[Index]);
+        const auto SkinA = EngineA.GetAnimationEngine().FindSkinningPalette(EntitiesA[Index]);
+        const auto SkinB = EngineB.GetAnimationEngine().FindSkinningPalette(EntitiesB[Index]);
+        const auto ModelA = EngineA.GetAnimationEngine().FindModelSpaceMatrices(EntitiesA[Index]);
+        const auto ModelB = EngineB.GetAnimationEngine().FindModelSpaceMatrices(EntitiesB[Index]);
         REQUIRE(SkinA.size() == SkinB.size());
         REQUIRE(ModelA.size() == ModelB.size());
         ComparedPalettes += SkinA.empty() ? 0u : 1u;

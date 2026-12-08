@@ -258,7 +258,7 @@ void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, 
     if (!Impl->Current.has_value() || Impl->Current->TuningBefore.contains(Domain)) {
         return;
     }
-    const world::TuningDomainEntry* Entry = SourceRuntime.GetTuningRegistry().Find(Domain);
+    const world::TuningDomainEntry* Entry = SourceRuntime.GetTuningDomainRegistry().Find(Domain);
     if (Entry == nullptr) {
         return;  // the patch fails anyway
     }
@@ -417,7 +417,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
 
     for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
-        const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningRegistry().Find(Domain);
+        const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningDomainRegistry().Find(Domain);
         std::string Error;
         if (Snapshot.is_null() || Entry == nullptr || !Entry->LoadFromJsonFunction) {
             Result.Problems.push_back(

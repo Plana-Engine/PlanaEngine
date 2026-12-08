@@ -29,10 +29,10 @@ using namespace plana;
 
 // Mean BT.709 luma (0..1) of the pixel rectangle [X0, X1) x [Y0, Y1).
 void SetLocalLightsEnabled(world::World& SimWorld, bool Enabled) {
-    SimWorld.EachDeterministic<world::PointLightComponent>([&](world::EntityId, world::PointLightComponent& Light) {
+    SimWorld.Each<world::PointLightComponent>([&](world::EntityId, world::PointLightComponent& Light) {
         Light.Enabled = Enabled;
     });
-    SimWorld.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Light) {
+    SimWorld.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Light) {
         Light.Enabled = Enabled;
     });
 }

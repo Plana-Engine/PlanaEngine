@@ -9,8 +9,8 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationSystem.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/TurnAround.h"
@@ -73,7 +73,7 @@ struct MannequinDriver {
     core::JobSystem Jobs;
     platform::VirtualFileSystem Vfs;
     asset::AssetManager Assets;
-    anim::AnimationSystem Animation;
+    anim::AnimationEngine Animation;
     world::World World;
     world::EntityId Entity;
     f32 YawRad = 0.0f;
@@ -85,9 +85,11 @@ struct MannequinDriver {
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         {
             std::string GraphError;
-            REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
+            REQUIRE(
+                Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+            );
         }
-        anim::AnimationSystem::RegisterComponents(World);
+        anim::AnimationEngine::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         Entity = World.Spawn("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
@@ -149,7 +151,8 @@ TEST_CASE(
         for (i32 Tick = 0; Tick < 60; ++Tick) {
             REQUIRE_FALSE(Driver.Step(SpeedMps).TurnAround.Active);  // starting from rest is not a turn-around
         }
-        const f32 DurationSec = Driver.Animation.GetGraphStore().FindProfile("default")->TurnAround.DurationSec;
+        const f32 DurationSec =
+            Driver.Animation.GetAnimationGraphStore().FindProfile("default")->TurnAround.DurationSec;
         REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
         // The body turns behind the capsule, which is round after a third of a second.
         for (i32 Tick = 0; Tick < 10; ++Tick) {
@@ -185,7 +188,7 @@ TEST_CASE(
 
     REQUIRE(StartTurn(1.6f));
     std::string Error;
-    REQUIRE(Driver.Animation.GetGraphStore().PatchFromJson(
+    REQUIRE(Driver.Animation.GetAnimationGraphStore().PatchFromJson(
         {{"turn_around", {{"clips", nlohmann::json::array()}, {"run_clips", nlohmann::json::array()}}}},
         Error
     ));

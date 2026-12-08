@@ -96,7 +96,7 @@ struct ShuffleCase {
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(Case.Game);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(Case.ScenePath, Module.get())));
-    Engine.GetSystems().SetTieOrderSeed(Seed);
+    Engine.GetSystemScheduler().SetTieOrderSeed(Seed);
     for (const platform::InputFrame& Frame : Script) {
         Engine.GetPlatform().InjectInput(Frame);
     }
@@ -126,7 +126,7 @@ TEST_CASE(
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(SampleGame::ThirdPerson);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig("game://scenes/third_person_sample.scene.json", Module.get())));
-    world::SystemScheduler& Systems = Engine.GetSystems();
+    world::SystemScheduler& Systems = Engine.GetSystemScheduler();
     std::string Error;
     REQUIRE(Systems.Build(Error));
     std::vector<std::vector<std::string>> Registered;

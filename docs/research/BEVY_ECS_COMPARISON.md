@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 저장 | 컴포넌트별 선택: `Table`(기본, 아키타입 열 저장) 또는 `SparseSet` [문서] | 타입별 Paged Sparse-Set 하나 |
 | 아키타입 | 컴포넌트 집합마다 하나. SparseSet 컴포넌트도 아키타입을 나눔(테이블만 공유). 빈 아키타입은 월드가 끝날 때까지 남음 [문서] | 없음 |
-| 순회 순서 | 테이블/아키타입 순서. 보장 없음 [추론] | `EachDeterministic`: EntityId 오름차순 |
+| 순회 순서 | 테이블/아키타입 순서. 보장 없음 [추론] | `Each`: EntityId 오름차순 |
 | 시스템 순서 | 스케줄(`Update` 등) + 시스템 세트 계층 + `before/after/chain`, 실행 조건(`run_if`) [문서] | 고정 8단계 + 단계 안 After/Before, 동률은 등록 순서 |
 | 모호성 검출 | 있음, **기본값 `Ignore`**. 0.20에 순서 무작위화(`shuffle_seed`) 추가 [문서] | 없음(결정: 넣지 않음) |
 | 구조 변경 | `Commands` → `ApplyDeferred` 동기화 지점, 의존 간선에 자동 삽입 [문서] | 즉시 반영, 지연은 `QueueDestroyEntity`만 |

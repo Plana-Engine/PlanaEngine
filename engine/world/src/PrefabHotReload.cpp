@@ -207,7 +207,7 @@ bool PrefabLibrary::Reload(
     Cached->second = Updated;
 
     std::vector<core::Uuid> InstanceRoots;
-    std::as_const(Target).EachDeterministic<PrefabComponent>([&](EntityId Entity, const PrefabComponent& Marker) {
+    std::as_const(Target).Each<PrefabComponent>([&](EntityId Entity, const PrefabComponent& Marker) {
         if (Marker.Path == Path) {
             InstanceRoots.push_back(Target.GetUuid(Entity));
         }

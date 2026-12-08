@@ -4,7 +4,7 @@
 #include <string>
 
 #include "plana/anim/AnimationGraph.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/runtime/RenderLookTuning.h"

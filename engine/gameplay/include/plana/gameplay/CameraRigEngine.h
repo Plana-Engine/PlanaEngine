@@ -166,7 +166,7 @@ struct CameraAimRequest {
 
 // Instance-owned 3rd-Person Spring-Arm Camera Rig supporting Jolt sphere-sweep wall avoidance,
 // smooth named profile transitions, optional focus-entity tracking, and speed-linked dynamic FOV.
-class CameraRigSystem {
+class CameraRigEngine {
 public:
     static void RegisterComponents(world::World& TargetWorld);
 

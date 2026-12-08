@@ -64,8 +64,8 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, nlohmann::json>;
 
 [[nodiscard]] std::set<u64> EntitiesMovedByPhysics(const world::World& WorldRef) {
     std::set<u64> Moved;
-    WorldRef.EachDeterministic<world::TransformComponent>([&](world::EntityId Entity,
-                                                              const world::TransformComponent& /*Transform*/) {
+    WorldRef.Each<world::TransformComponent>([&](world::EntityId Entity,
+                                                 const world::TransformComponent& /*Transform*/) {
         if (physics::TransformMovedByPhysics(WorldRef, Entity)) {
             Moved.insert(Entity.Pack64());
         }
@@ -96,12 +96,12 @@ class EngineWriteRecorder final {
 public:
     explicit EngineWriteRecorder(runtime::Runtime& InEngine)
         : Engine(InEngine) {
-        Engine.GetSystems().SetRunObserver([this](const world::SystemDescription& System, bool Finished) {
+        Engine.GetSystemScheduler().SetRunObserver([this](const world::SystemDescription& System, bool Finished) {
             Observe(System, Finished);
         });
     }
     ~EngineWriteRecorder() {
-        Engine.GetSystems().SetRunObserver({});
+        Engine.GetSystemScheduler().SetRunObserver({});
     }
     EngineWriteRecorder(const EngineWriteRecorder&) = delete;
     EngineWriteRecorder& operator=(const EngineWriteRecorder&) = delete;

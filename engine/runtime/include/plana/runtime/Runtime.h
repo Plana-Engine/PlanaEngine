@@ -48,7 +48,7 @@ class PhysicsWorld;
 }  // namespace plana::physics
 
 namespace plana::gameplay {
-class CameraRigSystem;
+class CameraRigEngine;
 class IGameModule;
 struct GameModuleContext;
 }  // namespace plana::gameplay
@@ -58,7 +58,7 @@ class AudioEngine;
 }  // namespace plana::audio
 
 namespace plana::anim {
-class AnimationSystem;
+class AnimationEngine;
 }  // namespace plana::anim
 
 namespace plana::runtime {
@@ -76,7 +76,6 @@ enum class GraphicsMode : u8 {
 
 // Explicit update pipeline stages matching ARCHITECTURE.md §3.3 (the ECS SystemScheduler stages):
 // Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Animation -> RenderSync -> Render
-using FrameStage = world::SystemStage;
 
 struct FrameContext {
     u64 FrameIndex = 0;
@@ -183,7 +182,7 @@ struct RuntimeStats {
     u64 LongFrames = 0;
     u64 HotReloadEventsApplied = 0;
     u64 ShaderHotReloadsApplied = 0;
-    std::array<StageTimingStats, static_cast<usize>(FrameStage::Count)> StageTimings{};
+    std::array<StageTimingStats, static_cast<usize>(world::SystemStage::Count)> StageTimings{};
 };
 
 using StageCallback = std::function<void(const FrameContext&, core::JobSystem&)>;
@@ -207,8 +206,8 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
-    u64 RegisterStageCallback(FrameStage Stage, StageCallback Callback);
-    void UnregisterStageCallback(FrameStage Stage, u64 CallbackId);
+    u64 RegisterStageCallback(world::SystemStage Stage, StageCallback Callback);
+    void UnregisterStageCallback(world::SystemStage Stage, u64 CallbackId);
     u64 RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
     void UnregisterFrameBoundaryHook(u64 HookId);
 
@@ -315,8 +314,8 @@ public:
     [[nodiscard]] world::EngineTuningStore& GetEngineTuning() noexcept;
     [[nodiscard]] const world::EngineTuningStore& GetEngineTuning() const noexcept;
 
-    [[nodiscard]] world::TuningDomainRegistry& GetTuningRegistry() noexcept;
-    [[nodiscard]] const world::TuningDomainRegistry& GetTuningRegistry() const noexcept;
+    [[nodiscard]] world::TuningDomainRegistry& GetTuningDomainRegistry() noexcept;
+    [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
 
     // Live material look overrides (agent material_inspect / material_patch / material_reset). Fields use the
     // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
@@ -343,32 +342,32 @@ public:
     // renders and simulates, but its game-rule interactions (course goals, ball launcher, ...) are inert.
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
-    [[nodiscard]] platform::InputActionMap& GetInputActions() noexcept;
-    [[nodiscard]] const platform::InputActionMap& GetInputActions() const noexcept;
+    [[nodiscard]] platform::InputActionMap& GetInputActionMap() noexcept;
+    [[nodiscard]] const platform::InputActionMap& GetInputActionMap() const noexcept;
 
-    [[nodiscard]] physics::PhysicsWorld& GetPhysics() noexcept;
-    [[nodiscard]] const physics::PhysicsWorld& GetPhysics() const noexcept;
+    [[nodiscard]] physics::PhysicsWorld& GetPhysicsWorld() noexcept;
+    [[nodiscard]] const physics::PhysicsWorld& GetPhysicsWorld() const noexcept;
 
-    [[nodiscard]] anim::AnimationSystem& GetAnimation() noexcept;
-    [[nodiscard]] const anim::AnimationSystem& GetAnimation() const noexcept;
+    [[nodiscard]] anim::AnimationEngine& GetAnimationEngine() noexcept;
+    [[nodiscard]] const anim::AnimationEngine& GetAnimationEngine() const noexcept;
 
     // Music streams and the sample clock. The `audio.update` system mixes one tick of frames per fixed tick and
     // publishes world::AudioClock; in Window mode the sound card plays them (RuntimeConfig::EnableAudioDevice).
-    [[nodiscard]] audio::AudioEngine& GetAudio() noexcept;
-    [[nodiscard]] const audio::AudioEngine& GetAudio() const noexcept;
+    [[nodiscard]] audio::AudioEngine& GetAudioEngine() noexcept;
+    [[nodiscard]] const audio::AudioEngine& GetAudioEngine() const noexcept;
 
     // Engine (and game module) systems run per stage; Inspect() reports order and per-system timings.
-    [[nodiscard]] world::SystemScheduler& GetSystems() noexcept;
-    [[nodiscard]] const world::SystemScheduler& GetSystems() const noexcept;
+    [[nodiscard]] world::SystemScheduler& GetSystemScheduler() noexcept;
+    [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
-    [[nodiscard]] gameplay::CameraRigSystem& GetCameraRig() noexcept;
+    [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
     [[nodiscard]] const PostProcessTuningStore& GetPostProcessTuning() const noexcept;
     [[nodiscard]] EnvironmentTuningStore& GetEnvironmentTuning() noexcept;
     [[nodiscard]] const EnvironmentTuningStore& GetEnvironmentTuning() const noexcept;
-    [[nodiscard]] const gameplay::CameraRigSystem& GetCameraRig() const noexcept;
+    [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
@@ -444,8 +443,8 @@ private:
     // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.
     void WatchShaderSources();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
-    void InvokeStage(FrameStage Stage, const FrameContext& Context);
-    void RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
+    void InvokeStage(world::SystemStage Stage, const FrameContext& Context);
+    void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] nlohmann::json BuildCpuStageTimingsJson() const;
     // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene, so every

@@ -146,7 +146,7 @@ bool ParseEntityEntry(
 // Brings in the rest of every prefab instance whose root the scene holds.
 [[nodiscard]] bool ExpandPrefabInstances(World& Target, std::string& OutError) {
     std::vector<EntityId> Roots;
-    Target.EachDeterministic<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent& /*Marker*/) {
+    Target.Each<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent& /*Marker*/) {
         Roots.push_back(Entity);
     });
     for (const EntityId Root : Roots) {
@@ -162,7 +162,7 @@ bool ParseEntityEntry(
 // Uuids of the entities prefab instances bring in (not their roots): the scene file does not list them.
 [[nodiscard]] std::unordered_set<core::Uuid, core::UuidHasher> CollectInstanceMembers(const World& Source) {
     std::unordered_set<core::Uuid, core::UuidHasher> Members;
-    Source.EachDeterministic<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Marker*/) {
+    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Marker*/) {
         for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Root)) {
             Members.insert(Member);
         }
@@ -280,7 +280,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     // Parents: a root-only component (physics body, socket, camera rig...) cannot have one, and a chain must end
     // within World::MaxTransformParentDepth without a cycle. A parent nobody has only warns (below).
     std::string HierarchyError;
-    Staging.EachDeterministic<ChildOfComponent>([&](EntityId Entity, const ChildOfComponent& ChildOf) {
+    Staging.Each<ChildOfComponent>([&](EntityId Entity, const ChildOfComponent& ChildOf) {
         if (!HierarchyError.empty() || !ChildOf.Parent.IsSet()) {
             return;
         }
@@ -329,7 +329,7 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const nlohmann::json& Roo
     // The staging world expanded the same instances, so this cannot fail.
     (void)ExpandPrefabInstances(TargetWorld, OutError);
     // A ChildOf parent nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
-    TargetWorld.EachDeterministic<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
+    TargetWorld.Each<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
         if (ChildOf.Parent.IsSet() && !TargetWorld.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
             PLANA_LOG_WARN(
                 World,

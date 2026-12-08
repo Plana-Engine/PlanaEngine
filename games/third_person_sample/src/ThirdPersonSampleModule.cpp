@@ -39,7 +39,7 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
                 continue;
             }
             Runner->Finished = true;
-            Runner->FinishedSimTick = WorldRef.Time().Tick;
+            Runner->FinishedSimTick = WorldRef.GetFixedTime().Tick;
             Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
         }
     }
@@ -102,7 +102,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
     nlohmann::json Json = nlohmann::json::object();
 
     nlohmann::json Runners = nlohmann::json::array();
-    WorldRef.EachDeterministic<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
+    WorldRef.Each<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
         [&](world::EntityId Entity,
             const CourseRunnerComponent& Runner,
             const physics::CharacterControllerComponent& /*Character*/,
@@ -128,7 +128,7 @@ nlohmann::json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) co
     );
 
     nlohmann::json Goals = nlohmann::json::array();
-    WorldRef.EachDeterministic<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
+    WorldRef.Each<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
         if (Goal.Enabled) {
             Goals.push_back(gameplay::EntityNameOrEmpty(WorldRef, Entity));
         }

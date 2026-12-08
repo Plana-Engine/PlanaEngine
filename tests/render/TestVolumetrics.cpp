@@ -35,8 +35,7 @@ using namespace plana;
 }
 
 void SetFogProfile(runtime::Runtime& Engine, const std::string& Profile) {
-    Engine.GetWorld().EachDeterministic<world::EnvironmentComponent>([&](world::EntityId,
-                                                                         world::EnvironmentComponent& Environment) {
+    Engine.GetWorld().Each<world::EnvironmentComponent>([&](world::EntityId, world::EnvironmentComponent& Environment) {
         Environment.FogProfile = Profile;
     });
 }
@@ -99,8 +98,7 @@ struct LightStepResponse {
     }
     LightStepResponse Response{};
     Response.Before = Measure(Image).Beam;
-    Engine.GetWorld().EachDeterministic<world::SpotLightComponent>([&](world::EntityId,
-                                                                       world::SpotLightComponent& Spot) {
+    Engine.GetWorld().Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
         Spot.IntensityLm *= IntensityScale;
     });
     for (u32 Frame = 0; Frame < ResponseFrames; ++Frame) {
@@ -320,7 +318,7 @@ namespace {
 
 // Moves every camera; with Cut set, marks the move as a hard cut (CameraComponent::MarkCut).
 void PlaceCamera(runtime::Runtime& Engine, const core::WorldPosition64& Position, bool Cut) {
-    Engine.GetWorld().EachDeterministic<world::TransformComponent, world::CameraComponent>(
+    Engine.GetWorld().Each<world::TransformComponent, world::CameraComponent>(
         [&](world::EntityId, world::TransformComponent& Transform, world::CameraComponent& Camera) {
             Transform.Position = Position;
             if (Cut) {
@@ -439,7 +437,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"));
     SetFogProfile(Engine, "stage_haze_beams_analytic");
     const auto CaptureBeam = [&](bool CastShadows) {
-        World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
+        World.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
             Spot.CastShadows = CastShadows;
         });
         REQUIRE(Engine.StepFrames(8) == 8ULL);
@@ -499,7 +497,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     auto& BlockMesh = World.AddOrReplace<world::StaticMeshComponent>(Block);
     BlockMesh.MeshAssetPath = "engine://primitives/box";
     BlockMesh.MaterialOverridePath = "engine://materials/checker";
-    World.EachDeterministic<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
+    World.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
         Spot.CastShadows = true;
     });
 

@@ -53,8 +53,7 @@ nlohmann::json Runtime::BuildCaptureMetadata() {
     }
 
     nlohmann::json Timelines = nlohmann::json::array();
-    WorldRef.EachDeterministic<world::TimelineComponent>([&](world::EntityId Entity,
-                                                             const world::TimelineComponent& Timeline) {
+    WorldRef.Each<world::TimelineComponent>([&](world::EntityId Entity, const world::TimelineComponent& Timeline) {
         const auto* TimelineRun = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
         Timelines.push_back({
             {"uuid", WorldRef.GetUuid(Entity).ToString()},

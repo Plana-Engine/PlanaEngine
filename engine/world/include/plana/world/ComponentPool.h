@@ -86,7 +86,7 @@ public:
     [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 
-    // Const so a read-only World::EachDeterministic can lock too; the lock count is not component data.
+    // Const so a read-only World::Each can lock too; the lock count is not component data.
     virtual void LockIteration() const noexcept = 0;
     virtual void UnlockIteration() const noexcept = 0;
 };
@@ -179,7 +179,7 @@ public:
         PLANA_ASSERT(
             ActiveIterationLocks == 0,
             "Cannot emplace a new component into a ComponentPool while iterating it in "
-            "World::EachDeterministic; defer structural additions outside the loop"
+            "World::Each; defer structural additions outside the loop"
         );
 
         const auto NewDenseIndex = static_cast<u32>(DenseData.size());
@@ -256,7 +256,7 @@ public:
         PLANA_ASSERT(
             ActiveIterationLocks == 0,
             "Cannot remove components from a ComponentPool while iterating it in "
-            "World::EachDeterministic; defer structural removals outside the loop"
+            "World::Each; defer structural removals outside the loop"
         );
         if (!Entity.IsValid()) {
             return false;
@@ -281,10 +281,7 @@ public:
     }
 
     void Clear() override {
-        PLANA_ASSERT(
-            ActiveIterationLocks == 0,
-            "Cannot clear a ComponentPool while iterating it in World::EachDeterministic"
-        );
+        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
         DenseEntities.clear();
         DenseData.clear();
         SparsePages.clear();

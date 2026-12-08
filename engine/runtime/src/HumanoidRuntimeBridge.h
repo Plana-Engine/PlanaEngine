@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -17,25 +17,25 @@ namespace plana::runtime {
     std::string_view OwnerSkeletonLogicalPath
 );
 
-// FrameStage::PrePhysics: Sends the animation's root motion and turn of the last tick to the character
+// SystemStage::PrePhysics: Sends the animation's root motion and turn of the last tick to the character
 // (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character directly.
 void HandOffRootMotionToPhysics(world::World& ActiveWorld);
 
-// FrameStage::PrePhysics: Takes RagdollActivateRequest (from game systems, DevTools or agent RPC): activates the
+// SystemStage::PrePhysics: Takes RagdollActivateRequest (from game systems, DevTools or agent RPC): activates the
 // 11-limb Jolt Ragdoll with the impulse, or pushes one already active. Deciding when a hit should knock a character
 // down is game logic (e.g. a car hitting a pedestrian), not the engine's.
 void ActivateRequestedRagdolls(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    const anim::AnimationSystem& Animation
+    const anim::AnimationEngine& Animation
 );
 
-// FrameStage::PostPhysics: Syncs Character/Ragdoll states to Animator, transfers active ragdoll
+// SystemStage::PostPhysics: Syncs Character/Ragdoll states to Animator, transfers active ragdoll
 // limb world poses, and solves physics-raycast Foot Placement IK.
 void SyncPostPhysicsHumanoidState(
     world::World& ActiveWorld,
     physics::PhysicsWorld& Physics,
-    anim::AnimationSystem& Animation,
+    anim::AnimationEngine& Animation,
     asset::AssetManager& Assets,
     f32 StepDeltaSec,
     bool WaitForAssets,
@@ -45,7 +45,7 @@ void SyncPostPhysicsHumanoidState(
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
 void EmitHumanoidSkeletonDebugDraw(
     world::World& ActiveWorld,
-    const anim::AnimationSystem& Animation,
+    const anim::AnimationEngine& Animation,
     asset::AssetManager& Assets
 );
 

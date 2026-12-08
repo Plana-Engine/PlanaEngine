@@ -34,7 +34,7 @@ void RegisterPlayerCharacterControlComponents(world::World& TargetWorld) {
 }
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
-    const platform::ResolvedInputActions& Input = World.Input();
+    const platform::ResolvedInputActions& Input = World.GetResolvedInputActions();
     // Character -> look yaw of the rig that follows it (the rigs' state from the last tick's runtime.camera_rig).
     std::vector<std::pair<world::EntityId, core::Radians>> LookYaws;
     World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {

@@ -70,7 +70,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     });
     REQUIRE(GoodCharacterPatch.contains("result"));
     CHECK(
-        Engine.GetPhysics().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value == Catch::Approx(46.0f)
+        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value ==
+        Catch::Approx(46.0f)
     );
 
     // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
@@ -112,7 +113,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         CHECK(Accepted.contains("result"));
     }
     CHECK(
-        Engine.GetPhysics().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value == Catch::Approx(46.0f)
+        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value ==
+        Catch::Approx(46.0f)
     );
 
     // 3. Scripted sim_step with 'repeat': the player walks forward after a short wait.

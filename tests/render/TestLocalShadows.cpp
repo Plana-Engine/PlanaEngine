@@ -146,8 +146,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     render::ImageRgba8 Shadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));
 
-    Engine.GetWorld().EachDeterministic<world::PointLightComponent>([](world::EntityId,
-                                                                       world::PointLightComponent& Light) {
+    Engine.GetWorld().Each<world::PointLightComponent>([](world::EntityId, world::PointLightComponent& Light) {
         Light.CastShadows = false;
     });
     REQUIRE(Engine.StepFrames(8) == 8ULL);
@@ -198,8 +197,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     render::ImageRgba8 Shadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));
 
-    Engine.GetWorld().EachDeterministic<world::SpotLightComponent>([](world::EntityId,
-                                                                      world::SpotLightComponent& Light) {
+    Engine.GetWorld().Each<world::SpotLightComponent>([](world::EntityId, world::SpotLightComponent& Light) {
         Light.CastShadows = false;
     });
     REQUIRE(Engine.StepFrames(8) == 8ULL);

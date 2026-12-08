@@ -11,7 +11,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
@@ -198,7 +198,7 @@ TEST_CASE(
         REQUIRE(Timeline.TimeSec == Catch::Approx(Expected).margin(1e-4));
         const core::Vec3 Camera = CameraPosition(Engine);
         REQUIRE((std::isfinite(Camera.x) && std::isfinite(Camera.y) && std::isfinite(Camera.z)));
-        REQUIRE(AllFinite(Engine.GetAnimation().FindSkinningPalette(Heroine)));
+        REQUIRE(AllFinite(Engine.GetAnimationEngine().FindSkinningPalette(Heroine)));
     }
     const world::TimelineRuntimeComponent& Timeline = GetTimelineRun(Engine);
     CHECK(Timeline.TimeSec == 240.0f);
@@ -207,7 +207,7 @@ TEST_CASE(
     const auto* Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
     REQUIRE(Clock != nullptr);
     CHECK(Timeline.AnchorClockFrames + (240ULL * 48000ULL) == Clock->Frames);
-    CHECK_FALSE(Engine.GetAnimation().FindSkinningPalette(Heroine).empty());
+    CHECK_FALSE(Engine.GetAnimationEngine().FindSkinningPalette(Heroine).empty());
 
     Engine.Shutdown();
 }

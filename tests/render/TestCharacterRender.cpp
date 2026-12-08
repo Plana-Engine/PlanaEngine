@@ -201,8 +201,8 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     // 1. Shipped config profiles were loaded and selected by EnvironmentComponent.
-    CHECK(Engine.GetTuningRegistry().HasDomain("toon"));
-    CHECK(Engine.GetTuningRegistry().HasDomain("post_process"));
+    CHECK(Engine.GetTuningDomainRegistry().HasDomain("toon"));
+    CHECK(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
     CHECK(Engine.GetToonTuning().HasProfile("closeup"));
     CHECK(Engine.GetToonTuning().HasProfile("daylight"));
     CHECK(Engine.GetPostProcessTuning().HasProfile("character_closeup"));
@@ -238,11 +238,10 @@ TEST_CASE(
         {"shading_see_through_enabled", false},
         {"shading_rim_strength", 0.0},
     };
-    REQUIRE(Engine.GetTuningRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
+    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
     const nlohmann::json PostPatch{{"dof_enabled", false}, {"bloom_enabled", false}};
-    REQUIRE(
-        Engine.GetTuningRegistry().PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError)
-    );
+    REQUIRE(Engine.GetTuningDomainRegistry()
+                .PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -256,7 +255,7 @@ TEST_CASE(
     // 4. Invalid patches are rejected atomically.
     const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
     const nlohmann::json BadPatch{{"shading_outline_width_pixels", -4.0}};
-    CHECK_FALSE(Engine.GetTuningRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
+    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
     CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();

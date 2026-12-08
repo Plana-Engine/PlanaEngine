@@ -148,7 +148,7 @@ TEST_CASE(
     EngineRuntime.ClearWorldScene("empty");
 
     // A constant signal that starts exactly at written frame ToneStartFrame: every sample before it is silent.
-    audio::AudioEngine& Audio = EngineRuntime.GetAudio();
+    audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.FixedTimestepSec * SampleRate));
     std::string StreamError;

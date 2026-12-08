@@ -741,11 +741,11 @@ void PhysicsWorld::SetGravity(const core::Vec3& Gravity) {
     }
 }
 
-SurfaceMaterialTable& PhysicsWorld::GetSurfaces() noexcept {
+SurfaceMaterialTable& PhysicsWorld::GetSurfaceMaterialTable() noexcept {
     return Impl->Surfaces;
 }
 
-const SurfaceMaterialTable& PhysicsWorld::GetSurfaces() const noexcept {
+const SurfaceMaterialTable& PhysicsWorld::GetSurfaceMaterialTable() const noexcept {
     return Impl->Surfaces;
 }
 
@@ -931,245 +931,242 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
 
     // Deterministically iterate alive entities with Transform + Collider in ascending EntityId
     // order.
-    TargetWorld.EachDeterministic<world::TransformComponent, ColliderComponent>(
-        [&](world::EntityId Entity, const world::TransformComponent& Transform, const ColliderComponent& Collider) {
-            if (!Collider.Enabled) {
-                return;
-            }
-            const auto* RigidBodyPtr = TargetWorld.TryGet<RigidBodyComponent>(Entity);
-            if (RigidBodyPtr != nullptr && !RigidBodyPtr->Enabled) {
-                return;
+    TargetWorld.Each<world::TransformComponent, ColliderComponent>([&](world::EntityId Entity,
+                                                                       const world::TransformComponent& Transform,
+                                                                       const ColliderComponent& Collider) {
+        if (!Collider.Enabled) {
+            return;
+        }
+        const auto* RigidBodyPtr = TargetWorld.TryGet<RigidBodyComponent>(Entity);
+        if (RigidBodyPtr != nullptr && !RigidBodyPtr->Enabled) {
+            return;
+        }
+
+        const u64 EntityKey = Entity.Pack64();
+        auto ExistingIt = Sim.BodiesByEntity.find(EntityKey);
+        if (ExistingIt != Sim.BodiesByEntity.end() && ExistingIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
+            return;
+        }
+
+        RigidBodyComponent EffectiveRigidBody{};
+        if (RigidBodyPtr != nullptr) {
+            EffectiveRigidBody = *RigidBodyPtr;
+        } else {
+            EffectiveRigidBody.MotionKind = BodyMotionKind::Static;
+            EffectiveRigidBody.Layer = Collider.IsTrigger ? PhysicsLayer::TriggerSensor : PhysicsLayer::StaticWorld;
+        }
+        if (Collider.IsTrigger) {
+            EffectiveRigidBody.Layer = PhysicsLayer::TriggerSensor;
+        } else if (EffectiveRigidBody.MotionKind == BodyMotionKind::Static && RigidBodyPtr == nullptr) {
+            EffectiveRigidBody.Layer = PhysicsLayer::StaticWorld;
+        }
+
+        const SurfaceMaterialParams& SurfParams = Impl->Surfaces.Get(Collider.Surface);
+        const f32 Friction = (Collider.FrictionOverride >= 0.0f) ? Collider.FrictionOverride : SurfParams.Friction;
+        const f32 Restitution =
+            (Collider.RestitutionOverride >= 0.0f) ? Collider.RestitutionOverride : SurfParams.Restitution;
+
+        const u64 ShapeHash = ComputeColliderShapeHash(Collider, Transform.Scale);
+        // Only a RigidBody's body takes LockedAxes; a collider alone is static anyway.
+        LockedAxesComponent Locked{};
+        if (const auto* LockedPtr = TargetWorld.TryGet<LockedAxesComponent>(Entity);
+            LockedPtr != nullptr && RigidBodyPtr != nullptr) {
+            Locked = *LockedPtr;
+        }
+        const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Locked, Collider);
+
+        if (ExistingIt == Sim.BodiesByEntity.end()) {
+            bool UsedMesh = true;
+            JPH::RefConst<JPH::Shape> Shape =
+                BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
+
+            JPH::BodyCreationSettings Settings(
+                Shape,
+                ToJoltRVec3(Transform.Position),
+                ToJoltQuat(Transform.Rotation),
+                ToJoltMotionType(EffectiveRigidBody.MotionKind),
+                ToObjectLayer(EffectiveRigidBody.Layer)
+            );
+            Settings.mUserData = EntityKey;
+            Settings.mIsSensor = Collider.IsTrigger;
+            Settings.mFriction = Friction;
+            Settings.mRestitution = Restitution;
+            Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
+            Settings.mAngularDamping = EffectiveRigidBody.AngularDamping;
+            Settings.mGravityFactor = EffectiveRigidBody.GravityFactor;
+            Settings.mAllowSleeping = EffectiveRigidBody.AllowSleeping;
+            Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast
+                                                                                      : JPH::EMotionQuality::Discrete;
+            Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
+
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
+                Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+                Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
+                Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.InitialLinearVelocityMps);
+                Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.InitialAngularVelocityRad);
             }
 
-            const u64 EntityKey = Entity.Pack64();
-            auto ExistingIt = Sim.BodiesByEntity.find(EntityKey);
-            if (ExistingIt != Sim.BodiesByEntity.end() &&
-                ExistingIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
-                return;
+            const JPH::EActivation Activation = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
+                ? JPH::EActivation::DontActivate
+                : JPH::EActivation::Activate;
+            const JPH::BodyID CreatedId = BodyInterface.CreateAndAddBody(Settings, Activation);
+            if (!CreatedId.IsInvalid()) {
+                Sim.BodiesByEntity.emplace(
+                    EntityKey,
+                    TrackedBodyRecord{
+                        .Entity = Entity,
+                        .BodyId = CreatedId,
+                        .MotionKind = EffectiveRigidBody.MotionKind,
+                        .Layer = EffectiveRigidBody.Layer,
+                        .Surface = Collider.Surface,
+                        .FrictionOverride = Collider.FrictionOverride,
+                        .RestitutionOverride = Collider.RestitutionOverride,
+                        .IsSensor = Collider.IsTrigger,
+                        .Owner = BodyOwnerKind::StandaloneCollider,
+                        .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
+                        .SettingsHash = SettingsHash,
+                        .LastPosition = Transform.Position,
+                        .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                        .LastScale = Transform.Scale,
+                    }
+                );
+                AddedNewBodies = true;
             }
+            return;
+        }
 
-            RigidBodyComponent EffectiveRigidBody{};
-            if (RigidBodyPtr != nullptr) {
-                EffectiveRigidBody = *RigidBodyPtr;
-            } else {
-                EffectiveRigidBody.MotionKind = BodyMotionKind::Static;
-                EffectiveRigidBody.Layer = Collider.IsTrigger ? PhysicsLayer::TriggerSensor : PhysicsLayer::StaticWorld;
+        TrackedBodyRecord& Record = ExistingIt->second;
+
+        // Rebuild body cleanly if motion kind or sensor flag changed via live patching.
+        if (Record.MotionKind != EffectiveRigidBody.MotionKind || Record.IsSensor != Collider.IsTrigger ||
+            Record.Layer != EffectiveRigidBody.Layer) {
+            BodyInterface.RemoveBody(Record.BodyId);
+            BodyInterface.DestroyBody(Record.BodyId);
+            Sim.BodiesByEntity.erase(ExistingIt);
+
+            bool UsedMesh = true;
+            JPH::RefConst<JPH::Shape> Shape =
+                BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
+            JPH::BodyCreationSettings Settings(
+                Shape,
+                ToJoltRVec3(Transform.Position),
+                ToJoltQuat(Transform.Rotation),
+                ToJoltMotionType(EffectiveRigidBody.MotionKind),
+                ToObjectLayer(EffectiveRigidBody.Layer)
+            );
+            Settings.mUserData = EntityKey;
+            Settings.mIsSensor = Collider.IsTrigger;
+            Settings.mFriction = Friction;
+            Settings.mRestitution = Restitution;
+            Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
+            Settings.mAngularDamping = EffectiveRigidBody.AngularDamping;
+            Settings.mGravityFactor = EffectiveRigidBody.GravityFactor;
+            Settings.mAllowSleeping = EffectiveRigidBody.AllowSleeping;
+            Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast
+                                                                                      : JPH::EMotionQuality::Discrete;
+            Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
+                Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+                Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
+                // A rebuilt body keeps the velocity it had.
+                if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
+                    Settings.mLinearVelocity = ToJoltVec3(BodyRun->LinearVelocityMps);
+                    Settings.mAngularVelocity = ToJoltVec3(BodyRun->AngularVelocityRad);
+                }
             }
-            if (Collider.IsTrigger) {
-                EffectiveRigidBody.Layer = PhysicsLayer::TriggerSensor;
-            } else if (EffectiveRigidBody.MotionKind == BodyMotionKind::Static && RigidBodyPtr == nullptr) {
-                EffectiveRigidBody.Layer = PhysicsLayer::StaticWorld;
+            const JPH::BodyID RebuiltId = BodyInterface.CreateAndAddBody(
+                Settings,
+                (EffectiveRigidBody.MotionKind == BodyMotionKind::Static) ? JPH::EActivation::DontActivate
+                                                                          : JPH::EActivation::Activate
+            );
+            if (!RebuiltId.IsInvalid()) {
+                Sim.BodiesByEntity.emplace(
+                    EntityKey,
+                    TrackedBodyRecord{
+                        .Entity = Entity,
+                        .BodyId = RebuiltId,
+                        .MotionKind = EffectiveRigidBody.MotionKind,
+                        .Layer = EffectiveRigidBody.Layer,
+                        .Surface = Collider.Surface,
+                        .FrictionOverride = Collider.FrictionOverride,
+                        .RestitutionOverride = Collider.RestitutionOverride,
+                        .IsSensor = Collider.IsTrigger,
+                        .Owner = BodyOwnerKind::StandaloneCollider,
+                        .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
+                        .SettingsHash = SettingsHash,
+                        .LastPosition = Transform.Position,
+                        .LastRotation = SafeNormalizeQuat(Transform.Rotation),
+                        .LastScale = Transform.Scale,
+                    }
+                );
             }
+            return;
+        }
 
-            const SurfaceMaterialParams& SurfParams = Impl->Surfaces.Get(Collider.Surface);
-            const f32 Friction = (Collider.FrictionOverride >= 0.0f) ? Collider.FrictionOverride : SurfParams.Friction;
-            const f32 Restitution =
-                (Collider.RestitutionOverride >= 0.0f) ? Collider.RestitutionOverride : SurfParams.Restitution;
+        const bool ShapeChanged = (Record.ShapeHash != ShapeHash);
+        if (ShapeChanged) {
+            bool UsedMesh = true;
+            JPH::RefConst<JPH::Shape> UpdatedShape =
+                BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
+            BodyInterface.SetShape(Record.BodyId, UpdatedShape, false, JPH::EActivation::Activate);
+            Record.ShapeHash = UsedMesh ? ShapeHash : 0ULL;
+            Record.LastScale = Transform.Scale;
+            Record.Surface = Collider.Surface;
+        }
 
-            const u64 ShapeHash = ComputeColliderShapeHash(Collider, Transform.Scale);
-            // Only a RigidBody's body takes LockedAxes; a collider alone is static anyway.
-            LockedAxesComponent Locked{};
-            if (const auto* LockedPtr = TargetWorld.TryGet<LockedAxesComponent>(Entity);
-                LockedPtr != nullptr && RigidBodyPtr != nullptr) {
-                Locked = *LockedPtr;
+        if (ShapeChanged || Record.SettingsHash != SettingsHash || SurfaceTableChanged) {
+            BodyInterface.SetFriction(Record.BodyId, Friction);
+            BodyInterface.SetRestitution(Record.BodyId, Restitution);
+            BodyInterface.SetGravityFactor(Record.BodyId, EffectiveRigidBody.GravityFactor);
+            BodyInterface.SetMotionQuality(
+                Record.BodyId,
+                EffectiveRigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast
+                                                                : JPH::EMotionQuality::Discrete
+            );
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
+                JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
+                if (Lock.Succeeded()) {
+                    JPH::Body& JoltBody = Lock.GetBody();
+                    JPH::MassProperties MassProps = JoltBody.GetShape()->GetMassProperties();
+                    MassProps.ScaleToMass(EffectiveRigidBody.MassKg);
+                    JoltBody.GetMotionProperties()->SetMassProperties(BuildAllowedDofs(Locked), MassProps);
+                    JoltBody.GetMotionProperties()->SetLinearDamping(EffectiveRigidBody.LinearDamping);
+                    JoltBody.GetMotionProperties()->SetAngularDamping(EffectiveRigidBody.AngularDamping);
+                    JoltBody.SetAllowSleeping(EffectiveRigidBody.AllowSleeping);
+                }
             }
-            const u64 SettingsHash = ComputeBodySettingsHash(EffectiveRigidBody, Locked, Collider);
+            Record.SettingsHash = SettingsHash;
+            Record.Surface = Collider.Surface;
+            Record.FrictionOverride = Collider.FrictionOverride;
+            Record.RestitutionOverride = Collider.RestitutionOverride;
+        }
 
-            if (ExistingIt == Sim.BodiesByEntity.end()) {
-                bool UsedMesh = true;
-                JPH::RefConst<JPH::Shape> Shape =
-                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
-
-                JPH::BodyCreationSettings Settings(
-                    Shape,
+        // Physics owns a dynamic body's Transform (a TeleportRequest moves it); a static or kinematic body follows
+        // the Transform its owner writes.
+        if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
+            TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
+                BodyInterface.MoveKinematic(
+                    Record.BodyId,
                     ToJoltRVec3(Transform.Position),
                     ToJoltQuat(Transform.Rotation),
-                    ToJoltMotionType(EffectiveRigidBody.MotionKind),
-                    ToObjectLayer(EffectiveRigidBody.Layer)
+                    static_cast<f32>(FixedDeltaSec)
                 );
-                Settings.mUserData = EntityKey;
-                Settings.mIsSensor = Collider.IsTrigger;
-                Settings.mFriction = Friction;
-                Settings.mRestitution = Restitution;
-                Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
-                Settings.mAngularDamping = EffectiveRigidBody.AngularDamping;
-                Settings.mGravityFactor = EffectiveRigidBody.GravityFactor;
-                Settings.mAllowSleeping = EffectiveRigidBody.AllowSleeping;
-                Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection
-                    ? JPH::EMotionQuality::LinearCast
-                    : JPH::EMotionQuality::Discrete;
-                Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
-
-                if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
-                    Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-                    Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
-                    Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.InitialLinearVelocityMps);
-                    Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.InitialAngularVelocityRad);
-                }
-
-                const JPH::EActivation Activation = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
+            } else {
+                const JPH::EActivation Act = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
                     ? JPH::EActivation::DontActivate
                     : JPH::EActivation::Activate;
-                const JPH::BodyID CreatedId = BodyInterface.CreateAndAddBody(Settings, Activation);
-                if (!CreatedId.IsInvalid()) {
-                    Sim.BodiesByEntity.emplace(
-                        EntityKey,
-                        TrackedBodyRecord{
-                            .Entity = Entity,
-                            .BodyId = CreatedId,
-                            .MotionKind = EffectiveRigidBody.MotionKind,
-                            .Layer = EffectiveRigidBody.Layer,
-                            .Surface = Collider.Surface,
-                            .FrictionOverride = Collider.FrictionOverride,
-                            .RestitutionOverride = Collider.RestitutionOverride,
-                            .IsSensor = Collider.IsTrigger,
-                            .Owner = BodyOwnerKind::StandaloneCollider,
-                            .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
-                            .SettingsHash = SettingsHash,
-                            .LastPosition = Transform.Position,
-                            .LastRotation = SafeNormalizeQuat(Transform.Rotation),
-                            .LastScale = Transform.Scale,
-                        }
-                    );
-                    AddedNewBodies = true;
-                }
-                return;
-            }
-
-            TrackedBodyRecord& Record = ExistingIt->second;
-
-            // Rebuild body cleanly if motion kind or sensor flag changed via live patching.
-            if (Record.MotionKind != EffectiveRigidBody.MotionKind || Record.IsSensor != Collider.IsTrigger ||
-                Record.Layer != EffectiveRigidBody.Layer) {
-                BodyInterface.RemoveBody(Record.BodyId);
-                BodyInterface.DestroyBody(Record.BodyId);
-                Sim.BodiesByEntity.erase(ExistingIt);
-
-                bool UsedMesh = true;
-                JPH::RefConst<JPH::Shape> Shape =
-                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
-                JPH::BodyCreationSettings Settings(
-                    Shape,
+                BodyInterface.SetPositionAndRotation(
+                    Record.BodyId,
                     ToJoltRVec3(Transform.Position),
                     ToJoltQuat(Transform.Rotation),
-                    ToJoltMotionType(EffectiveRigidBody.MotionKind),
-                    ToObjectLayer(EffectiveRigidBody.Layer)
+                    Act
                 );
-                Settings.mUserData = EntityKey;
-                Settings.mIsSensor = Collider.IsTrigger;
-                Settings.mFriction = Friction;
-                Settings.mRestitution = Restitution;
-                Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
-                Settings.mAngularDamping = EffectiveRigidBody.AngularDamping;
-                Settings.mGravityFactor = EffectiveRigidBody.GravityFactor;
-                Settings.mAllowSleeping = EffectiveRigidBody.AllowSleeping;
-                Settings.mMotionQuality = EffectiveRigidBody.ContinuousCollisionDetection
-                    ? JPH::EMotionQuality::LinearCast
-                    : JPH::EMotionQuality::Discrete;
-                Settings.mAllowedDOFs = BuildAllowedDofs(Locked);
-                if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
-                    Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-                    Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
-                    // A rebuilt body keeps the velocity it had.
-                    if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
-                        Settings.mLinearVelocity = ToJoltVec3(BodyRun->LinearVelocityMps);
-                        Settings.mAngularVelocity = ToJoltVec3(BodyRun->AngularVelocityRad);
-                    }
-                }
-                const JPH::BodyID RebuiltId = BodyInterface.CreateAndAddBody(
-                    Settings,
-                    (EffectiveRigidBody.MotionKind == BodyMotionKind::Static) ? JPH::EActivation::DontActivate
-                                                                              : JPH::EActivation::Activate
-                );
-                if (!RebuiltId.IsInvalid()) {
-                    Sim.BodiesByEntity.emplace(
-                        EntityKey,
-                        TrackedBodyRecord{
-                            .Entity = Entity,
-                            .BodyId = RebuiltId,
-                            .MotionKind = EffectiveRigidBody.MotionKind,
-                            .Layer = EffectiveRigidBody.Layer,
-                            .Surface = Collider.Surface,
-                            .FrictionOverride = Collider.FrictionOverride,
-                            .RestitutionOverride = Collider.RestitutionOverride,
-                            .IsSensor = Collider.IsTrigger,
-                            .Owner = BodyOwnerKind::StandaloneCollider,
-                            .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
-                            .SettingsHash = SettingsHash,
-                            .LastPosition = Transform.Position,
-                            .LastRotation = SafeNormalizeQuat(Transform.Rotation),
-                            .LastScale = Transform.Scale,
-                        }
-                    );
-                }
-                return;
             }
-
-            const bool ShapeChanged = (Record.ShapeHash != ShapeHash);
-            if (ShapeChanged) {
-                bool UsedMesh = true;
-                JPH::RefConst<JPH::Shape> UpdatedShape =
-                    BuildJoltShape(Sim, Collider, Transform.Scale, EffectiveRigidBody.MotionKind, &UsedMesh);
-                BodyInterface.SetShape(Record.BodyId, UpdatedShape, false, JPH::EActivation::Activate);
-                Record.ShapeHash = UsedMesh ? ShapeHash : 0ULL;
-                Record.LastScale = Transform.Scale;
-                Record.Surface = Collider.Surface;
-            }
-
-            if (ShapeChanged || Record.SettingsHash != SettingsHash || SurfaceTableChanged) {
-                BodyInterface.SetFriction(Record.BodyId, Friction);
-                BodyInterface.SetRestitution(Record.BodyId, Restitution);
-                BodyInterface.SetGravityFactor(Record.BodyId, EffectiveRigidBody.GravityFactor);
-                BodyInterface.SetMotionQuality(
-                    Record.BodyId,
-                    EffectiveRigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast
-                                                                    : JPH::EMotionQuality::Discrete
-                );
-                if (EffectiveRigidBody.MotionKind == BodyMotionKind::Dynamic) {
-                    JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
-                    if (Lock.Succeeded()) {
-                        JPH::Body& JoltBody = Lock.GetBody();
-                        JPH::MassProperties MassProps = JoltBody.GetShape()->GetMassProperties();
-                        MassProps.ScaleToMass(EffectiveRigidBody.MassKg);
-                        JoltBody.GetMotionProperties()->SetMassProperties(BuildAllowedDofs(Locked), MassProps);
-                        JoltBody.GetMotionProperties()->SetLinearDamping(EffectiveRigidBody.LinearDamping);
-                        JoltBody.GetMotionProperties()->SetAngularDamping(EffectiveRigidBody.AngularDamping);
-                        JoltBody.SetAllowSleeping(EffectiveRigidBody.AllowSleeping);
-                    }
-                }
-                Record.SettingsHash = SettingsHash;
-                Record.Surface = Collider.Surface;
-                Record.FrictionOverride = Collider.FrictionOverride;
-                Record.RestitutionOverride = Collider.RestitutionOverride;
-            }
-
-            // Physics owns a dynamic body's Transform (a TeleportRequest moves it); a static or kinematic body follows
-            // the Transform its owner writes.
-            if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
-                TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
-                if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
-                    BodyInterface.MoveKinematic(
-                        Record.BodyId,
-                        ToJoltRVec3(Transform.Position),
-                        ToJoltQuat(Transform.Rotation),
-                        static_cast<f32>(FixedDeltaSec)
-                    );
-                } else {
-                    const JPH::EActivation Act = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
-                        ? JPH::EActivation::DontActivate
-                        : JPH::EActivation::Activate;
-                    BodyInterface.SetPositionAndRotation(
-                        Record.BodyId,
-                        ToJoltRVec3(Transform.Position),
-                        ToJoltQuat(Transform.Rotation),
-                        Act
-                    );
-                }
-                Record.LastPosition = Transform.Position;
-                Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
-            }
+            Record.LastPosition = Transform.Position;
+            Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
         }
-    );
+    });
 
     if (AddedNewBodies && Sim.BodiesByEntity.size() >= 32u) {
         Sim.JoltSystem.OptimizeBroadPhase();

@@ -138,7 +138,7 @@ render::AntiAliasingMode ToRenderAntiAliasing(world::TuningAntiAliasingMode Mode
 struct RenderExtractContext {
     const world::World& ActiveWorld;
     asset::AssetManager& Assets;
-    anim::AnimationSystem& Animation;
+    anim::AnimationEngine& Animation;
     const world::EngineTuningParams& EngineParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
@@ -152,7 +152,7 @@ void ApplyTimelineSunKeys(
     core::Vec3& InOutSunDirection,
     core::Vec3& InOutColor
 ) {
-    ActiveWorld.EachDeterministic<world::TimelineComponent, world::TimelineRuntimeComponent>(
+    ActiveWorld.Each<world::TimelineComponent, world::TimelineRuntimeComponent>(
         [&](world::EntityId /*Entity*/,
             const world::TimelineComponent& Timeline,
             const world::TimelineRuntimeComponent& TimelineRun) {
@@ -177,29 +177,28 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     const world::EngineTuningParams& EngineParams = Context.EngineParams;
 
     bool FoundSun = false;
-    Context.ActiveWorld.EachDeterministic<world::DirectionalLightComponent>(
-        [&](world::EntityId Entity, const world::DirectionalLightComponent& Light) {
-            core::Vec3 SunDirection = Light.SunDirection;
-            core::Vec3 SunColor = Light.Color;
-            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
-            if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
-                Scene.SunDirection = glm::normalize(SunDirection);
-                Scene.Environment.SunColor = SunColor;
-                Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-                Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
-                Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
-                Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-                Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
-                Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-                FoundSun = true;
-            }
+    Context.ActiveWorld.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
+                                                                   const world::DirectionalLightComponent& Light) {
+        core::Vec3 SunDirection = Light.SunDirection;
+        core::Vec3 SunColor = Light.Color;
+        ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
+        if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
+            Scene.SunDirection = glm::normalize(SunDirection);
+            Scene.Environment.SunColor = SunColor;
+            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+            Scene.Environment.ShadowMaxDistance = Light.ShadowMaxDistance;
+            Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
+            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+            Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
+            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
+            FoundSun = true;
         }
-    );
+    });
 
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(EngineParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(EngineParams.LocalShadowAtlasResolution, 512, 8192));
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::PointLightComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::PointLightComponent& Light) {
@@ -224,7 +223,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::SpotLightComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::SpotLightComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::SpotLightComponent& Light) {
@@ -252,7 +251,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::ReflectionProbeComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::ReflectionProbeComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::ReflectionProbeComponent& Probe) {
@@ -363,7 +362,7 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
     };
 
     std::vector<render::RenderObject> CookedMeshObjects;
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, world::StaticMeshComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::StaticMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::StaticMeshComponent& Mesh) {
@@ -799,7 +798,7 @@ void ExtractSkeletalMeshes(
     const ToonTuningParams& ToonParams
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
-    Context.ActiveWorld.EachDeterministic<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const anim::SkeletalMeshComponent& SkeletonMesh) {
@@ -965,21 +964,19 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     std::string ToonProfileName;
     std::string PostProcessProfileName;
     std::string FogProfileName;
-    Context.ActiveWorld.EachDeterministic<world::EnvironmentComponent>(
-        [&](world::EntityId /*Entity*/, const world::EnvironmentComponent& Environment) {
-            if (!FoundEnvironment) {
-                ToonProfileName = Environment.ToonProfile;
-                PostProcessProfileName = Environment.PostProcessProfile;
-                FogProfileName = Environment.FogProfile;
-                Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
-                Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
-                Scene.Environment.GroundColor = Environment.GroundColor;
-                Scene.Environment.IblIntensity =
-                    Environment.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
-                FoundEnvironment = true;
-            }
+    Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
+                                                              const world::EnvironmentComponent& Environment) {
+        if (!FoundEnvironment) {
+            ToonProfileName = Environment.ToonProfile;
+            PostProcessProfileName = Environment.PostProcessProfile;
+            FogProfileName = Environment.FogProfile;
+            Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
+            Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
+            Scene.Environment.GroundColor = Environment.GroundColor;
+            Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure * EngineParams.AmbientIntensity;
+            FoundEnvironment = true;
         }
-    );
+    });
 
     // Look profiles: Toon character shading + cinematic post-processing ("toon" / "post_process"
     // tuning domains, zero-restart Hot Reload).

@@ -19,7 +19,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -297,7 +297,7 @@ bool Runtime::RegisterEngineSystems() {
     });
 
     // --- Animation ---
-    // One system per AnimationStage, in AnimationStageOrder (AnimationSystem.h). Every stage after prepare reads the
+    // One system per AnimationStage, in AnimationStageOrder (AnimationEngine.h). Every stage after prepare reads the
     // components of the entities prepare picked.
     const world::SystemAccess AnimationItemReads = world::Access<
         anim::SkeletalMeshComponent,

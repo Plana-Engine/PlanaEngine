@@ -11,7 +11,7 @@
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
@@ -49,7 +49,7 @@ namespace {
     plana::world::World& World
 ) {
     std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> Blocks;
-    World.EachDeterministic<plana::world::NameComponent, plana::world::TransformComponent>(
+    World.Each<plana::world::NameComponent, plana::world::TransformComponent>(
         [&Blocks](
             plana::world::EntityId Entity,
             const plana::world::NameComponent& Name,
@@ -191,7 +191,7 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     REQUIRE(Later.contains("result"));
     CHECK(Later["result"]["observe"]["game"]["state"]["projectiles"].empty());
     usize LiveBalls = 0;
-    World.EachDeterministic<games::first_person_sample::ProjectileComponent>(
+    World.Each<games::first_person_sample::ProjectileComponent>(
         [&LiveBalls](world::EntityId, const games::first_person_sample::ProjectileComponent&) {
             ++LiveBalls;
         }
@@ -228,7 +228,7 @@ TEST_CASE(
     REQUIRE(Character != nullptr);
     CHECK(std::abs(Look->YawDeg.Value + 22.0f) < 0.01f);
     CHECK(Rig->LockMouse);
-    CHECK(Session.Engine.GetCameraRig().WantsMouseLock());
+    CHECK(Session.Engine.GetCameraRigEngine().WantsMouseLock());
 
     // The camera sits at the player's eyes and looks along the new yaw.
     const auto* CameraTransform = World.TryGet<world::TransformComponent>(Camera);

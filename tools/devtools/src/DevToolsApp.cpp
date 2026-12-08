@@ -36,7 +36,7 @@
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -703,7 +703,7 @@ struct DevToolsSession::ImplState {
         }
 
         u32 SavedTuningCount = 0;
-        for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningRegistry().GetEntries()) {
+        for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
             if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
                 continue;
             }
@@ -1305,7 +1305,7 @@ struct DevToolsSession::ImplState {
     // Last motion matching search of the selected entity: cost parts of the clip that kept playing and of the best
     // other frame, so the feature that decided a jump (or kept the clip) is visible while tuning weights.
     void DrawMotionMatchingCosts(const world::World& WorldRef) {
-        const nlohmann::json Inspect = RuntimePtr->GetAnimation().InspectEntity(WorldRef, SelectedEntity);
+        const nlohmann::json Inspect = RuntimePtr->GetAnimationEngine().InspectEntity(WorldRef, SelectedEntity);
         const nlohmann::json Motion = Inspect.value("motion_matching", nlohmann::json::object());
         if (!Motion.value("active", false) || !Motion.contains("last_search")) {
             return;
@@ -1359,7 +1359,7 @@ struct DevToolsSession::ImplState {
             return;
         }
         if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
-            for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningRegistry().GetEntries()) {
+            for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
                 if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFunction) {
                     continue;
                 }
@@ -1444,17 +1444,17 @@ struct DevToolsSession::ImplState {
                     RuntimePtr->GetAssetManager().GetPendingAsyncCount()
                 );
 
-                const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysics();
+                const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    RuntimePtr->GetInputActions().GetActiveContext().c_str(),
+                    RuntimePtr->GetInputActionMap().GetActiveContext().c_str(),
                     PhysicsRef.GetActiveBodyCount(),
                     PhysicsRef.GetTotalBodyCount(),
                     PhysicsRef.GetLastStepContactCount()
                 );
 
                 std::as_const(RuntimePtr->GetWorld())
-                    .EachDeterministic<physics::CharacterControllerRuntimeComponent>(
+                    .Each<physics::CharacterControllerRuntimeComponent>(
                         [&](world::EntityId CharacterEntity,
                             const physics::CharacterControllerRuntimeComponent& Character) {
                             const std::string_view StateName = core::EnumName(Character.State);
@@ -1563,7 +1563,7 @@ struct DevToolsSession::ImplState {
             ContentBrowser->Draw(&Config.ShowContentBrowser);
         }
         DrawAiChatWindow();
-        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActions());
+        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActionMap());
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
@@ -1756,13 +1756,13 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
     Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
-        runtime::FrameStage::Input,
+        world::SystemStage::Input,
         [this](const runtime::FrameContext& Frame, core::JobSystem&) {
             Impl->OnInputStage(Frame);
         }
     );
     Impl->RenderSyncCallbackId = TargetRuntime.RegisterStageCallback(
-        runtime::FrameStage::RenderSync,
+        world::SystemStage::RenderSync,
         [this](const runtime::FrameContext& Context, core::JobSystem&) {
             Impl->OnRenderSyncStage(Context);
         }
@@ -1785,8 +1785,8 @@ void DevToolsSession::Shutdown() {
     Impl->ContentBrowser.reset();
 
     if (Impl->RuntimePtr != nullptr) {
-        Impl->RuntimePtr->UnregisterStageCallback(runtime::FrameStage::Input, Impl->InputCallbackId);
-        Impl->RuntimePtr->UnregisterStageCallback(runtime::FrameStage::RenderSync, Impl->RenderSyncCallbackId);
+        Impl->RuntimePtr->UnregisterStageCallback(world::SystemStage::Input, Impl->InputCallbackId);
+        Impl->RuntimePtr->UnregisterStageCallback(world::SystemStage::RenderSync, Impl->RenderSyncCallbackId);
         Impl->InputCallbackId = 0;
         Impl->RenderSyncCallbackId = 0;
         Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);
@@ -1928,7 +1928,7 @@ std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
     if (!Impl || Impl->RuntimePtr == nullptr) {
         return {};
     }
-    return CollectShortcuts(Impl->RuntimePtr->GetInputActions());
+    return CollectShortcuts(Impl->RuntimePtr->GetInputActionMap());
 }
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {

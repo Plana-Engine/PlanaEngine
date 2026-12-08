@@ -16,7 +16,7 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
-#include "plana/gameplay/CameraRigSystem.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -72,7 +72,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(Moved0->Position.X == Catch::Approx(0.5));
 }
 
-TEST_CASE("EachDeterministic on a const World visits the same entities and locks iteration", "[world][ecs]") {
+TEST_CASE("Each on a const World visits the same entities and locks iteration", "[world][ecs]") {
     plana::world::World MutableWorld(0x3333ULL);
     std::vector<plana::world::EntityId> WithBoth;
     for (plana::u32 Index = 0; Index < 6; ++Index) {
@@ -87,7 +87,7 @@ TEST_CASE("EachDeterministic on a const World visits the same entities and locks
     }
 
     std::vector<plana::world::EntityId> MutableVisits;
-    MutableWorld.EachDeterministic<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+    MutableWorld.Each<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
         [&](plana::world::EntityId Entity,
             plana::world::TransformComponent& /*Transform*/,
             plana::world::KinematicMotionComponent& /*Motion*/) {
@@ -97,7 +97,7 @@ TEST_CASE("EachDeterministic on a const World visits the same entities and locks
 
     const plana::world::World& ReadOnlyWorld = MutableWorld;
     std::vector<plana::world::EntityId> ReadOnlyVisits;
-    ReadOnlyWorld.EachDeterministic<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+    ReadOnlyWorld.Each<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
         [&](plana::world::EntityId Entity,
             const plana::world::TransformComponent& Transform,
             const plana::world::KinematicMotionComponent& Motion) {
@@ -114,7 +114,7 @@ TEST_CASE("EachDeterministic on a const World visits the same entities and locks
     // A component type this world never registered has no pool: nothing is visited.
     REQUIRE(ReadOnlyWorld.FindPool<plana::physics::RagdollComponent>() == nullptr);
     plana::u32 VisitsWithoutPool = 0;
-    ReadOnlyWorld.EachDeterministic<plana::world::TransformComponent, plana::physics::RagdollComponent>(
+    ReadOnlyWorld.Each<plana::world::TransformComponent, plana::physics::RagdollComponent>(
         [&](plana::world::EntityId /*Entity*/,
             const plana::world::TransformComponent& /*Transform*/,
             const plana::physics::RagdollComponent& /*Ragdoll*/) {
@@ -214,7 +214,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0}})"
     ));
 
-    // Step 1 frame -> hot-reload automatically applies at FrameStage::Input without restart!
+    // Step 1 frame -> hot-reload automatically applies at SystemStage::Input without restart!
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
@@ -619,15 +619,15 @@ TEST_CASE(
         CHECK(ClonedWorld.GetRegisteredComponents().size() == PoolCountBefore);
         CHECK(ClonedWorld.FindPool<CustomQuestMarkerComponent>()->Size() == 2u);
 
-        // Verify nested EachDeterministic tracks IterationLockDepth cleanly.
+        // Verify nested Each tracks IterationLockDepth cleanly.
         REQUIRE_FALSE(ClonedWorld.IsIterating());
         plana::u32 VisitedPairs = 0;
-        ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
-                                                                      CustomQuestMarkerComponent& OuterComponent) {
+        ClonedWorld.Each<CustomQuestMarkerComponent>([&](plana::world::EntityId OuterEntity,
+                                                         CustomQuestMarkerComponent& OuterComponent) {
             CHECK(ClonedWorld.IsIterating());
             OuterComponent.QuestStage += 1;
-            ClonedWorld.EachDeterministic<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEntity,
-                                                                          const CustomQuestMarkerComponent&) {
+            ClonedWorld.Each<CustomQuestMarkerComponent>([&](plana::world::EntityId InnerEntity,
+                                                             const CustomQuestMarkerComponent&) {
                 CHECK(ClonedWorld.IsIterating());
                 if (OuterEntity != InnerEntity) {
                     ++VisitedPairs;
@@ -727,7 +727,7 @@ TEST_CASE(
         REQUIRE(Engine.GetWorld().IsAlive(EphemeralEntity));
         bool WasFlushedByPhysicsStage = false;
         const plana::u64 PrePhysicsHook = Engine.RegisterStageCallback(
-            plana::runtime::FrameStage::PrePhysics,
+            plana::world::SystemStage::PrePhysics,
             [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
                 if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
                     Engine.GetWorld().GetCommands().Despawn(EphemeralEntity);
@@ -735,7 +735,7 @@ TEST_CASE(
             }
         );
         const plana::u64 PhysicsHook = Engine.RegisterStageCallback(
-            plana::runtime::FrameStage::Physics,
+            plana::world::SystemStage::Physics,
             [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
                 WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEntity);
             }
@@ -743,8 +743,8 @@ TEST_CASE(
         REQUIRE(Engine.StepFrame());
         CHECK(WasFlushedByPhysicsStage);
         CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEntity));
-        Engine.UnregisterStageCallback(plana::runtime::FrameStage::PrePhysics, PrePhysicsHook);
-        Engine.UnregisterStageCallback(plana::runtime::FrameStage::Physics, PhysicsHook);
+        Engine.UnregisterStageCallback(plana::world::SystemStage::PrePhysics, PrePhysicsHook);
+        Engine.UnregisterStageCallback(plana::world::SystemStage::Physics, PhysicsHook);
 
         // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
         const auto TargetA = Engine.GetWorld().Spawn("TwinTarget");
@@ -1140,7 +1140,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     using namespace plana;
 
     world::World TestWorld;
-    gameplay::CameraRigSystem::RegisterComponents(TestWorld);
+    gameplay::CameraRigEngine::RegisterComponents(TestWorld);
 
     const core::Uuid PlayerId = core::Uuid::FromSeed(77u, 1u);
     const world::EntityId Player = TestWorld.SpawnWithUuid("Player", PlayerId);

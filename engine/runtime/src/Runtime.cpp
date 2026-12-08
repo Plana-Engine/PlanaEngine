@@ -30,8 +30,8 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
-    anim::AnimationSystem::RegisterComponents(TargetWorld);
-    gameplay::CameraRigSystem::RegisterComponents(TargetWorld);
+    anim::AnimationEngine::RegisterComponents(TargetWorld);
+    gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
 }
 
@@ -206,11 +206,11 @@ const world::EngineTuningStore& Runtime::GetEngineTuning() const noexcept {
     return Self->EngineTuning;
 }
 
-world::TuningDomainRegistry& Runtime::GetTuningRegistry() noexcept {
+world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() noexcept {
     return Self->TuningRegistry;
 }
 
-const world::TuningDomainRegistry& Runtime::GetTuningRegistry() const noexcept {
+const world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() const noexcept {
     return Self->TuningRegistry;
 }
 
@@ -222,47 +222,47 @@ bool Runtime::IsSceneGameModuleMismatched() const noexcept {
     return Self->SceneGameModuleMismatch;
 }
 
-platform::InputActionMap& Runtime::GetInputActions() noexcept {
+platform::InputActionMap& Runtime::GetInputActionMap() noexcept {
     return Self->InputActions;
 }
 
-const platform::InputActionMap& Runtime::GetInputActions() const noexcept {
+const platform::InputActionMap& Runtime::GetInputActionMap() const noexcept {
     return Self->InputActions;
 }
 
-physics::PhysicsWorld& Runtime::GetPhysics() noexcept {
+physics::PhysicsWorld& Runtime::GetPhysicsWorld() noexcept {
     return Self->Physics;
 }
 
-const physics::PhysicsWorld& Runtime::GetPhysics() const noexcept {
+const physics::PhysicsWorld& Runtime::GetPhysicsWorld() const noexcept {
     return Self->Physics;
 }
 
-anim::AnimationSystem& Runtime::GetAnimation() noexcept {
+anim::AnimationEngine& Runtime::GetAnimationEngine() noexcept {
     return Self->Animation;
 }
 
-const anim::AnimationSystem& Runtime::GetAnimation() const noexcept {
+const anim::AnimationEngine& Runtime::GetAnimationEngine() const noexcept {
     return Self->Animation;
 }
 
-audio::AudioEngine& Runtime::GetAudio() noexcept {
+audio::AudioEngine& Runtime::GetAudioEngine() noexcept {
     return Self->Audio;
 }
 
-const audio::AudioEngine& Runtime::GetAudio() const noexcept {
+const audio::AudioEngine& Runtime::GetAudioEngine() const noexcept {
     return Self->Audio;
 }
 
-world::SystemScheduler& Runtime::GetSystems() noexcept {
+world::SystemScheduler& Runtime::GetSystemScheduler() noexcept {
     return Self->Systems;
 }
 
-const world::SystemScheduler& Runtime::GetSystems() const noexcept {
+const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
     return Self->Systems;
 }
 
-gameplay::CameraRigSystem& Runtime::GetCameraRig() noexcept {
+gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
     return Self->CameraRig;
 }
 
@@ -290,7 +290,7 @@ const EnvironmentTuningStore& Runtime::GetEnvironmentTuning() const noexcept {
     return Self->EnvironmentTuning;
 }
 
-const gameplay::CameraRigSystem& Runtime::GetCameraRig() const noexcept {
+const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
     return Self->CameraRig;
 }
 
@@ -658,9 +658,9 @@ bool Runtime::IsGraphicsActive() const noexcept {
     return Self->RendererLayer != nullptr && Self->RendererLayer->IsInitialized();
 }
 
-u64 Runtime::RegisterStageCallback(FrameStage Stage, StageCallback Callback) {
+u64 Runtime::RegisterStageCallback(world::SystemStage Stage, StageCallback Callback) {
     const auto StageIndex = static_cast<usize>(Stage);
-    PLANA_ASSERT(StageIndex < Self->StageCallbacks.size(), "Invalid FrameStage index");
+    PLANA_ASSERT(StageIndex < Self->StageCallbacks.size(), "Invalid world::SystemStage index");
     if (StageIndex >= Self->StageCallbacks.size() || !Callback) {
         return 0ULL;
     }
@@ -674,7 +674,7 @@ u64 Runtime::RegisterStageCallback(FrameStage Stage, StageCallback Callback) {
     return Id;
 }
 
-void Runtime::UnregisterStageCallback(FrameStage Stage, u64 CallbackId) {
+void Runtime::UnregisterStageCallback(world::SystemStage Stage, u64 CallbackId) {
     const auto StageIndex = static_cast<usize>(Stage);
     if (CallbackId == 0ULL || StageIndex >= Self->StageCallbacks.size()) {
         return;
@@ -727,7 +727,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
             .InterpolationAlpha = 1.0,
             .RandomSeed = Self->Config.RandomSeed,
         };
-        InvokeStage(FrameStage::RenderSync, CaptureContext);
+        InvokeStage(world::SystemStage::RenderSync, CaptureContext);
     }
     if (!Self->RendererLayer->RenderFrame(true)) {
         return false;
@@ -780,7 +780,7 @@ bool Runtime::StepFrame() {
     }
 
     const u64 CurrentFrame = Self->Stats.FramesExecuted;
-    std::array<f64, static_cast<usize>(FrameStage::Count)> CurrentStageMs{};
+    std::array<f64, static_cast<usize>(world::SystemStage::Count)> CurrentStageMs{};
 
     // 1. Input & Live Hot-Reload stage (default: poll every frame in Headless, every 100ms in Window)
     core::Timer StageTimer;
@@ -816,7 +816,7 @@ bool Runtime::StepFrame() {
         .Input = Input,
     };
 
-    InvokeStage(FrameStage::Input, Context);
+    InvokeStage(world::SystemStage::Input, Context);
     // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
     // from reaching the game while DevTools has the input.
     const bool InputSuppressed = Self->SimulationInputSuppressed && !Context.Input.Injected;
@@ -853,7 +853,7 @@ bool Runtime::StepFrame() {
         Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
         ApplyFreeCameraInput(CameraInput, std::clamp(FrameDeltaSec, 0.0, 0.1));
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::Input)] += StageTimer.LapSec() * 1000.0;
+    CurrentStageMs[static_cast<usize>(world::SystemStage::Input)] += StageTimer.LapSec() * 1000.0;
 
     // 2. Fixed-timestep simulation pipeline. Fast forward feeds the stepper more time (more ticks at the normal
     // step; not on the deterministic clock, which keeps one tick per frame); slow motion shortens each tick's dt.
@@ -942,21 +942,21 @@ bool Runtime::StepFrame() {
         };
         (void)Self->Systems.RunStage(world::SystemStage::Input, SystemContext);
         (void)Self->Systems.RunStage(world::SystemStage::PrePhysics, SystemContext);
-        InvokeStage(FrameStage::PrePhysics, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::PrePhysics)] += StageTimer.LapSec() * 1000.0;
+        InvokeStage(world::SystemStage::PrePhysics, Context);
+        CurrentStageMs[static_cast<usize>(world::SystemStage::PrePhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Physics, SystemContext);
-        InvokeStage(FrameStage::Physics, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::Physics)] += StageTimer.LapSec() * 1000.0;
+        InvokeStage(world::SystemStage::Physics, Context);
+        CurrentStageMs[static_cast<usize>(world::SystemStage::Physics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::TransformSync, SystemContext);
-        InvokeStage(FrameStage::TransformSync, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
+        InvokeStage(world::SystemStage::TransformSync, Context);
+        CurrentStageMs[static_cast<usize>(world::SystemStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemContext);
-        InvokeStage(FrameStage::PostPhysics, Context);
+        InvokeStage(world::SystemStage::PostPhysics, Context);
         Self->ActiveWorld.ApplyCommands();
-        CurrentStageMs[static_cast<usize>(FrameStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
+        CurrentStageMs[static_cast<usize>(world::SystemStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
-        InvokeStage(FrameStage::Animation, Context);
-        CurrentStageMs[static_cast<usize>(FrameStage::Animation)] += StageTimer.LapSec() * 1000.0;
+        InvokeStage(world::SystemStage::Animation, Context);
+        CurrentStageMs[static_cast<usize>(world::SystemStage::Animation)] += StageTimer.LapSec() * 1000.0;
         // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick).
         for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
             if (Self->ReportedUntakenRequests.insert(Untaken.TypeName).second) {
@@ -1004,13 +1004,13 @@ bool Runtime::StepFrame() {
             .Stage = world::SystemStage::RenderSync,
         };
         (void)Self->Systems.RunStage(world::SystemStage::RenderSync, FrameSystemContext);
-        InvokeStage(FrameStage::RenderSync, Context);
+        InvokeStage(world::SystemStage::RenderSync, Context);
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::RenderSync)] += StageTimer.LapSec() * 1000.0;
+    CurrentStageMs[static_cast<usize>(world::SystemStage::RenderSync)] += StageTimer.LapSec() * 1000.0;
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
-        InvokeStage(FrameStage::Render, Context);
+        InvokeStage(world::SystemStage::Render, Context);
         if (IsGraphicsActive()) {
             if (!Self->RendererLayer->RenderFrame(false)) {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", CurrentFrame);
@@ -1018,7 +1018,7 @@ bool Runtime::StepFrame() {
             }
         }
     }
-    CurrentStageMs[static_cast<usize>(FrameStage::Render)] += StageTimer.LapSec() * 1000.0;
+    CurrentStageMs[static_cast<usize>(world::SystemStage::Render)] += StageTimer.LapSec() * 1000.0;
 
     const f64 FrameWallMs = StepWallTimer.ElapsedMs();
     ++Self->Stats.FramesExecuted;
@@ -1035,7 +1035,7 @@ bool Runtime::StepFrame() {
     }
 
     for (usize Index = 0; Index < CurrentStageMs.size(); ++Index) {
-        RecordStageDuration(static_cast<FrameStage>(Index), CurrentStageMs[Index], IsTimedFrame);
+        RecordStageDuration(static_cast<world::SystemStage>(Index), CurrentStageMs[Index], IsTimedFrame);
     }
 
     PLANA_PROFILE_PLOT("FrameWallMs", FrameWallMs);
@@ -1074,7 +1074,7 @@ RuntimeStats Runtime::Run() {
 nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
     nlohmann::json CpuStagesJson = nlohmann::json::object();
     for (usize Index = 0; Index < Self->Stats.StageTimings.size(); ++Index) {
-        const auto Stage = static_cast<FrameStage>(Index);
+        const auto Stage = static_cast<world::SystemStage>(Index);
         const StageTimingStats& Timing = Self->Stats.StageTimings[Index];
         CpuStagesJson[std::string(core::EnumName(Stage))] = {
             {"last_ms", Timing.LastMs},
@@ -1278,10 +1278,10 @@ nlohmann::json Runtime::InspectGameModule() const {
     return Json;
 }
 
-void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
+void Runtime::InvokeStage(world::SystemStage Stage, const FrameContext& Context) {
     const auto StageIndex = static_cast<usize>(Stage);
     const bool WasInRenderSync = Self->InRenderSync;
-    if (Stage == FrameStage::RenderSync) {
+    if (Stage == world::SystemStage::RenderSync) {
         Self->InRenderSync = true;
     }
     const std::vector<Impl::StageCallbackEntry> Copy = Self->StageCallbacks[StageIndex];
@@ -1290,13 +1290,13 @@ void Runtime::InvokeStage(FrameStage Stage, const FrameContext& Context) {
             Entry.Callback(Context, Self->Jobs);
         }
     }
-    if (Stage < FrameStage::RenderSync) {
+    if (Stage < world::SystemStage::RenderSync) {
         Self->ActiveWorld.ApplyCommands();
     }
     Self->InRenderSync = WasInRenderSync;
 }
 
-void Runtime::RecordStageDuration(FrameStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept {
+void Runtime::RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept {
     const auto Index = static_cast<usize>(Stage);
     if (Index >= Self->Stats.StageTimings.size()) {
         return;

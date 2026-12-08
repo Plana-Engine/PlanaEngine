@@ -22,7 +22,7 @@ struct AnimationWriteKey;
 
 // Carried animation state of one SkeletalMesh entity: everything the next tick's animation systems read back to produce
 // its result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
-// saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationSystem adds it to every
+// saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationEngine adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
 struct AnimatorRuntimeComponent {

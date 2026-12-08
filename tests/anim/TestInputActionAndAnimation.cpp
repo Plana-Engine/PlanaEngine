@@ -9,7 +9,7 @@
 
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationSystem.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
@@ -314,13 +314,15 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(CalfIndex >= 0);
     REQUIRE(FootIndex >= 0);
 
-    // Verify the AnimationSystem blend space (idle -> run) & SitDriving state transition.
+    // Verify the AnimationEngine blend space (idle -> run) & SitDriving state transition.
     world::World World;
-    anim::AnimationSystem AnimationSystem;
+    anim::AnimationEngine AnimationEngine;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
-    anim::AnimationSystem::RegisterComponents(World);
-    AnimationSystem.BindWorldLifecycle(World);
+    REQUIRE(
+        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+    );
+    anim::AnimationEngine::RegisterComponents(World);
+    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId Player = World.Spawn("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
@@ -328,15 +330,15 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps = 0.0f;
 
-    AnimationSystem.Step(World, Assets, Jobs, 0.1f, true);
-    const auto IdlePalette = AnimationSystem.FindSkinningPalette(Player);
+    AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
+    const auto IdlePalette = AnimationEngine.FindSkinningPalette(Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
-    AnimationSystem.Step(World, Assets, Jobs, 0.25f, true);
-    const auto RunPalette = AnimationSystem.FindSkinningPalette(Player);
+    AnimationEngine.Step(World, Assets, Jobs, 0.25f, true);
+    const auto RunPalette = AnimationEngine.FindSkinningPalette(Player);
     REQUIRE(RunPalette.size() == JointCount);
     const core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
 
@@ -353,13 +355,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     Animator.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
     Animator.CustomStateName = "SitOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
-        AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
-    const auto DrivePalette = AnimationSystem.FindSkinningPalette(Player);
+    const auto DrivePalette = AnimationEngine.FindSkinningPalette(Player);
     REQUIRE(DrivePalette.size() == JointCount);
 
     // Verify analytic 2-Bone IK converges the left foot (thigh -> calf -> foot) onto target.
-    const auto IdleClip = Assets.GetAnimation(IdleH);
+    const auto IdleClip = Assets.GetAnimationEngine(IdleH);
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<core::Mat4> ModelMatrices;
@@ -404,7 +406,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         REQUIRE(WalkH.IsValid());
 
         const auto SkeletonData = Assets.GetSkeleton(SkeletonH);
-        const auto WalkClip = Assets.GetAnimation(WalkH);
+        const auto WalkClip = Assets.GetAnimationEngine(WalkH);
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
         const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
@@ -478,14 +480,16 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         (void)Assets.CollectUnreferenced();
     }
 
-    // 3. AnimationSystem retains Skeleton & Animation handles across CollectUnreferenced() and
+    // 3. AnimationEngine retains Skeleton & Animation handles across CollectUnreferenced() and
     // releases them when the entity is destroyed.
     world::World World;
-    anim::AnimationSystem AnimationSystem;
+    anim::AnimationEngine AnimationEngine;
     std::string GraphError;
-    REQUIRE(AnimationSystem.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
-    anim::AnimationSystem::RegisterComponents(World);
-    AnimationSystem.BindWorldLifecycle(World);
+    REQUIRE(
+        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+    );
+    anim::AnimationEngine::RegisterComponents(World);
+    AnimationEngine.BindWorldLifecycle(World);
 
     const world::EntityId Npc = World.Spawn("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
@@ -495,10 +499,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     NpcAnimation.CustomStateName = "SitOverride";
 
     // Step 0 should start directly in SitDriving (no transition from Grounded) and
-    // retain asset handles inside AnimationSystem.
-    AnimationSystem.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    // retain asset handles inside AnimationEngine.
+    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() == 0u);
-    REQUIRE_FALSE(AnimationSystem.FindSkinningPalette(Npc).empty());
+    REQUIRE_FALSE(AnimationEngine.FindSkinningPalette(Npc).empty());
 
     REQUIRE(World.Despawn(Npc));
     CHECK(Assets.CollectUnreferenced() >= 2u);
@@ -607,10 +611,12 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
 
     SECTION("distance throttling") {
         world::World World;
-        anim::AnimationSystem Animation;
+        anim::AnimationEngine Animation;
         std::string GraphError;
-        REQUIRE(Animation.GetGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError));
-        anim::AnimationSystem::RegisterComponents(World);
+        REQUIRE(
+            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
+        );
+        anim::AnimationEngine::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         const anim::AnimationLodThrottleConfig Throttle{
             .Enabled = true,
@@ -648,8 +654,8 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
 
     SECTION("stage order") {
         world::World World;
-        anim::AnimationSystem Animation;
-        anim::AnimationSystem::RegisterComponents(World);
+        anim::AnimationEngine Animation;
+        anim::AnimationEngine::RegisterComponents(World);
         Animation.BindWorldLifecycle(World);
         const world::EntityId Statue = World.Spawn("BindPoseStatue");
         World.AddOrReplace<world::TransformComponent>(Statue);
@@ -678,8 +684,8 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     world::World World;
-    anim::AnimationSystem Animation;
-    anim::AnimationSystem::RegisterComponents(World);
+    anim::AnimationEngine Animation;
+    anim::AnimationEngine::RegisterComponents(World);
     Animation.BindWorldLifecycle(World);
     const world::EntityId Face = World.Spawn("BlinkingFace");
     World.AddOrReplace<world::TransformComponent>(Face);

@@ -30,7 +30,8 @@ class TuningDomainRegistry;
 namespace plana::gameplay {
 
 // The part of InputActionMap game code may use: register its own contexts and pick the active one. Input is read
-// only through GameWorld::Input(); loading or saving bindings and evaluating frames stay with the engine.
+// only through GameWorld::GetResolvedInputActions(); loading or saving bindings and evaluating frames stay with the
+// engine.
 class GameInputContexts {
 public:
     GameInputContexts() = default;
@@ -79,8 +80,8 @@ public:
         return World->IsBodyActive(Entity);
     }
 
-    [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaces() const noexcept {
-        return std::as_const(*World).GetSurfaces();
+    [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaceMaterialTable() const noexcept {
+        return std::as_const(*World).GetSurfaceMaterialTable();
     }
     [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
         return std::as_const(*World).GetCharacterTuning();
@@ -118,7 +119,7 @@ class GameWorld;
 // const, so writing it does not compile; an undeclared type does not compile at all), entity lookups, requests to
 // engine systems (World::SendRequest), messages (ReadMessages/WriteMessage), the tick's time and input and the physics
 // view. Game systems run only on ticks that advance time: a paused tick (or a simulation speed of 0) skips them, so
-// Time().DeltaSec is always > 0 and no "am I paused?" check is needed.
+// GetFixedTime().DeltaSec is always > 0 and no "am I paused?" check is needed.
 template <typename... ReadTypes, typename... WriteTypes>
 class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
     static_assert(
@@ -148,14 +149,14 @@ public:
         , PhysicsView(&InPhysics) {}
 
     // The tick being simulated (the FixedTime World resource): Tick, DeltaSec (> 0), Speed.
-    [[nodiscard]] const world::FixedTime& Time() const noexcept {
+    [[nodiscard]] const world::FixedTime& GetFixedTime() const noexcept {
         return *TimeView;
     }
     // This tick's input as named actions and axes (no raw keys; ARCHITECTURE.md 3.5).
-    [[nodiscard]] const platform::ResolvedInputActions& Input() const noexcept {
+    [[nodiscard]] const platform::ResolvedInputActions& GetResolvedInputActions() const noexcept {
         return *InputView;
     }
-    [[nodiscard]] const GamePhysics& Physics() const noexcept {
+    [[nodiscard]] const GamePhysics& GetGamePhysics() const noexcept {
         return *PhysicsView;
     }
 
@@ -216,11 +217,9 @@ public:
     template <typename... ComponentTypes, typename FunctionType>
         requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
     void Each(FunctionType&& Function) {
-        Target->template EachDeterministic<ComponentTypes...>(
-            [&Function](world::EntityId Entity, ComponentTypes&... Components) {
-                Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
-            }
-        );
+        Target->template Each<ComponentTypes...>([&Function](world::EntityId Entity, ComponentTypes&... Components) {
+            Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
+        });
     }
 
     // --- Messages ---

@@ -352,7 +352,7 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const world::PrefabPath& Prefab, 
     }
     const render::CameraData& Camera = TargetRenderer->GetRenderCamera();
     const core::Vec3 Direction = Camera.ComputeViewRayDirection(NdcX, NdcY);
-    const physics::RaycastHit Hit = RuntimePtr->GetPhysics().RaycastClosest(
+    const physics::RaycastHit Hit = RuntimePtr->GetPhysicsWorld().RaycastClosest(
         physics::RaycastQuery{.Origin = Camera.WorldOrigin, .Direction = Direction, .MaxDistance = DropRayLengthM}
     );
     const f64 Distance = Hit.Hit ? Hit.Distance : MissDistanceM;
