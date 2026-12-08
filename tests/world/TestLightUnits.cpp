@@ -58,8 +58,8 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId CameraEntity = WorldRef.Spawn("Camera");
     WorldRef.AddOrReplace<world::TransformComponent>(CameraEntity);
-    auto& Camera = WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
-    Camera.ExposureEv100 = 10.0f;
+    WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
+    WorldRef.AddOrReplace<world::ExposureComponent>(CameraEntity).Ev100 = 10.0f;
 
     const world::EntityId SunEntity = WorldRef.Spawn("Sun");
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEntity).IlluminanceLux = 12288.0f;
@@ -79,11 +79,37 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(1.0f));
 
     // One stop brighter exposure (EV100 9) doubles every pre-exposed value; the lights themselves do not change.
-    Camera.ExposureEv100 = 9.0f;
+    WorldRef.TryGet<world::ExposureComponent>(CameraEntity)->Ev100 = 9.0f;
     Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(20.0f));
     CHECK(Scene.Environment.IblIntensity == Catch::Approx(4.0f));
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(2.0f));
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("Light units: the sun is the first directional light that has a direction", "[world][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+
+    world::World& WorldRef = Engine.GetWorld();
+    // Comes first in entity order but has no direction: skipped.
+    auto& Flat = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Flat"));
+    Flat.SunDirection = core::Vec3{0.0f, 0.0f, 0.0f};
+    Flat.Color = core::Vec3{1.0f, 0.0f, 0.0f};
+    auto& Sun = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Sun"));
+    Sun.SunDirection = core::Vec3{0.0f, 2.0f, 0.0f};
+    Sun.Color = core::Vec3{0.0f, 1.0f, 0.0f};
+
+    const render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
+    CHECK(Scene.SunDirection.y == Catch::Approx(1.0f));
+    CHECK(Scene.Environment.SunColor.x == Catch::Approx(0.0f));
+    CHECK(Scene.Environment.SunColor.y == Catch::Approx(1.0f));
 
     Engine.Shutdown();
 }

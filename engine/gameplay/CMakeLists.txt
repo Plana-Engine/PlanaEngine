@@ -2,6 +2,7 @@ add_library(plana_gameplay STATIC
     src/CameraRigSystem.cpp
     src/GameInspect.cpp
     src/GameModule.cpp
+    src/PlayerCharacterInput.cpp
 )
 add_library(plana::gameplay ALIAS plana_gameplay)
 

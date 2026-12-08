@@ -22,6 +22,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
@@ -191,21 +192,15 @@ bool AgentDispatcher::HandlePrefabSpawn(
     }
     WorldRef.SyncTransforms();
 
-    // The spawn above cached the template.
-    const std::shared_ptr<const world::PrefabTemplate> Template =
-        WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, OutError);
-    if (Template == nullptr) {
-        return false;
+    // The scene file gets the instance root only (loading brings in the rest); undoing the root's spawn despawns
+    // the whole instance with it.
+    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Root);
+    if (UndoJournal != nullptr) {
+        UndoJournal->AfterEntitySpawned(WorldRef, Root);
     }
-    nlohmann::json EntityUuids = nlohmann::json::array();
-    for (const world::PrefabEntity& Entry : Template->Entities) {
-        const core::Uuid InstanceUuid = world::MakePrefabInstanceUuid(Spawn.RootUuid, *Template, Entry.LocalUuid);
-        const world::EntityId Created = WorldRef.FindEntityByUuid(InstanceUuid);
-        TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
-        if (UndoJournal != nullptr) {
-            UndoJournal->AfterEntitySpawned(WorldRef, Created);
-        }
-        EntityUuids.push_back(InstanceUuid.ToString());
+    nlohmann::json EntityUuids = nlohmann::json::array({Spawn.RootUuid.ToString()});
+    for (const core::Uuid& Member : world::ListPrefabInstanceMembers(WorldRef, Root)) {
+        EntityUuids.push_back(Member.ToString());
     }
 
     PLANA_LOG_INFO(
@@ -237,10 +232,8 @@ bool AgentDispatcher::HandlePrefabThumbnail(
         OutError = "prefab.thumbnail needs rendering; start the engine with --render";
         return false;
     }
-    const world::EntityId Camera = TargetRuntime.FindActiveCamera();
-    const world::CameraComponent* const CameraSettings =
-        Camera.IsValid() ? WorldRef.TryGet<world::CameraComponent>(Camera) : nullptr;
-    if (CameraSettings == nullptr || WorldRef.TryGet<world::TransformComponent>(Camera) == nullptr) {
+    const world::EntityId Camera = world::SelectActiveCamera(WorldRef).Entity;
+    if (!Camera.IsValid()) {
         OutError = "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json";
         return false;
     }
@@ -264,7 +257,9 @@ bool AgentDispatcher::HandlePrefabThumbnail(
     // the bounding sphere just fits the vertical field of view.
     const core::DVec3 Center = (Box.Min + Box.Max) * 0.5;
     const f64 Radius = std::max(0.05, glm::length(Box.Max - Box.Min) * 0.5);
-    const f64 HalfFov = static_cast<f64>(core::ToRadians(CameraSettings->FovYDegrees).Value) * 0.5;
+    const world::ProjectionComponent* const Projection = WorldRef.TryGet<world::ProjectionComponent>(Camera);
+    const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    const f64 HalfFov = static_cast<f64>(core::ToRadians(FovY).Value) * 0.5;
     const f64 Distance = (Radius / std::sin(HalfFov)) * 1.05;
     const core::DVec3 ViewOffset = glm::normalize(core::DVec3{-0.55, 0.45, 1.0}) * Distance;
     const world::TransformComponent SavedCamera = *WorldRef.TryGet<world::TransformComponent>(Camera);

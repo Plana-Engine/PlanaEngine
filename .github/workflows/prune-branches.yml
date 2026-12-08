@@ -8,7 +8,9 @@ name: Prune branches
 # not reachable from agent sessions.
 on:
   schedule:
-    - cron: "40 23 * * *" # 08:40 KST
+    # GitHub starts scheduled runs late when many repositories run at once (one 08:40 KST run started 5 hours late), so
+    # this runs at 04:23 KST, hours before the report reads it.
+    - cron: "23 19 * * *" # 04:23 KST
   workflow_dispatch:
     inputs:
       dry_run:

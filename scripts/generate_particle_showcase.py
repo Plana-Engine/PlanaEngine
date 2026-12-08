@@ -204,14 +204,10 @@ def build_scene():
             "name": "MainCamera",
             "tag": "",
             "components": {
-                "Camera": {
-                    "exposure_ev100": 5.5,
-                    "far_plane": 300.0,
-                    "fov_y_degrees": 55.0,
-                    "free_fly": True,
-                    "near_plane": 0.1,
-                    "primary": True,
-                },
+                "Camera": {"is_active": True},
+                "Exposure": {"ev100": 5.5},
+                "FreeFlyCamera": {"enabled": True},
+                "Projection": {"far_plane_m": 300.0, "fov_y_deg": 55.0, "near_plane_m": 0.1},
                 "Transform": transform(eye, look_at_quat(eye, target)),
             },
         },

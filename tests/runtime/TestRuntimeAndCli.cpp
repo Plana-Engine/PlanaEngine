@@ -90,7 +90,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
     const world::EntityId Camera = RuntimeWorld.Spawn("FreeCamera");
     RuntimeWorld.AddOrReplace<world::TransformComponent>(Camera);
-    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera, world::CameraComponent{.FreeFly = true});
+    RuntimeWorld.AddOrReplace<world::CameraComponent>(Camera);
+    RuntimeWorld.AddOrReplace<world::FreeFlyCameraComponent>(Camera);
 
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
         const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
@@ -500,7 +501,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.IsBuilt());
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "runtime.timeline", "runtime.player_character_input", "stage_order_probe.input"}
+        Names{"audio.update", "runtime.timeline", "runtime.camera_lens", "stage_order_probe.input"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
@@ -583,7 +584,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystems().GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "runtime.timeline", "runtime.player_character_input"}
+        Names{"audio.update", "runtime.timeline", "runtime.camera_lens"}
     );
     CHECK(
         EngineRuntime.GetSystems().GetStageOrder(SystemStage::PostPhysics) ==
@@ -631,9 +632,9 @@ TEST_CASE(
     REQUIRE(Transform != nullptr);
     CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
     CHECK(Transform->Position.Y == Catch::Approx(1.0));
-    // The RigidBody velocity of a kinematic body is the Jolt read-back of that motion.
+    // The RigidBodyRuntime velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
-        WorldRef.TryGet<plana::physics::RigidBodyComponent>(Platform)->LinearVelocity.x ==
+        WorldRef.TryGet<plana::physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.x ==
         Catch::Approx(2.0f).epsilon(0.02)
     );
 

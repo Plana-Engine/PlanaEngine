@@ -73,26 +73,48 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
                 "Lock Z-axis rotation degree of freedom"
             )
             .Field(
-                "LinearVelocity",
-                &RigidBodyComponent::LinearVelocity,
-                ReplicatedDefault,
-                "World-space linear velocity [vx, vy, vz] in m/s. Dynamic: initial/commanded velocity. Kinematic: read "
-                "back "
-                "from Jolt only (move a kinematic body with KinematicMotion or its Transform)"
+                "InitialLinearVelocityMps",
+                &RigidBodyComponent::InitialLinearVelocityMps,
+                core::FieldFlags::Default,
+                "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that "
+                "is "
+                "RigidBodyRuntime; change it with SetVelocityRequest)"
             )
             .Field(
-                "AngularVelocityRad",
-                &RigidBodyComponent::AngularVelocityRad,
-                ReplicatedDefault,
-                "World-space angular velocity [wx, wy, wz] in rad/s. Dynamic: initial/commanded velocity. Kinematic: "
-                "read "
-                "back from Jolt only (rotate a kinematic body with KinematicMotion or its Transform)"
+                "InitialAngularVelocityRad",
+                &RigidBodyComponent::InitialAngularVelocityRad,
+                core::FieldFlags::Default,
+                "World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with"
             )
             .Field(
                 "Enabled",
                 &RigidBodyComponent::Enabled,
                 ReplicatedDefault,
                 "Whether this rigid body participates in physics simulation"
+            )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<RigidBodyRuntimeComponent>(
+            "RigidBodyRuntime",
+            "The velocity physics gives a rigid body each step (runtime only, added by physics)"
+        )
+            .MarkRuntimeOnly()
+            .Field(
+                "LinearVelocityMps",
+                &RigidBodyRuntimeComponent::LinearVelocityMps,
+                TelemetryFlags,
+                "World-space linear velocity [vx, vy, vz] in m/s"
+            )
+            .Field(
+                "AngularVelocityRad",
+                &RigidBodyRuntimeComponent::AngularVelocityRad,
+                TelemetryFlags,
+                "World-space angular velocity [wx, wy, wz] in rad/s"
             )
             .Build();
     return Descriptor;

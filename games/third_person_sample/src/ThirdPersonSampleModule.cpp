@@ -7,6 +7,7 @@
 
 #include "plana/core/EnumNames.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
@@ -78,6 +79,18 @@ void ThirdPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
 }
 
 bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
+    // Input: the player's keyboard and pad drive the player character.
+    gameplay::GameSystemDescription PlayerInput{};
+    PlayerInput.Name = "third_person_sample.player_character_input";
+    PlayerInput.Stage = gameplay::GameSystemStage::Input;
+    if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+            std::move(PlayerInput),
+            gameplay::ApplyPlayerCharacterInput,
+            OutError
+        )) {
+        return false;
+    }
+
     // PostPhysics: reads the trigger overlaps of the physics step that just ran.
     gameplay::GameSystemDescription Description{};
     Description.Name = "third_person_sample.course_goal";

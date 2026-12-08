@@ -126,7 +126,7 @@ def build_commands(args, content_root):
             if shot not in cameras:
                 sys.exit(f"{physical} has no Shot_{shot.capitalize()} camera")
             for other, uuid in cameras.items():
-                rpc("entity.patch", {"uuid": uuid, "components": {"Camera": {"primary": other == shot}}})
+                rpc("entity.patch", {"uuid": uuid, "components": {"Camera": {"is_active": other == shot}}})
             for view in args.views:
                 rpc("tuning.patch", {"domain": "engine", "patch": {"visualization_mode": view}})
                 for _ in range(args.settle - 1):

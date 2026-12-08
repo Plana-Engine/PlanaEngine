@@ -523,18 +523,6 @@ void SyncCharactersFromWorld(
                     SyncCharacterPresence(Sim, Record, ActiveInPhysics);
                 }
             }
-
-            // Detect external ECS teleports when not suspended by external control or ragdoll.
-            if (ActiveInPhysics) {
-                const bool Teleported = (Transform.Position.DistanceSquaredTo(Record.LastPosition) > 1e-8) ||
-                    (std::abs(glm::dot(SafeRotation, SafeNormalizeQuat(Record.LastRotation))) < 0.99999f);
-                if (Teleported && Record.Character != nullptr) {
-                    Record.Character->SetPosition(ToJoltRVec3(Transform.Position));
-                    Record.Character->SetRotation(ToJoltQuat(SafeRotation));
-                    Record.LastPosition = Transform.Position;
-                    Record.LastRotation = SafeRotation;
-                }
-            }
         });
 }
 

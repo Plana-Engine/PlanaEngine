@@ -37,8 +37,11 @@ function Get-PbrScenePath {
     $Entities.Add(@{
         uuid = "00000000-0000-4000-8000-000000009001"
         components = @{
-            Name = @{ name = "BenchCamera"; tag = "FreeCamera" }
-            Camera = @{ exposure_ev100 = 14.5; fov_y_degrees = 60.0; near_plane = 0.1; far_plane = 1000.0; primary = $true }
+            Name = @{ name = "BenchCamera"; tag = "" }
+            Camera = @{ is_active = $true }
+            Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
+            Exposure = @{ ev100 = 14.5 }
+            FreeFlyCamera = @{ enabled = $true }
             Transform = @{
                 position = @(0.0, 7.5, 22.0)
                 rotation = @(0.0, 0.0, 0.9807853, -0.1950903)

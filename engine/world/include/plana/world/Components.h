@@ -9,6 +9,10 @@
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
+
 namespace plana::world {
 
 struct NameComponent {
@@ -31,6 +35,9 @@ struct ChildOfComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where an entity is, relative to its ChildOf parent. One owner per entity (AGENTS.md rule `write-owner`): physics
+// writes it for what it moves (physics::TransformMovedByPhysics; send physics::TeleportRequest instead), otherwise the
+// one module or game system that moves the entity.
 struct TransformComponent {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -87,12 +94,17 @@ struct TransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct WorldWriteKey;
+
 // World pose of an entity: TransformComponent combined with every parent's. Runtime only (never saved or replicated)
-// and written only by World::SyncTransforms(), which also adds it to every entity with a TransformComponent. Read this
-// for where an entity is in the world (rendering, audio, particles, cameras looking at targets); write
-// TransformComponent to move it.
+// and owned by World (WorldWriteKey): only World::SyncTransforms() writes it, and it adds it to every entity with a
+// TransformComponent. Read this
+// for where an entity is in the world (rendering, audio, particles, cameras looking at targets); its TransformComponent
+// owner moves it.
 // Scale combines per axis; a child rotated under a non-uniformly scaled parent gets no shear (like Unity lossyScale).
 struct GlobalTransformComponent {
+    using WriteKey = WorldWriteKey;
+
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
@@ -155,26 +167,52 @@ enum class CameraFocusMode : u8 {
     TrackTarget = 1,
 };
 
-// Vertical field of view a Camera may have (its FovYDegrees range). Code that sets the field from outside data, such
-// as a camera clip, clamps to these.
+// Vertical field of view a camera may have (ProjectionComponent::FovYDeg range). Code that sets the field from
+// outside data, such as a camera clip, clamps to these.
 inline constexpr core::Degrees CameraMinFovYDeg{5.0f};
 inline constexpr core::Degrees CameraMaxFovYDeg{150.0f};
 
+// A view into the world (Bevy `Camera`). Its lens lives in the components beside it on the same entity:
+// ProjectionComponent (field of view, clip planes), ExposureComponent and DepthOfFieldComponent; a missing one means
+// its defaults. Of the cameras with IsActive, the one with the highest Order is the active camera every system and the
+// renderer use (world::ActiveCamera, plana/world/ActiveCamera.h). Two active cameras with the same highest Order are
+// a scene mistake: the lower entity id wins and a warning is logged.
 struct CameraComponent {
-    core::Degrees FovYDegrees{55.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 2000.0f;
-    bool Primary = true;
-    // Moved by the free-fly controls (right mouse + WASD, the "FreeCamera" input context) while it is the primary
-    // camera and the free camera is enabled.
-    bool FreeFly = false;
-    // Physical exposure (ARCHITECTURE 3.3): every light value is multiplied by 1 / (1.2 * 2^ExposureEv100) before
-    // shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops around this value.
-    f32 ExposureEv100 = 14.5f;
+    bool IsActive = true;
+    i32 Order = 0;
+    // Bumped by MarkCut() whenever the view jumps instead of moving (timeline camera cut, teleport). The renderer drops
+    // its temporal history for the new view (render::RenderScene::CameraCutKey) and the focus pull snaps.
+    u32 CutSerial = 0;
 
-    // Thin-lens focus state consumed by Bokeh depth of field (enabled per "post_process" look profile).
-    // TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
-    // target moves; it falls back to FocusDistanceM when the target is missing.
+    void MarkCut() noexcept {
+        ++CutSerial;
+    }
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Perspective projection of a CameraComponent entity (Bevy `Projection`).
+struct ProjectionComponent {
+    core::Degrees FovYDeg{55.0f};
+    f32 NearPlaneM = 0.1f;
+    f32 FarPlaneM = 2000.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Physical exposure of a CameraComponent entity (Bevy `Exposure`, ARCHITECTURE 3.3): every light value is multiplied by
+// 1 / (1.2 * 2^Ev100) before shading. Higher = darker. Auto-exposure (engine tuning) then adapts within a few stops
+// around this value.
+struct ExposureComponent {
+    f32 Ev100 = 14.5f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Thin-lens focus of a CameraComponent entity (Bevy `DepthOfField`), used by Bokeh depth of field (enabled per
+// "post_process" look profile). TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
+// target moves; it falls back to FocusDistanceM when the target is missing.
+struct DepthOfFieldComponent {
     CameraFocusMode FocusMode = CameraFocusMode::Manual;
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;
@@ -182,18 +220,28 @@ struct CameraComponent {
     EntityRef FocusTarget{};
     // Exponential focus-pull rate in 1/s. 0 (default) snaps every frame, which is what a freely
     // moved camera needs; set ~4..10 for a cinematic rack focus between targets.
-    f32 FocusSmoothingSpeed = 0.0f;
-    // Telemetry: smoothed focus distance currently fed to the renderer (0 = not evaluated yet).
-    f32 CurrentFocusDistanceM = 0.0f;
-    // Command input: bumped by MarkCut() whenever the view jumps instead of moving (timeline camera cut,
-    // teleport). The renderer drops its temporal history for the new view (render::RenderScene::CameraCutKey).
+    f32 FocusSmoothingPerSec = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The focus distance runtime.camera_focus feeds the renderer for a DepthOfFieldComponent entity (runtime only, never
+// saved; engine/runtime is its only writer, AGENTS.md rule `write-owner`).
+struct DepthOfFieldRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+
+    // Smoothed focus distance in meters (0 = not evaluated yet).
+    f32 FocusDistanceM = 0.0f;
+    // Camera.CutSerial the last value was computed for: a new cut snaps the focus instead of pulling it.
     u32 CutSerial = 0;
 
-    // Marks a hard cut: renderer history resets on the next rendered frame and focus smoothing snaps.
-    void MarkCut() noexcept {
-        ++CutSerial;
-        CurrentFocusDistanceM = 0.0f;
-    }
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Marks a camera the free-fly controls move (right mouse + WASD, the "FreeCamera" input context) while it is the
+// active camera and the free camera is enabled.
+struct FreeFlyCameraComponent {
+    bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
