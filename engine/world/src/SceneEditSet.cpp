@@ -49,9 +49,10 @@ void SceneEditSet::RecordFields(
     if (!SourceWorld.IsAlive(Entity)) {
         return;
     }
-    const nlohmann::json Entry = MakeEntry(SourceWorld, Entity);
+    // Every Serializable component, an instance root's prefab components too: saving moves those to the prefab file.
+    const nlohmann::json Full = SourceWorld.SerializeEntity(Entity);
     const std::string ComponentName(Component);
-    const nlohmann::json* Components = core::JsonFind(Entry, "components");
+    const nlohmann::json* Components = core::JsonFind(Full, "components");
     const nlohmann::json* WholePointer = Components != nullptr ? core::JsonFind(*Components, ComponentName) : nullptr;
     if (WholePointer == nullptr) {
         return;  // Runtime-only component or no Serializable field: nothing a scene file stores.
