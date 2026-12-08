@@ -393,7 +393,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     Impl->Turns.pop_back();
 
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    // An entity the turn destroyed and brought back under the same uuid (prefab.create turns the selection into an
+    // An entity the turn destroyed and brought back under the same uuid (prefab_create turns the selection into an
     // instance) goes first, with what came with it, so its old self and children can come back.
     for (const EntityBefore& Before : Turn.Entities) {
         const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);

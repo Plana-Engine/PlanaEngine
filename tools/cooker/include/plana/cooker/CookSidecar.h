@@ -9,7 +9,7 @@
 namespace plana::cooker {
 
 // One material rule of a `<model>.cook.json` sidecar. It applies to materials whose name equals Name (case-insensitive;
-// what material.get reports as source_name) or, without Name, contains Match (case-insensitive, "*" = all).
+// what material_inspect reports as source_name) or, without Name, contains Match (case-insensitive, "*" = all).
 struct CookSidecarMaterialRule {
     std::optional<std::string> Name;
     std::string Match = "*";

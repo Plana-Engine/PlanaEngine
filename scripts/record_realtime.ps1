@@ -14,7 +14,7 @@
     Capture runs at the display's exact refresh rate (DWM, e.g. 60000/1001) unless -Fps is given, so the recorder
     neither drops nor duplicates frames just because the display is 59.94 Hz.
 
-    While recording, the engine is sampled over the agent IPC with `perf.snapshot {"gpu": false}` (no GPU wait, so
+    While recording, the engine is sampled over the agent IPC with `perf_inspect {"gpu": false}` (no GPU wait, so
     sampling does not stall the frames it measures). Engine hitches are counted as missed refreshes: per sample,
     the engine's own elapsed wall time times the refresh rate, minus the frames it presented. (CPU frame times
     alone cannot tell: with FIFO vsync the frame loop blocks in bursts, ~3 refreshes every third frame, while the
@@ -113,7 +113,7 @@ function Invoke-Agent($Conn, [string]$Method, $Params) {
 }
 
 function Get-Perf($Conn) {
-    $Perf = Invoke-Agent $Conn "perf.snapshot" @{ gpu = $false; reset_peaks = $true }
+    $Perf = Invoke-Agent $Conn "perf_inspect" @{ gpu = $false; reset_peaks = $true }
     return [pscustomobject]@{
         T = $script:Clock.Elapsed.TotalSeconds
         Frames = [double]$Perf.frames_executed
@@ -361,7 +361,7 @@ public static class RealtimeRecorder {
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
         $Perf = Get-Perf $Agent
-        try { $Timeline = Invoke-Agent $Agent "timeline.inspect" @{} } catch {
+        try { $Timeline = Invoke-Agent $Agent "timeline_inspect" @{} } catch {
             if ("$_" -match 'no Timeline') { $HasTimeline = $false; $Timeline = $null } else { throw }
         }
         $TimelineReady = (-not $HasTimeline) -or ($Timeline.clip_ready -and $Timeline.audio_ready)
@@ -369,7 +369,7 @@ public static class RealtimeRecorder {
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_sec = 0.0; play = $false } }
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline_seek" @{ time_sec = 0.0; play = $false } }
     if ($Seconds -le 0) {
         if ($HasTimeline) { $Seconds = [double]$Timeline.duration_sec + 0.5 } else { $Seconds = 20 }
     }
@@ -429,7 +429,7 @@ public static class RealtimeRecorder {
     # ---- Play and sample ---------------------------------------------------------------------------------------------
     while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
     $Baseline = Get-Perf $Agent
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline.seek" @{ time_sec = 0.0; play = $true } }
+    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline_seek" @{ time_sec = 0.0; play = $true } }
     $PlayAt = $script:Clock.Elapsed.TotalSeconds
     $WindowEnd = $PlayAt + $Seconds
     Write-Step ("Playing; video started at {0:F3} s, audio at {1:F3} s, play at {2:F3} s (script clock)" -f $VideoStart, $AudioStart, $PlayAt)
@@ -443,7 +443,7 @@ public static class RealtimeRecorder {
     $null = [RealtimeRecorder]::StopLoopback() -match '(\d+) (\d+)'
     $AudioRate = [int]$Matches[1]
     $AudioChannels = [int]$Matches[2]
-    try { $null = Invoke-Agent $Agent "engine.quit" @{} } catch {}
+    try { $null = Invoke-Agent $Agent "engine_quit" @{} } catch {}
     $Agent.Client.Close()
     $Agent = $null
     if (-not $Plana.WaitForExit(15000)) { Stop-Process -Id $Plana.Id -Force }

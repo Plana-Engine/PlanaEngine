@@ -113,7 +113,7 @@ TEST_CASE(
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
-    const nlohmann::json Start = Session.Call("subsystem.inspect", {{"subsystem", "game"}});
+    const nlohmann::json Start = Session.Call("subsystem_inspect", {{"subsystem", "game"}});
     REQUIRE(Start.contains("result"));
     CHECK(Start["result"]["active"] == "first_person_sample");
     const nlohmann::json& StartState = Start["result"]["state"];
@@ -123,13 +123,13 @@ TEST_CASE(
     CHECK(StartState["projectiles"].empty());
 
     // Let the blocks settle, then remember where the wall stands.
-    REQUIRE(Session.Call("sim.step", {{"frames", 60}}).contains("result"));
+    REQUIRE(Session.Call("sim_step", {{"frames", 60}}).contains("result"));
     const auto WallBefore = CaptureWallBlocks(World);
     REQUIRE(WallBefore.size() == 24u);
 
     // One shot straight ahead (+Z) at eye height: the wall is 10 m away.
     const nlohmann::json Shot =
-        Session.Call("sim.step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}, {"observe", {{"game", true}}}});
+        Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}, {"observe", {{"game", true}}}});
     REQUIRE(Shot.contains("result"));
     const nlohmann::json& ShotState = Shot["result"]["observe"]["game"]["state"];
     INFO("game state after the shot: " << ShotState.dump());
@@ -147,7 +147,7 @@ TEST_CASE(
     CHECK(BallBody->ContinuousCollisionDetection);
     CHECK(BallBody->InitialLinearVelocityMps.z > 1.0f);
 
-    const nlohmann::json Flight = Session.Call("sim.step", {{"frames", 45}, {"observe", {{"game", true}}}});
+    const nlohmann::json Flight = Session.Call("sim_step", {{"frames", 45}, {"observe", {{"game", true}}}});
     REQUIRE(Flight.contains("result"));
     const nlohmann::json& FlightState = Flight["result"]["observe"]["game"]["state"];
     INFO("game state after the flight: " << FlightState.dump());
@@ -179,7 +179,7 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
 
     // Three presses on frames 0, 2 and 4: the oldest ball makes room for the third.
     const nlohmann::json Burst =
-        Session.Call("sim.step", {{"frames", 6}, {"inputs", BuildFireInputs(6)}, {"observe", {{"game", true}}}});
+        Session.Call("sim_step", {{"frames", 6}, {"inputs", BuildFireInputs(6)}, {"observe", {{"game", true}}}});
     REQUIRE(Burst.contains("result"));
     const nlohmann::json& BurstState = Burst["result"]["observe"]["game"]["state"];
     INFO("game state after the burst: " << BurstState.dump());
@@ -187,7 +187,7 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     CHECK(BurstState["projectiles"].size() == 2u);
 
     // 0.5 s later every ball is gone.
-    const nlohmann::json Later = Session.Call("sim.step", {{"frames", 40}, {"observe", {{"game", true}}}});
+    const nlohmann::json Later = Session.Call("sim_step", {{"frames", 40}, {"observe", {{"game", true}}}});
     REQUIRE(Later.contains("result"));
     CHECK(Later["result"]["observe"]["game"]["state"]["projectiles"].empty());
     usize LiveBalls = 0;
@@ -216,7 +216,7 @@ TEST_CASE(
     // Mouse right by 100 units: the profile turns 0.22 degrees per unit, and right is negative yaw.
     REQUIRE(Session
                 .Call(
-                    "sim.step",
+                    "sim_step",
                     {{"frames", 1}, {"inputs", nlohmann::json::array({nlohmann::json{{"look_delta", {100.0f, 0.0f}}}})}}
                 )
                 .contains("result"));
@@ -242,6 +242,6 @@ TEST_CASE(
     CHECK(std::abs(Forward.z - std::cos(YawRad)) < 1e-3f);
 
     // The game's input system (gameplay::ApplyPlayerCharacterInput) turns "forward" to the camera yaw on the next tick.
-    REQUIRE(Session.Call("sim.step", {{"frames", 1}}).contains("result"));
+    REQUIRE(Session.Call("sim_step", {{"frames", 1}}).contains("result"));
     CHECK(std::abs(core::ToRadians(Look->YawDeg).Value - Character->ReferenceYawRad.Value) < 1e-5f);
 }

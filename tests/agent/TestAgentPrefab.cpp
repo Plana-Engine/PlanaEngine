@@ -24,7 +24,7 @@
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
-// prefab.spawn: an agent places a whole prefab instance, checked first, all or nothing. prefab.thumbnail renders one.
+// prefab_spawn: an agent places a whole prefab instance, checked first, all or nothing. prefab_thumbnail renders one.
 
 namespace {
 
@@ -50,14 +50,14 @@ constexpr const char* LampBulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
     return Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.spawn"},
+        {"method", "prefab_spawn"},
         {"params", Params},
     });
 }
 
 }  // namespace
 
-TEST_CASE("prefab.spawn places a whole prefab instance and refuses bad spawns without changing the world", "[agent]") {
+TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns without changing the world", "[agent]") {
     using namespace plana;
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
@@ -183,14 +183,14 @@ namespace {
     return Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab.thumbnail"},
+        {"method", "prefab_thumbnail"},
         {"params", Params},
     });
 }
 
 }  // namespace
 
-TEST_CASE("prefab.thumbnail needs rendering", "[agent]") {
+TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     using namespace plana;
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
@@ -205,7 +205,7 @@ TEST_CASE("prefab.thumbnail needs rendering", "[agent]") {
     Engine.Shutdown();
 }
 
-TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as it was", "[agent][render]") {
+TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as it was", "[agent][render]") {
     using namespace plana;
     const test::ScopedConsoleSilence ConsoleSilence;
 
@@ -305,7 +305,7 @@ TEST_CASE("prefab.thumbnail frames a prefab, saves a PNG and leaves the world as
     Engine.Shutdown();
 }
 
-TEST_CASE("prefab.create saves a selection as a prefab, turns it into an instance, and undo puts it back", "[agent]") {
+TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instance, and undo puts it back", "[agent]") {
     using namespace plana;
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_create");
@@ -336,7 +336,7 @@ TEST_CASE("prefab.create saves a selection as a prefab, turns it into an instanc
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "prefab.create"},
+            {"method", "prefab_create"},
             {"params", Params},
         });
     };

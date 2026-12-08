@@ -9,7 +9,7 @@
 
 **비교 축**: 유지(retained)/즉시(immediate) 모드, 레이아웃 모델, 데이터 바인딩, 애니메이션·트윈, 텍스트·CJK 폰트, 2D-in-3D(월드 공간 UI), 입력·게임패드, ECS 적합성, AI 에이전트 친화성(AI가 고칠 수 있는 선언적 파일, 자동 테스트), 라이선스.
 
-**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP M8(타임라인·오디오 클럭)·M14(틱 스냅샷 리와인드)·M15(`plana::ui`), ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world.query`, `render.capture`, `sim.step` 등).
+**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP M8(타임라인·오디오 클럭)·M14(틱 스냅샷 리와인드)·M15(`plana::ui`), ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world_query`, `render_capture`, `sim_step` 등).
 
 **출처 표기**
 - **[문서]**: 공식 문서·README·공식 블로그·발표 보도 원문을 이번에 읽고 확인한 내용.
@@ -213,7 +213,7 @@ RmlUi data-event / 버튼 --> UiAction{name, args} 큐 --> 다음 틱 시작에 
 
 - 따라서 `UiDrawList`는 ImGui용 `OverlayDrawList`를 그대로 공유하지 말고, 위 명령(변환, 클립 마스크 연산, 레이어 Push/Composite/Pop, 필터·셰이더 핸들)을 담는 **별도 명령 스트림**으로 두는 편이 안전합니다. 기존 "raw `Vk*` 비노출" 원칙은 그대로 지킵니다.
 - 기능은 단계적으로 켤 수 있습니다: 1단계 필수 + 변환 + 클립 마스크, 2단계 셰이더(그라디언트), 3단계 레이어·필터(블러). RmlUi는 지원하지 않는 선택 기능을 쓰는 속성을 그리지 못할 뿐이므로 단계 사이에도 동작합니다[추론: 미지원 시 정확한 동작은 확인 필요].
-- 비용: 블러·레이어는 UI 패스에서 추가 RT 왕복이 생깁니다. 60 FPS 조건(M15 완료 조건)에 맞춰 Golden 테스트 씬에 블러 패널을 넣고 `perf.snapshot`으로 측정하는 항목을 두는 것이 좋습니다.
+- 비용: 블러·레이어는 UI 패스에서 추가 RT 왕복이 생깁니다. 60 FPS 조건(M15 완료 조건)에 맞춰 Golden 테스트 씬에 블러 패널을 넣고 `perf_inspect`으로 측정하는 항목을 두는 것이 좋습니다.
 
 ### 5.5 텍스트·CJK
 
@@ -232,7 +232,7 @@ ROADMAP M15은 이미 DOM `Inspect()` 어설션과 HUD Golden Diff, 포커스 �
   - `ui.focus {selector}` / `ui.nav {direction}` → 포커스 이동 결과
   - `ui.activate {selector}` → 클릭/Accept와 같은 경로로 `UiAction` 발생
   - `ui.stack` → 현재 화면 스택과 각 화면의 입력 모드·포커스
-  - `ui.capture` → UI만 또는 씬 + UI 캡처(기존 `render.capture` 확장)
+  - `ui.capture` → UI만 또는 씬 + UI 캡처(기존 `render_capture` 확장)
 - **CI 린트**: 모든 `.rml`/`.rcss`를 Headless로 로드해서 RmlUi 로그 경고(알 수 없는 속성, 파싱 오류, 바인딩되지 않은 변수)가 하나라도 나오면 실패시킵니다. AI는 브라우저 CSS를 학습했으므로 `display: grid`, `gap` 같은 RCSS 미지원 문법을 쓸 수 있는데, 이 린트가 그 실수를 즉시 잡아 줍니다. 앞선 조사가 Gameface에 대해 걱정한 "CSS 일부만 지원" 문제는 RmlUi에도 똑같이 있습니다.
 - **AGENTS 규칙 문서**: RCSS가 브라우저 CSS와 다른 점(트윈 함수 이름, `nav-*`, `font-effect`, `decorator`, 지원 단위)을 짧은 표로 AGENTS 쪽 참조 문서에 둡니다.
 - **핫 리로드**: RmlUi에 기본 기능이 없으므로 파일 감시 → 문서 재로드를 `plana::ui`가 구현합니다. 재로드 후 화면 스택·포커스·뷰모델은 유지합니다(Noesis가 "UI 상태 유지"를 핫 리로드 핵심으로 꼽은 것과 같은 이유).

@@ -295,7 +295,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     };
     CHECK(MusicState()["playing"] == true);
 
-    // A seek with play=false (agent timeline.seek {"play": false}) must silence the music, not only hold the time.
+    // A seek with play=false (agent timeline_seek {"play": false}) must silence the music, not only hold the time.
     SeekTimeline(Engine, S, 0.0f);
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -541,7 +541,7 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
         });
     };
 
-    const nlohmann::json Play = Call("timeline.play", nlohmann::json::object());
+    const nlohmann::json Play = Call("timeline_play", nlohmann::json::object());
     REQUIRE(Play.contains("result"));
     CHECK(Play["result"]["playing"].get<bool>());
     CHECK(Play["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
@@ -557,26 +557,26 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
     CHECK(Inspect["result"]["audio_clock"]["frames"].get<u64>() > 0u);
 
     // Seek and pause in one call; the seek lands on the next tick and the time then holds.
-    const nlohmann::json Seek = Call("timeline.seek", {{"time_sec", 3.0}, {"play", false}});
+    const nlohmann::json Seek = Call("timeline_seek", {{"time_sec", 3.0}, {"play", false}});
     REQUIRE(Seek.contains("result"));
     CHECK_FALSE(Seek["result"]["playing"].get<bool>());
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 3.0f);
     CHECK(GetTimelineRun(Engine, S).SeekCount == 1u);
 
-    const nlohmann::json Resume = Call("timeline.play", nlohmann::json::object());
+    const nlohmann::json Resume = Call("timeline_play", nlohmann::json::object());
     REQUIRE(Resume.contains("result"));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
-    const nlohmann::json Pause = Call("timeline.pause", nlohmann::json::object());
+    const nlohmann::json Pause = Call("timeline_pause", nlohmann::json::object());
     REQUIRE(Pause.contains("result"));
     CHECK_FALSE(GetTimeline(Engine, S).Playing);
 
     // Invalid seeks are rejected without touching the component.
-    CHECK(Call("timeline.seek", nlohmann::json::object()).contains("error"));
-    CHECK(Call("timeline.seek", {{"time_sec", -1.0}}).contains("error"));
-    CHECK(Call("timeline.seek", {{"time_sec", 1.0}, {"play", "yes"}}).contains("error"));
-    CHECK(Call("timeline.inspect", {{"name", "TimelineCamera"}}).contains("error"));
+    CHECK(Call("timeline_seek", nlohmann::json::object()).contains("error"));
+    CHECK(Call("timeline_seek", {{"time_sec", -1.0}}).contains("error"));
+    CHECK(Call("timeline_seek", {{"time_sec", 1.0}, {"play", "yes"}}).contains("error"));
+    CHECK(Call("timeline_inspect", {{"name", "TimelineCamera"}}).contains("error"));
     CHECK(Engine.GetWorld().TakeRequests<world::TimelineSeekRequest>().empty());
 
     Engine.Shutdown();

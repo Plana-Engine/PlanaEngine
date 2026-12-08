@@ -103,17 +103,17 @@ class LookDevCaptureTest(unittest.TestCase):
             {image["file"] for image in images if image["view"] == "Lit"},
             {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
         )
-        saved = [c for c in commands if c["method"] == "render.capture" and c["params"].get("output_path")]
+        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("output_path")]
         self.assertEqual(len(saved), len(images))
-        self.assertEqual(sum(1 for c in commands if c["method"] == "render.capture"), len(images) * 3)
+        self.assertEqual(sum(1 for c in commands if c["method"] == "render_capture"), len(images) * 3)
         self.assertEqual(
-            [c["params"]["path"] for c in commands if c["method"] == "scene.load"],
+            [c["params"]["path"] for c in commands if c["method"] == "scene_load"],
             ["engine://scenes/lookdev_night.scene.json"],
         )
-        self.assertEqual(commands[0]["method"], "tuning.patch")
+        self.assertEqual(commands[0]["method"], "tuning_patch")
         # The camera made active right before day_kit.png is Shot_Kit, and only that one.
         index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "captures/day_kit.png")
-        patches = [c for c in commands[:index] if c["method"] == "entity.patch"][-4:]
+        patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"))
         active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
         self.assertEqual(active, [cameras["kit"]])

@@ -31,9 +31,9 @@ constexpr const char* AgentConventionText =
     "camera's Exposure.ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
     "real-world values and change the exposure, not the lights, to brighten or darken a shot. The active camera is "
     "the Camera with is_active and the highest order; its lens is in Projection, Exposure and DepthOfField. "
-    "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene.save keeps "
+    "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene_save keeps "
     "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
-    "scene.save never keeps it. Save only when the user asks. scene_reload restarts the loaded scene from its "
+    "scene_save never keeps it. Save only when the user asks. scene_reload restarts the loaded scene from its "
     "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
     "user says something just looked wrong) and replay_play shows it again.";
 
@@ -233,7 +233,7 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
     nlohmann::json ToolsArray = nlohmann::json::array();
     for (const AgentToolSpecification& Specification : ToolCatalog) {
         ToolsArray.push_back({
-            {"name", Specification.McpName},
+            {"name", std::string(Specification.Name)},
             {"description", Specification.Description},
             {"inputSchema", Specification.InputSchema},
             {"annotations",

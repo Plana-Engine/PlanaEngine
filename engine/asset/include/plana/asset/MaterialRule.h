@@ -7,7 +7,7 @@
 #include "plana/asset/AssetFormat.h"
 
 // Per-material look fields shared by the `<model>.cook.json` "materials" rules (tools/cooker) and the live
-// `material.patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
+// `material_patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
 //   shading_model  "LitPbr" | "Unlit" | "Toon"
 //   role           "None" | "Face" | "Skin" | "Hair" | "Eye" | "Brow" | "Cloth" | "Metal"
 //   outline, see_through, eye_parallax   bool

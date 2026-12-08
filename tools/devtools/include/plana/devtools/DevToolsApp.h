@@ -37,6 +37,9 @@ struct DevToolsConfig {
     std::string ProjectRegistryPath;
     // Font file that fills glyphs the default UI font lacks. Empty = the system's Korean font, if it has one.
     std::string GlyphFontPath;
+    // Program that renders Content Browser thumbnails (run headless with plana's command line). Empty = this
+    // executable, which is right for plana and every game executable; tests name the plana CLI.
+    std::string ThumbnailRendererPath;
 };
 
 // One row of the Shortcuts window (Ctrl+/, Help > Shortcuts).
@@ -108,6 +111,8 @@ public:
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> TakePendingHandoff();
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;
+    // Content Browser prefab tiles that show their thumbnail picture.
+    [[nodiscard]] usize CountShownPrefabThumbnails() const noexcept;
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
     // The AI chat's agent is running and its conversation is open.
     [[nodiscard]] bool IsAiChatConnected() const noexcept;

@@ -31,6 +31,7 @@
 
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
+#include "ImGuiTextureId.h"
 #include "Shortcuts.h"
 #include "ViewMenu.h"
 #include "plana/agent/AgentIpcServer.h"
@@ -58,20 +59,6 @@
 namespace plana::devtools {
 
 namespace {
-
-constexpr ImTextureID EncodeBindlessTextureId(u32 BindlessIndex) noexcept {
-    if (BindlessIndex == rhi::Device::InvalidBindlessIndex) {
-        return ImTextureID_Invalid;
-    }
-    return static_cast<ImTextureID>(BindlessIndex) + 1ULL;
-}
-
-constexpr u32 DecodeBindlessTextureId(ImTextureID TextureId) noexcept {
-    if (TextureId == ImTextureID_Invalid || TextureId == 0ULL) {
-        return rhi::Device::InvalidBindlessIndex;
-    }
-    return static_cast<u32>(TextureId - 1ULL);
-}
 
 // Gitignored folders for local-only scenes that use non-redistributable assets (engine and game content roots).
 constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
@@ -1730,7 +1717,6 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory),
         Config.ConnectAiChatAtStart
     );
-    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(TargetRuntime);
 
     rhi::Device& Device = TargetRuntime.GetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
@@ -1741,6 +1727,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
             .DebugName = "ImGuiLinearClampSampler",
         }
     );
+    Impl->ContentBrowser =
+        std::make_unique<ContentBrowserPanel>(TargetRuntime, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
 
     void* NativeWindow = TargetRuntime.GetPlatform().GetNativeWindowHandle();
     if (NativeWindow != nullptr) {
@@ -1945,6 +1933,10 @@ std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {
     return Impl ? Impl->BuiltFrames : 0ULL;
+}
+
+usize DevToolsSession::CountShownPrefabThumbnails() const noexcept {
+    return (Impl && Impl->ContentBrowser != nullptr) ? Impl->ContentBrowser->CountShownThumbnails() : 0u;
 }
 
 bool DevToolsSession::IsAiChatConnected() const noexcept {

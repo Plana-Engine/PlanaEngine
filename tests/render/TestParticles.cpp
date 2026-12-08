@@ -783,7 +783,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
 
 namespace {
 
-// A sample game session driven like an agent (sim.step with named inputs), optionally rendering.
+// A sample game session driven like an agent (sim_step with named inputs), optionally rendering.
 template <typename ModuleType>
 class ParticleSampleSession {
 public:
@@ -826,7 +826,7 @@ public:
         return Dispatcher->ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "sim.step"},
+            {"method", "sim_step"},
             {"params", std::move(Params)},
         });
     }

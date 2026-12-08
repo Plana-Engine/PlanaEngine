@@ -29,6 +29,9 @@ namespace {
 #if !defined(PLANA_TEST_FAKE_ACP_AGENT_PATH)
 #define PLANA_TEST_FAKE_ACP_AGENT_PATH "plana_test_fake_acp_agent"
 #endif
+#if !defined(PLANA_TEST_CLI_PATH)
+#define PLANA_TEST_CLI_PATH "plana"
+#endif
 
 }  // namespace
 
@@ -472,6 +475,72 @@ TEST_CASE(
     }
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::devtools Content Browser renders a prefab thumbnail and shows it on the tile", "[devtools][prefab]") {
+    const plana::test::ScopedTemporaryDirectory GameRoot("plana_devtools_thumbnail");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    const nlohmann::json Prefab = {
+        {"schema_version", 4},
+        {"entities",
+         nlohmann::json::array({{
+             {"uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
+             {"name", "Crate"},
+             {"components",
+              {{"Transform", nlohmann::json::object()},
+               {"StaticMesh", {{"mesh_asset_path", "engine://primitives/box"}, {"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
+         }})},
+    };
+    std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << Prefab.dump(2);
+
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-thumbnail-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    Config.CaptureDirectory = (GameRoot.Path / "captures").string();
+    Config.Window.Width = 1280;
+    Config.Window.Height = 720;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Content Browser thumbnail test");
+    }
+    Engine.ClearWorldScene("empty");
+    {
+        plana::devtools::DevToolsConfig ToolsConfig{};
+        ToolsConfig.ThumbnailRendererPath = PLANA_TEST_CLI_PATH;
+        plana::devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine, ToolsConfig));
+
+        // A headless plana renders the thumbnail in the background while DevTools keeps drawing frames.
+        const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+        while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        REQUIRE(Session.CountShownPrefabThumbnails() == 1u);
+
+        // The cached thumbnail: named by prefab and content hash, and not just sky.
+        std::filesystem::path Thumbnail;
+        for (const auto& Entry : std::filesystem::directory_iterator(GameRoot.Path / "captures" / "thumbnails")) {
+            Thumbnail = Entry.path();
+        }
+        REQUIRE(Thumbnail.filename().string().starts_with("crate-"));
+        plana::render::ImageRgba8 Image{};
+        REQUIRE(plana::render::LoadPng(Thumbnail, Image));
+        CHECK(Image.Width == 128u);
+        CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
+        (void)plana::test::SaveTestImage("devtools_prefab_thumbnail", Image);
+
+        REQUIRE(Engine.StepFrames(2) == 2);
+        plana::render::ImageRgba8 Capture{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+        (void)plana::test::SaveTestImage("devtools_content_browser", Capture);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
 }
 
 #else

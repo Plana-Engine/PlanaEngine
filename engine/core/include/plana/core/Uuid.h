@@ -40,7 +40,7 @@ struct Uuid {
     // creates, so a replay with the same seed spawns the same Uuids.
     [[nodiscard]] static Uuid FromSeed(u64 Seed, u64 Counter) noexcept;
     // Random version 4 Uuid from the operating system's entropy source. For entities made by editing (agent
-    // entity.spawn without a uuid, DevTools): content from different sessions and files is combined later (prefabs,
+    // entity_spawn without a uuid, DevTools): content from different sessions and files is combined later (prefabs,
     // streaming cells), so these must never repeat across runs the way seeded ones do.
     [[nodiscard]] static Uuid NewRandom();
     // Version 5 style hash of a name: the same name always gives the same Uuid.

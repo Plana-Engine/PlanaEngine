@@ -19,7 +19,7 @@ struct VfsConfig {
     std::string GameProjectName{};
     // Explicit 'game://' root that takes priority over the discovered ones (tests).
     std::string GameContentRoot{};
-    // Writable 'captures' mount for screenshots (agent render.capture). Empty: '<repo>/scratch/captures'
+    // Writable 'captures' mount for screenshots (agent render_capture). Empty: '<repo>/scratch/captures'
     // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
     // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
     std::string CaptureDirectory{};

@@ -1531,7 +1531,7 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
 }
 
 TEST_CASE(
-    "SpringBone 'spring_bone' tuning domain: Runtime registration, Agent tuning.patch, and Hot Reload",
+    "SpringBone 'spring_bone' tuning domain: Runtime registration, Agent tuning_patch, and Hot Reload",
     "[anim][springbone][tuning][agent][hotreload]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -1566,13 +1566,13 @@ TEST_CASE(
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
 
-    // 2. Agent JSON-RPC tuning.patch / tuning.get go through the TuningDomainRegistry.
+    // 2. Agent JSON-RPC tuning_patch / tuning_inspect go through the TuningDomainRegistry.
     agent::AgentDispatcher Dispatcher(Engine);
     const u64 RevisionBeforePatch = Store.GetRevision();
     const nlohmann::json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params",
          {{"domain", "spring_bone"},
           {"patch", {{"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}}}},
@@ -1586,7 +1586,7 @@ TEST_CASE(
     const nlohmann::json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "tuning.patch"},
+        {"method", "tuning_patch"},
         {"params", {{"domain", "spring_bone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
     });
     CHECK(BadPatch.contains("error"));
@@ -1595,7 +1595,7 @@ TEST_CASE(
     const nlohmann::json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "tuning.get"},
+        {"method", "tuning_inspect"},
         {"params", {{"domain", "spring_bone"}}},
     });
     REQUIRE(GetResponse.contains("result"));

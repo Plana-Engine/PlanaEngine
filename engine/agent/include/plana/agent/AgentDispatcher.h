@@ -16,10 +16,10 @@ namespace plana::agent {
 class AgentUndoJournal;
 
 // What a tool may change. The kind is appended to every tool description, so agents know whether
-// scene.save will keep the result.
+// scene_save will keep the result.
 enum class AgentToolKind : u8 {
     Query,  // Reads only: never changes the world, the simulation, the scene file or any other file.
-    Edit,  // Changes the world and is recorded for scene.save (entity.spawn, entity.patch).
+    Edit,  // Changes the world and is recorded for scene_save (entity_spawn, entity_patch).
     Control,  // Drives the running engine (stepping, timeline, tuning, debug draw, files, reload, quit); never saved
               // as a scene edit.
 };
@@ -27,9 +27,10 @@ enum class AgentToolKind : u8 {
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
 
 struct AgentToolSpecification {
-    std::string McpName;
-    std::string RpcMethod;
     AgentToolKind Kind = AgentToolKind::Control;
+    // The one tool name, snake_case: the MCP tool name and the JSON-RPC method.
+    // Always a string literal, so a view.
+    std::string_view Name;
     std::string Description;
     nlohmann::json InputSchema;
 };
@@ -40,7 +41,7 @@ class AgentDispatcher {
 public:
     explicit AgentDispatcher(runtime::Runtime& InRuntime) noexcept;
 
-    // True after engine.quit: the transport loops stop and the host exits.
+    // True after engine_quit: the transport loops stop and the host exits.
     [[nodiscard]] bool IsQuitRequested() const noexcept {
         return QuitRequested;
     }
@@ -74,7 +75,7 @@ public:
 
 private:
     // The catalog entry for an RPC method (its InputSchema checks the params), or null for an unknown method.
-    [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view RpcMethod);
+    [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view Name);
 
     [[nodiscard]] bool HandleWorldQuery(const nlohmann::json& Params, nlohmann::json& OutResult, std::string& OutError);
     [[nodiscard]] bool HandleSubsystemInspect(
@@ -82,7 +83,17 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
+    [[nodiscard]] bool HandleEntityInspect(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
     [[nodiscard]] bool HandleEntitySpawn(
+        const nlohmann::json& Params,
+        nlohmann::json& OutResult,
+        std::string& OutError
+    );
+    [[nodiscard]] bool HandleEntityDespawn(
         const nlohmann::json& Params,
         nlohmann::json& OutResult,
         std::string& OutError
@@ -172,7 +183,7 @@ private:
         nlohmann::json& OutResult,
         std::string& OutError
     );
-    // timeline.play / pause / seek / inspect; Action is the part after "timeline.".
+    // timeline_play / pause / seek / inspect; Action is the part after "timeline_".
     [[nodiscard]] bool HandleTimeline(
         std::string_view Action,
         const nlohmann::json& Params,
@@ -180,7 +191,7 @@ private:
         std::string& OutError
     );
 
-    // replay.save / play / status / stop (AgentReplay.cpp); Action is the part after "replay.".
+    // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
     [[nodiscard]] bool HandleReplay(
         std::string_view Action,
         const nlohmann::json& Params,
@@ -188,7 +199,7 @@ private:
         std::string& OutError
     );
 
-    // sim.step "observe": validated before stepping, built after the frames ran.
+    // sim_step "observe": validated before stepping, built after the frames ran.
     [[nodiscard]] static bool ValidateObserveSpecification(const nlohmann::json& Specification, std::string& OutError);
     [[nodiscard]] nlohmann::json BuildObservation(const nlohmann::json& Specification);
 
