@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data
-    files (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (pyproject.toml) and
-    scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
+    files (content/, games/) with scripts/format_json.py (canonical layout), Markdown with scripts/format_markdown.py
+    (one sentence per line), and Python with ruff (pyproject.toml) and scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1
     powershell -ExecutionPolicy Bypass -File scripts/format.ps1 -Check
@@ -41,6 +41,11 @@ $JsonArgs = @('scripts/format_json.py')
 if ($Check) { $JsonArgs += '--check' }
 & $Python @JsonArgs
 $JsonStatus = $LASTEXITCODE
+
+$MarkdownArgs = @('-B', 'scripts/format_markdown.py')
+if ($Check) { $MarkdownArgs += '--check' }
+& $Python @MarkdownArgs
+if ($JsonStatus -eq 0) { $JsonStatus = $LASTEXITCODE }
 
 $PythonFiles = @(git ls-files -- '*.py')
 if ($PythonFiles.Count -gt 0) {

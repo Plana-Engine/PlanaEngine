@@ -7,7 +7,8 @@
 
 ## 1. 설계 철학 (Design Philosophy)
 
-기존 상용 엔진은 사람이 GUI 에디터에서 마우스로 작업하는 것을 전제로 설계되었습니다. **프라나 엔진**(PlanaEngine)은 처음부터 **AI 에이전트와 인간 개발자가 동일한 일급 인터페이스(First-Class Interface)로 엔진을 제작·제어·검증**할 수 있도록 설계합니다.
+기존 상용 엔진은 사람이 GUI 에디터에서 마우스로 작업하는 것을 전제로 설계되었습니다.
+**프라나 엔진**(PlanaEngine)은 처음부터 **AI 에이전트와 인간 개발자가 동일한 일급 인터페이스(First-Class Interface)로 엔진을 제작·제어·검증**할 수 있도록 설계합니다.
 
 동시에 최종 목표가 **하이엔드 서브컬처 및 실사 겸용 AAA 오픈월드**이므로, 소규모 고밀도 공간에서 최상급 캐릭터 셰이딩·2차 물리·조명·시청각 품질을 먼저 확립하되 초기부터 **대규모 월드 스트리밍, 데이터 지향 메모리 레이아웃, 멀티스레드 잡 시스템, GPU-Driven 렌더링**을 수용할 수 있는 뼈대를 갖춥니다.
 
@@ -15,7 +16,8 @@
 
 1. **선언적이고 Diff 친화적인 데이터 (Declarative & Diff-Friendly)**
    - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정뿐 아니라 **차량 핸들링·캐릭터 이동·AI·미션 등 밸런스·튜닝 파라미터의 원본(Source of Truth)**까지 C++ 상수 하드코딩을 지양하고 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(**JSON 기반의 결정적 스키마**)으로 관리합니다.
-   - 데이터 변경 시 재컴파일이나 엔진 재시작 없이 실행 중인 런타임에 즉시 반영(**Hot Reload**)하며, Headless 모드에서는 초고속 배치 시뮬레이션으로 AI가 수십 개의 밸런스 조합을 자동 실험할 수 있게 합니다. 용어 경계로 엔진 시작 시 1회 주입하는 시동 옵션은 **`RuntimeConfig`**, 실행 중 무중단으로 수정하는 밸런스·설정 JSON은 **`Tuning`**(`*TuningStore`, `tuning_patch`), 파일·셰이더·UI·설정 변경을 재시작 없이 즉시 반영하는 메커니즘은 **`Hot Reload`**로 통일합니다.
+   - 데이터 변경 시 재컴파일이나 엔진 재시작 없이 실행 중인 런타임에 즉시 반영(**Hot Reload**)하며, Headless 모드에서는 초고속 배치 시뮬레이션으로 AI가 수십 개의 밸런스 조합을 자동 실험할 수 있게 합니다.
+     용어 경계로 엔진 시작 시 1회 주입하는 시동 옵션은 **`RuntimeConfig`**, 실행 중 무중단으로 수정하는 밸런스·설정 JSON은 **`Tuning`**(`*TuningStore`, `tuning_patch`), 파일·셰이더·UI·설정 변경을 재시작 없이 즉시 반영하는 메커니즘은 **`Hot Reload`**로 통일합니다.
    - 모든 엔티티와 에셋은 안정적인 ID(UUID/Content Hash)를 가지며, 런타임 성능을 위한 바이너리 포맷은 **Asset Cooker**가 결정적으로 생성하는 캐시로 분리합니다.
 
 2. **Headless-First & 결정적 시뮬레이션 (Headless & Deterministic)**
@@ -29,7 +31,8 @@
      - 특정 카메라 위치로 이동 후 오프스크린 프레임/Visualization mode 캡처
      - 프레임 타임·메모리·드로우콜 프로파일링 스냅샷 추출
      - 시나리오 스크립트 실행 및 어설션(Assertion) 검증
-   - **주 작업 방식은 플레이하며 개발하기(DevTools AI 채팅)** `[부분]`: 사람은 실행 중인 게임의 DevTools에 늘 떠 있는 AI 채팅 창에서 AI와 대화하고, AI는 이 제어 평면(MCP)으로 게임을 보고 고치며 필요하면 C++를 고쳐 재빌드한 뒤 같은 대화로 이어 갑니다. 아래 3.6 "DevTools AI 채팅" 항목과 [ROADMAP.md](ROADMAP.md) M9 "Play-time Development"를 따릅니다.
+   - **주 작업 방식은 플레이하며 개발하기(DevTools AI 채팅)** `[부분]`: 사람은 실행 중인 게임의 DevTools에 늘 떠 있는 AI 채팅 창에서 AI와 대화하고, AI는 이 제어 평면(MCP)으로 게임을 보고 고치며 필요하면 C++를 고쳐 재빌드한 뒤 같은 대화로 이어 갑니다.
+     아래 3.6 "DevTools AI 채팅" 항목과 [ROADMAP.md](ROADMAP.md) M9 "Play-time Development"를 따릅니다.
 
 4. **폐쇄 루프 자동 검증 (Closed-Loop Automated Verification)**
    - 코드 변경 시 AI가 스스로 **"빌드 → 유닛 테스트 → Headless 렌더 스냅샷 비교(Golden Image Diff) → 성능 회귀 체크"**를 완결할 수 있는 테스트 하네스를 엔진과 함께 발전시킵니다.
@@ -118,15 +121,21 @@ flowchart TD
     Platform --> Core
 ```
 
-도식은 데이터 흐름이 아니라 의존 방향입니다. 화살표 A → B는 "A가 B를 링크해 쓴다"이고, 위가 쓰는 쪽(게임·도구), 아래가 기반(엔진 하위 계층)입니다. 층 사이의 주요 간선만 그립니다(`core`는 모든 모듈이 쓰므로 생략, 점선은 계획된 모듈이나 실행 파일 진입점). 타깃마다의 정확한 의존성은 2.1 표가 기준입니다.
+도식은 데이터 흐름이 아니라 의존 방향입니다.
+화살표 A → B는 "A가 B를 링크해 쓴다"이고, 위가 쓰는 쪽(게임·도구), 아래가 기반(엔진 하위 계층)입니다.
+층 사이의 주요 간선만 그립니다(`core`는 모든 모듈이 쓰므로 생략, 점선은 계획된 모듈이나 실행 파일 진입점).
+타깃마다의 정확한 의존성은 2.1 표가 기준입니다.
 
 ### 2.1 모듈 의존성 표
 
 엔진 모듈 의존성은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)의 목록 하나가 정하고, 세 겹으로 지킵니다.
 
-- **컴파일러**: 모듈은 기본으로 `PRIVATE` 링크하고, 공개 헤더가 include하는 모듈만 `PUBLIC`으로 링크합니다. 링크하지 않은 모듈의 헤더는 include 경로에 없어 쓰면 빌드가 실패합니다.
-- **CMake 구성 단계**: 엔진·도구 타깃은 목록에 있는 (이미 존재하는) 모듈을 정확히 링크해야 합니다. 목록에 없는 링크도, 쓰지 않는 허용도 실패입니다.
-- **이 표**: 아래 표의 의존성 칸은 같은 목록과 구성 단계에서 대조합니다. `(planned)`는 아직 없는 모듈입니다.
+- **컴파일러**: 모듈은 기본으로 `PRIVATE` 링크하고, 공개 헤더가 include하는 모듈만 `PUBLIC`으로 링크합니다.
+  링크하지 않은 모듈의 헤더는 include 경로에 없어 쓰면 빌드가 실패합니다.
+- **CMake 구성 단계**: 엔진·도구 타깃은 목록에 있는 (이미 존재하는) 모듈을 정확히 링크해야 합니다.
+  목록에 없는 링크도, 쓰지 않는 허용도 실패입니다.
+- **이 표**: 아래 표의 의존성 칸은 같은 목록과 구성 단계에서 대조합니다.
+  `(planned)`는 아직 없는 모듈입니다.
 
 | Target | Path | Allowed Engine Dependencies | Holds |
 | --- | --- | --- | --- |
@@ -149,122 +158,297 @@ flowchart TD
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
-*Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)). Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
+*Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
+Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
 ---
 
 ## 3. 모듈별 핵심 설계 (Subsystem Breakdown)
 
-> **구현 상태 표기**: 이 절은 현재 구현과 목표 설계를 함께 기술하므로 항목마다 상태를 표기합니다. `[완료 Mn]` = 해당 마일스톤에서 구현·검증 완료, `[예정 Mn]` = 목표 설계(아직 코드 없음), `[부분]` = 일부만 구현(괄호 안에 범위 명시). 하위 항목은 별도 표기가 없으면 상위 항목의 상태를 따릅니다. 마일스톤 범위가 바뀌면 [ROADMAP.md](ROADMAP.md)와 함께 갱신합니다.
+> **구현 상태 표기**: 이 절은 현재 구현과 목표 설계를 함께 기술하므로 항목마다 상태를 표기합니다.
+> `[완료 Mn]` = 해당 마일스톤에서 구현·검증 완료, `[예정 Mn]` = 목표 설계(아직 코드 없음), `[부분]` = 일부만 구현(괄호 안에 범위 명시).
+> 하위 항목은 별도 표기가 없으면 상위 항목의 상태를 따릅니다.
+> 마일스톤 범위가 바뀌면 [ROADMAP.md](ROADMAP.md)와 함께 갱신합니다.
 >
-> **이 절에 적는 것**: 모듈의 책임·경계·데이터 흐름과, 여러 모듈에 걸쳐 지켜야 할 원칙만 적습니다. 기능이 어떻게 동작하는지(형식, 수치, 순서, 사용법)는 코드와 그 헤더 주석이 원본이며 여기에 옮겨 적지 않습니다.
+> **이 절에 적는 것**: 모듈의 책임·경계·데이터 흐름과, 여러 모듈에 걸쳐 지켜야 할 원칙만 적습니다.
+> 기능이 어떻게 동작하는지(형식, 수치, 순서, 사용법)는 코드와 그 헤더 주석이 원본이며 여기에 옮겨 적지 않습니다.
 
 ### 3.1 `plana::core` (기반 계층) `[완료 M0~M3]`
-- **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스). 구현은 Mutex 보호 Work-Stealing + `JobCounter`이며, 프로파일링에서 병목이 되면 내부 큐만 Lock-Free로 바꿉니다. 모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
-- **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다. 정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
+- **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스).
+  구현은 Mutex 보호 Work-Stealing + `JobCounter`이며, 프로파일링에서 병목이 되면 내부 큐만 Lock-Free로 바꿉니다.
+  모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
+- **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
+  정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.
-- **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다. 분류는 고정 목록 `core::LogCategory`에서 로그를 찍는 파일이 속한 모듈로 고르고(`cmake/CheckArchitecture.cmake`가 검사), 분류별 최소 심각도는 실행 중 `log_set_level`로 바꿉니다.
-- **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값(`bool` + `OutError`, `nullptr`, `std::optional`)으로 알립니다. `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: nlohmann::json 접근, 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`). 잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다. JSON 값은 타입을 먼저 확인하는 `core/JsonRead.h`(`JsonAs*`, `JsonFind`, `JsonElement`, `Json*Or`)와 `core::JsonObjectReader`로만 읽고, 파싱은 `json::parse(Text, nullptr, false)`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다. 예외를 던지는 nlohmann::json 호출(`get`, `at`, `value`, const `operator[]`, `dump` 등)은 clang-tidy `custom-json-throwing-access`가 막습니다. 허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
+- **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다.
+  분류는 고정 목록 `core::LogCategory`에서 로그를 찍는 파일이 속한 모듈로 고르고(`cmake/CheckArchitecture.cmake`가 검사), 분류별 최소 심각도는 실행 중 `log_set_level`로 바꿉니다.
+- **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값(`bool` + `OutError`, `nullptr`, `std::optional`)으로 알립니다.
+  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: nlohmann::json 접근, 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
+  잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
+  JSON 값은 타입을 먼저 확인하는 `core/JsonRead.h`(`JsonAs*`, `JsonFind`, `JsonElement`, `Json*Or`)와 `core::JsonObjectReader`로만 읽고, 파싱은 `json::parse(Text, nullptr, false)`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
+  예외를 던지는 nlohmann::json 호출(`get`, `at`, `value`, const `operator[]`, `dump` 등)은 clang-tidy `custom-json-throwing-access`가 막습니다.
+  허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPosition64`) 타입 분리.
 
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
-- **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)** `[완료 M1~M6]`: 멀티 백엔드 추상화 없이 Vulkan 1.3 하나(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, Indirect Draw)만 씁니다. `Vk*` 타입은 `engine/rhi/src` 밖으로 나가지 않고(AGENTS.md 규칙 `vulkan-in-rhi`), GPU 자원과 Bindless 슬롯은 Timeline Semaphore에 맞춘 지연 삭제 큐로 해제합니다. 스왑체인 없는 Headless 모드로 Linux CI(Lavapipe)에서도 렌더 회귀 테스트를 돌립니다.
-- **셰이더 & 바이너리 규약**: 셰이더는 Slang(→ SPIR-V) 하나입니다. C++과 Slang이 함께 쓰는 비트·슬롯 상수와 GPU 구조체는 `plana/render/ShaderInterop.h`에 한 번 정의하고 `[render][guardrails]` 테스트가 Slang 쪽과 이름·값·오프셋을 대조합니다. 재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
-- **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다. `plana::runtime`의 `RenderSync` 단계가 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다. 그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경, 파티클 이펙트)의 컴포넌트는 `plana::world`에 있고, 렌더러는 스냅샷 타입만 압니다. 이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
-- **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다. 기하·재질 슬롯은 아레나와 Free-List로 회수합니다.
-- **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 완료 / Thin Prepass M27 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다. Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
-- **Visualization mode (뷰포트 분석 모드)** `[완료: 21개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다. 모드별 색은 그 Tuning 필드 설명이 원본입니다.
-- **렌더 설정의 자리**: 값마다 주인이 하나입니다. 모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 메시 LOD, 로컬 그림자 예산, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다. 씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다. 카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다. 렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
-- **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님). 엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
+- **얇은 Vulkan 1.3 백엔드 (`plana::rhi`)** `[완료 M1~M6]`: 멀티 백엔드 추상화 없이 Vulkan 1.3 하나(Dynamic Rendering, Synchronization2, Bindless Descriptor Indexing, Buffer Device Address, Indirect Draw)만 씁니다.
+  `Vk*` 타입은 `engine/rhi/src` 밖으로 나가지 않고(AGENTS.md 규칙 `vulkan-in-rhi`), GPU 자원과 Bindless 슬롯은 Timeline Semaphore에 맞춘 지연 삭제 큐로 해제합니다.
+  스왑체인 없는 Headless 모드로 Linux CI(Lavapipe)에서도 렌더 회귀 테스트를 돌립니다.
+- **셰이더 & 바이너리 규약**: 셰이더는 Slang(→ SPIR-V) 하나입니다.
+  C++과 Slang이 함께 쓰는 비트·슬롯 상수와 GPU 구조체는 `plana/render/ShaderInterop.h`에 한 번 정의하고 `[render][guardrails]` 테스트가 Slang 쪽과 이름·값·오프셋을 대조합니다.
+  재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
+- **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다.
+  `plana::runtime`의 `RenderSync` 단계가 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다.
+  그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경, 파티클 이펙트)의 컴포넌트는 `plana::world`에 있고, 렌더러는 스냅샷 타입만 압니다.
+  이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
+- **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다.
+  기하·재질 슬롯은 아레나와 Free-List로 회수합니다.
+- **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 완료 / Thin Prepass M27 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다.
+  Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
+- **Visualization mode (뷰포트 분석 모드)** `[완료: 21개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
+  모드별 색은 그 Tuning 필드 설명이 원본입니다.
+- **렌더 설정의 자리**: 값마다 주인이 하나입니다.
+  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 메시 LOD, 로컬 그림자 예산, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
+  씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
+  카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
+  렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
+- **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님).
+  엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
 - **단계적 확장 경로 (고밀도 도심 → 대규모 오픈월드)**: GPU-Driven Frustum Culling + Bindless PBR/CSM/IBL(M3, 완료) → Depth/Stencil Prepass + PBR/Toon 하이브리드 캐릭터 패스(M6, 완료) → Clustered Forward+ 다중 광원·볼류메트릭 산란(M7, 완료) → Thin Normal/Roughness Prepass·TOD 캐릭터 라이팅·대기 산란·SSR(M27) → `BC1`~`BC7` VRAM 스트리밍 예산·HLOD(M26) → 날씨 연동 파티클·데칼 VFX(M28).
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
-- **실용적 하이브리드 ECS** `[완료 M2]`: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS로 관리합니다. Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 트리·그래프·서비스인 것은 각 서브시스템의 자료구조를 씁니다.
-- **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다. 월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다. 파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)도 지금 `plana::world`에 있습니다.
-- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다. `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다. 느린 프레임 뒤에는 밀린 틱을 한 프레임에 `RuntimeConfig::MaxTicksPerFrame`개까지 몰아 돌려 따라잡고, 그보다 많이 밀린 시간은 버려 게임이 실제 시간보다 느려집니다. 버린 시간, 틱 CPU 시간과 예산, 프레임당 틱 수는 `Inspect`의 `stats.ticks`에 남습니다. 엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 순서는 `After`/`Before`로만 정하며 건드리는 컴포넌트를 `Reads`/`Writes`로 선언합니다(AGENTS.md 규칙 `scheduled-systems`). 어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
-- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트). 서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다. 다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkeletalMeshRuntime`)에 둡니다. 엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
-- **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다. 쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다. 컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
+- **실용적 하이브리드 ECS** `[완료 M2]`: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS로 관리합니다.
+  Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 트리·그래프·서비스인 것은 각 서브시스템의 자료구조를 씁니다.
+- **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
+  월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다.
+  파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)도 지금 `plana::world`에 있습니다.
+- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
+  `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
+  느린 프레임 뒤에는 밀린 틱을 한 프레임에 `RuntimeConfig::MaxTicksPerFrame`개까지 몰아 돌려 따라잡고, 그보다 많이 밀린 시간은 버려 게임이 실제 시간보다 느려집니다.
+  버린 시간, 틱 CPU 시간과 예산, 프레임당 틱 수는 `Inspect`의 `stats.ticks`에 남습니다.
+  엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 순서는 `After`/`Before`로만 정하며 건드리는 컴포넌트를 `Reads`/`Writes`로 선언합니다(AGENTS.md 규칙 `scheduled-systems`).
+  어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
+- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
+  서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
+  다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkeletalMeshRuntime`)에 둡니다.
+  엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
+- **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
+  쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다.
+  컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
-  - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다. 틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
-  - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다. 엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다. 파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다. `games/*`는 엔티티를 프리팹으로만 만듭니다(`GameWorld`에 `Spawn` 없음).
-  - **디스폰**: 대상과 모든 자손(`ChildOf` 사슬)을 함께 지웁니다. 같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
-  - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다. `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
-  - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다. 컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.
-  - **알림**: 훅·옵저버는 게임 코드에도 엔진 모듈에도 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다. 엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
+  - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다.
+    틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
+  - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다.
+    엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
+    파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다.
+    `games/*`는 엔티티를 프리팹으로만 만듭니다(`GameWorld`에 `Spawn` 없음).
+  - **디스폰**: 대상과 모든 자손(`ChildOf` 사슬)을 함께 지웁니다.
+    같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
+  - **`*RuntimeComponent` 부착**: 필수 컴포넌트(Bevy required components) 대신 주인 모듈이 자기 단계에서 `World::MatchRuntimeComponents`로 붙이고 뗍니다.
+    `*RuntimeComponent`가 없으면 아직 한 번도 계산되지 않은 엔티티입니다.
+  - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다.
+    컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.
+  - **알림**: 훅·옵저버는 게임 코드에도 엔진 모듈에도 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다.
+    엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `RenderSync` 단계에서 `RenderScene`과 함께 추출합니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
-- **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다. 코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
-- **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `runtime.camera_rig` 같은 함수)에만 씁니다. 상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다. `Runtime`·`GameWorld`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetFixedTime`).
-- **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다. 에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다. 프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
+- **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
+  코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
+- **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `runtime.camera_rig` 같은 함수)에만 씁니다.
+  상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
+  `Runtime`·`GameWorld`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetFixedTime`).
+- **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
+  에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
+  프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
-- **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 스포트라이트를 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음). 코드는 방향을 축 숫자로 쓰지 않고 `core::Axis::Forward`/`Right`/`Up`, `TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`, `core::YawForward`/`YawOf`로 씁니다. 요(yaw)가 양수면 위에서 볼 때 왼쪽(반시계)으로 돕니다. 모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`). 이미 `-Z`를 보는 VRM 0.x 휴머노이드는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
-- **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다. `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`). 위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다. 물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
-- **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다. 자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다. 화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`). 카메라를 고르는 곳은 여기 하나이고, 렌더 추출·애니메이션 LOD·자유 카메라·캡처는 이 리소스만 읽습니다.
-- **광원 물리 단위 (Physical Light Units)** `[완료]`: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다. `RenderSync`가 노출을 광원 값에 미리 곱해 넘기므로 렌더러와 셰이더는 단위를 모릅니다. 장면이 어둡거나 밝으면 광원 값 → 카메라 노출 → 노출 보정(`post_process` 프로필) → Toon·후처리 프로필 순서로 고칩니다. 셰이더·조명 변경의 전후 비교: [LOOKDEV.md](LOOKDEV.md).
+- **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 스포트라이트를 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
+  코드는 방향을 축 숫자로 쓰지 않고 `core::Axis::Forward`/`Right`/`Up`, `TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`, `core::YawForward`/`YawOf`로 씁니다.
+  요(yaw)가 양수면 위에서 볼 때 왼쪽(반시계)으로 돕니다.
+  모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`).
+  이미 `-Z`를 보는 VRM 0.x 휴머노이드는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
+- **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
+  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`).
+  위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
+  물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
+- **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다.
+  자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다.
+  화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`).
+  카메라를 고르는 곳은 여기 하나이고, 렌더 추출·애니메이션 LOD·자유 카메라·캡처는 이 리소스만 읽습니다.
+- **광원 물리 단위 (Physical Light Units)** `[완료]`: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다.
+  `RenderSync`가 노출을 광원 값에 미리 곱해 넘기므로 렌더러와 셰이더는 단위를 모릅니다.
+  장면이 어둡거나 밝으면 광원 값 → 카메라 노출 → 노출 보정(`post_process` 프로필) → Toon·후처리 프로필 순서로 고칩니다.
+  셰이더·조명 변경의 전후 비교: [LOOKDEV.md](LOOKDEV.md).
 - **월드 파티션 & 스트리밍** `[예정 M26]`: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
 - **비동기 런타임 에셋 로더 (`plana::asset`) — CPU 전용 경계** `[완료 M3]`:
   - `plana::asset`은 `plana::rhi`에 의존하지 않고(`Asset → Platform, Core`) **CPU 측 비동기 I/O(`VirtualFileSystem::ReadRange` 기반 `ReadChunkAsync`), Content-Addressed 쿠킹 바이너리 파싱, 에셋 핸들·레퍼런스 카운팅 및 RAII `AssetLease` 수명 캐시**만 담당합니다.
-  - GPU 업로드(Staging Buffer → VRAM, Mipmap 업로드, Bindless 슬롯 등록)와 GPU 리소스 지연 삭제는 `plana::render`의 GPU 리소스 캐시가 `plana::asset` 로드 완료를 소비해 수행합니다. 이를 통해 GPU가 없는 Dedicated Server 및 순수 Headless 환경에서도 충돌 메시·에셋 메타데이터·오디오 스트림을 동일 파이프라인으로 로드할 수 있습니다.
+  - GPU 업로드(Staging Buffer → VRAM, Mipmap 업로드, Bindless 슬롯 등록)와 GPU 리소스 지연 삭제는 `plana::render`의 GPU 리소스 캐시가 `plana::asset` 로드 완료를 소비해 수행합니다.
+    이를 통해 GPU가 없는 Dedicated Server 및 순수 Headless 환경에서도 충돌 메시·에셋 메타데이터·오디오 스트림을 동일 파이프라인으로 로드할 수 있습니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
-- **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다. 노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다. 충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다. 차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
-- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다. VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다. `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다. 게임은 `Animator`에 원하는 상태와 그래프 파라미터를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
-- **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 일곱 개가 이 순서로 돕니다. `anim.prepare`(요청 받기, 에셋, 이번 틱에 계산할 엔티티) → `anim.state`(시계, 상태 머신, 전환 스냅샷) → `anim.trajectory`(모션 매칭 캐릭터의 예측 경로) → `anim.motion_matching`(쿼리, 검색, 점프 결정) → `anim.pose`(클립·블렌드 공간·모션 매칭 기본 자세, 루트 모션, 관성화, 상체 레이어) → `anim.adjust`(이동 보정, 시선·손 IK) → `anim.finish`(SpringBone, 모프·표정, 알림, 본 소켓). 각 단계는 앞 단계가 이번 틱에 돈 뒤에만 돌고, `anim.adjust`만 꺼도 되어 보정 없는 기본 자세를 볼 수 있습니다. 순서의 기준은 `AnimationStageOrder`(`AnimationEngine.h`)입니다.
-- **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, 엔진 축 규칙대로 `-Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PM·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다. 샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다. 기본 캐릭터 캡슐(`content/config/character.json`)은 마네킹 키에 맞춥니다. 검사: `[standard-humanoid]` 테스트.
-- **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·3D 음향 · 차폐·잔향 M14 · 스트리밍 M26 · 보이스 가상화 M28]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다. `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다. `plana::audio`는 `plana::world`·`plana::physics`를 모르고 `plana::runtime`이 추출한 스냅샷만 받습니다.
+- **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다.
+  노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다.
+  충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다.
+  차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
+- **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
+  VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
+  `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
+  게임은 `Animator`에 원하는 상태와 그래프 파라미터를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
+- **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 일곱 개가 이 순서로 돕니다.
+  `anim.prepare`(요청 받기, 에셋, 이번 틱에 계산할 엔티티) → `anim.state`(시계, 상태 머신, 전환 스냅샷) → `anim.trajectory`(모션 매칭 캐릭터의 예측 경로) → `anim.motion_matching`(쿼리, 검색, 점프 결정) → `anim.pose`(클립·블렌드 공간·모션 매칭 기본 자세, 루트 모션, 관성화, 상체 레이어) → `anim.adjust`(이동 보정, 시선·손 IK) → `anim.finish`(SpringBone, 모프·표정, 알림, 본 소켓).
+  각 단계는 앞 단계가 이번 틱에 돈 뒤에만 돌고, `anim.adjust`만 꺼도 되어 보정 없는 기본 자세를 볼 수 있습니다.
+  순서의 기준은 `AnimationStageOrder`(`AnimationEngine.h`)입니다.
+- **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, 엔진 축 규칙대로 `-Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PM·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
+  샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
+  기본 캐릭터 캡슐(`content/config/character.json`)은 마네킹 키에 맞춥니다.
+  검사: `[standard-humanoid]` 테스트.
+- **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·3D 음향 · 차폐·잔향 M14 · 스트리밍 M26 · 보이스 가상화 M28]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다.
+  `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다.
+  `plana::audio`는 `plana::world`·`plana::physics`를 모르고 `plana::runtime`이 추출한 스냅샷만 받습니다.
 - **런타임 게임 UI (`plana::ui`)** `[예정 M16]`:
-  - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다. 화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다. 외부 UI 라이브러리는 쓰지 않고 배치(Yoga 후보)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다. 게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
-  - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다. UI는 게임 `World`를 직접 바꾸지 않고, UI 액션 요청이 다음 틱에 게임으로 들어갑니다. 게임 값 표시는 `UiSync`가 게임 월드에서 읽어 UI 컴포넌트에 씁니다.
-  - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원). DevTools(ImGui)와 같은 그리기 목록 타입(지금 `render::OverlayDrawList`, M16에서 렌더 아래 모듈로 이동)을 써서 2D 그리기 경로가 하나입니다.
+  - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
+    화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
+    외부 UI 라이브러리는 쓰지 않고 배치(Yoga 후보)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
+    게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
+  - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
+    UI는 게임 `World`를 직접 바꾸지 않고, UI 액션 요청이 다음 틱에 게임으로 들어갑니다.
+    게임 값 표시는 `UiSync`가 게임 월드에서 읽어 UI 컴포넌트에 씁니다.
+  - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
+    DevTools(ImGui)와 같은 그리기 목록 타입(지금 `render::OverlayDrawList`, M16에서 렌더 아래 모듈로 이동)을 써서 2D 그리기 경로가 하나입니다.
   - **AI-First & Headless 검증**: UI 엔티티와 위젯 상태는 씬 엔티티처럼 `Inspect()` JSON과 에이전트 명령으로 조회·패치되고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
 - **AI & 군중 (`plana::ai`)** `[예정: 정적 NavMesh·시야 감지·선언적 행동(적 NPC) M15 / 타일 스트리밍 NavMesh M26 / 교통·군중 M28]`: 정적 NavMesh와 장르 중립 선언적 행동(`.behavior.json`)으로 시작해 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
-- **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · Stage 2 샘플 게임 2종 진행 중 / 게임 흐름 상태 M13 · 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`). 게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다. 게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다. 게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다. 게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.
+- **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · Stage 2 샘플 게임 2종 진행 중 / 게임 흐름 상태 M13 · 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
+  게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
+  게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다.
+  게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다.
+  게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
-- **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다. 컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준"). 게임 시스템은 `World` 대신 `GameWorld<Reads<...>, Writes<...>>`를 받습니다. 선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 스케줄러의 접근 목록도 이 선언에서 나옵니다. 엔진 시스템은 `Reads`/`Writes` 선언과 접근 기록 검사로 같은 규칙을 지킵니다. 엔진 시스템이 계산해 쓰는 값은 모두 `<Name>RuntimeComponent`에 둡니다. 이름은 짝이 되는 게임 값 컴포넌트 이름 뒤에 `Runtime`을 붙이고(`CharacterController` → `CharacterControllerRuntime`; 월드 기준 결과는 Bevy처럼 `Global` 접두사, `Transform` → `GlobalTransform`), 이 컴포넌트는 게임 값 컴포넌트(`<Name>Component`)가 있는 엔티티에 주인 모듈이 붙이고 떼며(`World::MatchRuntimeComponents`), 저장하지 않습니다. 쓰기 열쇠(`<Module>WriteKey`)는 주인 모듈마다 하나이고 그 모듈 `src/`에만 정의되므로, 다른 모듈과 게임이 쓰면 컴파일 에러가 납니다. `Transform`은 엔티티마다 주인이 하나입니다. 물리가 움직이는 엔티티(동적 바디, 캐릭터, 켜진 래그돌; `physics::TransformMovedByPhysics`)는 물리가 쓰고 다른 쪽은 `physics::TeleportRequest`를 보내며, 나머지는 그 엔티티를 움직이는 모듈 하나(키네마틱 이동, 카메라 리그, 타임라인, 소켓, 게임)가 씁니다. 바디 속도는 물리가 쓰는 `RigidBodyRuntimeComponent`에 있고 `physics::SetVelocityRequest`로 바꾸며, `RigidBody`에는 처음 속도만 둡니다. 카메라의 `Projection`(화각)과 `Camera`(컷 카운터)도 엔티티마다 그 카메라를 움직이는 쪽(카메라 리그, 타임라인, 게임) 하나가 씁니다. 리그의 시선 방향은 리그가 쓰는 `ThirdPersonCameraRuntime`·`FirstPersonCameraRuntime`에 있고, 게임은 `gameplay::CameraAimRequest`로 돌립니다. 그 밖에 쓰기 열쇠가 없는 컴포넌트는 게임만 씁니다. 플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`). 캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
-- **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다. 게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 `GameWorld`의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다. 반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다. `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
-- **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다. 계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다. 요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`world::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`). 그 기능의 엔진 시스템이 `World::TakeRequests`로 보낸 순서대로 모두 가져갑니다. 보낸 쪽보다 앞에서 도는 시스템은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다. `World::Clear`(씬 로드)도 비웁니다. 바로 답이 필요한 조회(레이캐스트, 주변 찾기, 지금 애니메이션 상태)는 읽기 전용 함수를 바로 부릅니다. `GamePhysics`는 조회만 하고, 물리가 움직이는 엔티티의 순간 이동은 `physics::TeleportRequest`, 속도 바꾸기는 `physics::SetVelocityRequest`로 보냅니다. `GameModuleContext`에는 즉시 호출하는 명령 퍼사드를 더하지 않습니다.
-- **엔진 → 게임 메시지**: 이번 틱에 일어난 일(물리 접촉 `physics::CollisionMessage`, 애니메이션 알림 `anim::AnimationNotifyMessage`)은 쓰는 시스템이 `World::WriteMessage`로 남기고, 읽는 시스템은 `Reads<...>`에 메시지 타입을 적고 `ReadMessages`로 읽습니다(Bevy `Message`). 스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두므로(쓰는 쪽보다 앞 단계에 둔 읽기는 `Build` 오류) 각 메시지를 일어난 틱에 정확히 한 번 봅니다. 메시지는 다음 고정 틱이 시작할 때 지웁니다. 이름은 `<무엇>Message`이고 `static constexpr std::string_view MessageName`으로 자기 이름을 적습니다(`plana/world/Message.h`).
-- **무중단 `Hot Reload` + Fast Restart** `[부분: 씬·Tuning JSON·에셋 매니페스트 Hot Reload M2~M6 · Slang 셰이더 Hot Reload M7 완료 / IGameModule 상태 훅 M17 · Fast Restart·틱 되감기 M21 · UI Hot Reload M16 예정]`: 데이터(`Tuning`·씬·재질 JSON)와 셰이더·UI 변경은 재시작 없이 `Hot Reload`로 반영합니다. C++ 변경은 DLL 언로드 대신 Ninja 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart). 재빌드 없이 처음 상태로 되돌리는 씬 재시작은 틱 스냅샷의 0틱 복원으로 별개입니다. 셰이더 `Hot Reload`는 전체를 다시 컴파일해 모두 성공했을 때만 교체합니다.
+- **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
+  컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").
+  게임 시스템은 `World` 대신 `GameWorld<Reads<...>, Writes<...>>`를 받습니다.
+  선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 스케줄러의 접근 목록도 이 선언에서 나옵니다.
+  엔진 시스템은 `Reads`/`Writes` 선언과 접근 기록 검사로 같은 규칙을 지킵니다.
+  엔진 시스템이 계산해 쓰는 값은 모두 `<Name>RuntimeComponent`에 둡니다.
+  이름은 짝이 되는 게임 값 컴포넌트 이름 뒤에 `Runtime`을 붙이고(`CharacterController` → `CharacterControllerRuntime`; 월드 기준 결과는 Bevy처럼 `Global` 접두사, `Transform` → `GlobalTransform`), 이 컴포넌트는 게임 값 컴포넌트(`<Name>Component`)가 있는 엔티티에 주인 모듈이 붙이고 떼며(`World::MatchRuntimeComponents`), 저장하지 않습니다.
+  쓰기 열쇠(`<Module>WriteKey`)는 주인 모듈마다 하나이고 그 모듈 `src/`에만 정의되므로, 다른 모듈과 게임이 쓰면 컴파일 에러가 납니다.
+  `Transform`은 엔티티마다 주인이 하나입니다.
+  물리가 움직이는 엔티티(동적 바디, 캐릭터, 켜진 래그돌; `physics::TransformMovedByPhysics`)는 물리가 쓰고 다른 쪽은 `physics::TeleportRequest`를 보내며, 나머지는 그 엔티티를 움직이는 모듈 하나(키네마틱 이동, 카메라 리그, 타임라인, 소켓, 게임)가 씁니다.
+  바디 속도는 물리가 쓰는 `RigidBodyRuntimeComponent`에 있고 `physics::SetVelocityRequest`로 바꾸며, `RigidBody`에는 처음 속도만 둡니다.
+  카메라의 `Projection`(화각)과 `Camera`(컷 카운터)도 엔티티마다 그 카메라를 움직이는 쪽(카메라 리그, 타임라인, 게임) 하나가 씁니다.
+  리그의 시선 방향은 리그가 쓰는 `ThirdPersonCameraRuntime`·`FirstPersonCameraRuntime`에 있고, 게임은 `gameplay::CameraAimRequest`로 돌립니다.
+  그 밖에 쓰기 열쇠가 없는 컴포넌트는 게임만 씁니다.
+  플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`).
+  캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
+- **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
+  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 `GameWorld`의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
+  반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
+  `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
+- **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.
+  계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다.
+  요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`world::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).
+  그 기능의 엔진 시스템이 `World::TakeRequests`로 보낸 순서대로 모두 가져갑니다.
+  보낸 쪽보다 앞에서 도는 시스템은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다.
+  `World::Clear`(씬 로드)도 비웁니다.
+  바로 답이 필요한 조회(레이캐스트, 주변 찾기, 지금 애니메이션 상태)는 읽기 전용 함수를 바로 부릅니다.
+  `GamePhysics`는 조회만 하고, 물리가 움직이는 엔티티의 순간 이동은 `physics::TeleportRequest`, 속도 바꾸기는 `physics::SetVelocityRequest`로 보냅니다.
+  `GameModuleContext`에는 즉시 호출하는 명령 퍼사드를 더하지 않습니다.
+- **엔진 → 게임 메시지**: 이번 틱에 일어난 일(물리 접촉 `physics::CollisionMessage`, 애니메이션 알림 `anim::AnimationNotifyMessage`)은 쓰는 시스템이 `World::WriteMessage`로 남기고, 읽는 시스템은 `Reads<...>`에 메시지 타입을 적고 `ReadMessages`로 읽습니다(Bevy `Message`).
+  스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두므로(쓰는 쪽보다 앞 단계에 둔 읽기는 `Build` 오류) 각 메시지를 일어난 틱에 정확히 한 번 봅니다.
+  메시지는 다음 고정 틱이 시작할 때 지웁니다.
+  이름은 `<무엇>Message`이고 `static constexpr std::string_view MessageName`으로 자기 이름을 적습니다(`plana/world/Message.h`).
+- **무중단 `Hot Reload` + Fast Restart** `[부분: 씬·Tuning JSON·에셋 매니페스트 Hot Reload M2~M6 · Slang 셰이더 Hot Reload M7 완료 / IGameModule 상태 훅 M17 · Fast Restart·틱 되감기 M21 · UI Hot Reload M16 예정]`: 데이터(`Tuning`·씬·재질 JSON)와 셰이더·UI 변경은 재시작 없이 `Hot Reload`로 반영합니다.
+  C++ 변경은 DLL 언로드 대신 Ninja 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
+  재빌드 없이 처음 상태로 되돌리는 씬 재시작은 틱 스냅샷의 0틱 복원으로 별개입니다.
+  셰이더 `Hot Reload`는 전체를 다시 컴파일해 모두 성공했을 때만 교체합니다.
 - **런타임 조율 계층 (`plana::runtime`)** `[부분: Headless/Window 모드·8단계 루프 완료 / 리슨 서버·Client 모드 M23 예정 / Server 모드 후보]`:
   - 모든 서브시스템의 초기화·프레임 루프·종료 순서를 소유하는 단일 Composition Root입니다.
-  - 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스가 소유**합니다(대상과 예외 목록은 AGENTS.md 규칙 `no-singletons`). 네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
+  - 시뮬레이션·런타임 서브시스템은 **전역 싱글턴 없이 인스턴스가 소유**합니다(대상과 예외 목록은 AGENTS.md 규칙 `no-singletons`).
+    네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
   - 모듈 둘 이상을 잇는 엔진 시스템(플레이어 캐릭터 입력, 루트 모션 인계, 휴머노이드 후처리, 래그돌 전환, 카메라 리그·초점, 타임라인, 렌더 추출)은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
-  - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다. M23에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
-  - **동기화 방식**: 목표는 많은 NPC와 플레이어가 함께 돌아다니는 오픈월드(GTA류)이므로, 모든 클라이언트가 같은 입력으로 같은 결과를 내야 하는 락스텝 대신 서버가 상태를 정하고 클라이언트에 복제하는 상태 동기화를 씁니다. 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지). 예측·보간 등 넷코드 자체는 M23, 관심 영역(AOI) 선별 복제는 M26 스트리밍과 함께 정합니다.
+  - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
+    M23에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
+  - **동기화 방식**: 목표는 많은 NPC와 플레이어가 함께 돌아다니는 오픈월드(GTA류)이므로, 모든 클라이언트가 같은 입력으로 같은 결과를 내야 하는 락스텝 대신 서버가 상태를 정하고 클라이언트에 복제하는 상태 동기화를 씁니다.
+    그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지).
+    예측·보간 등 넷코드 자체는 M23, 관심 영역(AOI) 선별 복제는 M26 스트리밍과 함께 정합니다.
   - **지금부터 지키는 3대 원칙** (넷코드가 없어도 저장·프리팹·리와인드·리플레이에 똑같이 필요):
-    1. **게임 상태는 고정 틱에서만 바뀌고, 렌더링은 읽기만 합니다**: 시뮬레이션 상태(게임플레이·물리·네트워크가 읽는 모든 것)는 `SystemScheduler`의 고정 틱 시스템에서만 바꾸고(AGENTS.md 규칙 `scheduled-systems`), `RenderSync`는 읽기 전용 추출입니다. 엔진·게임 시스템이 읽는 시간은 `FixedTime`(고정 틱)과 `FrameTime`(렌더 프레임) World 리소스뿐입니다(`plana/world/Time.h`, Bevy `Time<Fixed>`·`Time`). 프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다. 시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다. 게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `GameWorld::GetFixedTime()`(`FixedTime` 리소스), `GameWorld::MakeTickRandom`, `GamePhysics` 조회를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`). 틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간). 섞기 전 자세는 `Runtime`이 각 틱의 시스템이 돌기 직전에 `RenderInterpolationRuntimeComponent`에 남기고, 섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹·레이캐스트는 틱 상태(`GlobalTransform`)를 씁니다. 순간이동(`Transform::MarkTeleported`, `physics::TeleportRequest`)과 카메라 컷(`Camera::CutSerial`)은 그 틱에서 섞지 않고, 틱 밖에서 매 프레임 움직이는 것은 `RenderInterpolation`을 끕니다. 스켈레톤 포즈도 두 틱의 스키닝 행렬을 섞어 그립니다. 1인칭·3인칭 카메라 리그의 시점은 섞지 않고 마지막 틱의 시점에 아직 틱이 가져가지 않은 시점 입력(래치된 마우스, 지난 시간만큼의 오른쪽 스틱)을 더해 그리므로 마우스 시점이 틱을 기다리지 않으며, 그 입력을 가져가는 틱이 같은 시점을 계산합니다(게임 상태는 틱에서만 바뀜). 3인칭은 그 방향으로 벽 검사를 다시 합니다.
-    2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다. 한 `Uuid`는 한 엔티티이고, 만든 곳마다 `Uuid` 규칙이 하나입니다(편집 = OS 난수, 실행 중 생성 = 시드 수열, 씬 생성 스크립트 = 씬·엔티티 이름의 UUID v5, 프리팹 인스턴스 안 = `Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`(M12)).
-    3. **플레이어 입력은 명령으로 받습니다**: 게임플레이는 틱마다 고정된 `InputFrame`을 `InputActionMap`으로 푼 이름 있는 액션·축만 읽습니다. 게임 모듈은 원본 키를 볼 수 없고, 싱글플레이·리플레이·AI 에이전트·네트워크 입력이 같은 경로를 탑니다. 플레이하는 사람은 언리얼 PlayerController처럼 `Player` 엔티티(입력 슬롯 + 지금 조종하는 엔티티 `controlled`)이고, 게임은 입력을 플레이어마다 `GameWorld::GetPlayerInput(Player)`로 읽습니다. 슬롯 0은 이 기기의 입력(리플레이가 기록하는 유일한 슬롯), 나머지 슬롯은 `Runtime::SubmitPlayerInput`으로 받습니다.
+    1. **게임 상태는 고정 틱에서만 바뀌고, 렌더링은 읽기만 합니다**: 시뮬레이션 상태(게임플레이·물리·네트워크가 읽는 모든 것)는 `SystemScheduler`의 고정 틱 시스템에서만 바꾸고(AGENTS.md 규칙 `scheduled-systems`), `RenderSync`는 읽기 전용 추출입니다.
+       엔진·게임 시스템이 읽는 시간은 `FixedTime`(고정 틱)과 `FrameTime`(렌더 프레임) World 리소스뿐입니다(`plana/world/Time.h`, Bevy `Time<Fixed>`·`Time`).
+       프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다.
+       시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
+       게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `GameWorld::GetFixedTime()`(`FixedTime` 리소스), `GameWorld::MakeTickRandom`, `GamePhysics` 조회를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
+       틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
+       섞기 전 자세는 `Runtime`이 각 틱의 시스템이 돌기 직전에 `RenderInterpolationRuntimeComponent`에 남기고, 섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹·레이캐스트는 틱 상태(`GlobalTransform`)를 씁니다.
+       순간이동(`Transform::MarkTeleported`, `physics::TeleportRequest`)과 카메라 컷(`Camera::CutSerial`)은 그 틱에서 섞지 않고, 틱 밖에서 매 프레임 움직이는 것은 `RenderInterpolation`을 끕니다.
+       스켈레톤 포즈도 두 틱의 스키닝 행렬을 섞어 그립니다. 1인칭·3인칭 카메라 리그의 시점은 섞지 않고 마지막 틱의 시점에 아직 틱이 가져가지 않은 시점 입력(래치된 마우스, 지난 시간만큼의 오른쪽 스틱)을 더해 그리므로 마우스 시점이 틱을 기다리지 않으며, 그 입력을 가져가는 틱이 같은 시점을 계산합니다(게임 상태는 틱에서만 바뀜). 3인칭은 그 방향으로 벽 검사를 다시 합니다.
+    2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
+       한 `Uuid`는 한 엔티티이고, 만든 곳마다 `Uuid` 규칙이 하나입니다(편집 = OS 난수, 실행 중 생성 = 시드 수열, 씬 생성 스크립트 = 씬·엔티티 이름의 UUID v5, 프리팹 인스턴스 안 = `Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`(M12)).
+    3. **플레이어 입력은 명령으로 받습니다**: 게임플레이는 틱마다 고정된 `InputFrame`을 `InputActionMap`으로 푼 이름 있는 액션·축만 읽습니다.
+       게임 모듈은 원본 키를 볼 수 없고, 싱글플레이·리플레이·AI 에이전트·네트워크 입력이 같은 경로를 탑니다.
+       플레이하는 사람은 언리얼 PlayerController처럼 `Player` 엔티티(입력 슬롯 + 지금 조종하는 엔티티 `controlled`)이고, 게임은 입력을 플레이어마다 `GameWorld::GetPlayerInput(Player)`로 읽습니다.
+       슬롯 0은 이 기기의 입력(리플레이가 기록하는 유일한 슬롯), 나머지 슬롯은 `Runtime::SubmitPlayerInput`으로 받습니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
-- **명령/쿼리 프로토콜** `[완료 M2]`: JSON-RPC 2.0 명령(`world_query`, `subsystem_inspect`, `entity_*`, `prefab_*`, `sim_*`, `scene_*`, `tuning_*`, `material_*`, `render_capture`, `capture_*`, `replay_*`, `timeline_*`, `log_*`, `engine_*`)을 둡니다. 모든 호출은 도구의 `InputSchema`로 먼저 검사하고 트랜잭션으로 실행하며, 도구마다 종류가 있습니다: query(읽기), edit(`entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`·`prefab_create`, 변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음). 요청은 `Runtime` 메인 스레드의 프레임 경계에서 실행합니다. IPC 포트는 `RuntimeConfig`로 주입합니다.
-- **도구 이름**: 도구마다 snake_case 이름 하나만 씁니다(MCP 도구 이름 = JSON-RPC 메서드, `.`은 받지 않음). 살아 있는 상태를 읽는 도구는 `_inspect`(`entity_inspect`, `subsystem_inspect`, `tuning_inspect`, `material_inspect`, `timeline_inspect`, `replay_inspect`, `perf_inspect`), 저장된 기록을 읽는 도구는 `_read`(`log_read`, `capture_read`), 엔티티 목록 검색은 `world_query`입니다. 엔티티 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
-- **AI 직접 플레이 경로** `[완료 M9]`: `sim_step` 한 번이 입력(원시 키 또는 액션·축 이름) → 진행 → 관찰을 닫습니다. 게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
-- **실행 옵션과 진입점 (`plana::launch`)** `[완료]`: 모든 실행 파일(`plana`, 게임)의 명령줄 옵션은 `plana::launch`의 옵션 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다. 개발 빌드는 `plana::cli_lib`로 시작해 에이전트·MCP·DevTools·캡처를 붙이고, `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하며 표에서 개발 전용인 옵션을 거부합니다. `PLANA_SHIPPING` 구성은 `plana::agent`·`plana::devtools`·`plana::cli_lib`를 만들지 않습니다.
+- **명령/쿼리 프로토콜** `[완료 M2]`: JSON-RPC 2.0 명령(`world_query`, `subsystem_inspect`, `entity_*`, `prefab_*`, `sim_*`, `scene_*`, `tuning_*`, `material_*`, `render_capture`, `capture_*`, `replay_*`, `timeline_*`, `log_*`, `engine_*`)을 둡니다.
+  모든 호출은 도구의 `InputSchema`로 먼저 검사하고 트랜잭션으로 실행하며, 도구마다 종류가 있습니다: query(읽기), edit(`entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`·`prefab_create`, 변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음).
+  요청은 `Runtime` 메인 스레드의 프레임 경계에서 실행합니다.
+  IPC 포트는 `RuntimeConfig`로 주입합니다.
+- **도구 이름**: 도구마다 snake_case 이름 하나만 씁니다(MCP 도구 이름 = JSON-RPC 메서드, `.`은 받지 않음).
+  살아 있는 상태를 읽는 도구는 `_inspect`(`entity_inspect`, `subsystem_inspect`, `tuning_inspect`, `material_inspect`, `timeline_inspect`, `replay_inspect`, `perf_inspect`), 저장된 기록을 읽는 도구는 `_read`(`log_read`, `capture_read`), 엔티티 목록 검색은 `world_query`입니다.
+  엔티티 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
+- **AI 직접 플레이 경로** `[완료 M9]`: `sim_step` 한 번이 입력(원시 키 또는 액션·축 이름) → 진행 → 관찰을 닫습니다.
+  게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
+- **실행 옵션과 진입점 (`plana::launch`)** `[완료]`: 모든 실행 파일(`plana`, 게임)의 명령줄 옵션은 `plana::launch`의 옵션 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
+  개발 빌드는 `plana::cli_lib`로 시작해 에이전트·MCP·DevTools·캡처를 붙이고, `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하며 표에서 개발 전용인 옵션을 거부합니다.
+  `PLANA_SHIPPING` 구성은 `plana::agent`·`plana::devtools`·`plana::cli_lib`를 만들지 않습니다.
 - **MCP 서버 어댑터** `[완료 M2]`: RPC와 1:1로 대응하는 MCP 도구(`world_query`, `entity_spawn` 등)로 엔진을 직접 구동(`plana --mcp --render`)하거나 실행 중인 인스턴스에 원격 브리지(`plana --mcp --connect-port <PORT>`)로 붙습니다.
-- **DevTools AI 채팅 (주 작업 방식)** `[완료: 채팅 창·에이전트 중립 연결(ACP)·MCP 자동 연결·승인 버튼·재빌드 후 재시작 / 멈춘 자리에서 이어 하기는 M21 Fast Restart]`: DevTools 창이 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고, 같은 엔진 인스턴스의 MCP 브리지를 넘깁니다. 엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다. 플레이 중 고치기 도구로 재빌드 후 재시작(`engine_rebuild_restart`), AI 답변 하나 되돌리기, 엔진 로그 읽기(`log_read`), 크래시 기록(`scratch/crashes/`)이 있습니다.
-- **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다. 위협 모델은 웹 페이지와 다른 OS 계정입니다.
-- **DevTools 통합 경계 & Scope Cap (`plana::devtools`)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더·Content Browser 완료 / 편집 명령 층 M21 · 플레이·편집 모드·피킹·3D 기즈모·사람 편집 UI M22 예정]`: DevTools는 실행 중인 게임 위에서 보고 고치는 도구이고, 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 편집하는 곳입니다. 대규모 저작은 에이전트·절차 생성기·Blender(에셋만)가 맡습니다. `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠지고, `OverlayDrawList`로 렌더 그래프에 그립니다.
-  - **편집 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-edit-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다. 대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다. AI가 할 수 있는 것은 사람도 할 수 있고, 반대도 같습니다. 사람은 손으로 만든 패널보다 범용 Inspector와 명령 검색창으로 먼저 닿습니다. 명령 등록부 하나에서 MCP 도구 목록과 DevTools 명령 검색창이 함께 나오고, Inspector는 리플렉션에서 자동으로 그려 컴포넌트마다 패널을 손으로 만들지 않습니다(Blender 오퍼레이터, Godot Inspector 방식). C++·새 시스템 작성과 노드 그래프를 처음부터 짜는 일은 대칭 대상이 아니고 AI(텍스트) 몫입니다. 그래프 안의 값 조정은 사람도 합니다.
-  - **사람과 AI가 함께 고칠 때**: 되돌리기 기록은 하나이며 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다. 변경 목록·Inspector에 출처(사람/AI)를 표시하고 AI가 바꾼 엔티티는 뷰포트에서 잠시 강조합니다. 사람이 잡고 있는(드래그·기즈모 조작 중) 엔티티를 AI 명령이 바꾸려 하면 그 명령은 실패로 AI에게 돌아갑니다. 사람이 고른 엔티티는 AI도 읽을 수 있어 "이거"로 가리킬 수 있습니다.
-  - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector(컴포넌트 추가·제거 포함), `Tuning` 슬라이더, 진단, 뷰포트 피킹·다중 선택·트랜스폼 기즈모, 복제·삭제, Content Browser(프리팹 끌어다 놓기), 되돌리기·다시 하기까지입니다. 에셋 하나를 미리보기 장면에 띄우는 공용 에셋 에디터(M22 후보, 프리팹 먼저)는 이 상한선 안이고, 그 위에 붙는 곡선·그라디언트·애니메이션 이벤트 타임라인도 공용 위젯으로만 둡니다. 종류마다 따로 만든 프리뷰 패널, 지형·스플라인·노드 그래프 편집·시퀀서 같은 저작 UI는 두지 않고, 하위 엔진 모듈은 도구 이름을 참조하지 않습니다.
-  - **이름**: 사람이 씬을 직접 편집하는 기본 기능(기즈모·뷰포트 선택·프리팹 끌어다 놓기)이 들어가는 M22에서 DevTools를 Editor(`plana::editor`)로 바꿉니다. 그 전까지는 DevTools입니다.
-- **뷰포트 입력 포커스 (`plana::devtools`)** `[완료]`: 언리얼 Play In Editor·유니티 Game 뷰처럼 사람의 키보드·마우스는 3D Viewport에 포커스가 있을 때만 게임(과 자유 카메라)에 갑니다. 뷰포트를 클릭하면 포커스를 얻고(게임 카메라가 `lock_mouse`면 그 클릭으로 마우스가 잠김), `Esc`(유니티 Game 뷰와 같음; 이 `Esc`는 게임에 가지 않으므로 게임의 `ui_cancel`은 `Backspace`·게임패드로 시험)·다른 DevTools 창 클릭·텍스트 입력·앱 포커스 잃음으로 DevTools에 돌려줍니다. DevTools는 포커스 없이 시작합니다. 에이전트·테스트가 `Platform::InjectInput`으로 넣은 입력(`InputFrame::Injected`)은 포커스와 상관없이 게임에 갑니다.
-- **통일 편집 모델 (Pending Changes)** `[부분: 변경 세트(world::SceneEditSet, 에이전트·Inspector) 완료 / 항목별 폐기·표시 M22 예정]`: 사람과 에이전트의 변경은 실행 중인 월드에 바로 적용되고 같은 변경 세트(`Runtime::GetSceneEdits()`)에 쌓이며, 저장(`scene_save`, DevTools `Ctrl+S`)은 그 필드만 씬 파일에 되씁니다. 시뮬레이션이 움직인 값은 저장하지 않습니다.
-- **오프라인 쿠커 분리 (`tools/cooker`)** `[부분: glTF/VRM 메시·텍스처·스킨·모프·SpringBone 쿠킹 M3~M6 완료 / .paudio·.vmd M8 완료 · 오프라인 .spv M20 · BC 압축 M20 예정]`: 임포터·텍스처 압축·메시 최적화·오디오 인코딩은 `tools/cooker`에 두고 바이너리 형식만 `plana::asset`과 공유합니다. 런타임은 쿠킹된 바이너리만 읽습니다.
-- **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 · PLANA_SHIPPING 구성 완료 / .pak M20 예정]`: 씬·튜닝·에셋은 실행 파일 기준 논리 경로로만 읽고 씁니다. 콘텐츠 경로와 쿠킹된 에셋 키는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이며, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`). 내장 도형도 `engine://primitives/*` 키입니다. 배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
+- **DevTools AI 채팅 (주 작업 방식)** `[완료: 채팅 창·에이전트 중립 연결(ACP)·MCP 자동 연결·승인 버튼·재빌드 후 재시작 / 멈춘 자리에서 이어 하기는 M21 Fast Restart]`: DevTools 창이 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고, 같은 엔진 인스턴스의 MCP 브리지를 넘깁니다.
+  엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
+  플레이 중 고치기 도구로 재빌드 후 재시작(`engine_rebuild_restart`), AI 답변 하나 되돌리기, 엔진 로그 읽기(`log_read`), 크래시 기록(`scratch/crashes/`)이 있습니다.
+- **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다.
+  위협 모델은 웹 페이지와 다른 OS 계정입니다.
+- **DevTools 통합 경계 & Scope Cap (`plana::devtools`)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더·Content Browser 완료 / 편집 명령 층 M21 · 플레이·편집 모드·피킹·3D 기즈모·사람 편집 UI M22 예정]`: DevTools는 실행 중인 게임 위에서 보고 고치는 도구이고, 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 편집하는 곳입니다.
+  대규모 저작은 에이전트·절차 생성기·Blender(에셋만)가 맡습니다.
+  `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠지고, `OverlayDrawList`로 렌더 그래프에 그립니다.
+  - **편집 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-edit-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다.
+    대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다.
+    AI가 할 수 있는 것은 사람도 할 수 있고, 반대도 같습니다.
+    사람은 손으로 만든 패널보다 범용 Inspector와 명령 검색창으로 먼저 닿습니다.
+    명령 등록부 하나에서 MCP 도구 목록과 DevTools 명령 검색창이 함께 나오고, Inspector는 리플렉션에서 자동으로 그려 컴포넌트마다 패널을 손으로 만들지 않습니다(Blender 오퍼레이터, Godot Inspector 방식).
+    C++·새 시스템 작성과 노드 그래프를 처음부터 짜는 일은 대칭 대상이 아니고 AI(텍스트) 몫입니다.
+    그래프 안의 값 조정은 사람도 합니다.
+  - **사람과 AI가 함께 고칠 때**: 되돌리기 기록은 하나이며 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다.
+    변경 목록·Inspector에 출처(사람/AI)를 표시하고 AI가 바꾼 엔티티는 뷰포트에서 잠시 강조합니다.
+    사람이 잡고 있는(드래그·기즈모 조작 중) 엔티티를 AI 명령이 바꾸려 하면 그 명령은 실패로 AI에게 돌아갑니다.
+    사람이 고른 엔티티는 AI도 읽을 수 있어 "이거"로 가리킬 수 있습니다.
+  - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector(컴포넌트 추가·제거 포함), `Tuning` 슬라이더, 진단, 뷰포트 피킹·다중 선택·트랜스폼 기즈모, 복제·삭제, Content Browser(프리팹 끌어다 놓기), 되돌리기·다시 하기까지입니다.
+    에셋 하나를 미리보기 장면에 띄우는 공용 에셋 에디터(M22 후보, 프리팹 먼저)는 이 상한선 안이고, 그 위에 붙는 곡선·그라디언트·애니메이션 이벤트 타임라인도 공용 위젯으로만 둡니다.
+    종류마다 따로 만든 프리뷰 패널, 지형·스플라인·노드 그래프 편집·시퀀서 같은 저작 UI는 두지 않고, 하위 엔진 모듈은 도구 이름을 참조하지 않습니다.
+  - **이름**: 사람이 씬을 직접 편집하는 기본 기능(기즈모·뷰포트 선택·프리팹 끌어다 놓기)이 들어가는 M22에서 DevTools를 Editor(`plana::editor`)로 바꿉니다.
+    그 전까지는 DevTools입니다.
+- **뷰포트 입력 포커스 (`plana::devtools`)** `[완료]`: 언리얼 Play In Editor·유니티 Game 뷰처럼 사람의 키보드·마우스는 3D Viewport에 포커스가 있을 때만 게임(과 자유 카메라)에 갑니다.
+  뷰포트를 클릭하면 포커스를 얻고(게임 카메라가 `lock_mouse`면 그 클릭으로 마우스가 잠김), `Esc`(유니티 Game 뷰와 같음; 이 `Esc`는 게임에 가지 않으므로 게임의 `ui_cancel`은 `Backspace`·게임패드로 시험)·다른 DevTools 창 클릭·텍스트 입력·앱 포커스 잃음으로 DevTools에 돌려줍니다.
+  DevTools는 포커스 없이 시작합니다.
+  에이전트·테스트가 `Platform::InjectInput`으로 넣은 입력(`InputFrame::Injected`)은 포커스와 상관없이 게임에 갑니다.
+- **통일 편집 모델 (Pending Changes)** `[부분: 변경 세트(world::SceneEditSet, 에이전트·Inspector) 완료 / 항목별 폐기·표시 M22 예정]`: 사람과 에이전트의 변경은 실행 중인 월드에 바로 적용되고 같은 변경 세트(`Runtime::GetSceneEdits()`)에 쌓이며, 저장(`scene_save`, DevTools `Ctrl+S`)은 그 필드만 씬 파일에 되씁니다.
+  시뮬레이션이 움직인 값은 저장하지 않습니다.
+- **오프라인 쿠커 분리 (`tools/cooker`)** `[부분: glTF/VRM 메시·텍스처·스킨·모프·SpringBone 쿠킹 M3~M6 완료 / .paudio·.vmd M8 완료 · 오프라인 .spv M20 · BC 압축 M20 예정]`: 임포터·텍스처 압축·메시 최적화·오디오 인코딩은 `tools/cooker`에 두고 바이너리 형식만 `plana::asset`과 공유합니다.
+  런타임은 쿠킹된 바이너리만 읽습니다.
+- **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 · PLANA_SHIPPING 구성 완료 / .pak M20 예정]`: 씬·튜닝·에셋은 실행 파일 기준 논리 경로로만 읽고 씁니다.
+  콘텐츠 경로와 쿠킹된 에셋 키는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이며, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
+  내장 도형도 `engine://primitives/*` 키입니다.
+  배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 [tests/scenes/](../tests/scenes)에 두고, `content/scenes/`에는 사람이 열어 보는 씬만 둡니다.
 - **시각 검증 파이프라인** `[완료 M1]`: 테스트 씬을 Headless로 렌더링해 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, `"engine"`·`"render"` Tuning)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
 - **입력 리플레이 (Input Replay)** `[완료]`: 시작 상태와 틱마다 풀린 입력 액션만 기록해(3.5 원칙 3) `replay_save`/`replay_play`로 같은 장면을 다시 돌리고, 끝 상태 해시로 같은지 확인합니다.
-- **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다. `--frame-rate <HZ>`는 틱(60Hz)과 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).
+- **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다.
+  `--frame-rate <HZ>`는 틱(60Hz)과 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).
 
 ---
 
@@ -339,8 +523,12 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana.exe --render --mcp
 .\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
 ```
-An executable started with no arguments at all (double-click) opens a maximized window (`--window --maximized`): a game on its default scene, `plana.exe` on an empty world. With any argument it runs headless unless `--window` or `--devtools` is given, so scripts pass their flags explicitly. Game executables take the same options; a `PLANA_SHIPPING` build refuses the development ones (`--help` lists what it accepts).
-Goldens are Lavapipe frames drawn with anti-aliasing off (`tests/support/TestGpu.h` `TurnOffAntiAliasingForGolden`, `CheckGoldenImage`), except the two FXAA / TAA goldens that guard anti-aliasing itself; Lavapipe is held to tight thresholds, a hardware GPU to relaxed ones. Regenerate a golden only when the visual change is intended, and say why in the commit: delete the PNG, and the test fails and saves the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines; commit that frame (or run the test with `PLANA_CAPTURE_GOLDENS=1` on a Lavapipe device). All flags: `plana.exe --help`.
+An executable started with no arguments at all (double-click) opens a maximized window (`--window --maximized`): a game on its default scene, `plana.exe` on an empty world.
+With any argument it runs headless unless `--window` or `--devtools` is given, so scripts pass their flags explicitly.
+Game executables take the same options; a `PLANA_SHIPPING` build refuses the development ones (`--help` lists what it accepts).
+Goldens are Lavapipe frames drawn with anti-aliasing off (`tests/support/TestGpu.h` `TurnOffAntiAliasingForGolden`, `CheckGoldenImage`), except the two FXAA / TAA goldens that guard anti-aliasing itself; Lavapipe is held to tight thresholds, a hardware GPU to relaxed ones.
+Regenerate a golden only when the visual change is intended, and say why in the commit: delete the PNG, and the test fails and saves the frame as `missing_golden_<name>.png`, which Linux CI uploads in `test-images` and prints as `GOLDEN64` log lines; commit that frame (or run the test with `PLANA_CAPTURE_GOLDENS=1` on a Lavapipe device).
+All flags: `plana.exe --help`.
 
 선택 사항: `git config core.hooksPath scripts/githooks`를 켜면 커밋 전에 스테이징된 C++ 파일의 포맷을 검사합니다.
 
