@@ -161,8 +161,8 @@ def build_page(folder, batch, baseline_path=DEFAULT_BASELINE):
     labels = labels_for(ids, batch)
     with open(baseline_path, encoding="utf-8") as handle:
         baseline = json.load(handle)["metrics"]
-    page_dir = os.path.join(folder, "page")
-    os.makedirs(page_dir, exist_ok=True)
+    page_directory = os.path.join(folder, "page")
+    os.makedirs(page_directory, exist_ok=True)
     cards = []
     for variant_id in ids:
         with open(os.path.join(folder, variant_id + VARIANT_SUFFIX), encoding="utf-8") as handle:
@@ -174,7 +174,7 @@ def build_page(folder, batch, baseline_path=DEFAULT_BASELINE):
                 result = json.load(handle)
         movie = os.path.join(folder, "results", f"{variant_id}.mp4")
         if os.path.isfile(movie):
-            shutil.copyfile(movie, os.path.join(page_dir, f"{labels[variant_id]}.mp4"))
+            shutil.copyfile(movie, os.path.join(page_directory, f"{labels[variant_id]}.mp4"))
         cards.append(variant_card(labels[variant_id], variant_id, variant, result, baseline))
     baseline_name = os.path.basename(baseline_path)
     page = (
@@ -185,7 +185,7 @@ def build_page(folder, batch, baseline_path=DEFAULT_BASELINE):
         f"<p>기준: {html.escape(baseline_name)}. 자연스러워 보이는 변형을 이름표(예: {batch}1)로 알려 주세요. "
         "다음 변형은 고른 것에서 출발해요.</p>" + "".join(cards) + "</body></html>"
     )
-    page_path = os.path.join(page_dir, "index.html")
+    page_path = os.path.join(page_directory, "index.html")
     with open(page_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(page)
     return page_path
@@ -196,9 +196,9 @@ def run_batch(folder, tests_exe, ffmpeg):
     variant_ids(folder)
     results = os.path.join(folder, "results")
     os.makedirs(results, exist_ok=True)
-    env = dict(os.environ, PLANA_MOTION_VARIANTS_DIR=os.path.abspath(folder), PLANA_MOTION_RESULT_DIR=results)
+    environment = dict(os.environ, PLANA_MOTION_VARIANTS_DIR=os.path.abspath(folder), PLANA_MOTION_RESULT_DIR=results)
     for test_name in (MEASURE_TEST, MOVIE_TEST):
-        subprocess.run([tests_exe, test_name], env=env, check=True)
+        subprocess.run([tests_exe, test_name], env=environment, check=True)
     for variant_id in variant_ids(folder):
         movie = os.path.join(results, f"{variant_id}.movie")
         subprocess.run(
