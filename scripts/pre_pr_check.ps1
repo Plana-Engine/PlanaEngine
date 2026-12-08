@@ -13,7 +13,7 @@
                  from the windows-debug compile_commands.json; headers included
       5. tests   the full windows-debug CTest suite; skipped tests are listed by name
       6. coverage  not run here: MSVC builds have no gcov; CI's Linux headless-debug job checks changed lines
-    Steps 2 and 4 are scripts/check_changed_files.py, which scripts/quick_check.sh (cloud sessions) runs too.
+    Steps 2 and 4 are scripts/check_changed_files.py.
     CI still runs what a PC cannot: Linux GCC, the sanitizers, Release builds, the software-rendered golden images
     and changed-line coverage.
 #>

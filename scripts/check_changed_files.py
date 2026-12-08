@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Format and clang-tidy checks of the files a branch changes, with the tool versions CI pins.
 
-One implementation for both pre-push checks: scripts/quick_check.sh (cloud sessions, no build: clang-tidy gets the
-fallback compile arguments below) and scripts/pre_pr_check.ps1 (PC: clang-tidy reads the windows-debug
-compile_commands.json). Standard library only.
+The format and tidy steps of scripts/pre_pr_check.ps1; clang-tidy reads the compile commands of a configured build
+(compile_commands.json). Standard library only.
 
     python -B scripts/check_changed_files.py --setup-only          # install the pinned tools, check nothing
     python -B scripts/check_changed_files.py --step format         # changed vs origin/main, plus uncommitted/untracked
     python -B scripts/check_changed_files.py --step tidy --build-directory build/windows-debug
     python -B scripts/check_changed_files.py --step format --step tidy --base <ref> -- <files...>
 
-The first run installs clang-format, clang-tidy and ruff (pins below, same as CI) into build/quick_check/venv; later
+The first run installs clang-format, clang-tidy and ruff (pins below, same as CI) into build/check_tools/venv; later
 runs reuse them. clang-tidy runs the project .clang-tidy plus cmake/ClangTidyCustomChecks.yaml (AGENTS.md naming,
-`auto`, games/* bans); a file whose third-party headers are missing (cloud sessions) is reported as SKIP, CI still
-checks it. Exits 1 when a step fails.
+`auto`, games/* bans); a file whose third-party headers this build does not have (a Linux-only file on Windows) is
+reported as SKIP, CI still checks it. Exits 1 when a step fails.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parents[1]
-TOOLS_DIRECTORY = REPO_ROOT / "build" / "quick_check"
+TOOLS_DIRECTORY = REPO_ROOT / "build" / "check_tools"
 VENV_DIRECTORY = TOOLS_DIRECTORY / "venv"
 PINNED_TOOLS = {"clang-format": "22.1.3", "clang-tidy": "22.1.8", "ruff": "0.16.9"}
 
@@ -37,25 +36,6 @@ CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy for an MSVC compile command (C++ exceptions; cl-only flags).
 MSVC_TIDY_ARGS = ["--extra-arg=/EHsc", "--extra-arg=/clang:-Wno-unused-command-line-argument"]
-# Without a build (cloud sessions): the headless configuration and the headers scripts/quick_check.sh installs.
-FALLBACK_DEFINES = [
-    "-DPLANA_HEADLESS_ONLY=1",
-    "-DPLANA_HAS_COOKER=1",
-    "-DGLM_FORCE_RADIANS",
-    "-DGLM_FORCE_DEPTH_ZERO_TO_ONE",
-    "-DGLM_ENABLE_EXPERIMENTAL",
-    "-DJPH_DOUBLE_PRECISION",
-    "-DJPH_DEBUG_RENDERER",
-    "-DMA_NO_RESOURCE_MANAGER",
-    "-DMA_NO_ENCODING",
-    "-DMA_NO_DEVICE_IO",
-    '-DPLANA_TEST_GOLDEN_DIR="tests/golden"',
-    '-DPLANA_TEST_CONTENT_DIR="content"',
-    '-DPLANA_TEST_SCENE_DIR="tests/scenes"',
-    '-DPLANA_TEST_MOTION_BASELINE_PATH="tests/games/third_person_sample/motion_quality_baseline.json"',
-    '-DPLANA_TEST_STAGED_CONTENT_DIR="content"',
-    '-DPLANA_SHADER_SOURCE_DIR="engine/render/shaders"',
-]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
 MISSING_HEADER = re.compile(r"'([^']+)' file not found")
 
@@ -140,58 +120,39 @@ def write_tidy_config() -> Path:
     return config
 
 
-def fallback_compile_args(file: str) -> list[str]:
-    include_dirs = ["tests/support", "games"]
-    for pattern in ("engine/*/include", "tools/*/include", "games/*/include", "engine/*/src", "tools/*/src"):
-        include_dirs += sorted(path.relative_to(REPO_ROOT).as_posix() for path in REPO_ROOT.glob(pattern))
-    language = ["-x", "c++-header"] if file.endswith((".h", ".hpp", ".inl")) else []
+def tidy_command(file: str, config: Path, build_directory: Path, msvc: bool) -> list[str]:
+    # Headers are not in compile_commands.json; clang-tidy borrows the command of a nearby source file.
     return [
-        *language,
-        "-std=c++20",
-        *FALLBACK_DEFINES,
-        *(f"-I{directory}" for directory in include_dirs),
-        f"-isystem{TOOLS_DIRECTORY / 'include'}",
-        f"-isystem{TOOLS_DIRECTORY / 'jolt'}",
-        "-isystem/usr/include/opus",
-    ]
-
-
-def tidy_command(file: str, config: Path, build_directory: Path | None, msvc: bool) -> list[str]:
-    command = [
         str(tool_path("clang-tidy")),
         "--quiet",
         "--experimental-custom-checks",
         "--checks=custom-*",
         f"--config-file={config}",
+        f"-p={build_directory}",
+        *(MSVC_TIDY_ARGS if msvc else []),
+        file,
     ]
-    if build_directory is None:
-        return [*command, file, "--", *fallback_compile_args(file)]
-    # Headers are not in compile_commands.json; clang-tidy borrows the command of a nearby source file.
-    return [*command, f"-p={build_directory}", *(MSVC_TIDY_ARGS if msvc else []), file]
 
 
 def run_tidy(file: str, command: list[str]) -> tuple[str, str, list[str]]:
     result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, errors="replace", check=False)
-    # Catch2 3.x from apt trips this inside its own comparison macros; CI's vcpkg Catch2 does not.
-    lines = [line for line in (result.stdout + result.stderr).splitlines() if "bugprone-chained-comparison" not in line]
+    lines = (result.stdout + result.stderr).splitlines()
     missing = next((match.group(1) for line in lines if (match := MISSING_HEADER.search(line))), None)
     if missing is not None:
-        return "skip", file, [f"needs {missing}, not installed here; CI checks it"]
+        return "skip", file, [f"needs {missing}, not in this build; CI checks it"]
     diagnostics = [line for line in lines if DIAGNOSTIC_LINE.search(line)]
     if result.returncode != 0 and diagnostics:
         return "fail", file, diagnostics
     return "ok", file, []
 
 
-def check_tidy(files: list[str], build_directory: Path | None) -> bool:
+def check_tidy(files: list[str], build_directory: Path) -> bool:
     tidy_files = [file for file in files if file.endswith(CPP_SUFFIXES) and file.startswith(TIDY_ROOTS)]
-    if build_directory is not None and not (build_directory / "compile_commands.json").is_file():
+    if not (build_directory / "compile_commands.json").is_file():
         missing = build_directory / "compile_commands.json"
         print(f"check_changed_files: FAIL clang-tidy: {missing} not found (configure first)")
         return False
-    msvc = build_directory is not None and "cl.exe" in (build_directory / "compile_commands.json").read_text(
-        encoding="utf-8"
-    )
+    msvc = "cl.exe" in (build_directory / "compile_commands.json").read_text(encoding="utf-8")
     config = write_tidy_config()
     counts = {"ok": 0, "skip": 0, "fail": 0}
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
@@ -227,13 +188,14 @@ def main() -> int:
         return 0
     if not options.step:
         parser.error("give --step format and/or --step tidy")
+    if "tidy" in options.step and options.build_directory is None:
+        parser.error("--step tidy needs --build-directory")
     files = sorted(options.files) if options.files else changed_files(options.base)
-    build_directory = options.build_directory.resolve() if options.build_directory else None
     passed = True
     if "format" in options.step:
         passed = check_format(files) and passed
     if "tidy" in options.step:
-        passed = check_tidy(files, build_directory) and passed
+        passed = check_tidy(files, options.build_directory.resolve()) and passed
     return 0 if passed else 1
 
 
