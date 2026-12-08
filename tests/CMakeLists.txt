@@ -48,6 +48,7 @@ add_executable(plana_tests
     world/TestCanonicalJson.cpp
     world/TestLightUnits.cpp
     world/TestPrefab.cpp
+    world/TestPrefabAuthoring.cpp
     world/TestPrefabHotReload.cpp
     world/TestPrefabScene.cpp
     world/TestPrefabListing.cpp

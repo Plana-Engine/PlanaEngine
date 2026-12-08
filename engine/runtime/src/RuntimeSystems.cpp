@@ -274,7 +274,6 @@ bool Runtime::RegisterEngineSystems() {
             gameplay::ThirdPersonCameraComponent,
             gameplay::FirstPersonCameraComponent,
             world::NameComponent,
-            physics::CharacterControllerComponent,
             physics::CharacterControllerRuntimeComponent,
             physics::RigidBodyRuntimeComponent,
             world::FixedTime,
@@ -284,7 +283,8 @@ bool Runtime::RegisterEngineSystems() {
             world::CameraComponent,
             world::ProjectionComponent,
             world::GlobalTransformComponent,
-            gameplay::ThirdPersonCameraRuntimeComponent>(),
+            gameplay::ThirdPersonCameraRuntimeComponent,
+            gameplay::FirstPersonCameraRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             (void)Self->CameraRig.Step(
                 Self->ActiveWorld,

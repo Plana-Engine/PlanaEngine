@@ -88,6 +88,18 @@ class MigrateScenesTest(unittest.TestCase):
         migrate_scenes.split_camera_lens(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
+    def test_camera_rigs_keep_only_their_start_look(self):
+        scene = {
+            "entities": [
+                {"components": {"ThirdPersonCamera": {"orbit_yaw_deg": 30.0, "orbit_pitch_deg": 10.0}}},
+                {"components": {"FirstPersonCamera": {"yaw_deg": -5.0, "pitch_deg": 2.0}}},
+            ]
+        }
+        migrate_scenes.camera_rig_start_look(scene)
+        third, first = (entity["components"] for entity in scene["entities"])
+        self.assertEqual(third["ThirdPersonCamera"], {"start_yaw_deg": 30.0, "start_pitch_deg": 10.0})
+        self.assertEqual(first["FirstPersonCamera"], {"start_yaw_deg": -5.0, "start_pitch_deg": 2.0})
+
     def test_drops_the_removed_vehicle_components(self):
         car = {
             "RigidBody": {"layer": "VehicleChassis", "mass_kg": 1420.0},

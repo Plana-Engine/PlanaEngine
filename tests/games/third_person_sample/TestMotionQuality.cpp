@@ -681,6 +681,15 @@ constexpr MotionQualitySetup MotionMatchingFollowSetup{
     .FlatOnly = true,
 };
 
+// Hybrid: the scene's blend space for the steady gait, O3DE motion matching for starts, stops and turns, with the
+// scene's own capsule tuning.
+constexpr MotionQualitySetup HybridSetup{
+    .Title = "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns",
+    .GraphProfile = "hybrid_o3de",
+    .BaselineFileName = "motion_quality_baseline_hybrid.json",
+    .FlatOnly = true,
+};
+
 [[nodiscard]] std::map<std::string, f64> MeasureAll(const MotionQualitySetup& Setup) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
@@ -861,6 +870,14 @@ TEST_CASE(
 ) {
     SkipUnlessMotionMatchingQualityAsked();
     CheckMotionQuality(MotionMatchingFollowSetup);
+}
+
+TEST_CASE(
+    "Third Person Sample: hybrid locomotion quality stays within its baselines",
+    "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
+) {
+    SkipUnlessMotionMatchingQualityAsked();
+    CheckMotionQuality(HybridSetup);
 }
 
 #endif

@@ -317,6 +317,25 @@ def locked_axes_component(scene: dict) -> None:
             components.setdefault("LockedAxes", {}).update({key: True for key, value in locked.items() if value})
 
 
+def camera_rig_start_look(scene: dict) -> None:
+    """The rigs own their look direction at run time (ThirdPersonCameraRuntime / FirstPersonCameraRuntime); the scene
+    keeps only where it starts: ThirdPersonCamera orbit_yaw_deg / orbit_pitch_deg and FirstPersonCamera yaw_deg /
+    pitch_deg became start_yaw_deg / start_pitch_deg."""
+    renames = {
+        "ThirdPersonCamera": {"orbit_yaw_deg": "start_yaw_deg", "orbit_pitch_deg": "start_pitch_deg"},
+        "FirstPersonCamera": {"yaw_deg": "start_yaw_deg", "pitch_deg": "start_pitch_deg"},
+    }
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        for component, fields in renames.items():
+            rig = components.get(component)
+            if not isinstance(rig, dict):
+                continue
+            for old, new in fields.items():
+                if old in rig:
+                    rig[new] = rig.pop(old)
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -330,6 +349,7 @@ STEPS = [
     drop_vehicle_components,
     parent_in_child_of,
     split_camera_lens,
+    camera_rig_start_look,
     locked_axes_component,
 ]
 

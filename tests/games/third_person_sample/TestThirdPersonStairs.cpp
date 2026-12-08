@@ -48,7 +48,7 @@ TEST_CASE(
             .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
         }
     );
-    WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->OrbitYawDeg = core::Degrees{0.0f};
+    WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->StartYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         platform::InputFrame WalkFrame{};
@@ -86,8 +86,8 @@ TEST_CASE(
     REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 
     // Rebuild the rig's pivot from the camera pose: the camera sits at Pivot - LookDirection * CurrentArmLengthM.
-    const f32 YawRad = core::ToRadians(CameraRigComponent->OrbitYawDeg).Value;
-    const f32 PitchRad = core::ToRadians(CameraRigComponent->OrbitPitchDeg).Value;
+    const f32 YawRad = core::ToRadians(CameraRigRun->OrbitYawDeg).Value;
+    const f32 PitchRad = core::ToRadians(CameraRigRun->OrbitPitchDeg).Value;
     const core::Vec3 LookDirection = glm::normalize(
         core::Vec3{
             std::sin(YawRad) * std::cos(PitchRad),
