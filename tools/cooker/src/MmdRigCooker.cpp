@@ -54,9 +54,7 @@ struct MmdSource {
 };
 
 // Keys of the converter's format that the rig does not use, named one by one so a misspelled key still fails: names
-// (
-ame_sjis and morphs are read by VmdCooker, 
-ame is for people) and tables kept for later readers.
+// (`name_sjis` and `morphs` are read by VmdCooker, `name` is for people) and tables kept for later readers.
 void SkipKeysReadElsewhere(core::JsonObjectReader& Reader, std::initializer_list<std::string_view> Keys) {
     for (const std::string_view Key : Keys) {
         (void)Reader.Find(Key);
