@@ -482,7 +482,7 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK(ReadJson(LampFile)["entities"][1]["components"]["Transform"]["position"][1] == 1.0);
     }
     SECTION("deleting a part removes it from the prefab and from every instance") {
-        REQUIRE(Request("entity_patch", {{"uuid", FirstBulb}, {"destroy", true}}).contains("result"));
+        REQUIRE(Request("entity_despawn", {{"uuid", FirstBulb}}).contains("result"));
         REQUIRE(Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}}).contains("result"));
         REQUIRE(Journal.EndTurn());
         CHECK(ReadJson(LampFile)["entities"].size() == 1u);
