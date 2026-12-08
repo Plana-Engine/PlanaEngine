@@ -11,6 +11,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/ProfileTuningStore.h"
@@ -184,18 +185,19 @@ public:
         return Tuning;
     }
 
-    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically.
+    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically. A rig
+    // turns by the look input of the player who steers its Target (PlayerComponent.Controlled), none without one.
     // Returns true if at least one camera rig updated.
     [[nodiscard]] bool Step(
         world::World& TargetWorld,
         const physics::PhysicsWorld& Physics,
-        const core::Vec2& LookDelta,
+        const PlayerInputs& Inputs,
         f32 DeltaSec
     );
 
     // The local rotation an enabled first-person rig on CameraEntity would have after its last Step turned it by
-    // PendingLookDelta more (look input no tick has taken yet), for the camera drawn between ticks; nullopt for any
-    // other camera. Reads the world only.
+    // PendingLookDelta more (this machine's look input no tick has taken yet; only when the slot 0 player steers its
+    // Target), for the camera drawn between ticks; nullopt for any other camera. Reads the world only.
     [[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
         const world::World& SourceWorld,
         world::EntityId CameraEntity,
@@ -203,7 +205,7 @@ public:
     ) const;
 
     // Where an enabled spring arm on CameraEntity would place the camera after its last Step turned it by
-    // PendingLookDelta more and its focus moved by FocusDrawOffset (the focus as drawn between ticks minus its tick
+    // PendingLookDelta more (as for ResolveFirstPersonLook) and its focus moved by FocusDrawOffset (the focus as drawn between ticks minus its tick
     // place), sweeping the arm against walls again; nullopt for any other camera or one under a parent. Reads only.
     [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
         const world::World& SourceWorld,

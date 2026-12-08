@@ -98,6 +98,25 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
     return std::max(Params.MinWallClearanceDistanceM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
 }
 
+// This tick's look input of the player who steers Target (PlayerComponent.Controlled); zero when no player does, so a
+// rig follows only its own player's mouse or stick.
+[[nodiscard]] core::Vec2 PlayerLookDelta(
+    const world::World& SourceWorld,
+    const PlayerInputs& Inputs,
+    world::EntityId Target
+) {
+    const world::EntityId PlayerEntity = FindControllingPlayer(SourceWorld, Target);
+    const auto* const Player = SourceWorld.TryGet<PlayerComponent>(PlayerEntity);
+    return Player != nullptr && Player->Slot < MaxPlayerSlots ? Inputs.Slots[Player->Slot].LookDelta
+                                                               : core::Vec2{0.0f, 0.0f};
+}
+
+// True when this machine's player (slot 0, whose look the frame has not handed to a tick yet) steers Target.
+[[nodiscard]] bool IsLocalPlayerTarget(const world::World& SourceWorld, world::EntityId Target) {
+    const auto* const Player = SourceWorld.TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
+    return Player != nullptr && Player->Slot == 0u;
+}
+
 // Turns a rig's look by LookDelta input units (a positive x turns right, a positive y looks down).
 void TurnLook(
     core::Degrees& YawDeg,
@@ -129,7 +148,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
 [[nodiscard]] u32 StepFirstPersonCameras(
     world::World& TargetWorld,
     const CameraTuningStore& Tuning,
-    const core::Vec2& LookDelta,
+    const PlayerInputs& Inputs,
     const ResolvedAims& Aims,
     u32& OutMouseLockCount
 ) {
@@ -165,7 +184,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
                 Look->YawDeg = core::WrapSigned(Aim->YawDeg);
                 Look->PitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
             }
-            TurnLook(Look->YawDeg, Look->PitchDeg, LookDelta, Params);
+            TurnLook(Look->YawDeg, Look->PitchDeg, PlayerLookDelta(ReadWorld, Inputs, TargetEntity), Params);
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
                 Projection->FovYDeg = Params.BaseFovDeg;
             }
@@ -333,7 +352,7 @@ void CameraRigEngine::RegisterComponents(world::World& TargetWorld) {
 bool CameraRigEngine::Step(
     world::World& TargetWorld,
     const physics::PhysicsWorld& Physics,
-    const core::Vec2& LookDelta,
+    const PlayerInputs& Inputs,
     f32 DeltaSec
 ) {
     PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
@@ -397,6 +416,7 @@ bool CameraRigEngine::Step(
                 RigRun.ManualLookCooldownSec = Params.ManualLookCooldownSec;
             }
             // Apply player orbit look delta (core::YawPitchForward: mouse right lowers the yaw).
+            const core::Vec2 LookDelta = PlayerLookDelta(TargetWorld, Inputs, TargetEntity);
             if (glm::dot(LookDelta, LookDelta) > 1e-6f) {
                 RigRun.OrbitYawDeg = core::WrapSigned(
                     RigRun.OrbitYawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit}
@@ -486,7 +506,7 @@ bool CameraRigEngine::Step(
         }
     );
 
-    ActiveCount += StepFirstPersonCameras(TargetWorld, Tuning, LookDelta, Aims, MouseLockCount);
+    ActiveCount += StepFirstPersonCameras(TargetWorld, Tuning, Inputs, Aims, MouseLockCount);
     LastActiveRigCount = ActiveCount;
     LastMouseLockRigCount = MouseLockCount;
     return ActiveCount > 0u;
@@ -505,7 +525,9 @@ std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
     }
     core::Degrees YawDeg = Look->YawDeg;
     core::Degrees PitchDeg = Look->PitchDeg;
-    TurnLook(YawDeg, PitchDeg, PendingLookDelta, Tuning.GetProfile(Rig->TuningProfile));
+    if (IsLocalPlayerTarget(SourceWorld, SourceWorld.Resolve(Rig->Target))) {
+        TurnLook(YawDeg, PitchDeg, PendingLookDelta, Tuning.GetProfile(Rig->TuningProfile));
+    }
     world::TransformComponent Turned = *CameraTransform;
     AimFirstPersonCamera(Turned, YawDeg, PitchDeg);
     return Turned.Rotation;
@@ -542,7 +564,9 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const core::Vec3 TickDirection = core::YawPitchForward(TickYawRad, core::ToRadians(RigRun->OrbitPitchDeg).Value);
     core::Degrees YawDeg = RigRun->OrbitYawDeg;
     core::Degrees PitchDeg = RigRun->OrbitPitchDeg;
-    TurnLook(YawDeg, PitchDeg, PendingLookDelta, Params);
+    if (IsLocalPlayerTarget(SourceWorld, TargetEntity)) {
+        TurnLook(YawDeg, PitchDeg, PendingLookDelta, Params);
+    }
     const f32 YawRad = core::ToRadians(YawDeg).Value;
     const core::Vec3 LookDirection = core::YawPitchForward(YawRad, core::ToRadians(PitchDeg).Value);
     const core::Vec3 ShoulderShift = (core::YawRight(YawRad) - core::YawRight(TickYawRad)) * Params.ShoulderOffset.x;

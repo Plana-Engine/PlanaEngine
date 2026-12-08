@@ -1,0 +1,56 @@
+#pragma once
+
+#include <array>
+#include <optional>
+#include <string_view>
+
+#include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
+
+namespace plana::world {
+class World;
+}
+
+namespace plana::gameplay {
+
+// How many players one game can have at once (Stage 4 co-op plays four).
+inline constexpr u32 MaxPlayerSlots = 4;
+
+// One person playing: their input slot and the entity they steer now. The player outlives what it controls: when the
+// character dies, respawns or is swapped, game code points Controlled at the new one, and the player's input, camera
+// and game-wide progress stay with the player. Slot 0 is this machine's keyboard, mouse and pad; the other slots get
+// their input from Runtime::SubmitPlayerInput (another pad, the network, an agent). A game reads a player's input with
+// GameWorld::GetPlayerInput(Player).
+struct PlayerComponent {
+    u32 Slot = 0;
+    // Unset while the player steers nothing (dead and waiting, in a menu, spectating).
+    world::EntityRef Controlled{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// This tick's named actions and axes of every player slot (no raw keys; ARCHITECTURE.md 3.5), set by the runtime
+// before each tick. A slot nobody plays reads as all released.
+struct PlayerInputs {
+    // Name when declared as a World resource in a system's Reads (world::Access).
+    static constexpr std::string_view ResourceName = "PlayerInputs";
+
+    std::array<platform::ResolvedInputActions, MaxPlayerSlots> Slots{};
+};
+
+void RegisterPlayerComponents(world::World& TargetWorld);
+
+// The player (PlayerComponent) whose Controlled is Entity; an invalid id when no player steers it. With two players
+// on one entity (a mistake the Inspector shows), the first in entity order.
+[[nodiscard]] world::EntityId FindControllingPlayer(const world::World& SourceWorld, world::EntityId Entity);
+
+// The input of the player who steers Entity this tick; nullptr when no player steers it or the runtime set no input.
+[[nodiscard]] const platform::ResolvedInputActions* FindInputOfControlled(
+    const world::World& SourceWorld,
+    world::EntityId Entity
+);
+
+}  // namespace plana::gameplay

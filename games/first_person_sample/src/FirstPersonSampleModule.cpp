@@ -39,7 +39,7 @@ struct PendingShot {
 using FireWorld = gameplay::GameWorld<
     gameplay::Reads<
         gameplay::FirstPersonCameraComponent,
-        gameplay::PlayerCharacterControlComponent,
+        gameplay::PlayerComponent,
         physics::CharacterControllerComponent,
         world::TransformComponent>,
     gameplay::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
@@ -82,15 +82,23 @@ struct LauncherBalls {
     return Balls;
 }
 
-// True when the camera rides on a character the local player controls, so it may read the local input.
-[[nodiscard]] bool IsLocalPlayerCamera(const FireWorld& WorldRef, const gameplay::FirstPersonCameraComponent& Camera) {
+// The input of the player who steers the character the camera rides on; nullptr when no player steers it.
+[[nodiscard]] const platform::ResolvedInputActions* FindCameraPlayerInput(
+    FireWorld& WorldRef,
+    const gameplay::FirstPersonCameraComponent& Camera
+) {
     const world::EntityId Character = WorldRef.Resolve(Camera.Target);
-    if (!Character.IsValid()) {
-        return false;
-    }
     const auto* Controller = WorldRef.TryGet<physics::CharacterControllerComponent>(Character);
-    return Controller != nullptr && Controller->Enabled &&
-        WorldRef.TryGet<gameplay::PlayerCharacterControlComponent>(Character) != nullptr;
+    if (Controller == nullptr || !Controller->Enabled) {
+        return nullptr;
+    }
+    const platform::ResolvedInputActions* Found = nullptr;
+    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const gameplay::PlayerComponent& Player) {
+        if (Found == nullptr && WorldRef.Resolve(Player.Controlled) == Character) {
+            Found = &WorldRef.GetPlayerInput(Player);
+        }
+    });
+    return Found;
 }
 
 // Queues the ball prefab with this shot's placement, size, mass, velocity and lifetime; it enters at the
@@ -118,7 +126,6 @@ void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
 void FireProjectiles(FireWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetFixedTime().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
-    const bool FirePressed = WorldRef.GetResolvedInputActions().WasActionPressed(FireAction);
 
     std::vector<PendingShot> Shots;
     WorldRef.Each<ProjectileLauncherComponent, gameplay::FirstPersonCameraComponent, world::TransformComponent>(
@@ -127,8 +134,11 @@ void FireProjectiles(FireWorld& WorldRef) {
             const gameplay::FirstPersonCameraComponent& Camera,
             const world::TransformComponent& CameraTransform) {
             Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
-            if (!Launcher.Enabled || !Camera.Enabled || !FirePressed || Launcher.CooldownRemainingSec > 0.0f ||
-                !IsLocalPlayerCamera(WorldRef, Camera)) {
+            if (!Launcher.Enabled || !Camera.Enabled || Launcher.CooldownRemainingSec > 0.0f) {
+                return;
+            }
+            const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(WorldRef, Camera);
+            if (Input == nullptr || !Input->WasActionPressed(FireAction)) {
                 return;
             }
             const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
