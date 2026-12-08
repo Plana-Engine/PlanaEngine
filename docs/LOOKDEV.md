@@ -2,7 +2,7 @@
 
 셰이더, 조명, 노출, 톤매퍼, 후처리를 바꿀 때는 이 씬에서 바꾸기 전과 후를 같은 조건으로 찍어 비교합니다.
 
-일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_full_320x240.png`(낮 전신: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`. 특정 기능을 지키는 골든(볼류메트릭 빔, M8 컷 전환, 에이전트 캡처, RHI 삼각형·큐브)만 자기 씬에 따로 둡니다. 의도한 룩 변경이면 기준 PC에서 두 골든을 지우고 `PLANA_CAPTURE_GOLDENS=1`로 테스트를 돌려 다시 찍고, 커밋에 이유를 적습니다.
+일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_full_320x240.png`(낮 전신: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`. 특정 기능을 지키는 골든(볼류메트릭 빔, M8 컷 전환, 에이전트 캡처, RHI 삼각형·큐브)만 자기 씬에 따로 둡니다. 같은 낮 전신 샷에 FXAA·TAA를 켠 안티에일리어싱 전용 골든 두 장(`lookdev_day_full_fxaa_320x240.png`, `lookdev_day_full_taa_320x240.png`)도 있습니다. 의도한 룩 변경이면 골든을 지우고 CI 로그의 `GOLDEN64` 줄(Lavapipe 프레임)을 새 골든으로 커밋하고, 커밋에 이유를 적습니다.
 
 ## 구성
 

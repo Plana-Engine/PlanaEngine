@@ -12,29 +12,40 @@ namespace plana::render {
 class Renderer;
 }  // namespace plana::render
 
-namespace plana::test {
+namespace plana::runtime {
+class Runtime;
+}  // namespace plana::runtime
 
-// Value of the environment variable Name, or empty when it is unset.
+namespace plana::test {
 
 // True when the `PLANA_REQUIRE_GPU` environment variable is set to anything but empty or "0". CI sets it on
 // runners that have a Vulkan 1.3 ICD (Linux Lavapipe), so a GPU test that cannot initialize fails there instead
 // of being skipped.
 [[nodiscard]] bool IsGpuRequired();
 
-// True when `PLANA_CAPTURE_GOLDENS` is set to anything but empty or "0": golden tests whose PNG is missing save
-// the captured frame as the new golden (on the reference PC) instead of skipping.
+// True when `PLANA_CAPTURE_GOLDENS` is set to anything but empty or "0": on a Lavapipe device, golden tests whose
+// PNG is missing save the captured frame as the new golden instead of failing.
 [[nodiscard]] bool IsGoldenCaptureRequested();
 
 // Directory of the committed golden PNGs (tests/golden).
 [[nodiscard]] std::filesystem::path GetGoldenDirectory();
 
-// For a golden test, call after capturing the frame. Returns false when GoldenPath exists: compare against it (the
-// frame is also saved with SaveTestImage as golden_<stem>).
-// When the golden is missing and `PLANA_CAPTURE_GOLDENS` is set, saves Captured as the new golden and returns true
-// (nothing to compare). When the golden is missing otherwise, saves Captured with SaveTestImage as
-// missing_golden_<stem> (CI: test-images artifact and GOLDEN64 log lines) and fails the test: a missing golden never
-// passes.
-[[nodiscard]] bool CaptureGoldenIfMissing(const std::filesystem::path& GoldenPath, const render::ImageRgba8& Captured);
+// Golden frames are drawn with anti-aliasing off: no FXAA edge filter, no TAA jitter or history, so a frame depends
+// only on the scene and the tick count. Call after Initialize and before stepping. The anti-aliasing goldens
+// (TestLookDevScenes.cpp) set their mode themselves.
+void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine);
+
+// Goldens are Lavapipe frames (CI's software rasterizer, Linux headless-release job). Lavapipe against them is the
+// same renderer drawing the same deterministic frame, so the thresholds are tight; a hardware GPU gets the relaxed
+// hardware <-> Lavapipe thresholds.
+[[nodiscard]] render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer);
+
+// Compares Captured with tests/golden/<GoldenFileName> using GetGoldenThresholds and CHECKs that it passes. Also saves
+// the frame with SaveTestImage as golden_<stem>, for before / after review.
+// When the golden is missing the test fails (later checks still run) and the frame is saved as missing_golden_<stem>
+// (CI: test-images artifact and GOLDEN64 log lines; commit the decoded PNG). With `PLANA_CAPTURE_GOLDENS` set on a
+// Lavapipe device the frame is saved as the new golden instead; a hardware GPU never writes a golden.
+void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8& Captured, bool SoftwareRasterizer);
 
 // Mean absolute difference per color channel (alpha ignored) of two captures, in 0..1. Fails the test when the
 // images are empty or differ in size, so a broken capture never reads as "no difference".

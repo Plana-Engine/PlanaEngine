@@ -1,5 +1,4 @@
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
 #include <string_view>
 
 #include "TestConsoleSilence.h"
@@ -13,15 +12,13 @@
 #include "plana/runtime/Runtime.h"
 
 // One golden per Stage 2 sample game: the opening view of its scene with its game module running, so a change that
-// breaks how a sample looks (scene, camera rig, materials, character) shows up in CI. These goldens were captured
-// in CI on Lavapipe (a missing golden's frame is in the `test-images` artifact as missing_golden_<name>.png), not
-// on the reference PC.
+// breaks how a sample looks (scene, camera rig, materials, character) shows up in CI.
 
 namespace {
 
 using namespace plana;
 
-// Ticks before the capture: the character lands on the floor, the camera rig settles and TAA / AO history fills.
+// Ticks before the capture: the character lands on the floor and the camera rig settles.
 constexpr u64 SettleFrames = 30;
 
 void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module, std::string_view Golden) {
@@ -36,6 +33,7 @@ void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sample game golden");
     }
+    test::TurnOffAntiAliasingForGolden(Engine);
     REQUIRE(Engine.StepFrames(SettleFrames) == SettleFrames);
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
@@ -44,20 +42,7 @@ void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module
     REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
     REQUIRE(Captured.Width == 320u);
     REQUIRE(Captured.Height == 240u);
-    const std::filesystem::path GoldenPath = test::GetGoldenDirectory() / Golden;
-    if (!test::CaptureGoldenIfMissing(GoldenPath, Captured)) {
-        render::ImageRgba8 Expected{};
-        REQUIRE(render::LoadPng(GoldenPath.string(), Expected));
-        // The golden is a Lavapipe frame: Lavapipe against it is the same renderer, so only thread-order noise is
-        // allowed; a hardware GPU gets the relaxed hardware <-> Lavapipe thresholds of the other goldens.
-        const bool SameRenderer = TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer;
-        render::GoldenDiffThresholds Thresholds{};
-        Thresholds.MaxRmse = SameRenderer ? 0.005 : 0.03;
-        Thresholds.MinSsim = SameRenderer ? 0.995 : 0.94;
-        const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
-        INFO(Golden << " RMSE=" << Diff.Rmse << " SSIM=" << Diff.Ssim);
-        CHECK(Diff.Passed);
-    }
+    test::CheckGoldenImage(Golden, Captured, TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer);
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
     CHECK(Value.WarningCount == 0u);
