@@ -47,7 +47,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, nlohmann::json& OutResult)
     } else if (Name == "rhi") {
         OutResult = Self->RendererLayer != nullptr
             ? Self->RendererLayer->GetDevice().Inspect()
-            : nlohmann::json{{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
+            : core::Json{{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
     } else if (Name == "platform") {
         OutResult = Self->PlatformLayer.Inspect();
     } else if (Name == "jobs") {
