@@ -97,6 +97,7 @@ add_library(plana_tests_objects OBJECT
     agent/TestAgentPrefab.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAiChat.cpp
+    agent/TestMaterialOverrides.cpp
     cli/TestMovieWriter.cpp
     launch/TestLaunchOptions.cpp
     cooker/TestCookSidecar.cpp

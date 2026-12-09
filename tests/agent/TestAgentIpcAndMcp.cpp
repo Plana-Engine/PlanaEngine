@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1494,7 +1495,11 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
     {
         AgentSceneFixture Fixture("plana_agent_rebuild_restart");
         REQUIRE(Fixture.Start());
+        // The chat's own dispatcher and an external client's (--agent-port, --rpc) share the process's switch.
+        plana::agent::AgentDispatcher ChatDispatcher(Fixture.Engine);
         plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        const auto Switch = std::make_shared<plana::agent::RebuildRestartSwitch>();
+        ChatDispatcher.SetRebuildRestartSwitch(Switch);
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         std::string Error;
@@ -1504,15 +1509,28 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
             Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
         );
         CHECK(Error.find("DevTools AI chat") != std::string::npos);
-        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());
+        Dispatcher.SetRebuildRestartSwitch(Switch);
+        CHECK_FALSE(
+            Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
+        );
+        CHECK_FALSE(Switch->TakeRequest());
 
-        Fixture.Engine.SetRebuildRestartAvailable(true);
+        // The chat marks it available: an external connection's request reaches the chat host.
+        Switch->SetAvailable(true);
         REQUIRE(
             Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
         );
         CHECK(Result["restart_scheduled"] == true);
-        CHECK(Fixture.Engine.TakeRebuildRestartRequest());
-        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());  // taken once
+        CHECK(Switch->TakeRequest());
+        CHECK_FALSE(Switch->TakeRequest());  // taken once
+        REQUIRE(ChatDispatcher
+                    .InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error));
+        // The chat closing drops a request it has not taken.
+        Switch->SetAvailable(false);
+        CHECK_FALSE(Switch->TakeRequest());
+        // A CLI run with --agent-port hands its server the process's switch (none without DevTools: refused).
+        const std::array<std::string_view, 4> CliArgs = {"--agent-port", "0", "--frames", "1"};
+        CHECK(plana::cli::RunCli(CliArgs) == 0);
         CHECK_FALSE(Dispatcher.IsQuitRequested());  // the chat host quits after the AI's reply, not the command
 
         const std::vector<plana::agent::AgentToolSpecification> Tools =

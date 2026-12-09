@@ -1,7 +1,9 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -14,6 +16,34 @@ class Runtime;
 namespace plana::agent {
 
 class AgentUndoJournal;
+
+// Rebuild and restart for the DevTools AI chat. The chat panel, a host that can rebuild and relaunch this process,
+// owns one and marks it available; every agent connection of the process shares it
+// (AgentDispatcher::SetRebuildRestartSwitch), so `engine_rebuild_restart` from the chat's AI or from an external client
+// on --agent-port records a request the panel takes and carries out. Without a host the command fails, so headless and
+// plain runs never quit by it.
+class RebuildRestartSwitch {
+public:
+    // Unavailable drops a request not yet taken.
+    void SetAvailable(bool InAvailable) noexcept {
+        Available = InAvailable;
+        Requested = Requested && Available;
+    }
+    [[nodiscard]] bool IsAvailable() const noexcept {
+        return Available;
+    }
+    void Request() noexcept {
+        Requested = Available;
+    }
+    // True once per request; clears it.
+    [[nodiscard]] bool TakeRequest() noexcept {
+        return std::exchange(Requested, false);
+    }
+
+private:
+    bool Available = false;
+    bool Requested = false;
+};
 
 // What a tool may change. The kind is appended to every tool description, so agents know whether
 // scene_save will keep the result.
@@ -66,6 +96,11 @@ public:
     // The journal must outlive the dispatcher or be detached first.
     void SetUndoJournal(AgentUndoJournal* Journal) noexcept {
         UndoJournal = Journal;
+    }
+
+    // The process's rebuild-restart switch (DevTools AI chat); null refuses engine_rebuild_restart.
+    void SetRebuildRestartSwitch(std::shared_ptr<RebuildRestartSwitch> Switch) noexcept {
+        RebuildRestart = std::move(Switch);
     }
 
     [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
@@ -144,6 +179,7 @@ private:
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
     bool QuitRequested = false;
+    std::shared_ptr<RebuildRestartSwitch> RebuildRestart;
     std::vector<AgentToolSpecification> CachedToolCatalog;
     usize CachedToolCatalogComponentCount = 0;
 };
