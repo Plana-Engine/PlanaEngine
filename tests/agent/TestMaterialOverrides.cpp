@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
+#include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Json.h"
@@ -24,6 +27,16 @@ using namespace plana;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/character_closeup.scene.json");
     return Config;
+}
+
+[[nodiscard]] core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
+    core::Json Result;
+    i32 ErrorCode = 0;
+    std::string Error;
+    const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+    INFO(Method << " -> " << Error);
+    REQUIRE(Ok);
+    return Result;
 }
 
 }  // namespace
@@ -118,5 +131,67 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
     CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/mat_5"));
 
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Material tools run through the agent dispatcher, and undoing a turn puts the overrides back",
+    "[agent][material]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
+    agent::AgentDispatcher Dispatcher(Engine);
+    agent::AgentUndoJournal Journal;
+    Dispatcher.SetUndoJournal(&Journal);
+    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    std::string Error;
+
+    // An override made before the AI's turn.
+    core::Json Patched;
+    REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}}, Patched, Error));
+
+    Journal.BeginTurn(Engine);
+    const core::Json Listed = Invoke(Dispatcher, "material_inspect", {{"target", "engine://models/toon_test_kit"}});
+    std::string Other;
+    for (const core::Json& Entry : Listed["materials"].Elements()) {
+        if (Entry["path"] != Cloth) {
+            Other = *Entry["path"].AsString();
+            break;
+        }
+    }
+    REQUIRE_FALSE(Other.empty());
+    const core::Json OtherPatched =
+        Invoke(Dispatcher, "material_patch", {{"path", Other}, {"fields", {{"outline", false}}}});
+    CHECK(OtherPatched["values"]["outline"] == false);
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
+    CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);  // no override left there
+    REQUIRE(Journal.EndTurn());
+    CHECK(Journal.GetLastTurnSummary().ChangedMaterials);
+
+    // Undo: the overrides are what they were before the turn.
+    const agent::AgentUndoResult Undone = Journal.UndoLastTurn(Engine);
+    CHECK(Undone.MaterialsRestored);
+    CHECK(Undone.Problems.empty());
+    const core::Json After = agent::CaptureMaterialOverrides(Engine);
+    REQUIRE(After.Contains(Cloth));
+    CHECK(After[Cloth]["role"] == "Hair");
+    CHECK_FALSE(After.Contains(Other));
+
+    // Restoring reports what it cannot put back, after restoring the rest.
+    CHECK_FALSE(agent::RestoreMaterialOverrides(Engine, core::Json::MakeArray(), Error));
+    Error.clear();
+    CHECK_FALSE(
+        agent::RestoreMaterialOverrides(
+            Engine,
+            {{Cloth, {{"role", "Cloth"}}}, {"engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}}}},
+            Error
+        )
+    );
+    CHECK(Error.find("no_such_mat") != std::string::npos);
+    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Cloth");
+
+    Dispatcher.SetUndoJournal(nullptr);
     Engine.Shutdown();
 }

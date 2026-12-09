@@ -1528,6 +1528,9 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
         // The chat closing drops a request it has not taken.
         Switch->SetAvailable(false);
         CHECK_FALSE(Switch->TakeRequest());
+        // A CLI run with --agent-port hands its server the process's switch (none without DevTools: refused).
+        const std::array<std::string_view, 4> CliArgs = {"--agent-port", "0", "--frames", "1"};
+        CHECK(plana::cli::RunCli(CliArgs) == 0);
         CHECK_FALSE(Dispatcher.IsQuitRequested());  // the chat host quits after the AI's reply, not the command
 
         const std::vector<plana::agent::AgentToolSpecification> Tools =
