@@ -169,7 +169,7 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path 
     : RuntimePtr(&TargetRuntime)
     , StateDirectory(std::move(ChatStateDirectory))
     , AutoConnect(ConnectAtStart) {
-    RuntimePtr->SetRebuildRestartAvailable(true);
+    RebuildRestart->SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
@@ -210,9 +210,7 @@ bool AiChatPanel::IsConnected() const noexcept {
 }
 
 void AiChatPanel::Shutdown() {
-    if (RuntimePtr != nullptr) {
-        RuntimePtr->SetRebuildRestartAvailable(false);
-    }
+    RebuildRestart->SetAvailable(false);
     Chat.Stop();
     if (IpcServer != nullptr) {
         IpcServer->Stop();
@@ -253,6 +251,7 @@ bool AiChatPanel::StartChat() {
             return false;
         }
         IpcServer->GetDispatcher().SetUndoJournal(&UndoJournal);
+        IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
     const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
@@ -556,7 +555,7 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 }
 
 void AiChatPanel::UpdateRebuildRestart() {
-    if (RuntimePtr->TakeRebuildRestartRequest()) {
+    if (RebuildRestart->TakeRequest()) {
         RestartRequested = true;
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }

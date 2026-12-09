@@ -44,6 +44,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (RenderGraphScreenOcclusion[1].IsValid()) {
                 Builder.ReadTexture(RenderGraphScreenOcclusion[1], rhi::ResourceState::ShaderRead);
             }
+            if (F.RenderGraphScreenReflection[1].IsValid()) {
+                Builder.ReadTexture(F.RenderGraphScreenReflection[1], rhi::ResourceState::ShaderRead);
+            }
             Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
             if (RenderGraphLocalShadowAtlas.IsValid()) {
                 Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
@@ -279,8 +282,8 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
                 Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.UseExplicitInstance = 1u;
-                Push.PassFlags =
-                    interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenOcclusion;
+                Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth |
+                    interop::PassFlagNoScreenSpaceTextures;
                 Push.PassAlphaScale = SeeThroughOpacity;
 
                 bool BoundDoubleSided = false;
@@ -423,7 +426,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
             PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             PbrPush.UseExplicitInstance = 1u;
-            PbrPush.PassFlags = interop::PassFlagNoScreenOcclusion | interop::PassFlagApplyFog;
+            PbrPush.PassFlags = interop::PassFlagNoScreenSpaceTextures | interop::PassFlagApplyFog;
 
             for (const TransparentDrawItem& Item : Draws) {
                 const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided

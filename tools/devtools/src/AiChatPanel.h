@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
@@ -56,6 +57,9 @@ public:
 
     // The agent is running and its conversation is open.
     [[nodiscard]] bool IsConnected() const noexcept;
+    [[nodiscard]] const std::shared_ptr<agent::RebuildRestartSwitch>& GetRebuildRestartSwitch() const noexcept {
+        return RebuildRestart;
+    }
     // Reads new AI output and draws the window. Visible is the window's close flag.
     void Draw(bool& Visible, const AiChatContextInfo& Info);
     // Stops the CLI and the agent server it talks to.
@@ -114,6 +118,8 @@ private:
     u64 LogSequenceSeen = 0;
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
+    // Shared with every agent connection of the process (DevToolsSession::GetRebuildRestartSwitch).
+    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart = std::make_shared<agent::RebuildRestartSwitch>();
     std::array<char, 4096> InputBuffer{};
     std::vector<agent::AiChatAgentConfig> Agents;
     std::size_t SelectedAgent = 0;

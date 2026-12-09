@@ -69,6 +69,11 @@ static_assert(
 // Stencil reference written by the prepass on pixels where hair is the front-most opaque surface.
 constexpr u8 StencilRefHair = 1u;
 
+// Thin normal / roughness target of the prepass (rgb = world normal, a = roughness) and the screen-space reflection
+// targets (rgb = reflected radiance, a = confidence).
+inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
+inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
+
 // Matches `GpuSceneGlobals` in `PbrCommon.slang` (1136 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
@@ -154,7 +159,9 @@ struct GpuSceneGlobals {
     // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
     u32 ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 ReflectionProbeCount = 0;
-    u32 ReflectionProbeReserved0 = 0;
+    // RGBA16F screen-space reflections (ScreenReflections.slang): rgb = reflected radiance, a = confidence, sampled
+    // at the pixel's own screen position. Invalid = off this frame.
+    u32 ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
     u32 ReflectionProbeReserved1 = 0;
     // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
     // a reflection probe is captured.
@@ -587,6 +594,31 @@ struct ScreenOcclusionPushConstants {
 static_assert(sizeof(ScreenOcclusionPushConstants) == 96, "ScreenOcclusionPushConstants must be 96 bytes");
 inline constexpr u32 ScreenOcclusionFlagAo = 1u;
 inline constexpr u32 ScreenOcclusionFlagContact = 2u;
+
+// Matches `ScreenReflectionPushConstants` in `ScreenReflections.slang`.
+struct ScreenReflectionPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = 0;
+    u32 HistoryBindless = 0;
+    u32 SourceBindless = 0;
+    u32 StepCount = 32;
+    u32 NoiseFrame = 0;
+    f32 MaxRoughness = 0.5f;
+    // Prepass depth and normal targets (full resolution) and the reflection target this pass writes.
+    core::Vec2 DepthInverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
+    core::Vec2 OutputInverseResolution{1.0f / 640.0f, 1.0f / 360.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfFovSlopeX = 1.0f;
+    f32 HalfFovSlopeY = 1.0f;
+    f32 MaxDistanceM = 30.0f;
+    f32 ThicknessM = 0.15f;
+    core::Vec2 JitterNdc{0.0f, 0.0f};
+    // xyz = this frame's camera origin minus last frame's (meters), to reproject hits into the TAA history.
+    core::Vec4 CameraOriginDelta{0.0f, 0.0f, 0.0f, 0.0f};
+};
+static_assert(sizeof(ScreenReflectionPushConstants) == 96, "ScreenReflectionPushConstants must be 96 bytes");
 
 // Matches `BloomPushConstants` in `Bloom.slang`.
 struct BloomPushConstants {

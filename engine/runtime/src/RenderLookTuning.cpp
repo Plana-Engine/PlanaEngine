@@ -67,7 +67,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
         core::TypeBuilder<Self>(
             "RenderTuningParams",
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
-            "budget and viewport debug views."
+            "budget, screen-space reflections and viewport debug views."
         )
             .EnumField(
                 "ToneMapper",
@@ -144,6 +144,35 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Square spot light shadow atlas size in texels (512..8192)"
             )
             .EnumField(
+                "ScreenReflectionQuality",
+                &Self::ScreenReflectionQuality,
+                core::FieldFlags::Default,
+                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
+                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
+                "ray misses, reflection probes and the sky IBL stay"
+            )
+            .Field(
+                "ScreenReflectionMaxRoughness",
+                &Self::ScreenReflectionMaxRoughness,
+                core::FieldFlags::Default,
+                "Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out)"
+            )
+            .Range(0.0, 1.0)
+            .Field(
+                "ScreenReflectionMaxDistanceM",
+                &Self::ScreenReflectionMaxDistanceM,
+                core::FieldFlags::Default,
+                "Longest screen-space reflection ray in meters"
+            )
+            .Range(0.5, 500.0)
+            .Field(
+                "ScreenReflectionThicknessM",
+                &Self::ScreenReflectionThicknessM,
+                core::FieldFlags::Default,
+                "Assumed thickness of surfaces a reflection ray passes behind, in meters at 1 m view depth"
+            )
+            .Range(0.01, 2.0)
+            .EnumField(
                 "VisualizationMode",
                 &Self::VisualizationMode,
                 core::FieldFlags::Default,
@@ -160,7 +189,8 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "MeshLod (white LOD0, green LOD1, yellow LOD2, red LOD3); SceneDepth (view distance, log scale: "
                 "white near, black at 1 km); MotionVectors (screen motion since last frame, hue = direction); "
                 "LightComplexity (local lights in the pixel's cluster: black 0, blue 1, green 2-3, yellow 4-7, red "
-                "8+)"
+                "8+); ScreenReflections (screen-space reflection color times its confidence, black = probes / IBL "
+                "only)"
             )
             .Field(
                 "DrawWorldOriginAxes",
@@ -218,6 +248,12 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
+    Settings.ScreenReflections = render::RenderScreenReflectionSettings{
+        .Quality = ScreenReflectionQuality,
+        .MaxRoughness = ScreenReflectionMaxRoughness,
+        .MaxDistanceM = ScreenReflectionMaxDistanceM,
+        .ThicknessM = ScreenReflectionThicknessM,
+    };
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 

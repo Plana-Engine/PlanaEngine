@@ -56,6 +56,8 @@ enum class VisualizationMode : u32 {
     SceneDepth = interop::VisualizationModeSceneDepth,
     MotionVectors = interop::VisualizationModeMotionVectors,
     LightComplexity = interop::VisualizationModeLightComplexity,
+    // Screen-space reflections: the reflected color times its confidence (black = probes / sky IBL only).
+    ScreenReflections = interop::VisualizationModeScreenReflections,
 };
 
 struct RenderEnvironmentSettings {
@@ -144,6 +146,33 @@ struct RenderAmbientOcclusionSettings {
     u32 StepsPerSlice = 4;
 };
 
+// How much work screen-space reflections spend. Each level is a trace resolution and a ray step count
+// (ScreenReflectionTraceShapeFor in RendererState.h).
+enum class ScreenReflectionQuality : u8 {
+    Off = 0,
+    // Half resolution, 16 steps per ray.
+    Low = 1,
+    // Half resolution, 32 steps per ray.
+    Medium = 2,
+    // Full resolution, 48 steps per ray.
+    High = 3,
+};
+
+// Screen-space reflections of Lit PBR surfaces ("render" tuning domain). A ray from each pixel walks the prepass
+// depth; where it hits, the reflected color comes from last frame's TAA output, elsewhere the reflection probes and
+// the sky IBL stay. Needs TAA: it reads the TAA history and relies on TAA to average its per-frame noise, so
+// without TAA no reflection pass runs. Toon and Unlit surfaces never take screen-space reflections.
+struct RenderScreenReflectionSettings {
+    ScreenReflectionQuality Quality = ScreenReflectionQuality::Off;
+    // Surfaces rougher than this keep only probe / IBL reflections; the last quarter of the range fades out.
+    f32 MaxRoughness = 0.5f;
+    // Longest ray in meters.
+    f32 MaxDistanceM = 30.0f;
+    // Assumed thickness of what the depth buffer shows: a ray hits a surface only when it passes less than this
+    // behind it (meters at 1 m view depth, grows with distance).
+    f32 ThicknessM = 0.15f;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
@@ -169,6 +198,7 @@ struct RenderPostProcessSettings {
     RenderBloomSettings Bloom{};
     RenderColorGradingSettings ColorGrading{};
     RenderAmbientOcclusionSettings AmbientOcclusion{};
+    RenderScreenReflectionSettings ScreenReflections{};
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the

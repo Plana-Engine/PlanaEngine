@@ -7,6 +7,7 @@
 #include "AgentToolParams.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
+#include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
@@ -159,7 +160,7 @@ bool AgentDispatcher::HandleMaterial(
         if (!ReadOptionalString(Params, "target", {}, Target, OutError)) {
             return false;
         }
-        return TargetRuntime.InspectMaterials(Target, OutResult, OutError);
+        return InspectMaterials(TargetRuntime, Target, OutResult, OutError);
     }
     std::string Path;
     if (!ReadOptionalString(Params, "path", {}, Path, OutError)) {
@@ -169,7 +170,7 @@ bool AgentDispatcher::HandleMaterial(
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
     if (Action == "reset") {
-        OutResult = core::Json{{"reset", TargetRuntime.ResetMaterialOverrides(Path)}};
+        OutResult = core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
         return true;
     }
     if (Path.empty()) {
@@ -180,7 +181,7 @@ bool AgentDispatcher::HandleMaterial(
         OutError = "material_patch needs fields (an object of .cook.json material keys)";
         return false;
     }
-    return TargetRuntime.PatchMaterial(Path, Params["fields"], OutResult, OutError);
+    return PatchMaterial(TargetRuntime, Path, Params["fields"], OutResult, OutError);
 }
 
 }  // namespace plana::agent
