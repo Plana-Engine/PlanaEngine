@@ -4,7 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -19,6 +18,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -371,38 +371,38 @@ TEST_CASE(
 
     // 1d. Transient Foot IK telemetry fields must be Inspectable (visible in world_query) yet
     // omitted from persistent Serializable scene output!
-    const nlohmann::json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Serializable);
-    REQUIRE(SavedHero.contains("components"));
-    REQUIRE(SavedHero["components"].contains("FootPlacement"));
-    CHECK(SavedHero["components"]["FootPlacement"].contains("sole_height_m"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("active"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("left_foot_target_model"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("weight"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].contains("pelvis_height_offset_m"));
+    const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Serializable);
+    REQUIRE(SavedHero.Contains("components"));
+    REQUIRE(SavedHero["components"].Contains("FootPlacement"));
+    CHECK(SavedHero["components"]["FootPlacement"].Contains("sole_height_m"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("active"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("left_foot_target_model"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("weight"));
+    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("pelvis_height_offset_m"));
 
-    const nlohmann::json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Inspectable);
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("active"));
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].contains("left_foot_target_model"));
-    CHECK_FALSE(SavedHero["components"].contains("FootPlacementRuntime"));
+    const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Inspectable);
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("active"));
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
+    CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
     // 2. AgentDispatcher "ragdoll" and "animation_graph" live tuning domains + entity_inspect.
     agent::AgentDispatcher Dispatcher(Engine);
-    const nlohmann::json EntityInspect = Dispatcher.ExecuteRequest({
+    const core::Json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 10},
         {"method", "entity_inspect"},
         {"params", {{"name", "VrmHeroine"}}},
     });
-    REQUIRE(EntityInspect.contains("result"));
-    CHECK(EntityInspect["result"].contains("world"));
-    CHECK(EntityInspect["result"].contains("physics"));
-    const nlohmann::json& AnimationEntityInspect = EntityInspect["result"]["anim"];
+    REQUIRE(EntityInspect.Contains("result"));
+    CHECK(EntityInspect["result"].Contains("world"));
+    CHECK(EntityInspect["result"].Contains("physics"));
+    const core::Json& AnimationEntityInspect = EntityInspect["result"]["anim"];
     CHECK(AnimationEntityInspect["active_state"] == "Grounded");
-    CHECK(AnimationEntityInspect.contains("blend_space_2d"));
-    CHECK(AnimationEntityInspect.contains("avatar"));
-    CHECK(AnimationEntityInspect.contains("retarget_bindings"));
-    CHECK(AnimationEntityInspect.contains("active_morphs"));
-    CHECK(AnimationEntityInspect.contains("ik_state"));
+    CHECK(AnimationEntityInspect.Contains("blend_space_2d"));
+    CHECK(AnimationEntityInspect.Contains("avatar"));
+    CHECK(AnimationEntityInspect.Contains("retarget_bindings"));
+    CHECK(AnimationEntityInspect.Contains("active_morphs"));
+    CHECK(AnimationEntityInspect.Contains("ik_state"));
 
     // 3. Facial Expression & AutoBlink morph weights must remain active while Jolt Ragdoll is active!
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(Hero);
@@ -668,41 +668,41 @@ TEST_CASE(
         CHECK(std::abs(SwapMoved.x) < 0.06);
         REQUIRE(WorldRef.Despawn(WalkEntity));
     }
-    const nlohmann::json AllResponse = Dispatcher.ExecuteRequest({
+    const core::Json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "tuning_inspect"},
         {"params", {{"domain", "all"}}},
     });
-    REQUIRE(AllResponse.contains("result"));
-    CHECK(AllResponse["result"].contains("ragdoll"));
-    CHECK(AllResponse["result"].contains("animation_graph"));
+    REQUIRE(AllResponse.Contains("result"));
+    CHECK(AllResponse["result"].Contains("ragdoll"));
+    CHECK(AllResponse["result"].Contains("animation_graph"));
 
-    const nlohmann::json BadRagdollPatch = Dispatcher.ExecuteRequest({
+    const core::Json BadRagdollPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning_patch"},
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", -20.0f}}}}},
     });
-    CHECK(BadRagdollPatch.contains("error"));
+    CHECK(BadRagdollPatch.Contains("error"));
 
-    const nlohmann::json GoodRagdollPatch = Dispatcher.ExecuteRequest({
+    const core::Json GoodRagdollPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_patch"},
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
-    REQUIRE(GoodRagdollPatch.contains("result"));
+    REQUIRE(GoodRagdollPatch.Contains("result"));
     CHECK(Engine.GetPhysicsWorld().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
 
-    const nlohmann::json GoodAnimationPatch = Dispatcher.ExecuteRequest({
+    const core::Json GoodAnimationPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning_patch"},
         {"params",
          {{"domain", "animation_graph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
     });
-    REQUIRE(GoodAnimationPatch.contains("result"));
+    REQUIRE(GoodAnimationPatch.Contains("result"));
     CHECK(
         Engine.GetAnimationEngine()
             .GetAnimationGraphStore()

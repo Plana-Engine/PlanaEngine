@@ -2,13 +2,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstring>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/Json.h"
 
 // Plana::audio offline engine. Everything here runs without a sound card: the engine only produces frames
 // when ReadFrames pulls them.
@@ -126,14 +126,14 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 8u);
 
-    const nlohmann::json Json = Engine.Inspect();
-    CHECK(Json["initialized"].get<bool>());
-    CHECK_FALSE(Json["device_open"].get<bool>());
+    const core::Json Json = Engine.Inspect();
+    CHECK(Json["initialized"].AsBool().value_or(false));
+    CHECK_FALSE(Json["device_open"].AsBool().value_or(false));
     CHECK(Json["output"] == "offline");
     CHECK(Json["sample_rate"] == SampleRate);
-    REQUIRE(Json["streams"].size() == 1u);
+    REQUIRE(Json["streams"].Size() == 1u);
     CHECK(Json["streams"][0]["cursor_frames"] == TickFrames64 * 5u);
-    CHECK(Json["codec"].get<std::string>().find("libopus") != std::string::npos);
+    CHECK(Json["codec"].AsString()->find("libopus") != std::string::npos);
 
     Engine.CloseStream(Music);
     CHECK(Engine.GetStreamCount() == 0u);

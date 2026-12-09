@@ -1,9 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+
+#include "plana/core/Json.h"
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/CookSidecar.h"
@@ -36,11 +37,11 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     REQUIRE(Sidecar.Materials.size() >= 3u);
     CHECK(Sidecar.Materials[0].Match == "*");
     CHECK_FALSE(Sidecar.Materials[0].Name.has_value());
-    CHECK(Sidecar.Materials[0].LookFields == nlohmann::json{{"shading_model", "Toon"}});
+    CHECK(Sidecar.Materials[0].LookFields == core::Json{{"shading_model", "Toon"}});
     CHECK(Sidecar.Materials[1].Match == "Kit_Face_SKIN");
     CHECK(Sidecar.Materials[1].FaceSdf == "face_sdf.png");
     CHECK(Sidecar.Materials[1].Ramp.empty());
-    CHECK(Sidecar.Materials[1].LookFields == nlohmann::json{{"role", "Face"}});
+    CHECK(Sidecar.Materials[1].LookFields == core::Json{{"role", "Face"}});
 
     SECTION("name rules, PMX summaries and absent keys") {
         cooker::CookSidecar Pmx;
@@ -58,7 +59,7 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Pmx.Materials[0].Match == "*");
         CHECK(Pmx.Materials[0].Ramp == "r.png");
         CHECK(Pmx.Materials[0].MatCap == "m.png");
-        CHECK(Pmx.Materials[0].LookFields == nlohmann::json{{"outline", false}});
+        CHECK(Pmx.Materials[0].LookFields == core::Json{{"outline", false}});
 
         cooker::CookSidecar Empty;
         REQUIRE(cooker::ParseCookSidecar("{}", Empty, Error));

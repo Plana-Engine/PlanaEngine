@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <format>
 #include <limits>
-#include <nlohmann/json.hpp>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Profiler.h"
@@ -293,8 +292,8 @@ void JobSystem::WaitIdle() {
     }
 }
 
-nlohmann::json JobSystem::Inspect() const {
-    return nlohmann::json{
+Json JobSystem::Inspect() const {
+    return Json{
         {"subsystem", "plana::core::JobSystem"},
         {"initialized", Initialized.load(std::memory_order_acquire)},
         {"worker_count", WorkerCount.load(std::memory_order_relaxed)},

@@ -1,11 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkeletalMeshRuntimeComponent.h"
@@ -21,34 +20,24 @@
 
 using namespace plana;
 
-namespace {
-
-[[nodiscard]] core::Json ComponentsFromText(std::string_view Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
-    REQUIRE(Parsed.has_value());
-    return *std::move(Parsed);
-}
-
-}  // namespace
-
 TEST_CASE("An Animator plays through one player; an entity holding both players is refused", "[anim][players]") {
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
 
-    const core::Json BothPlayers = ComponentsFromText(
+    const core::Json BothPlayers = test::ParseJsonText(
         R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationClipPlayer": {}, "AnimationGraphPlayer": {}})"
     );
     const std::string Conflict = World.FindComponentRuleErrors(world::EntityId{}, BothPlayers);
     CHECK(Conflict.find("AnimationClipPlayer conflicts with AnimationGraphPlayer") != std::string::npos);
 
     const core::Json ClipOnly =
-        ComponentsFromText(R"({"Transform": {}, "SkeletalMesh": {}, "AnimationClipPlayer": {}})");
+        test::ParseJsonText(R"({"Transform": {}, "SkeletalMesh": {}, "AnimationClipPlayer": {}})");
     CHECK(
         World.FindComponentRuleErrors(world::EntityId{}, ClipOnly).find("AnimationClipPlayer needs Animator") !=
         std::string::npos
     );
     const core::Json GraphCharacter =
-        ComponentsFromText(R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})");
+        test::ParseJsonText(R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})");
     CHECK(World.FindComponentRuleErrors(world::EntityId{}, GraphCharacter).empty());
 
     // Swapping one player for the other in one edit is allowed; adding the second is not.
@@ -57,7 +46,7 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     World.AddOrReplace<anim::SkeletalMeshComponent>(Character);
     World.AddOrReplace<anim::AnimatorComponent>(Character);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Character);
-    const core::Json AddClip = ComponentsFromText(R"({"AnimationClipPlayer": {}})");
+    const core::Json AddClip = test::ParseJsonText(R"({"AnimationClipPlayer": {}})");
     CHECK_FALSE(World.FindComponentRuleErrors(Character, AddClip).empty());
     const std::vector<std::string> RemoveGraph{"AnimationGraphPlayer"};
     CHECK(World.FindComponentRuleErrors(Character, AddClip, RemoveGraph).empty());

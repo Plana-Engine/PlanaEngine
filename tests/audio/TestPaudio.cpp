@@ -4,7 +4,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <span>
 #include <string>
@@ -13,8 +12,10 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/Json.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/AudioCooker.h"
 #endif
 
@@ -250,11 +251,8 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(std::filesystem::exists(Cooked / (Summary.ContentHash.ToString() + ".passet")));
 
     // Closed before cooking again: Windows cannot replace a file that is still open.
-    const nlohmann::json Manifest = [&] {
-        std::ifstream ManifestIn(Cooked / "asset_manifest.json");
-        return nlohmann::json::parse(ManifestIn);
-    }();
-    REQUIRE(Manifest["assets"].contains("engine://music/tone"));
+    const core::Json Manifest = plana::test::ReadJsonFile(Cooked / "asset_manifest.json");
+    REQUIRE(Manifest["assets"].Contains("engine://music/tone"));
     CHECK(Manifest["assets"]["engine://music/tone"]["kind"] == "Audio");
     CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary.CookedRelativePath);
 

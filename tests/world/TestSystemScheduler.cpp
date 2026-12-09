@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -8,6 +7,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
@@ -193,13 +193,13 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     REQUIRE(Scheduler.Build(Error));
     CHECK(Scheduler.GetStageOrder(SystemStage::Input) == std::vector<std::string>{"engine.one"});
 
-    const nlohmann::json Json = Scheduler.Inspect();
-    CHECK(Json["built"].get<bool>());
-    CHECK(Json["system_count"].get<plana::usize>() == 1);
-    REQUIRE(Json["stages"]["Input"].size() == 1);
+    const plana::core::Json Json = Scheduler.Inspect();
+    CHECK(Json["built"].AsBool().value_or(false));
+    CHECK(Json["system_count"].AsU64().value_or(0) == 1);
+    REQUIRE(Json["stages"]["Input"].Size() == 1);
     CHECK(Json["stages"]["Input"][0]["name"] == "engine.one");
-    CHECK(Json["stages"]["Input"][0]["run_count"].get<plana::u64>() == 1);
-    CHECK(Json["stages"]["Animation"].empty());
+    CHECK(Json["stages"]["Input"][0]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(Json["stages"]["Animation"].IsEmpty());
 }
 
 TEST_CASE("SystemScheduler systems read and write World components and resources", "[world][ecs][scheduler]") {
@@ -393,10 +393,13 @@ TEST_CASE(
     // The recorder is detached after each system, so access outside systems is never recorded.
     CHECK(TargetWorld.GetAccessRecorder() == nullptr);
 
-    const nlohmann::json Inspect = Scheduler.Inspect();
+    const plana::core::Json Inspect = Scheduler.Inspect();
     CHECK(Inspect["access_check"] == true);
-    CHECK(Inspect["stages"]["PrePhysics"][0]["undeclared_access"] == nlohmann::json::array({"Camera", "PointLight"}));
-    CHECK(Inspect["stages"]["PrePhysics"][1]["undeclared_access"].empty());
+    CHECK(
+        Inspect["stages"]["PrePhysics"][0]["undeclared_access"] ==
+        plana::core::Json::MakeArray({"Camera", "PointLight"})
+    );
+    CHECK(Inspect["stages"]["PrePhysics"][1]["undeclared_access"].IsEmpty());
 
     Scheduler.ClearAccessViolations();
     CHECK(Scheduler.GetAccessViolations().empty());

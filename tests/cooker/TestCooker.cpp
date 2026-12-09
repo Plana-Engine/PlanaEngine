@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -10,7 +9,9 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -49,33 +50,39 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
         Out.write(reinterpret_cast<const char*>(Bin.data()), static_cast<std::streamsize>(Bin.size()));
     }
 
-    nlohmann::json Nodes = nlohmann::json::array();
-    nlohmann::json SkinJoints = nlohmann::json::array();
+    plana::core::Json Nodes = plana::core::Json::MakeArray();
+    plana::core::Json SkinJoints = plana::core::Json::MakeArray();
     for (plana::u32 J = 0; J < JointCount; ++J) {
-        nlohmann::json Node{{"name", "Joint" + std::to_string(J)}, {"translation", {0.0, 0.01, 0.0}}};
+        plana::core::Json Node{{"name", "Joint" + std::to_string(J)}, {"translation", {0.0, 0.01, 0.0}}};
         if (Chained && J + 1u < JointCount) {
-            Node["children"] = {J + 1u};
+            Node["children"] = plana::core::Json::MakeArray({J + 1u});
         } else if (!Chained && J == 0u) {
-            nlohmann::json Children = nlohmann::json::array();
+            plana::core::Json Children = plana::core::Json::MakeArray();
             for (plana::u32 Child = 1u; Child < JointCount; ++Child) {
-                Children.push_back(Child);
+                Children.PushBack(Child);
             }
             Node["children"] = Children;
         }
-        Nodes.push_back(Node);
-        SkinJoints.push_back(J);
+        Nodes.PushBack(Node);
+        SkinJoints.PushBack(J);
     }
-    Nodes.push_back({{"name", "Body"}, {"mesh", 0}, {"skin", 0}});
-    nlohmann::json Scene{{"nodes", {0, JointCount}}};
-    const nlohmann::json Gltf{
+    Nodes.PushBack({{"name", "Body"}, {"mesh", 0}, {"skin", 0}});
+    plana::core::Json Scene{{"nodes", {0, JointCount}}};
+    const plana::core::Json Gltf{
         {"asset", {{"version", "2.0"}}},
         {"scene", 0},
-        {"scenes", {Scene}},
+        {"scenes", plana::core::Json::MakeArray({Scene})},
         {"nodes", Nodes},
-        {"skins", {{{"joints", SkinJoints}}}},
+        {"skins", plana::core::Json::MakeArray({plana::core::Json{{"joints", SkinJoints}}})},
         {"meshes",
-         {{{"primitives", {{{"attributes", {{"POSITION", 0}, {"JOINTS_0", 1}, {"WEIGHTS_0", 2}}}, {"indices", 3}}}}}}},
-        {"buffers", {{{"uri", "big.bin"}, {"byteLength", Bin.size()}}}},
+         plana::core::Json::MakeArray({plana::core::Json{
+             {"primitives",
+              plana::core::Json::MakeArray({plana::core::Json{
+                  {"attributes", {{"POSITION", 0}, {"JOINTS_0", 1}, {"WEIGHTS_0", 2}}},
+                  {"indices", 3},
+              }})},
+         }})},
+        {"buffers", plana::core::Json::MakeArray({plana::core::Json{{"uri", "big.bin"}, {"byteLength", Bin.size()}}})},
         {"bufferViews",
          {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", 36}},
           {{"buffer", 0}, {"byteOffset", 36}, {"byteLength", 24}},
@@ -94,7 +101,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     };
     {
         std::ofstream Out(Directory / "big.gltf");
-        Out << Gltf.dump();
+        Out << plana::core::ToCompactJsonText(Gltf);
     }
 }
 

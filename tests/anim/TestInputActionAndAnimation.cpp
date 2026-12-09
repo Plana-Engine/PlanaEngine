@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -15,6 +14,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/Components.h"
@@ -57,23 +57,23 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     }
 
     // 1. Sub-deadzone stick noise must collapse to exact zero.
-    const core::Vec2 NoiseStick =
-        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
+    const plana::core::Vec2 NoiseStick =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
     CHECK(NoiseStick.x == 0.0f);
     CHECK(NoiseStick.y == 0.0f);
 
     // Axial snap: pure forward push with tiny X drift snaps X to 0.
-    const core::Vec2 PureForward =
-        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
+    const plana::core::Vec2 PureForward =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.02f, 0.90f}, 0.14f, 0.04f, 1.6f);
     CHECK(PureForward.x == 0.0f);
     CHECK(PureForward.y > 0.75f);
     CHECK(PureForward.y <= 1.0f);
 
     // Full deflection reaches unit magnitude monotonically.
-    const core::Vec2 HalfPush =
-        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
-    const core::Vec2 FullPush =
-        platform::InputActionMap::ApplyStickDeadzoneAndCurve(core::Vec2{1.0f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    const plana::core::Vec2 HalfPush =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.55f, 0.0f}, 0.14f, 0.04f, 1.6f);
+    const plana::core::Vec2 FullPush =
+        platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{1.0f, 0.0f}, 0.14f, 0.04f, 1.6f);
     CHECK(HalfPush.x > 0.0f);
     CHECK(HalfPush.x < FullPush.x);
     CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
@@ -82,7 +82,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
-    Frame1.MoveAxis = core::Vec2{0.0f, 1.0f};
+    Frame1.MoveAxis = plana::core::Vec2{0.0f, 1.0f};
     Frame1.SetKeyDown(platform::KeyCode::Space, true);
     Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
     Frame1.ComputeKeyTransitions({});
@@ -126,7 +126,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame2.DeltaSec = 1.0f / 60.0f;
     Frame2.HasGamepadAnalog = true;
     Frame2.RawRightTrigger = 0.85f;
-    Frame2.RawLeftStick = core::Vec2{-0.75f, 0.0f};
+    Frame2.RawLeftStick = plana::core::Vec2{-0.75f, 0.0f};
     Frame2.SetKeyDown(platform::KeyCode::GamepadEast, true);
     Frame2.ComputeKeyTransitions({});
 
@@ -140,7 +140,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     // 4. The UI overlay switches evaluation to "Ui": gameplay axes and the camera stop, ui_confirm routes.
     ActionMap.SetUiOverlayActive(true);
     platform::InputFrame Frame3 = Frame2;
-    Frame3.LookDelta = core::Vec2{4.0f, 2.0f};
+    Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
     Frame3.ComputeKeyTransitions({});
     const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Frame3);
@@ -154,11 +154,11 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PreviousRevision = ActionMap.GetRevision();
-    const nlohmann::json BadPatch = {{"default_context", ""}};
+    const plana::core::Json BadPatch = {{"default_context", ""}};
     CHECK_FALSE(ActionMap.PatchFromJson(BadPatch, Error));
     CHECK(ActionMap.GetRevision() == PreviousRevision);
 
-    const nlohmann::json ValidPatch = {
+    const plana::core::Json ValidPatch = {
         {"default_context", "Default"},
         {"gamepad", {{"radial_deadzone", 0.18f}}},
         {"contexts",
@@ -249,9 +249,9 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     const platform::ResolvedInputActions Resolved = ActionMap.Evaluate(Frame);
     CHECK(Resolved.IsActionDown("handbrake"));
     CHECK(Resolved.GetAxis("throttle") == Catch::Approx(0.4f));
-    const nlohmann::json Last = ActionMap.InspectLastResolved();
+    const plana::core::Json Last = ActionMap.InspectLastResolved();
     CHECK(Last["active_context"] == "Vehicle");
-    CHECK(Last["axes"]["throttle"].get<float>() == Catch::Approx(0.4f));
+    CHECK(Last["axes"]["throttle"].AsF32().value_or(0.0f) == Catch::Approx(0.4f));
 
     // Unknown names fail and list what exists.
     platform::InputFrame Untouched{};
@@ -264,7 +264,7 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
 TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
@@ -333,14 +333,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
     const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
-    const core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
+    const plana::core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
     AnimationEngine.Step(World, Assets, Jobs, 0.25f, true);
     const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(RunPalette.size() == JointCount);
-    const core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
+    const plana::core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
 
     f32 ThighDiff = 0.0f;
     for (plana::i32 Column = 0; Column < 4; ++Column) {
@@ -364,13 +364,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const auto IdleClip = Assets.GetAnimationEngine(IdleH);
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
-    std::vector<core::Mat4> ModelMatrices;
-    std::vector<core::Mat4> SkinMatrices;
+    std::vector<plana::core::Mat4> ModelMatrices;
+    std::vector<plana::core::Mat4> SkinMatrices;
     anim::SampleAnimationClip(*SkeletonData, *IdleClip, 0.0f, true, LocalPoses);
     anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
 
-    const core::Vec3 HipPosition{ModelMatrices[static_cast<usize>(ThighIndex)][3]};
-    const core::Vec3 DesiredFootPosition = HipPosition + core::Vec3{0.04f, -0.62f, -0.22f};
+    const plana::core::Vec3 HipPosition{ModelMatrices[static_cast<usize>(ThighIndex)][3]};
+    const plana::core::Vec3 DesiredFootPosition = HipPosition + plana::core::Vec3{0.04f, -0.62f, -0.22f};
 
     anim::TwoBoneIkTarget IkTarget{};
     IkTarget.Enabled = true;
@@ -378,11 +378,11 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     IkTarget.MidJointIndex = CalfIndex;
     IkTarget.EndJointIndex = FootIndex;
     IkTarget.TargetModelPosition = DesiredFootPosition;
-    IkTarget.PoleVectorModelDirection = core::Axis::Forward;
+    IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
     IkTarget.Weight = 1.0f;
 
     REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-    const core::Vec3 SolvedFootPosition{ModelMatrices[static_cast<usize>(FootIndex)][3]};
+    const plana::core::Vec3 SolvedFootPosition{ModelMatrices[static_cast<usize>(FootIndex)][3]};
     const f32 PositionError = glm::length(SolvedFootPosition - DesiredFootPosition);
     CHECK(PositionError < 2.0e-3f);
 }
@@ -390,7 +390,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
@@ -422,24 +422,24 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         // Sample Walk clip at mid-stride where the knee is already pre-bent, plus force an
         // explicit 50-degree knee bend to stress non-straight initial interior angles.
         std::vector<anim::JointLocalTransform> LocalPoses;
-        std::vector<core::Mat4> ModelMatrices;
-        std::vector<core::Mat4> SkinMatrices;
+        std::vector<plana::core::Mat4> ModelMatrices;
+        std::vector<plana::core::Mat4> SkinMatrices;
         anim::SampleAnimationClip(*SkeletonData, *WalkClip, 0.25f, true, LocalPoses);
         LocalPoses[Calf].Rotation = glm::normalize(
-            LocalPoses[Calf].Rotation * glm::angleAxis(glm::radians(50.0f), core::Vec3{1.0f, 0.0f, 0.0f})
+            LocalPoses[Calf].Rotation * glm::angleAxis(glm::radians(50.0f), plana::core::Vec3{1.0f, 0.0f, 0.0f})
         );
         anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
 
-        const core::Vec3 HipPosition{ModelMatrices[Thigh][3]};
-        const core::Vec3 PreBentKneePosition{ModelMatrices[Calf][3]};
-        const core::Vec3 PreBentFootPosition{ModelMatrices[Foot][3]};
+        const plana::core::Vec3 HipPosition{ModelMatrices[Thigh][3]};
+        const plana::core::Vec3 PreBentKneePosition{ModelMatrices[Calf][3]};
+        const plana::core::Vec3 PreBentFootPosition{ModelMatrices[Foot][3]};
         const f32 UpperLength = glm::length(PreBentKneePosition - HipPosition);
         const f32 LowerLength = glm::length(PreBentFootPosition - PreBentKneePosition);
         REQUIRE(UpperLength > 0.1f);
         REQUIRE(LowerLength > 0.1f);
 
-        const core::Vec3 DesiredFootPosition =
-            HipPosition + core::Vec3{-0.05f, -(UpperLength + LowerLength) * 0.72f, -0.14f};
+        const plana::core::Vec3 DesiredFootPosition =
+            HipPosition + plana::core::Vec3{-0.05f, -(UpperLength + LowerLength) * 0.72f, -0.14f};
 
         anim::TwoBoneIkTarget IkTarget{};
         IkTarget.Enabled = true;
@@ -447,21 +447,21 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         IkTarget.MidJointIndex = CalfIndex;
         IkTarget.EndJointIndex = FootIndex;
         IkTarget.TargetModelPosition = DesiredFootPosition;
-        IkTarget.PoleVectorModelDirection = core::Axis::Forward;
+        IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
         IkTarget.Weight = 1.0f;
 
         REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-        const core::Vec3 SolvedKneeForward{ModelMatrices[Calf][3]};
-        const core::Vec3 SolvedFootForward{ModelMatrices[Foot][3]};
+        const plana::core::Vec3 SolvedKneeForward{ModelMatrices[Calf][3]};
+        const plana::core::Vec3 SolvedFootForward{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootForward - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeForward.z < HipPosition.z - 0.05f);  // Forward is -Z.
 
         // Now solve with PoleVectorModelDirection pointing +X and verify knee swings toward +X while
         // keeping the end effector locked on DesiredFootPosition.
-        IkTarget.PoleVectorModelDirection = core::Vec3{1.0f, 0.0f, 0.0f};
+        IkTarget.PoleVectorModelDirection = plana::core::Vec3{1.0f, 0.0f, 0.0f};
         REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
-        const core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
-        const core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
+        const plana::core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
+        const plana::core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeRight.x > HipPosition.x + 0.05f);
 
@@ -542,7 +542,7 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
     // A Hot Reload of the bindings file keeps contexts registered from code (a game's context never vanishes).
     std::string Error;
-    REQUIRE(ActionMap.LoadFromJson(nlohmann::json{{"contexts", nlohmann::json::object()}}, Error));
+    REQUIRE(ActionMap.LoadFromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}, Error));
     CHECK(ActionMap.HasContext("Mount"));
     CHECK(ActionMap.HasContext("Default"));
 
@@ -604,7 +604,7 @@ TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse ke
 TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the stage before it", "[anim][lod]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
@@ -625,11 +625,12 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             .QuarterRateDistanceM = 55.0f,
         };
         Animation.SetLodThrottleConfig(Throttle);
-        Animation.SetViewerWorldPosition(core::WorldPosition64{0.0, 0.0, 0.0});
+        Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
         // Near the viewer, exactly at the half-rate distance and exactly at the quarter-rate distance.
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
-            World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
+            World.AddOrReplace<world::TransformComponent>(Npc).Position =
+                plana::core::WorldPosition64{0.0, 0.0, DistanceM};
             World.AddOrReplace<anim::SkeletalMeshComponent>(Npc).SkeletonAssetPath =
                 "engine://models/mpfb2_human/skeleton";
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
@@ -678,7 +679,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
 TEST_CASE("Auto blink closes and opens the eyes over its duration, once per interval", "[anim][expression]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));

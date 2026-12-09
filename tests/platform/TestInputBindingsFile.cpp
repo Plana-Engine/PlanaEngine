@@ -1,9 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "TestJsonText.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
@@ -13,7 +14,7 @@ namespace {
 [[nodiscard]] std::string PatchError(plana::platform::InputActionMap& Map, std::string_view Text) {
     std::string Error;
     const plana::u64 Revision = Map.GetRevision();
-    if (Map.PatchFromJson(nlohmann::json::parse(Text, nullptr, false), Error)) {
+    if (Map.PatchFromJson(plana::core::Json::Parse(Text).value_or(plana::core::Json()), Error)) {
         return "<accepted>";
     }
     CHECK(Map.GetRevision() == Revision);
@@ -29,7 +30,7 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
     platform::InputActionMap Map;
     std::string Error;
     REQUIRE(Map.PatchFromJson(
-        nlohmann::json::parse(R"({
+        plana::test::ParseJsonText(R"({
             "schema_version": 3,
             "default_context": "Walk",
             "contexts": {"Walk": {
@@ -60,7 +61,7 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
 
     SECTION("a patch keeps what it does not name and null removes the move binding") {
         REQUIRE(Map.PatchFromJson(
-            nlohmann::json::parse(R"({"default_context": null, "contexts": {"Walk": {"move": null,
+            plana::test::ParseJsonText(R"({"default_context": null, "contexts": {"Walk": {"move": null,
                 "actions": {"crouch": ["KeyC"]}}}})"),
             Error
         ));
