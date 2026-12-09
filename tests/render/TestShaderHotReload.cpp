@@ -8,6 +8,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
@@ -55,8 +56,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
 
     const std::filesystem::path SourceDirectory = GetEngineShaderDirectory();
     REQUIRE(std::filesystem::exists(SourceDirectory / "ToneMap.slang"));
-    const std::filesystem::path ShaderDirectory =
-        std::filesystem::temp_directory_path() / "plana_test_shader_hot_reload";
+    const std::filesystem::path ShaderDirectory = plana::test::MakeUniqueTemporaryPath("plana_test_shader_hot_reload");
     std::filesystem::remove_all(ShaderDirectory);
     std::filesystem::copy(SourceDirectory, ShaderDirectory, std::filesystem::copy_options::recursive);
     const std::filesystem::path ToneMapSource = ShaderDirectory / "ToneMap.slang";
